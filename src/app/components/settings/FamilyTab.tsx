@@ -36,6 +36,7 @@ import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog"
 import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { getChildPublicKey } from "@/app/lib/guardian-children";
+import { loadContacts } from "@/app/auth/contacts";
 import {
   START_SCREENS,
   DEFAULT_CHILD_NOTIF,
@@ -621,16 +622,56 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
       childProfiles[activeChild.child_id] = { ...profile, updatedAt: new Date().toISOString() };
       localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
-      const syncMsg = JSON.stringify({ type: 'child_profile_sync', child_id: activeChild.child_id, profile });
-      const sendSync = (attempt: number) => {
-        const wsRaw = (window as any).__aregolandWs;
-        if (wsRaw && wsRaw.readyState === 1) {
-          wsRaw.send(syncMsg);
-        } else if (attempt < 3) {
-          setTimeout(() => sendSync(attempt + 1), 1000 * Math.pow(2, attempt));
+      // 368h: Das Kind-Profil läuft Ende-zu-Ende (PWCv1) — der Server sieht
+      // keinen Klartext-Namen mehr. Pro Empfänger einmal verschlüsselt:
+      //  - das Kind selbst (Schlüssel aus linked_children/auth_ok, Anker 283),
+      //  - die Familien-Kontakte (Mit-Verwalter, Schlüssel aus dem
+      //    auth_ok-family_contacts-Sync, lokal als Kontakt mit Public-Key).
+      // Der Server pickt daraus Kind + zweiten Verwalter und leitet nur den
+      // jeweiligen Ciphertext weiter. Ohne Empfänger-Schlüssel wird nichts
+      // gesendet — kein Klartext-Fallback (server-blind).
+      void (async () => {
+        const profileJson = JSON.stringify(profile);
+        const encrypted: Record<string, string> = {};
+        const childKey = activeChild.public_key_jwk ?? getChildPublicKey(activeChild.child_id);
+        if (childKey) {
+          try {
+            encrypted[activeChild.child_id] = await encryptGuardianSettingPayload(
+              activeChild.child_id, childKey, profileJson,
+            );
+          } catch { /* Schlüssel des Kindes unbrauchbar — Empfänger fällt weg */ }
         }
-      };
-      sendSync(0);
+        // Familien-Kontakte (Kategorie 'family') mit Public-Key — der zweite
+        // Verwalter ist hierüber erreichbar; weitere Familien-Kontakte schaden
+        // nicht, der Server nutzt nur den passenden zweiten Verwalter.
+        let famCats: Record<string, string[]> = {};
+        try { famCats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}') || {}; } catch { famCats = {}; }
+        for (const c of loadContacts()) {
+          if (!c.aregolandId || !c.publicKeyJwk || c.aregolandId === identity.aregolandId) continue;
+          if (!Array.isArray(famCats[c.aregolandId]) || !famCats[c.aregolandId].includes('family')) continue;
+          if (encrypted[c.aregolandId]) continue;
+          try {
+            encrypted[c.aregolandId] = await encryptGuardianSettingPayload(
+              c.aregolandId, c.publicKeyJwk, profileJson,
+            );
+          } catch { /* Kontakt-Schlüssel unbrauchbar — überspringen */ }
+        }
+        if (Object.keys(encrypted).length === 0) return;
+        const syncMsg = JSON.stringify({
+          type: 'child_profile_sync',
+          child_id: activeChild.child_id,
+          encrypted_profiles: encrypted,
+        });
+        const sendSync = (attempt: number) => {
+          const wsRaw = (window as any).__aregolandWs;
+          if (wsRaw && wsRaw.readyState === 1) {
+            wsRaw.send(syncMsg);
+          } else if (attempt < 3) {
+            setTimeout(() => sendSync(attempt + 1), 1000 * Math.pow(2, attempt));
+          }
+        };
+        sendSync(0);
+      })();
       fetch('/child-profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

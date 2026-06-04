@@ -565,8 +565,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
-        if (msg.type === 'child_profile_sync' && msg.child_id && msg.profile) {
+        // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter. 368h: läuft
+        // Ende-zu-Ende (PWCv1) über `encrypted_profile`; `profile` (Klartext)
+        // bleibt nur als Übergang für evtl. in-flight Alt-Nachrichten zugelassen.
+        if (msg.type === 'child_profile_sync' && msg.child_id && (msg.encrypted_profile || msg.profile)) {
           child.handleChildProfileSync(msg, ws);
           return;
         }

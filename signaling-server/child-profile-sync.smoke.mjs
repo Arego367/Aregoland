@@ -82,16 +82,24 @@ try {
   const parent = new Device(PARENT); await parent.connect(18);
   const childDev = new Device(CHILD); await childDev.connect(0);
 
+  // 368h: Das Profil läuft Ende-zu-Ende (PWCv1). Der Verwalter liefert pro
+  // Empfänger einen Ciphertext; der Server leitet nur den passenden weiter und
+  // speichert KEINEN Klartext-Namen. Der Test prüft den Server-Vertrag mit einem
+  // opaken Blob (echte Krypto liegt im Client) — der Server darf den Inhalt
+  // weder kennen noch verändern.
+  const BLOB_1 = 'PWv1::ciphertext-for-max';
   parent.send({
     type: 'child_profile_sync',
     child_id: CHILD,
-    profile: { firstName: 'Max', lastName: 'Mustermann', nickname: 'Maxi' },
+    encrypted_profiles: { [CHILD]: BLOB_1 },
   });
   await new Promise((r) => setTimeout(r, 300));
 
   const live = childDev.received('child_profile_sync');
   assertTrue(live.length >= 1, 'Kind erhielt Live child_profile_sync');
-  assertEq(live[0]?.profile?.firstName, 'Max', 'Live: firstName');
+  assertEq(live[0]?.encrypted_profile, BLOB_1, 'Live: Ciphertext durchgereicht');
+  assertTrue(live[0]?.profile === undefined, 'Live: kein Klartext-profile');
+  assertEq(JSON.stringify(live[0] ?? {}).includes('Max'), false, 'Live: kein Klartext-Name im Server-Payload');
 
   // Kind ACKt -> pending gelöscht.
   childDev.send({ type: 'child_profile_sync_ack', child_id: CHILD });
@@ -102,10 +110,11 @@ try {
   childDev.disconnect();
   await new Promise((r) => setTimeout(r, 150));
 
+  const BLOB_2 = 'PWv1::ciphertext-for-erika';
   parent.send({
     type: 'child_profile_sync',
     child_id: CHILD,
-    profile: { firstName: 'Erika', lastName: 'Mustermann', nickname: 'Eri' },
+    encrypted_profiles: { [CHILD]: BLOB_2 },
   });
   await new Promise((r) => setTimeout(r, 300));
 
@@ -115,7 +124,8 @@ try {
 
   const caught = childDev2.received('child_profile_sync');
   assertTrue(caught.length >= 1, 'Kind holt child_profile_sync beim Reconnect nach');
-  assertEq(caught[caught.length - 1]?.profile?.firstName, 'Erika', 'Nachholung: firstName');
+  assertEq(caught[caught.length - 1]?.encrypted_profile, BLOB_2, 'Nachholung: Ciphertext durchgereicht');
+  assertTrue(caught[caught.length - 1]?.profile === undefined, 'Nachholung: kein Klartext-profile');
 
   parent.disconnect(); childDev2.disconnect();
   console.log('\nALL PASS');

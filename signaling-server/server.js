@@ -22846,30 +22846,45 @@ wss.on('connection', (ws, req) => {
       const [v1, v2] = rows[0].values[0];
       if (!isGuardianMatch(session.aregoland_id, v1, v2)) return;
 
-      // Profildaten weiterleiten an Kind + anderen Verwalter
-      const payload = JSON.stringify({
-        type: 'child_profile_sync',
-        child_id: childId,
-        from: session.aregoland_id,
-        profile: msg.profile ?? {},
-      });
+      // 368h: Das Kind-Profil läuft Ende-zu-Ende (PWCv1) — der Server sieht und
+      // speichert keinen Klartext-Namen mehr. Der Sender (Verwalter) liefert pro
+      // Empfänger einen empfänger-gebundenen Ciphertext:
+      //   encrypted_profiles: { [empfaenger-aregoland-id]: PWCv1-Base64 }
+      // Der Server leitet/puffert nur den jeweiligen Ciphertext + die
+      // Routing-Metadaten (Empfänger-ID). Kein Klartext-Fallback — wer ohne
+      // `encrypted_profiles` sendet (Alt-Client), wird verworfen.
+      const encProfiles = (msg.encrypted_profiles && typeof msg.encrypted_profiles === 'object')
+        ? msg.encrypted_profiles : null;
+      if (!encProfiles) return;
 
-      // Aufgabe 79 (Sub b): an Kind UND beide Verwalter inkl. ALLER ihrer
-      // verknüpften Geräte zustellen, nicht nur an die eine gespeicherte ID.
-      const targets = new Set();
-      for (const base of [childId, v1, v2]) {
-        if (!base) continue;
-        for (const id of getLinkedAregolandIds(base)) targets.add(id);
-      }
-      targets.delete(session.aregoland_id);
-      for (const targetId of targets) {
+      // Welcher Verwalter ist der ANDERE (nicht der Sender)? Empfänger sind das
+      // Kind + der zweite Verwalter — jeweils die kanonische ID, an die der
+      // Blob gebunden ist. Die weiteren eigenen Geräte eines Empfängers holen
+      // das Profil über Device-Sync (368i), nicht über diesen Kanal.
+      const senderLinked = getLinkedAregolandIds(session.aregoland_id);
+      const senderIsV1 = v1 && (v1 === session.aregoland_id || senderLinked.has(v1));
+      const otherGuardian = senderIsV1 ? v2 : v1;
+
+      const recipients = [childId, otherGuardian].filter(Boolean);
+      const seen = new Set();
+      for (const recipientId of recipients) {
+        if (recipientId === session.aregoland_id || seen.has(recipientId)) continue;
+        seen.add(recipientId);
+        const cipher = encProfiles[recipientId];
+        if (typeof cipher !== 'string' || !cipher) continue;
+        const payload = JSON.stringify({
+          type: 'child_profile_sync',
+          child_id: childId,
+          from: session.aregoland_id,
+          encrypted_profile: cipher,
+        });
         // Persist to SQLite for reliable delivery
         db.run(
           `INSERT INTO pending_child_sync (target_id, child_id, from_id, payload, created_at) VALUES (?, ?, ?, ?, datetime('now'))`,
-          [targetId, childId, session.aregoland_id, payload]
+          [recipientId, childId, session.aregoland_id, payload]
         );
         // Try immediate delivery
-        const sockets = onlineUsers.get(targetId);
+        const sockets = onlineUsers.get(recipientId);
         if (sockets) {
           for (const s of sockets) {
             if (s.readyState === 1) s.send(payload);

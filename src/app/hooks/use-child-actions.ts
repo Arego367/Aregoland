@@ -329,8 +329,28 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   };
 
   // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
-  const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = (msg, ws) => {
-    const isMe = identity && msg.child_id === identity.aregolandId;
+  const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = async (msg, ws) => {
+    if (!identity) return;
+    // 368h: Das Kind-Profil kommt Ende-zu-Ende (PWCv1) über `encrypted_profile`,
+    // empfänger-gebunden für genau dieses Konto verschlüsselt. Lokal mit dem
+    // eigenen privaten Schlüssel entschlüsseln. `msg.profile` (Klartext) bleibt
+    // nur als Übergang für evtl. in-flight Alt-Nachrichten zugelassen.
+    let profile: any = msg.profile;
+    if (typeof msg.encrypted_profile === 'string' && msg.encrypted_profile) {
+      if (!identity.privateKeyJwk) return;
+      try {
+        const json = await decryptGuardianSettingPayload(
+          identity.privateKeyJwk, identity.aregolandId, msg.encrypted_profile,
+        );
+        profile = JSON.parse(json);
+      } catch {
+        // Nicht für dieses Gerät / Entschlüsselung fehlgeschlagen → kein ACK,
+        // der Server-Puffer (pending_child_sync) bleibt für den nächsten Versuch.
+        return;
+      }
+    }
+    if (!profile || typeof profile !== 'object') return;
+    const isMe = msg.child_id === identity.aregolandId;
     let stored = false;
     if (isMe) {
       // Ich bin das Kind — Profil übernehmen
@@ -338,7 +358,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // Bestehendes Profil robust lesen — defektes JSON darf das Sync nicht abbrechen.
         let current: Record<string, unknown> = {};
         try { current = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}'); } catch { current = {}; }
-        const p = msg.profile;
+        const p = profile;
         if (p.firstName !== undefined) current.firstName = p.firstName;
         if (p.lastName !== undefined) current.lastName = p.lastName;
         if (p.nickname !== undefined) current.nickname = p.nickname;
@@ -372,7 +392,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       try {
         let childProfiles: Record<string, Record<string, unknown>> = {};
         try { childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}'); } catch { childProfiles = {}; }
-        childProfiles[msg.child_id] = { ...childProfiles[msg.child_id], ...msg.profile, updatedAt: new Date().toISOString() };
+        childProfiles[msg.child_id] = { ...childProfiles[msg.child_id], ...profile, updatedAt: new Date().toISOString() };
         localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
         stored = true;
         window.dispatchEvent(new Event('aregoland-child-profile-updated'));
