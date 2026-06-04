@@ -1,0 +1,131 @@
+// Smoke-Test 366x — Kurzcode trägt den Namen nur noch verschlüsselt; der Client
+// erzeugt den Code selbst, der Server hält/reicht nur Ciphertext.
+//
+// Hintergrund (Grundsatz „Server nur unvermeidbar"): Früher lag der ganze
+// Kurzcode-Payload — inkl. Anzeige-Name + AL-ID des Anzeigers — bis zu 1 h im
+// Klartext auf dem Server. Jetzt vergibt der Client den 6-Zeichen-Code selbst
+// (er muss ihn zum Sealen kennen), sealt den Namen mit einem aus dem Code
+// abgeleiteten Schlüssel (`enc:sc1:`) und schickt ihn neben einem namenlosen
+// Payload. Der Server speichert/reicht den `sealed`-Blob blind durch.
+//
+// Prüft serverseitig (die Krypto selbst deckt der Client-Round-Trip ab):
+//   1. POST /code mit Client-Code + sealed → 200, Code = Client-Code.
+//   2. GET /code/:code → 200, gibt payload UND sealed zurück.
+//   3. GET /code/:code erneut → 404 (single-use).
+//   4. POST /code mit kollidierendem (noch gültigem) Code → 409 code_taken.
+//   5. POST /code ohne Code (Alt-Client) → 200, Server vergibt selbst (kompat.).
+//
+// Lauf: node signaling-server/short-code-sealed.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-short-code-sealed.db';
+const TEST_PORT = '33914';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+function startServer() {
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stderr.on('data', (b) => process.env.DEBUG && console.error(b.toString()));
+  return child;
+}
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+
+function stopServer(child) {
+  return new Promise((res) => {
+    child.once('exit', () => res());
+    child.kill('SIGKILL');
+  });
+}
+
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+function assert(cond, label) {
+  if (!cond) throw new Error(`FAIL ${label}`);
+  console.log(`  ok: ${label}`);
+}
+
+let child = startServer();
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server gestartet');
+
+  const CLIENT_CODE = 'K7M9PQ';
+  const PUBLIC_PAYLOAD = 'eyJ2IjoxfQ=='; // base64(JSON) ohne Namen (server-blind)
+  const SEALED = 'enc:sc1:DEADBEEF';
+
+  // 1. Client-Code + sealed
+  const post1 = await fetch(`${BASE}/code`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: CLIENT_CODE, payload: PUBLIC_PAYLOAD, sealed: SEALED }),
+  });
+  assertEq(post1.status, 200, 'POST /code (Client-Code + sealed) Status');
+  const body1 = await post1.json();
+  assertEq(body1.code, CLIENT_CODE, 'Server übernimmt den Client-Code');
+
+  // 4 (vor dem Einlösen prüfen): kollidierender Code → 409.
+  const postCollide = await fetch(`${BASE}/code`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: CLIENT_CODE, payload: 'eHh4', sealed: 'enc:sc1:ZZ' }),
+  });
+  assertEq(postCollide.status, 409, 'Kollision mit gültigem Code → 409');
+
+  // 2. GET gibt payload + sealed zurück.
+  const get1 = await fetch(`${BASE}/code/${CLIENT_CODE}`);
+  assertEq(get1.status, 200, 'GET /code Status');
+  const got = await get1.json();
+  assertEq(got.payload, PUBLIC_PAYLOAD, 'GET liefert namenlosen Payload');
+  assertEq(got.sealed, SEALED, 'GET liefert sealed-Blob');
+
+  // 3. Single-use.
+  const get2 = await fetch(`${BASE}/code/${CLIENT_CODE}`);
+  assertEq(get2.status, 404, 'GET /code zweites Mal (single-use)');
+
+  // 4b: Nach dem Einlösen ist der Code frei — gleicher Code wieder vergebbar.
+  const postReuse = await fetch(`${BASE}/code`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: CLIENT_CODE, payload: PUBLIC_PAYLOAD, sealed: SEALED }),
+  });
+  assertEq(postReuse.status, 200, 'Eingelöster Code wieder vergebbar → 200');
+
+  // 5. Alt-Client ohne Code → Server vergibt selbst (Rückwärts-Kompatibilität).
+  const postLegacy = await fetch(`${BASE}/code`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payload: 'bGVnYWN5' }),
+  });
+  assertEq(postLegacy.status, 200, 'POST /code ohne Code (Alt-Client) Status');
+  const legacy = await postLegacy.json();
+  assert(/^[A-Z2-9]{6}$/.test(legacy.code), `Server-vergebener Code-Format ${legacy.code}`);
+
+  console.log('\nPASS: Kurzcode-Name nur Ciphertext, Client-Code + 409-Kollision + Alt-Kompat.');
+} catch (err) {
+  failed = true;
+  console.error('\n' + err.message);
+} finally {
+  await stopServer(child);
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

@@ -379,6 +379,11 @@ async function initDb() {
       expires   INTEGER NOT NULL
     )
   `);
+  // 366x: Verschlüsselter Namens-Blob (`enc:sc1:`) des Kurzcodes. Der Client
+  // erzeugt den Code jetzt selbst und sealt den Anzeige-Namen mit einem aus dem
+  // Code abgeleiteten Schlüssel; der Server speichert/reicht nur Ciphertext. NULL
+  // bei Alt-Codes (Name lag dort noch im Payload-Klartext).
+  try { db.run(`ALTER TABLE pairing_codes ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
   // 358p: Multi-Device-Sync-Events (Kontakte/Blocklist/Kalender/Tasks/Welt)
   // dauerhaft puffern, wenn das Ziel-Gerät gerade offline ist. Vorher lebten sie
   // nur in der In-Memory-Map `inboxPending` → jeder Deploy/Neustart wischte sie,
@@ -5974,15 +5979,44 @@ const server = createServer(async (req, res) => {
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
       try {
-        const { payload } = JSON.parse(body);
+        const parsed = JSON.parse(body);
+        const payload = parsed.payload;
         if (typeof payload !== 'string' || payload.length > 4096) {
           res.writeHead(400); res.end(); return;
         }
-        const code = generateCode();
-        const expires = Date.now() + 3_600_000;
-        codes.set(code, { payload, expires });
+        // 366x: optionaler verschlüsselter Namens-Blob (`enc:sc1:`). Der Server
+        // sieht nur Ciphertext und reicht ihn beim Einlösen opak zurück.
+        const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 8192
+          ? parsed.sealed : null;
+        // 366x: Der Client erzeugt den Code jetzt selbst (er muss ihn zum Sealen
+        // kennen, bevor er registriert). Wir akzeptieren einen gültig geformten
+        // Client-Code, sofern er nicht mit einem noch gültigen Code kollidiert
+        // (409 → Client probiert einen neuen). Ohne Client-Code: alter Weg
+        // (Server vergibt) für Rückwärts-Kompatibilität.
+        const now = Date.now();
+        let code = typeof parsed.code === 'string' && /^[A-Z2-9]{6}$/.test(parsed.code)
+          ? parsed.code : null;
+        if (code) {
+          const inMem = codes.get(code);
+          let taken = !!(inMem && inMem.expires > now);
+          if (!taken) {
+            try {
+              const rows = db.exec(`SELECT expires FROM pairing_codes WHERE code = ?`, [code]);
+              if (rows[0]?.values?.length && rows[0].values[0][0] > now) taken = true;
+            } catch {}
+          }
+          if (taken) {
+            res.writeHead(409, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'code_taken' }));
+            return;
+          }
+        } else {
+          code = generateCode();
+        }
+        const expires = now + 3_600_000;
+        codes.set(code, { payload, expires, sealed });
         // 358n: auch dauerhaft ablegen, damit ein Deploy den Code nicht wischt.
-        try { db.run(`INSERT OR REPLACE INTO pairing_codes (code, payload, expires) VALUES (?, ?, ?)`, [code, payload, expires]); } catch {}
+        try { db.run(`INSERT OR REPLACE INTO pairing_codes (code, payload, expires, sealed) VALUES (?, ?, ?, ?)`, [code, payload, expires, sealed]); } catch {}
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ code }));
       } catch { res.writeHead(400); res.end(); }
@@ -5998,15 +6032,16 @@ const server = createServer(async (req, res) => {
     // 358n: nach einem Neustart ist die Map leer — dann aus der DB nachladen.
     if (!entry) {
       try {
-        const rows = db.exec(`SELECT payload, expires FROM pairing_codes WHERE code = ?`, [code]);
-        if (rows[0]?.values?.length) entry = { payload: rows[0].values[0][0], expires: rows[0].values[0][1] };
+        const rows = db.exec(`SELECT payload, expires, sealed FROM pairing_codes WHERE code = ?`, [code]);
+        if (rows[0]?.values?.length) entry = { payload: rows[0].values[0][0], expires: rows[0].values[0][1], sealed: rows[0].values[0][2] };
       } catch {}
     }
     if (!entry || entry.expires < Date.now()) { res.writeHead(404); res.end(); return; }
     codes.delete(code);
     try { db.run(`DELETE FROM pairing_codes WHERE code = ?`, [code]); } catch {}
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ payload: entry.payload }));
+    // 366x: den verschlüsselten Namens-Blob mitgeben, falls vorhanden.
+    res.end(JSON.stringify({ payload: entry.payload, ...(entry.sealed ? { sealed: entry.sealed } : {}) }));
     return;
   }
 
@@ -6083,7 +6118,11 @@ const server = createServer(async (req, res) => {
       recent.push(now);
       symPairingRateLimit.set(senderId, recent);
 
-      const envelope = JSON.stringify({ type: 'sym_pairing', payload });
+      // 366x: optionaler verschlüsselter Namens-Blob — der Server reicht ihn
+      // opak weiter (sieht nur Ciphertext, der Payload trägt keinen Namen mehr).
+      const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
+        ? parsed.sealed : null;
+      const envelope = JSON.stringify({ type: 'sym_pairing', payload, ...(sealed ? { sealed } : {}) });
       const result = deliverToInbox(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -6179,7 +6218,10 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      const envelope = JSON.stringify({ type: 'contact_request', payload });
+      // 366x: optionaler verschlüsselter Namens-Blob — opak weitergereicht.
+      const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
+        ? parsed.sealed : null;
+      const envelope = JSON.stringify({ type: 'contact_request', payload, ...(sealed ? { sealed } : {}) });
       const result = deliverToInbox(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({

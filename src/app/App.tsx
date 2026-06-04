@@ -803,7 +803,9 @@ export default function App() {
     // Namenlose/weggeworfene Absender tragen die ID als displayName — dann
     // greift die lokale Namens-Auflösung (Kontakt/Profil/Chat).
     const acceptedName = resolveContactRequestName(req);
-    const ok = await sendSymPairing(me, req.aregolandId);
+    // 366x: Der Anfragende-Pubkey liegt in der angenommenen Anfrage — damit
+    // sealt das Sym-Pairing unseren eigenen Namen für ihn (Server nur Ciphertext).
+    const ok = await sendSymPairing(me, req.aregolandId, req.publicKeyJwk);
     setToast({
       text: ok
         ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })

@@ -1386,52 +1386,74 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (isNonceUsed(p.n)) return;
           markNonceUsed(p.n);
 
-          const alreadyMutual = getContactStatus(p.aregolandId) === 'mutual';
-
-          // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
-          // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
-          removeContactRequest(p.aregolandId);
-          // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
-          // ist, braucht die „Empfehlung"-Karte in der Liste nicht mehr.
-          removeContactShare(p.aregolandId);
-
-          saveContact({
-            aregolandId: p.aregolandId,
-            displayName: p.displayName,
-            publicKeyJwk: p.publicKeyJwk,
-            addedAt: new Date().toISOString(),
-          });
-          updateContactStatus(p.aregolandId, 'mutual');
-
-          const rid = identity ? deriveRoomId(identity.aregolandId, p.aregolandId) : null;
-          if (rid) {
-            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
-            if (!existing) {
-              savePersistedChat({
-                id: p.aregolandId, name: p.displayName, avatarUrl: '',
-                isGroup: false, lastMessage: '', roomId: rid,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                sortKey: Date.now(), unreadCount: 0,
-              });
+          // 366x: Name + AL-ID des Absenders stecken im für mich verschlüsselten
+          // `sealed`-Blob (Server sah nur Ciphertext, der Payload trägt keinen
+          // Namen mehr). Entschlüsseln; fällt auf den Payload-Klartext zurück
+          // (Alt-Client ohne Blob oder fehlender Private-Key).
+          const symSealedRaw = (msg as { sealed?: unknown }).sealed;
+          const symSealed = typeof symSealedRaw === 'string' ? symSealedRaw : null;
+          void (async () => {
+            let displayName = p.displayName;
+            let alId = p.al_id;
+            if (symSealed && identity?.privateKeyJwk) {
+              try {
+                const json = await decryptStringFromSender(
+                  identity.privateKeyJwk, identity.aregolandId, symSealed,
+                );
+                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown };
+                if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
+                if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
+              } catch { /* Klartext-Fallback */ }
             }
-            manager.connect(rid);
-          }
 
-          setContactsVersion((v) => v + 1);
-          setChatListVersion((v) => v + 1);
+            const alreadyMutual = getContactStatus(p.aregolandId) === 'mutual';
 
-          if (!alreadyMutual) {
-            setToast({ text: `${p.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
-            if ('Notification' in window && Notification.permission === 'granted') {
-              if (readNotifSettings().push) {
-                new Notification('Neuer Kontakt', {
-                  body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
-                  icon: '/favicon.ico',
-                  tag: `aregoland-contact-${p.aregolandId}`,
+            // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
+            // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
+            removeContactRequest(p.aregolandId);
+            // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
+            // ist, braucht die „Empfehlung"-Karte in der Liste nicht mehr.
+            removeContactShare(p.aregolandId);
+
+            saveContact({
+              aregolandId: p.aregolandId,
+              displayName,
+              publicKeyJwk: p.publicKeyJwk,
+              addedAt: new Date().toISOString(),
+              ...(alId ? { alId } : {}),
+            });
+            updateContactStatus(p.aregolandId, 'mutual');
+
+            const rid = identity ? deriveRoomId(identity.aregolandId, p.aregolandId) : null;
+            if (rid) {
+              const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
+              if (!existing) {
+                savePersistedChat({
+                  id: p.aregolandId, name: displayName, avatarUrl: '',
+                  isGroup: false, lastMessage: '', roomId: rid,
+                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  sortKey: Date.now(), unreadCount: 0,
                 });
               }
+              manager.connect(rid);
             }
-          }
+
+            setContactsVersion((v) => v + 1);
+            setChatListVersion((v) => v + 1);
+
+            if (!alreadyMutual) {
+              setToast({ text: `${displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
+              if ('Notification' in window && Notification.permission === 'granted') {
+                if (readNotifSettings().push) {
+                  new Notification('Neuer Kontakt', {
+                    body: `${displayName} hat dich als Kontakt hinzugefügt`,
+                    icon: '/favicon.ico',
+                    tag: `aregoland-contact-${p.aregolandId}`,
+                  });
+                }
+              }
+            }
+          })();
           return;
         }
 
@@ -1443,51 +1465,69 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!p || p.exp < Date.now()) return;
           if (isBlocked(p.aregolandId)) return;
 
-          // FSK-Treppe (343d): Auf Kind-Konten richtet sich die eingehende Anfrage
-          // nach der FSK-Stufe.
-          // • FSK 0/6: Die Anfrage wird dem Kind NICHT angezeigt, sondern an die
-          //   Verwalter weitergereicht (Bridge, 302 — Verwalter entscheidet).
-          // • FSK 12: Das Kind entscheidet selbst (fällt durch zur normalen
-          //   Anzeige unten); der Verwalter wird beim Entscheiden informiert.
-          // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
-          if (isChildLocked() && loadFskLevel() !== 12) {
-            forwardStrangerRequestToGuardians({
-              fromAregolandId: p.aregolandId,
-              fromDisplayName: p.displayName,
-              fromPublicKeyJwk: p.publicKeyJwk,
-              kind: 'message',
+          // 366x: Absender-Name im für mich verschlüsselten `sealed`-Blob (Server
+          // sah nur Ciphertext). Entschlüsseln; Klartext-Payload als Rückfall
+          // (Alt-Client / Ziel nicht im Verzeichnis → Sender konnte nicht sealen).
+          const reqSealedRaw = (msg as { sealed?: unknown }).sealed;
+          const reqSealed = typeof reqSealedRaw === 'string' ? reqSealedRaw : null;
+          void (async () => {
+            let displayName = p.displayName;
+            if (reqSealed && identity?.privateKeyJwk) {
+              try {
+                const json = await decryptStringFromSender(
+                  identity.privateKeyJwk, identity.aregolandId, reqSealed,
+                );
+                const parsed = JSON.parse(json) as { displayName?: unknown };
+                if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
+              } catch { /* Klartext-Fallback */ }
+            }
+
+            // FSK-Treppe (343d): Auf Kind-Konten richtet sich die eingehende Anfrage
+            // nach der FSK-Stufe.
+            // • FSK 0/6: Die Anfrage wird dem Kind NICHT angezeigt, sondern an die
+            //   Verwalter weitergereicht (Bridge, 302 — Verwalter entscheidet).
+            // • FSK 12: Das Kind entscheidet selbst (fällt durch zur normalen
+            //   Anzeige unten); der Verwalter wird beim Entscheiden informiert.
+            // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
+            if (isChildLocked() && loadFskLevel() !== 12) {
+              forwardStrangerRequestToGuardians({
+                fromAregolandId: p.aregolandId,
+                fromDisplayName: displayName,
+                fromPublicKeyJwk: p.publicKeyJwk,
+                kind: 'message',
+              });
+              return;
+            }
+
+            // Bereits gegenseitiger Kontakt → keine Anfrage nötig.
+            if (getContactStatus(p.aregolandId) === 'mutual') return;
+
+            addContactRequest({
+              aregolandId: p.aregolandId,
+              displayName,
+              publicKeyJwk: p.publicKeyJwk,
+              receivedAt: Date.now(),
             });
-            return;
-          }
+            setContactsVersion((v) => v + 1);
+            setChatListVersion((v) => v + 1);
 
-          // Bereits gegenseitiger Kontakt → keine Anfrage nötig.
-          if (getContactStatus(p.aregolandId) === 'mutual') return;
-
-          addContactRequest({
-            aregolandId: p.aregolandId,
-            displayName: p.displayName,
-            publicKeyJwk: p.publicKeyJwk,
-            receivedAt: Date.now(),
-          });
-          setContactsVersion((v) => v + 1);
-          setChatListVersion((v) => v + 1);
-
-          // 363z: Echten Namen zeigen (nie die nackte ID) und den Toast
-          // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
-          // beim Antippen nichts).
-          const reqName = resolveContactRequestName({ aregolandId: p.aregolandId, displayName: p.displayName });
-          setToast({
-            text: `${reqName} möchte sich mit dir verbinden`,
-            type: 'info',
-            onClick: () => openContactRequest(p.aregolandId),
-          });
-          if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
-            new Notification('Kontakt-Anfrage', {
-              body: `${reqName} möchte sich mit dir verbinden`,
-              icon: '/favicon.ico',
-              tag: `aregoland-contact-request-${p.aregolandId}`,
+            // 363z: Echten Namen zeigen (nie die nackte ID) und den Toast
+            // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
+            // beim Antippen nichts).
+            const reqName = resolveContactRequestName({ aregolandId: p.aregolandId, displayName });
+            setToast({
+              text: `${reqName} möchte sich mit dir verbinden`,
+              type: 'info',
+              onClick: () => openContactRequest(p.aregolandId),
             });
-          }
+            if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+              new Notification('Kontakt-Anfrage', {
+                body: `${reqName} möchte sich mit dir verbinden`,
+                icon: '/favicon.ico',
+                tag: `aregoland-contact-request-${p.aregolandId}`,
+              });
+            }
+          })();
           return;
         }
 

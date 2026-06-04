@@ -558,8 +558,11 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
    * die wechselseitige Einwilligung beweist. Transport in `contact-pairing.ts`
    * (geteilt mit dem Annehmen einer Kontakt-Anfrage, 343a).
    */
-  const sendSymPairingHandshake = (targetAregolandId: string): Promise<boolean> =>
-    sendSymPairing(identity, targetAregolandId);
+  const sendSymPairingHandshake = (
+    targetAregolandId: string,
+    recipientPublicKeyJwk?: JsonWebKey | null,
+  ): Promise<boolean> =>
+    sendSymPairing(identity, targetAregolandId, recipientPublicKeyJwk);
 
   const processPayload = (payload: ContactSharePayload) => {
     if (isChildLocked()) {
@@ -587,7 +590,9 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     setPairingWarning('');
     // Lokaler Kontakt ist schon gespeichert — der Handshake darf parallel
     // laufen. Schlägt er endgültig fehl, sehen wir das in der Success-View.
-    sendSymPairingHandshake(payload.aregolandId).then((ok) => {
+    // 366x: Der gescannte/eingelöste Code trägt den Pubkey der Gegenseite — damit
+    // sealt der Handshake unseren eigenen Namen für sie (Server nur Ciphertext).
+    sendSymPairingHandshake(payload.aregolandId, payload.publicKeyJwk).then((ok) => {
       if (!ok) setPairingWarning(t('addContact.pairingDeliveryFailed'));
     });
     setSuccess(contact);

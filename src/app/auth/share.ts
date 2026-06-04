@@ -7,6 +7,20 @@
  */
 
 import { UserIdentity, loadAlId } from '@/app/auth/identity';
+import { loadDiscoverableFields } from '@/app/lib/directory';
+import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
+
+// Zeichenvorrat des 6-Zeichen-Kurzcodes — identisch zum CHARSET des Servers
+// (server.js: ohne verwechselbare Zeichen I/O/0/1). 366x: der Client erzeugt den
+// Code jetzt SELBST, damit er den Anzeige-Namen vor dem Registrieren mit dem aus
+// dem Code abgeleiteten Schlüssel verschlüsseln kann (der Server vergab den Code
+// früher erst NACH dem Empfang des Klartext-Namens — zu spät zum Verschlüsseln).
+const CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateClientCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (b) => CODE_CHARSET[b % CODE_CHARSET.length]).join('');
+}
 
 export interface ContactSharePayload {
   v: 1;
@@ -79,16 +93,51 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
   }
 }
 
-/** Registriert einen Kurzcode auf dem Signaling-Server (TTL 1h) */
+/**
+ * Registriert einen Kurzcode auf dem Signaling-Server (TTL 1h).
+ *
+ * 366x (Grundsatz „Server nur Ciphertext"): Früher lag der ganze Payload —
+ * inkl. Anzeige-Name und AL-ID des Anzeigers — bis zu 1 h im Klartext auf dem
+ * Server. Jetzt erzeugt der Client den Code selbst, leitet daraus einen
+ * symmetrischen Schlüssel ab und sealed die sensiblen Namensfelder
+ * (`enc:sc1:`-Blob, short-code-crypto.ts). Der server-sichtbare `payload` trägt
+ * nur noch Arego-ID + Public-Key (für die Signatur-/Eigentümer-Prüfung beim
+ * späteren Sym-Pairing), KEINEN Namen mehr.
+ *
+ * Feld-Freigabe (367b/367e): die kurze AL-ID wandert nur dann in den Blob, wenn
+ * der Nutzer sie in der Auffindbarkeit freigegeben hat — wie beim Verzeichnis.
+ * Der Anzeige-Name reist immer mit (er ist das, als was der Kontakt erscheint),
+ * aber eben nur noch verschlüsselt für den Einlöser.
+ *
+ * Code-Kollision: der Client wählt den Code zufällig (32^6 Raum); der Server
+ * weist eine seltene Kollision mit 409 ab, dann probieren wir einen neuen Code.
+ */
 export async function registerShortCode(payload: ContactSharePayload): Promise<string> {
-  const res = await fetch('/code', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ payload: encodePayload(payload) }),
-  });
-  if (!res.ok) throw new Error('Signaling-Server nicht erreichbar');
-  const { code } = await res.json();
-  return code as string;
+  const fields = loadDiscoverableFields();
+  const sealedContent = {
+    displayName: payload.displayName,
+    ...(fields.alId && payload.al_id ? { al_id: payload.al_id } : {}),
+  };
+  // Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey.
+  const publicPayload: ContactSharePayload = { ...payload, displayName: '' };
+  delete publicPayload.al_id;
+  const encodedPublic = encodePayload(publicPayload);
+
+  // Bis zu 5 Versuche bei (sehr seltener) Code-Kollision.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateClientCode();
+    const sealed = await encryptStringWithCode(code, JSON.stringify(sealedContent));
+    const res = await fetch('/code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, payload: encodedPublic, sealed }),
+    });
+    if (res.status === 409) continue; // Kollision → neuer Code
+    if (!res.ok) throw new Error('Signaling-Server nicht erreichbar');
+    const { code: returned } = await res.json();
+    return (returned as string) ?? code;
+  }
+  throw new Error('Kurzcode konnte nicht vergeben werden');
 }
 
 /** Löst einen Kurzcode ein — gibt Payload zurück und löscht Code serverseitig (single-use) */
@@ -100,8 +149,22 @@ export async function redeemShortCode(code: string): Promise<ContactSharePayload
   if (res.status === 404) return null;
   if (!res.ok) throw new Error('Server-Fehler');
 
-  const { payload } = await res.json();
-  return decodePayload(payload);
+  const { payload, sealed } = await res.json();
+  const p = decodePayload(payload);
+  if (!p) return null;
+  // 366x: Namensfelder aus dem mit dem Code abgeleiteten Schlüssel entsiegeln.
+  // Alt-Codes ohne `sealed` tragen den Namen weiter im Payload-Klartext.
+  if (typeof sealed === 'string' && sealed) {
+    try {
+      const json = await decryptStringWithCode(normalized, sealed);
+      const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown };
+      if (typeof parsed.displayName === 'string' && parsed.displayName) p.displayName = parsed.displayName;
+      if (typeof parsed.al_id === 'string' && parsed.al_id) p.al_id = parsed.al_id;
+    } catch {
+      /* Blob unlesbar (falscher/abweichender Code) → Payload-Werte behalten. */
+    }
+  }
+  return p;
 }
 
 /**
