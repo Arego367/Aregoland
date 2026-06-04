@@ -36,6 +36,7 @@ import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { decryptBookingRelay } from "@/app/lib/booking-relay-crypto";
 import { handleAbsenceRelay } from "@/app/lib/absence-sync";
+import { decryptAbsenceRelay } from "@/app/lib/absence-relay-crypto";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
@@ -1080,8 +1081,18 @@ export function useInboxListener(args: InboxListenerArgs) {
         // autoritatives Status-Sync / Mitglieds-Meldung / Pull. Die gesamte
         // Logik (Berechtigung, autoritatives Fortschreiben, Rollen-gefilterte
         // Neu-Verteilung) lebt in absence-sync.ts.
-        if (msg.type === 'absence_relay' && typeof msg.kind === 'string') {
-          handleAbsenceRelay(msg as any).catch(() => {});
+        // 365a: Der Inhalt ist jetzt E2E-verschlüsselt (libsignal-Envelope,
+        // absence-relay-crypto.ts). Erst lokal entschlüsseln, dann an die
+        // gründer-autoritative Logik geben. Alt-Format (Klartext mit `kind`,
+        // evtl. noch im 24-h-Puffer in-flight) wird übergangsweise toleriert.
+        if (msg.type === 'absence_relay' && identity) {
+          if (typeof msg.kind === 'string') {
+            handleAbsenceRelay(msg as any).catch(() => {});
+          } else {
+            decryptAbsenceRelay(msg, identity.aregolandId)
+              .then((decrypted) => { if (decrypted) return handleAbsenceRelay(decrypted); })
+              .catch(() => {});
+          }
           return;
         }
 

@@ -37,6 +37,7 @@ import type { Space, SpaceMember } from "@/app/lib/spaces-domain";
 import { loadIdentity } from "@/app/auth/identity";
 import { memberRoleList } from "@/app/lib/spaces-domain";
 import { sendAbsenceRelay } from "@/app/lib/spaces-api";
+import { encryptAbsenceRelay } from "@/app/lib/absence-relay-crypto";
 import {
   loadAbsenceStatuses,
   saveAbsenceStatuses,
@@ -50,6 +51,21 @@ import {
 export { subscribeAbsenceChanged, notifyAbsenceChanged } from "@/app/lib/member-absence";
 
 const VALID_TYPES: readonly AbsenceStatusType[] = ["sick", "vacation", "homeoffice", "other"];
+
+// ── E2E-Relay (365a) ──
+// Verschlüsselt die `AbsenceRelayMessage` für den Empfänger (1:1-libsignal, wie
+// der Messenger) und postet nur den opaken Ciphertext-Envelope an den Server.
+// `false`, wenn keine Session aufgebaut werden kann (Ziel ohne Pre-Key-Bundle)
+// — fire-and-forget wie zuvor; der nächste Sync-Tick holt die Zustellung nach.
+async function relayAbsence(
+  myAregolandId: string,
+  targetUserId: string,
+  message: AbsenceRelayMessage,
+): Promise<boolean> {
+  const envelope = await encryptAbsenceRelay(myAregolandId, targetUserId, message);
+  if (!envelope) return false;
+  return sendAbsenceRelay(targetUserId, envelope);
+}
 
 // ── Lokale Space-Helfer ──
 function loadSpace(spaceId: string): Space | null {
@@ -112,7 +128,7 @@ export async function distributeAbsenceState(spaceId: string): Promise<void> {
     .filter((id): id is string => typeof id === "string" && id.length > 0);
   await Promise.all(
     recipients.map((memberId) =>
-      sendAbsenceRelay(memberId, {
+      relayAbsence(identity.aregolandId, memberId, {
         kind: "sync",
         spaceId,
         senderId: identity.aregolandId,
@@ -131,7 +147,7 @@ export async function requestAbsenceSyncFrom(
   requesterId: string,
 ): Promise<void> {
   if (!founderId || founderId === requesterId) return;
-  await sendAbsenceRelay(founderId, { kind: "request_sync", spaceId, requesterId }).catch(() => false);
+  await relayAbsence(requesterId, founderId, { kind: "request_sync", spaceId, requesterId }).catch(() => false);
 }
 
 // ── Mitglieds-Aktionen (aus der UI gerufen) ──
@@ -153,7 +169,7 @@ export async function reportAbsence(
   if (space.founderId === identity.aregolandId) {
     await distributeAbsenceState(record.spaceId);
   } else {
-    await sendAbsenceRelay(space.founderId, { kind: "report", spaceId: record.spaceId, absence: full }).catch(() => false);
+    await relayAbsence(identity.aregolandId, space.founderId, { kind: "report", spaceId: record.spaceId, absence: full }).catch(() => false);
   }
   return full;
 }
@@ -167,7 +183,7 @@ export async function withdrawAbsence(spaceId: string, absenceId: string): Promi
   if (space.founderId === identity.aregolandId) {
     await distributeAbsenceState(spaceId);
   } else if (existing) {
-    await sendAbsenceRelay(space.founderId, {
+    await relayAbsence(identity.aregolandId, space.founderId, {
       kind: "withdraw",
       spaceId,
       absenceId,
@@ -211,7 +227,7 @@ export async function handleAbsenceRelay(msg: AbsenceRelayMessage): Promise<void
 
   if (msg.kind === "request_sync") {
     if (!isMember(space, msg.requesterId)) return;
-    await sendAbsenceRelay(msg.requesterId, {
+    await relayAbsence(myId, msg.requesterId, {
       kind: "sync",
       spaceId: msg.spaceId,
       senderId: myId,

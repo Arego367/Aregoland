@@ -658,21 +658,25 @@ export async function postBookingRelay(
   }
 }
 
-// ── Absence-Relay (Aufgabe 189f, Modul 6.11) ─────────────────────────────────
-// Gründer-autoritatives Abwesenheits-Sync über den Server-Relay. `message` ist
-// eine `AbsenceRelayMessage` (siehe types.ts) — der Server hängt
-// `type: 'absence_relay'` davor und stellt sie an `target_user_id` zu (Live-WS
-// → verknüpfte Geräte → 24-h-Inbox-Puffer). Die Rollen-Filterung passiert
+// ── Absence-Relay (Aufgabe 189f/365a, Modul 6.11) ───────────────────────────
+// Gründer-autoritatives Abwesenheits-Sync über den Server-Relay.
+// 365a: `payload` ist ein opaker `AbsenceRelayEnvelope` (libsignal-Ciphertext,
+// siehe absence-relay-crypto.ts) — der eigentliche `AbsenceRelayMessage`-Inhalt
+// (inkl. der Freitexte `label`/`note`) ist E2E-verschlüsselt. Der Server hängt
+// `type: 'absence_relay'` davor und stellt den Envelope an `target_user_id` zu
+// (Live-WS → verknüpfte Geräte → 24-h-Inbox-Puffer); er sieht nur Ciphertext,
+// nie den Klartext. Verschlüsselt wird im Aufrufer (`relayAbsence` in
+// absence-sync.ts) vor dem Post; die Rollen-Sicht-Filterung passiert ebenfalls
 // sender-seitig (Gründer) vor dem Versand pro Empfänger.
 export async function sendAbsenceRelay(
   targetUserId: string,
-  message: import('@/app/types').AbsenceRelayMessage,
+  payload: import('@/app/lib/absence-relay-crypto').AbsenceRelayEnvelope,
 ): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/absence-relay`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ target_user_id: targetUserId, message }),
+      body: JSON.stringify({ target_user_id: targetUserId, message: payload }),
     });
     return res.ok;
   } catch {
