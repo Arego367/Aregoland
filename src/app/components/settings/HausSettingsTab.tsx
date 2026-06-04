@@ -2,22 +2,20 @@
  * HausSettingsTab — Sub-Seite „Haus" in den Einstellungen.
  *
  * Liste aller Häuser, in denen der Nutzer Mitglied ist. Pro Haus-Eintrag öffnet
- * ein Akkordeon mit den persönlichen Profil-Einstellungen für dieses Haus:
- * Spitzname und (bei Identitäts-Regel `mixed`) der useNickname-Toggle.
+ * ein Akkordeon mit den persönlichen Profil-Einstellungen für dieses Haus
+ * (Anzeige in der Menschen-Liste, Benachrichtigungen, Netzwerk-Helfer).
  *
  * Zentrale Pflege der Pro-Nutzer-pro-Haus-Einstellungen — einen eigenen
  * Profil-Tab im Haus-Detail (`SpacesScreen.tsx`) gibt es nicht mehr (Card 6.41).
- * Mechanik: Mutation auf `aregoland_spaces`-localStorage, Broadcast via
- * `notifySpacesChanged`.
  *
  * Akkordeon-Pattern aus 2.4.30 (Alltag).
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Home, Bell, BellOff } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { notifySpacesChanged, subscribeSpacesChanged } from "@/app/lib/spaces-events";
+import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
   getRoomFloatingSettings,
   setRoomFloatingSettings,
@@ -32,9 +30,6 @@ import {
   type HelperConfig,
 } from "@/app/lib/space-helper";
 import { getRewardBalance, POINTS_PER_STAR } from "@/app/lib/room-tasks";
-import { buildSyncPayload, type Space } from "@/app/lib/spaces-domain";
-import { sendSpaceSync } from "@/app/lib/spaces-api";
-import { SpaceVersionStore } from "@/app/lib/gossip";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
@@ -44,8 +39,6 @@ const SPACES_KEY = "aregoland_spaces";
 
 interface MinimalSpaceMember {
   aregolandId: string;
-  spaceNickname?: string;
-  useNickname?: boolean;
   role?: string;
   is_child?: boolean;
 }
@@ -55,7 +48,6 @@ interface MinimalSpace {
   name: string;
   color?: string;
   founderId?: string;
-  identityRule?: "real_name" | "nickname" | "nickname_only" | "mixed" | "role_based";
   members: MinimalSpaceMember[];
 }
 
@@ -67,11 +59,6 @@ function loadSpacesLocal(): MinimalSpace[] {
   } catch {
     return [];
   }
-}
-
-function saveSpacesLocal(spaces: MinimalSpace[]): void {
-  localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
-  notifySpacesChanged();
 }
 
 interface Props {
@@ -93,36 +80,6 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   useEffect(() => subscribeSpacesChanged(() => setSpaces(loadSpacesLocal())), []);
 
   const mySpaces = spaces.filter(s => s.members?.some(m => m.aregolandId === myId));
-
-  const updateMember = useCallback((spaceId: string, patch: Partial<MinimalSpaceMember>) => {
-    const all = loadSpacesLocal();
-    const next = all.map(s =>
-      s.id !== spaceId ? s : {
-        ...s,
-        members: s.members.map(m => m.aregolandId === myId ? { ...m, ...patch } : m),
-      }
-    );
-    saveSpacesLocal(next);
-    setSpaces(next);
-    // 216b: Spitzname/useNickname (6.42) an die anderen Mitglieder propagieren.
-    // saveSpacesLocal schreibt nur lokal — ohne Versions-Bump + Sync bliebe die
-    // Identitäts-Wahl auf diesem Gerät hängen. Wie `updateSpace` in SpacesScreen:
-    // Version erhöhen (zuerst, damit der Payload die neue versionMeta trägt) und
-    // einen Voll-Sync per Inbox an alle anderen Mitglieder schicken. Der eigene
-    // Spitzname bleibt beim Empfänger über `mergeSpaceMembers` lokal erhalten.
-    const updatedSpace = next.find(s => s.id === spaceId);
-    if (updatedSpace && myId) {
-      const myRole = updatedSpace.members.find(m => m.aregolandId === myId)?.role ?? "guest";
-      SpaceVersionStore.increment(spaceId, myId, myRole);
-      // 238b: Payload pro Empfänger bauen, damit Meldungen nur an Mitglieder
-      // mit der jeweiligen Ziel-Rolle gehen (Filterung in buildSyncPayload).
-      for (const m of updatedSpace.members) {
-        if (m.aregolandId !== myId) {
-          sendSpaceSync(m.aregolandId, buildSyncPayload(updatedSpace as unknown as Space, m.aregolandId)).catch(() => {});
-        }
-      }
-    }
-  }, [myId]);
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
@@ -152,23 +109,18 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
               const me = space.members.find(m => m.aregolandId === myId);
               const isOpen = openSpaceId === space.id;
               const initial = (space.name[0] ?? "?").toUpperCase();
-              const subtitle = me?.spaceNickname
-                ? t('hausSettings.subtitleWithNick', { nick: me.spaceNickname })
-                : t('hausSettings.subtitleNoNick');
               return (
                 <HouseAccordion
                   key={space.id}
                   initial={initial}
                   color={space.color}
                   title={space.name}
-                  subtitle={subtitle}
                   isOpen={isOpen}
                   onToggle={() => setOpenSpaceId(isOpen ? null : space.id)}
                 >
                   <HouseEditor
                     space={space}
                     me={me}
-                    onChange={(patch) => updateMember(space.id, patch)}
                   />
                 </HouseAccordion>
               );
@@ -185,14 +137,11 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
 function HouseEditor({
   space,
   me,
-  onChange,
 }: {
   space: MinimalSpace;
   me: MinimalSpaceMember | undefined;
-  onChange: (patch: Partial<MinimalSpaceMember>) => void;
 }) {
   const { t } = useTranslation();
-  const rule = space.identityRule ?? "real_name";
 
   // 1294-Erweiterung (CEO 2026-05-22): die vier Pro-Nutzer-pro-Haus-Toggles
   // aus dem heutigen Block „In Menschen-Liste" im Haus-Settings-Tab leben
@@ -262,48 +211,6 @@ function HouseEditor({
           </p>
         </div>
       )}
-
-      {/* Spitzname */}
-      <div className="space-y-2">
-        <label htmlFor={`nick-${space.id}`} className="text-xs font-medium text-gray-400">
-          {t('spaces.spaceNickname')}
-        </label>
-        <input
-          id={`nick-${space.id}`}
-          type="text"
-          defaultValue={me?.spaceNickname ?? ""}
-          placeholder={t('spaces.spaceNicknamePlaceholder')}
-          onBlur={(e) => {
-            const val = e.target.value.trim();
-            if (val !== (me?.spaceNickname ?? "")) {
-              onChange({ spaceNickname: val || undefined });
-            }
-          }}
-          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-          className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 transition-all"
-        />
-        {rule === "nickname_only" && !me?.spaceNickname && (
-          <p className="text-[11px] text-amber-400">{t('spaces.nicknameRequired')}</p>
-        )}
-        {rule === "real_name" && me?.spaceNickname && (
-          <p className="text-[11px] text-gray-500">{t('spaces.realNameEnforced')}</p>
-        )}
-      </div>
-
-      {/* useNickname-Toggle — nur bei "mixed" und wenn Spitzname vorhanden */}
-      {rule === "mixed" && me?.spaceNickname && (
-        <div className="flex items-center justify-between bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
-          <span className="text-sm text-gray-200">{t('spaces.showNickname')}</span>
-          <Toggle
-            tone="blue"
-            checked={!!me.useNickname}
-            onChange={(next) => onChange({ useNickname: next })}
-            aria-label={t('spaces.showNickname')}
-          />
-        </div>
-      )}
-
-      <div className="h-px bg-gray-700/40 my-1" />
 
       {/* Pro-Nutzer-Anzeige-Optionen (umgezogen aus Haus-Settings → Menschen) */}
 

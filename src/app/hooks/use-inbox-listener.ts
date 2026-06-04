@@ -920,7 +920,6 @@ export function useInboxListener(args: InboxListenerArgs) {
                   description: msg.space_description ?? '',
                   template: msg.space_template ?? 'community',
                   color: 'from-purple-600 to-fuchsia-500',
-                  identityRule: 'nickname',
                   founderId: msg.gruender_id ?? '',
                   members,
                   posts: [], channels: [], rooms: [], customRoles: [],
@@ -980,12 +979,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                 description: space.description ?? '',
                 template: space.template,
                 color: space.color,
-                identityRule: space.identityRule ?? 'nickname',
                 founderId: space.founderId,
-                // 216b: spaceNickname/useNickname mitschicken (Identitäts-Wahl, 6.42).
                 // 187i: `roles` (Multi-Role) mitschicken — sonst kommt beim Anfrager
                 // nur die Primär-`role` an. Fallback [role] für Bestand ohne roles.
-                members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
+                members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt })),
                 // 237g: Pro Anfrager auf die sichtbaren Kanäle filtern
                 // (filterChannelsForRecipient → canSeeChannel) — wie buildSyncPayload.
                 // Sonst liefe dieser Inline-Responder am Sende-Filter vorbei und
@@ -1016,7 +1013,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 features: space.features ?? {
                   channels: true, rooms: true, tasks: true, events: true,
                   news: true, timetable: true, absence: true, customRoles: true,
-                  fsk: true, publicVisibility: true, identityRule: true,
+                  fsk: true, publicVisibility: true,
                 },
                 // 213g: Reagieren-Beschränkung in die Sync-Antwort.
                 restrictReactions: space.restrictReactions ?? false,
@@ -1087,11 +1084,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (idx >= 0 && msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
               return;
             }
-            // 216b: Mitglieder mergen statt komplett ersetzen — eigener
-            // Spitzname/Schalter (6.42) bleibt erhalten, fremde Spitznamen
-            // kommen aus dem Sync. 238b: vor das Literal gezogen, damit der
-            // reports-Merge die eigene Rolle kennt.
-            const mergedMembers = mergeSpaceMembers(existing[idx]?.members, msg.members, identity?.aregolandId);
+            // Mitglieder über `mergeSpaceMembers` normalisieren (Rollen-Liste
+            // auffüllen). 238b: vor das Literal gezogen, damit der reports-Merge
+            // die eigene Rolle kennt.
+            const mergedMembers = mergeSpaceMembers(existing[idx]?.members, msg.members);
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -1099,7 +1095,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               description: msg.description ?? '',
               template: msg.template ?? 'community',
               color: msg.color ?? existing[idx]?.color ?? 'from-purple-600 to-fuchsia-500',
-              identityRule: msg.identityRule ?? 'nickname',
               founderId: msg.founderId ?? '',
               members: mergedMembers,
               // Aufgabe 213b: Eingehende Posts mit den lokalen vereinigen statt

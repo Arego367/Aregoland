@@ -447,7 +447,7 @@ export type { SpaceVersionMeta } from './gossip';
 
 // Aufgabe 1170a: Häkchen-Liste pro Raum. Der Gründer wählt bei Raum-Erstellung
 // welche Features sichtbar sind; nachträglich änderbar durch Founder/Admin.
-// 11 togglebare Features — Default für neue Räume kommt aus der Vorlage,
+// 10 togglebare Features — Default für neue Räume kommt aus der Vorlage,
 // bestehende Räume bekommen via Migration alle Features an.
 export interface SpaceFeatures {
   channels: boolean;
@@ -460,7 +460,6 @@ export interface SpaceFeatures {
   customRoles: boolean;
   fsk: boolean;
   publicVisibility: boolean;
-  identityRule: boolean;
 }
 
 // Aufgabe 1171b: Melde-System. Pro Raum eine Inbox von Meldungen — Mitglied
@@ -492,18 +491,13 @@ export interface SpaceSyncPayload {
   description: string;
   template: string;
   color: string;
-  identityRule: string;
   founderId: string;
   // 4.11: `is_child` wird vom `/space-sync`-Server-Handler per FSK-Lookup
   // angereichert, bevor der Payload an die anderen Mitglieder verteilt wird.
   // Client-Aufrufer müssen das Feld nicht setzen.
-  // 216b: `spaceNickname`/`useNickname` sind die Identitäts-Wahl des Mitglieds
-  // pro Haus (6.42). Vorher fehlten sie im Payload — fremde Mitglieder sahen bei
-  // `nickname_only`/`mixed` die Aregoland-ID statt des Spitznamens. Merge beim
-  // Empfänger via `mergeSpaceMembers` (eigene Wahl bleibt lokal erhalten).
   // 187i: `roles` = Multi-Role-Liste (Aufgabe 187). Optional für Abwärtskompat —
   // Alt-Clients schicken nur `role`, der Empfänger leitet `roles` daraus ab.
-  members: { aregolandId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean; spaceNickname?: string; useNickname?: boolean }[];
+  members: { aregolandId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean }[];
   channels: unknown[];
   customRoles: unknown[];
   // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).

@@ -151,7 +151,6 @@ import {
   type Room,
   type SpaceTemplate,
   type SpaceRole,
-  type IdentityRule,
   type SpaceAppearance,
   // Helpers
   loadSpaces,
@@ -531,8 +530,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=confirm, 2=transfer, 3=final
   const [transferToMember, setTransferToMember] = useState<string | null>(null);
   // 1266: Schutz-Schalter-Antrag (generisches Schema). Ersetzt den reinen FSK-
-  // Antrag aus 1258d — selber Forgejo-Pfad, nur erweitert um andere Schalter
-  // (Anzeigename-Regel, FSK-Modul-Toggle, Identitäts-Regel-Modul-Toggle).
+  // Antrag aus 1258d — selber Forgejo-Pfad, erweitert um den FSK-Modul-Toggle.
   // States `fskAntragInstitution`/`fskAntragWebsite`/`fskAntragEmail`/
   // `fskAntragSent`/`fskFreischaltcode` bleiben — sie sind unabhängig vom
   // konkreten Schalter und werden in jedem Antrag gebraucht.
@@ -542,9 +540,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskAntragStufe, setFskAntragStufe] = useState<6 | 12 | 16>(6);
   const [fskAntragSent, setFskAntragSent] = useState(false);
   const [fskFreischaltcode, setFskFreischaltcode] = useState("");
-  type ProtectionField = "fsk" | "identityRule" | "featureFsk" | "featureIdentityRule";
+  type ProtectionField = "fsk" | "featureFsk";
   const [protectionField, setProtectionField] = useState<ProtectionField>("fsk");
-  const [protectionTargetIdentityRule, setProtectionTargetIdentityRule] = useState<IdentityRule>("mixed");
   const [protectionJustification, setProtectionJustification] = useState("");
   // 1168 Sub c: Voucher-Stub im Raum-Abo (9.3-Pattern, ohne Funktion).
   const [roomVoucherCode, setRoomVoucherCode] = useState("");
@@ -1458,7 +1455,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const getSpaceCallDisplayName = useCallback((aregolandId: string) => {
     if (!selectedSpace) return aregolandId;
     const member = selectedSpace.members.find(m => m.aregolandId === aregolandId);
-    if (member) return memberDisplayName(member, selectedSpace);
+    if (member) return memberDisplayName(member);
     return aregolandId.slice(0, 8);
   }, [selectedSpace]);
 
@@ -1749,7 +1746,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         description: payload.spaceDesc ?? "",
         template: payload.template ?? "custom",
         color: tmpl.gradient,
-        identityRule: tmpl.defaultIdentityRule,
         founderId: payload.founderId ?? "",
         members: initialMembers,
         posts: [],
@@ -1773,10 +1769,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setView("detail");
       setActiveTab("overview");
       setInviteJoined(true);
-      // Toast bei nickname_only Spaces
-      if (newSpace.identityRule === "nickname_only") {
-        onShowToast?.(t('spaces.nicknameOnlyJoinHint'), "info");
-      }
       return true;
     } catch { return false; }
   }, [spaces, identity]);
@@ -1828,7 +1820,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
       const newSpace: Space = {
         id: data.spaceId, name: data.spaceName ?? "Space", description: "", template: (data.template ?? "custom") as SpaceTemplate,
-        color: tmpl.gradient, identityRule: tmpl.defaultIdentityRule, founderId: data.founderId ?? "",
+        color: tmpl.gradient, founderId: data.founderId ?? "",
         members: initialMembers, posts: [], channels: [], rooms: [], customRoles: [], tags: [],
         createdAt: new Date().toISOString(), visibility: "private",
         // 1258d: Kurzcode-Beitritt — FSK auf 18 (safe default) bis Sync den
@@ -2094,11 +2086,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Toggle in der Häkchen-Sicht. Pflicht-Features (chats, members) tauchen im
   // UI gar nicht auf — wenn doch jemand sie über die Konsole umlegt, lassen
   // wir die kein Effekt-Logik in handleCreateSpace.
-  // 1266: `fsk` und `identityRule` sind Pflicht-Features (Schutz-Schalter).
-  // Sie sind im UI nicht togglebar und der Toggle-Handler weist sie ab —
-  // Ausschalten läuft ausschließlich über den Schutz-Antrags-Pfad (Card 6.49
-  // in `6 Haus.md`). Doppel-Sicherung neben dem Feature-Group-Filter.
-  const PROTECTED_FEATURES: Readonly<Set<keyof SpaceFeatures>> = new Set(["fsk", "identityRule"]);
+  // 1266: `fsk` ist Pflicht-Feature (Schutz-Schalter). Im UI nicht togglebar,
+  // der Toggle-Handler weist es ab — Ausschalten läuft ausschließlich über den
+  // Schutz-Antrags-Pfad (Card 6.49 in `6 Haus.md`). Doppel-Sicherung neben dem
+  // Feature-Group-Filter.
+  const PROTECTED_FEATURES: Readonly<Set<keyof SpaceFeatures>> = new Set(["fsk"]);
   const toggleFeature = (key: keyof SpaceFeatures) => {
     if (PROTECTED_FEATURES.has(key)) return;
     setSelectedFeatures(prev => ({ ...prev, [key]: !prev[key] }));
@@ -2192,7 +2184,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       description: description.trim(),
       template: selectedTemplate,
       color: spaceBanner?.type === "color" ? spaceBanner.value : tmpl.gradient,
-      identityRule: tmpl.defaultIdentityRule,
       founderId: identity.aregolandId,
       members: [{
         aregolandId: identity.aregolandId,
@@ -2428,7 +2419,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const memberId = id.slice('palette-member:'.length);
       const member = selectedSpace?.members.find(m => m.aregolandId === memberId);
       setOrganigramActiveDragType('member');
-      setOrganigramActiveDragLabel(member ? memberDisplayName(member, selectedSpace ?? ({ identityRule: 'real_name', customRoles: [] } as unknown as Space)) : memberId);
+      setOrganigramActiveDragLabel(member ? memberDisplayName(member) : memberId);
     }
   }, [selectedSpace]);
 
@@ -3460,10 +3451,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // Daten mergen
           const p = data.payload;
           const existing = spaces.find(s => s.id === spaceId);
-          // 216b: Mitglieder mergen statt komplett ersetzen — sonst löscht ein
-          // ankommender Sync den eigenen Spitzname/Schalter (6.42). 238b: vor das
-          // Literal gezogen, damit der reports-Merge die eigene Rolle kennt.
-          const mergedMembers = mergeSpaceMembers(existing?.members, p.members, identity?.aregolandId);
+          // Mitglieder über `mergeSpaceMembers` normalisieren (Rollen-Liste
+          // auffüllen). 238b: vor das Literal gezogen, damit der reports-Merge die
+          // eigene Rolle kennt.
+          const mergedMembers = mergeSpaceMembers(existing?.members, p.members);
           const merged: Space = {
             ...(existing ?? {} as Space),
             id: spaceId,
@@ -3471,10 +3462,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             description: p.description ?? "",
             template: p.template ?? existing?.template ?? "community",
             color: p.color ?? existing?.color ?? "from-purple-600 to-fuchsia-500",
-            // 223b: Strengsten Standard wahren — fehlt das Feld im Sync, lokalen
-            // (strengeren) Wert behalten, Notwert "nickname_only" statt "nickname"
-            // (sonst Klarnamen-Leck bei Mitgliedern ohne useNickname).
-            identityRule: p.identityRule ?? existing?.identityRule ?? "nickname_only",
             founderId: p.founderId ?? "",
             members: mergedMembers,
             // Aufgabe 213b: Posts aus dem Meta-WS-Sync mit-übernehmen (Union),
@@ -5627,7 +5614,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               ) : (
                 <ul className="space-y-1.5 max-h-48 overflow-y-auto">
                   {withRole.map(m => {
-                    const name = memberDisplayName(m, selectedSpace);
+                    const name = memberDisplayName(m);
                     return (
                       <li key={m.aregolandId} className="flex items-center gap-2 bg-gray-800/50 rounded-lg p-2">
                         <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
@@ -5659,7 +5646,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               ) : (
                 <ul className="space-y-1.5 max-h-48 overflow-y-auto">
                   {withoutRole.map(m => {
-                    const name = memberDisplayName(m, selectedSpace);
+                    const name = memberDisplayName(m);
                     return (
                       <li key={m.aregolandId} className="flex items-center gap-2 bg-gray-800/50 rounded-lg p-2">
                         <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gray-600 to-gray-500 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
@@ -6525,10 +6512,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex items-center justify-between mb-2">
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white">
-                                {((() => { const m = selectedSpace.members.find(mm => mm.aregolandId === post.authorId); return m ? memberDisplayName(m, selectedSpace) : post.authorName; })()[0] ?? "?").toUpperCase()}
+                                {((() => { const m = selectedSpace.members.find(mm => mm.aregolandId === post.authorId); return m ? memberDisplayName(m) : post.authorName; })()[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
-                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === post.authorId); return m ? memberDisplayName(m, selectedSpace) : post.authorName; })()}</div>
+                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === post.authorId); return m ? memberDisplayName(m) : post.authorName; })()}</div>
                                 <div className="text-xs text-gray-500">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString()}</div>
                               </div>
                             </div>
@@ -6838,7 +6825,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           const authorLabel = isMe
                             ? t('day.miniChatYou')
                             : authorMember
-                              ? memberDisplayName(authorMember, selectedSpace)
+                              ? memberDisplayName(authorMember)
                               : msg.authorName;
                           const verb = t('day.taskDiscussionVerb', { title: msg.relatedTaskTitle ?? t('day.miniChatFallbackTitle') });
                           const preview = msg.text.length > 80 ? msg.text.slice(0, 80) + '…' : msg.text;
@@ -6892,7 +6879,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >
                             <div className={`max-w-[75%] ${isMe ? "order-2" : ""} relative`}>
                               {!isMe && (
-                                <span className="text-[10px] text-gray-500 font-medium ms-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === msg.authorId); return m ? memberDisplayName(m, selectedSpace) : msg.authorName; })()}</span>
+                                <span className="text-[10px] text-gray-500 font-medium ms-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === msg.authorId); return m ? memberDisplayName(m) : msg.authorName; })()}</span>
                               )}
                               {canReportMsg && (
                                 <button
@@ -7561,7 +7548,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // beim Anwenden Mitglieder per Rolle vorauswählen kann.
               const taskMembers = selectedSpace.members.map(m => ({
                 aregolandId: m.aregolandId,
-                displayName: memberDisplayName(m, selectedSpace),
+                displayName: memberDisplayName(m),
                 role: m.role,
               }));
               const customRoleNames = (selectedSpace.customRoles ?? []).map(cr => cr.name);
@@ -7621,7 +7608,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Sortierung — alphabetisch oder nach Beitritts-Reihenfolge (1159a)
               const sortedMembers = [...membersWithDate].sort((a, b) => {
                 const cmp = memberSort === "name"
-                  ? memberDisplayName(a, selectedSpace).localeCompare(memberDisplayName(b, selectedSpace))
+                  ? memberDisplayName(a).localeCompare(memberDisplayName(b))
                   : new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
                 return memberSortAsc ? cmp : -cmp;
               });
@@ -7646,14 +7633,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const renderMember = (member: typeof membersWithDate[0]) => {
                 const isMe = member.aregolandId === identity?.aregolandId;
-                const name = memberDisplayName(member, selectedSpace);
+                const name = memberDisplayName(member);
                 const isKidMarked = !isMe && isProtectedChildInRoom(selectedSpace.id, member.aregolandId, member.is_child);
                 const guardianEntry = isKidMarked ? getVerwalterForKindInRoom(selectedSpace.id, member.aregolandId) : null;
                 const guardianMember = guardianEntry
                   ? selectedSpace.members.find(m => m.aregolandId === guardianEntry.parentId)
                   : null;
                 const guardianName = guardianMember
-                  ? memberDisplayName(guardianMember, selectedSpace)
+                  ? memberDisplayName(guardianMember)
                   : (guardianEntry?.parentName ?? null);
                 const canRemove = canRemoveMembers && !isMe && member.role !== "founder";
 
@@ -8147,7 +8134,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <div className="flex flex-wrap gap-1.5">
                                     {effectiveMembers.map(m => {
                                       const isMe = m.aregolandId === viewerAregolandId;
-                                      const name = memberDisplayName(m, selectedSpace);
+                                      const name = memberDisplayName(m);
                                       const memberChip = (
                                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-gray-900/60 text-[11px] text-gray-300 border border-gray-700/40">
                                           <span className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[9px] font-bold text-white">
@@ -8283,7 +8270,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.membersPaletteHeading')}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {selectedSpace.members.map(m => {
-                          const name = memberDisplayName(m, selectedSpace);
+                          const name = memberDisplayName(m);
                           return (
                             <OrgDraggable key={m.aregolandId} id={`palette-member:${m.aregolandId}`}>
                               <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-gray-900/60 text-[11px] text-gray-200 border border-gray-700/60 select-none">
@@ -8461,58 +8448,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       );
                     })()}
                   </SettingsSection>
-
-                  {/* ── Anzeigename ── */}
-                  <div>
-                  <SettingsSection id="displayname" icon={<User size={16} aria-hidden="true" />} title={t('spaces.displayNameRule')} visible={canSeeSection("visibility")} isOpen={settingsOpen["displayname"] ?? false} onToggle={() => toggleSection("displayname")}>
-                    {/* 1266: Anzeigename-Regel ist Schutz-Schalter und nur über
-                        Antrags-Pfad änderbar (Linie C). UI zeigt den aktuellen
-                        Wert read-only mit Lock-Hinweis und Sprung-Link zur
-                        Schutz-Antrags-Sektion. */}
-                    <div className="space-y-3">
-                      <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3 space-y-2">
-                        <div className="flex items-start gap-2">
-                          <Shield size={14} className="text-orange-400 shrink-0 mt-0.5"  aria-hidden="true" />
-                          <p className="text-xs text-orange-300/90 leading-relaxed">{t('spaces.displayNameLockExplanation')}</p>
-                        </div>
-                        {/* 223b: Sprung-Link nur für Gründer — die Ziel-Sektion
-                            spaceFsk ist visible={myRole === "founder"}. Sonst
-                            klappt der Link für Admins nichts auf (toter Link). */}
-                        {myRole === "founder" && (
-                          <button
-                            onClick={() => { if (!settingsOpen["spaceFsk"]) toggleSection("spaceFsk"); }}
-                            className="text-[11px] font-medium text-orange-300 hover:text-orange-200 underline"
-                            aria-label={t('spaces.displayNameLockGoToRequest')}
-                          >
-                            {t('spaces.displayNameLockGoToRequest')} →
-                          </button>
-                        )}
-                      </div>
-                      <div className="space-y-1.5">
-                        {([
-                          { id: "mixed" as IdentityRule, label: t('spaces.displayMixed'), desc: t('spaces.displayMixedDesc') },
-                          { id: "real_name" as IdentityRule, label: t('spaces.displayRealName'), desc: t('spaces.displayRealNameDesc') },
-                          { id: "nickname_only" as IdentityRule, label: t('spaces.displayNicknameOnly'), desc: t('spaces.displayNicknameOnlyDesc') },
-                          { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased'), desc: t('spaces.displayRoleBasedDesc') },
-                        ]).map(opt => {
-                          const active = selectedSpace.identityRule === opt.id || (opt.id === "mixed" && !["real_name", "nickname_only", "role_based"].includes(selectedSpace.identityRule));
-                          return (
-                            <div key={opt.id}
-                              aria-disabled="true"
-                              className={`w-full flex flex-col px-3 py-2.5 rounded-xl text-start border ${
-                                active
-                                  ? "bg-blue-600/20 text-blue-400 border-blue-500/50"
-                                  : "bg-gray-800/30 text-gray-600 border-gray-700/40 opacity-50"
-                              }`}>
-                              <span className="text-xs font-medium">{opt.label}</span>
-                              <span className="text-[10px] opacity-70 mt-0.5">{opt.desc}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </SettingsSection>
-                  </div>
 
                   {/* ── Tags ── */}
                   <SettingsSection id="tags" icon={<Tag size={16} aria-hidden="true" />} title={t('spaces.tags')} visible={canSeeSection("tags")} isOpen={settingsOpen["tags"] ?? false} onToggle={() => toggleSection("tags")}>
@@ -9799,16 +9734,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <span className="font-medium text-white">FSK {selectedSpace.fsk}</span>
                               </div>
                               <div className="flex items-center justify-between text-xs">
-                                <span className="text-gray-500">{t('spaces.displayNameRule')}</span>
-                                <span className="font-medium text-white">{selectedSpace.identityRule === "nickname_only" ? t('spaces.displayNicknameOnly') : selectedSpace.identityRule === "real_name" ? t('spaces.displayRealName') : selectedSpace.identityRule === "role_based" ? t('spaces.displayRoleBased') : t('spaces.displayMixed')}</span>
-                              </div>
-                              <div className="flex items-center justify-between text-xs">
                                 <span className="text-gray-500">FSK-Modul</span>
                                 <span className="font-medium text-white">{(selectedSpace.features?.fsk ?? true) ? '✓ an' : '✕ aus'}</span>
-                              </div>
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="text-gray-500">Identitäts-Regel-Modul</span>
-                                <span className="font-medium text-white">{(selectedSpace.features?.identityRule ?? true) ? '✓ an' : '✕ aus'}</span>
                               </div>
                             </div>
 
@@ -9828,9 +9755,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <div className="grid grid-cols-2 gap-2">
                                     {([
                                       { id: "fsk" as ProtectionField, label: t('spaces.protectionFieldFsk') },
-                                      { id: "identityRule" as ProtectionField, label: t('spaces.protectionFieldIdentityRule') },
                                       { id: "featureFsk" as ProtectionField, label: t('spaces.protectionFieldFeatureFsk') },
-                                      { id: "featureIdentityRule" as ProtectionField, label: t('spaces.protectionFieldFeatureIdentityRule') },
                                     ]).map(opt => (
                                       <button key={opt.id} onClick={() => setProtectionField(opt.id)}
                                         className={`py-2 px-3 rounded-xl text-[11px] font-medium transition-all text-start ${protectionField === opt.id ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
@@ -9867,30 +9792,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       })}
                                     </div>
                                   )}
-                                  {protectionField === "identityRule" && (
-                                    <div role="radiogroup" aria-label={t('spaces.protectionTargetLabel')} className="grid grid-cols-1 gap-1.5">
-                                      {([
-                                        { id: "mixed" as IdentityRule, label: t('spaces.displayMixed') },
-                                        { id: "real_name" as IdentityRule, label: t('spaces.displayRealName') },
-                                        { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased') },
-                                      ]).map(opt => {
-                                        const active = protectionTargetIdentityRule === opt.id;
-                                        return (
-                                          <button
-                                            key={opt.id}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={active}
-                                            onClick={() => setProtectionTargetIdentityRule(opt.id)}
-                                            className={`inline-flex items-center min-h-[44px] py-2 px-3 rounded-xl text-xs font-medium transition-all text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
-                                          >
-                                            {opt.label}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-                                  {(protectionField === "featureFsk" || protectionField === "featureIdentityRule") && (
+                                  {protectionField === "featureFsk" && (
                                     <div className="bg-gray-800 rounded-xl px-3 py-2 text-xs text-gray-300">{t('spaces.protectionTargetFeatureOff')}</div>
                                   )}
                                 </div>
@@ -9921,18 +9823,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   block
                                   onClick={async () => {
                                     // 1266: Generisches Issue-Schema. `field` ist der Schutz-Schalter,
-                                    // `target_value` der Wunsch-Wert (FSK-Stufe / IdentityRule / "off").
+                                    // `target_value` der Wunsch-Wert (FSK-Stufe / "off").
                                     // Label `schutz-antrag` löst den bisherigen `fsk-antrag`-Pfad ab —
                                     // FSK-Senkung ist nur einer der Schalter, alle laufen denselben Weg.
                                     const targetValue =
                                       protectionField === "fsk" ? `FSK ${fskAntragStufe}` :
-                                      protectionField === "identityRule" ? (protectionTargetIdentityRule === "real_name" ? t('spaces.displayRealName') : protectionTargetIdentityRule === "role_based" ? t('spaces.displayRoleBased') : t('spaces.displayMixed')) :
                                       t('spaces.protectionTargetFeatureOff');
                                     const fieldLabel =
                                       protectionField === "fsk" ? t('spaces.protectionFieldFsk') :
-                                      protectionField === "identityRule" ? t('spaces.protectionFieldIdentityRule') :
-                                      protectionField === "featureFsk" ? t('spaces.protectionFieldFeatureFsk') :
-                                      t('spaces.protectionFieldFeatureIdentityRule');
+                                      t('spaces.protectionFieldFeatureFsk');
                                     const title = `Schutz-Antrag: ${selectedSpace.name} → ${fieldLabel} (${targetValue})`;
                                     const body = [
                                       `| Feld | Wert |`,
@@ -10399,7 +10298,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <ol className="space-y-2">
                               {effective.map((aid, idx) => {
                                 const m = selectedSpace.members.find(mm => mm.aregolandId === aid);
-                                const name = m ? memberDisplayName(m, selectedSpace) : aid;
+                                const name = m ? memberDisplayName(m) : aid;
                                 return (
                                   <li key={aid} className="flex items-center gap-2 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2">
                                     <span className="text-xs font-bold text-yellow-400 w-5 text-center">{idx + 1}</span>
@@ -12945,9 +12844,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               className="w-4 h-4 accent-purple-500 shrink-0"
                             />
                             <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
-                              {(memberDisplayName(m, selectedSpace)[0] ?? "").toUpperCase()}
+                              {(memberDisplayName(m)[0] ?? "").toUpperCase()}
                             </div>
-                            <span className="text-xs text-gray-200 truncate flex-1">{memberDisplayName(m, selectedSpace)}</span>
+                            <span className="text-xs text-gray-200 truncate flex-1">{memberDisplayName(m)}</span>
                             <span className={`text-[9px] ${ROLE_COLORS[m.role]?.text ?? "text-gray-500"}`}>{t(`spaces.role_${m.role}`)}</span>
                           </label>
                         );

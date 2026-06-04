@@ -18,7 +18,6 @@ import { type OrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/or
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { ensureSpacePayState, type SpacePayStatus } from "@/app/auth/space-subscription";
 import type { SpaceFeatures, SpaceReport, SpaceSyncPayload } from "@/app/lib/spaces-api";
-import i18n from "@/i18n/i18n";
 
 export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -26,7 +25,6 @@ export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
 export type SpaceTemplate = "family" | "school" | "club" | "work" | "government" | "community" | "custom";
 export type SpaceRole = "founder" | "admin" | "guest";
-export type IdentityRule = "real_name" | "nickname" | "nickname_only" | "mixed" | "role_based";
 
 export interface SpaceMember {
   aregolandId: string;
@@ -48,8 +46,6 @@ export interface SpaceMember {
    */
   roles?: (SpaceRole | string)[];
   joinedAt?: string;
-  spaceNickname?: string;
-  useNickname?: boolean;
   // 1172c: Belohnungs-Bilanz pro Kind in diesem Raum. Werden in der
   // `room-tasks.ts`-Funktion `awardRoomTaskCompletion` aktualisiert, sobald
   // eine RoomTask mit `rewardPoints` auf `done` geht und der Bearbeiter als
@@ -181,7 +177,6 @@ export interface Space {
   description: string;
   template: SpaceTemplate;
   color: string;
-  identityRule: IdentityRule;
   founderId: string;
   members: SpaceMember[];
   posts: SpacePost[];
@@ -296,7 +291,6 @@ export const ALL_FEATURES_ON: SpaceFeatures = {
   customRoles: true,
   fsk: true,
   publicVisibility: true,
-  identityRule: true,
 };
 
 // "All off" — Simple-View für die Vorlage „Benutzerdefiniert" (Gründer baut
@@ -312,7 +306,6 @@ export const ALL_FEATURES_OFF: SpaceFeatures = {
   customRoles: false,
   fsk: false,
   publicVisibility: false,
-  identityRule: false,
 };
 
 /** Normalisiert ein SpaceFeatures-Objekt: füllt fehlende Keys mit dem Fallback auf. */
@@ -330,7 +323,6 @@ export function normalizeFeatures(value: unknown, fallback: SpaceFeatures): Spac
     customRoles: v.customRoles ?? fallback.customRoles,
     fsk: v.fsk ?? fallback.fsk,
     publicVisibility: v.publicVisibility ?? fallback.publicVisibility,
-    identityRule: v.identityRule ?? fallback.identityRule,
   };
 }
 
@@ -485,10 +477,10 @@ export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<S
 }
 
 // Aufgabe 1170b/c: gemeinsame Anzeige-Gruppen der togglebaren Features.
-// 1266: `fsk` und `identityRule` sind Pflicht-Features (Schutz-Schalter) und
-// werden hier NICHT mehr aufgeführt — sie sind in jedem neuen Raum immer an
-// (siehe `featuresWithProtection()` in den Vorlagen-Defaults). Wer sie
-// dennoch ausschalten will, geht über den Schutz-Antrags-Pfad (Card 6.49).
+// 1266: `fsk` ist ein Pflicht-Feature (Schutz-Schalter) und wird hier NICHT
+// aufgeführt — es ist in jedem neuen Raum immer an (siehe
+// `featuresWithProtection()` in den Vorlagen-Defaults). Wer es dennoch
+// ausschalten will, geht über den Schutz-Antrags-Pfad (Card 6.49).
 export const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
   { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'rooms'] },
   { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable'] },
@@ -523,8 +515,6 @@ export function featureHasContent(space: Space, key: keyof SpaceFeatures): boole
       return (space.fsk ?? 18) !== 18;
     case "publicVisibility":
       return (space.visibility ?? "private") === "public";
-    case "identityRule":
-      return space.identityRule !== "mixed";
   }
 }
 
@@ -536,7 +526,6 @@ export const AREGOLAND_OFFICIAL_SPACE: Space = {
   description: "P2P Messenger & Social Media. Kindersicher ab FSK 6 — by Design.",
   template: "community",
   color: "from-blue-600 via-purple-600 to-indigo-700",
-  identityRule: "nickname",
   founderId: "aregoland",
   members: [],
   posts: [],
@@ -893,14 +882,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     description: space.description,
     template: space.template,
     color: space.color,
-    identityRule: space.identityRule,
     founderId: space.founderId,
-    // 216b: spaceNickname/useNickname mitschicken (Identitäts-Wahl pro Haus,
-    // 6.42). undefined-Felder fallen bei JSON.stringify automatisch raus.
     // 187i: `roles` (Multi-Role-Liste) mit-syncen, sonst sieht das Zielgerät nur
     // die abgeleitete Primär-`role` und verliert Zweit-/Dritt-Rollen still.
     // Alt-Clients ignorieren das Feld und nutzen weiter `role`.
-    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
+    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt })),
     // 237g: Pro Empfänger auf die Kanäle filtern, die seine Rolle sehen darf
     // (canSeeChannel) — die Struktur nicht-öffentlicher Kanäle darf nicht auf
     // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur global/public).
@@ -972,69 +958,35 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
   };
 }
 
-/** Anzeigename eines Mitglieds im Space */
-export function memberDisplayName(member: SpaceMember, space: Pick<Space, "identityRule" | "customRoles">): string {
-  const identityRule = space.identityRule;
-  if (identityRule === "nickname_only") {
-    return member.spaceNickname || member.aregolandId;
-  }
-  if (identityRule === "real_name") {
-    return member.displayName || member.aregolandId;
-  }
-  if (identityRule === "role_based") {
-    if (member.role === "founder" || member.role === "admin" || member.role === "guest") {
-      return i18n.t(`spaces.role_${member.role}`);
-    }
-    const custom = (space.customRoles ?? []).find(cr => cr.name === member.role);
-    if (custom) return custom.name;
-    return member.displayName || member.aregolandId;
-  }
-  // "mixed" / "nickname" / default: Mitglied entscheidet per useNickname
-  if (member.useNickname && member.spaceNickname) {
-    return member.spaceNickname;
-  }
+/**
+ * Anzeigename eines Mitglieds im Space.
+ *
+ * 216i (Aras-Entscheidung Schritt H): die separate Identitäts-Regel pro Raum
+ * ist abgeschafft — Sichtbarkeit läuft allein über Rollen (wer einen Raum/Kanal
+ * sieht, entscheidet `visibleRoles`/`readRoles`, nicht eine Namens-Maske). Der
+ * Anzeigename ist daher schlicht der echte Name; eine Maskierung gibt es nicht
+ * mehr.
+ */
+export function memberDisplayName(member: SpaceMember): string {
   return member.displayName || member.aregolandId;
 }
 
 /**
- * 216b: Mitglieder-Liste aus einem Sync übernehmen, ohne die mitglied-eigene
- * Identitäts-Wahl (`spaceNickname`/`useNickname`, 6.42) zu zerstören.
+ * Mitglieder-Liste aus einem Sync übernehmen. Wer Mitglied ist, kommt komplett
+ * aus dem Sync (Voll-Ersetzung über die LWW-Versionsprüfung wie bisher).
  *
- * Wer Mitglied ist, kommt weiter komplett aus dem Sync (Voll-Ersetzung über
- * die LWW-Versionsprüfung wie bisher). Gemerged werden nur zwei Sonderfälle:
- *  - Eigenes Mitglied (`selfId`): Spitzname/Schalter bleiben IMMER der lokale
- *    Stand. Der Empfänger ist die Quelle für die eigene Identität — ein fremder
- *    Sender kennt nur einen evtl. veralteten oder (bei Alt-Clients) leeren Wert
- *    und würde sonst den gerade gesetzten eigenen Spitznamen wieder löschen.
- *  - Fremdes Mitglied: Spitzname/Schalter aus dem Sync übernehmen, wenn der
- *    Payload sie trägt; fehlen sie (Sender mit altem Code), bleibt der lokale
- *    Stand erhalten statt ihn zu löschen.
+ * 187i: `roles` konsistent auffüllen — trägt der eingehende Payload schon eine
+ * Liste, gewinnt sie (Voll-Ersetzung wie der Rest des Mitglieds); fehlt sie
+ * (Alt-Client schickt nur `role`), wird sie aus `role` abgeleitet, statt den
+ * Mehrfach-Rollen-Stand still zu verlieren. `normalizeMemberRoles` leitet `role`
+ * daraus neu ab.
  */
 export function mergeSpaceMembers(
   existing: SpaceMember[] | undefined,
   incoming: SpaceMember[] | undefined,
-  selfId: string | undefined,
 ): SpaceMember[] {
   if (!incoming) return existing ?? [];
-  const localById = new Map((existing ?? []).map(m => [m.aregolandId, m]));
-  return incoming.map(inc => {
-    const local = localById.get(inc.aregolandId);
-    // 187i: `roles` konsistent auffüllen. Trägt der eingehende Payload schon eine
-    // Liste, gewinnt sie (Voll-Ersetzung wie der Rest des Mitglieds); fehlt sie
-    // (Alt-Client schickt nur `role`), aus `role` ableiten, statt den lokalen
-    // Stand zu verlieren. `normalizeMemberRoles` leitet `role` neu ab.
-    if (selfId && inc.aregolandId === selfId) {
-      // Eigene Identität: lokalen Spitzname/Schalter behalten.
-      return normalizeMemberRoles({ ...inc, spaceNickname: local?.spaceNickname, useNickname: local?.useNickname });
-    }
-    const spaceNickname = inc.spaceNickname ?? local?.spaceNickname;
-    const useNickname = inc.useNickname ?? local?.useNickname;
-    return normalizeMemberRoles({
-      ...inc,
-      ...(spaceNickname !== undefined ? { spaceNickname } : {}),
-      ...(useNickname !== undefined ? { useNickname } : {}),
-    });
-  });
+  return incoming.map(inc => normalizeMemberRoles(inc));
 }
 
 export const ORDER_KEY = "aregoland_spaces_order";
@@ -1312,13 +1264,11 @@ export function featuresFromKeys(...keys: (keyof SpaceFeatures)[]): SpaceFeature
 }
 
 // 1266: Vorlagen-Defaults sind die strengsten verfügbaren Werte (Linie C aus
-// Aras' Schutz-Pfad). `defaultIdentityRule` ist überall `nickname_only` —
-// Klarnamen sind über den Antrags-Pfad freischaltbar (siehe Card 6.49 in
-// `6 Haus.md`). `fsk` und `identityRule` sind Pflicht-Features (jedes Template
-// trägt sie immer mit, der Häkchen-Schritt zeigt sie nicht als Toggle).
-// Die Vorlagen-spezifischen Features bleiben sonst wie 1170a.
+// Aras' Schutz-Pfad). `fsk` ist Pflicht-Feature (jedes Template trägt es immer
+// mit, der Häkchen-Schritt zeigt es nicht als Toggle). Die Vorlagen-spezifischen
+// Features bleiben sonst wie 1170a.
 export function featuresWithProtection(...keys: (keyof SpaceFeatures)[]): SpaceFeatures {
-  return featuresFromKeys("fsk", "identityRule", ...keys);
+  return featuresFromKeys("fsk", ...keys);
 }
 
 export const TEMPLATES: {
@@ -1326,42 +1276,34 @@ export const TEMPLATES: {
   icon: typeof Home;
   color: string;
   gradient: string;
-  defaultIdentityRule: IdentityRule;
   defaultFeatures: SpaceFeatures;
 }[] = [
   {
     id: "family", icon: Home, color: "text-pink-400", gradient: "from-pink-600 to-rose-500",
-    defaultIdentityRule: "nickname_only",
     defaultFeatures: featuresWithProtection("tasks", "events", "absence", "news"),
   },
   {
     id: "school", icon: School, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
-    defaultIdentityRule: "nickname_only",
     defaultFeatures: featuresWithProtection("timetable", "tasks", "events", "news", "absence"),
   },
   {
     id: "club", icon: Heart, color: "text-orange-400", gradient: "from-orange-600 to-amber-500",
-    defaultIdentityRule: "nickname_only",
     defaultFeatures: featuresWithProtection("events", "tasks", "channels", "news", "absence"),
   },
   {
     id: "work", icon: Briefcase, color: "text-indigo-400", gradient: "from-indigo-600 to-violet-500",
-    defaultIdentityRule: "nickname_only",
     defaultFeatures: featuresWithProtection("channels", "tasks", "customRoles", "news", "absence"),
   },
   {
     id: "government", icon: Landmark, color: "text-emerald-400", gradient: "from-emerald-600 to-teal-500",
-    defaultIdentityRule: "nickname_only",
     defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
   },
   {
     id: "community", icon: Globe, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
-    defaultIdentityRule: "nickname_only",
     defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
   },
   {
     id: "custom", icon: Wrench, color: "text-gray-400", gradient: "from-gray-600 to-gray-500",
-    defaultIdentityRule: "nickname_only",
     defaultFeatures: featuresWithProtection(),
   },
 ];

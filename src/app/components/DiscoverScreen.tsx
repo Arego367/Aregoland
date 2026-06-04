@@ -74,7 +74,6 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [newSpaceName, setNewSpaceName] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<ConnectCategory>("dating");
   const [description, setDescription] = useState("");
-  const [identityRule, setIdentityRule] = useState<"real_name" | "nickname">("nickname");
   const [requireVerification, setRequireVerification] = useState(false);
 
   const handleCreateSpace = () => {
@@ -145,29 +144,6 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 rows={4}
                 className="w-full bg-gray-800 border border-gray-700 rounded-xl p-4 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all resize-none"
               />
-            </div>
-
-            {/* Identity Rules */}
-            <div className="space-y-3">
-              <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.identity')}</label>
-              <div className="bg-gray-800 rounded-xl p-1 border border-gray-700 flex">
-                {([
-                  { id: "nickname", label: t('discover.nicknameAllowed') },
-                  { id: "real_name", label: t('discover.realNameRequired') }
-                ] as const).map((rule) => (
-                  <button
-                    key={rule.id}
-                    onClick={() => setIdentityRule(rule.id)}
-                    className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
-                      identityRule === rule.id 
-                        ? "bg-gray-700 text-white shadow-sm" 
-                        : "text-gray-400 hover:text-gray-200"
-                    }`}
-                  >
-                    {rule.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Verification Toggle */}

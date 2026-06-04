@@ -65,8 +65,8 @@ export default function ReportsTab({
     const target = findMember(r.targetId);
     const reporter = r.reporterAnonymous ? null : findMember(r.reporterId);
     const targetLabel = r.type === "member"
-      ? (target ? memberDisplayName(target, selectedSpace) : r.targetId)
-      : (target ? memberDisplayName(target, selectedSpace) : r.targetId);
+      ? (target ? memberDisplayName(target) : r.targetId)
+      : (target ? memberDisplayName(target) : r.targetId);
     const seen = isReportSeen(r.id);
     const attachedBlock = softBlocksByReport[r.id];
     const attachedBan = permanentBansByReport[r.id];
@@ -107,7 +107,7 @@ export default function ReportsTab({
                     onClick={() => setActiveTab("members")}
                     className="text-blue-400 hover:text-blue-300 underline underline-offset-2"
                   >
-                    {memberDisplayName(reporter, selectedSpace)}
+                    {memberDisplayName(reporter)}
                   </button>
                 ) : (
                   <span className="text-gray-500 font-mono">{r.reporterId}</span>
