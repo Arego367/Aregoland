@@ -26,12 +26,19 @@
  * 4xx werden ohne Retry verworfen (eigener Fehler, Retry zwecklos).
  */
 
-import { UserIdentity, getSigningKey } from "@/app/auth/identity";
+import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, ContactSharePayload } from "@/app/auth/share";
 import { loadContacts } from "@/app/auth/contacts";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { loadDiscoverableFields } from "@/app/lib/directory";
+import {
+  type ContactOutboxItem,
+  addContactOutbox,
+  removeContactOutbox,
+  getContactOutboxForTarget,
+  loadContactOutbox,
+} from "@/app/lib/contact-outbox";
 
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
 
@@ -43,12 +50,18 @@ interface PostResult {
   status: number;
   /** Server-`error`-Feld bei 4xx (z.B. `requests_disabled`), sonst null. */
   error: string | null;
+  /** 202-Body-Feld `delivered`: true = live an mindestens einen Socket der
+   *  Gegenseite zugestellt, false = Ziel offline (nach 371d kein Server-Puffer
+   *  mehr → Sender-Outbox + Presence-Wiederholung). null = unbekannt (Netz-
+   *  Fehler oder kein/ungültiger Body). */
+  delivered: boolean | null;
 }
 
 /** POST mit 3× Retry + exponentiellem Backoff. 4xx ohne Retry (eigener Fehler).
  *  Liefert Status + Server-`error` mit, damit der Aufrufer einen 403
  *  `requests_disabled` (343c-Schutzschalter) von einem echten Fehler trennen
- *  kann. */
+ *  kann. 371c: liest zusätzlich `delivered` aus dem 202-Body — der Sender weiß
+ *  damit, ob live zugestellt wurde oder die Outbox greifen muss. */
 async function postWithRetry(url: string, body: string): Promise<PostResult> {
   let lastStatus = 0;
   for (let attempt = 0; attempt < BACKOFF_MS.length; attempt++) {
@@ -58,7 +71,16 @@ async function postWithRetry(url: string, body: string): Promise<PostResult> {
         headers: { "Content-Type": "application/json" },
         body,
       });
-      if (res.ok) return { ok: true, status: res.status, error: null };
+      if (res.ok) {
+        let delivered: boolean | null = null;
+        try {
+          const j = await res.json();
+          if (j && typeof j.delivered === "boolean") delivered = j.delivered;
+        } catch {
+          /* kein/leerer JSON-Body — delivered bleibt unbekannt */
+        }
+        return { ok: true, status: res.status, error: null, delivered };
+      }
       if (res.status >= 400 && res.status < 500) {
         // Eigener Fehler, Retry zwecklos — Server-`error` für den Aufrufer lesen.
         let error: string | null = null;
@@ -68,7 +90,7 @@ async function postWithRetry(url: string, body: string): Promise<PostResult> {
         } catch {
           /* kein JSON-Body */
         }
-        return { ok: false, status: res.status, error };
+        return { ok: false, status: res.status, error, delivered: null };
       }
       lastStatus = res.status;
     } catch {
@@ -78,7 +100,7 @@ async function postWithRetry(url: string, body: string): Promise<PostResult> {
       await new Promise((r) => setTimeout(r, BACKOFF_MS[attempt]));
     }
   }
-  return { ok: false, status: lastStatus, error: null };
+  return { ok: false, status: lastStatus, error: null, delivered: null };
 }
 
 /** Signiert den Eigentümer-Nachweis (306) für einen Lieferweg. null bei Fehler. */
@@ -145,11 +167,11 @@ async function deliverShare(
   targetAregolandId: string,
   recipientPublicKeyJwk?: JsonWebKey | null,
 ): Promise<PostResult> {
-  if (!identity) return { ok: false, status: 0, error: null };
+  if (!identity) return { ok: false, status: 0, error: null, delivered: null };
   const full = createSharePayload(identity, 24 * 60 * 60 * 1000);
   const timestamp = Date.now();
   const signature = await signOwnership(kind, identity, targetAregolandId, timestamp);
-  if (!signature) return { ok: false, status: 0, error: null };
+  if (!signature) return { ok: false, status: 0, error: null, delivered: null };
   const url = `${location.protocol}//${location.host}/${kind}/${encodeURIComponent(targetAregolandId)}`;
 
   // 366x: Ist der Empfänger-Pubkey bekannt (Sym-Pairing: aus dem gescannten/
@@ -177,6 +199,38 @@ async function deliverShare(
   return postWithRetry(url, body);
 }
 
+/** Anzeigename eines Ziels aus den lokalen Kontakten (nur für die Hinweis-Karte
+ *  bei Touch-Konten — bei Verzeichnis-Anfragen an Nicht-Kontakte bleibt er leer
+ *  und die Karte zeigt einen neutralen Platzhalter). */
+function resolveTargetName(targetAregolandId: string): string | undefined {
+  return loadContacts().find((c) => c.aregolandId === targetAregolandId)?.displayName;
+}
+
+/**
+ * 371c — Outbox nach einem Sende-Versuch abgleichen:
+ *  - `delivered: true`  → live zugestellt, Auftrag erledigt → entfernen.
+ *  - `delivered: false` → Ziel offline (kein Server-Puffer mehr) → einreihen,
+ *    damit der Presence-Weckruf die Wiederholung auslöst.
+ *  - 4xx (z.B. `requests_disabled`) → Anfrage abgelehnt → keinen Auftrag halten.
+ *  - Netz-Fehler (status 0) → einreihen, damit der nächste Versuch (Presence)
+ *    den Auftrag wieder rausschickt.
+ *  - `delivered: null` bei 2xx (sollte ab 371d nicht vorkommen) → unverändert
+ *    lassen.
+ *  Ohne Identität wird nicht eingereiht (der Aufrufer guardet das ohnehin). */
+function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
+  if (result.status >= 400 && result.status < 500) {
+    removeContactOutbox(item.kind, item.targetAregolandId);
+    return;
+  }
+  if (result.delivered === true) {
+    removeContactOutbox(item.kind, item.targetAregolandId);
+    return;
+  }
+  if (result.delivered === false || (!result.ok && result.status === 0)) {
+    addContactOutbox(item);
+  }
+}
+
 /** Sym-Pairing-Handshake (4.17) — Empfänger wird sofort gegenseitiger Kontakt.
  *  `recipientPublicKeyJwk`: der Pubkey des Ziels, der beim Sym-Pairing immer in
  *  der Hand ist (gescannter QR / eingelöster Kurzcode / angenommene Anfrage) —
@@ -186,7 +240,17 @@ export async function sendSymPairing(
   targetAregolandId: string,
   recipientPublicKeyJwk?: JsonWebKey | null,
 ): Promise<boolean> {
-  return (await deliverShare("sym-pairing", identity, targetAregolandId, recipientPublicKeyJwk)).ok;
+  const result = await deliverShare("sym-pairing", identity, targetAregolandId, recipientPublicKeyJwk);
+  if (identity) {
+    reconcileOutbox(result, {
+      kind: "sym-pairing",
+      targetAregolandId,
+      targetDisplayName: resolveTargetName(targetAregolandId),
+      recipientPublicKeyJwk: recipientPublicKeyJwk ?? null,
+      queuedAt: Date.now(),
+    });
+  }
+  return result.ok;
 }
 
 /** Ergebnis einer Kontakt-Anfrage (343a/343c). `reason: "requests_disabled"`
@@ -210,6 +274,16 @@ export async function sendContactRequest(
   // zurück (eine Anfrage darf nicht still scheitern).
   const recipientPublicKeyJwk = await fetchDirectoryPublicKey(targetAregolandId);
   const r = await deliverShare("contact-request", identity, targetAregolandId, recipientPublicKeyJwk);
+  if (identity) {
+    // 371c: KEIN Pubkey speichern — beim Wiederholen wird der Verzeichnis-Pubkey
+    // frisch geholt (er kann sich geändert haben / nachträglich da sein).
+    reconcileOutbox(r, {
+      kind: "contact-request",
+      targetAregolandId,
+      targetDisplayName: resolveTargetName(targetAregolandId),
+      queuedAt: Date.now(),
+    });
+  }
   if (r.ok) return { ok: true };
   if (r.status === 403 && r.error === "requests_disabled") {
     return { ok: false, reason: "requests_disabled" };
@@ -262,6 +336,15 @@ export async function sendContactShare(
   if (!signature) return false;
   const url = `${location.protocol}//${location.host}/contact-share/${encodeURIComponent(targetAregolandId)}`;
 
+  // 371c: Auftrag für die Outbox-Abrechnung (delivered:false → Wiederholung).
+  const outboxItem: ContactOutboxItem = {
+    kind: "contact-share",
+    targetAregolandId,
+    targetDisplayName: resolveTargetName(targetAregolandId),
+    recommended: { aregolandId: recommended.aregolandId, displayName: recommended.displayName },
+    queuedAt: Date.now(),
+  };
+
   // Empfänger-Pubkey aus dem lokalen Kontaktspeicher (Ziel ist ein eigener Kontakt).
   const target = loadContacts().find((c) => c.aregolandId === targetAregolandId);
   if (target?.publicKeyJwk) {
@@ -287,7 +370,9 @@ export async function sendContactShare(
         signature,
         timestamp,
       });
-      return (await postWithRetry(url, body)).ok;
+      const result = await postWithRetry(url, body);
+      reconcileOutbox(result, outboxItem);
+      return result.ok;
     } catch {
       /* Verschlüsselung fehlgeschlagen → Klartext-Fallback unten. */
     }
@@ -302,5 +387,86 @@ export async function sendContactShare(
     signature,
     timestamp,
   });
-  return (await postWithRetry(url, body)).ok;
+  const result = await postWithRetry(url, body);
+  reconcileOutbox(result, outboxItem);
+  return result.ok;
+}
+
+/**
+ * 371c — Einen einzelnen Outbox-Auftrag erneut zustellen, über die öffentliche
+ * Sende-Funktion (damit Neu-Signatur (306) UND der Outbox-Abgleich automatisch
+ * laufen: live zugestellt → Eintrag entfernt, weiter offline → bleibt drin).
+ */
+async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxItem): Promise<void> {
+  try {
+    if (item.kind === "sym-pairing") {
+      await sendSymPairing(identity, item.targetAregolandId, item.recipientPublicKeyJwk ?? null);
+    } else if (item.kind === "contact-request") {
+      await sendContactRequest(identity, item.targetAregolandId);
+    } else if (item.kind === "contact-share" && item.recommended) {
+      await sendContactShare(identity, item.targetAregolandId, item.recommended);
+    }
+  } catch {
+    /* nächster Versuch via Presence-Weckruf oder Mount-Drain */
+  }
+}
+
+/**
+ * 371c — Ein Outbox-Ziel ist online geworden (Presence-Weckruf). Wiederholung
+ * auslösen, abhängig von der Schlüssel-Art (Weg A, 371b):
+ *  - Software-Schlüssel (jwk): signieren touch-frei → automatische Zustellung.
+ *  - Passkey/WebAuthn bzw. Android-Keystore: jede Signatur kostet einen
+ *    Fingerabdruck-/Gesichts-Touch → KEINE heimliche Wiederholung. Stattdessen
+ *    das `aregoland-contact-outbox-prompt`-Event für die Hinweis-Karte (App-
+ *    Ebene, 1 bewusster Touch).
+ */
+export function onContactTargetOnline(identity: UserIdentity | null, targetAregolandId: string): void {
+  if (!identity) return;
+  const items = getContactOutboxForTarget(targetAregolandId);
+  if (items.length === 0) return;
+  if (requiresTouchToSign(identity)) {
+    try {
+      window.dispatchEvent(
+        new CustomEvent("aregoland-contact-outbox-prompt", {
+          detail: { targetAregolandId, displayName: items[0].targetDisplayName ?? null },
+        }),
+      );
+    } catch {
+      /* kein window */
+    }
+    return;
+  }
+  void (async () => {
+    for (const item of items) await redeliverOutboxItem(identity, item);
+  })();
+}
+
+/**
+ * 371c — Beim App-Start / Inbox-Reconnect alle eingereihten Aufträge einmal
+ * best-effort abarbeiten (Drain). Nur Software-Schlüssel-Konten — Touch-Konten
+ * warten auf den bewussten Karten-Tap pro Ziel. Aufträge an offline Ziele
+ * bleiben eingereiht und werden später über Presence nachgeholt.
+ */
+export function flushContactOutbox(identity: UserIdentity | null): void {
+  if (!identity || requiresTouchToSign(identity)) return;
+  const items = loadContactOutbox();
+  if (items.length === 0) return;
+  void (async () => {
+    for (const item of items) await redeliverOutboxItem(identity, item);
+  })();
+}
+
+/**
+ * 371c — Touch-Konto-Bestätigung aus der Hinweis-Karte: die offenen Aufträge an
+ * EIN Ziel jetzt bewusst zustellen (löst den 1 Touch aus). Liefert true, wenn
+ * danach nichts mehr für dieses Ziel offen ist (live zugestellt).
+ */
+export async function deliverContactOutboxNow(
+  identity: UserIdentity | null,
+  targetAregolandId: string,
+): Promise<boolean> {
+  if (!identity) return false;
+  const items = getContactOutboxForTarget(targetAregolandId);
+  for (const item of items) await redeliverOutboxItem(identity, item);
+  return getContactOutboxForTarget(targetAregolandId).length === 0;
 }

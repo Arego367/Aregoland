@@ -44,6 +44,7 @@ import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
 import { ContactShareDialog } from "@/app/components/ContactShareDialog";
 import { ContactLinkDialog } from "@/app/components/ContactLinkDialog";
+import { ContactDeliveryPromptDialog } from "@/app/components/ContactDeliveryPromptDialog";
 import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
@@ -1546,6 +1547,21 @@ export default function App() {
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
           setToast({ text: i18n.t('contactLink.addedToast', { name }), type: 'info' });
+        }}
+      />
+
+      {/* 371c: Hinweis-Karte „Kontakt jetzt zustellen?" für Touch-Konten
+          (Passkey/Keystore) — eine offline gebliebene Kontakt-Anfrage wird
+          zugestellt, sobald das Ziel online ist (1 bewusster Touch). */}
+      <ContactDeliveryPromptDialog
+        identity={identity}
+        onResult={(name, delivered) => {
+          setToast({
+            text: delivered
+              ? i18n.t('contactOutbox.deliveredToast', { name })
+              : i18n.t('contactOutbox.stillOfflineToast', { name }),
+            type: delivered ? 'info' : 'warning',
+          });
         }}
       />
 

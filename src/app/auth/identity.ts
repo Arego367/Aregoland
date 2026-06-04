@@ -80,6 +80,20 @@ export function getSigningKey(identity: UserIdentity): SigningKey {
 }
 
 /**
+ * Aufgabe 371c: True, wenn JEDE Signatur dieses Kontos einen Hardware-Touch
+ * (Fingerabdruck/Gesicht) verlangt — Passkey/WebAuthn (`signData` ruft
+ * `authenticator.get()`) oder Android-Keystore (StrongBox/TEE). Software-
+ * Schlüssel (`jwk`) signieren still im Hintergrund (touch-frei).
+ *
+ * Genutzt von der Kontakt-Sender-Outbox: bei Touch-Konten KEINE heimliche
+ * Auto-Wiederholung einer offline gebliebenen Zustellung, sondern eine
+ * Hinweis-Karte zum bewussten Antippen (Weg A, 371b).
+ */
+export function requiresTouchToSign(identity: UserIdentity | null): boolean {
+  return identity?.keyType === 'webauthn' || identity?.keyType === 'android-keystore';
+}
+
+/**
  * Aufgabe 280: Baut die `GET /whoami`-URL mit Eigentümer-Nachweis. Der Server
  * gibt die sensiblen Felder (guardian_1/2, is_child, linked_children inkl.
  * Kind-Klarnamen) NUR gegen eine gültige Signatur über `<id>whoami<ts>` heraus.

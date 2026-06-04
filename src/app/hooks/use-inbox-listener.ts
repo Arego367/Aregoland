@@ -45,6 +45,8 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
+import { onContactTargetOnline, flushContactOutbox } from "@/app/lib/contact-pairing";
+import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { applyGuardianSettingEncrypted } from "@/app/lib/guardian-settings";
 
@@ -163,7 +165,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         displayName: identity.displayName,
         publicKeyJwk: identity.publicKeyJwk,
         fsk_stufe: fskData?.level ?? 0,
-        watchIds: contacts.map((c) => c.aregolandId),
+        // 371c: zusätzlich die Sender-Outbox-Ziele beobachten, damit der Server
+        // den Presence-Weckruf auch für offline Kontakt-Anfragen schickt, sobald
+        // das Ziel online geht (Wiederhol-Auslöser, kein neuer Server-Push).
+        watchIds: [...new Set([...contacts.map((c) => c.aregolandId), ...contactOutboxTargets()])],
         hideOnlineStatus: hideOnline,
         ...(authProof ?? {}),
         // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
@@ -233,6 +238,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (typeof msg.session_token === 'string' && msg.session_token) {
             setSessionToken(msg.session_token);
           }
+          // 371c: Beim (Re-)Auth einmal die Kontakt-Sender-Outbox abarbeiten
+          // (Drain). Nur Software-Schlüssel-Konten — Touch-Konten warten auf den
+          // bewussten Karten-Tap. Online-Ziele kommen ohnehin über die
+          // unmittelbar folgende presence_update-Antwort; das hier fängt den
+          // Fall „Ziel schon online beim Reconnect" zusätzlich ab.
+          flushContactOutbox(identity);
           // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle).
           // Aufgabe 287: nur wenn der Server die sensiblen Felder mitgeschickt hat
           // (is_child vorhanden = Eigentümer-Nachweis akzeptiert). Fehlt das Feld
@@ -527,6 +538,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             return next;
           });
+          // 371c: Ein beobachtetes Ziel ist online → offene Outbox-Aufträge an
+          // dieses Ziel erneut zustellen (Software-Schlüssel automatisch,
+          // Touch-Konten via Hinweis-Karte). Outbox-Ziele einmal vorab laden,
+          // damit normale Kontakt-Präsenz (leere Outbox) nichts kostet.
+          const outboxTargets = new Set(contactOutboxTargets());
+          if (outboxTargets.size > 0) {
+            for (const [id, online] of Object.entries(msg.statuses)) {
+              if (online === true && outboxTargets.has(id)) onContactTargetOnline(identity, id);
+            }
+          }
           setHiddenStatusContacts((prev) => {
             const next = new Set(prev);
             for (const [id, online] of Object.entries(msg.statuses)) {
@@ -1821,6 +1842,24 @@ export function useInboxListener(args: InboxListenerArgs) {
       document.addEventListener('visibilitychange', onVisibilityChange);
     }
 
+    // 371c: Wird ein neuer Kontakt-Sender-Outbox-Auftrag eingereiht (Ziel war
+    // offline), muss der Server dieses Ziel ab sofort mit-beobachten — sonst
+    // bliebe der Presence-Weckruf aus. Wir schicken die volle Watch-Liste
+    // (Kontakte + Outbox-Ziele) als update_presence nach. Bei verstecktem
+    // Online-Status verzichtet der Server bewusst aufs Beobachten (Gegenseitig-
+    // keit) — dann greift beim nächsten App-Start der Drain (flushContactOutbox).
+    const onOutboxChanged = () => {
+      const ws = currentWs;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
+      const ids = [...new Set([
+        ...loadContacts().map((c) => c.aregolandId),
+        ...contactOutboxTargets(),
+      ])];
+      ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: hideOnline, watchIds: ids }));
+    };
+    window.addEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
+
     connect();
 
     return () => {
@@ -1828,6 +1867,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
+      window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;

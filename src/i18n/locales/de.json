@@ -3465,6 +3465,15 @@
     "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist",
     "requestsDisabledToast": "{{name}} nimmt keine Anfragen an"
   },
+  "contactOutbox": {
+    "someone": "diese Person",
+    "title": "Kontakt jetzt zustellen?",
+    "body": "{{name}} ist gerade erreichbar. Tippe auf „Jetzt zustellen“, um deine offene Kontakt-Anfrage abzuschicken — dafür brauchst du einmal deinen Fingerabdruck oder dein Gesicht.",
+    "deliver": "Jetzt zustellen",
+    "later": "Später",
+    "deliveredToast": "An {{name}} zugestellt",
+    "stillOfflineToast": "Zustellung an {{name}} hat noch nicht geklappt — wird automatisch erneut versucht"
+  },
   "contactShare": {
     "title": "Empfehlung",
     "body": "{{from}} empfiehlt dir {{name}}. Du entscheidest selbst, ob du anfragen möchtest.",
