@@ -2688,6 +2688,7 @@
     "perm_reportAbsence": "Abwesenheit melden",
     "perm_viewAbsenceDetails": "Abwesenheits-Details sehen",
     "perm_manageBookingSlots": "Buchungs-Slots verwalten",
+    "perm_moderateCalls": "Anrufe moderieren",
     "notifMode_all": "Alle (mit Ton)",
     "notifMode_mute": "Stumm",
     "notifMode_none": "Keine",

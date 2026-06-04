@@ -180,6 +180,7 @@ import {
   canWriteChannel,
   computeRestrictedChannelAcls,
   computeCallAcl,
+  computeCallModeratorAcl,
   isHighRole,
   getTemplate,
   renameRoleInSpace,
@@ -514,7 +515,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleColor, setNewRoleColor] = useState("#3b82f6");
-  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false });
+  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   // 187k (Weg 2): aktuell geöffnete Rolle in der „Mitglieder dieser Rolle"-
   // Ansicht. Hält den Rollen-Bezeichner (built-in `admin` oder Custom-Rollen-
@@ -1233,7 +1234,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceCallLocalStream, setSpaceCallLocalStream] = useState<MediaStream | null>(null);
   const [spaceCallLocalScreenStream, setSpaceCallLocalScreenStream] = useState<MediaStream | null>(null);
   const [spaceCallIsScreenSharing, setSpaceCallIsScreenSharing] = useState(false);
-  const [spaceCallModeratorId, setSpaceCallModeratorId] = useState<string | null>(null);
+  const [spaceCallModeratorIds, setSpaceCallModeratorIds] = useState<string[]>([]);
   const [spaceCallReconnecting, setSpaceCallReconnecting] = useState(false);
   const spaceCallManagerRef = useRef<SpaceCallManager | null>(null);
   const [showAddParticipant, setShowAddParticipant] = useState(false);
@@ -1268,7 +1269,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         console.error("[SpaceCall] Fehler:", err);
         if (onShowToast) onShowToast(err, "warning");
       },
-      onModeratorChange: setSpaceCallModeratorId,
+      onModeratorsChange: setSpaceCallModeratorIds,
       onReconnectingChange: setSpaceCallReconnecting,
       onKicked: () => {
         if (onShowToast) onShowToast(t("spaceCall.kicked"), "warning");
@@ -3311,6 +3312,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const acls = [
         ...computeRestrictedChannelAcls(space.members, space.channels),
         computeCallAcl(space.members),
+        // 202k: Moderatoren-Allowlist (rollengebundene Call-Moderation) — gleiche
+        // signierte Publikation; der Server gated Mute/Kick dagegen.
+        computeCallModeratorAcl(space.members, space.customRoles ?? []),
       ];
       const sig = JSON.stringify(acls);
       if (publishedAclRef.current.get(space.id) === sig) continue;
@@ -4095,7 +4099,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setNewRoleName(cr.name);
     setNewRoleColor(cr.color);
     // Defaults für Bestands-Rollen, die die neuen Permission-Flags noch nicht persistiert haben.
-    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false };
+    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false };
     setNewRolePerms({ ...defaults, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
     setEditingRoleId(cr.id);
     setShowCreateRole(true);
@@ -5673,7 +5677,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           localScreenStream={spaceCallLocalScreenStream}
           isScreenSharing={spaceCallIsScreenSharing}
           reconnecting={spaceCallReconnecting}
-          moderatorId={spaceCallModeratorId}
+          moderatorIds={spaceCallModeratorIds}
           myAregolandId={identity.aregolandId}
           getDisplayName={getSpaceCallDisplayName}
           onLeave={handleLeaveSpaceCall}
@@ -9036,7 +9040,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             </div>
                             <div className="flex flex-wrap gap-1">
-                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots"] as const).map(key => (
+                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] as const).map(key => (
                                 <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-green-500/15 text-green-400" : "bg-gray-800 text-gray-600"}`}>
                                   {t(`spaces.perm_${key}`)}
                                 </span>
@@ -9091,7 +9095,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                           {/* Berechtigungen */}
                           <div className="space-y-1">
-                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots"] as const).map(perm => (
+                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] as const).map(perm => (
                               <button key={perm}
                                 onClick={() => {
                                   setNewRolePerms(prev => {
@@ -9171,7 +9175,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 saveSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
                               setNewRoleName(""); setNewRoleColor("#3b82f6");
-                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false });
+                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false });
                               setShowCreateRole(false);
                               setEditingRoleId(null);
                             }}

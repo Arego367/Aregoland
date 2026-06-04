@@ -82,7 +82,7 @@ export interface SpaceCallCallbacks {
   onParticipantsChange: (participants: SpaceCallParticipant[]) => void;
   onLocalStream: (stream: MediaStream | null) => void;
   onError: (error: string) => void;
-  onModeratorChange: (moderatorId: string) => void;
+  onModeratorsChange: (moderatorIds: string[]) => void;
   onKicked: () => void;
   onMutedByModerator: (track: 'audio' | 'video') => void;
   onScreenShareChange: (sharing: boolean, aregolandId: string) => void;
@@ -127,6 +127,10 @@ export class SpaceCallManager {
   private spaceId: string | null = null;
   private myAregolandId: string | null = null;
   private moderatorId: string | null = null;
+  // 202k: rollengebundene Moderation — Server schickt die ganze Moderatoren-Menge
+  // (Founder/Admin + Custom-Rollen mit `moderateCalls`). `moderatorId` bleibt für
+  // die Anzeige/Alt-Clients der erste Eintrag.
+  private moderatorIds = new Set<string>();
   private ws: WebSocket | null = null;
   private media = new MediaStreamManager();
   private callbacks: SpaceCallCallbacks;
@@ -164,7 +168,21 @@ export class SpaceCallManager {
   getState(): SpaceCallState { return this.state; }
   getMode(): SpaceCallMode { return 'mesh'; }
   getModeratorId(): string | null { return this.moderatorId; }
-  isModerator(): boolean { return this.myAregolandId != null && this.myAregolandId === this.moderatorId; }
+  isModerator(): boolean { return this.myAregolandId != null && this.moderatorIds.has(this.myAregolandId); }
+
+  /** 202k: Moderatoren-Menge aus einer Server-Nachricht übernehmen und melden.
+   *  Bevorzugt das `moderatorIds`-Array; Alt-Nachrichten mit nur `moderatorId`
+   *  werden als Einer-Menge behandelt (Abwärtskompatibilität). */
+  private applyModerators(msg: any) {
+    if (Array.isArray(msg.moderatorIds)) {
+      this.moderatorIds = new Set(msg.moderatorIds.map((x: any) => String(x)));
+      this.moderatorId = msg.moderatorIds.length > 0 ? String(msg.moderatorIds[0]) : null;
+    } else if (msg.moderatorId !== undefined && msg.moderatorId !== null) {
+      this.moderatorId = String(msg.moderatorId);
+      this.moderatorIds = new Set([this.moderatorId]);
+    }
+    this.callbacks.onModeratorsChange(Array.from(this.moderatorIds));
+  }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   isScreenSharing(): boolean { return this.screenSharing; }
   getScreenStream(): MediaStream | null { return this.screenStream; }
@@ -406,8 +424,7 @@ export class SpaceCallManager {
 
   private async handleJoined(msg: any) {
     const participants: string[] = msg.participants ?? [];
-    this.moderatorId = msg.moderatorId ?? null;
-    this.callbacks.onModeratorChange(this.moderatorId!);
+    this.applyModerators(msg);
 
     this.setState('active');
 
@@ -454,7 +471,6 @@ export class SpaceCallManager {
 
   private async handleParticipantJoined(msg: any) {
     const peerId = msg.aregolandId as string;
-    this.moderatorId = msg.moderatorId ?? this.moderatorId;
 
     // Unseren Sender-Key an den Neuzugang verteilen, damit er unsere Frames
     // ab dem ersten Moment dekodieren kann.
@@ -470,7 +486,7 @@ export class SpaceCallManager {
       await this.createMeshOffer(peerId);
     }
 
-    this.callbacks.onModeratorChange(this.moderatorId!);
+    this.applyModerators(msg);
     this.emitParticipants();
   }
 
@@ -478,7 +494,6 @@ export class SpaceCallManager {
 
   private async handleParticipantLeft(msg: any) {
     const peerId = msg.aregolandId as string;
-    this.moderatorId = msg.moderatorId ?? this.moderatorId;
 
     // Mesh-Peer aufraeumen
     const peer = this.meshPeers.get(peerId);
@@ -498,7 +513,7 @@ export class SpaceCallManager {
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Rotation nach Leave fehlgeschlagen', err); }
     }
 
-    this.callbacks.onModeratorChange(this.moderatorId!);
+    this.applyModerators(msg);
     this.emitParticipants();
   }
 
@@ -1077,6 +1092,7 @@ export class SpaceCallManager {
 
     this.spaceId = null;
     this.moderatorId = null;
+    this.moderatorIds = new Set();
 
     this.setState('idle');
     this.emitParticipants();

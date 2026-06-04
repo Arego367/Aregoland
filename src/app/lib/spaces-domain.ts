@@ -130,6 +130,9 @@ export interface CustomRole {
     reportAbsence: boolean;
     viewAbsenceDetails: boolean;
     manageBookingSlots: boolean;
+    // 202k: Recht, im Raum-Call zu moderieren (Teilnehmer stummschalten/kicken).
+    // Aras: Moderation ist rollengebunden, nicht „erster Joiner gewinnt".
+    moderateCalls: boolean;
   };
 }
 
@@ -442,6 +445,11 @@ export function loadSpaces(): Space[] {
           createEvents: cr.permissions?.createEvents ?? false,
           viewSettings: cr.permissions?.viewSettings ?? false,
           visibleSettingsSections: cr.permissions?.visibleSettingsSections ?? [],
+          manageSchedule: cr.permissions?.manageSchedule ?? false,
+          reportAbsence: cr.permissions?.reportAbsence ?? false,
+          viewAbsenceDetails: cr.permissions?.viewAbsenceDetails ?? false,
+          manageBookingSlots: cr.permissions?.manageBookingSlots ?? false,
+          moderateCalls: cr.permissions?.moderateCalls ?? false,
         },
       })),
       // Aufgabe 1170a: Backward-Compat-Default „alles an" für jeden Raum ohne
@@ -1156,6 +1164,38 @@ export function computeCallAcl(
   members: Pick<SpaceMember, "aregolandId">[],
 ): { channel_id: string; reader_ids: string[] } {
   return { channel_id: CALL_ACL_CHANNEL, reader_ids: members.map(m => m.aregolandId) };
+}
+
+// 202k: Reservierter Sentinel-channel_id für die Call-Moderatoren-Allowlist. Muss
+// bit-identisch zur Server-Konstante `CALL_MOD_ACL_CHANNEL` (server.js) sein.
+export const CALL_MOD_ACL_CHANNEL = "__call_mod__";
+
+// 202k: Trägt ein Mitglied das Recht, im Raum-Call zu moderieren? Founder/Admin
+// haben es immer (Bypass, analog `memberGrantsPerm`), sonst aus einer Custom-Rolle
+// mit gesetztem `moderateCalls`. Multi-role: Treffer, wenn IRGENDEINE Rolle es trägt.
+export function memberCanModerateCalls(
+  member: Pick<SpaceMember, "role" | "roles">,
+  customRoles: CustomRole[],
+): boolean {
+  const roles = memberRoleList(member);
+  if (roles.includes("founder") || roles.includes("admin")) return true;
+  return roles.some(r => Boolean(customRoles.find(cr => cr.name === r)?.permissions.moderateCalls));
+}
+
+// 202k: Moderatoren-Allowlist für den Raum-Call = alle Mitglieder mit dem Recht
+// `moderateCalls` (Founder/Admin immer). Der Gründer publiziert sie zusammen mit
+// den Kanal-ACLs und der Call-Beitritts-Allowlist an `/space-channel-acl`; der
+// Server gated Mute/Kick im Call dagegen (statt „erster Joiner gewinnt"). Aras
+// 202k: „für jede Rolle soll seine Rechte bekommen — wie die es einstellen, ist
+// uns egal." Fail-open auf den Alt-Pfad (erster Joiner), solange nicht publiziert.
+export function computeCallModeratorAcl(
+  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[],
+  customRoles: CustomRole[],
+): { channel_id: string; reader_ids: string[] } {
+  const ids = members
+    .filter(m => memberCanModerateCalls(m, customRoles))
+    .map(m => m.aregolandId);
+  return { channel_id: CALL_MOD_ACL_CHANNEL, reader_ids: ids };
 }
 
 // 181c: Custom-Rollen sind über ihren NAMEN an alles gebunden

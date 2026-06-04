@@ -1,0 +1,258 @@
+// Smoke-Test für Aufgabe 202k — rollengebundene Raum-Call-Moderation.
+//
+// Aras-Entscheid (202k): „für jede Rolle soll seine Rechte bekommen, was er tut
+// und was nicht — wie die es einstellen, ist uns egal." Wer im Call moderieren
+// darf (mute/kick), entscheidet jetzt die Rolle (Recht `moderateCalls`), nicht
+// mehr „erster Joiner gewinnt". Der Gründer publiziert die Moderatoren-Allowlist
+// unter dem Sentinel-channel_id `__call_mod__` an `/space-channel-acl`; der Server
+// gated `space_call_mute_remote`/`space_call_kick` dagegen und broadcastet die
+// Moderatoren-Menge als `moderatorIds`. Fail-open auf „erster Joiner = Moderator",
+// solange keine Mod-Allowlist publiziert ist.
+//
+// Bringt den Signaling-Server in einem Sub-Prozess hoch und prüft:
+//  A. Fail-open: erster Joiner ist Moderator, kann muten; zweiter (kein Mod) nicht.
+//  B. Rollengebunden: nur die ID in __call_mod__ ist Moderator — unabhängig von
+//     der Join-Reihenfolge. Der erste Joiner OHNE Recht kann NICHT muten/kicken.
+//
+// Lauf: `node signaling-server/space-call-moderator.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-space-call-moderator-smoke.db';
+const TEST_PORT = '33731';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+const JSON_H = { 'Content-Type': 'application/json' };
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let failures = 0;
+async function check(name, fn) {
+  try { await fn(); console.log(`  ✓ ${name}`); }
+  catch (err) { failures++; console.log(`  ✗ ${name}\n      ${err.message}`); }
+}
+function assertTrue(cond, label) { if (!cond) throw new Error(label); }
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+}
+async function canonicalAclsHashHex(acls) {
+  const norm = acls
+    .map(e => ({ c: String(e.channel_id ?? ''), r: [...(e.reader_ids ?? [])].map(String).sort() }))
+    .filter(e => e.c)
+    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0));
+  const bytes = new TextEncoder().encode(JSON.stringify(norm));
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function publishAcl(spaceId, founder, acls, version) {
+  const ts = Date.now();
+  const aclsHash = await canonicalAclsHashHex(acls);
+  const canonical = `space-channel-acl|${spaceId}|${founder.aregolandId}|${version}|${aclsHash}|${ts}`;
+  const signature = await signCanonical(founder.privateKey, canonical);
+  return fetch(`${BASE}/space-channel-acl`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      space_id: spaceId, gruender_id: founder.aregolandId, version, timestamp: ts,
+      acls, signature, gruender_public_key_jwk: founder.publicKeyJwk,
+    }),
+  });
+}
+
+// Öffnet eine WS, meldet sich signiert an und joint space-call:<spaceId>. Bleibt
+// offen (für mute/kick-Befehle); löst nach space_call_joined/space_call_error auf.
+function openMember(spaceId, identity) {
+  const ws = new WebSocket(WS_URL);
+  const log = [];
+  let resolveJoin;
+  const handle = {
+    ws, log,
+    send: (obj) => ws.send(JSON.stringify(obj)),
+    received: (type) => log.some(m => m.type === type),
+    joinedMsg: () => log.find(m => m.type === 'space_call_joined'),
+    waitJoined: new Promise(r => { resolveJoin = r; }),
+    close: () => { try { ws.close(); } catch {} },
+  };
+  let joined = false;
+  ws.on('message', (raw) => {
+    let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+    log.push(m);
+    if (m.type === 'auth_ok' && !joined) {
+      joined = true;
+      ws.send(JSON.stringify({ type: 'join', room: `space-call:${spaceId}` }));
+    }
+    if (m.type === 'space_call_joined' || m.type === 'space_call_error') resolveJoin(m);
+  });
+  ws.on('error', () => {});
+  ws.on('open', async () => {
+    const ts = Date.now();
+    ws.send(JSON.stringify({
+      type: 'auth', aregolandId: identity.aregolandId, timestamp: ts,
+      signature: await signCanonical(identity.privateKey, `${identity.aregolandId}auth${ts}`),
+      publicKeyJwk: identity.publicKeyJwk,
+    }));
+  });
+  return handle;
+}
+
+async function run() {
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const childOutput = [];
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+    }
+  });
+
+  try {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      try { const r = await fetch(`${BASE}/api/health`); if (r.ok) break; } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const founder = await generateIdentity(); // Gründer (publiziert die ACLs)
+    const m1 = await generateIdentity();        // joint zuerst
+    const m2 = await generateIdentity();        // joint danach
+    const openSpaceId = 'space-smoke-202k-open'; // ohne Mod-Allowlist (fail-open)
+    const roleSpaceId = 'space-smoke-202k-role'; // mit Mod-Allowlist = [m2]
+
+    // ── A. Fail-open: erster Joiner = Moderator ──────────────────────────────
+    await check('fail-open: erster Joiner (m1) ist Moderator (moderatorIds=[m1])', async () => {
+      const a = openMember(openSpaceId, m1);
+      await a.waitJoined;
+      const jm = a.joinedMsg();
+      assertTrue(!!jm, 'space_call_joined erwartet');
+      assertTrue(Array.isArray(jm.moderatorIds) && jm.moderatorIds.length === 1 && jm.moderatorIds[0] === m1.aregolandId,
+        `moderatorIds=[m1] erwartet, war ${JSON.stringify(jm.moderatorIds)}`);
+      a.close();
+    });
+
+    await check('fail-open: m1 (Moderator) mutet m2 → m2 erhält muted; m2 (kein Mod) mutet m1 → KEINE Wirkung', async () => {
+      const a = openMember(openSpaceId, m1); await a.waitJoined;
+      const b = openMember(openSpaceId, m2); await b.waitJoined;
+      await sleep(200);
+      // m1 ist Moderator (erster Joiner) → mute auf m2 kommt an.
+      a.send({ type: 'space_call_mute_remote', spaceId: openSpaceId, targetId: m2.aregolandId, track: 'audio' });
+      await sleep(250);
+      assertTrue(b.received('space_call_muted_by_moderator'), 'm2 sollte muted erhalten (m1 ist Moderator)');
+      // m2 ist NICHT Moderator → mute auf m1 wird verworfen.
+      b.send({ type: 'space_call_mute_remote', spaceId: openSpaceId, targetId: m1.aregolandId, track: 'audio' });
+      await sleep(250);
+      assertTrue(!a.received('space_call_muted_by_moderator'), 'm1 darf NICHT muted werden (m2 ist kein Moderator)');
+      a.close(); b.close();
+      await sleep(150);
+    });
+
+    // ── Mod-Allowlist publizieren: Beitritt offen für m1+m2, Moderation nur m2 ─
+    await check('setup: subscription init (Founder-Anker) → 200', async () => {
+      const ts = Date.now();
+      const signature = await signCanonical(founder.privateKey, `space-sub-init|${roleSpaceId}|${founder.aregolandId}|${ts}`);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(roleSpaceId)}/subscription`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertTrue(res.status === 200, `status ${res.status}`);
+    });
+
+    await check('publish: __call__=[m1,m2] (Beitritt) + __call_mod__=[m2] (Moderation) → 200', async () => {
+      const acls = [
+        { channel_id: '__call__', reader_ids: [m1.aregolandId, m2.aregolandId] },
+        { channel_id: '__call_mod__', reader_ids: [m2.aregolandId] },
+      ];
+      const res = await publishAcl(roleSpaceId, founder, acls, 1);
+      assertTrue(res.status === 200, `status ${res.status}`);
+    });
+
+    // ── B. Rollengebunden: nur m2 (in __call_mod__) ist Moderator ────────────
+    await check('role: m1 (erster Joiner, kein moderateCalls) ist NICHT Moderator (moderatorIds leer)', async () => {
+      const a = openMember(roleSpaceId, m1);
+      await a.waitJoined;
+      const jm = a.joinedMsg();
+      assertTrue(!!jm, 'space_call_joined erwartet');
+      assertTrue(Array.isArray(jm.moderatorIds) && !jm.moderatorIds.includes(m1.aregolandId),
+        `moderatorIds ohne m1 erwartet, war ${JSON.stringify(jm.moderatorIds)}`);
+      a.close();
+      await sleep(150);
+    });
+
+    await check('role: m2 (in __call_mod__) ist Moderator (moderatorIds enthält m2, nicht m1)', async () => {
+      const a = openMember(roleSpaceId, m1); await a.waitJoined;
+      const b = openMember(roleSpaceId, m2); await b.waitJoined;
+      await sleep(200);
+      const jm = b.joinedMsg();
+      assertTrue(jm.moderatorIds.includes(m2.aregolandId), `m2 sollte Moderator sein: ${JSON.stringify(jm.moderatorIds)}`);
+      assertTrue(!jm.moderatorIds.includes(m1.aregolandId), `m1 sollte KEIN Moderator sein: ${JSON.stringify(jm.moderatorIds)}`);
+      a.close(); b.close();
+      await sleep(150);
+    });
+
+    await check('role: m2 (Moderator per Rolle) mutet m1 → m1 erhält muted', async () => {
+      const a = openMember(roleSpaceId, m1); await a.waitJoined;
+      const b = openMember(roleSpaceId, m2); await b.waitJoined;
+      await sleep(200);
+      b.send({ type: 'space_call_mute_remote', spaceId: roleSpaceId, targetId: m1.aregolandId, track: 'audio' });
+      await sleep(250);
+      assertTrue(a.received('space_call_muted_by_moderator'), 'm1 sollte muted erhalten (m2 ist Moderator per Rolle)');
+      a.close(); b.close();
+      await sleep(150);
+    });
+
+    await check('role: m1 (erster Joiner, kein Recht) mutet/kickt m2 → KEINE Wirkung (entkoppelt von Join-Reihenfolge)', async () => {
+      const a = openMember(roleSpaceId, m1); await a.waitJoined;
+      const b = openMember(roleSpaceId, m2); await b.waitJoined;
+      await sleep(200);
+      a.send({ type: 'space_call_mute_remote', spaceId: roleSpaceId, targetId: m2.aregolandId, track: 'audio' });
+      a.send({ type: 'space_call_kick', spaceId: roleSpaceId, targetId: m2.aregolandId });
+      await sleep(250);
+      assertTrue(!b.received('space_call_muted_by_moderator'), 'm2 darf NICHT muted werden (m1 hat kein Recht)');
+      assertTrue(!b.received('space_call_kicked'), 'm2 darf NICHT gekickt werden (m1 hat kein Recht)');
+      a.close(); b.close();
+      await sleep(150);
+    });
+
+  } finally {
+    child.kill('SIGKILL');
+  }
+
+  if (failures > 0) { console.log(`\n${failures} Check(s) fehlgeschlagen.`); process.exit(1); }
+  console.log('\nAlle Checks bestanden.');
+  process.exit(0);
+}
+
+run().catch((err) => { console.error(err); process.exit(1); });

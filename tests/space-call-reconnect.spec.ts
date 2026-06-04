@@ -69,7 +69,7 @@ test('aktiver Call ueberlebt WS-Abbruch und tritt automatisch wieder bei', async
       onParticipantsChange: () => {},
       onLocalStream: () => {},
       onError: () => {},
-      onModeratorChange: () => {},
+      onModeratorsChange: () => {},
       onKicked: () => {},
       onMutedByModerator: () => {},
       onScreenShareChange: () => {},

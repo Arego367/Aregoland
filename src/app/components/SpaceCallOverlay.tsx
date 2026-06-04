@@ -33,7 +33,7 @@ interface SpaceCallOverlayProps {
   participants: SpaceCallParticipant[];
   localStream: MediaStream | null;
   localScreenStream: MediaStream | null;
-  moderatorId: string | null;
+  moderatorIds: string[];
   myAregolandId: string;
   isScreenSharing: boolean;
   /** Signaling-Verbindung wird nach Abbruch (z.B. Server-Neustart) neu aufgebaut. */
@@ -285,7 +285,7 @@ function ScreenShareView({
 
 export default function SpaceCallOverlay({
   callState, mediaType, spaceName,
-  participants, localStream, localScreenStream, moderatorId, myAregolandId, isScreenSharing,
+  participants, localStream, localScreenStream, moderatorIds, myAregolandId, isScreenSharing,
   reconnecting = false,
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick,
@@ -299,7 +299,7 @@ export default function SpaceCallOverlay({
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isMod = myAregolandId === moderatorId;
+  const isMod = !!myAregolandId && moderatorIds.includes(myAregolandId);
   const isVideoCall = mediaType === 'video';
   const totalParticipants = participants.length + 1; // +1 fuer mich
 
@@ -498,7 +498,7 @@ export default function SpaceCallOverlay({
               key={p.aregolandId}
               participant={p}
               displayName={getDisplayName(p.aregolandId)}
-              isModerator={p.aregolandId === moderatorId}
+              isModerator={moderatorIds.includes(p.aregolandId)}
               isActiveSpeaker={p.aregolandId === activeSpeakerId}
               isSpeakerView={!activeScreenShare && useSpeakerView}
               isPrimarySpeaker={!activeScreenShare && useSpeakerView && p.aregolandId === activeSpeakerId}

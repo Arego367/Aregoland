@@ -3646,6 +3646,31 @@ function callJoinerIsMember(readers, aregolandId) {
   } catch { return false; }
 }
 
+// 202k: Sentinel-channel_id für die Call-Moderatoren-Allowlist (rollengebundene
+// Moderation statt „erster Joiner gewinnt"). Bit-identisch zur Client-Konstante
+// `CALL_MOD_ACL_CHANNEL` (spaces-domain.ts).
+const CALL_MOD_ACL_CHANNEL = '__call_mod__';
+
+// 202k: Darf diese ID im Call moderieren (mute/kick)? Geprüft gegen die vom
+// Gründer publizierte Moderatoren-Allowlist (`CALL_MOD_ACL_CHANNEL`). Zweit-/
+// Drittgeräte werden über den EUDI-Hash aufs Konto aufgelöst (callJoinerIsMember).
+// Fail-open auf den Alt-Pfad „erster Joiner = Moderator" (call.moderatorId),
+// solange (noch) keine Moderatoren-Allowlist publiziert ist.
+function isCallModerator(spaceId, call, aregolandId) {
+  const modReaders = loadChannelReaderSet(spaceId, CALL_MOD_ACL_CHANNEL);
+  if (modReaders === null) return call.moderatorId === aregolandId;
+  return callJoinerIsMember(modReaders, aregolandId);
+}
+
+// 202k: aktuelle Moderatoren im Call (Schnittmenge Teilnehmer × Allowlist) — für
+// den Broadcast an die Clients (Krone + Mod-Buttons). Fail-open: der einzelne
+// Alt-Moderator (call.moderatorId), solange keine Allowlist publiziert ist.
+function callModeratorIds(spaceId, call) {
+  const modReaders = loadChannelReaderSet(spaceId, CALL_MOD_ACL_CHANNEL);
+  if (modReaders === null) return call.moderatorId ? [call.moderatorId] : [];
+  return Array.from(call.participants.keys()).filter(id => callJoinerIsMember(modReaders, id));
+}
+
 // ── Aufgabe 182l (Weg C, Teil 2): Gate für weiterleitende Geräte ─────────────
 // Knoten/Helfer sind Weiterleit-Geräte, keine Raum-Peers — der Server beliefert
 // sie zusätzlich (getScopedNodeSocketsForWsRoom / getHelperSocketsForSpace).
@@ -21803,6 +21828,9 @@ wss.on('connection', (ws, req) => {
           spaceId,
           participants: participantList,
           moderatorId: call.moderatorId,
+          // 202k: rollengebundene Moderatoren-Menge (Schnittmenge Teilnehmer ×
+          // Mod-Allowlist); fällt fail-open auf [call.moderatorId] zurück.
+          moderatorIds: callModeratorIds(spaceId, call),
           startTime: call.startTime,
           mode: 'mesh',
         });
@@ -21821,6 +21849,7 @@ wss.on('connection', (ws, req) => {
             spaceId,
             aregolandId: session.aregoland_id,
             participantCount: call.participants.size,
+            moderatorIds: callModeratorIds(spaceId, call),
             mode: 'mesh',
           });
           for (const [id, peer] of call.participants) {
@@ -22766,6 +22795,7 @@ wss.on('connection', (ws, req) => {
         aregolandId: leavingId,
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
+        moderatorIds: callModeratorIds(spaceId, call),
         mode: 'mesh',
       });
       if (call.participants.size === 0) {
@@ -22798,7 +22828,10 @@ wss.on('connection', (ws, req) => {
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
-      if (!call || call.moderatorId !== session.aregoland_id) return;
+      // 202k: rollengebundene Moderation — wer das Recht `moderateCalls` hat
+      // (Founder/Admin oder Custom-Rolle), darf muten; sonst Alt-Pfad „erster
+      // Joiner = Moderator" (fail-open, solange keine Mod-Allowlist publiziert).
+      if (!call || !isCallModerator(spaceId, call, session.aregoland_id)) return;
       const payload = JSON.stringify({
         type: 'space_call_muted_by_moderator',
         spaceId,
@@ -22905,7 +22938,8 @@ wss.on('connection', (ws, req) => {
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
-      if (!call || call.moderatorId !== session.aregoland_id) return;
+      // 202k: rollengebundene Moderation (siehe mute_remote).
+      if (!call || !isCallModerator(spaceId, call, session.aregoland_id)) return;
       const targetWs = call.participants.get(targetId);
 
       // Gekickten Teilnehmer informieren und entfernen
@@ -22925,6 +22959,7 @@ wss.on('connection', (ws, req) => {
         aregolandId: targetId,
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
+        moderatorIds: callModeratorIds(spaceId, call),
         mode: 'mesh',
         reason: 'kicked',
       });
@@ -23153,6 +23188,7 @@ wss.on('connection', (ws, req) => {
             aregolandId: leavingId,
             participantCount: call.participants.size,
             moderatorId: call.moderatorId,
+            moderatorIds: callModeratorIds(spaceId, call),
             mode: 'mesh',
             reason: 'disconnected',
           });
