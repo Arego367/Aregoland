@@ -489,7 +489,11 @@ function SearchView({
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-white truncate">{profileName(p)}</div>
                     {p.nickname && <div className="text-[11px] text-gray-500 truncate">@{p.nickname}</div>}
-                    <div className="text-[11px] text-gray-600 font-mono truncate">{p.al_id ?? p.aregolandId}</div>
+                    {/* 367e: Nur die kurze AL-ID zeigen, wenn freigegeben. Ist sie
+                        ausgeblendet (al_id null), keine ID anzeigen — die lange
+                        aregolandId bleibt im Hintergrund für „Anfrage", wird aber
+                        nie sichtbar geleakt. */}
+                    {p.al_id && <div className="text-[11px] text-gray-600 font-mono truncate">{p.al_id}</div>}
                   </div>
                 </div>
 

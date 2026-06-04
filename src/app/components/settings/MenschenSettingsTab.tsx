@@ -3,7 +3,14 @@ import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Lin
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel } from "@/app/lib/child-lock";
-import { directoryRegister, directoryRemove, DISCOVERABLE_KEY } from "@/app/lib/directory";
+import {
+  directoryRegister,
+  directoryRemove,
+  DISCOVERABLE_KEY,
+  loadDiscoverableFields,
+  saveDiscoverableFields,
+  type DiscoverableField,
+} from "@/app/lib/directory";
 import {
   loadContactRequestPolicy,
   setContactRequestPolicy,
@@ -71,6 +78,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
 
   const [discoverable, setDiscoverable] = useState(() => localStorage.getItem(DISCOVERABLE_KEY) === "true");
   const [directoryStatus, setDirectoryStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  // 367e: Auffindbarkeit pro Feld (Aregoland-ID/Vorname/Nachname/Spitzname).
+  const [discoverableFields, setDiscoverableFields] = useState(loadDiscoverableFields);
   // 367a: Schutzschalter „Kontakt-Anfragen von Unbekannten" (server-seitig, 343c).
   const [contactRequestPolicy, setContactRequestPolicyState] = useState<ContactRequestPolicy>(() => loadContactRequestPolicy());
   const [privacyVis, setPrivacyVis] = useState<PrivacyVisibility>(loadPrivacyVisibility);
@@ -122,6 +131,26 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       setDirectoryStatus("error");
     }
     setTimeout(() => setDirectoryStatus("idle"), 2000);
+  };
+
+  // 367e: ein einzelnes Feld der Auffindbarkeit umschalten. Regel: mindestens ein
+  // Feld muss an bleiben. Ist „Öffentlich auffindbar" an, sofort neu registrieren,
+  // damit die Änderung serverseitig greift (POST /directory mit dem neuen Feld-Set).
+  const toggleDiscoverableField = async (key: DiscoverableField) => {
+    if (discoverabilityLocked) return;
+    const onCount = Object.values(discoverableFields).filter(Boolean).length;
+    if (discoverableFields[key] && onCount <= 1) {
+      showToast(t('settings.discoverableMinOneField'), true);
+      return;
+    }
+    const next = { ...discoverableFields, [key]: !discoverableFields[key] };
+    setDiscoverableFields(next);
+    saveDiscoverableFields(next);
+    if (discoverable && !discoverabilityLocked) {
+      // directoryRegister liest das Feld-Set frisch aus dem Storage.
+      const ok = await directoryRegister(identity?.aregolandId ?? "", identity?.displayName ?? "");
+      showToast(ok ? t('settings.discoverableFieldsSaved') : t('common.error'), !ok);
+    }
   };
 
   // 343c: lokal sofort umschalten + signiert an den Server schieben. Schlägt der
@@ -216,13 +245,33 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 />
               </div>
 
-              <div className="space-y-1.5">
+              {/* 367e: Auffindbarkeit pro Feld — jedes Feld einzeln schaltbar,
+                  mindestens eines bleibt an. Die Aregoland-ID (kurze AL-ID) hat
+                  einen erklärenden Untertext, weil ihr Aus nur die Anzeige in der
+                  Suche betrifft (Variante A) — erreichbar bleibt man. */}
+              <div className="space-y-2 pt-1 border-t border-gray-700/40">
                 <p className="text-[10px] text-gray-500 font-medium">{t('settings.discoverableDataLabel')}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-blue-500/15 text-blue-400">Aregoland-ID</span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-purple-500/15 text-purple-400">{t('settings.firstName')}</span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-purple-500/15 text-purple-400">{t('settings.lastName')}</span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-cyan-500/15 text-cyan-400">{t('settings.nickname')}</span>
+                <div role="group" aria-label={t('settings.discoverableDataLabel')} className="space-y-1">
+                  {([
+                    { key: "alId", label: t('settings.discoverableFieldAlId'), desc: t('settings.discoverableFieldAlIdDesc') },
+                    { key: "firstName", label: t('settings.firstName') },
+                    { key: "lastName", label: t('settings.lastName') },
+                    { key: "nickname", label: t('settings.nickname') },
+                  ] as { key: DiscoverableField; label: string; desc?: string }[]).map(({ key, label, desc }) => (
+                    <div key={key} className="flex items-center justify-between gap-3 py-1.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-gray-200">{label}</div>
+                        {desc && <div className="text-[10px] text-gray-500 mt-0.5 leading-snug">{desc}</div>}
+                      </div>
+                      <Toggle
+                        tone="green"
+                        checked={discoverableFields[key]}
+                        onChange={() => toggleDiscoverableField(key)}
+                        disabled={discoverabilityLocked}
+                        aria-label={label}
+                      />
+                    </div>
+                  ))}
                 </div>
                 <p className="text-[9px] text-gray-600">{t('settings.discoverableOnlyIfSet')}</p>
               </div>

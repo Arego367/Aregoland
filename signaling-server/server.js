@@ -320,6 +320,12 @@ async function initDb() {
   // Heartbeat aus user_auth (getAccountFsk) fortgeschrieben; FSK-Hochstufungen
   // ziehen den Wert zusätzlich sofort nach (propagateFskToAccount / eudi-upgrade).
   try { db.run(`ALTER TABLE user_directory ADD COLUMN fsk_stufe INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // Aufgabe 367e: Pro-Feld-Auffindbarkeit. firstName/lastName/nickname werden vom
+  // Client leer geschickt, wenn der Nutzer sie nicht freigibt (der Server hält
+  // dann nichts). Die kurze öffentliche AL-ID steuert dieser Schalter (Variante A,
+  // 367d): show_al_id = 0 → GET /directory liefert al_id = null, der Eintrag und
+  // die lange Aregoland-ID bleiben aber erhalten (Erreichbarkeit über „Anfrage").
+  try { db.run(`ALTER TABLE user_directory ADD COLUMN show_al_id INTEGER NOT NULL DEFAULT 1`); } catch {}
   // Aufgabe 283: Voll-starker Schlüssel-Anker — das nicht-durchsuchbare Gegenstück
   // zu user_directory. Die Aregoland-ID ist nur ein 48-Bit-Fingerabdruck; eine
   // gezielte Fälschung kostet ohne Anker „nur" ~2^48 Schlüsselerzeugungen. Hier
@@ -16909,7 +16915,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/directory') {
     try {
       const body = await readBody(req);
-      const { aregolandId, displayName, firstName, lastName, nickname, publicKeyJwk, signature, timestamp } = JSON.parse(body);
+      const { aregolandId, displayName, firstName, lastName, nickname, publicKeyJwk, signature, timestamp, showAlId } = JSON.parse(body);
+      // 367e: Pro-Feld-Auffindbarkeit der kurzen AL-ID. Älterer Client ohne Feld
+      // → default sichtbar (1), damit Bestands-Einträge unverändert bleiben.
+      const showAlIdValue = showAlId === false ? 0 : 1;
       if (!aregolandId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregolandId erforderlich' }));
@@ -16988,8 +16997,8 @@ const server = createServer(async (req, res) => {
       // gelieferten Wert übernehmen. Die Suche trennt darüber nach FSK-Band.
       const dirFsk = getAccountFsk(aregolandId);
       db.run(
-        `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, fsk_stufe, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, fsk_stufe, show_al_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(aregoland_id) DO UPDATE SET
            display_name = excluded.display_name,
            first_name = excluded.first_name,
@@ -16997,8 +17006,9 @@ const server = createServer(async (req, res) => {
            nickname = excluded.nickname,
            public_key_jwk = COALESCE(excluded.public_key_jwk, user_directory.public_key_jwk),
            fsk_stufe = excluded.fsk_stufe,
+           show_al_id = excluded.show_al_id,
            updated_at = excluded.updated_at`,
-        [aregolandId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, dirFsk, new Date().toISOString()]
+        [aregolandId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, dirFsk, showAlIdValue, new Date().toISOString()]
       );
       // Aufgabe 359: Bei jedem Bekanntwerden eines Kontos einmalig eine
       // öffentliche AL-ID vergeben (first-wins, unveränderlich) und mitliefern.
@@ -17201,7 +17211,7 @@ const server = createServer(async (req, res) => {
       // Suche vergibt keine ID — das tun POST /directory und /whoami). Spalten
       // mit ud. qualifiziert, da al_id_registry ebenfalls eine aregoland_id hat.
       const rows = db.exec(
-        `SELECT ud.aregoland_id, ud.display_name, ud.first_name, ud.last_name, ud.nickname, reg.al_id
+        `SELECT ud.aregoland_id, ud.display_name, ud.first_name, ud.last_name, ud.nickname, reg.al_id, ud.show_al_id
          FROM user_directory ud
          LEFT JOIN al_id_registry reg ON reg.aregoland_id = ud.aregoland_id
          WHERE ${nameFilter}((ud.fsk_stufe >= 18) = ?)
@@ -17215,8 +17225,10 @@ const server = createServer(async (req, res) => {
          LIMIT ${limit}`,
         sqlParams
       );
+      // 367e: show_al_id = 0 → kurze AL-ID nicht ausliefern (Variante A). Die lange
+      // aregolandId bleibt drin, damit „Anfrage" aus der Suche weiter funktioniert.
       const profiles = (rows[0]?.values ?? []).map(r => ({
-        aregolandId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4], al_id: r[5] ?? null,
+        aregolandId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4], al_id: r[6] ? (r[5] ?? null) : null,
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ profiles }));
