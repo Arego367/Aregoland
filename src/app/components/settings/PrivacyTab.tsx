@@ -1,21 +1,12 @@
 import { useState, useMemo, useEffect } from "react";
-import { Shield, Check, Users, MapPin, Phone, Link as LinkIcon, Ban, Trash2, X, DoorOpen, HardDrive, Loader2, UserPlus, UserX } from "lucide-react";
+import { Shield, Check, Users, Ban, Trash2, DoorOpen, HardDrive, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
-import {
-  loadContactRequestPolicy,
-  setContactRequestPolicy,
-  fetchContactRequestPolicy,
-  type ContactRequestPolicy,
-} from "@/app/lib/contact-request-policy";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import {
-  BottomSheet,
   CenteredAlertDialog,
-  DialogTitle,
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogCancel,
@@ -24,30 +15,6 @@ import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 
-
-const PRIVACY_KEY = "aregoland_privacy_visibility";
-type VisLevel = "all" | "custom" | "none";
-interface PrivacyVisibility {
-  personal: VisLevel; address: VisLevel; contact: VisLevel; social: VisLevel;
-  personalCats?: string[]; addressCats?: string[]; contactCats?: string[]; socialCats?: string[];
-}
-function loadPrivacyVisibility(): PrivacyVisibility {
-  const defaults: PrivacyVisibility = { personal: "all", address: "custom", contact: "custom", social: "all", addressCats: ["family"], contactCats: ["family"] };
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem(PRIVACY_KEY) ?? "{}") }; }
-  catch { return defaults; }
-}
-function loadTabs(): { id: string; label: string }[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem("aregoland_tabs") ?? "[]");
-    if (Array.isArray(saved) && saved.length > 0) return saved.filter((t: any) => t.id !== "all");
-  } catch {}
-  return [
-    { id: "family", label: "Familie" }, { id: "friends", label: "Freunde" },
-    { id: "work", label: "Arbeit" }, { id: "school", label: "Schule" },
-    { id: "children", label: "Kinder" }, { id: "space", label: "Spaces" },
-    { id: "other", label: "Sonstige" },
-  ];
-}
 
 interface PrivacyTabProps {
   onBack: () => void;
@@ -61,51 +28,31 @@ interface PrivacyTabProps {
 }
 
 export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, onResetAccount }: PrivacyTabProps) {
-  const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
     catch { return false; }
   }, []);
-  const availableTabs = useMemo(() => loadTabs(), []);
 
-  const [privacyVis, setPrivacyVis] = useState<PrivacyVisibility>(loadPrivacyVisibility);
-  const [catPickerKey, setCatPickerKey] = useState<keyof PrivacyVisibility | null>(null);
   const [privacyToast, setPrivacyToast] = useState(false);
   const [privacyToastMsg, setPrivacyToastMsg] = useState("");
   const [privacyToastError, setPrivacyToastError] = useState(false);
   const [blockedList, setBlockedList] = useState<string[]>(() => loadBlocked());
   const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());
-  // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten" (server-seitig).
-  const [contactRequestPolicy, setContactRequestPolicyState] = useState<ContactRequestPolicy>(() => loadContactRequestPolicy());
 
   useEffect(() => {
     const refresh = () => {
       setBlockedList(loadBlocked());
       setUnknownPolicyState(loadUnknownPolicy());
-      setContactRequestPolicyState(loadContactRequestPolicy());
     };
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("aregoland-unknown-policy-changed", refresh);
-    window.addEventListener("aregoland-contact-request-policy-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-unknown-policy-changed", refresh);
-      window.removeEventListener("aregoland-contact-request-policy-changed", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
-
-  // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
-  // damit der Schalter auch auf einem frischen Gerät den echten Wert zeigt.
-  useEffect(() => {
-    if (isChildAccount) return;
-    let cancelled = false;
-    fetchContactRequestPolicy(identity).then((p) => {
-      if (p && !cancelled) setContactRequestPolicyState(p);
-    });
-    return () => { cancelled = true; };
-  }, [isChildAccount, identity]);
 
   const showPrivacyToast = (msg: string, isError = false) => {
     setPrivacyToastMsg(msg);
@@ -118,47 +65,6 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
     setUnknownPolicy(policy);
     setUnknownPolicyState(policy);
     showPrivacyToast(t('settings.unknownPolicySaved'));
-  };
-
-  // 343c: lokal sofort umschalten + signiert an den Server schieben. Schlägt der
-  // Server-Push fehl, offen melden (der Schalter haftet sonst nur lokal).
-  const updateContactRequestPolicy = async (policy: ContactRequestPolicy) => {
-    setContactRequestPolicyState(policy);
-    const ok = await setContactRequestPolicy(policy, identity);
-    if (ok) {
-      showPrivacyToast(t('settings.contactRequestPolicySaved'));
-    } else {
-      showPrivacyToast(t('settings.contactRequestPolicySyncFailed'), true);
-      // Auf den echten Server-Stand zurückspiegeln.
-      fetchContactRequestPolicy(identity).then((p) => { if (p) setContactRequestPolicyState(p); });
-    }
-  };
-
-  const visCategories: { key: keyof PrivacyVisibility; label: string; desc: string; icon: typeof Users }[] = [
-    { key: "personal", label: t('settings.visibilityPersonal'), desc: t('settings.visibilityPersonalDesc'), icon: Users },
-    { key: "address", label: t('settings.visibilityAddress'), desc: t('settings.visibilityAddressDesc'), icon: MapPin },
-    { key: "contact", label: t('settings.visibilityContact'), desc: t('settings.visibilityContactDesc'), icon: Phone },
-    { key: "social", label: t('settings.visibilitySocial'), desc: t('settings.visibilitySocialDesc'), icon: LinkIcon },
-  ];
-  const visOptions: { value: VisLevel; label: string }[] = [
-    { value: "all", label: t('settings.visAllContacts') },
-    { value: "custom", label: t('settings.visCustomList') },
-    { value: "none", label: t('settings.visNone') },
-  ];
-  const updatePrivacyVis = (key: keyof PrivacyVisibility, value: VisLevel) => {
-    const next = { ...privacyVis, [key]: value };
-    setPrivacyVis(next);
-    localStorage.setItem(PRIVACY_KEY, JSON.stringify(next));
-    if (value === "custom") setCatPickerKey(key);
-  };
-  const catsKeyFor = (key: keyof PrivacyVisibility) => `${key}Cats` as keyof PrivacyVisibility;
-  const getSelectedCats = (key: keyof PrivacyVisibility): string[] => (privacyVis[catsKeyFor(key)] as string[] | undefined) ?? [];
-  const toggleCat = (key: keyof PrivacyVisibility, catId: string) => {
-    const cats = getSelectedCats(key);
-    const next = cats.includes(catId) ? cats.filter(c => c !== catId) : [...cats, catId];
-    const updated = { ...privacyVis, [catsKeyFor(key)]: next };
-    setPrivacyVis(updated);
-    localStorage.setItem(PRIVACY_KEY, JSON.stringify(updated));
   };
 
   return (
@@ -240,149 +146,8 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             </div>
           )}
 
-          {/* 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten". Default
-                Erlauben (offene Kommunikations-Vision). Steht er auf „Keine
-                Anfragen", weist der Server ab und der Absender bekommt es offen
-                angezeigt. Auf Kind-Konten ausgeblendet (4.9-Hardlock / 343d). */}
-          {!isChildAccount && (
-            <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.contactRequestPolicy')}</h3>
-              <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.contactRequestPolicyDesc')}</p>
-              <SettingsCard padding="none">
-                <button
-                  onClick={() => updateContactRequestPolicy("block")}
-                  aria-pressed={contactRequestPolicy === "block"}
-                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors border-b border-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${contactRequestPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
-                >
-                  <div className={`p-2 rounded-lg shrink-0 ${contactRequestPolicy === "block" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    <UserX size={18} aria-hidden="true" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className={`text-sm font-medium ${contactRequestPolicy === "block" ? "text-blue-400" : "text-white"}`}>{t('settings.contactRequestPolicyBlock')}</span>
-                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.contactRequestPolicyBlockDesc')}</div>
-                  </div>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${contactRequestPolicy === "block" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                    {contactRequestPolicy === "block" && <Check size={12} className="text-white" aria-hidden="true" />}
-                  </div>
-                </button>
-                <button
-                  onClick={() => updateContactRequestPolicy("allow")}
-                  aria-pressed={contactRequestPolicy === "allow"}
-                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${contactRequestPolicy === "allow" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
-                >
-                  <div className={`p-2 rounded-lg shrink-0 ${contactRequestPolicy === "allow" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    <UserPlus size={18} aria-hidden="true" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className={`text-sm font-medium ${contactRequestPolicy === "allow" ? "text-blue-400" : "text-white"}`}>{t('settings.contactRequestPolicyAllow')}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.contactRequestPolicyAllowDesc')}</div>
-                  </div>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${contactRequestPolicy === "allow" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                    {contactRequestPolicy === "allow" && <Check size={12} className="text-white" aria-hidden="true" />}
-                  </div>
-                </button>
-              </SettingsCard>
-            </div>
-          )}
-
-          {/* Profile Visibility */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.profileVisibility')}</h3>
-            <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.profileVisibilityDesc')}</p>
-            <SettingsCard padding="none">
-              {visCategories.map(({ key, label, desc, icon: Icon }) => {
-                const selectedCats = getSelectedCats(key);
-                return (
-                  <div key={key} className="p-4 border-b border-gray-700/50 last:border-0">
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="p-1.5 rounded-lg bg-gray-700/50 text-gray-400"><Icon size={16} /></div>
-                      <div>
-                        <div className="text-sm font-medium">{label}</div>
-                        <div className="text-xs text-gray-500">{desc}</div>
-                      </div>
-                    </div>
-                    {/* 1356: min-h-[44px] für EAA-Touch-Ziel.
-                        „Niemand" bleibt rot — Sonderfall, deshalb nicht via Tabs-Komponente. */}
-                    <div role="radiogroup" aria-label={label} className="flex gap-2">
-                      {visOptions.map((opt) => {
-                        const active = privacyVis[key] === opt.value;
-                        const isNone = opt.value === "none";
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => updatePrivacyVis(key, opt.value)}
-                            className={`flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                              active
-                                ? isNone ? "bg-red-500/20 text-red-400 ring-1 ring-red-500/50" : "bg-blue-600/20 text-blue-400 ring-1 ring-blue-500/50"
-                                : "bg-gray-800 text-gray-500 hover:bg-gray-700"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {privacyVis[key] === "custom" && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        {selectedCats.length === 0 ? (
-                          <button onClick={() => setCatPickerKey(key)} className="text-xs text-yellow-400 hover:underline">{t('settings.visSelectCategories')}</button>
-                        ) : (
-                          <>
-                            {selectedCats.map(catId => {
-                              const tab = availableTabs.find(t => t.id === catId);
-                              return tab ? (
-                                <span key={catId} className="text-xs bg-blue-600/15 text-blue-400 px-2 py-0.5 rounded-md">{tab.label}</span>
-                              ) : null;
-                            })}
-                            <button onClick={() => setCatPickerKey(key)} className="text-xs text-gray-500 hover:text-white ms-1">{t('common.edit')}</button>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </SettingsCard>
-          </div>
-
-          {/* Category Picker Modal — Welle 4b (1358) auf BottomSheet umgezogen. */}
-          <BottomSheet open={catPickerKey != null} onClose={() => setCatPickerKey(null)} className="max-w-lg mx-auto">
-            <div className="px-5 pt-2 pb-8">
-              <div className="flex items-center justify-between mb-4">
-                <DialogTitle className="font-bold text-lg">{t('settings.visSelectCategories')}</DialogTitle>
-                <button
-                  onClick={() => setCatPickerKey(null)}
-                  className="min-h-[44px] min-w-[44px] p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-full"
-                  aria-label={t('common.close')}
-                >
-                  <X size={20} aria-hidden="true" />
-                </button>
-              </div>
-              <div className="space-y-2">
-                {catPickerKey && availableTabs.map((tab) => {
-                  const checked = getSelectedCats(catPickerKey).includes(tab.id);
-                  return (
-                    <button
-                      key={tab.id}
-                      onClick={() => toggleCat(catPickerKey, tab.id)}
-                      className={`w-full min-h-[44px] flex items-center justify-between p-3 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${checked ? "bg-blue-600/15 border border-blue-500/30" : "bg-gray-800/50 border border-gray-700/50 hover:bg-gray-800"}`}
-                    >
-                      <span className={`text-sm font-medium ${checked ? "text-blue-400" : "text-white"}`}>{tab.label}</span>
-                      <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${checked ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                        {checked && <Check size={12} className="text-white" aria-hidden="true" />}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              <Button onClick={() => setCatPickerKey(null)} block className="mt-4">
-                {t('common.done')}
-              </Button>
-            </div>
-          </BottomSheet>
+          {/* 367a: „Kontakt-Anfragen von Unbekannten" und „Profil-Sichtbarkeit"
+                sind nach Einstellungen → Menschen (MenschenSettingsTab) gewandert. */}
 
           {/* Delete data — alle Lösch-Aktionen in einer Sektion (1352).
               Profildaten löschen + Konto zurücksetzen + Lokal löschen. */}
