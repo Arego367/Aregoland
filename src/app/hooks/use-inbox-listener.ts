@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
+import { setSessionToken } from "@/app/auth/session-token";
 import { loadFsk, applyAccountFsk } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked } from "@/app/auth/contacts";
@@ -223,6 +224,12 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {
+          // 240e: Session-Token sichern — Träger-Nachweis für HTTP-Endpoints,
+          // die unsere Identität unfälschbar brauchen (z.B. /space-sync für
+          // Soft-Block-/Bann-Durchsetzung). Wird bei jedem (Re-)Auth erneuert.
+          if (typeof msg.session_token === 'string' && msg.session_token) {
+            setSessionToken(msg.session_token);
+          }
           // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle).
           // Aufgabe 287: nur wenn der Server die sensiblen Felder mitgeschickt hat
           // (is_child vorhanden = Eigentümer-Nachweis akzeptiert). Fehlt das Feld

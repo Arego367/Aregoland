@@ -177,6 +177,19 @@ function openWs() { return new Promise((r, j) => {
   ws.once('error', j);
 });}
 
+// 240e: Signierter User-Auth-Handshake (authOwner) + Capture des Session-Tokens
+// aus dem auth_ok — der Token weist die Identität bei HTTP-Aufrufen wie
+// /space-sync aus, ohne pro Aufruf zu signieren.
+async function signedUserAuthCapture(aregolandId, identity) {
+  const ws = await openWs();
+  const ts = Date.now();
+  const signature = await signWithDaemonKey(identity.privateKey, `${aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts }));
+  const initial = await collectMessages(ws, 300);
+  const authOk = initial.find((m) => m.type === 'auth_ok');
+  return { ws, sessionToken: authOk?.session_token ?? null };
+}
+
 function nextJsonMessage(ws, timeoutMs = 2000) {
   return new Promise((r, j) => {
     const timer = setTimeout(() => j(new Error('next message timeout')), timeoutMs);
@@ -305,12 +318,25 @@ async function run() {
   publicChatMsgs.haus.length = 0;
   publicChatMsgs.disney.length = 0;
   const targetUser = 'aid-target-offline';
+  // 240e: /space-sync verlangt jetzt den Session-Token (fail-closed). Signierten
+  // Absender anmelden, Token abholen, mitschicken. SYNC_SENDER ist nicht gebannt.
+  const syncIdentity = await generateDaemonIdentity();
+  const SYNC_SENDER = await deriveAregolandId(syncIdentity.publicKeyJwk);
+  const { ws: syncWs, sessionToken } = await signedUserAuthCapture(SYNC_SENDER, syncIdentity);
+  assertTrue(!!sessionToken, 'space-sync sender got session_token');
   res = await fetch(`${BASE}/space-sync`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
     body: JSON.stringify({ target_user_id: targetUser, payload: { space_id: SPACE_ID, name: 'Test-Space' } }),
   });
   assertEq(res.status, 200, 'space-sync status');
   assertJsonContentType(res, 'space-sync content-type');
+  // 240e: ohne Token muss /space-sync fail-closed mit 401 ablehnen.
+  const resNoToken = await fetch(`${BASE}/space-sync`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_user_id: targetUser, payload: { space_id: SPACE_ID, name: 'Test-Space' } }),
+  });
+  assertEq(resNoToken.status, 401, 'space-sync without token rejected (fail-closed)');
+  syncWs.close();
   await new Promise(r => setTimeout(r, 200));
   assertTrue(publicChatMsgs.haus.some(m => m.type === 'space_sync' && m.space_id === SPACE_ID),
     'haus-weit got space_sync');

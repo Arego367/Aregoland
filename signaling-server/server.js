@@ -3939,6 +3939,46 @@ const hiddenPresenceUsers = new Set(); // aregolandIds die ihren Status verberge
 const wsSessions       = new Map(); // WebSocket → { aregoland_id, fsk_stufe }
 const sessionsByAregolandId = new Map(); // aregolandId → { aregoland_id, fsk_stufe }
 
+// ── Session-Token (Aufgabe 240e, Audit 6.65 Befund B4) ───────────────────────
+// Träger-Nachweis der beim signierten WS-Auth-Handshake (authOwner) bereits
+// kryptografisch belegten Identität. Nötig für zustandslose HTTP-Endpoints, die
+// eine Sicherheits-Entscheidung am Aufrufer festmachen (Soft-Block-/Permanent-
+// Bann-Durchsetzung in /space-sync), ohne pro Aufruf eine frische Signatur zu
+// verlangen — eine Signatur pro Sync wäre bei WebAuthn-Identitäten ein Nutzer-
+// Touch pro Mitglied und bei Software-Schlüsseln ein Frische-Fenster (±5 min),
+// das mit dem dauerhaften, hochfrequenten Sync-Pfad kollidiert. Der Token ist
+// KEIN neuer Vertrauensanker: er ist die Trag-Form des WS-Auth-Nachweises (vgl.
+// Standard-Session-Token). TTL entkoppelt ihn von der Socket-Lebensdauer, damit
+// ein kurzer Reconnect den Sync nicht abreißt. Vorher hing /space-sync allein am
+// frei fälschbaren `x-aregoland-id`-Header — und übersprang die Sperre komplett,
+// wenn der Header fehlte (gesperrter Sender umging so den Offline-/Persistenz-
+// Pfad). Siehe Härtung am POST /space-sync.
+const SESSION_TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
+const sessionTokens = new Map();              // token → { aregolandId, authOwner, expiresAt }
+const sessionTokenByAregolandId = new Map();  // aregolandId → token (für Rotation)
+
+function issueSessionToken(aregolandId, authOwner) {
+  // Alten Token derselben Identität fallen lassen (Rotation hält die Map klein).
+  const prev = sessionTokenByAregolandId.get(aregolandId);
+  if (prev) sessionTokens.delete(prev);
+  const token = nodeRandomBytes(32).toString('hex');
+  sessionTokens.set(token, { aregolandId, authOwner: !!authOwner, expiresAt: Date.now() + SESSION_TOKEN_TTL_MS });
+  sessionTokenByAregolandId.set(aregolandId, token);
+  return token;
+}
+
+function resolveSessionToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  const rec = sessionTokens.get(token);
+  if (!rec) return null;
+  if (rec.expiresAt < Date.now()) {
+    sessionTokens.delete(token);
+    if (sessionTokenByAregolandId.get(rec.aregolandId) === token) sessionTokenByAregolandId.delete(rec.aregolandId);
+    return null;
+  }
+  return rec;
+}
+
 // Aufgabe 1217 Sub b: Knoten-Sessions — eigene Identitäts-Schicht ohne
 // aregoland_id. Eine WS-Verbindung ist entweder eine User-Session ODER eine
 // Knoten-Session — beides parallel ist nicht vorgesehen (Knoten sind reine
@@ -4219,6 +4259,13 @@ setInterval(() => {
     if (relay.expires && relay.expires < now) {
       try { relay.cleanup?.(new Error('relay_timeout')); } catch {}
       desktopRelays.delete(requestId);
+    }
+  }
+  // 240e: abgelaufene Session-Token (12h-TTL) abräumen.
+  for (const [token, rec] of sessionTokens) {
+    if (rec.expiresAt < now) {
+      sessionTokens.delete(token);
+      if (sessionTokenByAregolandId.get(rec.aregolandId) === token) sessionTokenByAregolandId.delete(rec.aregolandId);
     }
   }
   // 1368: Rate-Limit-Maps. Einträge sind reine Timestamp-Arrays — wenn alle
@@ -7571,6 +7618,24 @@ const server = createServer(async (req, res) => {
         return;
       }
 
+      // Aufgabe 240e (Audit 6.65 Befund B4): Der Aufrufer weist sich über den
+      // `x-session-token`-Header aus (ausgestellt beim signierten WS-Auth,
+      // authOwner). VORHER hing die Bann-/Soft-Block-Durchsetzung am frei
+      // fälschbaren `x-aregoland-id`-Header und wurde bei FEHLENDEM Header
+      // komplett übersprungen (`if (callerId)`): ein gesperrter Sender umging die
+      // Sperre für den Persistenz-/Offline-Pfad, indem er den Header wegließ
+      // (die Live-WS-Zustellung blieb über die Session-ID sauber gesperrt). Jetzt
+      // fail-closed (an erster Stelle, vor jeder weiteren Verarbeitung) — ohne
+      // gültigen, bewiesenen Token kein Sync — und die Durchsetzung läuft
+      // bedingungslos über die unfälschbare Token-Identität.
+      const callerSession = resolveSessionToken(req.headers['x-session-token']);
+      if (!callerSession || !callerSession.authOwner) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'session_token_required' }));
+        return;
+      }
+      const callerId = callerSession.aregolandId;
+
       // Aufgabe 1168 Sub c: gesperrte Räume dürfen keine Sync-Pushes mehr
       // senden — der Empfänger soll den letzten Stand sehen, nicht laufende
       // Updates. Karenz bleibt durch (Banner-Phase = volle Funktion).
@@ -7589,8 +7654,7 @@ const server = createServer(async (req, res) => {
       // Aufgabe 1208: Permanent-Bann-Enforcement. Über die Aregoland-ID ODER
       // den EUDI-Hash (Zweit-Profil-Schutz). Geht dem Soft-Block-Check voraus —
       // wenn ein User dauerhaft gesperrt ist, ist Soft-Block irrelevant.
-      const callerId = req.headers['x-aregoland-id'];
-      if (callerId && typeof callerId === 'string' && payload.space_id) {
+      if (payload.space_id) {
         const ban = findActiveSpaceBan(payload.space_id, callerId);
         if (ban) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -7603,14 +7667,14 @@ const server = createServer(async (req, res) => {
         }
       }
 
-      // Aufgabe 1176: Soft-Block-Enforcement. Wenn ein Sender (x-aregoland-id)
+      // Aufgabe 1176: Soft-Block-Enforcement. Wenn der Sender (Token-Identität)
       // für diesen Raum mit scope='space-post' gesperrt ist, wird der Sync
       // abgelehnt. Damit findet die gemeldete Nachricht nicht den Weg zu
       // anderen Mitgliedern. Andere Felder (Settings/Members-Listen) reisen
       // ebenfalls über diesen Endpoint — aber der Aufrufer hat dann ohnehin
       // keine Berechtigung, sie zu setzen; Soft-Block bleibt der Standard-
       // Filter für „darfst hier nichts mehr schreiben".
-      if (callerId && typeof callerId === 'string' && payload.space_id) {
+      if (payload.space_id) {
         const block = findActiveSoftBlock(callerId, 'space-post', payload.space_id);
         if (block) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -22111,6 +22175,12 @@ wss.on('connection', (ws, req) => {
       }
       wsSessions.set(ws, session);
       sessionsByAregolandId.set(aregolandId, session);
+      // 240e: Session-Token ausstellen — Träger-Nachweis dieser (per authOwner
+      // signiert belegten) Identität für HTTP-Endpoints wie /space-sync. Der
+      // authOwner-Flag reist mit, sodass der Endpoint eine bewiesene von einer
+      // bloß behaupteten ID unterscheiden kann.
+      const sessionToken = issueSessionToken(aregolandId, authOwner);
+      session.token = sessionToken;
       presenceId = aregolandId;
 
       // last_seen_at auf eudi_identity_link aktualisieren (Aufgabe 1070, Sub a)
@@ -22237,6 +22307,10 @@ wss.on('connection', (ws, req) => {
         fsk_stufe: fskStufe,
         nickname_self_edit: nickSelfEdit,
         statuses,
+        // 240e: Session-Token an den Client — er schickt ihn als
+        // `x-session-token` bei HTTP-Aufrufen mit, die seine Identität
+        // unfälschbar brauchen (z.B. /space-sync für Soft-Block-/Bann-Durchsetzung).
+        session_token: sessionToken,
         ...(authOwner ? {
           is_child: istKind,
           guardians,

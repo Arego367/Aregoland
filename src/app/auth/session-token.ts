@@ -1,0 +1,37 @@
+/**
+ * Aregoland — Session-Token (Aufgabe 240e, Audit 6.65 Befund B4)
+ *
+ * Träger-Nachweis der beim WS-Auth-Handshake bereits kryptografisch belegten
+ * Identität. HTTP-Endpoints, die eine Sicherheits-Entscheidung am Aufrufer
+ * festmachen (z.B. `/space-sync` — Soft-Block-/Permanent-Bann-Durchsetzung),
+ * können so die echte Identität verlangen, OHNE pro Aufruf eine frische
+ * Signatur (= bei WebAuthn ein Nutzer-Touch pro Mitglied) zu erzwingen.
+ *
+ * Der Server stellt den Token im `auth_ok` aus (nur bei nachgewiesenem
+ * Eigentum, authOwner) und akzeptiert ihn danach als `x-session-token`-Header.
+ * Hier wird er zwischengespeichert (Modul-Variable + localStorage), damit der
+ * zustandslose API-Layer (`spaces-api.ts`) ihn ohne Zugriff auf die WS-Schleife
+ * lesen kann.
+ */
+
+const STORAGE_KEY = 'aregoland_session_token';
+let cached: string | null = null;
+
+/** Speichert den vom Server (auth_ok) ausgestellten Token. */
+export function setSessionToken(token: string): void {
+  cached = token;
+  try { localStorage.setItem(STORAGE_KEY, token); } catch { /* Storage gesperrt → nur In-Memory */ }
+}
+
+/** Liefert den aktuellen Token oder null (noch nicht authentifiziert). */
+export function getSessionToken(): string | null {
+  if (cached) return cached;
+  try { cached = localStorage.getItem(STORAGE_KEY); } catch { cached = null; }
+  return cached;
+}
+
+/** Verwirft den Token (Konto-Reset/Abmeldung). */
+export function clearSessionToken(): void {
+  cached = null;
+  try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+}

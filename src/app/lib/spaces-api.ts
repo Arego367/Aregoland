@@ -6,6 +6,7 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { getSessionToken } from '@/app/auth/session-token';
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -597,18 +598,13 @@ export interface SpaceSyncResult {
 
 export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<SpaceSyncResult> {
   try {
-    // Identität wird in den `x-aregoland-id`-Header übernommen, damit das
-    // Soft-Block-Enforcement auf der Server-Seite den Aufrufer erkennt.
-    let aregolandHeader: string | undefined;
-    try {
-      const raw = localStorage.getItem('aregoland_identity');
-      if (raw) {
-        const parsed = JSON.parse(raw) as { aregolandId?: string };
-        if (parsed?.aregolandId) aregolandHeader = parsed.aregolandId;
-      }
-    } catch { /* identity nicht lesbar → ohne Header senden */ }
+    // 240e (Audit 6.65 B4): Identität über den `x-session-token` ausweisen
+    // (beim signierten WS-Auth ausgestellt). Der frühere `x-aregoland-id`-Header
+    // war frei fälschbar und konnte weggelassen werden, um die Soft-Block-/Bann-
+    // Durchsetzung zu umgehen — der Server verlangt jetzt den Token (fail-closed).
     const headers: Record<string, string> = { ...JSON_HEADERS };
-    if (aregolandHeader) headers['x-aregoland-id'] = aregolandHeader;
+    const token = getSessionToken();
+    if (token) headers['x-session-token'] = token;
     const res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers,
