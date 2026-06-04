@@ -2688,6 +2688,8 @@
     "perm_viewAbsenceDetails": "Abwesenheits-Details sehen",
     "perm_manageBookingSlots": "Buchungs-Slots verwalten",
     "perm_moderateCalls": "Anrufe moderieren",
+    "perm_manageRoles": "Rollen verwalten",
+    "rolesReadOnlyHint": "Du kannst die Rollen hier sehen, aber nicht ändern. Zum Anlegen, Bearbeiten oder Löschen von Rollen braucht es das Recht „Rollen verwalten“, das nur der Gründer vergibt.",
     "restrictReactions": "Reagieren auf Rollen beschränken",
     "restrictReactionsHint": "Aus: Jeder, der einen Beitrag sieht, darf reagieren (Daumen hoch, Kommentieren, Zu- und Absagen). An: Nur der Gründer, Admins und Rollen mit dem Recht „Auf Beiträge reagieren“ dürfen das.",
     "reactRestricted": "Nur bestimmte Rollen dürfen hier reagieren.",

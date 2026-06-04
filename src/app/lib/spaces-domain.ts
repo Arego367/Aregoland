@@ -134,6 +134,14 @@ export interface CustomRole {
     // 202k: Recht, im Raum-Call zu moderieren (Teilnehmer stummschalten/kicken).
     // Aras: Moderation ist rollengebunden, nicht „erster Joiner gewinnt".
     moderateCalls: boolean;
+    // 225e: Recht, die Rollen-Verwaltung zu BEARBEITEN (Rollen anlegen/umbenennen/
+    // löschen/Rechte ändern, Rollen-Mitglieder verwalten, restrictReactions schalten).
+    // Aras-Entscheidung: Schreibzugriff hängt an diesem eigenen Recht, NICHT mehr
+    // an der bloßen Sichtbarkeit der „Rollen & Rechte"-Sektion (viewSettings +
+    // visibleSettingsSections "roles" zeigen sie nur lesend). Founder/Admin haben
+    // es immer (Bypass in `memberGrantsPerm`). Selbst-Hochstufung ist dann bewusst
+    // erlaubt — wer das Recht vergibt, ist „selber schuld".
+    manageRoles: boolean;
   };
 }
 
@@ -454,6 +462,9 @@ export function loadSpaces(): Space[] {
           viewAbsenceDetails: cr.permissions?.viewAbsenceDetails ?? false,
           manageBookingSlots: cr.permissions?.manageBookingSlots ?? false,
           moderateCalls: cr.permissions?.moderateCalls ?? false,
+          // 225e: Bestands-Rollen ohne dieses Feld erben `false` — der Gründer
+          // muss das Schreibrecht bewusst neu vergeben (kein stiller Voll-Zugriff).
+          manageRoles: cr.permissions?.manageRoles ?? false,
         },
       })),
       // Aufgabe 1170a: Backward-Compat-Default „alles an" für jeden Raum ohne

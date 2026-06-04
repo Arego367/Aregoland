@@ -514,7 +514,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleColor, setNewRoleColor] = useState("#3b82f6");
-  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false });
+  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   // 187k (Weg 2): aktuell geöffnete Rolle in der „Mitglieder dieser Rolle"-
   // Ansicht. Hält den Rollen-Bezeichner (built-in `admin` oder Custom-Rollen-
@@ -4104,7 +4104,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setNewRoleName(cr.name);
     setNewRoleColor(cr.color);
     // Defaults für Bestands-Rollen, die die neuen Permission-Flags noch nicht persistiert haben.
-    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false };
+    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false };
     setNewRolePerms({ ...defaults, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
     setEditingRoleId(cr.id);
     setShowCreateRole(true);
@@ -8319,6 +8319,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               const myCustomRoleObjs = (selectedSpace.customRoles ?? []).filter(cr => myRoles.includes(cr.name));
               const canManageSettings = memberGrantsPerm(myMember, selectedSpace.customRoles, "viewSettings");
+              // 225e: Schreibrecht auf die Rollen-Verwaltung — eigenes, vom Gründer
+              // bewusst vergebenes Recht. Founder/Admin haben es immer (Bypass).
+              // Ohne dieses Recht ist die „Rollen & Rechte"-Sektion höchstens lesbar.
+              const canManageRoles = memberGrantsPerm(myMember, selectedSpace.customRoles, "manageRoles");
               // For custom roles: check if a specific section is visible
               const canSeeSection = (sectionId: string) => {
                 if (myRole === "founder" || myRole === "admin") return true;
@@ -8328,6 +8332,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // über alle viewSettings-Rollen vereinigt.
                 if (sectionId === "invite" && myCustomRoleObjs.some(cr => cr.permissions.inviteMembers)) return true;
                 if (sectionId === "chats" && myCustomRoleObjs.some(cr => cr.permissions.manageChats)) return true;
+                // 225e: manageRoles schaltet die Rollen-Sektion frei (analog 181b),
+                // sonst wäre das Schreibrecht ohne zusätzliche Sicht-Freigabe wirkungslos.
+                if (sectionId === "roles" && myCustomRoleObjs.some(cr => cr.permissions.manageRoles)) return true;
                 const visibleSections = new Set<string>();
                 for (const cr of myCustomRoleObjs) {
                   if (cr.permissions.viewSettings) for (const s of (cr.permissions.visibleSettingsSections ?? [])) visibleSections.add(s);
@@ -8928,6 +8935,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* ── Rollen & Rechte ── */}
                   <div>
                   <SettingsSection id="roles" icon={<Shield size={16} aria-hidden="true" />} title={t('spaces.rolesAndPermissions')} visible={canSeeSection("roles")} isOpen={settingsOpen["roles"] ?? false} onToggle={() => toggleSection("roles")}>
+                    {/* 225e: Ohne Schreibrecht manageRoles ist die Sektion nur lesbar. */}
+                    {!canManageRoles && (
+                      <p className="text-[11px] text-gray-500 leading-relaxed px-1 pb-1">{t('spaces.rolesReadOnlyHint')}</p>
+                    )}
                     {/* ── Gründer (fest) ── */}
                       <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
                         <div className="flex items-center gap-2 mb-1">
@@ -8948,6 +8959,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                           <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.adminHint')}</p>
                         </div>
+                        {/* 225e: Mitglieder-Verwaltung nur mit Schreibrecht manageRoles. */}
+                        {canManageRoles && (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -8958,6 +8971,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <Users size={13} aria-hidden="true" />
                           {t('spaces.manageRoleMembers', { count: selectedSpace.members.filter(m => memberHasRole(m, "admin")).length })}
                         </Button>
+                        )}
                       </div>
 
                       <p className="text-[10px] text-gray-600 px-1">{t('spaces.fullAccessHint')}</p>
@@ -8975,6 +8989,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             checked={!!selectedSpace.restrictReactions}
                             onChange={next => saveSettings({ ...selectedSpace, restrictReactions: next })}
                             aria-label={t('spaces.restrictReactions')}
+                            disabled={!canManageRoles}
                           />
                         </div>
                       </div>
@@ -8988,6 +9003,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cr.color }} />
                                 <span className="text-sm font-medium">{cr.name}</span>
                               </div>
+                              {/* 225e: Bearbeiten/Löschen nur mit Schreibrecht manageRoles. */}
+                              {canManageRoles && (
                               <div className="flex items-center gap-1">
                                 <button onClick={() => startEditRole(cr)} aria-label={t('common.edit')} className="p-1 text-gray-600 hover:text-blue-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
                                   <Edit2 size={13} aria-hidden="true" />
@@ -9020,9 +9037,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <Trash2 size={13} aria-hidden="true" />
                                 </button>
                               </div>
+                              )}
                             </div>
                             <div className="flex flex-wrap gap-1">
-                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] as const).map(key => (
+                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"] as const).map(key => (
                                 <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-green-500/15 text-green-400" : "bg-gray-800 text-gray-600"}`}>
                                   {t(`spaces.perm_${key}`)}
                                 </span>
@@ -9037,7 +9055,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 ))}
                               </div>
                             )}
-                            {/* 187k (Weg 2): Mitglieder dieser Rolle öffnen → hinzufügen/entfernen. */}
+                            {/* 187k (Weg 2): Mitglieder dieser Rolle öffnen → hinzufügen/entfernen.
+                                225e: nur mit Schreibrecht manageRoles. */}
+                            {canManageRoles && (
                             <Button
                               variant="secondary"
                               size="sm"
@@ -9048,12 +9068,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <Users size={13} aria-hidden="true" />
                               {t('spaces.manageRoleMembers', { count: selectedSpace.members.filter(m => memberHasRole(m, cr.name)).length })}
                             </Button>
+                            )}
                           </div>
                         );
                       })}
 
-                      {/* Rolle erstellen / bearbeiten */}
-                      {!showCreateRole ? (
+                      {/* Rolle erstellen / bearbeiten — 225e: nur mit Schreibrecht manageRoles. */}
+                      {canManageRoles && (!showCreateRole ? (
                         <button onClick={() => setShowCreateRole(true)}
                           className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
                           <Plus size={16} className="text-gray-500"  aria-hidden="true" />
@@ -9077,7 +9098,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                           {/* Berechtigungen */}
                           <div className="space-y-1">
-                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] as const).map(perm => (
+                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"] as const).map(perm => (
                               <button key={perm}
                                 onClick={() => {
                                   setNewRolePerms(prev => {
@@ -9157,7 +9178,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 saveSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
                               setNewRoleName(""); setNewRoleColor("#3b82f6");
-                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false });
+                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false });
                               setShowCreateRole(false);
                               setEditingRoleId(null);
                             }}
@@ -9167,7 +9188,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}
                           </Button>
                         </div>
-                      )}
+                      ))}
 
                       {/* ── Gast (fest, nur lesen) ── */}
                       <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
