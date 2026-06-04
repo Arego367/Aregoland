@@ -29,6 +29,8 @@
 import { UserIdentity, getSigningKey } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload } from "@/app/auth/share";
+import { loadContacts } from "@/app/auth/contacts";
+import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
 
@@ -140,13 +142,38 @@ export async function sendContactRequest(
 }
 
 /**
+ * Inhalt des für den Empfänger verschlüsselten `sealed`-Blobs einer Kontakt-
+ * Empfehlung (366d/M). Der Server sieht davon nichts — nur Ciphertext.
+ */
+interface ContactShareSealed {
+  /** Anzeigename des Empfehlenden (das „von X"-Label). */
+  fromDisplayName: string;
+  /** Arego-ID der empfohlenen DRITTEN Person. */
+  recId: string;
+  /** Anzeigename der empfohlenen DRITTEN Person. */
+  recName: string;
+}
+
+/**
  * Kontakt-Empfehlung (343b „Teilen" — Weg A): Der Empfehlende (`identity`)
  * tippt dem Ziel `targetAregolandId` die Kontaktkarte `recommended` an. Anders
  * als bei Anfrage/Pairing reist hier NICHT die eigene Karte als Verbindungs-
  * Material, sondern die der empfohlenen Person — die eigene Karte (Payload)
- * dient nur dem Eigentümer-Nachweis (306) und dem „von X"-Label beim Empfänger.
- * Der Empfänger wird nie automatisch verbunden; er kann aus der Empfehlung
- * selbst eine Anfrage starten.
+ * dient nur dem Eigentümer-Nachweis (306).
+ *
+ * 366d/M (Grundsatz „Server nur Ciphertext"): Früher reisten der eigene
+ * Anzeigename UND die ganze empfohlene Karte (Name + Arego-ID der DRITTEN
+ * Person) als glatter Klartext durch den Server — eine Beziehungs-Landkarte
+ * über drei Leute (X empfiehlt T die Person A). Jetzt wandern diese Felder in
+ * einen für das Ziel verschlüsselten `sealed`-Blob (PWCv1/ECIES auf den
+ * Empfänger-Pubkey, derselbe Pfad wie die Cross-Owner-Namen aus 366e). Der
+ * Server-sichtbare `payload` trägt nur noch Arego-ID + Public-Key (Signatur-
+ * prüfung) und KEINEN Namen mehr. Den Empfänger-Pubkey haben wir lokal, weil
+ * das Ziel ein eigener Kontakt ist (man empfiehlt nur an bekannte Kontakte).
+ *
+ * Rückwärts-Kompatibilität: Steht der Ziel-Kontakt (sehr selten) lokal nicht
+ * mit Public-Key bereit, fällt der Versand auf den alten Klartext-Weg zurück,
+ * damit die Empfehlung nicht stillschweigend scheitert.
  */
 export async function sendContactShare(
   identity: UserIdentity | null,
@@ -154,16 +181,50 @@ export async function sendContactShare(
   recommended: { aregolandId: string; displayName: string },
 ): Promise<boolean> {
   if (!identity) return false;
-  const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
   const timestamp = Date.now();
   const signature = await signOwnership("contact-share", identity, targetAregolandId, timestamp);
   if (!signature) return false;
+  const url = `${location.protocol}//${location.host}/contact-share/${encodeURIComponent(targetAregolandId)}`;
+
+  // Empfänger-Pubkey aus dem lokalen Kontaktspeicher (Ziel ist ein eigener Kontakt).
+  const target = loadContacts().find((c) => c.aregolandId === targetAregolandId);
+  if (target?.publicKeyJwk) {
+    try {
+      // Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey (für die
+      // Eigentümer-/Signaturprüfung), displayName geleert, AL-ID entfernt.
+      const full = createSharePayload(identity, 24 * 60 * 60 * 1000);
+      const publicPayload = { ...full, displayName: "" };
+      delete publicPayload.al_id;
+      const sealedContent: ContactShareSealed = {
+        fromDisplayName: identity.displayName,
+        recId: recommended.aregolandId,
+        recName: recommended.displayName,
+      };
+      const sealed = await encryptStringForRecipient(
+        targetAregolandId,
+        target.publicKeyJwk,
+        JSON.stringify(sealedContent),
+      );
+      const body = JSON.stringify({
+        payload: encodePayload(publicPayload),
+        sealed,
+        signature,
+        timestamp,
+      });
+      return (await postWithRetry(url, body)).ok;
+    } catch {
+      /* Verschlüsselung fehlgeschlagen → Klartext-Fallback unten. */
+    }
+  }
+
+  // Fallback (Ziel-Pubkey lokal nicht verfügbar / Krypto-Fehler): alter
+  // Klartext-Weg, damit die Empfehlung nicht stillschweigend scheitert.
+  const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
   const body = JSON.stringify({
     payload: encodePayload(myPayload),
     recommended: { aregolandId: recommended.aregolandId, displayName: recommended.displayName },
     signature,
     timestamp,
   });
-  const url = `${location.protocol}//${location.host}/contact-share/${encodeURIComponent(targetAregolandId)}`;
   return (await postWithRetry(url, body)).ok;
 }

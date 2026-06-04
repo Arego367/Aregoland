@@ -45,6 +45,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
+import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { applyGuardianSettingEncrypted } from "@/app/lib/guardian-settings";
 
 interface SpaceDeepLink {
@@ -1497,37 +1498,69 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!from || from.exp < Date.now()) return;
           // Empfehlung von einem blockierten Absender ignorieren.
           if (isBlocked(from.aregolandId)) return;
-          const rec = (msg as { recommended?: { aregolandId?: unknown; displayName?: unknown } }).recommended;
-          const recId = rec && typeof rec.aregolandId === 'string' ? rec.aregolandId : null;
-          const recName = rec && typeof rec.displayName === 'string' ? rec.displayName : null;
-          if (!recId || !recName) return;
           // FSK-Hardlock (4.9): Auf einem gelockten Kind-Konto werden Empfehlungen
           // nicht angezeigt — Kontakte gewinnt ein Kind nur über die Verwalter-
           // Freigabe. Still verwerfen (kein Bridge-Weiterreichen wie bei Anfragen).
           if (isChildLocked()) return;
-          // Empfohlene Person blockiert, man selbst, oder schon verbunden → ignorieren.
-          if (isBlocked(recId)) return;
-          if (identity?.aregolandId && recId === identity.aregolandId) return;
-          if (getContactStatus(recId) === 'mutual') return;
 
-          addContactShare({
-            recommendedAregolandId: recId,
-            recommendedDisplayName: recName,
-            fromAregolandId: from.aregolandId,
-            fromDisplayName: from.displayName,
-            receivedAt: Date.now(),
-          });
-          setContactsVersion((v) => v + 1);
-          setChatListVersion((v) => v + 1);
+          // 366d/M: Namen + empfohlene Karte stecken im für mich verschlüsselten
+          // `sealed`-Blob (Server sah nur Ciphertext). Entschlüsseln; fällt auf
+          // den alten Klartext-Weg (`recommended` + payload.displayName) zurück,
+          // wenn kein Blob da ist (Alt-Client) oder mein Private-Key fehlt.
+          const sealedRaw = (msg as { sealed?: unknown }).sealed;
+          const sealed = typeof sealedRaw === 'string' ? sealedRaw : null;
+          void (async () => {
+            let fromDisplayName = from.displayName;
+            let recId: string | null = null;
+            let recName: string | null = null;
 
-          setToast({ text: `${from.displayName} empfiehlt dir ${recName}`, type: 'info' });
-          if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
-            new Notification('Kontakt-Empfehlung', {
-              body: `${from.displayName} empfiehlt dir ${recName}`,
-              icon: '/favicon.ico',
-              tag: `aregoland-contact-share-${recId}`,
+            if (sealed && identity?.privateKeyJwk) {
+              try {
+                const json = await decryptStringFromSender(
+                  identity.privateKeyJwk, identity.aregolandId, sealed,
+                );
+                const parsed = JSON.parse(json) as {
+                  fromDisplayName?: unknown; recId?: unknown; recName?: unknown;
+                };
+                if (typeof parsed.fromDisplayName === 'string' && parsed.fromDisplayName) {
+                  fromDisplayName = parsed.fromDisplayName;
+                }
+                recId = typeof parsed.recId === 'string' ? parsed.recId : null;
+                recName = typeof parsed.recName === 'string' ? parsed.recName : null;
+              } catch {
+                return; // Blob unlesbar → Empfehlung verwerfen (kein Klartext-Fallback bei sealed).
+              }
+            } else {
+              const rec = (msg as { recommended?: { aregolandId?: unknown; displayName?: unknown } }).recommended;
+              recId = rec && typeof rec.aregolandId === 'string' ? rec.aregolandId : null;
+              recName = rec && typeof rec.displayName === 'string' ? rec.displayName : null;
+            }
+            if (!recId || !recName) return;
+
+            // Empfohlene Person blockiert, man selbst, oder schon verbunden → ignorieren.
+            if (isBlocked(recId)) return;
+            if (identity?.aregolandId && recId === identity.aregolandId) return;
+            if (getContactStatus(recId) === 'mutual') return;
+
+            addContactShare({
+              recommendedAregolandId: recId,
+              recommendedDisplayName: recName,
+              fromAregolandId: from.aregolandId,
+              fromDisplayName,
+              receivedAt: Date.now(),
             });
-          }
+            setContactsVersion((v) => v + 1);
+            setChatListVersion((v) => v + 1);
+
+            setToast({ text: `${fromDisplayName} empfiehlt dir ${recName}`, type: 'info' });
+            if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+              new Notification('Kontakt-Empfehlung', {
+                body: `${fromDisplayName} empfiehlt dir ${recName}`,
+                icon: '/favicon.ico',
+                tag: `aregoland-contact-share-${recId}`,
+              });
+            }
+          })();
           return;
         }
 

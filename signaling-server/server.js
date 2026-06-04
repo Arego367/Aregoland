@@ -6321,11 +6321,17 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_payload' }));
         return;
       }
-      // Empfohlene Karte validieren + längenbegrenzen.
+      // 366d/M: Neuer Weg — die empfohlene Karte (Name + Arego-ID der DRITTEN
+      // Person) UND der „von X"-Name reisen im für das Ziel verschlüsselten
+      // `sealed`-Blob; der Server sieht nur Ciphertext und reicht ihn opak
+      // weiter. Alter Weg (Klartext `recommended`) bleibt für noch nicht
+      // aktualisierte Clients gültig. Mindestens eines von beidem MUSS da sein.
+      const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
+        ? parsed.sealed : null;
       const rec = parsed.recommended;
       const recId = rec && typeof rec.aregolandId === 'string' ? sanitizeId(rec.aregolandId) : null;
       const recName = rec && typeof rec.displayName === 'string' ? rec.displayName.slice(0, 100) : null;
-      if (!recId || !recName) {
+      if (!sealed && (!recId || !recName)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_recommended' }));
         return;
@@ -6362,7 +6368,8 @@ const server = createServer(async (req, res) => {
       const envelope = JSON.stringify({
         type: 'contact_share',
         payload,
-        recommended: { aregolandId: recId, displayName: recName },
+        ...(sealed ? { sealed } : {}),
+        ...(recId && recName ? { recommended: { aregolandId: recId, displayName: recName } } : {}),
       });
       const result = deliverToInbox(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
