@@ -22949,92 +22949,16 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── Space Slot Booked (Bestätigung an Moderator + Buchender) ─────────
-    if (msg.type === 'space_slot_booked') {
-      const session = wsSessions.get(ws);
-      if (!session) return;
-      const spaceId = String(msg.spaceId ?? '');
-      const targetAregolandIds = Array.isArray(msg.targetAregolandIds) ? msg.targetAregolandIds.map(String) : [];
-      if (!spaceId || targetAregolandIds.length === 0) return;
-
-      const payload = JSON.stringify({
-        type: 'space_slot_booked',
-        spaceId,
-        templateId: msg.templateId ?? '',
-        slotId: msg.slotId ?? '',
-        bookedBy: session.aregoland_id,
-      });
-
-      for (const targetId of targetAregolandIds) {
-        if (targetId === session.aregoland_id) continue; // Nicht an sich selbst
-        const targetSockets = onlineUsers.get(targetId);
-        if (targetSockets && targetSockets.size > 0) {
-          for (const s of targetSockets) {
-            if (s.readyState === 1) s.send(payload);
-          }
-        } else {
-          storePending(`inbox:${targetId}`, Buffer.from(payload));
-        }
-      }
-      return;
-    }
-
-    // ── Space Booking Request (Anfrage → Push an Moderator) ──────────────
-    if (msg.type === 'space_booking_request') {
-      const session = wsSessions.get(ws);
-      if (!session) return;
-      const spaceId = String(msg.spaceId ?? '');
-      const moderatorAregolandId = String(msg.moderatorAregolandId ?? '');
-      if (!spaceId || !moderatorAregolandId) return;
-
-      const payload = JSON.stringify({
-        type: 'space_booking_request',
-        spaceId,
-        templateId: msg.templateId ?? '',
-        requestId: msg.requestId ?? '',
-        requestedBy: session.aregoland_id,
-        preferredTimes: msg.preferredTimes ?? [],
-        message: String(msg.message ?? '').slice(0, 500),
-      });
-
-      const targetSockets = onlineUsers.get(moderatorAregolandId);
-      if (targetSockets && targetSockets.size > 0) {
-        for (const s of targetSockets) {
-          if (s.readyState === 1) s.send(payload);
-        }
-      } else {
-        storePending(`inbox:${moderatorAregolandId}`, Buffer.from(payload));
-      }
-      return;
-    }
-
-    // ── Space Slot Reminder (konfigurierbar 10/30/60 min vor Termin) ─────
-    if (msg.type === 'space_slot_reminder') {
-      const session = wsSessions.get(ws);
-      if (!session) return;
-      const targetAregolandId = String(msg.targetAregolandId ?? '');
-      if (!targetAregolandId) return;
-
-      const payload = JSON.stringify({
-        type: 'space_slot_reminder',
-        spaceId: msg.spaceId ?? '',
-        templateId: msg.templateId ?? '',
-        slotId: msg.slotId ?? '',
-        title: String(msg.title ?? '').slice(0, 200),
-        startTime: msg.startTime ?? '',
-        reminderMinutes: msg.reminderMinutes ?? 10,
-      });
-
-      const targetSockets = onlineUsers.get(targetAregolandId);
-      if (targetSockets && targetSockets.size > 0) {
-        for (const s of targetSockets) {
-          if (s.readyState === 1) s.send(payload);
-        }
-      } else {
-        storePending(`inbox:${targetAregolandId}`, Buffer.from(payload));
-      }
-      return;
-    }
+    // ── Buchungs-Sync: NICHT mehr über WebSocket (366g) ──────────────────
+    // Die WS-Pfade space_slot_booked / space_booking_request /
+    // space_slot_reminder reichten Buchungs-Inhalt (Frei-Text-Anfrage bis 500
+    // Zeichen, Termin-Titel) im KLARTEXT durch den Server und pufferten ihn bei
+    // Offline-Empfänger offen lesbar in der Inbox. Der komplette Buchungs-Sync
+    // läuft seit 226 (Variante C) E2E-verschlüsselt über den HTTP-Relay
+    // /booking-relay (libsignal-Envelope, Server sieht nur Ciphertext). Es gibt
+    // im gesamten Client/Desktop/Android keinen Sender mehr für diese drei
+    // WS-Typen — sie sind entfernt, damit kein Klartext-Buchungs-Pfad mehr
+    // existiert. (Audit 366a / Schublade 3.)
 
     if (msg.type === 'space_call_kick') {
       const session = wsSessions.get(ws);
