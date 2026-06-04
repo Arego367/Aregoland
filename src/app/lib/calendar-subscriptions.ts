@@ -13,6 +13,7 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscriptionApproval, type ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
 import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
+import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -365,11 +366,27 @@ export async function approveCalendarSubscriptionForChild(args: {
   childId: string;
   spaceId: string;
   spaceName: string;
+  /**
+   * 368c: Identitäts-Public-Key des Kindes (PWCv1-Anker, aus
+   * `linked_children[].public_key_jwk`). Damit wird der Raum-Name Ende-zu-Ende
+   * fürs Kind verschlüsselt, sodass der Server ihn nicht im Klartext sieht.
+   * Fehlt er, wird der Name weggelassen (das Kind fällt auf die Raum-ID zurück)
+   * — niemals als Klartext gesendet.
+   */
+  childPublicKeyJwk?: JsonWebKey | null;
 }): Promise<boolean> {
-  const { identity, childId, spaceId, spaceName } = args;
+  const { identity, childId, spaceId, spaceName, childPublicKeyJwk } = args;
   try {
     const ts = new Date().toISOString();
     const sig = await signData(getSigningKey(identity), childId + "approve_calendar_sub" + spaceId + ts);
+    let spaceNameEncrypted = "";
+    if (childPublicKeyJwk && spaceName) {
+      try {
+        spaceNameEncrypted = await encryptGuardianSettingPayload(childId, childPublicKeyJwk, spaceName);
+      } catch {
+        spaceNameEncrypted = "";
+      }
+    }
     const res = await fetch(`/child-settings/approve-calendar-subscription`, {
       method: "POST",
       headers: JSON_HEADERS,
@@ -377,7 +394,7 @@ export async function approveCalendarSubscriptionForChild(args: {
         parent_id: identity.aregolandId,
         child_id: childId,
         space_id: spaceId,
-        space_name: spaceName,
+        space_name_encrypted: spaceNameEncrypted,
         signature: sig,
         timestamp: ts,
       }),

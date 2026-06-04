@@ -19,6 +19,7 @@
  */
 
 import { signData, type SigningKey } from "@/app/auth/crypto";
+import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 
 /** Gültigkeitsdauer eines frisch ausgestellten Scheins: 14 Tage. */
 export const PERMIT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -178,8 +179,16 @@ export async function approveContactForChild(args: {
   contactAregolandId: string;
   contactDisplayName: string;
   contactPublicKeyJwk?: JsonWebKey | null;
+  /**
+   * 368c: Identitäts-Public-Key des Kindes (PWCv1-Anker, aus
+   * `linked_children[].public_key_jwk`). Damit wird der Kontakt-Anzeigename
+   * Ende-zu-Ende fürs Kind verschlüsselt, sodass der Server ihn nicht im
+   * Klartext zu sehen bekommt. Fehlt er, wird der Name weggelassen (das Kind
+   * fällt auf die Kontakt-ID zurück) — niemals als Klartext gesendet.
+   */
+  childPublicKeyJwk?: JsonWebKey | null;
 }): Promise<void> {
-  const { signingKey, guardianId, childId, contactAregolandId, contactDisplayName, contactPublicKeyJwk } = args;
+  const { signingKey, guardianId, childId, contactAregolandId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk } = args;
   const ts = new Date().toISOString();
   const sig = await signData(signingKey, childId + 'approve_contact' + contactAregolandId + ts);
   const callPermit = await buildCallPermit(signingKey, guardianId, childId, contactAregolandId);
@@ -189,6 +198,14 @@ export async function approveContactForChild(args: {
     contactDisplayName,
     contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
   });
+  let displayNameEncrypted = '';
+  if (childPublicKeyJwk && contactDisplayName) {
+    try {
+      displayNameEncrypted = await encryptGuardianSettingPayload(childId, childPublicKeyJwk, contactDisplayName);
+    } catch {
+      displayNameEncrypted = '';
+    }
+  }
   await fetch("/child-settings/approve-contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -196,7 +213,7 @@ export async function approveContactForChild(args: {
       parent_id: guardianId,
       child_id: childId,
       contact_aregoland_id: contactAregolandId,
-      contact_display_name: contactDisplayName,
+      display_name_encrypted: displayNameEncrypted,
       contact_public_key_jwk: contactPublicKeyJwk ?? null,
       call_permit: callPermit,
       signature: sig,

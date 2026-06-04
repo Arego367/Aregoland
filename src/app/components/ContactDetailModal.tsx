@@ -22,7 +22,7 @@ import { Contact, Tab } from "@/app/types";
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
-import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
+import { loadLinkedChildren, getChildPublicKey, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { approveContactForChild, loadCallGrants } from "@/app/lib/call-permits";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { sendContactShare } from "@/app/lib/contact-pairing";
@@ -162,6 +162,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         contactAregolandId: contact.id,
         contactDisplayName: stored.displayName || contact.name,
         contactPublicKeyJwk: stored.publicKeyJwk,
+        childPublicKeyJwk: child.publicKeyJwk ?? getChildPublicKey(child.childId),
       });
       setInsertDoneChild(child.displayName || child.childId);
     } catch {

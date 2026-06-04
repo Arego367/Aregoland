@@ -6,6 +6,7 @@ import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app
 import { markVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
+import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest } from "@/app/lib/parent-inbox";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
@@ -68,6 +69,8 @@ export interface ChildActionHandlers {
   applyApprovedContact: (payload: {
     contact_aregoland_id?: unknown;
     contact_display_name?: unknown;
+    /** 368c: PWCv1-Ciphertext des Kontakt-Anzeigenamens (E2E vom Verwalter). */
+    display_name_encrypted?: unknown;
     contact_public_key_jwk?: unknown;
     parent_id?: unknown;
     child_id?: unknown;
@@ -146,8 +149,20 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       return false;
     }
 
-    const displayName = typeof payload.contact_display_name === 'string' && payload.contact_display_name
-      ? payload.contact_display_name : contactId;
+    // 368c: Der Anzeigename kommt als PWCv1-Ciphertext (`display_name_encrypted`,
+    // E2E vom Verwalter). Lokal mit dem eigenen Private-Key entschlüsseln. Schlägt
+    // das fehl oder fehlt das Feld, auf den Alt-Client-Klartext bzw. die Kontakt-ID
+    // zurückfallen (der Server hält den Namen selbst nicht mehr im Klartext).
+    let displayName = contactId;
+    const encName = typeof payload.display_name_encrypted === 'string' ? payload.display_name_encrypted : '';
+    if (encName && identity.privateKeyJwk) {
+      try {
+        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.aregolandId, encName);
+        if (dec) displayName = dec;
+      } catch { /* Entschlüsselung fehlgeschlagen → Kontakt-ID */ }
+    } else if (typeof payload.contact_display_name === 'string' && payload.contact_display_name) {
+      displayName = payload.contact_display_name;
+    }
     const publicKeyJwk = (payload.contact_public_key_jwk && typeof payload.contact_public_key_jwk === 'object')
       ? payload.contact_public_key_jwk as JsonWebKey : null;
     markVerwalterApproved(contactId);
@@ -424,10 +439,21 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildContactApproved: ChildActionHandlers['handleChildContactApproved'] = (msg) => {
     // 297: Erst übernehmen, wenn die Verwalter-Signatur geprüft ist — sonst
     // (gefälschte/unsignierte Freigabe) keinen Toast und keine Übernahme.
-    void applyApprovedContact(msg).then((accepted) => {
-      if (!accepted) return;
+    void applyApprovedContact(msg).then(async (accepted) => {
+      if (!accepted || !identity) return;
+      // 368c: Name für den Toast aus dem PWCv1-Ciphertext entschlüsseln (E2E);
+      // fällt auf Alt-Klartext bzw. Kontakt-ID zurück.
+      let name = typeof msg.contact_display_name === 'string' && msg.contact_display_name
+        ? msg.contact_display_name : msg.contact_aregoland_id;
+      const encName = typeof msg.display_name_encrypted === 'string' ? msg.display_name_encrypted : '';
+      if (encName && identity.privateKeyJwk) {
+        try {
+          const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.aregolandId, encName);
+          if (dec) name = dec;
+        } catch { /* Kontakt-ID als Rückfall */ }
+      }
       showFlashToast(
-        `Dein Verwalter hat ${msg.contact_display_name || msg.contact_aregoland_id} als Kontakt freigegeben.`,
+        `Dein Verwalter hat ${name} als Kontakt freigegeben.`,
         'green',
       );
     });
@@ -607,7 +633,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[154q] child_calendar_sub_approved mit ungültiger Signatur verworfen');
       return;
     }
-    const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : spaceId;
+    // 368c: Raum-Name kommt als PWCv1-Ciphertext (`space_name_encrypted`, E2E vom
+    // Verwalter). Lokal entschlüsseln; bei Fehler/Fehlen auf Alt-Klartext bzw. die
+    // Raum-ID zurückfallen (der Server hält den Namen nicht mehr im Klartext).
+    let spaceName = spaceId;
+    const encName = typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : '';
+    if (encName && identity.privateKeyJwk) {
+      try {
+        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.aregolandId, encName);
+        if (dec) spaceName = dec;
+      } catch { /* Raum-ID als Rückfall */ }
+    } else if (typeof msg.space_name === 'string' && msg.space_name) {
+      spaceName = msg.space_name;
+    }
     const sub = await applyApprovedCalendarSubscription({ id: spaceId, name: spaceName, color: 'purple' });
     if (sub) {
       showFlashToast('Dein Verwalter hat den Kalender freigegeben.', 'green', { wide: true, durationMs: 5000 });

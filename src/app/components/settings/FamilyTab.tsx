@@ -35,6 +35,7 @@ import Toggle from "../Toggle";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
+import { getChildPublicKey } from "@/app/lib/guardian-children";
 import {
   START_SCREENS,
   DEFAULT_CHILD_NOTIF,
@@ -188,6 +189,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           const ts = new Date().toISOString();
           const sig = await signData(getSigningKey(identity), g.childId + 'approve_contact' + g.contactId + ts);
           const callPermit = await buildCallPermit(getSigningKey(identity), identity.aregolandId, g.childId, g.contactId);
+          // 368c: Kontakt-Anzeigename Ende-zu-Ende fürs Kind verschlüsseln (PWCv1),
+          // damit der Server ihn beim Schein-Erneuern nicht im Klartext sieht.
+          // Schlüssel aus dem Verwalter-Cache (kein linkedChildren-State-Dep im Effekt).
+          const childKey = getChildPublicKey(g.childId);
+          let displayNameEncrypted = '';
+          if (childKey && g.contactDisplayName) {
+            try { displayNameEncrypted = await encryptGuardianSettingPayload(g.childId, childKey, g.contactDisplayName); }
+            catch { displayNameEncrypted = ''; }
+          }
           await fetch("/child-settings/approve-contact", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -195,7 +205,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               parent_id: identity.aregolandId,
               child_id: g.childId,
               contact_aregoland_id: g.contactId,
-              contact_display_name: g.contactDisplayName ?? '',
+              display_name_encrypted: displayNameEncrypted,
               contact_public_key_jwk: g.contactPublicKeyJwk ?? null,
               call_permit: callPermit,
               signature: sig,
@@ -231,6 +241,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         contactAregolandId: req.fromAregolandId,
         contactDisplayName: req.fromDisplayName,
         contactPublicKeyJwk: req.fromPublicKeyJwk,
+        childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk ?? null,
       });
     } catch { /* Server-Sync läuft asynchron, Inbox-Status ist bereits lokal aktuell. */ }
   };
@@ -250,6 +261,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         childId: req.childId,
         spaceId: req.spaceId,
         spaceName: req.spaceName,
+        childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk ?? null,
       });
     } catch { /* Server-Sync läuft asynchron; Inbox-Status ist bereits lokal aktuell. */ }
   };

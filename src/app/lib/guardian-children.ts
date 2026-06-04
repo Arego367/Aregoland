@@ -23,6 +23,12 @@ export interface CachedLinkedChild {
   firstName?: string;
   lastName?: string;
   nickname?: string;
+  /**
+   * 368c: Verankerter P-256-Identitäts-Public-Key des Kindes (Anker 283). Quelle
+   * für die Ende-zu-Ende-Verschlüsselung von Verwalter-Freigaben (Kontakt-/Raum-
+   * Name) auch offline, ohne separaten /whoami-Aufruf.
+   */
+  publicKeyJwk?: JsonWebKey | null;
 }
 
 interface RawLinkedChild {
@@ -31,6 +37,7 @@ interface RawLinkedChild {
   lastName?: string;
   nickname?: string;
   displayName?: string;
+  public_key_jwk?: JsonWebKey | null;
 }
 
 function resolveDisplayName(c: RawLinkedChild): string {
@@ -57,6 +64,7 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
       firstName: raw.firstName,
       lastName: raw.lastName,
       nickname: raw.nickname,
+      publicKeyJwk: raw.public_key_jwk ?? null,
     });
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
@@ -89,4 +97,15 @@ export function isMyChild(childId: string): boolean {
 export function getChildDisplayName(childId: string): string {
   const c = loadLinkedChildren().find((x) => x.childId === childId);
   return c?.displayName || childId;
+}
+
+/**
+ * 368c: Verankerter Identitäts-Public-Key eines verknüpften Kindes aus dem Cache.
+ * Quelle für die Ende-zu-Ende-Verschlüsselung von Verwalter-Freigaben. `null`,
+ * wenn das Kind nicht im Cache ist oder der Cache noch keinen Schlüssel hält
+ * (älterer Stand vor dem nächsten auth_ok-Refresh).
+ */
+export function getChildPublicKey(childId: string): JsonWebKey | null {
+  const c = loadLinkedChildren().find((x) => x.childId === childId);
+  return c?.publicKeyJwk ?? null;
 }

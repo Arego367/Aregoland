@@ -18589,7 +18589,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-contact') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, contact_aregoland_id, contact_display_name, contact_public_key_jwk, call_permit, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, contact_aregoland_id, contact_display_name, display_name_encrypted, contact_public_key_jwk, call_permit, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !contact_aregoland_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, contact_aregoland_id, signature, timestamp erforderlich' }));
@@ -18647,9 +18647,20 @@ const server = createServer(async (req, res) => {
       // Inbox-WS-Relay authentifiziert den Absender nicht, also ist die
       // Signatur die einzige Echtheitsgarantie am Kind-Gerät. dataToVerify am
       // Kind = child_id + 'approve_contact' + contact_aregoland_id + timestamp.
+      //
+      // 368c: Der Anzeigename des Kontakts ist Klartext-Inhalt, der den Server
+      // nichts angeht — er läuft jetzt nur noch als PWCv1-Ciphertext
+      // (`display_name_encrypted`, vom Verwalter gegen den Identitäts-Key des
+      // Kindes verschlüsselt). Der Server speichert/leitet nur den Ciphertext.
+      // `contact_display_name` wird für in-flight Alt-Clients noch durchgereicht
+      // (Übergang); neue Clients senden es nicht mehr. contact_aregoland_id und
+      // der Public-Key bleiben Klartext — reine Metadaten fürs Funktionieren
+      // (Signatur deckt die contact_aregoland_id ab, der Server kennt den Key
+      // ohnehin aus dem Verzeichnis).
       const contactPayload = JSON.stringify({
         contact_aregoland_id,
-        contact_display_name: contact_display_name ?? '',
+        display_name_encrypted: display_name_encrypted ?? '',
+        ...(contact_display_name ? { contact_display_name } : {}),
         contact_public_key_jwk: contact_public_key_jwk ?? null,
         parent_id,
         child_id,
@@ -18661,7 +18672,8 @@ const server = createServer(async (req, res) => {
         parent_id,
         child_id,
         contact_aregoland_id,
-        contact_display_name: contact_display_name ?? '',
+        display_name_encrypted: display_name_encrypted ?? '',
+        ...(contact_display_name ? { contact_display_name } : {}),
         contact_public_key_jwk: contact_public_key_jwk ?? null,
         signature,
         timestamp,
@@ -18741,7 +18753,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-calendar-subscription') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, space_id, space_name, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, space_id, space_name, space_name_encrypted, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !space_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, space_id, signature, timestamp erforderlich' }));
@@ -18796,9 +18808,16 @@ const server = createServer(async (req, res) => {
       // (parent_id + signature + timestamp) wird durchgereicht; das Kind prüft sie
       // gegen den Public-Key seines Verwalters, bevor es das Abo anlegt.
       // dataToVerify am Kind = child_id + 'approve_calendar_sub' + space_id + timestamp.
+      // 368c: Der Raum-Name ist Klartext-Inhalt, der den Server nichts angeht —
+      // er läuft jetzt nur noch als PWCv1-Ciphertext (`space_name_encrypted`, vom
+      // Verwalter gegen den Identitäts-Key des Kindes verschlüsselt). Der Server
+      // speichert/leitet nur den Ciphertext. `space_name` wird für in-flight
+      // Alt-Clients noch durchgereicht (Übergang); neue Clients senden es nicht
+      // mehr. space_id bleibt Klartext — reine Metadaten (die Signatur deckt sie ab).
       const subPayload = JSON.stringify({
         space_id,
-        space_name: space_name ?? '',
+        space_name_encrypted: space_name_encrypted ?? '',
+        ...(space_name ? { space_name } : {}),
         parent_id,
         child_id,
         signature,
@@ -18809,7 +18828,8 @@ const server = createServer(async (req, res) => {
         parent_id,
         child_id,
         space_id,
-        space_name: space_name ?? '',
+        space_name_encrypted: space_name_encrypted ?? '',
+        ...(space_name ? { space_name } : {}),
         signature,
         timestamp,
       });
@@ -22320,21 +22340,33 @@ wss.on('connection', (ws, req) => {
       // Aufgabe 79: gegen ALLE verknüpften Geräte desselben EUDI-Hashes matchen.
       const guardianIds = [...getLinkedAregolandIds(aregolandId)];
       const guardianPlaceholders = guardianIds.map(() => '?').join(',');
+      // 368c: zusätzlich den verankerten P-256-Public-Key des Kindes
+      // (identity_key_anchors, Aufgabe 283) mitliefern — analog /whoami. Der
+      // Verwalter braucht ihn, um Kontakt-/Kalender-Freigaben (Anzeigename,
+      // Raum-Name) Ende-zu-Ende fürs Kind zu verschlüsseln, auch über den
+      // Offline-Cache (guardian-children) ohne separaten /whoami-Aufruf.
       const linkedRows = db.exec(
         `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
                 COALESCE(ud.first_name, '') AS first_name,
                 COALESCE(ud.last_name, '') AS last_name,
                 COALESCE(ud.nickname, '') AS nickname,
-                COALESCE(ud.display_name, '') AS display_name
+                COALESCE(ud.display_name, '') AS display_name,
+                ika.public_key_jwk AS public_key_jwk
          FROM user_auth ua
          LEFT JOIN user_directory ud ON ud.aregoland_id = ua.aregoland_id
+         LEFT JOIN identity_key_anchors ika ON ika.aregoland_id = ua.aregoland_id
          WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
         [...guardianIds, ...guardianIds]
       );
-      const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => ({
-        child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
-        firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
-      })) : [];
+      const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => {
+        let publicKeyJwk = null;
+        if (r[7]) { try { publicKeyJwk = JSON.parse(r[7]); } catch { publicKeyJwk = null; } }
+        return {
+          child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
+          firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
+          public_key_jwk: publicKeyJwk,
+        };
+      }) : [];
 
       // Familien-Kontakte sammeln (Verwalter + Kinder) — mit Public Keys für automatische Kontakt-Verknüpfung
       const familyIds = [...guardians, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
