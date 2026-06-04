@@ -16,7 +16,8 @@
 
 import type { BookingTemplate, BookingRequest, BookingSlot, BookingRelayMessage } from "@/app/types";
 import { loadIdentity } from "@/app/auth/identity";
-import { sendBookingRelay } from "@/app/lib/spaces-api";
+import { postBookingRelay } from "@/app/lib/spaces-api";
+import { encryptBookingRelay } from "@/app/lib/booking-relay-crypto";
 import {
   loadTemplates,
   saveTemplates,
@@ -24,6 +25,21 @@ import {
   saveRequests,
   getTemplatesBySpace,
 } from "@/app/lib/booking";
+
+// ── E2E-Relay (226g) ──
+// Verschlüsselt die `BookingRelayMessage` für den Empfänger (1:1-libsignal, wie
+// der Messenger) und postet nur den opaken Ciphertext-Envelope an den Server.
+// `false`, wenn keine Session aufgebaut werden kann (Ziel ohne Pre-Key-Bundle)
+// — fire-and-forget wie zuvor; der nächste Sync-Tick holt die Zustellung nach.
+async function relayBooking(
+  myAregolandId: string,
+  targetUserId: string,
+  message: BookingRelayMessage,
+): Promise<boolean> {
+  const envelope = await encryptBookingRelay(myAregolandId, targetUserId, message);
+  if (!envelope) return false;
+  return postBookingRelay(targetUserId, envelope);
+}
 
 // ── Change-Event (UI-Refresh nach eingehendem Sync) ──
 // Spiegelt das spaces-events-Muster: CustomEvent für In-Tab, StorageEvent für
@@ -105,7 +121,7 @@ export async function distributeBookingState(spaceId: string, moderatorId: strin
         templates,
         requests,
       };
-      return sendBookingRelay(memberId, message).catch(() => false);
+      return relayBooking(moderatorId, memberId, message).catch(() => false);
     }),
   );
 }
@@ -119,7 +135,7 @@ export async function requestBookingSyncFrom(
   requesterId: string,
 ): Promise<void> {
   if (!targetModeratorId || targetModeratorId === requesterId) return;
-  await sendBookingRelay(targetModeratorId, { kind: "request_sync", spaceId, requesterId }).catch(() => false);
+  await relayBooking(requesterId, targetModeratorId, { kind: "request_sync", spaceId, requesterId }).catch(() => false);
 }
 
 // ── Autoritative Schreib-Operationen (laufen beim Moderator; beim Mitglied als
@@ -207,7 +223,7 @@ export async function bookSlotAsMember(
   }
   const r = applyBookSlot(template.id, slotId, memberId);
   if (r.ok) {
-    await sendBookingRelay(template.createdBy, {
+    await relayBooking(memberId, template.createdBy, {
       kind: "book_slot",
       spaceId,
       templateId: template.id,
@@ -229,7 +245,7 @@ export async function submitRequestAsMember(
     await distributeBookingState(spaceId, memberId);
     return;
   }
-  await sendBookingRelay(template.createdBy, { kind: "submit_request", spaceId, request }).catch(() => false);
+  await relayBooking(memberId, template.createdBy, { kind: "submit_request", spaceId, request }).catch(() => false);
 }
 
 // ── Eingehende Relay-Nachricht verarbeiten (Inbox-Listener) ──
@@ -252,7 +268,7 @@ export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void
     const requests = loadRequests().filter(
       (r) => tmplIds.has(r.templateId) && r.requestedBy === msg.requesterId,
     );
-    await sendBookingRelay(msg.requesterId, {
+    await relayBooking(myId, msg.requesterId, {
       kind: "sync",
       spaceId: msg.spaceId,
       senderId: myId,

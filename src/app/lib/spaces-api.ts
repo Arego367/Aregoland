@@ -637,20 +637,24 @@ export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayl
   }
 }
 
-// ── Booking-Relay (Aufgabe 190b, Modul 6.12) ──────────────────────────────
+// ── Booking-Relay (Aufgabe 190b/226g, Modul 6.12) ──────────────────────────
 // Moderator-autoritatives Buchungs-Sync (Variante C) über den Server-Relay.
-// `message` ist eine `BookingRelayMessage` (siehe types.ts) — der Server hängt
-// `type: 'booking_relay'` davor und stellt sie an `target_user_id` zu (Live-WS
-// oder 24-h-Inbox-Puffer). Die Privatsphäre-Filterung passiert sender-seitig.
-export async function sendBookingRelay(
+// 226g: `payload` ist ein opaker `BookingRelayEnvelope` (libsignal-Ciphertext,
+// siehe booking-relay-crypto.ts) — der eigentliche `BookingRelayMessage`-Inhalt
+// (inkl. der Frei-Text-Anfragen) ist E2E-verschlüsselt. Der Server hängt
+// `type: 'booking_relay'` davor und stellt den Envelope an `target_user_id` zu
+// (Live-WS oder 24-h-Inbox-Puffer); er sieht nur Ciphertext, nie den Klartext.
+// Verschlüsselt wird im Aufrufer (`relayBooking` in booking-sync.ts) vor dem
+// Post; die Privatsphäre-Sicht-Filterung passiert ebenfalls sender-seitig.
+export async function postBookingRelay(
   targetUserId: string,
-  message: import('@/app/types').BookingRelayMessage,
+  payload: import('@/app/lib/booking-relay-crypto').BookingRelayEnvelope,
 ): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/booking-relay`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ target_user_id: targetUserId, message }),
+      body: JSON.stringify({ target_user_id: targetUserId, message: payload }),
     });
     return res.ok;
   } catch {

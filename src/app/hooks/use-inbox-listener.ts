@@ -33,6 +33,7 @@ import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DE
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
+import { decryptBookingRelay } from "@/app/lib/booking-relay-crypto";
 import { handleAbsenceRelay } from "@/app/lib/absence-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -1053,8 +1054,18 @@ export function useInboxListener(args: InboxListenerArgs) {
         // autoritatives Sync / Mitglieds-Aktion / Pull. Die gesamte Logik
         // (Privatsphäre-Filter, autoritatives Fortschreiben, Neu-Verteilung)
         // lebt in booking-sync.ts.
-        if (msg.type === 'booking_relay' && typeof msg.kind === 'string') {
-          handleBookingRelay(msg as any).catch(() => {});
+        // 226g: Der Inhalt ist jetzt E2E-verschlüsselt (libsignal-Envelope,
+        // booking-relay-crypto.ts). Erst lokal entschlüsseln, dann an die
+        // Moderator-autoritative Logik geben. Alt-Format (Klartext mit `kind`,
+        // evtl. noch im 24-h-Puffer in-flight) wird übergangsweise toleriert.
+        if (msg.type === 'booking_relay' && identity) {
+          if (typeof msg.kind === 'string') {
+            handleBookingRelay(msg as any).catch(() => {});
+          } else {
+            decryptBookingRelay(msg, identity.aregolandId)
+              .then((decrypted) => { if (decrypted) return handleBookingRelay(decrypted); })
+              .catch(() => {});
+          }
           return;
         }
 
