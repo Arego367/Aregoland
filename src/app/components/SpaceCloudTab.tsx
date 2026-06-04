@@ -506,6 +506,7 @@ export default function SpaceCloudTab({
         space_id: spaceId,
         space_name: spaceName,
         recipient_aregoland_id: recipient.aregolandId,
+        recipient_public_key_jwk: recipientInfo.public_key_jwk,
         space_file_id: urls.space_file_id,
         space_storage_key: urls.space_storage_key,
         patient_file_id: urls.patient_file_id,

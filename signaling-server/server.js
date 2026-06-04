@@ -14778,6 +14778,13 @@ const server = createServer(async (req, res) => {
       const patientFileId = String(parsed.patient_file_id || '');
       const patientStorageKey = String(parsed.patient_storage_key || '');
       const name = String(parsed.name || '').trim();
+      // 366e: Der Name liegt verschlüsselt vor. Die Haus-Reihe trägt den mit
+      // dem MLS-Epoch-Schlüssel verschlüsselten Namen (`name`), die Patient-
+      // Reihe einen separat für den Empfänger (PWCv1) verschlüsselten Namen
+      // (`patient_name`). Fallback auf `name` für Alt-Clients ohne das Feld.
+      const patientName = parsed.patient_name != null
+        ? String(parsed.patient_name).trim()
+        : name;
       const mimeType = String(parsed.mime_type || 'application/octet-stream');
       const sizeBytes = Number.isFinite(parsed.size_bytes)
         ? Math.max(0, parseInt(parsed.size_bytes, 10)) : 0;
@@ -14876,7 +14883,7 @@ const server = createServer(async (req, res) => {
             storage_provider, storage_key, created_at,
             deletable_after, source_space_id, source_space_file_id, source_space_name, received_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [patientFileId, recipient, inboxFolderId, name, mimeType, sizeBytes,
+        [patientFileId, recipient, inboxFolderId, patientName, mimeType, sizeBytes,
          DEFAULT_STORAGE_PROVIDER, patientStorageKey, nowIso,
          deletableAfter || null, spaceId, spaceFileId, spaceName || null, nowIso],
       );

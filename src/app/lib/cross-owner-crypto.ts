@@ -149,6 +149,59 @@ export async function decryptFromSender(
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ciphertext);
 }
 
+/**
+ * 366e — Namens-/Kurztext-Verschlüsselung für den Empfänger (Cross-Owner).
+ * Der Patient liest den Datei-Namen + den Herkunfts-Haus-Namen unabhängig von
+ * der MLS-Mitgliedschaft (Patient-Wolke-Versprechen), darum werden diese Texte
+ * mit demselben PWCv1-ECIES-Pfad wie der Inhalt für ihn verschlüsselt. Format
+ * ist selbst-beschreibend (`enc:pw1:` + base64(PWv1-Blob)), damit der Lesepfad
+ * Alt-Klartext ohne Präfix erkennt.
+ */
+const NAME_PREFIX_PW1 = 'enc:pw1:';
+
+function b64Encode(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+function b64Decode(s: string): Uint8Array {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function isEncryptedRecipientName(stored: string): boolean {
+  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_PW1);
+}
+
+export async function encryptStringForRecipient(
+  recipientAregolandId: string,
+  recipientPublicKeyJwk: JsonWebKey,
+  text: string,
+): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const blob = await encryptForRecipient(
+    recipientAregolandId, recipientPublicKeyJwk, bytes.slice().buffer,
+  );
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  return NAME_PREFIX_PW1 + b64Encode(buf);
+}
+
+export async function decryptStringFromSender(
+  myPrivateKeyJwk: JsonWebKey,
+  myAregolandId: string,
+  stored: string,
+): Promise<string> {
+  if (!isEncryptedRecipientName(stored)) return stored; // Alt-Klartext ohne Präfix
+  const buf = b64Decode(stored.slice(NAME_PREFIX_PW1.length));
+  const ptBuf = await decryptFromSender(
+    myPrivateKeyJwk, myAregolandId, new Blob([buf as BlobPart]),
+  );
+  return new TextDecoder().decode(ptBuf);
+}
+
 export function isPwcv1Blob(buf: Uint8Array): boolean {
   if (buf.length < MAGIC.length) return false;
   for (let i = 0; i < MAGIC.length; i++) if (buf[i] !== MAGIC[i]) return false;

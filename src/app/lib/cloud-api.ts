@@ -7,6 +7,9 @@
  * Header.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { loadIdentity } from '@/app/auth/identity';
+import { encryptCloudName, decryptCloudName } from '@/app/lib/cloud-crypto';
+import { decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -106,6 +109,46 @@ export interface VersionUploadUrlResponse {
   candidates: UploadCandidate[];
 }
 
+// 366e — Datei-/Ordner-Namen reisen verschlüsselt (Grundsatz „Server sieht nur
+// Ciphertext"). Beim Lesen den Klartext herstellen. Drei Formen: `enc:wn1:`
+// (eigener Master-Key), `enc:pw1:` (Cross-Owner-Patient-Kopie, eigener
+// Private-Key) und Alt-Klartext ohne Präfix. Fällt die Entschlüsselung aus
+// (z. B. fremdes Gerät ohne Master-Key — derselbe Zustand, in dem auch der
+// Inhalt unlesbar ist), zeigen wir ein Schloss-Symbol statt zu crashen.
+const LOCKED_NAME = '🔒';
+
+async function decryptUserName(owner: string, stored: string | null | undefined): Promise<string> {
+  const value = stored ?? '';
+  if (!value) return value;
+  try {
+    if (isEncryptedRecipientName(value)) {
+      const identity = loadIdentity();
+      if (!identity?.privateKeyJwk) return LOCKED_NAME;
+      return await decryptStringFromSender(identity.privateKeyJwk, owner, value);
+    }
+    return await decryptCloudName(owner, value);
+  } catch {
+    return LOCKED_NAME;
+  }
+}
+
+async function decryptCloudFolderName(owner: string, folder: CloudFolder): Promise<CloudFolder> {
+  return { ...folder, name: await decryptUserName(owner, folder.name) };
+}
+
+async function decryptCloudFileName(owner: string, file: CloudFile): Promise<CloudFile> {
+  const name = await decryptUserName(owner, file.name);
+  const sourceSpaceName = file.source_space_name
+    ? await decryptUserName(owner, file.source_space_name)
+    : (file.source_space_name ?? null);
+  return { ...file, name, source_space_name: sourceSpaceName };
+}
+
+function sortByName<T extends { name: string }>(items: T[]): T[] {
+  return items.sort((a, b) =>
+    a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' }));
+}
+
 async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
@@ -122,7 +165,11 @@ export async function listFolders(owner: string, parentFolderId: string | null):
     : `${BASE}/user-cloud-folder`;
   const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
   const data = await jsonOrThrow(res, 'listFolders') as { folders?: CloudFolder[] };
-  return Array.isArray(data.folders) ? data.folders : [];
+  const raw = Array.isArray(data.folders) ? data.folders : [];
+  // 366e: Namen entschlüsseln und client-seitig sortieren — die Server-
+  // `ORDER BY name`-Sortierung ist auf Ciphertext bedeutungslos geworden.
+  const decrypted = await Promise.all(raw.map((f) => decryptCloudFolderName(owner, f)));
+  return sortByName(decrypted);
 }
 
 export async function listFiles(
@@ -137,7 +184,9 @@ export async function listFiles(
     headers: { 'x-aregoland-id': owner },
   });
   const data = await jsonOrThrow(res, 'listFiles') as { files?: CloudFile[] };
-  return Array.isArray(data.files) ? data.files : [];
+  const raw = Array.isArray(data.files) ? data.files : [];
+  // 366e: Namen entschlüsseln; Server-Sortierung (created_at DESC) bleibt.
+  return Promise.all(raw.map((f) => decryptCloudFileName(owner, f)));
 }
 
 export async function getFolder(owner: string, folderId: string): Promise<CloudFolder | null> {
@@ -158,19 +207,20 @@ export async function createFolder(
   parentFolderId: string | null,
 ): Promise<CloudFolder> {
   const timestamp = Date.now();
-  const canonical = `cloud-folder-create|${owner}|${name}|${parentFolderId ?? ''}|${timestamp}`;
+  const encName = await encryptCloudName(owner, name); // 366e
+  const canonical = `cloud-folder-create|${owner}|${encName}|${parentFolderId ?? ''}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-folder`, {
     method: 'POST',
     headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
     body: JSON.stringify({
-      owner, name,
+      owner, name: encName,
       parent_folder_id: parentFolderId ?? undefined,
       signature, timestamp,
     }),
   });
   const data = await jsonOrThrow(res, 'createFolder') as { folder: CloudFolder };
-  return data.folder;
+  return decryptCloudFolderName(owner, data.folder);
 }
 
 export async function renameFolder(
@@ -180,15 +230,16 @@ export async function renameFolder(
   newName: string,
 ): Promise<CloudFolder> {
   const timestamp = Date.now();
-  const canonical = `cloud-folder-update|${folderId}|${owner}|${newName}||${timestamp}`;
+  const encName = await encryptCloudName(owner, newName); // 366e
+  const canonical = `cloud-folder-update|${folderId}|${owner}|${encName}||${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}`, {
     method: 'PATCH',
     headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, name: newName, signature, timestamp }),
+    body: JSON.stringify({ owner, name: encName, signature, timestamp }),
   });
   const data = await jsonOrThrow(res, 'renameFolder') as { folder: CloudFolder };
-  return data.folder;
+  return decryptCloudFolderName(owner, data.folder);
 }
 
 export async function moveFolder(
@@ -286,20 +337,21 @@ export async function commitFile(
   const timestamp = Date.now();
   const storageProvider = args.storage_provider ?? '';
   const deletableAfter = args.deletable_after ?? '';
+  const encName = await encryptCloudName(owner, args.name); // 366e (Name nicht im Canonical)
   const canonical = `cloud-file-commit|${owner}|${args.file_id}|${args.folder_id}|${args.storage_key}|${storageProvider}|${deletableAfter}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
     headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
     body: JSON.stringify({
-      owner, ...args,
+      owner, ...args, name: encName,
       storage_provider: storageProvider,
       deletable_after: deletableAfter || undefined,
       signature, timestamp,
     }),
   });
   const data = await jsonOrThrow(res, 'commitFile') as { file: CloudFile };
-  return data.file;
+  return decryptCloudFileName(owner, data.file);
 }
 
 // ── 1226b: Lösch-Kennzeichen pro Datei nachträglich setzen ────────────────
@@ -680,7 +732,8 @@ export async function listTrashFiles(owner: string): Promise<CloudFile[]> {
     headers: { 'x-aregoland-id': owner },
   });
   const data = await jsonOrThrow(res, 'listTrashFiles') as { files?: CloudFile[] };
-  return data.files ?? [];
+  const raw = data.files ?? [];
+  return Promise.all(raw.map((f) => decryptCloudFileName(owner, f))); // 366e
 }
 
 export async function restoreFile(
@@ -758,7 +811,8 @@ export async function createFileBookmark(
 ): Promise<CloudFile> {
   const timestamp = Date.now();
   const mimeType = args.mime_type ?? 'application/octet-stream';
-  const canonical = `cloud-file-bookmark|${owner}|${args.folder_id}|${args.name}|${args.external_url}|${timestamp}`;
+  const encName = await encryptCloudName(owner, args.name); // 366e
+  const canonical = `cloud-file-bookmark|${owner}|${args.folder_id}|${encName}|${args.external_url}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-file/bookmark`, {
     method: 'POST',
@@ -766,7 +820,7 @@ export async function createFileBookmark(
     body: JSON.stringify({
       owner,
       folder_id: args.folder_id,
-      name: args.name,
+      name: encName,
       mime_type: mimeType,
       external_url: args.external_url,
       signature,
@@ -774,7 +828,7 @@ export async function createFileBookmark(
     }),
   });
   const data = await jsonOrThrow(res, 'createFileBookmark') as { file: CloudFile };
-  return data.file;
+  return decryptCloudFileName(owner, data.file);
 }
 
 // ── 1226a: Replica-Bookkeeping (Card 10.12) ────────────────────────────────
@@ -861,7 +915,9 @@ export async function getFileVersions(
     `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions`,
     { headers: { 'x-aregoland-id': owner } },
   );
-  return await jsonOrThrow(res, 'getFileVersions') as FileVersionsResponse;
+  const data = await jsonOrThrow(res, 'getFileVersions') as FileVersionsResponse;
+  // 366e: der `current`-Eintrag trägt den (verschlüsselten) Datei-Namen.
+  return { ...data, current: await decryptCloudFileName(owner, data.current) };
 }
 
 export async function getFileVersionUploadUrl(

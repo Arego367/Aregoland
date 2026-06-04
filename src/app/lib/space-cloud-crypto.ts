@@ -158,6 +158,83 @@ export function plaintextSizeFromEncrypted(encryptedSize: number): number {
   return Math.max(0, encryptedSize - HEADER_LEN - GCM_TAG_BYTES);
 }
 
+/**
+ * 366e — Haus-Wolke-Namen-Verschlüsselung (Grundsatz „Server sieht nur
+ * Ciphertext"). Datei-/Ordner-Namen werden mit demselben Per-Epoch-MLS-
+ * Schlüssel wie der Inhalt verschlüsselt. Die Epoch wird im String mitgeführt
+ * (Ordner haben keine `mls_epoch`-Spalte), sodass der Lesepfad den richtigen
+ * Schlüssel ableiten kann.
+ *
+ * Format: `enc:sn1:` + <epoch> + `:` + base64( IV(12) || ciphertext+GCM-Tag ).
+ *
+ * Klartext-Fallback: Räume unter der MLS-Schwelle (kein Group-State) haben
+ * keinen Schlüssel — dort bleibt der Name Klartext, symmetrisch zum Inhalt
+ * (`mls_epoch = null`).
+ */
+const NAME_PREFIX_SN1 = 'enc:sn1:';
+
+function b64Encode(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+function b64Decode(s: string): Uint8Array {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function isEncryptedSpaceCloudName(stored: string): boolean {
+  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_SN1);
+}
+
+export async function encryptSpaceCloudName(spaceId: string, name: string): Promise<string> {
+  const deviceId = await getMlsDeviceId();
+  const rec = await loadMlsGroupRecord(spaceId, deviceId);
+  if (!rec) return name; // Sub-MLS-Schwelle → Klartext-Fallback (wie der Inhalt)
+  const epoch = rec.epoch;
+  let cached = await loadEpochSecret(spaceId, epoch);
+  if (!cached) {
+    const refreshed = await reCacheCurrentExporterFromState(spaceId, deviceId);
+    if (!refreshed) throw new Error('space_cloud_crypto_no_exporter_cached');
+    cached = refreshed;
+  }
+  const key = await deriveAesKey(
+    base64ToBytes(cached.exporterSecretBase64), spaceId, epoch, cached.ciphersuiteName,
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const ctBuf = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource }, key, new TextEncoder().encode(name) as BufferSource,
+  );
+  const ct = new Uint8Array(ctBuf);
+  const out = new Uint8Array(IV_BYTES + ct.length);
+  out.set(iv, 0);
+  out.set(ct, IV_BYTES);
+  return `${NAME_PREFIX_SN1}${epoch}:${b64Encode(out)}`;
+}
+
+export async function decryptSpaceCloudName(spaceId: string, stored: string): Promise<string> {
+  if (!isEncryptedSpaceCloudName(stored)) return stored; // Klartext-Fallback / Alt-Daten
+  const rest = stored.slice(NAME_PREFIX_SN1.length);
+  const sep = rest.indexOf(':');
+  if (sep < 0) throw new Error('space_cloud_crypto_name_malformed');
+  const epoch = parseInt(rest.slice(0, sep), 10);
+  if (!Number.isFinite(epoch)) throw new Error('space_cloud_crypto_name_bad_epoch');
+  const raw = b64Decode(rest.slice(sep + 1));
+  if (raw.length < IV_BYTES + GCM_TAG_BYTES) throw new Error('space_cloud_crypto_name_too_small');
+  const cached = await loadEpochSecret(spaceId, epoch);
+  if (!cached) throw new Error('space_cloud_crypto_no_exporter_for_epoch');
+  const key = await deriveAesKey(
+    base64ToBytes(cached.exporterSecretBase64), spaceId, epoch, cached.ciphersuiteName,
+  );
+  const iv = raw.slice(0, IV_BYTES);
+  const ct = raw.slice(IV_BYTES);
+  const ptBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+  return new TextDecoder().decode(ptBuf);
+}
+
 // Selbstheilung: Wenn der Exporter-Cache leer ist (IDB-Reset o. ä.) versucht
 // dieser Pfad, das Secret aus dem aktuellen Group-State zu rekonstruieren.
 // Hilft nur für die *aktuelle* Epoch — alte Epochen können nicht zurückgeholt

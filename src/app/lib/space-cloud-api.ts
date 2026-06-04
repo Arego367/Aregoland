@@ -16,6 +16,8 @@
  * Server speichert keine Space-Membership.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { encryptSpaceCloudName, decryptSpaceCloudName } from '@/app/lib/space-cloud-crypto';
+import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -138,6 +140,36 @@ async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
   return data;
 }
 
+// 366e — Haus-Wolke-Namen reisen mit dem Per-Epoch-MLS-Schlüssel verschlüsselt
+// (Grundsatz „Server sieht nur Ciphertext"). Beim Lesen Klartext herstellen;
+// Alt-/Klartext-Namen ohne Präfix bleiben unverändert. Scheitert die
+// Entschlüsselung (Epoch nie gesehen → MLS-Forward-Secrecy), zeigen wir ein
+// Schloss-Symbol statt zu crashen — symmetrisch zum unlesbaren Inhalt.
+const LOCKED_NAME = '🔒';
+
+async function decryptSpaceName(spaceId: string, stored: string | null | undefined): Promise<string> {
+  const value = stored ?? '';
+  if (!value) return value;
+  try {
+    return await decryptSpaceCloudName(spaceId, value);
+  } catch {
+    return LOCKED_NAME;
+  }
+}
+
+async function decryptSpaceFolderName(spaceId: string, folder: SpaceCloudFolder): Promise<SpaceCloudFolder> {
+  return { ...folder, name: await decryptSpaceName(spaceId, folder.name) };
+}
+
+async function decryptSpaceFileName(spaceId: string, file: SpaceCloudFile): Promise<SpaceCloudFile> {
+  return { ...file, name: await decryptSpaceName(spaceId, file.name) };
+}
+
+function sortByName<T extends { name: string }>(items: T[]): T[] {
+  return items.sort((a, b) =>
+    a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' }));
+}
+
 export async function listSpaceFolders(actor: string, spaceId: string, parentFolderId: string | null): Promise<SpaceCloudFolder[]> {
   const params = new URLSearchParams({ space_id: spaceId });
   if (parentFolderId) params.set('parent', parentFolderId);
@@ -145,7 +177,11 @@ export async function listSpaceFolders(actor: string, spaceId: string, parentFol
     headers: { 'x-aregoland-id': actor },
   });
   const data = await jsonOrThrow(res, 'listSpaceFolders') as { folders?: SpaceCloudFolder[] };
-  return Array.isArray(data.folders) ? data.folders : [];
+  const raw = Array.isArray(data.folders) ? data.folders : [];
+  // 366e: Namen entschlüsseln + client-seitig sortieren (Server `ORDER BY name`
+  // ist auf Ciphertext bedeutungslos).
+  const decrypted = await Promise.all(raw.map((f) => decryptSpaceFolderName(spaceId, f)));
+  return sortByName(decrypted);
 }
 
 // 266j Sofort-Riegel: Auch die lesenden Haus-Wolke-Endpunkte verlangen jetzt
@@ -182,7 +218,8 @@ export async function listSpaceFiles(
     headers: { 'x-aregoland-id': actor },
   });
   const data = await jsonOrThrow(res, 'listSpaceFiles') as { files?: SpaceCloudFile[] };
-  return Array.isArray(data.files) ? data.files : [];
+  const raw = Array.isArray(data.files) ? data.files : [];
+  return Promise.all(raw.map((f) => decryptSpaceFileName(spaceId, f))); // 366e
 }
 
 export async function createSpaceFolder(
@@ -193,7 +230,8 @@ export async function createSpaceFolder(
   parentFolderId: string | null,
 ): Promise<SpaceCloudFolder> {
   const timestamp = Date.now();
-  const canonical = `space-cloud-folder-create|${spaceId}|${actor}|${name}|${parentFolderId ?? ''}|${timestamp}`;
+  const encName = await encryptSpaceCloudName(spaceId, name); // 366e
+  const canonical = `space-cloud-folder-create|${spaceId}|${actor}|${encName}|${parentFolderId ?? ''}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-folder`, {
     method: 'POST',
@@ -201,13 +239,13 @@ export async function createSpaceFolder(
     body: JSON.stringify({
       space_id: spaceId,
       created_by: actor,
-      name,
+      name: encName,
       parent_folder_id: parentFolderId ?? undefined,
       signature, timestamp,
     }),
   });
   const data = await jsonOrThrow(res, 'createSpaceFolder') as { folder: SpaceCloudFolder };
-  return data.folder;
+  return decryptSpaceFolderName(spaceId, data.folder);
 }
 
 export async function renameSpaceFolder(
@@ -218,7 +256,8 @@ export async function renameSpaceFolder(
   newName: string,
 ): Promise<SpaceCloudFolder> {
   const timestamp = Date.now();
-  const canonical = `space-cloud-folder-update|${spaceId}|${folderId}|${actor}|${newName}||${timestamp}`;
+  const encName = await encryptSpaceCloudName(spaceId, newName); // 366e
+  const canonical = `space-cloud-folder-update|${spaceId}|${folderId}|${actor}|${encName}||${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-folder/${encodeURIComponent(folderId)}`, {
     method: 'PATCH',
@@ -226,12 +265,12 @@ export async function renameSpaceFolder(
     body: JSON.stringify({
       space_id: spaceId,
       updated_by: actor,
-      name: newName,
+      name: encName,
       signature, timestamp,
     }),
   });
   const data = await jsonOrThrow(res, 'renameSpaceFolder') as { folder: SpaceCloudFolder };
-  return data.folder;
+  return decryptSpaceFolderName(spaceId, data.folder);
 }
 
 export async function moveSpaceFolder(
@@ -344,6 +383,7 @@ export async function commitSpaceFile(
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
   const providerCanon = args.storage_provider ?? '';
   const deletableAfter = args.deletable_after ?? '';
+  const encName = await encryptSpaceCloudName(spaceId, args.name); // 366e (Name nicht im Canonical)
   const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${deletableAfter}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/commit`, {
@@ -353,6 +393,7 @@ export async function commitSpaceFile(
       space_id: spaceId,
       committed_by: actor,
       ...args,
+      name: encName,
       mls_epoch: args.mls_epoch ?? null,
       storage_provider: providerCanon,
       deletable_after: deletableAfter || undefined,
@@ -360,7 +401,7 @@ export async function commitSpaceFile(
     }),
   });
   const data = await jsonOrThrow(res, 'commitSpaceFile') as { file: SpaceCloudFile };
-  return data.file;
+  return decryptSpaceFileName(spaceId, data.file);
 }
 
 // ── 1226b: Lösch-Kennzeichen pro Haus-Wolke-Datei nachträglich setzen ────
@@ -535,6 +576,9 @@ export async function commitCrossOwnerFile(
     space_id: string;
     space_name: string;
     recipient_aregoland_id: string;
+    /** 366e: Public-Key des Empfängers (aus `lookupRecipientPublicKey`) — für
+     *  die PWCv1-Verschlüsselung von Patient-Namen + Herkunfts-Haus-Namen. */
+    recipient_public_key_jwk: JsonWebKey;
     space_file_id: string;
     space_storage_key: string;
     patient_file_id: string;
@@ -550,6 +594,19 @@ export async function commitCrossOwnerFile(
   const timestamp = Date.now();
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
   const deletableAfter = args.deletable_after ?? '';
+  // 366e: Der Name wird in zwei Schubladen gelegt — die Haus-Reihe verschlüsselt
+  // mit dem MLS-Epoch-Schlüssel (Haus-Mitglieder lesen), die Patient-Reihe +
+  // Herkunfts-Haus-Name mit dem PWCv1-Empfänger-Schlüssel (Patient liest sie
+  // unabhängig von der MLS-Mitgliedschaft).
+  const spaceName = await encryptSpaceCloudName(args.space_id, args.name);
+  const patientName = await encryptStringForRecipient(
+    args.recipient_aregoland_id, args.recipient_public_key_jwk, args.name,
+  );
+  const sourceSpaceName = args.space_name
+    ? await encryptStringForRecipient(
+        args.recipient_aregoland_id, args.recipient_public_key_jwk, args.space_name,
+      )
+    : '';
   const canonical = `space-cloud-file-cross-owner-commit|${args.space_id}|${actor}|${args.recipient_aregoland_id}|${args.space_file_id}|${args.space_storage_key}|${args.patient_file_id}|${args.patient_storage_key}|${args.folder_id}|${epochCanon}|${deletableAfter}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/cross-owner/commit`, {
@@ -557,14 +614,22 @@ export async function commitCrossOwnerFile(
     headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
     body: JSON.stringify({
       ...args,
+      recipient_public_key_jwk: undefined,
       committed_by: actor,
+      name: spaceName,
+      patient_name: patientName,
+      space_name: sourceSpaceName,
       mls_epoch: args.mls_epoch ?? null,
       deletable_after: deletableAfter || undefined,
       signature, timestamp,
     }),
   });
-  return await jsonOrThrow(res, 'commitCrossOwnerFile') as {
+  const data = await jsonOrThrow(res, 'commitCrossOwnerFile') as {
     space_file: SpaceCloudFile; patient_file: unknown;
+  };
+  return {
+    ...data,
+    space_file: await decryptSpaceFileName(args.space_id, data.space_file),
   };
 }
 
