@@ -3,6 +3,18 @@
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
+import {
+  markTombstone,
+  clearTombstone,
+  tombstonedAt,
+  isResurrection,
+  exportTombstones,
+  mergeTombstones,
+} from "@/app/lib/device-sync-tombstones";
+
+// Lösch-Notiz-Töpfe (Aufgabe 370): gelöschte Kontakte bzw. aufgehobene Blocks.
+const POT_CONTACT = "contact";
+const POT_BLOCKED = "blocked";
 
 export interface StoredContact {
   aregolandId: string;
@@ -50,6 +62,12 @@ export function saveContact(contact: StoredContact): void {
 }
 
 function internalSaveContact(contact: StoredContact): void {
+  const tsMs = Date.parse(contact.addedAt) || 0;
+  // 370: Lösch-Notiz verdeckt einen älteren/gleichalten Eintrag → keine Wiederbelebung.
+  if (isResurrection(POT_CONTACT, contact.aregolandId, tsMs)) {
+    internalRemoveContact(contact.aregolandId, tombstonedAt(POT_CONTACT, contact.aregolandId), false);
+    return;
+  }
   const all = loadContacts();
   const idx = all.findIndex((c) => c.aregolandId === contact.aregolandId);
   if (idx >= 0) {
@@ -59,6 +77,8 @@ function internalSaveContact(contact: StoredContact): void {
   } else {
     all.push(contact);
   }
+  // Legitimes (jüngeres) Wieder-Anlegen überholt die alte Lösch-Notiz.
+  clearTombstone(POT_CONTACT, contact.aregolandId);
   persistContacts(all);
 }
 
@@ -73,7 +93,10 @@ export function removeContact(aregolandId: string): void {
   broadcast({ type: 'contact_remove', aregolandId, ts: nowIso() });
 }
 
-function internalRemoveContact(aregolandId: string): void {
+function internalRemoveContact(aregolandId: string, deletedAtMs = Date.now(), tombstone = true): void {
+  // 370: Lösch-Notiz auch setzen, wenn der Kontakt lokal gar nicht (mehr) liegt —
+  // so blockt sie eine spätere Wiederbelebung aus dem Schnappschuss eines Dritt-Geräts.
+  if (tombstone) markTombstone(POT_CONTACT, aregolandId, deletedAtMs);
   const all = loadContacts();
   const filtered = all.filter((c) => c.aregolandId !== aregolandId);
   if (filtered.length === all.length) return;
@@ -123,12 +146,26 @@ function persistBlocked(list: string[]): void {
 }
 
 export function blockContact(aregolandId: string): void {
-  if (internalBlockContact(aregolandId)) {
+  if (internalBlockContact(aregolandId, Date.now())) {
     broadcast({ type: 'contact_block', aregolandId, ts: nowIso() });
   }
 }
 
-function internalBlockContact(aregolandId: string): boolean {
+/**
+ * Setzt einen Block. `blockTsMs` = Zeitpunkt der Block-Aktion (lokal oder aus dem
+ * Event-`ts`); fehlt er (Schnappschuss-Merge ohne Pro-Eintrag-Stempel), gilt der
+ * Block nur, wenn KEINE Aufheb-Notiz vorliegt — so wird ein aufgehobener Block
+ * nicht aus dem Stand eines Gegen-Geräts wiederbelebt (370).
+ */
+function internalBlockContact(aregolandId: string, blockTsMs?: number): boolean {
+  const tomb = tombstonedAt(POT_BLOCKED, aregolandId);
+  if (tomb > 0) {
+    if (blockTsMs !== undefined && blockTsMs >= tomb) {
+      clearTombstone(POT_BLOCKED, aregolandId); // frischer Block überholt die Aufhebung
+    } else {
+      return false; // Aufhebung gewinnt → nicht erneut blocken
+    }
+  }
   const list = loadBlocked();
   if (list.includes(aregolandId)) return false;
   list.push(aregolandId);
@@ -137,9 +174,9 @@ function internalBlockContact(aregolandId: string): boolean {
 }
 
 export function unblockContact(aregolandId: string): void {
-  if (internalUnblockContact(aregolandId)) {
-    broadcast({ type: 'contact_unblock', aregolandId, ts: nowIso() });
-  }
+  markTombstone(POT_BLOCKED, aregolandId, Date.now());
+  internalUnblockContact(aregolandId);
+  broadcast({ type: 'contact_unblock', aregolandId, ts: nowIso() });
 }
 
 function internalUnblockContact(aregolandId: string): boolean {
@@ -163,6 +200,24 @@ export function markNonceUsed(nonce: string): void {
 
 // ── Device-Sync Integration (1070 Sub b) ─────────────────────────────────────
 
+/**
+ * 370: Nach einem Schnappschuss-Merge lokale Einträge entfernen, die eine (jetzt
+ * bekannte) Lösch-Notiz verdeckt — der additive Merge selbst löscht ja nichts.
+ */
+function pruneTombstonedContacts(): void {
+  const all = loadContacts();
+  const keep = all.filter((c) => !isResurrection(POT_CONTACT, c.aregolandId, Date.parse(c.addedAt) || 0));
+  if (keep.length !== all.length) {
+    for (const c of all) {
+      if (!keep.includes(c)) deleteContactNote(c.aregolandId);
+    }
+    persistContacts(keep);
+  }
+  const blocked = loadBlocked();
+  const keepBlocked = blocked.filter((id) => tombstonedAt(POT_BLOCKED, id) === 0);
+  if (keepBlocked.length !== blocked.length) persistBlocked(keepBlocked);
+}
+
 let contactSyncWired = false;
 
 /**
@@ -181,12 +236,13 @@ export function initContactSync(): void {
         internalSaveContact(event.contact);
         break;
       case 'contact_remove':
-        internalRemoveContact(event.aregolandId);
+        internalRemoveContact(event.aregolandId, Date.parse(event.ts) || Date.now());
         break;
       case 'contact_block':
-        internalBlockContact(event.aregolandId);
+        internalBlockContact(event.aregolandId, Date.parse(event.ts) || Date.now());
         break;
       case 'contact_unblock':
+        markTombstone(POT_BLOCKED, event.aregolandId, Date.parse(event.ts) || Date.now());
         internalUnblockContact(event.aregolandId);
         break;
       case 'request_snapshot': {
@@ -194,14 +250,17 @@ export function initContactSync(): void {
           type: 'snapshot',
           contacts: loadContacts(),
           blocked: loadBlocked(),
+          tombstones: exportTombstones([POT_CONTACT, POT_BLOCKED]),
           ts: nowIso(),
         };
         sync.broadcast(snap).catch(() => {});
         break;
       }
       case 'snapshot': {
+        mergeTombstones(event.tombstones);
         for (const c of event.contacts) internalSaveContact(c);
-        for (const id of event.blocked) internalBlockContact(id);
+        for (const id of event.blocked) internalBlockContact(id); // ohne ts → Aufheb-Notiz gewinnt
+        pruneTombstonedContacts();
         break;
       }
     }

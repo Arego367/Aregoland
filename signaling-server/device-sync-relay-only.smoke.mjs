@@ -1,22 +1,19 @@
-// Smoke-Test 358p — Multi-Device-Sync-Events überleben einen Server-Neustart/Deploy.
+// Smoke-Test 370 — Geräte-Abgleich läuft rein P2P, der Server puffert NICHT mehr.
 //
-// Ausgangslage (der Bug): Ein auf Gerät A (z. B. Browser) hinzugefügter Kontakt
-// wird per device-sync an die anderen Geräte desselben EUDI-Hashes verteilt. War
-// Gerät B (z. B. Handy) gerade offline, pufferte der Server das Event NUR in einer
-// In-Memory-Map (`inboxPending`). Jeder Server-Neustart (automatischer Deploy auf
-// dev) wischte diesen Puffer → das Event kam nie auf Gerät B an, der Kontakt fehlte
-// dort dauerhaft. Aras: „wenn ich es auf KZ eingefügt habe, sehe ich es nicht auf
-// Handy."
+// Gegenstück zum früheren 358p-Test (Server-Puffer `pending_device_sync`). Aras'
+// harte Regel: der Server ist nur Vermittler, nie Speicher (Aregoland.md). Der
+// 24h-SQLite-Puffer für device-sync ist mit Aufgabe 370 ersatzlos raus.
 //
 // Prüft:
-//   1. Gerät A joint device-sync-Channel + broadcastet ein (verschlüsseltes)
-//      Envelope, während kein anderes Gerät online ist → Server puffert in SQLite.
+//   1. Gerät A joint den device-sync-Channel + broadcastet ein (verschlüsseltes)
+//      Envelope, während kein anderes Gerät online ist → der Server verwirft es,
+//      puffert NICHT (auch nicht über einen Neustart hinweg).
 //   2. Server killen + mit DERSELBEN DB neu starten (= Deploy/Neustart).
-//   3. Gerät B joint denselben Channel → bekommt das gepufferte Envelope nachgeliefert.
-//   4. Single-Channel, mehrere Geräte: KEIN delete-on-deliver — ein drittes Gerät C
-//      bekommt dasselbe Envelope ebenfalls noch (TTL-basiert, nicht verbraucht).
+//   3. Gerät B joint denselben Channel → bekommt NICHTS nachgeliefert.
+//   4. Live-Relay bleibt: sind A und B gleichzeitig online, erreicht ein Broadcast
+//      von A das Gerät B sofort (reines Signaling/Relay).
 //
-// Lauf: node signaling-server/device-sync-persistence.smoke.mjs
+// Lauf: node signaling-server/device-sync-relay-only.smoke.mjs
 
 import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
@@ -25,11 +22,11 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-device-sync-persistence.db';
+const TEST_DB = '/tmp/aregoland-device-sync-relay-only.db';
 const TEST_PORT = '33914';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
-const ROOM = 'device-sync:smoke358pchannel';
+const ROOM = 'device-sync:smoke370channel';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -89,10 +86,10 @@ function assert(cond, label) {
 // Verschlüsselter Inhalt ist für den Server opak — der Test nutzt Platzhalter-
 // Base64-Strings; der Server prüft den Klartext nie.
 const ENVELOPE = {
-  id: 'env-358p-1',
+  id: 'env-370-1',
   sender: 'AC-DEVICE-A',
   iv: 'AAAAAAAAAAAAAAAA',
-  ciphertext: 'ZmFrZS1jaXBoZXJ0ZXh0LTM1OHA=',
+  ciphertext: 'ZmFrZS1jaXBoZXJ0ZXh0LTM3MA==',
 };
 
 let child = startServer();
@@ -105,9 +102,9 @@ try {
   const wsA = await openWs();
   await joinAndCollect(wsA, 200);
   wsA.send(JSON.stringify(ENVELOPE));
-  await new Promise((r) => setTimeout(r, 300)); // Server: delivered=0 → SQLite-Puffer
+  await new Promise((r) => setTimeout(r, 300)); // Server: delivered=0 → KEIN Puffer (370)
   wsA.close();
-  console.log('Gerät A: Envelope broadcastet (kein Peer online) → sollte gepuffert sein');
+  console.log('Gerät A: Envelope broadcastet (kein Peer online) → darf NICHT gepuffert werden');
 
   // ── Deploy/Neustart simulieren: killen + mit derselben DB neu starten ──
   await stopServer(child);
@@ -116,22 +113,25 @@ try {
   await waitForReady();
   console.log('server neu gestartet (2. Lauf, gleiche DB)');
 
-  // ── Gerät B: joinen → muss das gepufferte Envelope nachgeliefert bekommen ──
+  // ── Gerät B: joinen → darf NICHTS nachgeliefert bekommen ──
   const wsB = await openWs();
   const msgsB = await joinAndCollect(wsB, 700);
+  const gotB = msgsB.find((m) => m && m.id === ENVELOPE.id);
+  assert(!gotB, 'Gerät B bekommt KEIN gepuffertes Envelope (Server puffert nicht)');
+
+  // ── Live-Relay: A kommt online, broadcastet → B (bereits im Raum) bekommt es ──
+  const wsA2 = await openWs();
+  await joinAndCollect(wsA2, 200);
+  const liveEnvelope = { ...ENVELOPE, id: 'env-370-live' };
+  wsA2.send(JSON.stringify(liveEnvelope));
+  await new Promise((r) => setTimeout(r, 400));
+  wsA2.close();
   wsB.close();
-  const gotB = msgsB.find((m) => m && m.id === ENVELOPE.id && m.sender === ENVELOPE.sender);
-  assert(!!gotB, 'Gerät B empfängt gepuffertes Envelope nach Neustart');
-  assertEq(gotB.ciphertext, ENVELOPE.ciphertext, 'Ciphertext unverändert durchgereicht');
+  const gotLive = msgsB.find((m) => m && m.id === liveEnvelope.id && m.sender === liveEnvelope.sender);
+  assert(!!gotLive, 'Live-Relay: B empfängt A-Broadcast, solange beide online sind');
+  assertEq(gotLive.ciphertext, liveEnvelope.ciphertext, 'Ciphertext unverändert durchgereicht');
 
-  // ── Gerät C: gleicher Channel → bekommt es ebenfalls (kein delete-on-deliver) ──
-  const wsC = await openWs();
-  const msgsC = await joinAndCollect(wsC, 700);
-  wsC.close();
-  const gotC = msgsC.find((m) => m && m.id === ENVELOPE.id);
-  assert(!!gotC, 'Drittes Gerät C bekommt dasselbe Envelope (Multi-Device, kein Verbrauch)');
-
-  console.log('\nPASS: device-sync-Event überlebt Neustart und erreicht offline-Geräte.');
+  console.log('\nPASS: Server relayt device-sync nur live und puffert keinen Inhalt (Aufgabe 370).');
 } catch (err) {
   failed = true;
   console.error('\n' + (err && err.message ? err.message : err));

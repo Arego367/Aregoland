@@ -23,6 +23,16 @@ import type {
   WorldSettings,
   WorldDisplayMode,
 } from "./world-types";
+import {
+  markTombstone,
+  clearTombstone,
+  isResurrection,
+} from "@/app/lib/device-sync-tombstones";
+
+// Lösch-Notiz-Töpfe (Aufgabe 370). Settings ist ein Einzel-Objekt ohne Löschung.
+export const POT_WORLD_FILTER = "world_filter";
+export const POT_WORLD_LIST = "world_list";
+export const POT_WORLD_SEEN = "world_seen";
 
 // ── Storage-Keys ─────────────────────────────────────────────────────────────
 
@@ -192,6 +202,7 @@ export function listFilters(): WorldFilter[] {
 
 /** True, wenn die lokale Liste durch diesen Aufruf verändert wurde. */
 export function internalSaveFilter(filter: WorldFilter): boolean {
+  if (isResurrection(POT_WORLD_FILTER, filter.id, ts(filter.updatedAt))) return false;
   const all = safeRead<WorldFilter>(FILTERS_KEY);
   const idx = all.findIndex((f) => f.id === filter.id);
   if (idx >= 0) {
@@ -200,12 +211,14 @@ export function internalSaveFilter(filter: WorldFilter): boolean {
   } else {
     all.push(filter);
   }
+  clearTombstone(POT_WORLD_FILTER, filter.id);
   safeWrite(FILTERS_KEY, all);
   dispatch("aregoland-world-filters-changed");
   return true;
 }
 
-export function internalRemoveFilter(filterId: string): boolean {
+export function internalRemoveFilter(filterId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_WORLD_FILTER, filterId, deletedAtMs);
   const all = safeRead<WorldFilter>(FILTERS_KEY);
   const filtered = all.filter((f) => f.id !== filterId);
   if (filtered.length === all.length) return false;
@@ -237,6 +250,7 @@ export function findForLaterList(): WorldList {
 }
 
 export function internalSaveList(list: WorldList): boolean {
+  if (isResurrection(POT_WORLD_LIST, list.id, ts(list.updatedAt))) return false;
   const all = listLists();
   const idx = all.findIndex((l) => l.id === list.id);
   // Eingebaute Liste darf nicht umbenannt werden — Name-Override beim Speichern
@@ -249,16 +263,19 @@ export function internalSaveList(list: WorldList): boolean {
   } else {
     all.push(list);
   }
+  clearTombstone(POT_WORLD_LIST, list.id);
   safeWrite(LISTS_KEY, all);
   dispatch("aregoland-world-lists-changed");
   return true;
 }
 
-export function internalRemoveList(listId: string): boolean {
+export function internalRemoveList(listId: string, deletedAtMs = Date.now()): boolean {
   const all = listLists();
-  // Eingebaute Liste ist nicht löschbar.
   const target = all.find((l) => l.id === listId);
-  if (!target || target.builtin) return false;
+  // Eingebaute Liste ist nicht löschbar — auch keine Lösch-Notiz dafür.
+  if (target?.builtin) return false;
+  markTombstone(POT_WORLD_LIST, listId, deletedAtMs);
+  if (!target) return false;
   const filtered = all.filter((l) => l.id !== listId);
   if (filtered.length === all.length) return false;
   safeWrite(LISTS_KEY, filtered);
@@ -315,6 +332,7 @@ export function isSeen(itemId: string): boolean {
 }
 
 export function internalSaveSeen(record: WorldSeenRecord): boolean {
+  if (isResurrection(POT_WORLD_SEEN, record.itemId, ts(record.updatedAt))) return false;
   const all = safeRead<WorldSeenRecord>(SEEN_KEY);
   const idx = all.findIndex((r) => r.itemId === record.itemId);
   if (idx >= 0) {
@@ -323,12 +341,14 @@ export function internalSaveSeen(record: WorldSeenRecord): boolean {
   } else {
     all.push(record);
   }
+  clearTombstone(POT_WORLD_SEEN, record.itemId);
   safeWrite(SEEN_KEY, all);
   dispatch("aregoland-world-seen-changed");
   return true;
 }
 
-export function internalRemoveSeen(itemId: string): boolean {
+export function internalRemoveSeen(itemId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_WORLD_SEEN, itemId, deletedAtMs);
   const all = safeRead<WorldSeenRecord>(SEEN_KEY);
   const filtered = all.filter((r) => r.itemId !== itemId);
   if (filtered.length === all.length) return false;

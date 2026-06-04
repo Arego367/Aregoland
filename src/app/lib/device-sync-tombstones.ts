@@ -1,0 +1,152 @@
+/**
+ * Device-Sync — Lösch-Notizen (Tombstones) für reinen P2P-Abgleich (Aufgabe 370).
+ *
+ * Hintergrund: Seit der Server-Inbox-Puffer (`pending_device_sync`) raus ist,
+ * lernt ein wieder-erreichbares Gerät gelöschte Einträge AUSSCHLIESSLICH über den
+ * Schnappschuss-Austausch beim direkten Treffen. Ein reiner Zustands-Schnappschuss
+ * ist aber additiv (Last-Write-Wins-Merge fügt nur hinzu) — er kann eine Löschung
+ * nicht ausdrücken. Folge war der 257b-Bug: gelöschte Einträge tauchten nach
+ * Reconnect wieder auf, weil das Gegen-Gerät seinen alten Stand zurückspielte.
+ *
+ * Lösung: pro gelöschtem Eintrag eine Lösch-Notiz `{ pot, id → deletedAt }`. Die
+ * Notiz reist im Schnappschuss mit und wirkt als „Quittung": ein Eintrag, dessen
+ * Zeitstempel NICHT jünger ist als seine Lösch-Notiz, bleibt gelöscht und wird
+ * beim Merge weder angenommen noch lokal wiederbelebt.
+ *
+ * Speicher: ein einziger localStorage-Topf, nach „Pot" (Datentopf, z.B.
+ * `cal_event`) und ID gegliedert. Notizen verfallen nach {@link RETENTION_MS} —
+ * großzügig bemessen, damit jedes real genutzte Gerät bis dahin einmal abgeglichen
+ * hat. Ein dauerhaft verlorenes Gerät entfernt der Nutzer manuell im Geräte-Screen
+ * (bewusster Trade-off, siehe Aufgabe 370).
+ */
+
+const TOMBSTONES_KEY = "aregoland_sync_tombstones";
+
+/** Notizen pro Eintrag: ID → Lösch-Zeitpunkt (Epoch ms). */
+export type TombstoneSet = Record<string, number>;
+/** Bündel über mehrere Töpfe hinweg, wie es im Schnappschuss reist: Pot → Set. */
+export type TombstoneBundle = Record<string, TombstoneSet>;
+
+/** 180 Tage — länger als jede plausible Offline-Lücke zwischen aktiven Geräten. */
+const RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+
+function readAll(): TombstoneBundle {
+  try {
+    const raw = localStorage.getItem(TOMBSTONES_KEY);
+    return raw ? (JSON.parse(raw) as TombstoneBundle) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAll(bundle: TombstoneBundle): void {
+  try {
+    localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(bundle));
+  } catch {
+    // Speicher voll/verweigert — Silent-Fail, beim nächsten Schreiben erneut.
+  }
+}
+
+/** Verfallene Notizen wegräumen. Mutiert das übergebene Bündel und meldet, ob etwas wegfiel. */
+function gc(bundle: TombstoneBundle, nowMs: number): boolean {
+  let changed = false;
+  const cutoff = nowMs - RETENTION_MS;
+  for (const pot of Object.keys(bundle)) {
+    const set = bundle[pot];
+    for (const id of Object.keys(set)) {
+      if (set[id] < cutoff) {
+        delete set[id];
+        changed = true;
+      }
+    }
+    if (Object.keys(set).length === 0) {
+      delete bundle[pot];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * Hält einen Lösch-Zeitpunkt für `pot`/`id` fest (nur anheben, nie senken).
+ * `deletedAtMs` defaultet auf jetzt — beim Verarbeiten eines fremden Remove-Events
+ * den Event-Zeitstempel (`Date.parse(event.ts)`) übergeben, damit die Reihenfolge
+ * über Geräte hinweg stimmt.
+ */
+export function markTombstone(pot: string, id: string, deletedAtMs: number = Date.now()): void {
+  if (!id || !Number.isFinite(deletedAtMs)) return;
+  const bundle = readAll();
+  const set = (bundle[pot] ??= {});
+  if (!(set[id] >= deletedAtMs)) set[id] = deletedAtMs;
+  gc(bundle, Date.now());
+  writeAll(bundle);
+}
+
+/** Lösch-Zeitpunkt für `pot`/`id` (Epoch ms), oder 0 wenn keine Notiz vorliegt. */
+export function tombstonedAt(pot: string, id: string): number {
+  const set = readAll()[pot];
+  return set?.[id] ?? 0;
+}
+
+/**
+ * True, wenn ein Eintrag mit Zeitstempel `recordTsMs` durch eine Lösch-Notiz
+ * verdeckt ist (Notiz nicht älter als der Eintrag) — dann ist ein Annehmen eine
+ * unzulässige Wiederbelebung. Gleichstand → Löschung gewinnt (Lösch-Bias).
+ */
+export function isResurrection(pot: string, id: string, recordTsMs: number): boolean {
+  const at = tombstonedAt(pot, id);
+  return at > 0 && at >= recordTsMs;
+}
+
+/**
+ * Löscht eine Lösch-Notiz, weil ein nachweislich JÜNGERER Eintrag sie überholt hat
+ * (legitimes Wieder-Anlegen). Hält den Notiz-Topf klein und verhindert, dass ein
+ * neuer Stand später fälschlich als Wiederbelebung abgewiesen wird.
+ */
+export function clearTombstone(pot: string, id: string): void {
+  const bundle = readAll();
+  const set = bundle[pot];
+  if (set && id in set) {
+    delete set[id];
+    if (Object.keys(set).length === 0) delete bundle[pot];
+    writeAll(bundle);
+  }
+}
+
+/** Lösch-Notizen der genannten Töpfe für den Schnappschuss bündeln (leere Töpfe weggelassen). */
+export function exportTombstones(pots: string[]): TombstoneBundle {
+  const all = readAll();
+  const out: TombstoneBundle = {};
+  for (const pot of pots) {
+    const set = all[pot];
+    if (set && Object.keys(set).length > 0) out[pot] = { ...set };
+  }
+  return out;
+}
+
+/**
+ * Fremde Lösch-Notizen aus einem Schnappschuss übernehmen (jeweils auf den
+ * jüngeren Zeitpunkt anheben). Meldet pro Topf die IDs, deren Notiz neu oder
+ * angehoben wurde — der Aufrufer prüft damit, welche lokalen Einträge jetzt zu
+ * entfernen sind.
+ */
+export function mergeTombstones(incoming: TombstoneBundle | undefined): TombstoneBundle {
+  if (!incoming || typeof incoming !== "object") return {};
+  const bundle = readAll();
+  const effective: TombstoneBundle = {};
+  for (const [pot, set] of Object.entries(incoming)) {
+    if (!set || typeof set !== "object") continue;
+    const local = (bundle[pot] ??= {});
+    for (const [id, atRaw] of Object.entries(set)) {
+      const at = Number(atRaw);
+      if (!Number.isFinite(at)) continue;
+      if (!(local[id] >= at)) {
+        local[id] = at;
+        (effective[pot] ??= {})[id] = at;
+      }
+    }
+  }
+  gc(bundle, Date.now());
+  writeAll(bundle);
+  return effective;
+}

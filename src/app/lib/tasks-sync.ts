@@ -28,6 +28,17 @@ import {
   scheduleTaskReminder,
   cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
+import {
+  markTombstone,
+  clearTombstone,
+  isResurrection,
+  exportTombstones,
+  mergeTombstones,
+} from "@/app/lib/device-sync-tombstones";
+
+// Lösch-Notiz-Töpfe (Aufgabe 370).
+const POT_TASK = "task";
+const POT_TASK_LIST = "task_list";
 
 // ── Storage Keys (gleiche Konstanten wie tasks.ts verwendet) ─────────────────
 
@@ -69,6 +80,7 @@ function dispatch(name: string) {
 
 /** True, wenn die lokale Liste durch diesen Aufruf verändert wurde. */
 export function internalSaveTask(task: Task): boolean {
+  if (isResurrection(POT_TASK, task.id, ts(task.updatedAt))) return false;
   const all = safeRead<Task>(TASKS_KEY);
   const idx = all.findIndex((t) => t.id === task.id);
   if (idx >= 0) {
@@ -77,12 +89,14 @@ export function internalSaveTask(task: Task): boolean {
   } else {
     all.push(task);
   }
+  clearTombstone(POT_TASK, task.id);
   safeWrite(TASKS_KEY, all);
   notifyTasks();
   return true;
 }
 
-export function internalRemoveTask(taskId: string): boolean {
+export function internalRemoveTask(taskId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_TASK, taskId, deletedAtMs);
   const all = safeRead<Task>(TASKS_KEY);
   const filtered = all.filter((t) => t.id !== taskId);
   if (filtered.length === all.length) return false;
@@ -92,6 +106,7 @@ export function internalRemoveTask(taskId: string): boolean {
 }
 
 export function internalSaveTaskList(list: TaskListSync): boolean {
+  if (isResurrection(POT_TASK_LIST, list.id, ts(list.updatedAt))) return false;
   const all = safeRead<TaskListSync>(TASK_LISTS_KEY);
   const idx = all.findIndex((l) => l.id === list.id);
   if (idx >= 0) {
@@ -100,12 +115,14 @@ export function internalSaveTaskList(list: TaskListSync): boolean {
   } else {
     all.push(list);
   }
+  clearTombstone(POT_TASK_LIST, list.id);
   safeWrite(TASK_LISTS_KEY, all);
   notifyTaskLists();
   return true;
 }
 
-export function internalRemoveTaskList(listId: string): boolean {
+export function internalRemoveTaskList(listId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_TASK_LIST, listId, deletedAtMs);
   const all = safeRead<TaskListSync>(TASK_LISTS_KEY);
   const filtered = all.filter((l) => l.id !== listId);
   if (filtered.length === all.length) return false;
@@ -129,6 +146,10 @@ export function broadcastTaskUpsert(task: Task, mode: 'add' | 'update' = 'update
 }
 
 export function broadcastTaskRemove(taskId: string): void {
+  // 370: lokale Löschung muss AUCH auf dem auslösenden Gerät eine Lösch-Notiz
+  // hinterlassen — sonst belebt ein späterer Schnappschuss eines Dritt-Geräts den
+  // Eintrag hier wieder. `markTombstone` hebt nur an, also doppelt-sicher idempotent.
+  markTombstone(POT_TASK, taskId);
   broadcast({ type: 'task_remove', taskId, ts: nowIso() });
 }
 
@@ -142,6 +163,7 @@ export function broadcastTaskListUpsert(list: TaskList | TaskListSync, mode: 'ad
 }
 
 export function broadcastTaskListRemove(listId: string): void {
+  markTombstone(POT_TASK_LIST, listId);
   broadcast({ type: 'task_list_remove', listId, ts: nowIso() });
 }
 
@@ -152,8 +174,25 @@ function buildSnapshot(): DeviceSyncEvent {
     type: 'tasks_snapshot',
     tasks: safeRead<Task>(TASKS_KEY),
     lists: safeRead<TaskListSync>(TASK_LISTS_KEY),
+    tombstones: exportTombstones([POT_TASK, POT_TASK_LIST]),
     ts: nowIso(),
   };
+}
+
+/** 370: lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (kein Re-Broadcast). */
+function pruneTombstonedTasks(): void {
+  const tasks = safeRead<Task>(TASKS_KEY);
+  const keepTasks = tasks.filter((t) => !isResurrection(POT_TASK, t.id, ts(t.updatedAt)));
+  if (keepTasks.length !== tasks.length) {
+    safeWrite(TASKS_KEY, keepTasks);
+    notifyTasks();
+  }
+  const lists = safeRead<TaskListSync>(TASK_LISTS_KEY);
+  const keepLists = lists.filter((l) => !isResurrection(POT_TASK_LIST, l.id, ts(l.updatedAt)));
+  if (keepLists.length !== lists.length) {
+    safeWrite(TASK_LISTS_KEY, keepLists);
+    notifyTaskLists();
+  }
 }
 
 // ── Nudge-Reconciliation auf Empfänger-Seite ─────────────────────────────────
@@ -192,7 +231,7 @@ export function initTasksSync(): void {
         break;
       }
       case 'task_remove': {
-        if (internalRemoveTask(event.taskId)) {
+        if (internalRemoveTask(event.taskId, Date.parse(event.ts) || Date.now())) {
           cancelTaskNudge(event.taskId).catch(() => {});
           cancelTaskReminder(event.taskId).catch(() => {});
         }
@@ -204,11 +243,12 @@ export function initTasksSync(): void {
         break;
       }
       case 'task_list_remove': {
-        internalRemoveTaskList(event.listId);
+        internalRemoveTaskList(event.listId, Date.parse(event.ts) || Date.now());
         break;
       }
 
       case 'tasks_snapshot': {
+        mergeTombstones(event.tombstones);
         const tasksBefore = new Map(
           safeRead<Task>(TASKS_KEY).map((t) => [t.id, t.updatedAt] as const)
         );
@@ -223,6 +263,8 @@ export function initTasksSync(): void {
             reconcileNudge(t);
           }
         }
+        // Lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (257b).
+        pruneTombstonedTasks();
         break;
       }
 

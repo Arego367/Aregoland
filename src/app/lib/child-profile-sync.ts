@@ -32,6 +32,16 @@ import {
   reapplyChildProfilesToCache,
   type ChildProfileEntry,
 } from "@/app/lib/guardian-children";
+import {
+  markTombstone,
+  clearTombstone,
+  isResurrection,
+  exportTombstones,
+  mergeTombstones,
+} from "@/app/lib/device-sync-tombstones";
+
+// Lösch-Notiz-Topf (Aufgabe 370).
+const POT_CHILD = "child_profile";
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -39,6 +49,17 @@ function nowIso(): string {
 
 function broadcast(event: DeviceSyncEvent): void {
   getDeviceSync().broadcast(event).catch(() => {});
+}
+
+/** LWW-Merge mit Lösch-Notiz-Schutz (257b): verdeckt eine Notiz den Stand, kein Annehmen. */
+function mergeProfileGuarded(childId: string, profile: ChildProfileEntry): boolean {
+  const tsMs = Date.parse(profile.updatedAt ?? "") || 0;
+  if (isResurrection(POT_CHILD, childId, tsMs)) return false;
+  if (mergeIncomingChildProfile(childId, profile)) {
+    clearTombstone(POT_CHILD, childId);
+    return true;
+  }
+  return false;
 }
 
 // ── Schreibseite (lokale Verwalter-Aktion → lokal speichern + broadcasten) ────
@@ -51,12 +72,14 @@ function broadcast(event: DeviceSyncEvent): void {
 export function persistChildProfile(childId: string, patch: ChildProfileEntry): void {
   const stored = writeChildProfileEntry(childId, patch);
   if (!stored) return;
+  clearTombstone(POT_CHILD, childId); // frischer (jüngerer) Stand überholt eine alte Lösch-Notiz
   reapplyChildProfilesToCache();
   broadcast({ type: "child_profile_upsert", childId, profile: stored, ts: nowIso() });
 }
 
 /** Entfernt ein Kind-Profil lokal und broadcastet das Entfernen. */
 export function removeChildProfile(childId: string): void {
+  markTombstone(POT_CHILD, childId, Date.now());
   if (removeChildProfileLocal(childId)) {
     broadcast({ type: "child_profile_remove", childId, ts: nowIso() });
   }
@@ -65,7 +88,23 @@ export function removeChildProfile(childId: string): void {
 // ── Snapshot-Build (Antwort auf request_snapshot) ────────────────────────────
 
 function buildSnapshot(): DeviceSyncEvent {
-  return { type: "child_profile_snapshot", profiles: loadChildProfiles(), ts: nowIso() };
+  return {
+    type: "child_profile_snapshot",
+    profiles: loadChildProfiles(),
+    tombstones: exportTombstones([POT_CHILD]),
+    ts: nowIso(),
+  };
+}
+
+/** 370: lokale Profile entfernen, die fremde Lösch-Notizen verdecken. */
+function pruneTombstonedChildProfiles(): boolean {
+  let changed = false;
+  for (const [childId, profile] of Object.entries(loadChildProfiles())) {
+    if (isResurrection(POT_CHILD, childId, Date.parse(profile.updatedAt ?? "") || 0)) {
+      if (removeChildProfileLocal(childId)) changed = true;
+    }
+  }
+  return changed;
 }
 
 // ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ─────────
@@ -80,22 +119,25 @@ export function initChildProfileSync(): void {
   sync.onEvent((event) => {
     switch (event.type) {
       case "child_profile_upsert": {
-        if (mergeIncomingChildProfile(event.childId, event.profile)) {
+        if (mergeProfileGuarded(event.childId, event.profile)) {
           reapplyChildProfilesToCache();
         }
         break;
       }
       case "child_profile_remove": {
+        markTombstone(POT_CHILD, event.childId, Date.parse(event.ts) || Date.now());
         if (removeChildProfileLocal(event.childId)) {
           window.dispatchEvent(new Event("aregoland-child-profile-updated"));
         }
         break;
       }
       case "child_profile_snapshot": {
+        mergeTombstones(event.tombstones);
         let changed = false;
         for (const [childId, profile] of Object.entries(event.profiles)) {
-          if (mergeIncomingChildProfile(childId, profile)) changed = true;
+          if (mergeProfileGuarded(childId, profile)) changed = true;
         }
+        if (pruneTombstonedChildProfiles()) changed = true;
         if (changed) reapplyChildProfilesToCache();
         break;
       }

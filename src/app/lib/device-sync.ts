@@ -7,10 +7,14 @@
  *    erscheint nicht auf der Wire. Alle eigenen Geräte landen über dieselbe HKDF
  *    auf demselben Channel — kein Server-Schlüsselaustausch nötig.
  *  - Symmetrischer Sync-Key (AES-GCM-256) ebenfalls aus EUDI-Hash via HKDF.
- *  - Server tritt nur als Relay auf; bei offline-Empfangsgeräten puffert er
- *    bis zu 20 Sync-Events analog zur inbox-Mechanik.
+ *  - Server tritt NUR als Relay/Signaling auf — kein Inhalts-Puffer (Aufgabe 370).
+ *    Ist beim Senden kein anderes Gerät online, geht das Event verloren; der
+ *    Abgleich holt es beim nächsten direkten Treffen über den Schnappschuss nach.
+ *    Bewusster Trade-off der harten Regel „Server nie Speicher" (Aregoland.md).
  *  - Snapshot-Anfrage beim Join: ein anderes online-Gerät antwortet mit komplettem
- *    Kontakt-/Blocklist-Stand, neues Gerät wendet Last-Write-Wins-Merge an.
+ *    Zustand PLUS Lösch-Notizen (`device-sync-tombstones.ts`), neues Gerät wendet
+ *    Last-Write-Wins-Merge an. Die Lösch-Notizen verhindern, dass ein gelöschter
+ *    Eintrag vom Gegen-Gerät wiederbelebt wird (257b).
  *
  * Trust-Modell: alle verknüpften Geräte sind „derselbe Mensch". Forward-Secrecy
  * wäre Theater — wer den EUDI-Hash hat, kann sowieso ein neues Gerät linken.
@@ -52,6 +56,7 @@ import type {
 } from "@/app/lib/world-types";
 import type { ChildProfileEntry } from "@/app/lib/guardian-children";
 import type { GuardianAuditDetail } from "@/app/lib/guardian-audit-local";
+import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -62,7 +67,7 @@ export type DeviceSyncEvent =
   | { type: 'contact_block'; aregolandId: string; ts: string }
   | { type: 'contact_unblock'; aregolandId: string; ts: string }
   | { type: 'request_snapshot'; ts: string }
-  | { type: 'snapshot'; contacts: ContactSyncRecord[]; blocked: string[]; ts: string }
+  | { type: 'snapshot'; contacts: ContactSyncRecord[]; blocked: string[]; tombstones?: TombstoneBundle; ts: string }
   // Calendar (1079 / Welle C) — Last-Write-Wins via `updatedAt` auf Empfänger-Seite.
   | { type: 'calendar_event_add'; event: CalendarEvent; ts: string }
   | { type: 'calendar_event_update'; event: CalendarEvent; ts: string }
@@ -96,6 +101,7 @@ export type DeviceSyncEvent =
       layers: CalendarLayer[];
       labels: CalendarLabel[];
       invitations: ReceivedInvitation[];
+      tombstones?: TombstoneBundle;
       ts: string;
     }
   // Tasks / TaskLists (Tag-Modul Sub d, 1086d) — Last-Write-Wins via `updatedAt`.
@@ -105,7 +111,7 @@ export type DeviceSyncEvent =
   | { type: 'task_list_add'; list: TaskListSync; ts: string }
   | { type: 'task_list_update'; list: TaskListSync; ts: string }
   | { type: 'task_list_remove'; listId: string; ts: string }
-  | { type: 'tasks_snapshot'; tasks: Task[]; lists: TaskListSync[]; ts: string }
+  | { type: 'tasks_snapshot'; tasks: Task[]; lists: TaskListSync[]; tombstones?: TombstoneBundle; ts: string }
   // Wolke (Aufgabe 1226a) — Speicher-Modus-Geräte ziehen die Datei nach Upload-
   // Event nach und cachen sie lokal. Mirror-Geräte ignorieren das Event.
   // Der Sender hat den Upload bereits via /user-cloud-file/commit registriert
@@ -139,13 +145,14 @@ export type DeviceSyncEvent =
       lists: WorldList[];
       seen: WorldSeenRecord[];
       settings: WorldSettings;
+      tombstones?: TombstoneBundle;
       ts: string;
     }
   // Kind-Profil (368i / A2) — dauerhafte Namensquelle des Verwalters E2E auf den
   // eigenen Geräten, statt aus user_directory vom Server. LWW via `updatedAt`.
   | { type: 'child_profile_upsert'; childId: string; profile: ChildProfileEntry; ts: string }
   | { type: 'child_profile_remove'; childId: string; ts: string }
-  | { type: 'child_profile_snapshot'; profiles: Record<string, ChildProfileEntry>; ts: string }
+  | { type: 'child_profile_snapshot'; profiles: Record<string, ChildProfileEntry>; tombstones?: TombstoneBundle; ts: string }
   // Verwalter-Verlauf-Detail (368l / Weg A) — der Klartext-Name zu einer
   // Verwalter-Aktion ("Kontakt Lena freigegeben") liegt nur lokal beim Verwalter
   // und gleicht E2E über die eigenen Geräte ab. JOIN zum server-blinden Verlauf

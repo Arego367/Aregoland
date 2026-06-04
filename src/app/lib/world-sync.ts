@@ -24,7 +24,16 @@ import {
   internalSaveSeen,
   internalRemoveSeen,
   internalSaveSettings,
+  POT_WORLD_FILTER,
+  POT_WORLD_LIST,
+  POT_WORLD_SEEN,
 } from "./world-storage";
+import {
+  markTombstone,
+  isResurrection,
+  exportTombstones,
+  mergeTombstones,
+} from "@/app/lib/device-sync-tombstones";
 import type {
   WorldFilter,
   WorldList,
@@ -51,6 +60,8 @@ export function broadcastFilterUpsert(filter: WorldFilter, mode: "add" | "update
 }
 
 export function broadcastFilterRemove(filterId: string): void {
+  // 370: Lösch-Notiz auch auf dem auslösenden Gerät (gegen Wiederbelebung). Idempotent.
+  markTombstone(POT_WORLD_FILTER, filterId);
   broadcast({ type: "world_filter_remove", filterId, ts: nowIso() });
 }
 
@@ -63,6 +74,7 @@ export function broadcastListUpsert(list: WorldList, mode: "add" | "update" = "u
 }
 
 export function broadcastListRemove(listId: string): void {
+  markTombstone(POT_WORLD_LIST, listId);
   broadcast({ type: "world_list_remove", listId, ts: nowIso() });
 }
 
@@ -71,6 +83,7 @@ export function broadcastSeenAdd(record: WorldSeenRecord): void {
 }
 
 export function broadcastSeenRemove(itemId: string): void {
+  markTombstone(POT_WORLD_SEEN, itemId);
   broadcast({ type: "world_seen_remove", itemId, ts: nowIso() });
 }
 
@@ -80,6 +93,10 @@ export function broadcastSettings(settings: WorldSettings): void {
 
 // ── Snapshot-Build (Antwort auf request_snapshot) ────────────────────────────
 
+function ts(updatedAt?: string): number {
+  return updatedAt ? Date.parse(updatedAt) || 0 : 0;
+}
+
 function buildSnapshot(): DeviceSyncEvent {
   return {
     type: "world_snapshot",
@@ -87,8 +104,22 @@ function buildSnapshot(): DeviceSyncEvent {
     lists: listLists(),
     seen: listSeen(),
     settings: loadWorldSettings(),
+    tombstones: exportTombstones([POT_WORLD_FILTER, POT_WORLD_LIST, POT_WORLD_SEEN]),
     ts: nowIso(),
   };
+}
+
+/** 370: lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (kein Re-Broadcast). */
+function pruneTombstonedWorld(): void {
+  for (const f of listFilters()) {
+    if (isResurrection(POT_WORLD_FILTER, f.id, ts(f.updatedAt))) internalRemoveFilter(f.id, ts(f.updatedAt));
+  }
+  for (const l of listLists()) {
+    if (isResurrection(POT_WORLD_LIST, l.id, ts(l.updatedAt))) internalRemoveList(l.id, ts(l.updatedAt));
+  }
+  for (const r of listSeen()) {
+    if (isResurrection(POT_WORLD_SEEN, r.itemId, ts(r.updatedAt))) internalRemoveSeen(r.itemId, ts(r.updatedAt));
+  }
 }
 
 // ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ─────────
@@ -108,7 +139,7 @@ export function initWorldSync(): void {
         break;
       }
       case "world_filter_remove": {
-        internalRemoveFilter(event.filterId);
+        internalRemoveFilter(event.filterId, Date.parse(event.ts) || Date.now());
         break;
       }
       case "world_list_add":
@@ -117,7 +148,7 @@ export function initWorldSync(): void {
         break;
       }
       case "world_list_remove": {
-        internalRemoveList(event.listId);
+        internalRemoveList(event.listId, Date.parse(event.ts) || Date.now());
         break;
       }
       case "world_seen_add": {
@@ -125,7 +156,7 @@ export function initWorldSync(): void {
         break;
       }
       case "world_seen_remove": {
-        internalRemoveSeen(event.itemId);
+        internalRemoveSeen(event.itemId, Date.parse(event.ts) || Date.now());
         break;
       }
       case "world_settings_update": {
@@ -133,10 +164,13 @@ export function initWorldSync(): void {
         break;
       }
       case "world_snapshot": {
+        mergeTombstones(event.tombstones);
         for (const f of event.filters) internalSaveFilter(f);
         for (const l of event.lists) internalSaveList(l);
         for (const r of event.seen) internalSaveSeen(r);
         internalSaveSettings(event.settings);
+        // Lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (257b).
+        pruneTombstonedWorld();
         break;
       }
       case "request_snapshot": {

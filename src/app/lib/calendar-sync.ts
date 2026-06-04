@@ -47,6 +47,21 @@ import {
   scheduleBlockReminder,
   cancelBlockReminder,
 } from "@/app/lib/reminder-scheduler";
+import {
+  markTombstone,
+  clearTombstone,
+  isResurrection,
+  exportTombstones,
+  mergeTombstones,
+} from "@/app/lib/device-sync-tombstones";
+
+// Lösch-Notiz-Töpfe (Aufgabe 370) — ein Topf pro Datentopf.
+const POT_EVENT = "cal_event";
+const POT_BLOCK = "cal_block";
+const POT_BIRTHDAY = "cal_birthday";
+const POT_LAYER = "cal_layer";
+const POT_LABEL = "cal_label";
+const POT_INVITATION = "cal_invitation";
 
 // ── Storage Keys (gleiche Konstanten wie die Konsumenten verwenden) ──────────
 
@@ -100,6 +115,7 @@ function dispatch(name: string) {
 // ── internalSave* / internalRemove* (LWW, kein Re-Broadcast) ────────────────
 
 export function internalSaveEvent(ev: CalendarEvent): boolean {
+  if (isResurrection(POT_EVENT, ev.id, ts(ev.updatedAt))) return false;
   const all = safeRead<CalendarEvent>(CAL_EVENTS_KEY);
   const idx = all.findIndex((e) => e.id === ev.id);
   if (idx >= 0) {
@@ -108,12 +124,14 @@ export function internalSaveEvent(ev: CalendarEvent): boolean {
   } else {
     all.push(ev);
   }
+  clearTombstone(POT_EVENT, ev.id);
   safeWrite(CAL_EVENTS_KEY, all);
   notifyEvents();
   return true;
 }
 
-export function internalRemoveEvent(eventId: string): boolean {
+export function internalRemoveEvent(eventId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_EVENT, eventId, deletedAtMs);
   const all = safeRead<CalendarEvent>(CAL_EVENTS_KEY);
   const filtered = all.filter((e) => e.id !== eventId);
   if (filtered.length === all.length) return false;
@@ -123,6 +141,7 @@ export function internalRemoveEvent(eventId: string): boolean {
 }
 
 export function internalSaveTimeBlock(block: TimeBlock): boolean {
+  if (isResurrection(POT_BLOCK, block.id, ts(block.updatedAt))) return false;
   const all = safeRead<TimeBlock>(TIME_BLOCKS_KEY);
   const idx = all.findIndex((b) => b.id === block.id);
   if (idx >= 0) {
@@ -131,12 +150,14 @@ export function internalSaveTimeBlock(block: TimeBlock): boolean {
   } else {
     all.push(block);
   }
+  clearTombstone(POT_BLOCK, block.id);
   safeWrite(TIME_BLOCKS_KEY, all);
   notifyTimeBlocks();
   return true;
 }
 
-export function internalRemoveTimeBlock(blockId: string): boolean {
+export function internalRemoveTimeBlock(blockId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_BLOCK, blockId, deletedAtMs);
   const all = safeRead<TimeBlock>(TIME_BLOCKS_KEY);
   const filtered = all.filter((b) => b.id !== blockId);
   if (filtered.length === all.length) return false;
@@ -146,6 +167,7 @@ export function internalRemoveTimeBlock(blockId: string): boolean {
 }
 
 export function internalSaveBirthday(bd: CalendarBirthday): boolean {
+  if (isResurrection(POT_BIRTHDAY, bd.id, ts(bd.updatedAt))) return false;
   const all = safeRead<CalendarBirthday>(BIRTHDAYS_KEY);
   const idx = all.findIndex((b) => b.id === bd.id);
   if (idx >= 0) {
@@ -154,12 +176,14 @@ export function internalSaveBirthday(bd: CalendarBirthday): boolean {
   } else {
     all.push(bd);
   }
+  clearTombstone(POT_BIRTHDAY, bd.id);
   safeWrite(BIRTHDAYS_KEY, all);
   notifyBirthdays();
   return true;
 }
 
-export function internalRemoveBirthday(birthdayId: string): boolean {
+export function internalRemoveBirthday(birthdayId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_BIRTHDAY, birthdayId, deletedAtMs);
   const all = safeRead<CalendarBirthday>(BIRTHDAYS_KEY);
   const filtered = all.filter((b) => b.id !== birthdayId);
   if (filtered.length === all.length) return false;
@@ -169,6 +193,7 @@ export function internalRemoveBirthday(birthdayId: string): boolean {
 }
 
 export function internalSaveLayer(layer: CalendarLayer): boolean {
+  if (isResurrection(POT_LAYER, layer.spaceId, ts(layer.updatedAt))) return false;
   const all = safeRead<CalendarLayer>(LAYERS_KEY);
   const idx = all.findIndex((l) => l.spaceId === layer.spaceId);
   if (idx >= 0) {
@@ -177,12 +202,14 @@ export function internalSaveLayer(layer: CalendarLayer): boolean {
   } else {
     all.push(layer);
   }
+  clearTombstone(POT_LAYER, layer.spaceId);
   safeWrite(LAYERS_KEY, all);
   notifyLayers();
   return true;
 }
 
-export function internalRemoveLayer(spaceId: string): boolean {
+export function internalRemoveLayer(spaceId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_LAYER, spaceId, deletedAtMs);
   const all = safeRead<CalendarLayer>(LAYERS_KEY);
   const filtered = all.filter((l) => l.spaceId !== spaceId);
   if (filtered.length === all.length) return false;
@@ -227,6 +254,7 @@ export function setLayerColorOverride(spaceId: string, override: string | undefi
 }
 
 export function internalSaveLabel(label: CalendarLabel): boolean {
+  if (isResurrection(POT_LABEL, label.id, ts(label.updatedAt))) return false;
   const all = safeRead<CalendarLabel>(LABELS_KEY);
   const idx = all.findIndex((l) => l.id === label.id);
   if (idx >= 0) {
@@ -235,12 +263,14 @@ export function internalSaveLabel(label: CalendarLabel): boolean {
   } else {
     all.push(label);
   }
+  clearTombstone(POT_LABEL, label.id);
   safeWrite(LABELS_KEY, all);
   notifyLabels();
   return true;
 }
 
-export function internalRemoveLabel(labelId: string): boolean {
+export function internalRemoveLabel(labelId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_LABEL, labelId, deletedAtMs);
   const all = safeRead<CalendarLabel>(LABELS_KEY);
   const filtered = all.filter((l) => l.id !== labelId);
   if (filtered.length === all.length) return false;
@@ -250,6 +280,7 @@ export function internalRemoveLabel(labelId: string): boolean {
 }
 
 export function internalSaveInvitation(inv: ReceivedInvitation): boolean {
+  if (isResurrection(POT_INVITATION, inv.eventId, ts(inv.updatedAt))) return false;
   const all = loadInvitations();
   const idx = all.findIndex((i) => i.eventId === inv.eventId);
   if (idx >= 0) {
@@ -258,6 +289,7 @@ export function internalSaveInvitation(inv: ReceivedInvitation): boolean {
   } else {
     all.push(inv);
   }
+  clearTombstone(POT_INVITATION, inv.eventId);
   saveInvitations(all);
   return true;
 }
@@ -276,7 +308,8 @@ export function internalUpdateInvitationStatus(
   return true;
 }
 
-export function internalRemoveInvitation(eventId: string): boolean {
+export function internalRemoveInvitation(eventId: string, deletedAtMs = Date.now()): boolean {
+  markTombstone(POT_INVITATION, eventId, deletedAtMs);
   const all = loadInvitations();
   const filtered = all.filter((i) => i.eventId !== eventId);
   if (filtered.length === all.length) return false;
@@ -299,6 +332,9 @@ export function broadcastEventUpsert(event: CalendarEvent, mode: 'add' | 'update
 }
 
 export function broadcastEventRemove(eventId: string): void {
+  // 370: lokale Löschung hinterlässt auch auf dem auslösenden Gerät eine Lösch-Notiz
+  // (sonst Wiederbelebung aus dem Schnappschuss eines Dritt-Geräts). Idempotent.
+  markTombstone(POT_EVENT, eventId);
   broadcast({ type: 'calendar_event_remove', eventId, ts: nowIso() });
 }
 
@@ -311,6 +347,7 @@ export function broadcastBlockUpsert(block: TimeBlock, mode: 'add' | 'update' = 
 }
 
 export function broadcastBlockRemove(blockId: string): void {
+  markTombstone(POT_BLOCK, blockId);
   broadcast({ type: 'calendar_block_remove', blockId, ts: nowIso() });
 }
 
@@ -323,6 +360,7 @@ export function broadcastBirthdayUpsert(birthday: CalendarBirthday, mode: 'add' 
 }
 
 export function broadcastBirthdayRemove(birthdayId: string): void {
+  markTombstone(POT_BIRTHDAY, birthdayId);
   broadcast({ type: 'calendar_birthday_remove', birthdayId, ts: nowIso() });
 }
 
@@ -335,6 +373,7 @@ export function broadcastLayerUpsert(layer: CalendarLayer, mode: 'add' | 'update
 }
 
 export function broadcastLayerRemove(spaceId: string): void {
+  markTombstone(POT_LAYER, spaceId);
   broadcast({ type: 'calendar_layer_remove', spaceId, ts: nowIso() });
 }
 
@@ -347,6 +386,7 @@ export function broadcastLabelUpsert(label: CalendarLabel, mode: 'add' | 'update
 }
 
 export function broadcastLabelRemove(labelId: string): void {
+  markTombstone(POT_LABEL, labelId);
   broadcast({ type: 'calendar_label_remove', labelId, ts: nowIso() });
 }
 
@@ -359,10 +399,13 @@ export function broadcastInvitationStatus(eventId: string, status: InviteStatus,
 }
 
 export function broadcastInvitationRemove(eventId: string): void {
+  markTombstone(POT_INVITATION, eventId);
   broadcast({ type: 'calendar_invitation_remove', eventId, ts: nowIso() });
 }
 
 // ── Snapshot-Build (Antwort auf request_snapshot) ───────────────────────────
+
+const ALL_CAL_POTS = [POT_EVENT, POT_BLOCK, POT_BIRTHDAY, POT_LAYER, POT_LABEL, POT_INVITATION];
 
 function buildSnapshot(): DeviceSyncEvent {
   return {
@@ -373,8 +416,30 @@ function buildSnapshot(): DeviceSyncEvent {
     layers: safeRead<CalendarLayer>(LAYERS_KEY),
     labels: safeRead<CalendarLabel>(LABELS_KEY),
     invitations: safeRead<ReceivedInvitation>(INVITATIONS_KEY),
+    tombstones: exportTombstones(ALL_CAL_POTS),
     ts: nowIso(),
   };
+}
+
+/**
+ * 370: nach dem additiven Schnappschuss-Merge lokale Einträge entfernen, die eine
+ * (jetzt bekannte) Lösch-Notiz verdeckt. Ohne Re-Broadcast — reiner lokaler Abgleich.
+ */
+function pruneTombstonedCalendar(): void {
+  const prune = <T>(key: string, pot: string, idOf: (x: T) => string, notify: () => void) => {
+    const all = safeRead<T>(key);
+    const keep = all.filter((x) => !isResurrection(pot, idOf(x), ts((x as { updatedAt?: string }).updatedAt)));
+    if (keep.length !== all.length) {
+      safeWrite(key, keep);
+      notify();
+    }
+  };
+  prune<CalendarEvent>(CAL_EVENTS_KEY, POT_EVENT, (e) => e.id, notifyEvents);
+  prune<TimeBlock>(TIME_BLOCKS_KEY, POT_BLOCK, (b) => b.id, notifyTimeBlocks);
+  prune<CalendarBirthday>(BIRTHDAYS_KEY, POT_BIRTHDAY, (b) => b.id, notifyBirthdays);
+  prune<CalendarLayer>(LAYERS_KEY, POT_LAYER, (l) => l.spaceId, notifyLayers);
+  prune<CalendarLabel>(LABELS_KEY, POT_LABEL, (l) => l.id, notifyLabels);
+  prune<ReceivedInvitation>(INVITATIONS_KEY, POT_INVITATION, (i) => i.eventId, notifyInvitations);
 }
 
 // ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ────────
@@ -398,7 +463,7 @@ export function initCalendarSync(): void {
         break;
       }
       case 'calendar_event_remove': {
-        if (internalRemoveEvent(event.eventId)) {
+        if (internalRemoveEvent(event.eventId, Date.parse(event.ts) || Date.now())) {
           cancelReminder(event.eventId).catch(() => {});
         }
         break;
@@ -416,7 +481,7 @@ export function initCalendarSync(): void {
         break;
       }
       case 'calendar_block_remove': {
-        if (internalRemoveTimeBlock(event.blockId)) {
+        if (internalRemoveTimeBlock(event.blockId, Date.parse(event.ts) || Date.now())) {
           cancelBlockReminder(event.blockId).catch(() => {});
         }
         break;
@@ -433,7 +498,7 @@ export function initCalendarSync(): void {
         break;
       }
       case 'calendar_birthday_remove': {
-        if (internalRemoveBirthday(event.birthdayId)) {
+        if (internalRemoveBirthday(event.birthdayId, Date.parse(event.ts) || Date.now())) {
           cancelBirthdayReminder(event.birthdayId).catch(() => {});
         }
         break;
@@ -446,7 +511,7 @@ export function initCalendarSync(): void {
         break;
       }
       case 'calendar_layer_remove': {
-        internalRemoveLayer(event.spaceId);
+        internalRemoveLayer(event.spaceId, Date.parse(event.ts) || Date.now());
         break;
       }
 
@@ -457,7 +522,7 @@ export function initCalendarSync(): void {
         break;
       }
       case 'calendar_label_remove': {
-        internalRemoveLabel(event.labelId);
+        internalRemoveLabel(event.labelId, Date.parse(event.ts) || Date.now());
         break;
       }
 
@@ -471,12 +536,13 @@ export function initCalendarSync(): void {
         break;
       }
       case 'calendar_invitation_remove': {
-        internalRemoveInvitation(event.eventId);
+        internalRemoveInvitation(event.eventId, Date.parse(event.ts) || Date.now());
         break;
       }
 
       // ── Snapshot (vom anderen Gerät als Antwort auf unseren Request) ──
       case 'calendar_snapshot': {
+        mergeTombstones(event.tombstones);
         const eventsBefore = new Map(
           safeRead<CalendarEvent>(CAL_EVENTS_KEY).map((e) => [e.id, e.updatedAt] as const)
         );
@@ -510,6 +576,8 @@ export function initCalendarSync(): void {
             cancelBirthdayReminder(bd.id).then(() => scheduleBirthdayReminder(bd)).catch(() => {});
           }
         }
+        // Lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (257b).
+        pruneTombstonedCalendar();
         break;
       }
 
