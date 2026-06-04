@@ -50,6 +50,7 @@ import type {
   WorldSeenRecord,
   WorldSettings,
 } from "@/app/lib/world-types";
+import type { ChildProfileEntry } from "@/app/lib/guardian-children";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -138,7 +139,12 @@ export type DeviceSyncEvent =
       seen: WorldSeenRecord[];
       settings: WorldSettings;
       ts: string;
-    };
+    }
+  // Kind-Profil (368i / A2) — dauerhafte Namensquelle des Verwalters E2E auf den
+  // eigenen Geräten, statt aus user_directory vom Server. LWW via `updatedAt`.
+  | { type: 'child_profile_upsert'; childId: string; profile: ChildProfileEntry; ts: string }
+  | { type: 'child_profile_remove'; childId: string; ts: string }
+  | { type: 'child_profile_snapshot'; profiles: Record<string, ChildProfileEntry>; ts: string };
 
 export interface ContactSyncRecord {
   aregolandId: string;

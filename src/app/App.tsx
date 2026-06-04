@@ -76,6 +76,7 @@ import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
+import { initChildProfileSync } from "@/app/lib/child-profile-sync";
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { mountCloudShareHost, unmountCloudShareHost } from "@/app/lib/cloud-share-host";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
@@ -505,7 +506,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); initChildProfileSync(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP

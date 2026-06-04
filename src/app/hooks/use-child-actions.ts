@@ -13,6 +13,7 @@ import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/chil
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { readNotifSettings } from "@/app/lib/app-helpers";
 import { isMyChild, getChildDisplayName } from "@/app/lib/guardian-children";
+import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 
 /**
  * 297: Holt den Public-Key eines Verwalters für die Signaturprüfung. Zuerst
@@ -298,15 +299,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Cache aktualisieren und FamilyTab nachladen, NICHT das eigene Profil anfassen.
     const me = identity?.aregolandId;
     if (msg.child_id && msg.child_id !== me) {
-      try {
-        const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
-        const entry = childProfiles[msg.child_id] ?? {};
-        if (msg.firstName !== undefined) entry.firstName = msg.firstName;
-        if (msg.lastName !== undefined) entry.lastName = msg.lastName;
-        if (msg.nickname !== undefined) entry.nickname = msg.nickname;
-        childProfiles[msg.child_id] = entry;
-        localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
-      } catch {}
+      // 368i: über den Device-Sync-Chokepoint speichern → lokal + linked-children-
+      // Cache anreichern + an die eigenen Geräte broadcasten.
+      const patch: Record<string, unknown> = {};
+      if (msg.firstName !== undefined) patch.firstName = msg.firstName;
+      if (msg.lastName !== undefined) patch.lastName = msg.lastName;
+      if (msg.nickname !== undefined) patch.nickname = msg.nickname;
+      persistChildProfile(msg.child_id, patch);
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
       return;
     }
@@ -388,12 +387,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         window.dispatchEvent(new Event('aregoland-profile-updated'));
       } catch { /* Kernschreibvorgang fehlgeschlagen — kein ACK, Server hält Puffer */ }
     } else {
-      // Ich bin der andere Verwalter — Kind-Profil lokal speichern
+      // Ich bin der andere Verwalter — Kind-Profil lokal speichern (368i: über den
+      // Device-Sync-Chokepoint → lokal + Cache + an die eigenen Geräte verteilen).
       try {
-        let childProfiles: Record<string, Record<string, unknown>> = {};
-        try { childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}'); } catch { childProfiles = {}; }
-        childProfiles[msg.child_id] = { ...childProfiles[msg.child_id], ...profile, updatedAt: new Date().toISOString() };
-        localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+        persistChildProfile(msg.child_id, { ...profile, updatedAt: new Date().toISOString() });
         stored = true;
         window.dispatchEvent(new Event('aregoland-child-profile-updated'));
       } catch {}
@@ -413,14 +410,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
   const handleChildProfileSelfEdit: ChildActionHandlers['handleChildProfileSelfEdit'] = (msg) => {
     try {
-      const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
-      const existing = childProfiles[msg.child_id] ?? {};
-      if (msg.profile.nickname !== undefined) existing.nickname = msg.profile.nickname;
-      if (msg.profile.socialLinks !== undefined) existing.socialLinks = msg.profile.socialLinks;
-      if (msg.profile.contactEntries !== undefined) existing.contactEntries = msg.profile.contactEntries;
-      existing.updatedAt = new Date().toISOString();
-      childProfiles[msg.child_id] = existing;
-      localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+      // 368i: über den Device-Sync-Chokepoint speichern (lokal + Cache + Geräte).
+      const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+      if (msg.profile.nickname !== undefined) patch.nickname = msg.profile.nickname;
+      if (msg.profile.socialLinks !== undefined) patch.socialLinks = msg.profile.socialLinks;
+      if (msg.profile.contactEntries !== undefined) patch.contactEntries = msg.profile.contactEntries;
+      persistChildProfile(msg.child_id, patch);
       window.dispatchEvent(new Event('aregoland-child-profile-updated'));
     } catch {}
     showFlashToast('Dein Kind hat sein Profil bearbeitet.', 'blue');
@@ -444,11 +439,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       } catch {}
       showFlashToast('Du bist jetzt volljährig — dein Konto ist eigenständig!', 'green', { durationMs: 6000 });
     } else {
-      // Verwalter: Kind aus linkedChildren entfernen
+      // Verwalter: Kind aus linkedChildren entfernen (368i: lokal + an die eigenen
+      // Geräte broadcasten, damit das Profil auf allen Geräten verschwindet).
       try {
-        const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
-        delete childProfiles[msg.child_id];
-        localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+        removeChildProfile(msg.child_id);
         window.dispatchEvent(new Event('aregoland-child-profile-updated'));
       } catch {}
       showFlashToast(`Dein Kind (FSK ${msg.new_fsk}) ist jetzt eigenständig.`, 'blue', { durationMs: 5000 });

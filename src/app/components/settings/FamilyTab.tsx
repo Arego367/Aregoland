@@ -36,6 +36,7 @@ import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog"
 import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { getChildPublicKey } from "@/app/lib/guardian-children";
+import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { loadContacts } from "@/app/auth/contacts";
 import {
   START_SCREENS,
@@ -619,9 +620,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         contactEntries: childContactEntries.filter(c => c.value.trim()),
         avatarBase64: childAvatarBase64,
       };
-      const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
-      childProfiles[activeChild.child_id] = { ...profile, updatedAt: new Date().toISOString() };
-      localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+      // 368i: lokal speichern, linked-children-Cache anreichern und an die eigenen
+      // Geräte des Verwalters per Device-Sync verteilen (dauerhafte Namensquelle).
+      persistChildProfile(activeChild.child_id, { ...profile, updatedAt: new Date().toISOString() });
       // 368h: Das Kind-Profil läuft Ende-zu-Ende (PWCv1) — der Server sieht
       // keinen Klartext-Namen mehr. Pro Empfänger einmal verschlüsselt:
       //  - das Kind selbst (Schlüssel aus linked_children/auth_ok, Anker 283),

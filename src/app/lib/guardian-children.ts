@@ -15,6 +15,31 @@
 
 const STORAGE_KEY = 'aregoland_linked_children';
 
+/**
+ * 368i: Schon vorhandener Verwalter-seitiger Kind-Profil-Speicher (2.5.7,
+ * `FamilyTab` / `use-child-actions`). Map `childId → ChildProfileEntry`
+ * (Name, Avatar, Adressen, … + `updatedAt`). Ab 368i wird dieser Speicher über
+ * Device-Sync (`child-profile-sync.ts`) zwischen den eigenen Geräten des
+ * Verwalters abgeglichen und ist damit die DAUERHAFTE Namensquelle — unabhängig
+ * vom Server (der ab A3/368j keine Kind-Namen mehr im Klartext hält).
+ * Konfliktauflösung: Last-Write-Wins via `updatedAt`. Überlebt Reinstall,
+ * sobald ein anderes eigenes Gerät online ist.
+ */
+const CHILD_PROFILES_KEY = 'aregoland_child_profiles';
+
+/**
+ * Verwalter-seitiges Kind-Profil. Loses Schema (zusätzlich zu den Namensfeldern
+ * trägt es Avatar, Adressen, Soziale Links, Kontaktdaten — siehe 2.5.7), darum
+ * der offene Index. `updatedAt` ist Pflicht-Anker für den LWW-Merge.
+ */
+export interface ChildProfileEntry {
+  firstName?: string;
+  lastName?: string;
+  nickname?: string;
+  updatedAt?: string;
+  [key: string]: unknown;
+}
+
 /** Im Cache abgelegtes Subset des Server-`linked_children`-Eintrags. */
 export interface CachedLinkedChild {
   childId: string;
@@ -40,30 +65,153 @@ interface RawLinkedChild {
   public_key_jwk?: JsonWebKey | null;
 }
 
-function resolveDisplayName(c: RawLinkedChild): string {
+/** Server-gelieferter Name, falls vorhanden (sonst leer). */
+function resolveServerName(c: RawLinkedChild): string {
   const full = [c.firstName, c.lastName].filter(Boolean).join(' ').trim();
-  return c.nickname?.trim() || full || c.displayName?.trim() || c.child_id || '';
+  return c.nickname?.trim() || full || c.displayName?.trim() || '';
+}
+
+// ── Dauerhafter Kind-Profil-Speicher (Device-Sync-Quelle, 368i) ──────────────
+
+/** Lädt die Verwalter-seitigen Kind-Profile als Map childId → Eintrag. */
+export function loadChildProfiles(): Record<string, ChildProfileEntry> {
+  try {
+    const raw = localStorage.getItem(CHILD_PROFILES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, ChildProfileEntry>;
+  } catch {
+    return {};
+  }
+}
+
+function saveChildProfilesMap(map: Record<string, ChildProfileEntry>): void {
+  localStorage.setItem(CHILD_PROFILES_KEY, JSON.stringify(map));
+}
+
+/** Anzeige-Name aus einem Kind-Profil-Eintrag (nickname › Vor+Nachname). */
+function deriveProfileName(p: ChildProfileEntry): string {
+  const full = [p.firstName, p.lastName].filter(Boolean).join(' ').trim();
+  return (p.nickname?.trim() || full || '').trim();
+}
+
+/** Dauerhaft gespeichertes Kind-Profil oder `undefined`. */
+export function getChildProfile(childId: string): ChildProfileEntry | undefined {
+  return loadChildProfiles()[childId];
+}
+
+/**
+ * Lokale Verwalter-Aktion: schreibt einen Kind-Profil-Eintrag (mergt über den
+ * bestehenden), stempelt `updatedAt` und gibt den gespeicherten Eintrag zurück.
+ * Wird IMMER angenommen (frische Nutzer-Aktion) — der LWW-Vergleich greift nur
+ * auf der Empfangsseite ({@link mergeIncomingChildProfile}). Broadcast + Cache-
+ * Anreicherung übernimmt `child-profile-sync.ts` (`persistChildProfile`), um den
+ * Import-Zyklus zu vermeiden.
+ */
+export function writeChildProfileEntry(
+  childId: string,
+  patch: ChildProfileEntry,
+): ChildProfileEntry | null {
+  if (!childId) return null;
+  const map = loadChildProfiles();
+  const merged: ChildProfileEntry = {
+    ...map[childId],
+    ...patch,
+    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+  };
+  map[childId] = merged;
+  saveChildProfilesMap(map);
+  return merged;
+}
+
+/**
+ * Empfangs-Merge eines geräte-synchron eingetroffenen Kind-Profils. LWW via
+ * `updatedAt`: ein älterer/gleicher Stand wird ignoriert. Gibt `true` zurück,
+ * wenn etwas geändert wurde.
+ */
+export function mergeIncomingChildProfile(childId: string, entry: ChildProfileEntry): boolean {
+  if (!childId || !entry || typeof entry !== 'object') return false;
+  const map = loadChildProfiles();
+  const existing = map[childId];
+  const incomingTs = entry.updatedAt ?? '';
+  if (existing && (existing.updatedAt ?? '') >= incomingTs) return false;
+  map[childId] = entry;
+  saveChildProfilesMap(map);
+  return true;
+}
+
+/** Lokales Entfernen eines Kind-Profils (z.B. bei FSK-18-Loslösung). */
+export function removeChildProfileLocal(childId: string): boolean {
+  const map = loadChildProfiles();
+  if (!(childId in map)) return false;
+  delete map[childId];
+  saveChildProfilesMap(map);
+  return true;
+}
+
+/**
+ * Reichert den `linked_children`-Cache mit den dauerhaften Profilen an: für jedes
+ * Kind, dessen Cache-Name auf die `childId` zurückgefallen ist (also der Server
+ * keinen Namen lieferte — ab A3 der Normalfall), wird der geräte-synchron
+ * abgeglichene Name eingesetzt. Feuert das Update-Event, wenn sich etwas ändert.
+ */
+export function reapplyChildProfilesToCache(): void {
+  const profiles = loadChildProfiles();
+  const list = loadLinkedChildren();
+  let changed = false;
+  for (const c of list) {
+    const p = profiles[c.childId];
+    if (!p) continue;
+    const name = deriveProfileName(p);
+    // Existiert ein (geräte-synchron gepflegtes) Profil mit Namen, ist es die
+    // dauerhafte Quelle: bei Abweichung den Cache-Namen aktualisieren. So greift
+    // sowohl der Reinstall-/Erstbefüll-Fall (Cache-Name == childId) als auch eine
+    // spätere Namens-Änderung (post-A3 liefert der Server keinen Namen mehr).
+    // Pre-A3 sind Server- und Profil-Name deckungsgleich (FamilyTab POSTet beide)
+    // → no-op. Felder werden nur ergänzt, nie geleert.
+    if (name && c.displayName !== name) {
+      c.displayName = name;
+      c.firstName = p.firstName ?? c.firstName;
+      c.lastName = p.lastName ?? c.lastName;
+      c.nickname = p.nickname ?? c.nickname;
+      changed = true;
+    }
+  }
+  if (changed) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    window.dispatchEvent(new Event('aregoland-linked-children-updated'));
+  }
 }
 
 /**
  * Persistiert die `linked_children`-Liste aus dem `auth_ok`-Paket. Wird mit
  * leerem Array aufgerufen, wenn der Server keine Kinder mehr meldet (z.B.
  * nach FSK-18-Loslösung).
+ *
+ * 368i: Liefert der Server keinen Namen mehr (ab A3/368j), fällt die Anzeige auf
+ * den dauerhaft geräte-synchron gepflegten Kind-Profil-Speicher zurück — die
+ * Verknüpfung (welche Kinder) bleibt Server-autoritär, nur der NAME kommt dann
+ * aus Device-Sync.
  */
 export function saveLinkedChildrenFromServer(rawList: unknown): void {
   if (!Array.isArray(rawList)) {
     localStorage.setItem(STORAGE_KEY, '[]');
     return;
   }
+  const profiles = loadChildProfiles();
   const cleaned: CachedLinkedChild[] = [];
   for (const raw of rawList as RawLinkedChild[]) {
     if (!raw || typeof raw.child_id !== 'string' || !raw.child_id) continue;
+    const childId = raw.child_id;
+    const serverName = resolveServerName(raw);
+    const fallbackName = serverName || (profiles[childId] ? deriveProfileName(profiles[childId]) : '');
     cleaned.push({
-      childId: raw.child_id,
-      displayName: resolveDisplayName(raw),
-      firstName: raw.firstName,
-      lastName: raw.lastName,
-      nickname: raw.nickname,
+      childId,
+      displayName: fallbackName || childId,
+      firstName: raw.firstName ?? profiles[childId]?.firstName,
+      lastName: raw.lastName ?? profiles[childId]?.lastName,
+      nickname: raw.nickname ?? profiles[childId]?.nickname,
       publicKeyJwk: raw.public_key_jwk ?? null,
     });
   }

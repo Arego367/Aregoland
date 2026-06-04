@@ -281,6 +281,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Kind-RoomTasks (Aggregator, Räume-Tab, Kalender-Bridge).
           // Aufgabe 287: nur wenn der Server die Liste mitgeschickt hat (Eigentümer-
           // Nachweis akzeptiert). Fehlt das Feld, den lokalen Cache NICHT leeren.
+          // 368i: Fehlt der Server-Name (ab A3/368j), fällt die Anzeige intern auf
+          // den geräte-synchron gepflegten Kind-Profil-Speicher zurück.
           if (msg.linked_children !== undefined) {
             saveLinkedChildrenFromServer(msg.linked_children);
           }
