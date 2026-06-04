@@ -66,6 +66,15 @@ const START_SCREEN_LABELS: Record<string, string> = {
   cloud: "Wolke",
 };
 
+// Aktivitäts-Historie (368b): Zeitpunkt einer Kind-Aktivität / -Anfrage als
+// deutsches Datum „TT.MM.JJJJ". Die Verwalter-Sicht ist „Entscheiden + Historie
+// statt Mitlesen" — jede Zeile sagt, WANN das Kind etwas getan/gewünscht hat,
+// nie WAS es geschrieben hat. Quelle ist der lokal gemerkte Unix-ms-Zeitstempel.
+function formatActivityDate(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getDate().toString().padStart(2, "0")}.${(d.getMonth() + 1).toString().padStart(2, "0")}.${d.getFullYear()}`;
+}
+
 type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "visibility" | null;
 
 interface FamilyTabProps {
@@ -1127,6 +1136,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                             <span className="truncate">{t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
                           </div>
                           {req.preview && <div className="text-xs text-gray-400 mt-1 truncate italic">„{req.preview}"</div>}
+                          <div className="text-[11px] text-gray-400 mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>
                       </div>
                       <div className="flex gap-2">
@@ -1165,6 +1175,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-sm text-white truncate">{roomLabel}</div>
                           <div className="text-xs text-pink-300/80 mt-1">{t('settings.calendarRequestAttempt', { name: childName })}</div>
+                          <div className="text-[11px] text-gray-400 mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
                         </div>
                       </div>
                       <div className="flex gap-2">
@@ -1209,6 +1220,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         <div className="font-medium text-sm text-white truncate">{n.fromDisplayName}</div>
                         <div className="text-[11px] text-gray-500 font-mono truncate">{n.fromAregolandId}</div>
                         <div className={`text-xs mt-1 ${tone}`}>{t(decisionKey, { child: childName })}</div>
+                        <div className="text-[11px] text-gray-400 mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.decidedAt) })}</div>
                       </div>
                       <button
                         onClick={() => removeChildDecisionNotice(n.id)}
@@ -1247,6 +1259,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         <div className={`text-xs mt-1 ${tone}`}>
                           {t(n.action === 'subscribed' ? 'settings.childCalendarLogSubscribed' : 'settings.childCalendarLogUnsubscribed', { child: childName })}
                         </div>
+                        <div className="text-[11px] text-gray-400 mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.noticedAt) })}</div>
                       </div>
                       <button
                         onClick={() => removeChildCalendarNotice(n.id)}

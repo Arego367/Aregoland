@@ -775,6 +775,7 @@
     "parentInboxAccept": "Annehmen",
     "parentInboxReject": "Ablehnen",
     "parentInboxHint": "Fremde Anfragen an dein Kind landen hier. Beim Annehmen wird der Kontakt für dein Kind freigeschaltet — beim Ablehnen einfach verworfen.",
+    "activityOnDate": "am {{date}}",
     "childDecisionLogTitle": "Entscheidungen deines Kindes",
     "childDecisionLogAccepted": "{{child}} hat diese Anfrage angenommen",
     "childDecisionLogRejected": "{{child}} hat diese Anfrage abgelehnt",
