@@ -8,7 +8,7 @@
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { loadIdentity } from '@/app/auth/identity';
-import { encryptCloudName, decryptCloudName } from '@/app/lib/cloud-crypto';
+import { encryptCloudName, decryptCloudName, encryptCloudUrl, decryptCloudUrl } from '@/app/lib/cloud-crypto';
 import { decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
 import {
   TAURI_BRIDGE_URL_PREFIX,
@@ -141,7 +141,20 @@ async function decryptCloudFileName(owner: string, file: CloudFile): Promise<Clo
   const sourceSpaceName = file.source_space_name
     ? await decryptUserName(owner, file.source_space_name)
     : (file.source_space_name ?? null);
-  return { ...file, name, source_space_name: sourceSpaceName };
+  // 366o: Lesezeichen-Adresse entschlüsseln. Scheitert die Entschlüsselung
+  // (fremdes Gerät ohne Master-Key), bleibt der Ciphertext stehen — die UI
+  // erkennt das Lesezeichen weiter an `external_url` (truthy), kann es aber
+  // nicht öffnen, genau wie ein unlesbarer Datei-Inhalt. Alt-Klartext-
+  // Adressen ohne Präfix reicht decryptCloudUrl unverändert durch.
+  let externalUrl = file.external_url ?? null;
+  if (externalUrl) {
+    try {
+      externalUrl = await decryptCloudUrl(owner, externalUrl);
+    } catch {
+      // Ciphertext belassen — Lesezeichen bleibt sichtbar, nur nicht öffenbar.
+    }
+  }
+  return { ...file, name, source_space_name: sourceSpaceName, external_url: externalUrl };
 }
 
 function sortByName<T extends { name: string }>(items: T[]): T[] {
@@ -811,8 +824,16 @@ export async function createFileBookmark(
 ): Promise<CloudFile> {
   const timestamp = Date.now();
   const mimeType = args.mime_type ?? 'application/octet-stream';
+  // 366o: Die externe Adresse reist jetzt verschlüsselt (Grundsatz „Server
+  // sieht nur Ciphertext"). Damit kann der Server die http/https-Whitelist
+  // nicht mehr prüfen — die Prüfung wandert hierher, VOR das Verschlüsseln.
+  const externalUrl = args.external_url.trim();
+  if (!/^https?:\/\//i.test(externalUrl)) {
+    throw new Error('cloud.bookmarkUrlSchemeInvalid');
+  }
   const encName = await encryptCloudName(owner, args.name); // 366e
-  const canonical = `cloud-file-bookmark|${owner}|${args.folder_id}|${encName}|${args.external_url}|${timestamp}`;
+  const encUrl = await encryptCloudUrl(owner, externalUrl); // 366o
+  const canonical = `cloud-file-bookmark|${owner}|${args.folder_id}|${encName}|${encUrl}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-file/bookmark`, {
     method: 'POST',
@@ -822,7 +843,7 @@ export async function createFileBookmark(
       folder_id: args.folder_id,
       name: encName,
       mime_type: mimeType,
-      external_url: args.external_url,
+      external_url: encUrl,
       signature,
       timestamp,
     }),

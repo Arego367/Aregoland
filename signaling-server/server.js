@@ -9998,12 +9998,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_id_name_external_url_required' }));
         return;
       }
-      // URL-Schema-Whitelist: http/https. file://, javascript: usw. raus.
-      if (!/^https?:\/\//i.test(externalUrl)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'external_url_scheme_invalid' }));
-        return;
-      }
+      // 366o: `external_url` reist jetzt verschlüsselt (enc:wu1:) — der Server
+      // sieht nur Ciphertext und kann das http/https-Schema nicht mehr prüfen.
+      // Die Whitelist-Prüfung läuft client-seitig VOR dem Verschlüsseln
+      // (cloud-api.ts createFileBookmark). Hier bleibt nur „nicht leer".
       if (!signature || typeof timestamp !== 'number') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));

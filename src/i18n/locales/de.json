@@ -1838,6 +1838,7 @@
     "bookmarkNameLabel": "Anzeigename",
     "bookmarkNamePlaceholder": "Mein Dokument",
     "bookmarkUrlLabel": "Link zur Datei",
+    "bookmarkUrlSchemeInvalid": "Der Link muss mit http:// oder https:// beginnen.",
     "bookmarkWeakerCrypto": "Lesezeichen-Modus: keine Aregoland-Verschlüsselung — die Datei liegt unverschlüsselt beim Anbieter.",
     "bookmarkModeEnable": "Lesezeichen-Modus einschalten",
     "bookmarkModeDisable": "Lesezeichen-Modus ausschalten",

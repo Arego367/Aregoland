@@ -553,6 +553,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const name = bookmarkName.trim();
     const url = bookmarkUrl.trim();
     if (!name || !url) return;
+    // 366o: http/https-Prüfung jetzt client-seitig (der Server sieht nur noch
+    // die verschlüsselte Adresse und kann das Schema nicht mehr prüfen).
+    if (!/^https?:\/\//i.test(url)) {
+      setError(t('cloud.bookmarkUrlSchemeInvalid'));
+      return;
+    }
     setBusy('bookmark-create');
     setError(null);
     try {
@@ -568,7 +574,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } finally {
       setBusy(null);
     }
-  }, [bookmarkTarget, bookmarkName, bookmarkUrl, signingKey, owner, reload]);
+  }, [bookmarkTarget, bookmarkName, bookmarkUrl, signingKey, owner, reload, t]);
 
   const handleFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

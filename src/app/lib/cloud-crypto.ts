@@ -137,36 +137,64 @@ export function plaintextSizeFromEncrypted(encryptedSize: number): number {
  * Präfix `enc:wn1:` (analog zur `enc:v1:`-Konvention der Provider-Configs),
  * sodass Alt-Klartext-Namen ohne Präfix beim Lesen weiter erkannt werden.
  *
- * Format: `enc:wn1:` + base64( IV(12) || ciphertext+GCM-Tag ).
+ * Format: `<prefix>` + base64( IV(12) || ciphertext+GCM-Tag ).
+ *
+ * 366o — derselbe Mechanismus trägt jetzt auch die Lesezeichen-Adresse
+ * (`external_url`), nur mit eigenem Präfix `enc:wu1:`. Der Server sieht damit
+ * weder Datei-Namen noch die externe Adresse im Klartext.
  */
 const NAME_PREFIX_WN1 = 'enc:wn1:';
+const URL_PREFIX_WU1 = 'enc:wu1:';
 
-export function isEncryptedCloudName(stored: string): boolean {
-  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_WN1);
-}
-
-export async function encryptCloudName(aregolandId: string, name: string): Promise<string> {
+async function encryptWithMaster(aregolandId: string, prefix: string, plain: string): Promise<string> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
   const masterKey = await loadMasterKey(aregolandId);
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ptBuf = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv }, masterKey, new TextEncoder().encode(name) as BufferSource,
+    { name: 'AES-GCM', iv }, masterKey, new TextEncoder().encode(plain) as BufferSource,
   );
   const ct = new Uint8Array(ptBuf);
   const out = new Uint8Array(IV_BYTES + ct.length);
   out.set(iv, 0);
   out.set(ct, IV_BYTES);
-  return NAME_PREFIX_WN1 + b64Encode(out);
+  return prefix + b64Encode(out);
 }
 
-export async function decryptCloudName(aregolandId: string, stored: string): Promise<string> {
-  if (!isEncryptedCloudName(stored)) return stored; // Alt-Klartext ohne Präfix
+async function decryptWithMaster(aregolandId: string, prefix: string, stored: string): Promise<string> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
   const masterKey = await loadMasterKey(aregolandId);
-  const raw = b64Decode(stored.slice(NAME_PREFIX_WN1.length));
-  if (raw.length < IV_BYTES + 16) throw new Error('cloud_crypto_name_too_small');
+  const raw = b64Decode(stored.slice(prefix.length));
+  if (raw.length < IV_BYTES + 16) throw new Error('cloud_crypto_blob_too_small');
   const iv = raw.slice(0, IV_BYTES);
   const ct = raw.slice(IV_BYTES);
   const ptBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, masterKey, ct);
   return new TextDecoder().decode(ptBuf);
+}
+
+export function isEncryptedCloudName(stored: string): boolean {
+  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_WN1);
+}
+
+export function encryptCloudName(aregolandId: string, name: string): Promise<string> {
+  return encryptWithMaster(aregolandId, NAME_PREFIX_WN1, name);
+}
+
+export async function decryptCloudName(aregolandId: string, stored: string): Promise<string> {
+  if (!isEncryptedCloudName(stored)) return stored; // Alt-Klartext ohne Präfix
+  return decryptWithMaster(aregolandId, NAME_PREFIX_WN1, stored);
+}
+
+// 366o — Lesezeichen-Adresse (`external_url`). Gleicher Master-Key, eigener
+// Präfix. Alt-Lesezeichen ohne Präfix bleiben Klartext-lesbar.
+export function isEncryptedCloudUrl(stored: string): boolean {
+  return typeof stored === 'string' && stored.startsWith(URL_PREFIX_WU1);
+}
+
+export function encryptCloudUrl(aregolandId: string, url: string): Promise<string> {
+  return encryptWithMaster(aregolandId, URL_PREFIX_WU1, url);
+}
+
+export async function decryptCloudUrl(aregolandId: string, stored: string): Promise<string> {
+  if (!isEncryptedCloudUrl(stored)) return stored; // Alt-Klartext ohne Präfix
+  return decryptWithMaster(aregolandId, URL_PREFIX_WU1, stored);
 }
