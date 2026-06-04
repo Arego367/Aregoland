@@ -4718,6 +4718,40 @@ function deliverToInbox(targetAregolandId, raw) {
   return { delivered: false, buffered: true, viaFallback: false };
 }
 
+// 371d: Live-only-Zustellung für Kontakt-Envelopes (sym_pairing, contact_request,
+// contact_share, contact_removed). Identisch zu deliverToInbox — erst direkte
+// Sockets der Ziel-ID, dann Multi-Device-Fallback — ABER OHNE den 24-h-Puffer
+// (storePending). Harte Regel (Aregoland.md): Server ist Vermittler, nie Speicher.
+// Bei offline-Empfänger wiederholt der Sender selbst (Client-Outbox + Presence-
+// Weckruf, siehe 371c). buffered ist immer false.
+function deliverLiveOnly(targetAregolandId, raw) {
+  const text = typeof raw === 'string' ? raw : raw.toString();
+  let delivered = 0;
+  const direct = onlineUsers.get(targetAregolandId);
+  if (direct && direct.size > 0) {
+    for (const s of direct) {
+      if (s.readyState === 1) {
+        try { s.send(text); delivered++; } catch { /* ignore */ }
+      }
+    }
+  }
+  if (delivered > 0) {
+    return { delivered: true, buffered: false, viaFallback: false };
+  }
+  const fallback = getOnlineLinkedFallbackSockets(targetAregolandId);
+  if (fallback) {
+    for (const s of fallback.sockets) {
+      if (s.readyState === 1) {
+        try { s.send(text); delivered++; } catch { /* ignore */ }
+      }
+    }
+    if (delivered > 0) {
+      return { delivered: true, buffered: false, viaFallback: true };
+    }
+  }
+  return { delivered: false, buffered: false, viaFallback: false };
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let body = '';
@@ -6138,7 +6172,7 @@ const server = createServer(async (req, res) => {
       const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
         ? parsed.sealed : null;
       const envelope = JSON.stringify({ type: 'sym_pairing', payload, ...(sealed ? { sealed } : {}) });
-      const result = deliverToInbox(targetId, envelope);
+      const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         delivered: result.delivered,
@@ -6237,7 +6271,7 @@ const server = createServer(async (req, res) => {
       const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
         ? parsed.sealed : null;
       const envelope = JSON.stringify({ type: 'contact_request', payload, ...(sealed ? { sealed } : {}) });
-      const result = deliverToInbox(targetId, envelope);
+      const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         delivered: result.delivered,
@@ -6438,7 +6472,7 @@ const server = createServer(async (req, res) => {
         ...(sealed ? { sealed } : {}),
         ...(recId && recName ? { recommended: { aregolandId: recId, displayName: recName } } : {}),
       });
-      const result = deliverToInbox(targetId, envelope);
+      const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         delivered: result.delivered,
@@ -6519,7 +6553,7 @@ const server = createServer(async (req, res) => {
         aregolandId: senderId,
         ...(displayName ? { displayName } : {}),
       });
-      const result = deliverToInbox(targetId, envelope);
+      const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         delivered: result.delivered,
