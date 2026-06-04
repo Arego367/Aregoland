@@ -4752,6 +4752,44 @@ function deliverLiveOnly(targetAregolandId, raw) {
   return { delivered: false, buffered: false, viaFallback: false };
 }
 
+// 372: Server-seitiger Weck-Ruf — Ersatz für den abgeschafften 24-h-Inbox-Puffer
+// auf den reinen Relay-Kanälen (Buchungs-/Abwesenheits-Relay, child_action_*,
+// stranger_request). Greift die Live-Zustellung NICHT (Ziel offline), schickt
+// dieser Aufruf nur ein inhaltsfreies Wecksignal ({_t:'wakeup'}) an die
+// registrierten Geräte des Ziels — KEIN Inhalt, kein Absendername (P2P-Prinzip
+// 350a). Der eigentliche Catch-up läuft sender-/pull-seitig: Buchungs-/Abwesen-
+// heits-Pull beim Haus-Öffnen (request_sync), erneutes Senden der Kind-Bridge
+// beim nächsten Versuch. Das Wecksignal bringt nur die App des Ziels schneller
+// online. Pro Ziel auf 1/60 s gedrosselt — ein Reconnect holt ohnehin alles
+// Anstehende nach, und das hält die FCM/WebPush-Endpoints locker. Fire-and-
+// forget: die Pushes laufen asynchron, der Aufrufer wartet nicht.
+const lastWakeupByTarget = new Map();
+function wakeupTargetDevices(targetAregolandId) {
+  if (!targetAregolandId) return;
+  const now = Date.now();
+  const last = lastWakeupByTarget.get(targetAregolandId) ?? 0;
+  if (now - last < 60_000) return;
+  lastWakeupByTarget.set(targetAregolandId, now);
+  let rows;
+  try {
+    rows = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [targetAregolandId]);
+  } catch { return; }
+  if (!rows.length || !rows[0].values.length) return;
+  for (const [token, provider] of rows[0].values) {
+    (async () => {
+      try {
+        if (provider === 'fcm') {
+          await sendFcmWakeup(token);
+        } else if (provider === 'webpush' && vapidKeys) {
+          const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
+          // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
+          if (r.gone) db.run(`DELETE FROM push_tokens WHERE aregoland_id = ? AND token = ?`, [targetAregolandId, token]);
+        }
+      } catch { /* best-effort — Token evtl. ungültig, Cleanup erledigt das */ }
+    })();
+  }
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let body = '';
@@ -5527,6 +5565,25 @@ function pushToGuardianDevices(guardianAregolandId, payload, excludeId) {
       for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(data); delivered = true; } catch {} } }
     }
     if (!delivered) storePending(`inbox:${id}`, Buffer.from(data));
+  }
+}
+
+// 372: Live-only-Variante von pushToGuardianDevices für die Kind-Bridge
+// (stranger_request). Fächert an alle verknüpften Verwalter-Geräte auf, aber
+// OHNE 24-h-Puffer — ein offline Gerät bekommt stattdessen einen inhaltsfreien
+// Weck-Ruf. Das Kind-Gerät reicht die Fremd-Anfrage beim nächsten Versuch erneut
+// durch (best-effort, fail-closed — siehe parent-inbox.ts). Die übrigen
+// Verwalter-Hinweis-Pfade (child_request_decision, child_calendar_subscription,
+// 343d/154) nutzen weiter pushToGuardianDevices; nur die 366g-Bridge ist hier.
+function pushToGuardianDevicesLive(guardianAregolandId, payload) {
+  const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  for (const id of getLinkedAregolandIds(guardianAregolandId)) {
+    const sockets = onlineUsers.get(id);
+    let delivered = false;
+    if (sockets) {
+      for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(data); delivered = true; } catch {} } }
+    }
+    if (!delivered) wakeupTargetDevices(id);
   }
 }
 
@@ -16960,10 +17017,13 @@ const server = createServer(async (req, res) => {
   // Aufgabe 190b (Modul 6.12): Moderator-autoritatives Buchungs-Sync
   // (Variante C). Mitglied → Moderator (kind: book_slot/cancel_slot/
   // submit_request/request_sync) und Moderator → Mitglied (kind: sync, pro
-  // Empfänger gefilterte Sicht). Reiner Relay über den einheitlichen
-  // Inbox-Liefer-Pfad (Live-WS → verknüpfte Geräte → 24-h-Puffer). Der Server
-  // filtert NICHT — die Privatsphäre-Filterung passiert sender-seitig
-  // (Moderator) vor dem Versand pro Empfänger.
+  // Empfänger gefilterte Sicht). Reiner Relay: Live-WS → verknüpfte Geräte,
+  // KEIN Server-Puffer (372). Der Server filtert NICHT — die Privatsphäre-
+  // Filterung passiert sender-seitig (Moderator) vor dem Versand pro Empfänger.
+  // 372: Greift die Live-Zustellung nicht (Empfänger offline), wird der Envelope
+  // NICHT mehr 24 h gepuffert — stattdessen ein inhaltsfreier Weck-Ruf an das
+  // Ziel. Der Catch-up läuft über den Pull beim Haus-Öffnen (request_sync) +
+  // distributeBookingState bei der nächsten Moderator-Änderung.
   if (req.method === 'POST' && req.url === '/booking-relay') {
     try {
       const body = await readBody(req);
@@ -16974,7 +17034,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const msg = JSON.stringify({ type: 'booking_relay', ...message });
-      const result = deliverToInbox(target_user_id, msg);
+      const result = deliverLiveOnly(target_user_id, msg);
+      if (!result.delivered) wakeupTargetDevices(target_user_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, delivered: result.delivered }));
     } catch {
@@ -16987,10 +17048,14 @@ const server = createServer(async (req, res) => {
   // Aufgabe 189f (Modul 6.11): Gründer-autoritatives Abwesenheits-Sync.
   // Mitglied → Gründer (kind: report/withdraw/request_sync) und Gründer →
   // Mitglied (kind: sync, pro Empfänger nach Rolle gefilterte Sicht). Reiner
-  // Relay über den einheitlichen Inbox-Liefer-Pfad (Live-WS → verknüpfte
-  // Geräte → 24-h-Puffer). Der Server filtert NICHT und hält keinen Zustand —
-  // die Berechtigungs- und Rollen-Prüfung passiert beim autoritativen Gründer
-  // (Mitgliedschaft, nur-eigene-Meldung), die Rollen-Filterung sender-seitig.
+  // Relay: Live-WS → verknüpfte Geräte, KEIN Server-Puffer (372). Der Server
+  // filtert NICHT und hält keinen Zustand — die Berechtigungs- und Rollen-
+  // Prüfung passiert beim autoritativen Gründer (Mitgliedschaft, nur-eigene-
+  // Meldung), die Rollen-Filterung sender-seitig.
+  // 372: Greift die Live-Zustellung nicht (Empfänger offline), wird der Envelope
+  // NICHT mehr 24 h gepuffert — stattdessen ein inhaltsfreier Weck-Ruf an das
+  // Ziel. Der Catch-up läuft über den Pull beim Haus-Öffnen (request_sync) +
+  // distributeAbsenceState bei der nächsten Gründer-Änderung.
   if (req.method === 'POST' && req.url === '/absence-relay') {
     try {
       const body = await readBody(req);
@@ -17001,7 +17066,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const msg = JSON.stringify({ type: 'absence_relay', ...message });
-      const result = deliverToInbox(target_user_id, msg);
+      const result = deliverLiveOnly(target_user_id, msg);
+      if (!result.delivered) wakeupTargetDevices(target_user_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, delivered: result.delivered }));
     } catch {
@@ -22816,17 +22882,20 @@ wss.on('connection', (ws, req) => {
         details: String(msg.details ?? '').slice(0, 200),
       });
 
-      // An alle Verwalter senden (online oder inbox-puffer)
+      // 372: Reine P2P-Zustellung, KEIN Server-Puffer. An jeden gerade online
+      // Verwalter live senden; ist ein Verwalter offline, kein 24-h-Puffer mehr
+      // — stattdessen ein inhaltsfreier Weck-Ruf an seine Geräte. Seine App
+      // reconnectet, das Kind-Gerät reicht die Anfrage beim nächsten Versuch
+      // erneut durch (Bridge ist best-effort, siehe parent-inbox.ts).
       for (const parentId of session.guardians) {
         const parentSockets = onlineUsers.get(parentId);
+        let delivered = false;
         if (parentSockets?.size) {
           for (const pw of parentSockets) {
-            if (pw.readyState === 1) pw.send(notify);
+            if (pw.readyState === 1) { try { pw.send(notify); delivered = true; } catch {} }
           }
-        } else {
-          // Verwalter offline → in Inbox zwischenspeichern
-          storePending(`inbox:${parentId}`, Buffer.from(notify));
         }
+        if (!delivered) wakeupTargetDevices(parentId);
       }
 
       // Kind bekommt Bestätigung dass Anfrage gesendet wurde
@@ -22838,9 +22907,10 @@ wss.on('connection', (ws, req) => {
     // Eine fremde Person versucht ein gelocktes Kind (4.9-Hardlock) zu erreichen.
     // Das Kind-Gerät führt KEINE Inbox, sondern reicht die Anfrage über seine
     // bereits authentifizierte Sitzung an den Server. Wir fächern sie via
-    // pushToGuardianDevices an ALLE Verwalter-Geräte auf (online WS +
-    // 24-h-Offline-Inbox), damit der Verwalter sie cross-device in FamilyTab
-    // sieht und annehmen/ablehnen kann. child_id stammt aus der authentifizierten
+    // pushToGuardianDevicesLive an ALLE Verwalter-Geräte auf (372: reine
+    // Live-Zustellung + Weck-Ruf an offline Geräte, KEIN 24-h-Puffer mehr),
+    // damit der Verwalter sie cross-device in FamilyTab sieht und annehmen/
+    // ablehnen kann. child_id stammt aus der authentifizierten
     // Sitzung — kein Vertrauen auf vom Client gesetzte Felder, keine Signatur
     // (und damit kein Passkey-Touch) pro Anfrage nötig. Fail-closed: ohne den
     // signierten approve-contact-Pfad (4.9/297) kommt nie ein Kontakt durch.
@@ -22862,8 +22932,9 @@ wss.on('connection', (ws, req) => {
         preview: kind === 'message' ? String(msg.preview ?? '').slice(0, 80) : undefined,
         received_at: Date.now(),
       });
+      // 372: reine P2P-Zustellung + Weck-Ruf, kein 24-h-Puffer (366g-Bridge).
       for (const parentId of session.guardians) {
-        pushToGuardianDevices(parentId, notify);
+        pushToGuardianDevicesLive(parentId, notify);
       }
       return;
     }
@@ -22961,14 +23032,17 @@ wss.on('connection', (ws, req) => {
         action: msg.action ?? '',
       });
 
+      // 372: Reine P2P-Zustellung, KEIN Server-Puffer. Ist das Kind-Gerät offline,
+      // kein 24-h-Puffer mehr — stattdessen ein Weck-Ruf; der Verwalter wiederholt
+      // die Antwort beim nächsten Online-Zeitpunkt des Kindes.
       const childSockets = onlineUsers.get(childId);
+      let delivered = false;
       if (childSockets?.size) {
         for (const cw of childSockets) {
-          if (cw.readyState === 1) cw.send(notify);
+          if (cw.readyState === 1) { try { cw.send(notify); delivered = true; } catch {} }
         }
-      } else {
-        storePending(`inbox:${childId}`, Buffer.from(notify));
       }
+      if (!delivered) wakeupTargetDevices(childId);
       return;
     }
 

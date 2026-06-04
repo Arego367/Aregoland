@@ -740,7 +740,9 @@ export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayl
 // siehe booking-relay-crypto.ts) — der eigentliche `BookingRelayMessage`-Inhalt
 // (inkl. der Frei-Text-Anfragen) ist E2E-verschlüsselt. Der Server hängt
 // `type: 'booking_relay'` davor und stellt den Envelope an `target_user_id` zu
-// (Live-WS oder 24-h-Inbox-Puffer); er sieht nur Ciphertext, nie den Klartext.
+// (372: reine Live-Zustellung → verknüpfte Geräte, KEIN Server-Puffer; bei
+// offline Empfänger ein Weck-Ruf, Catch-up via request_sync beim Haus-Öffnen);
+// er sieht nur Ciphertext, nie den Klartext.
 // Verschlüsselt wird im Aufrufer (`relayBooking` in booking-sync.ts) vor dem
 // Post; die Privatsphäre-Sicht-Filterung passiert ebenfalls sender-seitig.
 export async function postBookingRelay(
@@ -765,8 +767,9 @@ export async function postBookingRelay(
 // siehe absence-relay-crypto.ts) — der eigentliche `AbsenceRelayMessage`-Inhalt
 // (inkl. der Freitexte `label`/`note`) ist E2E-verschlüsselt. Der Server hängt
 // `type: 'absence_relay'` davor und stellt den Envelope an `target_user_id` zu
-// (Live-WS → verknüpfte Geräte → 24-h-Inbox-Puffer); er sieht nur Ciphertext,
-// nie den Klartext. Verschlüsselt wird im Aufrufer (`relayAbsence` in
+// (372: reine Live-Zustellung → verknüpfte Geräte, KEIN Server-Puffer; bei
+// offline Empfänger ein Weck-Ruf, Catch-up via request_sync beim Haus-Öffnen);
+// er sieht nur Ciphertext, nie den Klartext. Verschlüsselt wird im Aufrufer (`relayAbsence` in
 // absence-sync.ts) vor dem Post; die Rollen-Sicht-Filterung passiert ebenfalls
 // sender-seitig (Gründer) vor dem Versand pro Empfänger.
 export async function sendAbsenceRelay(

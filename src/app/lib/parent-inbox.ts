@@ -11,8 +11,10 @@
  * 1. Fremde Anfrage trifft am Kind-Gerät ein → `forwardStrangerRequestToGuardians`
  *    schickt sie über die bereits authentifizierte Inbox-WebSocket zum Server;
  *    lokal wird nichts gepuffert.
- * 2. Server (`stranger_request`-Handler) fächert sie via `pushToGuardianDevices`
- *    an ALLE Verwalter-Geräte auf (online WS + 24-h-Offline-Inbox).
+ * 2. Server (`stranger_request`-Handler) fächert sie via `pushToGuardianDevicesLive`
+ *    an ALLE Verwalter-Geräte auf (372: reine Live-Zustellung + Weck-Ruf an
+ *    offline Geräte, KEIN 24-h-Puffer — das Kind-Gerät wiederholt beim nächsten
+ *    Versuch).
  * 3. Verwalter-Gerät empfängt `child_stranger_request`, prüft `isMyChild` und legt
  *    den Eintrag via `addPendingChildRequest` in die lokale Inbox.
  * 4. Verwalter-Inbox zeigt Anfrage in FamilyTab → Verwalter wählt Annehmen/Ablehnen.
