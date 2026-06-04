@@ -14,6 +14,7 @@ import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscriptionApproval, type ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
 import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
+import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -399,6 +400,24 @@ export async function approveCalendarSubscriptionForChild(args: {
         timestamp: ts,
       }),
     });
+    // 368l: Raum-Namen NUR lokal + geräte-synchron festhalten (Server hält nur
+    // Art + Datum, 368g). JOIN über die Server-Audit-ID.
+    if (res.ok && spaceName) {
+      try {
+        const data = await res.json();
+        if (typeof data?.audit_id === "number") {
+          recordGuardianAudit({
+            auditId: data.audit_id,
+            childId,
+            guardianId: identity.aregolandId,
+            kategorie: "calendar_sub_approval",
+            aktion: "approve_calendar_sub",
+            detail: spaceName,
+            zeitstempel: ts,
+          });
+        }
+      } catch { /* keine audit_id lesbar — Anzeige fällt auf reine Art zurück */ }
+    }
     return res.ok;
   } catch {
     return false;

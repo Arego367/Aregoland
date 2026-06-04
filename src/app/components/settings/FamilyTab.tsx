@@ -37,6 +37,7 @@ import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
+import { recordGuardianAudit, getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
 import { loadContacts } from "@/app/auth/contacts";
 import {
   START_SCREENS,
@@ -144,6 +145,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [childSettingsView, setChildSettingsView] = useState<'profile' | 'settings' | 'audit'>('profile');
   const [childAuditLog, setChildAuditLog] = useState<{ id: number; guardian_id: string; aktion: string; kategorie: string; zeitstempel: string }[]>([]);
   const [childAuditLoading, setChildAuditLoading] = useState(false);
+  // 368l: Klartext-Detail (Kontakt-/Raum-Name) zum server-blinden Verlauf, lokal
+  // + geräte-synchron gepflegt. JOIN über die Server-Audit-ID (entry.id).
+  const [auditDetailMap, setAuditDetailMap] = useState<Map<number, string>>(new Map());
   const [childSettingSaving, setChildSettingSaving] = useState(false);
   const [childVerwalterEinstellungenErlaubt, setChildVerwalterEinstellungenErlaubt] = useState(true);
   // Aufgabe 80: aktive Auswahl-Dialoge + parent-seitig zuletzt gesetzte Werte je Kind
@@ -195,6 +199,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     window.addEventListener("aregoland-child-calendar-log-updated", refresh);
     return () => window.removeEventListener("aregoland-child-calendar-log-updated", refresh);
   }, [isChildAccount]);
+  // 368l: Detail-Map (Server-Audit-ID → Kontakt-/Raum-Name) laden und bei jeder
+  // lokalen/geräte-synchronen Änderung auffrischen. Nur Verwalter-Seite — der
+  // Klartext-Name liegt ausschließlich auf den Geräten des Verwalters.
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setAuditDetailMap(getGuardianAuditDetailMap());
+    refresh();
+    window.addEventListener(GUARDIAN_AUDIT_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(GUARDIAN_AUDIT_UPDATED_EVENT, refresh);
+  }, [isChildAccount]);
   // Anruf-Erlaubnis-Scheine erneuern (84a). Scheine haben eine kurze Gültigkeit;
   // damit ein Widerruf ohne serverseitige Sperrliste auskommt, frischt das
   // Verwalter-Gerät noch gültige Freigaben rechtzeitig auf. Eine zurückgenommene
@@ -220,7 +234,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             try { displayNameEncrypted = await encryptGuardianSettingPayload(g.childId, childKey, g.contactDisplayName); }
             catch { displayNameEncrypted = ''; }
           }
-          await fetch("/child-settings/approve-contact", {
+          const renewResp = await fetch("/child-settings/approve-contact", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -234,6 +248,24 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               timestamp: ts,
             }),
           });
+          // 368l: Auch die Schein-Erneuerung schreibt eine Server-Audit-Zeile
+          // (nur Art + Datum). Den Namen lokal + geräte-synchron dranhängen.
+          if (g.contactDisplayName) {
+            try {
+              const data = await renewResp.json();
+              if (typeof data?.audit_id === "number") {
+                recordGuardianAudit({
+                  auditId: data.audit_id,
+                  childId: g.childId,
+                  guardianId: identity.aregolandId,
+                  kategorie: "contact_approval",
+                  aktion: "approve_contact",
+                  detail: g.contactDisplayName,
+                  zeitstempel: ts,
+                });
+              }
+            } catch { /* keine audit_id lesbar */ }
+          }
           markGrantIssued(g.childId, g.contactId);
         } catch { /* nächster Versuch beim nächsten Öffnen */ }
       }
@@ -1045,6 +1077,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           <span className="text-xs font-medium text-pink-400 bg-pink-500/10 px-2 py-0.5 rounded">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
                           <span className="text-[10px] text-gray-600">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
+                        {/* 368l: Klartext-Name aus dem lokalen, geräte-synchronen Detail-Verlauf
+                            (der Server hält ihn nicht). Fehlt er, bleibt nur die Art sichtbar. */}
+                        {auditDetailMap.get(entry.id) && (
+                          <p className="text-xs text-gray-300">{auditDetailMap.get(entry.id)}</p>
+                        )}
                         <p className="text-[10px] text-gray-600 mt-0.5">von {entry.guardian_id === identity?.aregolandId ? 'dir' : entry.guardian_id}</p>
                       </div>
                     ))}

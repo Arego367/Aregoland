@@ -51,6 +51,7 @@ import type {
   WorldSettings,
 } from "@/app/lib/world-types";
 import type { ChildProfileEntry } from "@/app/lib/guardian-children";
+import type { GuardianAuditDetail } from "@/app/lib/guardian-audit-local";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -144,7 +145,13 @@ export type DeviceSyncEvent =
   // eigenen Geräten, statt aus user_directory vom Server. LWW via `updatedAt`.
   | { type: 'child_profile_upsert'; childId: string; profile: ChildProfileEntry; ts: string }
   | { type: 'child_profile_remove'; childId: string; ts: string }
-  | { type: 'child_profile_snapshot'; profiles: Record<string, ChildProfileEntry>; ts: string };
+  | { type: 'child_profile_snapshot'; profiles: Record<string, ChildProfileEntry>; ts: string }
+  // Verwalter-Verlauf-Detail (368l / Weg A) — der Klartext-Name zu einer
+  // Verwalter-Aktion ("Kontakt Lena freigegeben") liegt nur lokal beim Verwalter
+  // und gleicht E2E über die eigenen Geräte ab. JOIN zum server-blinden Verlauf
+  // über `auditId` (= guardian_audit_log.id). Dedupe nach `auditId`.
+  | { type: 'guardian_audit_upsert'; entry: GuardianAuditDetail; ts: string }
+  | { type: 'guardian_audit_snapshot'; entries: GuardianAuditDetail[]; ts: string };
 
 export interface ContactSyncRecord {
   aregolandId: string;

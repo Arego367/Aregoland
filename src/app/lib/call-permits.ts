@@ -20,6 +20,7 @@
 
 import { signData, type SigningKey } from "@/app/auth/crypto";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
+import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
 
 /** Gültigkeitsdauer eines frisch ausgestellten Scheins: 14 Tage. */
 export const PERMIT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -206,7 +207,7 @@ export async function approveContactForChild(args: {
       displayNameEncrypted = '';
     }
   }
-  await fetch("/child-settings/approve-contact", {
+  const resp = await fetch("/child-settings/approve-contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -220,4 +221,22 @@ export async function approveContactForChild(args: {
       timestamp: ts,
     }),
   });
+  // 368l: Den Klartext-Namen NUR lokal + geräte-synchron festhalten — der Server
+  // hält vom Verlauf nur Art + Datum (368g). JOIN über die Server-Audit-ID.
+  if (contactDisplayName) {
+    try {
+      const data = await resp.json();
+      if (typeof data?.audit_id === "number") {
+        recordGuardianAudit({
+          auditId: data.audit_id,
+          childId,
+          guardianId,
+          kategorie: "contact_approval",
+          aktion: "approve_contact",
+          detail: contactDisplayName,
+          zeitstempel: ts,
+        });
+      }
+    } catch { /* keine audit_id lesbar — Anzeige fällt auf reine Art zurück */ }
+  }
 }
