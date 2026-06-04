@@ -133,6 +133,7 @@ import {
   ALL_FEATURES_OFF,
   normalizeFeatures,
   FEATURE_GROUPS,
+  FEATURE_NOT_IMPLEMENTED,
   BANNER_PRESETS,
   EMOJI_QUICK,
   SPACE_TAGS,
@@ -4928,7 +4929,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         className="w-full flex items-center gap-3 p-3.5 hover:bg-gray-800/60 transition-colors text-start"
                       >
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-bold">{t(`spaces.feature_${key}_label`)}</div>
+                          <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
+                            {t(`spaces.feature_${key}_label`)}
+                            {FEATURE_NOT_IMPLEMENTED.has(key) && (
+                              <span className="text-[10px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-full px-2 py-0.5">
+                                {t('spaces.feature_notImplementedBadge')}
+                              </span>
+                            )}
+                          </div>
                           <div className="text-xs text-gray-500 mt-0.5">{t(`spaces.feature_${key}_desc`)}</div>
                         </div>
                         <div className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${on ? 'bg-blue-600' : 'bg-gray-700'}`}>
@@ -8779,7 +8787,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         className="w-full flex items-center gap-3 p-3 hover:bg-gray-800/60 transition-colors text-start"
                                       >
                                         <div className="flex-1 min-w-0">
-                                          <div className="text-xs font-bold">{t(`spaces.feature_${key}_label`)}</div>
+                                          <div className="text-xs font-bold flex items-center gap-2 flex-wrap">
+                                            {t(`spaces.feature_${key}_label`)}
+                                            {FEATURE_NOT_IMPLEMENTED.has(key) && (
+                                              <span className="text-[9px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-full px-1.5 py-0.5">
+                                                {t('spaces.feature_notImplementedBadge')}
+                                              </span>
+                                            )}
+                                          </div>
                                           <div className="text-[10px] text-gray-500 mt-0.5 leading-snug">{t(`spaces.feature_${key}_desc`)}</div>
                                         </div>
                                         <div className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${on ? 'bg-blue-600' : 'bg-gray-700'}`}>

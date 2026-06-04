@@ -2253,6 +2253,7 @@
     "featuresStep_groupCommunication": "Kommunikation",
     "featuresStep_groupContent": "Inhalte",
     "featuresStep_groupAdmin": "Verwaltung",
+    "feature_notImplementedBadge": "Noch nicht eingebaut",
     "feature_channels_label": "Channels",
     "feature_channels_desc": "Mehrere Chat-Kanäle parallel im Haus",
     "feature_rooms_label": "Räume",

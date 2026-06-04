@@ -498,6 +498,17 @@ export const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }
   { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'publicVisibility'] },
 ];
 
+// Aufgabe 236 (Audit 6.61, BEFUND 2): Diese Feature-Schalter werden gespeichert,
+// aber von keiner Stelle ausgelesen — Umschalten hat heute keine Wirkung. Bis die
+// Wirkung nachgebaut ist (Aras-Entscheid 236f: Option A), markiert das UI sie mit
+// einem „Noch nicht eingebaut"-Hinweis. Beim Implementieren eines Schalters hier
+// streichen.
+export const FEATURE_NOT_IMPLEMENTED: ReadonlySet<keyof SpaceFeatures> = new Set([
+  'channels',
+  'customRoles',
+  'publicVisibility',
+]);
+
 /**
  * Aufgabe 1170c: Prüft, ob ein Feature-Aus aktuell genutzten Inhalt verstecken
  * würde. Wenn ja, erzwingt das UI eine Confirmation („Inhalte werden nur
