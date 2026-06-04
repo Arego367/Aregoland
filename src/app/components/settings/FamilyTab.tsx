@@ -35,7 +35,7 @@ import Toggle from "../Toggle";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { getChildPublicKey } from "@/app/lib/guardian-children";
+import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { loadContacts } from "@/app/auth/contacts";
 import {
@@ -400,7 +400,27 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       .then(url => fetch(url))
       .then(r => r.ok ? r.json() : null)
       .then(data => {
-        if (data?.linked_children) setLinkedChildren(data.linked_children);
+        if (data?.linked_children) {
+          // 368j (A3): Der Server liefert für Kinder keinen Namen mehr in
+          // linked_children. Den Anzeigenamen aus dem geräte-synchron gepflegten
+          // Profil-Speicher (aregoland_child_profiles, 368i) ergänzen, sonst zeigt
+          // die Liste die Aregoland-ID statt des Namens. Verknüpfung/FSK/Key
+          // bleiben Server-Wahrheit.
+          const enriched = (data.linked_children as LinkedChild[]).map(c => {
+            if (c.firstName || c.lastName || c.displayName) return c;
+            const p = getChildProfile(c.child_id);
+            if (!p) return c;
+            const full = [p.firstName, p.lastName].filter(Boolean).join(' ').trim();
+            return {
+              ...c,
+              firstName: p.firstName,
+              lastName: p.lastName,
+              nickname: p.nickname,
+              displayName: p.nickname?.trim() || full || undefined,
+            };
+          });
+          setLinkedChildren(enriched);
+        }
         if (data?.guardian_settings_allowed !== undefined) setChildVerwalterEinstellungenErlaubt(!!data.guardian_settings_allowed);
         const guardianIds = [data?.guardian_1, data?.guardian_2].filter(Boolean) as string[];
         if (guardianIds.length > 0) {
@@ -673,17 +693,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         };
         sendSync(0);
       })();
-      fetch('/child-profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          child_id: activeChild.child_id,
-          parent_id: identity.aregolandId,
-          firstName: profile.firstName,
-          lastName: profile.lastName,
-          nickname: profile.nickname,
-        }),
-      }).catch(() => {});
+      // 368j (A3): KEIN Klartext-POST an /child-profile mehr — der Server hält
+      // den Kind-Namen nicht länger im Klartext. Zustellung läuft komplett Ende-
+      // zu-Ende: an die eigenen Verwalter-Geräte via persistChildProfile/Device-
+      // Sync (oben), ans Kind + den zweiten Verwalter via child_profile_sync
+      // (PWCv1, oben). Die lokale Liste aktualisieren wir direkt.
       setLinkedChildren(prev => prev.map(c =>
         c.child_id === activeChild.child_id
           ? { ...c, firstName: profile.firstName, lastName: profile.lastName, nickname: profile.nickname, displayName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') }

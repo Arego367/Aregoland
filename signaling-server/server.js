@@ -331,6 +331,20 @@ async function initDb() {
   // 367d): show_al_id = 0 → GET /directory liefert al_id = null, der Eintrag und
   // die lange Aregoland-ID bleiben aber erhalten (Erreichbarkeit über „Anfrage").
   try { db.run(`ALTER TABLE user_directory ADD COLUMN show_al_id INTEGER NOT NULL DEFAULT 1`); } catch {}
+  // Aufgabe 368j (A3): Kind-Namen raus aus dem Server-Klartext. Der Server hält
+  // beim Kind nur noch die Verknüpfung (user_auth.guardian_1/2) + FSK; der Name
+  // lebt Ende-zu-Ende beim Verwalter (Device-Sync, 368i) und beim Kind/zweiten
+  // Verwalter (PWCv1, 368h). Diese einmalige Bereinigung leert die Klartext-
+  // Namensspalten bestehender Kind-Einträge (Konten mit gesetztem guardian_1/2);
+  // ab jetzt schreibt POST /child-profile sie gar nicht mehr.
+  try {
+    db.run(`
+      UPDATE user_directory SET first_name = '', last_name = '', nickname = '', display_name = ''
+      WHERE aregoland_id IN (
+        SELECT aregoland_id FROM user_auth WHERE guardian_1 IS NOT NULL OR guardian_2 IS NOT NULL
+      )
+    `);
+  } catch {}
   // Aufgabe 283: Voll-starker Schlüssel-Anker — das nicht-durchsuchbare Gegenstück
   // zu user_directory. Die Aregoland-ID ist nur ein 48-Bit-Fingerabdruck; eine
   // gezielte Fälschung kostet ohne Anker „nur" ~2^48 Schlüsselerzeugungen. Hier
@@ -18343,38 +18357,35 @@ const server = createServer(async (req, res) => {
       if (isOwner) {
         // Sensible Felder NUR an den nachgewiesenen Eigentümer (= zugleich der
         // Verwalter, der über seine eigene ID seine Kinderliste lädt).
-        // Verknüpfte Kinder inkl. Namen aus user_directory. Aufgabe 79: gegen ALLE
-        // verknüpften Geräte desselben EUDI-Hashes matchen, damit jedes Gerät
-        // desselben Menschen seine Kinder sieht.
+        // Verknüpfte Kinder. Aufgabe 79: gegen ALLE verknüpften Geräte desselben
+        // EUDI-Hashes matchen, damit jedes Gerät desselben Menschen seine Kinder
+        // sieht. Aufgabe 368j (A3): KEIN Kind-Name mehr aus dem Server-Klartext —
+        // nur noch Verknüpfung (child_id), FSK, Konto-Einstellungen und der
+        // verankerte Public-Key. Den Namen bezieht der Verwalter aus Device-Sync
+        // (368i) bzw. der PWCv1-Erst-Zustellung (368h).
         const guardianIds = [...getLinkedAregolandIds(aregolandId)];
         const guardianPlaceholders = guardianIds.map(() => '?').join(',');
-        // Aufgabe 154f: zusätzlich den verankerten P-256-Public-Key des Kindes
+        // Aufgabe 154f: den verankerten P-256-Public-Key des Kindes
         // (identity_key_anchors, Aufgabe 283) mitliefern. Der Verwalter braucht
-        // ihn, um die Einstellungs-Payload Ende-zu-Ende fürs Kind zu
+        // ihn, um die Einstellungs-/Profil-Payload Ende-zu-Ende fürs Kind zu
         // verschlüsseln. Kinder stehen nicht im durchsuchbaren user_directory —
         // der Anker ist die einzige Quelle. Nur an den signierten Verwalter (der
         // Pfad hier ist bereits die sensible, signaturgeprüfte Verzweigung).
         const childRows = db.exec(
           `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
-                  COALESCE(ud.first_name, '') AS first_name,
-                  COALESCE(ud.last_name, '') AS last_name,
-                  COALESCE(ud.nickname, '') AS nickname,
-                  COALESCE(ud.display_name, '') AS display_name,
                   ua.calls_enabled, ua.max_call_participants,
                   ika.public_key_jwk AS public_key_jwk
            FROM user_auth ua
-           LEFT JOIN user_directory ud ON ud.aregoland_id = ua.aregoland_id
            LEFT JOIN identity_key_anchors ika ON ika.aregoland_id = ua.aregoland_id
            WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
           [...guardianIds, ...guardianIds]
         );
         const linked_children = childRows.length ? childRows[0].values.map(r => {
           let publicKeyJwk = null;
-          if (r[9]) { try { publicKeyJwk = JSON.parse(r[9]); } catch { publicKeyJwk = null; } }
+          if (r[5]) { try { publicKeyJwk = JSON.parse(r[5]); } catch { publicKeyJwk = null; } }
           return {
             child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
-            firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
-            calls_enabled: !!r[7], max_call_participants: r[8] ?? 2,
+            calls_enabled: !!r[3], max_call_participants: r[4] ?? 2,
             public_key_jwk: publicKeyJwk,
           };
         }) : [];
@@ -18527,20 +18538,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
         return;
       }
-      // Display-Name aus Vor-/Nachname
-      const displayName = [firstName, lastName].filter(Boolean).join(' ') || '';
-      // In user_directory speichern
-      db.run(
-        `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(aregoland_id) DO UPDATE SET
-           display_name = excluded.display_name,
-           first_name = excluded.first_name,
-           last_name = excluded.last_name,
-           nickname = excluded.nickname,
-           updated_at = excluded.updated_at`,
-        [child_id, displayName, firstName ?? '', lastName ?? '', nickname ?? '', new Date().toISOString()]
-      );
+      // Aufgabe 368j (A3): Der Kind-Name wird NICHT mehr im Server-Klartext
+      // (user_directory) abgelegt. Der dauerhafte Name läuft Ende-zu-Ende —
+      // Device-Sync zwischen den eigenen Verwalter-Geräten (368i) und PWCv1 ans
+      // Kind / den zweiten Verwalter (368h). Dieser Endpoint dient nur noch der
+      // Live-Benachrichtigung des Kindes (transienter Relay, kein Speicher) und
+      // bleibt für Alt-Clients erhalten; neue Clients rufen ihn nicht mehr auf.
 
       // Kind per WebSocket benachrichtigen
       const notify = JSON.stringify({ type: 'child_profile_updated', firstName, lastName, nickname });
@@ -19317,13 +19320,22 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'access_denied' }));
         return;
       }
-      // Profil-Daten aus user_directory laden
-      const dirRows = db.exec(`SELECT first_name, last_name, nickname, display_name FROM user_directory WHERE aregoland_id = ?`, [childId]);
-      const dir = dirRows.length && dirRows[0].values.length ? dirRows[0].values[0] : ['', '', '', ''];
+      // Aufgabe 368j (A3): Ist das ZIEL ein Kind (guardian_1/2 gesetzt), gibt der
+      // Server keinen Namen mehr heraus — er hält ihn nicht mehr im Klartext. Der
+      // Verwalter bezieht den Kind-Namen aus Device-Sync (368i) bzw. der PWCv1-
+      // Zustellung (368h). Nur wenn das Ziel ein Erwachsener ist (Fall (c): ein
+      // Kind fragt den Namen SEINES Verwalters ab, oder ein Erwachsener fragt sich
+      // selbst), kommt der Name weiterhin aus dem user_directory.
+      const targetIsChild = !!(v1 || v2);
+      let dir = ['', '', '', ''];
+      if (!targetIsChild) {
+        const dirRows = db.exec(`SELECT first_name, last_name, nickname, display_name FROM user_directory WHERE aregoland_id = ?`, [childId]);
+        dir = dirRows.length && dirRows[0].values.length ? dirRows[0].values[0] : ['', '', '', ''];
+      }
       // Datensparsamkeit (285): Fall (c) — der Anfragende ist ein Kind, das nur
       // den Namen seines Verwalters anzeigt. Dann ausschließlich die Namensfelder
       // herausgeben, keine FSK-/guardian-/Anruf-Felder. Inhaber und Verwalter
-      // erhalten weiterhin den vollen Satz.
+      // erhalten weiterhin den vollen Satz (für ein Kind-Ziel ohne Namensfelder).
       if (isTargetMyVerwalter) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
@@ -19339,6 +19351,8 @@ const server = createServer(async (req, res) => {
         guardian_1: v1, guardian_2: v2,
         calls_enabled: !!calls_enabled,
         max_call_participants: max_call_participants ?? 2,
+        // Namensfelder nur für ein Erwachsenen-Ziel; für ein Kind bleiben sie leer
+        // (Server-blind, 368j). Der Client fällt dann auf Device-Sync/PWCv1 zurück.
         firstName: dir[0] ?? '', lastName: dir[1] ?? '', nickname: dir[2] ?? '', displayName: dir[3] ?? '',
       }));
     } catch {
@@ -19724,15 +19738,22 @@ const server = createServer(async (req, res) => {
       const [fskStufe, v1, v2, callsEnabled, maxCallParticipants] =
         rows.length && rows[0].values.length ? rows[0].values[0] : [6, null, null, 1, 2];
 
-      // Profildaten aus user_directory laden (falls vorhanden)
+      // Profildaten aus user_directory laden (falls vorhanden). Aufgabe 368j (A3):
+      // Für ein Kind-Konto (guardian_1/2 gesetzt) hält der Server keinen Klartext-
+      // Namen mehr — die Namensfelder bleiben leer. Den Namen bezieht das Kind
+      // beim Wieder-Einrichten aus der PWCv1-Zustellung (368h) bzw. der Verwalter
+      // aus Device-Sync (368i); akzeptierter Reinstall-Trade-off (Variante 1).
+      const recoverIsChild = !!(v1 || v2);
       const dirRows = db.exec(
         `SELECT display_name, first_name, last_name, nickname, public_key_jwk
          FROM user_directory WHERE aregoland_id = ?`,
         [aregolandId]
       );
       const profile = dirRows.length && dirRows[0].values.length
-        ? { displayName: dirRows[0].values[0][0], firstName: dirRows[0].values[0][1],
-            lastName: dirRows[0].values[0][2], nickname: dirRows[0].values[0][3],
+        ? { displayName: recoverIsChild ? '' : dirRows[0].values[0][0],
+            firstName: recoverIsChild ? '' : dirRows[0].values[0][1],
+            lastName: recoverIsChild ? '' : dirRows[0].values[0][2],
+            nickname: recoverIsChild ? '' : dirRows[0].values[0][3],
             publicKeyJwk: dirRows[0].values[0][4] ? JSON.parse(dirRows[0].values[0][4]) : null }
         : null;
 
@@ -22343,6 +22364,19 @@ wss.on('connection', (ws, req) => {
         // angelegt/überschrieben; die Klon-Erkennung oben bleibt als zusätzlicher
         // Riegel. Legitime Anmeldung/Erst-Registrierung schickt die Signatur mit.
         if (authOwner) {
+          // Aufgabe 368j (A3): Für ein Kind-Konto (guardian_1/2 gesetzt) NIE den
+          // Anzeigenamen im user_directory ablegen. Das Kind übernimmt seinen
+          // Namen lokal aus der PWCv1-Zustellung (368h) und sendet ihn beim
+          // WS-Auth mit — dieser Pfad würde ihn sonst (über den Klon-/Schlüssel-
+          // Eintrag) doch wieder im Server-Klartext speichern. Der Public-Key und
+          // die Klon-Erkennung bleiben unverändert; nur der Name wird geleert.
+          const childCheck = db.exec(
+            `SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`,
+            [aregolandId]
+          );
+          const isChildAccount = !!(childCheck.length && childCheck[0].values.length
+            && (childCheck[0].values[0][0] || childCheck[0].values[0][1]));
+          const dirDisplayName = isChildAccount ? '' : (msg.displayName ?? '');
           db.run(
             `INSERT INTO user_directory (aregoland_id, display_name, public_key_jwk, updated_at)
              VALUES (?, ?, ?, ?)
@@ -22350,7 +22384,7 @@ wss.on('connection', (ws, req) => {
                display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
                public_key_jwk = excluded.public_key_jwk,
                updated_at = excluded.updated_at`,
-            [aregolandId, msg.displayName ?? '', JSON.stringify(msg.publicKeyJwk), now]
+            [aregolandId, dirDisplayName, JSON.stringify(msg.publicKeyJwk), now]
           );
           // Aufgabe 283: Voll-starken Anker beim ersten authentifizierten WS-Login
           // setzen (Plan A — jede Identität, nicht nur Kinder). Das passiert direkt
@@ -22442,39 +22476,40 @@ wss.on('connection', (ws, req) => {
       const guardians = [v1, v2].filter(Boolean);
       const istKind = guardians.length > 0;
 
-      // Verknüpfte Kinder dieses Nutzers (als Elternteil) — inkl. Namen.
+      // Verknüpfte Kinder dieses Nutzers (als Elternteil).
       // Aufgabe 79: gegen ALLE verknüpften Geräte desselben EUDI-Hashes matchen.
+      // Aufgabe 368j (A3): KEIN Kind-Name mehr aus dem Server-Klartext — nur noch
+      // Verknüpfung (child_id), FSK, Konto-Einstellungen und der verankerte
+      // Public-Key. Den Namen bezieht der Verwalter aus Device-Sync (368i) bzw.
+      // der PWCv1-Erst-Zustellung (368h).
       const guardianIds = [...getLinkedAregolandIds(aregolandId)];
       const guardianPlaceholders = guardianIds.map(() => '?').join(',');
-      // 368c: zusätzlich den verankerten P-256-Public-Key des Kindes
-      // (identity_key_anchors, Aufgabe 283) mitliefern — analog /whoami. Der
-      // Verwalter braucht ihn, um Kontakt-/Kalender-Freigaben (Anzeigename,
-      // Raum-Name) Ende-zu-Ende fürs Kind zu verschlüsseln, auch über den
-      // Offline-Cache (guardian-children) ohne separaten /whoami-Aufruf.
+      // 368c: den verankerten P-256-Public-Key des Kindes (identity_key_anchors,
+      // Aufgabe 283) mitliefern — analog /whoami. Der Verwalter braucht ihn, um
+      // Kontakt-/Kalender-Freigaben (Anzeigename, Raum-Name) und das Kind-Profil
+      // Ende-zu-Ende fürs Kind zu verschlüsseln, auch über den Offline-Cache
+      // (guardian-children) ohne separaten /whoami-Aufruf.
       const linkedRows = db.exec(
         `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
-                COALESCE(ud.first_name, '') AS first_name,
-                COALESCE(ud.last_name, '') AS last_name,
-                COALESCE(ud.nickname, '') AS nickname,
-                COALESCE(ud.display_name, '') AS display_name,
                 ika.public_key_jwk AS public_key_jwk
          FROM user_auth ua
-         LEFT JOIN user_directory ud ON ud.aregoland_id = ua.aregoland_id
          LEFT JOIN identity_key_anchors ika ON ika.aregoland_id = ua.aregoland_id
          WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
         [...guardianIds, ...guardianIds]
       );
       const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => {
         let publicKeyJwk = null;
-        if (r[7]) { try { publicKeyJwk = JSON.parse(r[7]); } catch { publicKeyJwk = null; } }
+        if (r[3]) { try { publicKeyJwk = JSON.parse(r[3]); } catch { publicKeyJwk = null; } }
         return {
           child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
-          firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
           public_key_jwk: publicKeyJwk,
         };
       }) : [];
 
-      // Familien-Kontakte sammeln (Verwalter + Kinder) — mit Public Keys für automatische Kontakt-Verknüpfung
+      // Familien-Kontakte sammeln — mit Public Keys für automatische Kontakt-
+      // Verknüpfung. Aufgabe 368j (A3): Kinder stehen nie mit Name/Public-Key im
+      // user_directory (ihr Anker lebt in identity_key_anchors), der `r[4]`-Filter
+      // lässt sie hier fallen — es kommen faktisch nur (Mit-)Verwalter durch.
       const familyIds = [...guardians, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
       let familyContacts = [];
       if (familyIds.length > 0) {
