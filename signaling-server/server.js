@@ -301,6 +301,11 @@ async function initDb() {
       UNIQUE(user_id, space_id)
     )
   `);
+  // 366u (Grundsatz „Server nur Ciphertext"): Der Anzeige-Name des Anfragenden
+  // wandert in einen für den Gründer verschlüsselten Blob (`enc:pw1:`, ECIES).
+  // Der Server speichert/reicht nur Ciphertext — `user_name` bleibt für Alt-
+  // Clients als Klartext-Spalte, neue Clients lassen sie leer. NULL bei Alt-Zeilen.
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS user_directory (
       aregoland_id          TEXT PRIMARY KEY,
@@ -414,6 +419,13 @@ async function initDb() {
       single_use        INTEGER DEFAULT 0
     )
   `);
+  // 366u (Grundsatz „Server nur Ciphertext"): Haus-Name + Gründer-Name des
+  // Einladungscodes wandern in einen aus dem Code abgeleiteten Blob (`enc:sc1:`,
+  // short-code-crypto). Der Empfänger ist anonym („wer den Code hat") — der Code
+  // selbst ist der gemeinsame Geheimwert. Der Server sieht nur Ciphertext;
+  // `space_name`/`founder_name` bleiben für Alt-Clients als Klartext-Spalten,
+  // neue Clients lassen sie leer. NULL bei Alt-Codes.
+  try { db.run(`ALTER TABLE invite_registry ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
   // Aufgabe 208c (Audit 6.34c): Schreib-/Lösch-Recht für Nachweis-Blobs an den
   // Hochlader binden. Der Server führt kein Mitglieder-Roster (Card 6.73/6.74),
   // also lässt sich Mitgliedschaft nicht serverseitig prüfen — der einzige
@@ -7501,7 +7513,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/join-request') {
     try {
       const body = await readBody(req);
-      const { user_id, user_name, space_id, gruender_id } = JSON.parse(body);
+      const { user_id, user_name, space_id, gruender_id, sealed } = JSON.parse(body);
+      // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) — der Server
+      // sieht nur Ciphertext und reicht ihn opak weiter (WS-Notify + Persistenz).
+      const joinSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
       if (!user_id || !space_id || !gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'user_id, space_id, gruender_id erforderlich' }));
@@ -7527,14 +7542,14 @@ const server = createServer(async (req, res) => {
       }
       const now = new Date().toISOString();
       db.run(`
-        INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am)
-        VALUES (?, ?, ?, ?, 'pending', ?)
-      `, [user_id, (user_name ?? '').slice(0, 100), space_id, gruender_id, now]);
+        INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)
+      `, [user_id, (user_name ?? '').slice(0, 100), space_id, gruender_id, now, joinSealed]);
 
       // Wenn Gründer online → sofort per WebSocket benachrichtigen
       const founderSockets = onlineUsers.get(gruender_id);
       if (founderSockets) {
-        const notify = JSON.stringify({ type: 'join_request', user_id, user_name: user_name ?? '', space_id });
+        const notify = JSON.stringify({ type: 'join_request', user_id, user_name: user_name ?? '', space_id, ...(joinSealed ? { sealed: joinSealed } : {}) });
         for (const ws of founderSockets) {
           if (ws.readyState === 1) ws.send(notify);
         }
@@ -7616,7 +7631,11 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/join-request/respond') {
     try {
       const body = await readBody(req);
-      const { user_id, space_id, gruender_id, action, space_name, space_template, space_description, gruender_name, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
+      const { user_id, space_id, gruender_id, action, space_name, space_template, space_description, gruender_name, signature, timestamp, gruender_public_key_jwk, sealed } = JSON.parse(body);
+      // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) für den
+      // Anfragenden — Haus-/Gründer-Name reisen verschlüsselt, der Server reicht
+      // ihn opak weiter (WS-Notify oder 24h-Inbox-Puffer).
+      const respondSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
       if (!user_id || !space_id || !gruender_id || !['approve', 'reject'].includes(action)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'user_id, space_id, gruender_id, action (approve|reject) erforderlich' }));
@@ -7651,6 +7670,7 @@ const server = createServer(async (req, res) => {
         space_name: space_name ?? '', space_template: space_template ?? 'community',
         space_description: space_description ?? '',
         gruender_id, gruender_name: gruender_name ?? '',
+        ...(respondSealed ? { sealed: respondSealed } : {}),
       });
       const userSockets = onlineUsers.get(user_id);
       let delivered = false;
@@ -17284,18 +17304,37 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/invite') {
     try {
       const body = await readBody(req);
-      const { spaceId, spaceName, role, founderId, founderName, expiresAt, singleUse } = JSON.parse(body);
+      const { spaceId, spaceName, role, founderId, founderName, expiresAt, singleUse, sealed, code: clientCode } = JSON.parse(body);
       if (!spaceId || !founderId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'spaceId, founderId erforderlich' }));
         return;
       }
-      const code = generateCode();
+      // 366u: optionaler verschlüsselter Namens-Blob (`enc:sc1:`) — Haus-/Gründer-
+      // Name aus dem Code abgeleitet verschlüsselt, der Server sieht nur Ciphertext.
+      const inviteSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
+      // 366u: Der Client erzeugt den Code jetzt selbst (er muss ihn zum Sealen
+      // kennen, bevor er registriert). Gültig geformten Client-Code akzeptieren,
+      // sofern er nicht mit einem noch gültigen Code kollidiert (409 → neuer Code).
+      // Ohne Client-Code: alter Weg (Server vergibt) für Rückwärts-Kompatibilität.
+      let code = typeof clientCode === 'string' && /^[A-Z2-9]{6}$/.test(clientCode) ? clientCode : null;
+      if (code) {
+        try {
+          const dupe = db.exec(`SELECT 1 FROM invite_registry WHERE short_code = ?`, [code]);
+          if (dupe[0]?.values?.length) {
+            res.writeHead(409, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'code_taken' }));
+            return;
+          }
+        } catch {}
+      } else {
+        code = generateCode();
+      }
       const now = new Date().toISOString();
       db.run(
-        `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [code, spaceId, spaceName ?? '', role ?? 'member', founderId, founderName ?? '', now, now, expiresAt ?? null, singleUse ? 1 : 0]
+        `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use, sealed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [code, spaceId, spaceName ?? '', role ?? 'member', founderId, founderName ?? '', now, now, expiresAt ?? null, singleUse ? 1 : 0, inviteSealed]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, code }));
@@ -17312,7 +17351,7 @@ const server = createServer(async (req, res) => {
       if (!code) { res.writeHead(400); res.end(); return; }
       const now = new Date().toISOString();
       const rows = db.exec(
-        `SELECT space_id, space_name, role, founder_id, founder_name, expires_at, single_use
+        `SELECT space_id, space_name, role, founder_id, founder_name, expires_at, single_use, sealed
          FROM invite_registry
          WHERE short_code = ? AND (expires_at IS NULL OR expires_at > ?) AND last_heartbeat > ?`,
         [code, now, new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()]
@@ -17323,7 +17362,10 @@ const server = createServer(async (req, res) => {
         return;
       }
       const r = rows[0].values[0];
-      const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4] };
+      // 366u: den verschlüsselten Namens-Blob mitgeben, falls vorhanden — der
+      // Einlöser leitet den Schlüssel aus dem Code ab und entsiegelt Haus-/
+      // Gründer-Name (Server-Klartext-Felder sind bei neuen Codes leer).
+      const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4], ...(r[7] ? { sealed: r[7] } : {}) };
       // Einmalige Codes sofort löschen
       if (r[6]) {
         db.run(`DELETE FROM invite_registry WHERE short_code = ?`, [code]);

@@ -32,6 +32,7 @@ import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
+import { encryptStringWithCode, decryptStringWithCode } from "@/app/lib/short-code-crypto";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import Toggle from "./Toggle";
@@ -262,6 +263,17 @@ const BOOKING_REQUEST_STATUS_META: Record<BookingRequestStatus, { tone: string; 
   declined: { tone: "bg-red-500",   text: "text-red-400",   labelKey: "spaces.bookingRequestStatusDeclined" },
   counter:  { tone: "bg-blue-500",  text: "text-blue-400",  labelKey: "spaces.bookingRequestStatusCounter" },
 };
+
+// 366u: Zeichenvorrat des 6-Zeichen-Einladungscodes — identisch zum CHARSET des
+// Servers (ohne verwechselbare Zeichen I/O/0/1). Der Client erzeugt den Code
+// jetzt selbst, damit er Haus-/Gründer-Name VOR dem Registrieren mit dem aus dem
+// Code abgeleiteten Schlüssel sealen kann (der Server vergab den Code früher erst
+// NACH dem Empfang der Klartext-Namen — zu spät zum Verschlüsseln).
+const INVITE_CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function generateInviteCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (b) => INVITE_CODE_CHARSET[b % INVITE_CODE_CHARSET.length]).join('');
+}
 
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
@@ -1679,7 +1691,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     if (activeTab !== "members") return;
     if (selectedSpace.founderId !== identity.aregolandId) return;
-    fetchJoinRequests(identity.aregolandId, getSigningKey(identity), identity.publicKeyJwk).then(setJoinRequests);
+    // 366u: privateKeyJwk mitgeben, damit fetchJoinRequests die verschlüsselten
+    // Anfrager-Namen (`enc:pw1:`) entsiegelt — der Gründer ist der Empfänger.
+    fetchJoinRequests(identity.aregolandId, getSigningKey(identity), identity.publicKeyJwk, identity.privateKeyJwk).then(setJoinRequests);
   }, [activeTab, selectedSpace?.id]);
 
   const loadDiscoverSpaces = useCallback(async () => {
@@ -1785,6 +1799,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return false;
       }
       const data = await res.json();
+      // 366u: Haus-Name + Gründer-Name aus dem mit dem Code abgeleiteten Schlüssel
+      // entsiegeln (`enc:sc1:`). Alt-Codes ohne `sealed` tragen die Namen weiter
+      // im Klartext (`data.spaceName`/`data.founderName`).
+      if (typeof data.sealed === 'string' && data.sealed) {
+        try {
+          const parsed = JSON.parse(await decryptStringWithCode(clean, data.sealed)) as { spaceName?: unknown; founderName?: unknown };
+          if (typeof parsed.spaceName === 'string' && parsed.spaceName) data.spaceName = parsed.spaceName;
+          if (typeof parsed.founderName === 'string' && parsed.founderName) data.founderName = parsed.founderName;
+        } catch { /* Blob unlesbar (abweichender Code) → Klartext-Werte behalten */ }
+      }
       // Bereits Mitglied?
       const existing = spaces.find(s => s.id === data.spaceId);
       if (existing) {
@@ -2761,24 +2785,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setInviteShortCode("");
     try {
       const expiresAt = ttlMs >= 365 * 24 * 60 * 60 * 1000 ? null : new Date(Date.now() + ttlMs).toISOString();
-      const res = await fetch('/invite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          spaceId: space.id,
-          spaceName: space.name,
-          role,
-          founderId: identity.aregolandId,
-          founderName: identity.displayName,
-          expiresAt,
-          singleUse: false,
-        }),
-      });
-      if (res.ok) {
-        const { code } = await res.json();
-        setInviteShortCode(code);
-        // QR enthält nur den Kurzcode
-        setInviteEncoded(code);
+      // 366u (Grundsatz „Server nur Ciphertext"): Haus-Name + Gründer-Name lagen
+      // früher im Klartext in der invite_registry des Servers. Jetzt erzeugt der
+      // Client den Code selbst, leitet daraus einen Schlüssel ab und sealt die
+      // Namen (`enc:sc1:`, short-code-crypto). Der Server speichert nur Ciphertext;
+      // die Klartext-Felder reisen leer mit. Der Einlöser tippt/scannt den Code
+      // und entsiegelt damit. (Identisches Muster wie der 6-Zeichen-Kurzcode 366x.)
+      const sealedContent = JSON.stringify({ spaceName: space.name, founderName: identity.displayName });
+      // Bis zu 5 Versuche bei (sehr seltener) Code-Kollision (Server antwortet 409).
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const code = generateInviteCode();
+        const sealed = await encryptStringWithCode(code, sealedContent);
+        const res = await fetch('/invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            spaceId: space.id,
+            spaceName: '',
+            role,
+            founderId: identity.aregolandId,
+            founderName: '',
+            expiresAt,
+            singleUse: false,
+            code,
+            sealed,
+          }),
+        });
+        if (res.status === 409) continue; // Kollision → neuer Code
+        if (res.ok) {
+          const { code: returned } = await res.json();
+          const finalCode = (returned as string) ?? code;
+          setInviteShortCode(finalCode);
+          // QR enthält nur den Kurzcode
+          setInviteEncoded(finalCode);
+        }
+        break;
       }
     } catch { /* server unreachable */ }
     setInviteCodeLoading(false);

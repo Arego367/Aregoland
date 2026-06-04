@@ -864,7 +864,23 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'join_request' && typeof msg.user_name === 'string') {
           const reqSpaceId = msg.space_id;
           const reqUserId = msg.user_id;
-          const reqUserName = msg.user_name || msg.user_id;
+          // 366u: Der Anzeige-Name des Anfragenden steckt im für mich (Gründer)
+          // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
+          // Klartext-`user_name` als Rückfall (Alt-Client / ich nicht im
+          // Verzeichnis → Anfragender konnte nicht sealen).
+          const joinSealedRaw = (msg as { sealed?: unknown }).sealed;
+          const joinSealed = typeof joinSealedRaw === 'string' ? joinSealedRaw : null;
+          void (async () => {
+          let reqUserName = msg.user_name || msg.user_id;
+          if (joinSealed && identity?.privateKeyJwk) {
+            try {
+              const json = await decryptStringFromSender(
+                identity.privateKeyJwk, identity.aregolandId, joinSealed,
+              );
+              const parsed = JSON.parse(json) as { displayName?: unknown };
+              if (typeof parsed.displayName === 'string' && parsed.displayName) reqUserName = parsed.displayName;
+            } catch { /* Klartext-Fallback */ }
+          }
           setToast({
             text: `Neue Beitrittsanfrage von ${reqUserName}`,
             type: 'info',
@@ -901,22 +917,43 @@ export function useInboxListener(args: InboxListenerArgs) {
               setToast(null);
             },
           });
+          })();
           return;
         }
 
         // Beitrittsantwort empfangen (Antragsteller)
         if (msg.type === 'join_response' && typeof msg.space_id === 'string') {
-          const spaceName = msg.space_name || 'Space';
+          // 366u: Haus-Name, Beschreibung und Gründer-Name stecken im für mich
+          // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
+          // Klartext-Felder als Rückfall (Alt-Client / ich nicht im Verzeichnis).
+          const respSealedRaw = (msg as { sealed?: unknown }).sealed;
+          const respSealed = typeof respSealedRaw === 'string' ? respSealedRaw : null;
+          void (async () => {
+          let rSpaceName = msg.space_name || '';
+          let rSpaceDescription = msg.space_description ?? '';
+          let rGruenderName = msg.gruender_name || '';
+          if (respSealed && identity?.privateKeyJwk) {
+            try {
+              const json = await decryptStringFromSender(
+                identity.privateKeyJwk, identity.aregolandId, respSealed,
+              );
+              const parsed = JSON.parse(json) as { space_name?: unknown; space_description?: unknown; gruender_name?: unknown };
+              if (typeof parsed.space_name === 'string' && parsed.space_name) rSpaceName = parsed.space_name;
+              if (typeof parsed.space_description === 'string') rSpaceDescription = parsed.space_description;
+              if (typeof parsed.gruender_name === 'string' && parsed.gruender_name) rGruenderName = parsed.gruender_name;
+            } catch { /* Klartext-Fallback */ }
+          }
+          const spaceName = rSpaceName || 'Space';
           if (msg.action === 'approve') {
             try {
               const SPACES_KEY = 'aregoland_spaces';
               const existing: unknown[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
               if (!existing.some((s: any) => s.id === msg.space_id) && identity) {
                 const members: any[] = [];
-                if (msg.gruender_id && msg.gruender_name) {
+                if (msg.gruender_id && rGruenderName) {
                   members.push({
                     aregolandId: msg.gruender_id,
-                    displayName: msg.gruender_name,
+                    displayName: rGruenderName,
                     role: 'founder',
                     joinedAt: new Date().toISOString(),
                   });
@@ -930,7 +967,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const newSpace = {
                   id: msg.space_id,
                   name: spaceName,
-                  description: msg.space_description ?? '',
+                  description: rSpaceDescription,
                   template: msg.space_template ?? 'community',
                   color: 'from-purple-600 to-fuchsia-500',
                   founderId: msg.gruender_id ?? '',
@@ -973,6 +1010,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               },
             });
           }
+          })();
           return;
         }
 

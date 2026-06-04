@@ -9,8 +9,27 @@ import { signData, type SigningKey } from '@/app/auth/crypto';
 import { getSessionToken } from '@/app/auth/session-token';
 import { loadIdentity } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
+import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
+
+/**
+ * 366u: Public-Key eines Ziels aus dem Verzeichnis holen — um den eigenen
+ * Namen für das Ziel zu sealen (Beitrittsanfrage → Gründer; Antwort →
+ * Anfragender). null, wenn das Ziel nicht im Verzeichnis steht (Kind/privates
+ * Konto) — dann Klartext-Fallback, damit die Zustellung nicht still scheitert.
+ * Gleiche Mechanik wie der Kontakt-Knüpf-Pfad (366x, contact-pairing.ts).
+ */
+async function fetchDirectoryPublicKey(aregolandId: string): Promise<JsonWebKey | null> {
+  try {
+    const res = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(aregolandId)}`);
+    if (!res.ok) return null;
+    const j = await res.json();
+    return j && typeof j === 'object' && j.public_key_jwk ? (j.public_key_jwk as JsonWebKey) : null;
+  } catch {
+    return null;
+  }
+}
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
@@ -323,9 +342,23 @@ export interface JoinRequest {
   gruender_id: string;
   status: string;
   erstellt_am: string;
+  // 366u: verschlüsselter Namens-Blob (`enc:pw1:`). Bei neuen Anfragen liegt der
+  // Name hier statt in `user_name`; `fetchJoinRequests` entsiegelt ihn in
+  // `user_name` zurück, sodass der Aufrufer ihn wie gewohnt liest.
+  sealed?: string | null;
 }
 
-/** Beitrittsanfrage senden */
+/**
+ * Beitrittsanfrage senden.
+ *
+ * 366u (Grundsatz „Server nur Ciphertext"): Der eigene Anzeige-Name (`user_name`)
+ * reiste früher im Klartext durch den Server und lag dort persistent in
+ * `join_requests`. Jetzt wird er für den Gründer verschlüsselt (`enc:pw1:`/ECIES,
+ * derselbe Pfad wie der Kontakt-Knüpf-Umbau 366x) — der Server sieht nur
+ * Ciphertext, `user_name` reist leer mit. Empfänger-Pubkey kommt aus dem
+ * Verzeichnis; steht der Gründer nicht drin (z.B. privates Konto), fällt der
+ * Aufruf auf den Klartext-Weg zurück, damit die Anfrage nicht still scheitert.
+ */
 export async function sendJoinRequest(data: {
   user_id: string;
   user_name: string;
@@ -333,10 +366,25 @@ export async function sendJoinRequest(data: {
   gruender_id: string;
 }): Promise<boolean> {
   try {
+    let body: string;
+    const founderPubkey = await fetchDirectoryPublicKey(data.gruender_id);
+    if (founderPubkey) {
+      try {
+        const sealed = await encryptStringForRecipient(
+          data.gruender_id, founderPubkey, JSON.stringify({ displayName: data.user_name }),
+        );
+        // Server-sichtbar nur ohne Namen: der Gründer entsiegelt `sealed`.
+        body = JSON.stringify({ ...data, user_name: '', sealed });
+      } catch {
+        body = JSON.stringify(data); // Verschlüsselung fehlgeschlagen → Klartext
+      }
+    } else {
+      body = JSON.stringify(data); // Gründer nicht im Verzeichnis → Klartext
+    }
     const res = await fetch(`${BASE}/join-request`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify(data),
+      body,
     });
     return res.ok;
   } catch {
@@ -357,6 +405,7 @@ export async function fetchJoinRequests(
   gruenderId: string,
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
+  privateKeyJwk?: JsonWebKey,
 ): Promise<JoinRequest[]> {
   try {
     const ts = Date.now();
@@ -370,7 +419,21 @@ export async function fetchJoinRequests(
     const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(gruenderId)}?${params}`);
     if (!res.ok) return [];
     const data = await res.json();
-    return data.requests ?? [];
+    const requests: JoinRequest[] = data.requests ?? [];
+    // 366u: verschlüsselte Namen entsiegeln — der Gründer ist der Empfänger.
+    // Alt-Anfragen ohne `sealed` tragen den Namen weiter im `user_name`-Klartext.
+    if (privateKeyJwk) {
+      for (const r of requests) {
+        if (typeof r.sealed === 'string' && r.sealed) {
+          try {
+            const json = await decryptStringFromSender(privateKeyJwk, gruenderId, r.sealed);
+            const parsed = JSON.parse(json) as { displayName?: unknown };
+            if (typeof parsed.displayName === 'string' && parsed.displayName) r.user_name = parsed.displayName;
+          } catch { /* Blob unlesbar → user_name-Klartext behalten */ }
+        }
+      }
+    }
+    return requests;
   } catch {
     return [];
   }
@@ -402,15 +465,37 @@ export async function respondJoinRequest(data: {
     const timestamp = Date.now();
     const canonical = `join-respond|${data.gruender_id}|${data.user_id}|${data.space_id}|${data.action}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
+
+    // 366u: Haus-Name, Beschreibung und Gründer-Name reisen verschlüsselt zum
+    // Anfragenden (`enc:pw1:`/ECIES). Empfänger-Pubkey aus dem Verzeichnis; steht
+    // der Anfragende nicht drin, Klartext-Fallback (Antwort darf nicht still
+    // scheitern). Daten-Minimierung: bei öffentlichen Häusern sind diese Namen
+    // ohnehin schon öffentlich — die Verschlüsselung schützt v.a. private Häuser.
+    // Beim ABLEHNEN gibt es keine Namen zu schützen (nur action), darum nur beim
+    // Annehmen sealen.
+    let payload: Record<string, unknown> = { ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk };
+    if (data.action === 'approve') {
+      const requesterPubkey = await fetchDirectoryPublicKey(data.user_id);
+      if (requesterPubkey) {
+        try {
+          const sealed = await encryptStringForRecipient(
+            data.user_id, requesterPubkey,
+            JSON.stringify({
+              space_name: data.space_name ?? '',
+              space_description: data.space_description ?? '',
+              gruender_name: data.gruender_name ?? '',
+            }),
+          );
+          // Server-sichtbar ohne Namen: der Anfragende entsiegelt `sealed`.
+          payload = { ...payload, space_name: '', space_description: '', gruender_name: '', sealed };
+        } catch { /* Verschlüsselung fehlgeschlagen → Klartext-Fallback */ }
+      }
+    }
+
     const res = await fetch(`${BASE}/join-request/respond`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({
-        ...data,
-        signature,
-        timestamp,
-        gruender_public_key_jwk: auth.publicKeyJwk,
-      }),
+      body: JSON.stringify(payload),
     });
     return res.ok;
   } catch {
