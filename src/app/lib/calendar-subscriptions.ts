@@ -413,12 +413,19 @@ export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
   rrule?: string | null;
   // Aufgabe 1178b: per-Event public-Flag — landet als `is_public` in
   // calendar_feed und steuert die Sichtbarkeit unter aregoland.eu/<slug>.
-  // Andere Konsumenten (CalDAV-Token-Subscribers, Alltag-Layer) ignorieren
-  // den Flag und sehen weiterhin alle Events.
+  // Aufgabe 366f: ALLE Konsumenten dieses Server-Feeds (Public-Render, ICS-/
+  // CalDAV-Feed, JSON-Abo) zeigen nur noch is_public = 1. Nicht-öffentliche
+  // Termine gehören damit nicht mehr auf den Server — wir senden sie gar nicht
+  // erst (siehe Filter unten), statt sie nur beim Lesen auszufiltern.
   public?: boolean;
 }>, identity: UserIdentity): Promise<boolean> {
   try {
-    const eventsJson = JSON.stringify(events);
+    // Aufgabe 366f (Grundsatz „Server nur wenn unvermeidbar"): nur die explizit
+    // als öffentlich markierten Termine verlassen das Gerät. Members-only-Termine
+    // (Titel/Beschreibung/Ort) sieht der Signaling-Server dadurch nie — sie laufen
+    // ohnehin nur über den verschlüsselten Hausstand-Abgleich an die Mitglieder.
+    const publicEvents = events.filter(e => e.public === true);
+    const eventsJson = JSON.stringify(publicEvents);
     const timestamp = Date.now();
     const canonical = `calendar-broadcast|${spaceId}|${identity.aregolandId}|${timestamp}|${eventsJson}`;
     let signature: string;

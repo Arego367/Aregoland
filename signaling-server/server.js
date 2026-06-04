@@ -6493,7 +6493,11 @@ const server = createServer(async (req, res) => {
       const now = new Date().toISOString();
       db.run(`INSERT INTO calendar_subscriptions (sub_token, space_id, created_at) VALUES (?, ?, ?)`,
         [subToken, spaceId, now]);
-      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+      // Aufgabe 366f: NUR is_public = 1. Ein Abo-Token ist anonym und für jeden
+      // frei zu haben — ohne diesen Filter bekäme jeder Abonnent auch die nicht-
+      // öffentlichen (members-only) Termine des Raums im Klartext. ICS-Feed (6816)
+      // und Public-Render (18054) filtern bereits so; der JSON-Pfad zog nach.
+      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ? AND is_public = 1`, [spaceId]);
       const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule]) => ({
         post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule,
       }));
@@ -6639,7 +6643,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid token' }));
         return;
       }
-      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+      // Aufgabe 366f: NUR is_public = 1 — analog zum Subscribe-Response oben und
+      // zum ICS-Feed (6816). Vorher gab dieser Pull anonymen Abonnenten auch die
+      // members-only-Termine (Titel/Beschreibung/Ort) im Klartext heraus.
+      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ? AND is_public = 1`, [spaceId]);
       const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule]) => ({
         post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule,
       }));

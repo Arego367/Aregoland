@@ -200,6 +200,43 @@ async function run() {
       const data = await res.json();
       assertTrue(data.ok === true, 'ok');
     });
+
+    // Aufgabe 366f: Der Feed darf NUR is_public = 1 herausgeben. Ein bösartiger/
+    // alter Client könnte trotzdem nicht-öffentliche Events pushen — der Server
+    // muss sie beim Abruf (Subscribe-Response UND JSON-Feed) unterdrücken, genau
+    // wie der ICS-Feed. Wir pushen ein gemischtes Snapshot und prüfen beide Wege.
+    await check('6. is_public-Filter: nur öffentliche Events im Feed', async () => {
+      const mixed = [
+        { post_id: 'pub1', title: 'Sommerfest', event_date: '2026-07-01', public: true },
+        { post_id: 'priv1', title: 'Internes Treffen', event_date: '2026-07-02', description: 'geheim', public: false },
+      ];
+      const mixedJson = JSON.stringify(mixed);
+      const ts = Date.now();
+      const canonical = `calendar-broadcast|${spaceId}|${founder.aregolandId}|${ts}|${mixedJson}`;
+      const sig = await signCanonical(founder.privateKey, canonical);
+      const pushRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events_json: mixedJson, sender_id: founder.aregolandId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(pushRes.status, 200, 'push status');
+
+      // a) Subscribe-Response trägt nur das öffentliche Event.
+      const subRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscribe`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      assertEq(subRes.status, 200, 'subscribe status');
+      const subData = await subRes.json();
+      const subIds = (subData.events ?? []).map(e => e.post_id).sort();
+      assertEq(JSON.stringify(subIds), JSON.stringify(['pub1']), 'subscribe events only public');
+
+      // b) JSON-Feed über den Token trägt ebenfalls nur das öffentliche Event.
+      const feedRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-feed?token=${encodeURIComponent(subData.sub_token)}`);
+      assertEq(feedRes.status, 200, 'feed status');
+      const feedData = await feedRes.json();
+      const feedIds = (feedData.events ?? []).map(e => e.post_id).sort();
+      assertEq(JSON.stringify(feedIds), JSON.stringify(['pub1']), 'feed events only public');
+    });
   } finally {
     child.kill('SIGTERM');
     await new Promise((r) => setTimeout(r, 200));
