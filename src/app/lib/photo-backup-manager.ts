@@ -28,7 +28,7 @@ import {
   commitFile,
   reportFileReplica,
   uploadBlobWithChain,
-  DesktopOfflineQueuedError,
+  DesktopOfflineError,
   type CloudFolder,
 } from '@/app/lib/cloud-api';
 import { encryptForUpload } from '@/app/lib/cloud-crypto';
@@ -212,13 +212,14 @@ async function processQueue(): Promise<void> {
         const folder = await ensureAufnahmenFolder(identity);
         await uploadOneItem(item, identity, folder.id);
       } catch (err) {
-        // Bei Desktop-offline geben wir dem Provider eine zweite Chance über
-        // die Inbox-Pufferung (1227c). Andere Fehler: in die Retry-Queue.
-        if (err instanceof DesktopOfflineQueuedError) {
-          console.info('[photo-backup] Desktop offline — gepuffert serverseitig');
-          continue;
+        // 373: Kein Server-Puffer mehr — auch Desktop-offline landet in der
+        // lokalen Retry-Queue, damit die Aufnahme nicht verloren geht und beim
+        // nächsten Lauf (PC wieder erreichbar) erneut hochgeladen wird.
+        if (err instanceof DesktopOfflineError) {
+          console.info('[photo-backup] PC-Wolke offline — Aufnahme in Retry-Queue');
+        } else {
+          console.warn('[photo-backup] upload failed, retry-queue', err);
         }
-        console.warn('[photo-backup] upload failed, retry-queue', err);
         const retries = loadRetryQueue(identity.aregolandId);
         retries.push(item);
         saveRetryQueue(identity.aregolandId, retries);

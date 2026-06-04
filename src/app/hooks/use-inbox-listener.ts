@@ -488,23 +488,6 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // 1227c: PC-Wolke ist wieder online. Server hat unsere bei
-        // Cross-Device-Upload/-Download gepufferte Anfrage abgespult; das
-        // UI (CloudScreen / SpaceCloudTab) hört auf das Event und kann
-        // gespeicherte Anfragen erneut auslösen.
-        if (msg.type === 'desktop_back_online') {
-          window.dispatchEvent(new CustomEvent('aregoland-desktop-back-online', {
-            detail: {
-              owner: msg.owner,
-              requestId: msg.request_id,
-              op: msg.op,
-              storageKey: msg.storage_key,
-              queuedAt: msg.queued_at,
-            },
-          }));
-          return;
-        }
-
         // 1175c: Sender-Key-Share von einem anderen Raum-Mitglied empfangen.
         // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
         // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.

@@ -63,7 +63,7 @@ import {
   type SpaceCloudFileDeleteRequest,
   type SpaceFileVersionsResponse, type SpaceRetentionMode,
 } from '@/app/lib/space-cloud-api';
-import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopOfflineQueuedError } from '@/app/lib/cloud-api';
+import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopOfflineError } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
   encryptSpaceFileForUpload, decryptSpaceFileDownload,
@@ -639,7 +639,7 @@ export default function SpaceCloudTab({
       await refreshSpaceVersions();
       await reload();
     } catch (err) {
-      if (err instanceof DesktopOfflineQueuedError) {
+      if (err instanceof DesktopOfflineError) {
         setVersionsError(t('cloud.desktopOffline'));
       } else {
         setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');

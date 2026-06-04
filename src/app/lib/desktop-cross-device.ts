@@ -9,9 +9,10 @@
  * piepen.
  *
  * Aregoland-Linie: Server-Server-Pipe ist live, kein Persistenz-Cache. Bei
- * offline-Tauri puffert der Server nur die Anfrage-Metadaten (24h) und
- * meldet via Anfrager-Inbox `desktop_back_online`, sobald die PC-Wolke
- * wieder erreichbar ist — das Anfrager-UI löst dann den Retry aus.
+ * offline-Tauri gibt es KEINEN Server-Puffer (373): der Server meldet sofort
+ * `desktop_offline` und schickt dem PC einen inhaltsfreien Weck-Ruf. Der
+ * Anfrager wiederholt seinen Versuch selbst, sobald die PC-Wolke erreichbar
+ * ist.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
 
@@ -25,20 +26,18 @@ export interface CrossDeviceBridgeContext {
 
 export type CrossDeviceUploadResult =
   | { mode: 'live'; ok: true }
-  | { mode: 'queued'; ok: false; requestId: string };
+  | { mode: 'offline'; ok: false };
 
-export class DesktopOfflineQueuedError extends Error {
-  readonly requestId: string;
-  constructor(requestId: string, message: string) {
+export class DesktopOfflineError extends Error {
+  constructor(message: string) {
     super(message);
-    this.name = 'DesktopOfflineQueuedError';
-    this.requestId = requestId;
+    this.name = 'DesktopOfflineError';
   }
 }
 
 interface BridgeResponse {
   ok: boolean;
-  mode: 'live' | 'queued';
+  mode: 'live' | 'offline';
   request_id?: string;
   relay_url?: string;
   message?: string;
@@ -68,7 +67,7 @@ async function requestBridge(
   } catch {
     throw new Error(`bridge_request_invalid_response_${res.status}`);
   }
-  if (!res.ok && body.mode !== 'queued') {
+  if (!res.ok && body.mode !== 'offline') {
     throw new Error(body.error || `bridge_request_failed_${res.status}`);
   }
   return body;
@@ -76,9 +75,8 @@ async function requestBridge(
 
 /**
  * Cross-Device-Upload: Blob über das Server-Relay an die Tauri-PC-Wolke des
- * Eigentümers pipen. Bei offline-Tauri wirft `DesktopOfflineQueuedError` —
- * der Aufrufer entscheidet, ob er es als „später automatisch nochmal" zeigt
- * oder den Anfrager-Retry abwartet.
+ * Eigentümers pipen. Bei offline-Tauri wirft `DesktopOfflineError` — der
+ * Aufrufer zeigt eine „PC offline, später nochmal versuchen"-Meldung.
  */
 export async function uploadViaDesktopBridge(
   bridgeToken: string,
@@ -87,10 +85,9 @@ export async function uploadViaDesktopBridge(
   ctx: CrossDeviceBridgeContext,
 ): Promise<void> {
   const bridge = await requestBridge(bridgeToken, ctx);
-  if (bridge.mode === 'queued' || !bridge.relay_url) {
-    throw new DesktopOfflineQueuedError(
-      bridge.request_id || '',
-      bridge.message || 'Die PC-Wolke ist offline — der Versuch wird automatisch wiederholt.',
+  if (bridge.mode === 'offline' || !bridge.relay_url) {
+    throw new DesktopOfflineError(
+      bridge.message || 'Die PC-Wolke ist offline — versuche es später nochmal.',
     );
   }
   const putRes = await fetch(`${BASE}${bridge.relay_url}`, {
@@ -108,7 +105,7 @@ export async function uploadViaDesktopBridge(
 /**
  * Cross-Device-Download: Bytes über das Server-Relay aus der Tauri-PC-Wolke
  * ziehen. Gibt das (verschlüsselte) Blob zurück. Bei offline-Tauri:
- * `DesktopOfflineQueuedError`.
+ * `DesktopOfflineError`.
  */
 export async function downloadViaDesktopBridge(
   bridgeToken: string,
@@ -116,10 +113,9 @@ export async function downloadViaDesktopBridge(
   ctx: CrossDeviceBridgeContext,
 ): Promise<Blob> {
   const bridge = await requestBridge(bridgeToken, ctx);
-  if (bridge.mode === 'queued' || !bridge.relay_url) {
-    throw new DesktopOfflineQueuedError(
-      bridge.request_id || '',
-      bridge.message || 'Die PC-Wolke ist offline — der Versuch wird automatisch wiederholt.',
+  if (bridge.mode === 'offline' || !bridge.relay_url) {
+    throw new DesktopOfflineError(
+      bridge.message || 'Die PC-Wolke ist offline — versuche es später nochmal.',
     );
   }
   const getRes = await fetch(`${BASE}${bridge.relay_url}`);

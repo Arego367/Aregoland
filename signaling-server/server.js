@@ -4279,12 +4279,7 @@ setInterval(() => {
     if (fresh.length === 0) inboxPending.delete(k);
     else                    inboxPending.set(k, fresh);
   }
-  // 1227c: abgelaufene Desktop-Queue-Einträge + steckengebliebene Relays
-  for (const [owner, items] of desktopRequestQueue) {
-    const fresh = items.filter(i => i.expires > now);
-    if (fresh.length === 0) desktopRequestQueue.delete(owner);
-    else                    desktopRequestQueue.set(owner, fresh);
-  }
+  // 1227c: steckengebliebene Desktop-Relays abräumen (373: kein 24h-Queue mehr).
   for (const [requestId, relay] of desktopRelays) {
     if (relay.expires && relay.expires < now) {
       try { relay.cleanup?.(new Error('relay_timeout')); } catch {}
@@ -4407,14 +4402,14 @@ setInterval(() => {
 // einen kurzlebigen Relay-Token. Hinter dem Relay-URL pipet der Server die
 // Bytes live zwischen HTTP-Request und WS-Frames — Strikte Aregoland-Linie:
 // niemals Datei-Bytes in einem persistenten Cache. Wenn beide Endpunkte
-// online sind, fließen die Bytes; wenn die Tauri-App offline ist, wird die
-// Anfrage (nur Metadaten, keine Bytes) in `desktopRequestQueue` mit 24h-TTL
-// gepuffert und bei der nächsten Tauri-Reconnect an die Anfrager-Inbox
-// (Card 6.73 Inbox-Relay-Pfad) als `desktop_back_online`-Push zurückgemeldet.
+// online sind, fließen die Bytes; ist die Tauri-App offline, gibt es KEINEN
+// Server-Puffer (373): die Anfrage bekommt sofort `desktop_offline` zurück,
+// und das Ziel-Gerät erhält einen inhaltsfreien Weck-Ruf (`wakeupTargetDevices`)
+// — der PC ist als Always-On-Gerät ohnehin der ideale dauerhaft erreichbare
+// Knoten. Der Anfrager wiederholt beim nächsten Versuch, sobald der PC online
+// ist.
 const desktopSessions = new Map(); // aregolandId → Set<WebSocket>
-const desktopRequestQueue = new Map(); // aregolandId → Array<{request_id,op,storage_key,mime_type,size_bytes,requester_id,queued_at,expires}>
 const desktopRelays = new Map(); // request_id → live relay-state
-const DESKTOP_QUEUE_TTL_MS = 24 * 60 * 60 * 1000;
 const DESKTOP_RELAY_TTL_MS = 15 * 60 * 1000;
 const DESKTOP_CHUNK_SIZE = 64 * 1024; // 64 KiB raw → ~88 KiB base64 pro WS-Frame
 // Rückstau-Marken für den Relay-Upload (Audit 276b, Punkt 2): überschreitet die
@@ -4424,16 +4419,13 @@ const DESKTOP_CHUNK_SIZE = 64 * 1024; // 64 KiB raw → ~88 KiB base64 pro WS-Fr
 // langsamen PC-App unbegrenzt zu wachsen.
 const DESKTOP_RELAY_HWM = 8 * 1024 * 1024; // 8 MiB
 const DESKTOP_RELAY_LWM = 2 * 1024 * 1024; // 2 MiB
-const DESKTOP_MAX_QUEUE_PER_OWNER = 50;
 
 function registerDesktopSession(aregolandId, ws) {
   if (!aregolandId) return;
   if (!desktopSessions.has(aregolandId)) desktopSessions.set(aregolandId, new Set());
   desktopSessions.get(aregolandId).add(ws);
-  // Beim Reconnect: gepufferte Anfragen an die jeweiligen Anfrager-Inboxen
-  // zurückspielen. Tauri selbst muss nichts tun — der Anfrager triggert den
-  // Retry, sobald er den `desktop_back_online`-Inbox-Push sieht.
-  replayDesktopQueue(aregolandId);
+  // 373: Kein Server-Puffer mehr — beim Reconnect gibt es nichts zurückzuspielen.
+  // Der Anfrager wiederholt seinen Versuch von sich aus, sobald der PC online ist.
 }
 
 function unregisterDesktopSession(aregolandId, ws) {
@@ -4457,44 +4449,6 @@ function findDesktopSession(aregolandId) {
     if (ws.readyState === 1) return ws;
   }
   return null;
-}
-
-function queueDesktopRequest(owner, entry) {
-  const items = desktopRequestQueue.get(owner) ?? [];
-  items.push(entry);
-  // Cap pro Eigentümer — alte Einträge fallen raus, falls Tauri sehr lange
-  // offline ist und der Anfrager hartnäckig retryt.
-  desktopRequestQueue.set(owner, items.slice(-DESKTOP_MAX_QUEUE_PER_OWNER));
-}
-
-function replayDesktopQueue(owner) {
-  const items = desktopRequestQueue.get(owner);
-  if (!items || items.length === 0) return;
-  const now = Date.now();
-  for (const item of items) {
-    if (item.expires <= now) continue;
-    const notify = JSON.stringify({
-      type: 'desktop_back_online',
-      owner,
-      request_id: item.request_id,
-      op: item.op,
-      storage_key: item.storage_key,
-      mime_type: item.mime_type,
-      queued_at: item.queued_at,
-    });
-    const inboxRoom = `inbox:${item.requester_id}`;
-    const requesterRoom = rooms.get(inboxRoom);
-    let delivered = false;
-    if (requesterRoom) {
-      for (const ws of requesterRoom) {
-        if (ws.readyState === 1) {
-          try { ws.send(notify); delivered = true; } catch {}
-        }
-      }
-    }
-    if (!delivered) storePending(inboxRoom, Buffer.from(notify));
-  }
-  desktopRequestQueue.delete(owner);
 }
 
 // 1227c: Bridge-Token aus dem upload-/download-url-Endpoint wieder einlesen.
@@ -10841,11 +10795,11 @@ const server = createServer(async (req, res) => {
   //   - online  → mintet einen Relay-Token (5-15 min) und liefert die
   //               passende `relay_url` zurück. Anfrager piped die Bytes
   //               dort hin (oder zieht sie dort runter).
-  //   - offline → puffert die Anfrage in `desktopRequestQueue` (24h TTL,
-  //               nur Metadaten) und meldet `desktop_offline` zurück.
-  //               Beim nächsten Tauri-Reconnect bekommt der Anfrager über
-  //               seine Inbox einen `desktop_back_online`-Push, kann den
-  //               Retry auslösen.
+  //   - offline → KEIN Server-Puffer (373). Meldet sofort `desktop_offline`
+  //               zurück und schickt dem Ziel-Gerät einen inhaltsfreien
+  //               Weck-Ruf (`wakeupTargetDevices`), damit der Always-On-PC
+  //               schneller online kommt. Der Anfrager wiederholt selbst,
+  //               sobald der PC erreichbar ist.
   if (req.method === 'POST' && req.url === '/aregoland-desktop/bridge-request') {
     try {
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -10910,25 +10864,16 @@ const server = createServer(async (req, res) => {
         }));
         return;
       }
-      const requestId = randomUUID();
-      const now = Date.now();
-      queueDesktopRequest(owner, {
-        request_id: requestId,
-        op,
-        storage_key: storageKey,
-        mime_type: mimeType,
-        size_bytes: Number(parsed.size_bytes || 0),
-        requester_id: requester,
-        queued_at: now,
-        expires: now + DESKTOP_QUEUE_TTL_MS,
-      });
+      // 373: Kein Server-Puffer. Inhaltsfreier Weck-Ruf an die Geräte des
+      // Eigentümers, damit der Always-On-PC schneller online kommt; der
+      // Anfrager wiederholt selbst, sobald der PC erreichbar ist.
+      wakeupTargetDevices(owner);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: false,
-        mode: 'queued',
+        mode: 'offline',
         error: 'desktop_offline',
-        request_id: requestId,
-        message: 'Die PC-Wolke ist gerade offline. Wir versuchen es automatisch nochmal, sobald sie online ist.',
+        message: 'Die PC-Wolke ist gerade offline. Versuche es nochmal, sobald der PC erreichbar ist.',
       }));
     } catch (err) {
       console.error('[Cloud-1227c] POST /aregoland-desktop/bridge-request:', err.message);

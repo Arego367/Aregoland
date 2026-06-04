@@ -47,7 +47,7 @@ import {
   getFileVersions, getFileVersionUploadUrl, commitFileVersion,
   restoreFileVersion, deleteFileVersion, setFileRetention,
   setFileTags,
-  DesktopOfflineQueuedError,
+  DesktopOfflineError,
   type CloudFolder, type CloudFile, type FileVersionsResponse, type RetentionMode,
 } from '@/app/lib/cloud-api';
 import {
@@ -636,10 +636,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       });
       await reload();
     } catch (err) {
-      // 1227c: PC-Wolke offline → ehrliche Meldung; Server hat die Anfrage
-      // gepuffert, wir hören auf `aregoland-desktop-back-online` und der
-      // Nutzer kann den Upload neu starten.
-      if (err instanceof DesktopOfflineQueuedError) {
+      // 1227c/373: PC-Wolke offline → ehrliche Meldung, KEIN Server-Puffer.
+      // Der Nutzer wiederholt den Upload selbst, sobald der PC erreichbar ist.
+      if (err instanceof DesktopOfflineError) {
         setError(t('cloud.desktopOffline'));
       } else {
         setError(err instanceof Error ? err.message : 'upload_failed');
@@ -915,7 +914,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       await refreshVersions();
       await reload();
     } catch (err) {
-      if (err instanceof DesktopOfflineQueuedError) {
+      if (err instanceof DesktopOfflineError) {
         setVersionsError(t('cloud.desktopOffline'));
       } else {
         setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');

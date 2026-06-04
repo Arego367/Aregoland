@@ -18,13 +18,13 @@ import {
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
 import {
-  DesktopOfflineQueuedError,
+  DesktopOfflineError,
   downloadViaDesktopBridge,
   uploadViaDesktopBridge,
   type CrossDeviceBridgeContext,
 } from '@/app/lib/desktop-cross-device';
 
-export { DesktopOfflineQueuedError } from '@/app/lib/desktop-cross-device';
+export { DesktopOfflineError } from '@/app/lib/desktop-cross-device';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -628,9 +628,9 @@ export async function uploadBlobWithChain(
             await uploadViaDesktopBridge(candidate.desktop_bridge_token, blob, contentType, crossDevice);
             return { provider: candidate.provider, storage_key: candidate.storage_key };
           } catch (bridgeErr) {
-            if (bridgeErr instanceof DesktopOfflineQueuedError) {
-              // PC-Wolke offline → letzter Versuch hier, Aufrufer entscheidet
-              // ob er den Folge-`desktop_back_online`-Inbox-Push abwartet.
+            if (bridgeErr instanceof DesktopOfflineError) {
+              // PC-Wolke offline → kein Server-Puffer (373); der Aufrufer zeigt
+              // „PC offline" und der Nutzer wiederholt selbst, sobald er online ist.
               lastErr = bridgeErr;
               continue;
             }

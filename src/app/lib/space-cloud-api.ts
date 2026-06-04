@@ -26,7 +26,7 @@ import {
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
 import {
-  DesktopOfflineQueuedError,
+  DesktopOfflineError,
   downloadViaDesktopBridge,
   uploadViaDesktopBridge,
   type CrossDeviceBridgeContext,
@@ -773,7 +773,7 @@ export async function uploadBlobToSpaceChain(
             await uploadViaDesktopBridge(candidate.desktop_bridge_token, blob, contentType, crossDevice);
             return { provider: candidate.provider, storage_key: candidate.storage_key };
           } catch (bridgeErr) {
-            if (bridgeErr instanceof DesktopOfflineQueuedError) {
+            if (bridgeErr instanceof DesktopOfflineError) {
               lastErr = bridgeErr;
               continue;
             }

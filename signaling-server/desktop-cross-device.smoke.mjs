@@ -16,9 +16,11 @@
 //
 // Drei Szenarien:
 //   1) Live-Pfad: Tauri online, Browser-Upload + -Download byte-identisch.
-//   2) Offline-Pfad: Tauri WS geschlossen, Browser-Upload → mode:'queued'.
-//   3) Backlog-Replay: Tauri reconnect, Browser sieht `desktop_back_online`-
-//      Push in der Inbox-Room-WS.
+//   2) Offline-Pfad: Tauri WS geschlossen, Browser-Upload → mode:'offline'.
+//      373: KEIN Server-Puffer mehr — die Antwort trägt kein `request_id`.
+//   3) Reconnect: Tauri verbindet wieder. 373: KEIN `desktop_back_online`-
+//      Replay mehr — die Anfrager-Inbox bleibt still, der Anfrager wiederholt
+//      selbst (hier: erneuter Bridge-Request → mode:'live').
 //
 // Lauf: `node signaling-server/desktop-cross-device.smoke.mjs`.
 
@@ -280,7 +282,9 @@ async function run() {
   const bridgeToken = cand.desktop_bridge_token;
   console.log('  ✓ upload-url-Antwort enthält desktop_bridge_token');
 
-  // ── 3) Tauri-Gerät noch nicht verbunden → Bridge-Request → mode:'queued'
+  // ── 3) Tauri-Gerät noch nicht verbunden → Bridge-Request → mode:'offline'
+  // 373: KEIN Server-Puffer mehr — sofort ehrliche Offline-Meldung, kein
+  // request_id, der Server pufft nichts.
   {
     const requester = OWNER;
     const tsq = Date.now();
@@ -297,16 +301,15 @@ async function run() {
     assertEq(res.status, 200, 'bridge-request status (offline)');
     const body = await res.json();
     assertEq(body.ok, false, 'bridge-request ok=false (offline)');
-    assertEq(body.mode, 'queued', 'bridge-request mode=queued');
+    assertEq(body.mode, 'offline', 'bridge-request mode=offline');
     assertEq(body.error, 'desktop_offline', 'bridge-request error=desktop_offline');
-    assertTrue(typeof body.request_id === 'string' && body.request_id.length > 0, 'request_id vorhanden');
-    console.log('  ✓ Tauri offline → mode:queued, ehrliche Meldung');
+    assertTrue(body.request_id === undefined, '373: kein request_id (kein Server-Puffer)');
+    console.log('  ✓ Tauri offline → mode:offline, kein Server-Puffer');
   }
 
-  // ── 4) Tauri-Gerät verbindet → Anfrager-Inbox bekommt desktop_back_online
-  // Wir hängen einen Inbox-WS für OWNER an und prüfen, dass der Backlog-
-  // Replay den Push schickt. Dann disconnecten wir, damit OWNER's Inbox
-  // bei der Tauri-Reconnect-Spülung wieder live ist.
+  // ── 4) Tauri-Gerät verbindet wieder. 373: KEIN desktop_back_online-Replay.
+  // Wir hängen einen Inbox-WS für OWNER an und prüfen, dass der Reconnect
+  // GENAU NICHTS in die Anfrager-Inbox spielt (kein Server-Puffer).
   const inboxWs = new WebSocket(WS_URL);
   await new Promise((r) => inboxWs.once('open', r));
   {
@@ -330,9 +333,8 @@ async function run() {
   await new Promise((r) => setTimeout(r, 250));
 
   const backOnline = inboxMessages.find(m => m.type === 'desktop_back_online');
-  assertTrue(!!backOnline, '1227c: Anfrager-Inbox bekommt desktop_back_online');
-  assertEq(backOnline.op, 'upload', 'back_online.op=upload');
-  console.log('  ✓ Tauri reconnect → desktop_back_online im Anfrager-Inbox');
+  assertTrue(!backOnline, '373: KEIN desktop_back_online im Anfrager-Inbox (kein Puffer)');
+  console.log('  ✓ Tauri reconnect → kein Replay (Server-Puffer ist raus)');
 
   // ── 5) Bridge-Request erneut → mode:'live' + relay_url
   let relayUrl;
@@ -476,9 +478,9 @@ async function run() {
     console.log('  ✓ Negativ: relay/upload ohne Token → 401');
   }
 
-  // ── 13) Disconnect Tauri, neue Bridge-Request → queued; Datei-Download
+  // ── 13) Disconnect Tauri, neue Bridge-Request → offline; Datei-Download
   // jetzt scheitert mit desktop_offline (zweite Bridge-Request, Token immer
-  // noch frisch — Server nimmt einfach den neuen Status auf).
+  // noch frisch — Server nimmt einfach den neuen Status auf, ohne zu puffern).
   tauri.disconnect();
   await new Promise((r) => setTimeout(r, 200));
   {
@@ -492,8 +494,8 @@ async function run() {
     });
     assertEq(res.status, 200, 'bridge-request nach disconnect status');
     const body = await res.json();
-    assertEq(body.mode, 'queued', 'nach disconnect mode=queued');
-    console.log('  ✓ Tauri-Disconnect → Folge-Bridge-Request wieder queued');
+    assertEq(body.mode, 'offline', 'nach disconnect mode=offline');
+    console.log('  ✓ Tauri-Disconnect → Folge-Bridge-Request wieder offline');
   }
 
   try { inboxWs.close(); } catch {}
