@@ -25,7 +25,8 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
-import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1097,6 +1098,27 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         // Space-Sync empfangen (von jedem Mitglied, nicht nur Gründer)
+        // 366c: E2E-verschlüsselter Voll-Sync. Der Server reicht nur den opaken
+        // Envelope durch; hier entschlüsseln und als Klartext-`space_sync` erneut
+        // durch denselben Handler schicken (gleiche Merge-/Filter-/Notify-Logik),
+        // danach is_child empfänger-seitig über /is-child/lookup anreichern.
+        if (msg.type === 'space_sync_enc' && typeof msg.space_id === 'string' && msg.enc) {
+          const id = identity;
+          if (!id?.aregolandId) return;
+          const myId = id.aregolandId;
+          const encSpaceId = msg.space_id;
+          decryptSpaceSync(msg.enc, myId).then((payload) => {
+            if (!payload) return;
+            handleMessage(ws, {
+              data: JSON.stringify({ ...payload, type: 'space_sync', space_id: encSpaceId }),
+            } as unknown as MessageEvent);
+            enrichSpaceIsChild(encSpaceId, myId, getSigningKey(id)).then((changed) => {
+              if (changed) notifySpacesChanged();
+            }).catch(() => {});
+          }).catch(() => {});
+          return;
+        }
+
         if (msg.type === 'space_sync' && typeof msg.space_id === 'string') {
           try {
             const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');

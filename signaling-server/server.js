@@ -7611,10 +7611,15 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/space-sync') {
     try {
       const body = await readBody(req);
-      const { target_user_id, payload } = JSON.parse(body);
-      if (!target_user_id || !payload) {
+      const { target_user_id, payload, enc, space_id: bodySpaceId } = JSON.parse(body);
+      // 366c: Zwei Pfade. Neu: `enc` = opaker E2E-Envelope (libsignal-Ciphertext)
+      // + Klartext-`space_id` (Routing/Enforcement) — der Server sieht den
+      // Hausstand nie. Legacy: `payload` = Klartext-JSON (Alt-Clients vor 366c).
+      const spaceId = (typeof bodySpaceId === 'string' && bodySpaceId)
+        || (payload && payload.space_id) || null;
+      if (!target_user_id || (!payload && !enc)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_user_id und payload erforderlich' }));
+        res.end(JSON.stringify({ error: 'target_user_id und payload/enc erforderlich' }));
         return;
       }
 
@@ -7639,8 +7644,10 @@ const server = createServer(async (req, res) => {
       // Aufgabe 1168 Sub c: gesperrte Räume dürfen keine Sync-Pushes mehr
       // senden — der Empfänger soll den letzten Stand sehen, nicht laufende
       // Updates. Karenz bleibt durch (Banner-Phase = volle Funktion).
-      if (payload.space_id) {
-        const sub = loadSpaceSubscription(payload.space_id);
+      // 366c: gegen `spaceId` (Klartext-Top-Level) statt `payload.space_id`,
+      // da der verschlüsselte Pfad keinen Klartext-Payload mehr hat.
+      if (spaceId) {
+        const sub = loadSpaceSubscription(spaceId);
         if (sub) {
           const effective = computePayStatusFromExpiry(sub.pay_status, sub.paid_until);
           if (effective === 'suspended' || effective === 'deleted_pending') {
@@ -7654,8 +7661,8 @@ const server = createServer(async (req, res) => {
       // Aufgabe 1208: Permanent-Bann-Enforcement. Über die Aregoland-ID ODER
       // den EUDI-Hash (Zweit-Profil-Schutz). Geht dem Soft-Block-Check voraus —
       // wenn ein User dauerhaft gesperrt ist, ist Soft-Block irrelevant.
-      if (payload.space_id) {
-        const ban = findActiveSpaceBan(payload.space_id, callerId);
+      if (spaceId) {
+        const ban = findActiveSpaceBan(spaceId, callerId);
         if (ban) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
@@ -7674,8 +7681,8 @@ const server = createServer(async (req, res) => {
       // ebenfalls über diesen Endpoint — aber der Aufrufer hat dann ohnehin
       // keine Berechtigung, sie zu setzen; Soft-Block bleibt der Standard-
       // Filter für „darfst hier nichts mehr schreiben".
-      if (payload.space_id) {
-        const block = findActiveSoftBlock(callerId, 'space-post', payload.space_id);
+      if (spaceId) {
+        const block = findActiveSoftBlock(callerId, 'space-post', spaceId);
         if (block) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
@@ -7689,9 +7696,17 @@ const server = createServer(async (req, res) => {
         }
       }
 
-      // 4.11: is_child-Propagation. Für jedes Member im Payload den FSK-
-      // Status nachschlagen — Kinder sind FSK 6/12 (haben mindestens einen
-      // Verwalter eingetragen). Nicht-Kinder bekommen das Flag explizit
+      // 366c: Verschlüsselter Pfad — der Server reicht nur den opaken Envelope
+      // durch (kein Payload-Parsing, kein is_child-Lookup; die Anreicherung macht
+      // der Empfänger über /is-child/lookup). `space_id` bleibt Klartext fürs
+      // Routing/Enforcement oben und für die Empfänger-Dedup.
+      let msg;
+      if (enc) {
+        msg = JSON.stringify({ type: 'space_sync_enc', space_id: spaceId, enc });
+      } else {
+      // 4.11: is_child-Propagation (NUR Legacy-Klartext-Pfad). Für jedes Member im
+      // Payload den FSK-Status nachschlagen — Kinder sind FSK 6/12 (haben mindestens
+      // einen Verwalter eingetragen). Nicht-Kinder bekommen das Flag explizit
       // entfernt, damit ein stale Wert aus älteren Senderdaten nicht
       // durchrutscht. Bei Server-Fehlern bleibt das Flag bestehen — der
       // Read-Side-ODER aus 4.10 schützt weiter über die Eltern-Markierung.
@@ -7735,7 +7750,8 @@ const server = createServer(async (req, res) => {
         }
       }
 
-      const msg = JSON.stringify({ type: 'space_sync', ...payload });
+        msg = JSON.stringify({ type: 'space_sync', ...payload });
+      }
 
       // Online per WebSocket
       const userSockets = onlineUsers.get(target_user_id);
@@ -7755,8 +7771,8 @@ const server = createServer(async (req, res) => {
       // Snapshot des Spaces für Replay an offline Mitglieder. Scoped Knoten
       // bekommen den Voll-Sync NICHT — sie würden sonst Mitglieder/Aufgaben
       // sehen, die ihren Räumen nicht zugewiesen sind (Disney-Privacy).
-      if (payload && payload.space_id) {
-        const hausNodes = getHausWeitNodeSocketsForSpace(payload.space_id);
+      if (spaceId) {
+        const hausNodes = getHausWeitNodeSocketsForSpace(spaceId);
         for (const nodeWs of hausNodes) {
           try { nodeWs.send(msg); } catch {}
         }

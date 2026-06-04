@@ -7,6 +7,8 @@
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { getSessionToken } from '@/app/auth/session-token';
+import { loadIdentity } from '@/app/auth/identity';
+import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -493,9 +495,11 @@ export interface SpaceSyncPayload {
   template: string;
   color: string;
   founderId: string;
-  // 4.11: `is_child` wird vom `/space-sync`-Server-Handler per FSK-Lookup
-  // angereichert, bevor der Payload an die anderen Mitglieder verteilt wird.
-  // Client-Aufrufer müssen das Feld nicht setzen.
+  // 4.11/366c: `is_child` reist seit der E2E-Verschlüsselung des Voll-Syncs (366c)
+  // NICHT mehr im Payload — der Server sieht nur Ciphertext und kann es nicht mehr
+  // per FSK-Lookup anreichern. Stattdessen holt der EMPFÄNGER das Flag nach dem
+  // Entschlüsseln über `enrichSpaceIsChild` (signierter `/is-child/lookup`).
+  // Bleibt im Typ optional für Abwärtskompat mit Alt-Klartext-Syncs.
   // 187i: `roles` = Multi-Role-Liste (Aufgabe 187). Optional für Abwärtskompat —
   // Alt-Clients schicken nur `role`, der Empfänger leitet `roles` daraus ab.
   members: { aregolandId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean }[];
@@ -605,10 +609,22 @@ export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayl
     const headers: Record<string, string> = { ...JSON_HEADERS };
     const token = getSessionToken();
     if (token) headers['x-session-token'] = token;
+
+    // 366c: Hausstand E2E verschlüsseln (analog Buchungs-/Abwesenheits-Relay).
+    // Der Server bekommt nur den opaken `enc`-Envelope + `space_id` (Routing und
+    // Sperr-/Bann-/Soft-Block-Enforcement) zu sehen, nie den Klartext-Payload.
+    const myId = loadIdentity()?.aregolandId ?? '';
+    const enc = myId ? await encryptSpaceSync(myId, targetUserId, payload) : null;
+    if (!enc) {
+      // Keine libsignal-Session zum Ziel aufbaubar (kein Pre-Key-Bundle) — Sync
+      // überspringen statt im Klartext zu senden (Grundsatz 366). Der nächste
+      // space_sync_request beim Haus-Öffnen holt nach.
+      return { ok: false };
+    }
     const res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ target_user_id: targetUserId, payload }),
+      body: JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc }),
     });
     if (res.ok) return { ok: true };
     if (res.status === 403) {
@@ -1021,5 +1037,59 @@ export async function lookupIsChild(
     return {};
   } catch {
     return {};
+  }
+}
+
+/**
+ * 366c: Empfänger-seitige `is_child`-Anreicherung nach einem E2E-Voll-Sync.
+ * Seit der Hausstand verschlüsselt über `/space-sync` reist, kann der Server die
+ * Mitglieder nicht mehr mit dem FSK-abgeleiteten `is_child`-Flag versehen (er
+ * sieht nur Ciphertext). Stattdessen fragt der EMPFÄNGER die ihm ohnehin bekannten
+ * Mitglieder-IDs des Hauses über den signierten `/is-child/lookup` ab und patcht
+ * das Flag lokal — gleiche Quelle (FSK 6/12 ODER eingetragener Verwalter) wie der
+ * frühere Server-Lookup, nur ID-Liste statt Klartext-Payload. Spiegelt den
+ * einmaligen Backfill (App.tsx, 4.11), läuft aber pro Sync (neue Mitglieder).
+ *
+ * Liest/schreibt `aregoland_spaces` frisch (der Sync-Apply lief evtl. dazwischen).
+ * Gibt `true` zurück, wenn mindestens ein Flag gesetzt wurde — der Aufrufer feuert
+ * dann `notifySpacesChanged`. Fehlertolerant: bei Netz-/Datenfehler `false`.
+ */
+export async function enrichSpaceIsChild(
+  spaceId: string,
+  callerId: string,
+  signingKey: SigningKey,
+): Promise<boolean> {
+  try {
+    if (!spaceId || !callerId) return false;
+    const raw = localStorage.getItem('aregoland_spaces');
+    if (!raw) return false;
+    const probe: any[] = JSON.parse(raw);
+    const sp = Array.isArray(probe) ? probe.find((s) => s?.id === spaceId) : undefined;
+    if (!sp || !Array.isArray(sp.members)) return false;
+    const missing = sp.members
+      .filter((m: any) => m && typeof m.aregolandId === 'string' && typeof m.is_child !== 'boolean')
+      .map((m: any) => m.aregolandId as string);
+    if (missing.length === 0) return false;
+    const result = await lookupIsChild(callerId, signingKey, Array.from(new Set(missing)));
+    if (!result || Object.keys(result).length === 0) return false;
+    // Frisch nachladen — der Sync-Apply kann zwischenzeitlich geschrieben haben.
+    const raw2 = localStorage.getItem('aregoland_spaces');
+    const spaces2: any[] = raw2 ? JSON.parse(raw2) : probe;
+    const sp2 = Array.isArray(spaces2) ? spaces2.find((s) => s?.id === spaceId) : undefined;
+    if (!sp2 || !Array.isArray(sp2.members)) return false;
+    let changed = false;
+    for (const m of sp2.members) {
+      if (
+        m && typeof m.aregolandId === 'string' && typeof m.is_child !== 'boolean'
+        && Object.prototype.hasOwnProperty.call(result, m.aregolandId)
+      ) {
+        m.is_child = !!result[m.aregolandId];
+        changed = true;
+      }
+    }
+    if (changed) localStorage.setItem('aregoland_spaces', JSON.stringify(spaces2));
+    return changed;
+  } catch {
+    return false;
   }
 }

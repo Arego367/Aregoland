@@ -1,0 +1,118 @@
+// Aufgabe 366c (Server-vs-P2P-Audit 366, Modul 6.x): E2E-Verschlüsselung des
+// Haus-Voll-Syncs (`/space-sync`).
+//
+// Aras-Grundsatz (366, Aregoland.md „Was Aregoland von anderen unterscheidet"):
+// über den Server läuft nur, was technisch unvermeidbar ist, und wo er vermitteln
+// muss, sieht er nur Ciphertext. Der Voll-Sync schickte bis hierher den KOMPLETTEN
+// Hausstand als Klartext-JSON über `/space-sync` — Mitgliederliste mit Klarnamen,
+// Raumstruktur, Posts, Kind-Konfigs, base64-Emojis — und der Server las den Payload
+// sogar inhaltlich aus (FSK/is_child-Lookup) und pufferte ihn 24 h offen in der
+// Inbox (Audit-Befund Schublade 3, Aufgabe 366b/366c).
+//
+// Verfahren 1:1 wie Buchungs-/Abwesenheits-Relay (booking-/absence-relay-crypto.ts):
+// `sendSpaceSync` richtet sich immer an EINEN `target_user_id`; pro Empfänger wird
+// die komplette `SpaceSyncPayload` über die 1:1-libsignal-Session zum Ziel
+// verschlüsselt; der Server relayt/puffert nur den opaken `SpaceSyncEnvelope`
+// (`{ v, sender_aregoland_id, signal_message }`) und sieht den Inhalt nie. `space_id`
+// + `target_user_id` bleiben Klartext — sie sind die unvermeidbare Schublade-1-
+// Metadaten-Grenze: Raum-Sperre, Bann und Soft-Block hängen server-seitig an der
+// Space-/Absender-ID (Payment-/Moderations-Enforcement), Routing an der Ziel-ID.
+//
+// Den is_child-Lookup, den der Server vorher im Klartext-Payload machte, holt jetzt
+// der EMPFÄNGER über den signierten `/is-child/lookup` (ID-Liste statt Klartext-
+// Payload, `enrichSpaceIsChild` in spaces-api.ts).
+//
+// Gibt es keine libsignal-Session zum Ziel (kein Pre-Key-Bundle), liefert
+// `encryptSpaceSync` `null` und der Aufrufer überspringt den Sync (fire-and-forget;
+// der nächste `space_sync_request`-Tick beim Haus-Öffnen holt nach). KEIN Klartext-
+// Fallback — sonst stünde der Hausstand bei jedem fehlschlagenden Aufbau wieder
+// offen (und ein Ziel könnte das durch Weglassen seines Bundles erzwingen).
+
+import type { SpaceSyncPayload } from "@/app/lib/spaces-api";
+
+export interface SpaceSyncEnvelope {
+  /** Schema-Marker (Erweiterungs-Reserve). */
+  v: 1;
+  /** Klartext-Routing-Hilfe: wer hat verschlüsselt — der Empfänger wählt damit die Session. */
+  sender_aregoland_id: string;
+  /** libsignal-Ciphertext über `JSON.stringify(SpaceSyncPayload)`. */
+  signal_message: { type: number; body: string };
+}
+
+/**
+ * Lazy-Import des Signal-Moduls — nur beim ersten Voll-Sync geladen, damit der
+ * restliche Pfad schlank bleibt (gleiches Muster wie booking-/absence-relay).
+ */
+async function loadSignal() {
+  return import("@/app/lib/signal");
+}
+
+/**
+ * Sender-Pfad: verschlüsselt `payload` für `targetUserId` über die
+ * 1:1-libsignal-Session. Gibt `null` zurück, wenn keine Session aufgebaut werden
+ * kann (Ziel hat kein Pre-Key-Bundle veröffentlicht) oder das Signal-Modul nicht
+ * lädt — der Aufrufer überspringt den Sync (fire-and-forget; ein späterer
+ * `space_sync_request` beim Haus-Öffnen holt nach).
+ */
+export async function encryptSpaceSync(
+  myAregolandId: string,
+  targetUserId: string,
+  payload: SpaceSyncPayload,
+): Promise<SpaceSyncEnvelope | null> {
+  if (!myAregolandId || !targetUserId || targetUserId === myAregolandId) return null;
+  try {
+    const signal = await loadSignal();
+    const identity = await signal.initializeSignal();
+    // Bestehende Session wiederverwenden — Haus-Mitglieder teilen i.d.R. schon
+    // eine Session aus der Sender-Key-Verteilung; sonst X3DH aufbauen.
+    let session = signal.getSessionCipher(identity.store, targetUserId, 1);
+    const hasOpen = await signal.hasSignalSession(identity.store, targetUserId, 1);
+    if (!hasOpen) {
+      const built = await signal.establishSession(identity.store, targetUserId, 1);
+      if (!built) return null;
+      session = built;
+    }
+    const signalMessage = await signal.signalEncrypt(session, JSON.stringify(payload));
+    return { v: 1, sender_aregoland_id: myAregolandId, signal_message: signalMessage };
+  } catch (err) {
+    console.warn("[space-sync] Verschlüsselung fehlgeschlagen für", targetUserId, err);
+    return null;
+  }
+}
+
+/**
+ * Empfänger-Pfad: entschlüsselt einen über die Inbox zugestellten
+ * Voll-Sync-Envelope zurück in die `SpaceSyncPayload`. Gibt `null` zurück, wenn
+ * der Envelope fehlt, vom eigenen Konto stammt oder beschädigt ist.
+ */
+export async function decryptSpaceSync(
+  raw: { sender_aregoland_id?: unknown; signal_message?: unknown } | null | undefined,
+  myAregolandId: string,
+): Promise<SpaceSyncPayload | null> {
+  const senderId = raw?.sender_aregoland_id;
+  const signalMessage = raw?.signal_message as { type?: unknown; body?: unknown } | undefined;
+  if (typeof senderId !== "string" || senderId === myAregolandId) return null;
+  if (
+    !signalMessage ||
+    typeof signalMessage !== "object" ||
+    typeof signalMessage.type !== "number" ||
+    typeof signalMessage.body !== "string"
+  ) {
+    return null;
+  }
+  try {
+    const signal = await loadSignal();
+    const identity = await signal.initializeSignal();
+    const session = signal.getSessionCipher(identity.store, senderId, 1);
+    const json = await signal.signalDecrypt(session, {
+      type: signalMessage.type,
+      body: signalMessage.body,
+    });
+    const parsed = JSON.parse(json) as SpaceSyncPayload;
+    if (!parsed || typeof (parsed as { space_id?: unknown }).space_id !== "string") return null;
+    return parsed;
+  } catch (err) {
+    console.warn("[space-sync] Entschlüsselung fehlgeschlagen von", senderId, err);
+    return null;
+  }
+}
