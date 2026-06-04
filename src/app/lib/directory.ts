@@ -8,7 +8,7 @@
 // unsichtbar, obwohl der Schalter lokal noch auf „an" stand. Darum re-registriert
 // `maybeDirectoryHeartbeat` solange der Schalter an ist, vor dem Cutoff erneut
 // (analog zum Invite-Heartbeat in use-inbox-listener).
-import { loadIdentity, signDirectoryRegistration, saveAlId } from "@/app/auth/identity";
+import { loadIdentity, signDirectoryRegistration, signDirectoryRemoval, saveAlId } from "@/app/auth/identity";
 
 export const DISCOVERABLE_KEY = "aregoland_discoverable";
 const HEARTBEAT_KEY = "aregoland_directory_last_heartbeat";
@@ -48,7 +48,17 @@ export async function directoryRegister(aregolandId: string, displayName: string
 
 export async function directoryRemove(aregolandId: string): Promise<boolean> {
   try {
-    const res = await fetch("/directory", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aregolandId }) });
+    // Aufgabe 366l: Löschung mit Eigentümer-Nachweis signieren — der Server lehnt
+    // unsignierte/fremde DELETE /directory sonst ab (sonst könnte jeder einen
+    // fremden Eintrag aus dem Verzeichnis löschen).
+    const identity = loadIdentity();
+    if (!identity) return false;
+    const { signature, timestamp } = await signDirectoryRemoval(identity);
+    const res = await fetch("/directory", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ aregolandId, signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
+    });
     if (res.ok) localStorage.removeItem(HEARTBEAT_KEY);
     return res.ok;
   } catch { return false; }

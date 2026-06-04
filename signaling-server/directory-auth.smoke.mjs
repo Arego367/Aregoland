@@ -20,7 +20,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeIdentity, signDirectory } from './test-child-identity.mjs';
+import { makeIdentity, signDirectory, signDirectoryRemoval } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -60,6 +60,12 @@ async function post(body) {
 }
 async function getPublicKey(id) {
   const r = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(id)}`);
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function del(body) {
+  const r = await fetch(`${BASE}/directory`, {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
@@ -145,6 +151,43 @@ try {
   assertEq(r7.status, 403, '7 fremde Überschreibung abgelehnt');
   const after = await getPublicKey(victim.id);
   assertEq(after.json?.public_key_jwk?.x, victim.jwk.x, '7 Verzeichnis-Key bleibt der ECHTE Opfer-Key');
+
+  // ── Aufgabe 366l: DELETE /directory verlangt denselben Eigentümer-Nachweis ──
+  // 8) DELETE ohne Signatur (alter roher Angriff) → 401, Eintrag bleibt.
+  const d1 = await del({ aregolandId: victim.id });
+  assertEq(d1.status, 401, '8 unsignierte Löschung abgelehnt');
+  assertEq(d1.json?.error, 'auth_required', '8 Fehler');
+  assertEq((await getPublicKey(victim.id)).status, 200, '8 Eintrag bleibt nach unsigniertem DELETE');
+
+  // 9) Angreifer signiert die Löschung mit eigenem Key → 403, Eintrag bleibt.
+  const tsD9 = new Date().toISOString();
+  const sigD9 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attacker.priv,
+    new TextEncoder().encode(victim.id + 'directory-delete' + tsD9));
+  const d2 = await del({
+    aregolandId: victim.id, signature: Buffer.from(sigD9).toString('base64'),
+    timestamp: tsD9, publicKeyJwk: attacker.jwk,
+  });
+  assertEq(d2.status, 403, '9 fremde Löschung abgelehnt');
+  assertEq(d2.json?.error, 'invalid_signature', '9 Fehler');
+  assertEq((await getPublicKey(victim.id)).status, 200, '9 Eintrag bleibt nach fremdem DELETE');
+
+  // 10) Abgelaufener Timestamp, vom Inhaber signiert → 400, Eintrag bleibt.
+  const staleD = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const sigStaleD = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
+    new TextEncoder().encode(victim.id + 'directory-delete' + staleD));
+  const d3 = await del({
+    aregolandId: victim.id, signature: Buffer.from(sigStaleD).toString('base64'),
+    timestamp: staleD, publicKeyJwk: victim.jwk,
+  });
+  assertEq(d3.status, 400, '10 abgelaufene Löschung abgelehnt');
+  assertEq(d3.json?.error, 'timestamp_expired', '10 Fehler');
+  assertEq((await getPublicKey(victim.id)).status, 200, '10 Eintrag bleibt nach abgelaufenem DELETE');
+
+  // 11) Echte, vom Inhaber signierte Löschung → 200, Eintrag ist weg.
+  const d4 = await del(await signDirectoryRemoval(victim));
+  assertEq(d4.status, 200, '11 gültige Löschung Status');
+  assertEq(d4.json?.ok, true, '11 gültige Löschung ok');
+  assertEq((await getPublicKey(victim.id)).status, 404, '11 Eintrag ist nach gültigem DELETE weg');
 
   console.log('\nALL PASS');
 } catch (e) {

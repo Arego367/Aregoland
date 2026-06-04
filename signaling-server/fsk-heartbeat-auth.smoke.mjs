@@ -71,8 +71,10 @@ async function generateIdentity() {
 }
 
 async function run() {
+  // Aufgabe 366l: /fsk/generate ist jetzt CC-only (Bearer AREGOLAND_ADMIN_TOKEN).
+  const ADMIN_TOKEN = 'smoke-admin-token-366l';
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '', AREGOLAND_ADMIN_TOKEN: ADMIN_TOKEN },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const childOutput = [];
@@ -97,11 +99,29 @@ async function run() {
     const spaceId = 'space-smoke-199d';
     const JSON_H = { 'Content-Type': 'application/json' };
 
-    // Code als „CC" erzeugen — interner Generate-Endpoint (kein Auth).
+    // Aufgabe 366l: /fsk/generate ist CC-only. Ohne Admin-Token → 401.
+    await check('generate: ohne Admin-Token → 401', async () => {
+      const res = await fetch(`${BASE}/fsk/generate`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ space_id: spaceId, fsk_stufe: 12 }),
+      });
+      assertEq(res.status, 401, 'status');
+    });
+
+    // Aufgabe 366l: falscher Admin-Token → 403.
+    await check('generate: falscher Admin-Token → 403', async () => {
+      const res = await fetch(`${BASE}/fsk/generate`, {
+        method: 'POST', headers: { ...JSON_H, Authorization: 'Bearer wrong-token' },
+        body: JSON.stringify({ space_id: spaceId, fsk_stufe: 12 }),
+      });
+      assertEq(res.status, 403, 'status');
+    });
+
+    // Code als „CC" erzeugen — interner Generate-Endpoint mit Admin-Token.
     let code = null;
     await check('generate: Code wird erzeugt', async () => {
       const res = await fetch(`${BASE}/fsk/generate`, {
-        method: 'POST', headers: JSON_H,
+        method: 'POST', headers: { ...JSON_H, Authorization: `Bearer ${ADMIN_TOKEN}` },
         body: JSON.stringify({ space_id: spaceId, fsk_stufe: 12 }),
       });
       assertEq(res.status, 200, 'status');

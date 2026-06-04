@@ -142,6 +142,21 @@ export async function signDirectoryRegistration(
 }
 
 /**
+ * Aufgabe 366l: Signiert eine DELETE /directory-Löschung als Inhaber der ID.
+ * Der Server entfernt einen Verzeichnis-Eintrag nur noch gegen diesen Nachweis
+ * (Signatur über `<id>directory-delete<ts>`), sonst könnte jeder einen fremden
+ * Eintrag löschen und das Opfer aus Suche/Kontaktaufnahme aussperren. Wirft,
+ * wenn das Signieren fehlschlägt (z.B. WebAuthn-Touch abgebrochen).
+ */
+export async function signDirectoryRemoval(
+  identity: UserIdentity,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(getSigningKey(identity), identity.aregolandId + 'directory-delete' + timestamp);
+  return { signature, timestamp };
+}
+
+/**
  * Aufgabe 289: Signiert eine POST /eudi/register-Anfrage als Inhaber der ID.
  * Der Server bindet einen EUDI-Hash an eine Aregoland-ID nur noch gegen diesen
  * Nachweis (Signatur über `<id>eudi_register<hash><ts>`), sonst könnte jeder für

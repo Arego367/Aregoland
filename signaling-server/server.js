@@ -17003,13 +17003,37 @@ const server = createServer(async (req, res) => {
   }
 
   // ── DELETE /directory — Nutzer aus dem Verzeichnis entfernen ────────────────
+  // Aufgabe 366l (Sicherheits-Nebenbefund aus 366a): DELETE verlangt — wie das
+  // Gegenstück POST /directory (282) — einen Eigentümer-Nachweis. Ohne ihn konnte
+  // JEDER mit nur {aregolandId} einen fremden Verzeichnis-Eintrag löschen und so
+  // ein Opfer aus Suche/Kontaktaufnahme aussperren. Signatur über
+  // `<id>directory-delete<ts>`, ±5 min gegen Replay, geprüft via
+  // verifyIdentityOwnership (Verzeichnis-Schlüssel ODER selbst-zertifizierender
+  // Public-Key — deckt auch ab, falls der Eintrag schon weg ist).
   if (req.method === 'DELETE' && req.url === '/directory') {
     try {
       const body = await readBody(req);
-      const { aregolandId } = JSON.parse(body);
+      const { aregolandId, signature, timestamp, publicKeyJwk } = JSON.parse(body);
       if (!aregolandId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregolandId erforderlich' }));
+        return;
+      }
+      if (!signature || !timestamp) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
+        return;
+      }
+      const delTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(delTsAge) || delTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const delDataToVerify = aregolandId + 'directory-delete' + timestamp;
+      if (!(await verifyIdentityOwnership(aregolandId, signature, delDataToVerify, publicKeyJwk ?? null))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Löschung nicht vom Inhaber autorisiert' }));
         return;
       }
       db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
@@ -20504,7 +20528,23 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /fsk/generate — Freischaltcode generieren (intern/CC) ──────────────
+  // Aufgabe 366l (Sicherheits-Nebenbefund aus 366a): nur die Kommandozentrale
+  // (CC/Aras) darf Codes erzeugen. Der Ablauf ist operator-autoritativ — der
+  // Gründer stellt einen Schutz-Antrag (Forgejo-Issue, SpacesScreen), die CC
+  // prüft ihn manuell und erzeugt erst dann den Freischaltcode; der Gründer löst
+  // ihn signaturgebunden ein (/fsk/redeem, 199d). Ohne Auth konnte JEDER für
+  // jede space_id Codes erzeugen und per INSERT OR REPLACE einen bestehenden
+  // Eintrag überschreiben (FSK-Freischaltung zurücksetzen). Darum Bearer-Token
+  // `AREGOLAND_ADMIN_TOKEN` — wie /admin/space-url-activate (1178b). Eine
+  // Gründer-Signatur wäre hier falsch: sie ließe Gründer ihre eigene
+  // FSK-Freigabe ohne CC-Prüfung erzeugen und höhlte den Kinderschutz-Gate aus.
   if (req.method === 'POST' && req.url === '/fsk/generate') {
+    const fskGenAuth = checkAdminAuth(req);
+    if (!fskGenAuth.ok) {
+      res.writeHead(fskGenAuth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: fskGenAuth.error }));
+      return;
+    }
     try {
       const body = await readBody(req);
       const { space_id, fsk_stufe } = JSON.parse(body);

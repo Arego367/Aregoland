@@ -94,6 +94,22 @@ export async function signDirectory(identity, extra = {}) {
   };
 }
 
+// Aufgabe 366l: Liefert den fertigen Body für DELETE /directory mit gültiger
+// Inhaber-Signatur. Spiegelbild von signDirectoryRemoval im Client
+// (src/app/auth/identity.ts): Signatur über `<id>directory-delete<ts>`.
+export async function signDirectoryRemoval(identity, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'directory-delete' + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    aregolandId: identity.id,
+    publicKeyJwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}
+
 // Aufgabe 344d: signiert eine GET /directory-Personensuche als Inhaber der ID
 // und liefert den Query-String (?q=&id=&sig=&ts=&pubkey=). Spiegelbild von
 // buildDirectorySearchUrl im Client: Signatur über `<id>directory-search<ts>`.
