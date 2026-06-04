@@ -535,6 +535,9 @@ export interface SpaceSyncPayload {
   payStatus?: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
   // Aufgabe 1170a: Feature-Häkchen, LWW über versionMeta wie andere Space-Felder.
   features?: SpaceFeatures;
+  // 213g: Master-Schalter „Reagieren auf Rollen beschränken" mit-syncen (LWW
+  // über versionMeta). Fehlend = false (jeder darf reagieren, heutiges Verhalten).
+  restrictReactions?: boolean;
   // 1258d: FSK-Stufe des Raums wird mit-synchronisiert, damit Mitglieder den
   // tatsächlichen Wert sehen — sonst greift bei ihnen der Bestands-Default 18.
   // Senkung über den Antrags-/Reviewer-Pfad propagiert so an alle Mitglieder.

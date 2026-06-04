@@ -515,7 +515,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleColor, setNewRoleColor] = useState("#3b82f6");
-  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false });
+  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   // 187k (Weg 2): aktuell geöffnete Rolle in der „Mitglieder dieser Rolle"-
   // Ansicht. Hält den Rollen-Bezeichner (built-in `admin` oder Custom-Rollen-
@@ -2880,8 +2880,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     broadcastSpaceCalendar(space.id, events, identity).catch(() => {});
   }, [identity]);
 
+  // 213g: Reagieren-Recht (Liken/Kommentieren/Zusagen). Default (kein
+  // `restrictReactions`) = jeder mit Identität, der den Beitrag sieht, darf
+  // reagieren — heutiges Verhalten, auch Gäste im Vorraum. Schaltet der Gründer
+  // die Beschränkung ein, dürfen nur Founder/Admin und Mitglieder mit einer
+  // Rolle, die `reactNews` trägt. Wird sowohl für die UI-Sichtbarkeit der
+  // Reaktions-Knöpfe als auch als Guard in den Handlern genutzt — Räume sind
+  // P2P-Sync, daher muss die Prüfung auch ausserhalb der UI greifen (gleiches
+  // Muster wie `canManageSpaceEvent`).
+  const canReactInSpace = (): boolean => {
+    if (!selectedSpace || !identity) return false;
+    if (!selectedSpace.restrictReactions) return true;
+    const myMember = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId);
+    return memberGrantsPerm(myMember, selectedSpace.customRoles, "reactNews");
+  };
+
   const handleUpvote = (postId: string) => {
     if (!selectedSpace || !identity) return;
+    if (!canReactInSpace()) return;
     const updated = {
       ...selectedSpace,
       posts: selectedSpace.posts.map(p => {
@@ -2895,6 +2911,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleAddComment = (postId: string) => {
     if (!selectedSpace || !identity) return;
+    if (!canReactInSpace()) return;
     const text = (commentText[postId] ?? "").trim();
     if (!text) return;
     const comment: SpaceComment = {
@@ -2923,6 +2940,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleRsvp = (postId: string, response: "yes" | "no" | "maybe") => {
     if (!selectedSpace || !identity) return;
+    if (!canReactInSpace()) return;
     const updated = {
       ...selectedSpace,
       posts: (selectedSpace.posts ?? []).map(p => {
@@ -6358,6 +6376,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               // 187j: postNews aus JEDER Rolle (multi-role).
               const canPost = memberGrantsPerm(myMember, selectedSpace.customRoles, "postNews");
+              // 213g: Reagieren-Recht (Liken/Kommentieren/Zusagen). Default =
+              // jeder, der den Beitrag sieht, darf reagieren; mit aktivem
+              // `restrictReactions` nur Founder/Admin + Rollen mit `reactNews`.
+              // Steuert die Sichtbarkeit der Reaktions-Knöpfe; der Guard in den
+              // Handlern (canReactInSpace) sichert den P2P-Sync-Pfad zusätzlich ab.
+              const canReact = !!identity && (!selectedSpace.restrictReactions || memberGrantsPerm(myMember, selectedSpace.customRoles, "reactNews"));
               // 1171a: Vorraum-Filter — Gäste sehen nur Posts mit `public: true`.
               const allPosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRoles, p));
               // 213e (Variante B): Der Typ-Filter wirkt auch auf angepinnte Beiträge.
@@ -6530,8 +6554,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   const isSelected = myRsvp === r;
                                   const colors = r === "yes" ? "bg-green-500/20 text-green-400 ring-green-500/50" : r === "no" ? "bg-red-500/20 text-red-400 ring-red-500/50" : "bg-yellow-500/20 text-yellow-400 ring-yellow-500/50";
                                   return (
-                                    <button key={r} onClick={() => handleRsvp(post.id, r)}
-                                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all ${isSelected ? `${colors} ring-1` : "bg-gray-800 text-gray-500 hover:bg-gray-700"}`}>
+                                    <button key={r} onClick={() => handleRsvp(post.id, r)} disabled={!canReact}
+                                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed ${isSelected ? `${colors} ring-1` : `bg-gray-800 text-gray-500 ${canReact ? "hover:bg-gray-700" : ""}`}`}>
                                       {t(`spaces.rsvp_${r}`)} {count > 0 && <span className="ms-1 opacity-70">({count})</span>}
                                     </button>
                                   );
@@ -6542,7 +6566,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                         {/* Actions */}
                         <div className="px-4 py-2 border-t border-gray-700/30 flex items-center gap-4">
-                          <button onClick={() => handleUpvote(post.id)} aria-label="Gefällt mir" className={`flex items-center gap-1.5 text-xs font-medium transition-colors ${hasUpvoted ? "text-blue-400" : "text-gray-500 hover:text-gray-300"}`}>
+                          <button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label="Gefällt mir" aria-pressed={hasUpvoted} className={`flex items-center gap-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded disabled:cursor-not-allowed ${hasUpvoted ? "text-blue-400" : `text-gray-500 ${canReact ? "hover:text-gray-300" : ""}`}`}>
                             <ThumbsUp size={14} aria-hidden="true" /> {post.upvotes.length || ""}
                           </button>
                           <button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
@@ -6571,12 +6595,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     </div>
                                   </div>
                                 ))}
-                                <div className="flex gap-2 mt-1">
-                                  <input type="text" value={commentText[post.id] ?? ""} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))}
-                                    placeholder={t('spaces.commentPlaceholder')} onKeyDown={e => e.key === "Enter" && handleAddComment(post.id)}
-                                    className="flex-1 bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-                                  <Button variant="ghost" onClick={() => handleAddComment(post.id)} className="w-9 h-9 min-h-0 rounded-lg px-0 text-blue-400 hover:bg-blue-600/20" aria-label={t('spaces.commentSend')}><Send size={14}  aria-hidden="true" /></Button>
-                                </div>
+                                {/* 213g: Kommentar-Eingabe nur, wer reagieren darf. Die
+                                    Kommentar-Liste oben bleibt für alle lesbar. */}
+                                {canReact ? (
+                                  <div className="flex gap-2 mt-1">
+                                    <input type="text" value={commentText[post.id] ?? ""} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))}
+                                      placeholder={t('spaces.commentPlaceholder')} onKeyDown={e => e.key === "Enter" && handleAddComment(post.id)}
+                                      className="flex-1 bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                    <Button variant="ghost" onClick={() => handleAddComment(post.id)} className="w-9 h-9 min-h-0 rounded-lg px-0 text-blue-400 hover:bg-blue-600/20" aria-label={t('spaces.commentSend')}><Send size={14}  aria-hidden="true" /></Button>
+                                  </div>
+                                ) : post.comments.length === 0 ? (
+                                  <p className="text-[11px] text-gray-600 mt-1">{t('spaces.reactRestricted')}</p>
+                                ) : null}
                               </div>
                             </motion.div>
                           )}
@@ -8997,6 +9027,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                       <p className="text-[10px] text-gray-600 px-1">{t('spaces.fullAccessHint')}</p>
 
+                      {/* 213g: Master-Schalter — Reagieren (Liken/Kommentieren/Zusagen)
+                          auf Rollen mit dem reactNews-Recht beschränken. Aus (Default) =
+                          jeder, der den Beitrag sieht, darf reagieren. */}
+                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-sm font-medium text-gray-200">{t('spaces.restrictReactions')}</span>
+                            <p className="text-[10px] text-gray-500 leading-relaxed mt-0.5">{t('spaces.restrictReactionsHint')}</p>
+                          </div>
+                          <Toggle
+                            checked={!!selectedSpace.restrictReactions}
+                            onChange={next => saveSettings({ ...selectedSpace, restrictReactions: next })}
+                            aria-label={t('spaces.restrictReactions')}
+                          />
+                        </div>
+                      </div>
+
                       {/* ── Benutzerdefinierte Rollen ── */}
                       {(selectedSpace.customRoles ?? []).map(cr => {
                         return (
@@ -9040,7 +9087,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             </div>
                             <div className="flex flex-wrap gap-1">
-                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] as const).map(key => (
+                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] as const).map(key => (
                                 <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-green-500/15 text-green-400" : "bg-gray-800 text-gray-600"}`}>
                                   {t(`spaces.perm_${key}`)}
                                 </span>
@@ -9095,7 +9142,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                           {/* Berechtigungen */}
                           <div className="space-y-1">
-                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] as const).map(perm => (
+                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] as const).map(perm => (
                               <button key={perm}
                                 onClick={() => {
                                   setNewRolePerms(prev => {
@@ -9175,7 +9222,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 saveSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
                               setNewRoleName(""); setNewRoleColor("#3b82f6");
-                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false });
+                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false });
                               setShowCreateRole(false);
                               setEditingRoleId(null);
                             }}

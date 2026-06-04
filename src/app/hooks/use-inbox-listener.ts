@@ -1018,6 +1018,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                   news: true, timetable: true, absence: true, customRoles: true,
                   fsk: true, publicVisibility: true, identityRule: true,
                 },
+                // 213g: Reagieren-Beschränkung in die Sync-Antwort.
+                restrictReactions: space.restrictReactions ?? false,
                 // 237e: Wie buildSyncPayload — Meldungen sind vertraulich, NUR die
                 // mit der Ziel-Rolle des Anfragers senden. Dieser Inline-Responder
                 // verschickte sie bislang roh an jeden Anfrager (nur der Empfangs-
@@ -1131,6 +1133,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               // aufgefüllt statt roh übernommen, sonst kann der rooms-Schalter
               // für einen Render-Durchlauf falsch stehen.
               features: normalizeFeatures(msg.features ?? existing[idx]?.features, ALL_FEATURES_ON),
+              // 213g: Reagieren-Beschränkung übernehmen; fehlend → lokalen Stand
+              // behalten (Alt-Sender ohne Feld setzen die Beschränkung nicht zurück).
+              restrictReactions: msg.restrictReactions ?? existing[idx]?.restrictReactions ?? false,
               reports: (() => {
                 const local: any[] = existing[idx]?.reports ?? [];
                 const remote: any[] = msg.reports ?? [];

@@ -124,6 +124,11 @@ export interface CustomRole {
     manageChats: boolean;
     postNews: boolean;
     createEvents: boolean;
+    // 213g: Recht, auf News-Beiträge zu reagieren (Liken/Kommentieren/Zusagen).
+    // Wirkt nur, wenn der Gründer `Space.restrictReactions` einschaltet — sonst
+    // darf jeder reagieren, der den Beitrag sieht (Default, heutiges Verhalten).
+    // Founder/Admin reagieren immer (Bypass in `memberGrantsPerm`).
+    reactNews: boolean;
     viewSettings: boolean;
     visibleSettingsSections: string[]; // e.g. ["appearance","tags","emoji","visibility","invite","chats","roles"]
     manageSchedule: boolean;
@@ -197,6 +202,12 @@ export interface Space {
   // Set aus der Vorlage (TEMPLATES.defaultFeatures), bei bestehenden Räumen
   // wird per Migration alles aktiviert (Backward-Compat, keine Regression).
   features?: SpaceFeatures;
+  // 213g: Master-Schalter „Reagieren auf Rollen beschränken". Fehlend/false
+  // (Default, heutiges Verhalten) = jeder, der einen News-Beitrag sieht, darf
+  // reagieren (Liken/Kommentieren/Zusagen) — auch Gäste im Vorraum. true = nur
+  // Founder/Admin und Mitglieder mit einer Rolle, die das `reactNews`-Recht
+  // trägt. Sync wie andere Space-Felder (LWW über versionMeta).
+  restrictReactions?: boolean;
   // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder.
   // „Gesehen"-Status pro Empfänger ist lokal (siehe REPORT_SEEN_KEY).
   reports?: SpaceReport[];
@@ -443,6 +454,7 @@ export function loadSpaces(): Space[] {
           manageChats: cr.permissions?.manageChats ?? false,
           postNews: cr.permissions?.postNews ?? false,
           createEvents: cr.permissions?.createEvents ?? false,
+          reactNews: cr.permissions?.reactNews ?? false,
           viewSettings: cr.permissions?.viewSettings ?? false,
           visibleSettingsSections: cr.permissions?.visibleSettingsSections ?? [],
           manageSchedule: cr.permissions?.manageSchedule ?? false,
@@ -922,6 +934,9 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Space-Objekt im Speicher noch kein features-Feld hat (z.B. direkt nach
     // Migration in einem anderen Tab).
     features: space.features ?? { ...ALL_FEATURES_ON },
+    // 213g: Reagieren-Beschränkung mit-syncen, sonst greift sie nur auf dem
+    // Gerät des Gründers und Mitglieder sähen weiter alle Reaktions-Knöpfe.
+    restrictReactions: space.restrictReactions ?? false,
     // 1258d: FSK-Stufe des Raums mit-synchronisieren, damit Mitglieder den
     // tatsächlichen Wert sehen statt dem Bestands-Default 18.
     fsk: space.fsk ?? 18,
