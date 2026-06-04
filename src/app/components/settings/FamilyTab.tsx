@@ -76,6 +76,26 @@ function formatActivityDate(ts: number): string {
   return `${d.getDate().toString().padStart(2, "0")}.${(d.getMonth() + 1).toString().padStart(2, "0")}.${d.getFullYear()}`;
 }
 
+// Änderungsverlauf-Beschriftung (368g, Weg A): Der Server speichert vom Verlauf
+// nur noch ART + DATUM — KEINE konkrete Kontakt-/Raum-ID. Hier übersetzen wir
+// den ART-Typ (`kategorie` + `aktion`) in einen kurzen deutschen Satz, sodass
+// die Zeile „Kontakt-Freigabe, am 4.6." lesbar ist. Der ausführliche Verlauf
+// mit Namen lebt lokal beim Verwalter-Gerät (kommt mit dem Geräte-Abgleich).
+function auditEntryLabel(kategorie: string, aktion: string): string {
+  switch (kategorie) {
+    case "contact_approval": return "Kontakt-Freigabe";
+    case "calendar_sub_approval": return "Raum-Kalender freigegeben";
+    case "language": return "Sprache geändert";
+    case "start_screen": return "Startbildschirm geändert";
+    case "notifications": return "Benachrichtigungen geändert";
+    case "visibility": return "Sichtbarkeit geändert";
+    case "guardian_access":
+      return aktion === "deactivated" ? "Verwalter-Zugriff deaktiviert" : "Verwalter-Zugriff aktiviert";
+    case "export": return "Daten-Export";
+    default: return kategorie;
+  }
+}
+
 type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "visibility" | null;
 
 interface FamilyTabProps {
@@ -966,10 +986,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     {childAuditLog.map(entry => (
                       <div key={entry.id} className="p-3 hover:bg-gray-800/50">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-medium text-pink-400 bg-pink-500/10 px-2 py-0.5 rounded">{entry.kategorie}</span>
+                          <span className="text-xs font-medium text-pink-400 bg-pink-500/10 px-2 py-0.5 rounded">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
                           <span className="text-[10px] text-gray-600">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
-                        <p className="text-xs text-gray-400">{entry.aktion}</p>
                         <p className="text-[10px] text-gray-600 mt-0.5">von {entry.guardian_id === identity?.aregolandId ? 'dir' : entry.guardian_id}</p>
                       </div>
                     ))}
@@ -1381,10 +1400,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     {childAuditLog.map(entry => (
                       <div key={entry.id} className="py-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-medium text-pink-400">{entry.kategorie}</span>
+                          <span className="text-xs font-medium text-pink-400">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
                           <span className="text-[10px] text-gray-600">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
-                        <p className="text-xs text-gray-400">{entry.aktion}</p>
                       </div>
                     ))}
                   </div>

@@ -479,7 +479,11 @@ async function initDb() {
   // seitig, weil die Durchsetzung beim Senden passieren muss (Ziel evtl. offline).
   try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_unknown_requests INTEGER NOT NULL DEFAULT 1`); } catch {}
 
-  // Verwalter-Audit-Log (nur Metadaten, keine Hashes — CR-1)
+  // Verwalter-Audit-Log (nur Metadaten, keine Hashes — CR-1).
+  // 368g (Weg A): `aktion` enthält nur noch den ART-Typ (z.B. 'approve_contact'),
+  // NIE die konkrete Kontakt-/Raum-ID. Der Server hält damit vom Verlauf nur
+  // ART + DATUM (+ die ohnehin erlaubte Kind<->Verwalter-Verknüpfung). Der
+  // ausführliche Verlauf mit Namen lebt lokal beim Verwalter-Gerät (Device-Sync).
   db.run(`
     CREATE TABLE IF NOT EXISTS guardian_audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -18633,11 +18637,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: rateCheck.reason }));
         return;
       }
-      // Audit-Log
+      // Audit-Log — 368g (Weg A): nur ART + DATUM, KEIN welcher-Kontakt. Die
+      // contact_aregoland_id darf nicht in den Server-Verlauf, sonst hielte der
+      // Server die Verknüpfung Kind<->konkreter-Kontakt. Der ausführliche
+      // Verlauf ("Kontakt Lena freigegeben") lebt lokal beim Verwalter-Gerät.
       const now = new Date().toISOString();
       db.run(
         `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [parent_id, child_id, ('approve_contact:' + contact_aregoland_id).slice(0, 100), 'contact_approval', now]
+        [parent_id, child_id, 'approve_contact', 'contact_approval', now]
       );
       const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
       // Zustellung ans Kind: WS oder Offline-Queue.
@@ -18797,11 +18804,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: rateCheck.reason }));
         return;
       }
-      // Audit-Log
+      // Audit-Log — 368g (Weg A): nur ART + DATUM, KEIN welcher-Raum. Die
+      // space_id darf nicht in den Server-Verlauf, sonst hielte der Server die
+      // Verknüpfung Kind<->konkreter-Raum. Der ausführliche Verlauf
+      // ("Raum X abonniert") lebt lokal beim Verwalter-Gerät.
       const now = new Date().toISOString();
       db.run(
         `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [parent_id, child_id, ('approve_calendar_sub:' + space_id).slice(0, 100), 'calendar_sub_approval', now]
+        [parent_id, child_id, 'approve_calendar_sub', 'calendar_sub_approval', now]
       );
       const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
       // Zustellung ans Kind: WS oder Offline-Queue. Die Verwalter-Signatur
