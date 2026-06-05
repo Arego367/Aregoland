@@ -165,7 +165,10 @@ async function run() {
       assertEq(data.error, 'timestamp_skew', 'error');
     });
 
-    await check('contact-request: gültiger Nachweis → 202 (buffered)', async () => {
+    await check('contact-request: gültiger Nachweis → 202 (live-only, Ziel offline → nicht zugestellt)', async () => {
+      // 371d: Kontakt-Envelopes laufen über deliverLiveOnly() — kein 24-h-Puffer.
+      // Ziel ist offline → Server bestätigt nur die Annahme (202), liefert aber
+      // weder zu (delivered:false) noch puffert er (buffered:false).
       const ts = Date.now();
       const canonical = `contact-request|${alice.deviceId}|${victim}|${ts}`;
       const sig = await signCanonical(alice.privateKey, canonical);
@@ -176,7 +179,8 @@ async function run() {
       });
       assertEq(res.status, 202, 'status');
       const data = await res.json();
-      assertTrue(data.buffered === true || data.delivered === true, 'buffered oder delivered');
+      assertEq(data.delivered, false, 'delivered (offline)');
+      assertEq(data.buffered, false, 'buffered (live-only)');
     });
 
     await check('contact-request: über dem Limit (11. Call) → 429', async () => {

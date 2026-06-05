@@ -170,7 +170,8 @@ async function run() {
       assertEq(data.error, 'timestamp_skew', 'error');
     });
 
-    await check('sym-pairing: gültiger Nachweis → 202 (buffered)', async () => {
+    await check('sym-pairing: gültiger Nachweis → 202 (live-only, Ziel offline → nicht zugestellt)', async () => {
+      // 371d: Live-only — Ziel offline → 202 ohne Zustellung, ohne Puffern.
       const ts = Date.now();
       const canonical = `sym-pairing|${alice.deviceId}|${victim}|${ts}`;
       const sig = await signCanonical(alice.privateKey, canonical);
@@ -181,7 +182,8 @@ async function run() {
       });
       assertEq(res.status, 202, 'status');
       const data = await res.json();
-      assertTrue(data.buffered === true || data.delivered === true, 'buffered oder delivered');
+      assertEq(data.delivered, false, 'delivered (offline)');
+      assertEq(data.buffered, false, 'buffered (live-only)');
     });
 
     await check('sym-pairing: über dem Limit (11. Call) → 429', async () => {
@@ -234,7 +236,8 @@ async function run() {
       assertEq(data.error, 'invalid_signature', 'error');
     });
 
-    await check('sym-removal: gültiger Nachweis → 202 (buffered)', async () => {
+    await check('sym-removal: gültiger Nachweis → 202 (live-only, Ziel offline → nicht zugestellt)', async () => {
+      // 371d: Live-only — Ziel offline → 202 ohne Zustellung, ohne Puffern.
       const ts = Date.now();
       const canonical = `sym-removal|${bob.deviceId}|${victim2}|${ts}`;
       const sig = await signCanonical(bob.privateKey, canonical);
@@ -245,7 +248,8 @@ async function run() {
       });
       assertEq(res.status, 202, 'status');
       const data = await res.json();
-      assertTrue(data.buffered === true || data.delivered === true, 'buffered oder delivered');
+      assertEq(data.delivered, false, 'delivered (offline)');
+      assertEq(data.buffered, false, 'buffered (live-only)');
     });
   } finally {
     child.kill('SIGTERM');

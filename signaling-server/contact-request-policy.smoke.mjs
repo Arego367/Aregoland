@@ -170,13 +170,15 @@ async function run() {
       assertEq(data.error, 'requests_disabled', 'error');
     });
 
-    await check('POST accept=true → 200, /contact-request → 202 (buffered)', async () => {
+    await check('POST accept=true → 200, /contact-request → 202 (live-only, Ziel offline → nicht zugestellt)', async () => {
+      // 371d: Live-only — Ziel offline → 202 ohne Zustellung, ohne Puffern.
       const post = await postPolicy(victim, true);
       assertEq(post.status, 200, 'post status');
       assertEq(post.data.accept, true, 'post accept');
       const req = await sendContactRequest(alice, victim.deviceId);
       assertEq(req.status, 202, 'request status');
-      assertTrue(req.data.buffered === true || req.data.delivered === true, 'buffered oder delivered');
+      assertEq(req.data.delivered, false, 'delivered (offline)');
+      assertEq(req.data.buffered, false, 'buffered (live-only)');
     });
   } finally {
     child.kill('SIGTERM');
