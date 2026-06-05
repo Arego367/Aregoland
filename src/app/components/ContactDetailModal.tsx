@@ -107,7 +107,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
   const handleCopyId = () => {
     if (!contact) return;
-    navigator.clipboard?.writeText(contact.id);
+    // 377: die kopierte Kennung ist die AL-ID des Kontakts, nie seine Geräte-ID.
+    const al = loadContacts().find((c) => c.deviceId === contact.id)?.alId;
+    if (!al) return;
+    navigator.clipboard?.writeText(al);
     setIdCopied(true);
     if (copyTimer.current) clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setIdCopied(false), 2000);
@@ -145,6 +148,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // und nur wenn der Nutzer mindestens ein Kind verwaltet.
   const storedForInsert = !isGroup ? loadContacts().find((c) => c.deviceId === contact.id) : undefined;
   const canInsertAtChild = !isGroup && managedChildren.length > 0 && !!storedForInsert?.publicKeyJwk;
+
+  // 377: sichtbare Personen-Kennung ist die AL-ID (aus dem Kontakt-/QR-Austausch,
+  // Aufgabe 359). contact.id ist die interne Geräte-ID und wird nie als „seine ID"
+  // gezeigt. Liegt keine AL-ID vor (Bestandskontakt vor 359), Block ganz weglassen.
+  const contactAlId = storedForInsert?.alId;
 
   // 81: Kontakt direkt beim gewählten Kind als freigegeben einsetzen — derselbe
   // signierte Verwalter-Pfad wie beim Annehmen einer Inbox-Anfrage, ohne Umweg
@@ -294,14 +302,15 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               </div>
             </div>
 
-            {/* 1271c: Aregoland-ID — nur bei Einzel-Kontakten, in Listen unterdrückt, hier sichtbar. */}
-            {!isGroup && (
+            {/* 377: Aregoland-ID — die AL-ID des Kontakts, nicht seine Geräte-ID. Nur
+                bei Einzel-Kontakten und nur wenn die AL-ID lokal vorliegt. */}
+            {!isGroup && contactAlId && (
               <div className="w-full bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 mb-6 flex flex-col items-center text-center">
                 <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
                   {t('contactDetail.aregolandId')}
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{contact.id}</span>
+                  <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{contactAlId}</span>
                   <Button
                     variant="ghost"
                     onClick={handleCopyId}

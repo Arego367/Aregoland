@@ -453,9 +453,18 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
   const RoleIcon = member?.role === "owner" ? Crown : member?.role === "admin" ? Shield : null;
   const roleLabel = t(`groupProfile.role.${member?.role ?? "member"}`);
 
+  // 377: sichtbare Personen-Kennung ist die AL-ID, nicht die Geräte-ID. Sie kommt
+  // aus dem lokalen Kontaktspeicher (Kontakt-/QR-Austausch, Aufgabe 359), per
+  // Geräte-ID nachgeschlagen. Ist das Mitglied kein gespeicherter Kontakt oder
+  // liegt keine AL-ID vor, zeigen wir keine ID statt der Geräte-ID.
+  const memberAlId = useMemo(
+    () => (member ? loadContacts().find((c) => c.deviceId === member.deviceId)?.alId : undefined),
+    [member],
+  );
+
   const handleCopy = () => {
-    if (!member) return;
-    navigator.clipboard?.writeText(member.deviceId);
+    if (!memberAlId) return;
+    navigator.clipboard?.writeText(memberAlId);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -491,24 +500,27 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
             </h4>
             <p className="text-xs text-gray-500 mt-0.5">{roleLabel}</p>
 
-            {/* Aregoland-ID */}
-            <div className="w-full mt-5 bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 flex flex-col items-center">
-              <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
-                {t("groupProfile.aregolandId")}
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{member.deviceId}</span>
-                <Button
-                  variant="ghost"
-                  onClick={handleCopy}
-                  className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
-                  title={t("profile.copyId")}
-                  aria-label={t("profile.copyId")}
-                >
-                  {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-                </Button>
+            {/* 377: Aregoland-ID — die AL-ID des Mitglieds, nicht seine Geräte-ID.
+                Nur sichtbar, wenn die AL-ID lokal vorliegt. */}
+            {memberAlId && (
+              <div className="w-full mt-5 bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 flex flex-col items-center">
+                <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+                  {t("groupProfile.aregolandId")}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{memberAlId}</span>
+                  <Button
+                    variant="ghost"
+                    onClick={handleCopy}
+                    className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
+                    title={t("profile.copyId")}
+                    aria-label={t("profile.copyId")}
+                  >
+                    {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
 
             <Button onClick={() => onOpenChat(member)} block className="mt-5">
               <MessageCircle size={18} aria-hidden="true" />
