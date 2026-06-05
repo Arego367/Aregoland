@@ -189,6 +189,18 @@ APK_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
 APK_URL=$(echo "$APK_UPLOAD" | jq -r ".browser_download_url // empty")
 [[ -n "$APK_URL" ]] || fail "APK-Upload fehlgeschlagen: $APK_UPLOAD"
 
+# SHA256SUMS-Asset (Standard-`sha256sum`-Format) — der Download-Tab (Aufgabe 375)
+# liest diese Datei und zeigt pro Installer die Pruefsumme. Dateinamen exakt wie
+# die Asset-Namen oben, damit der Server sauber zuordnen kann.
+log "Lade SHA256SUMS hoch ..."
+SUMS_FILE="$ANDROID_DIR/app/build/outputs/SHA256SUMS"
+printf "%s  %s\n%s  %s\n" "$AAB_SHA" "app-release.aab" "$APK_SHA" "app-release.apk" > "$SUMS_FILE"
+SUMS_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
+  -F "attachment=@${SUMS_FILE};type=text/plain" \
+  "$API/releases/$RELEASE_ID/assets?name=SHA256SUMS")
+SUMS_URL=$(echo "$SUMS_UPLOAD" | jq -r ".browser_download_url // empty")
+[[ -n "$SUMS_URL" ]] || fail "SHA256SUMS-Upload fehlgeschlagen: $SUMS_UPLOAD"
+
 RELEASE_URL="$FORGEJO_BASE/$FORGEJO_REPO/releases/tag/$TAG"
 log "Forgejo-Release fertig."
 log "Release: $RELEASE_URL"

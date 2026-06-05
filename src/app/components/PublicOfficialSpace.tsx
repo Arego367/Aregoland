@@ -2,15 +2,16 @@ import { useState } from "react";
 import {
   Newspaper, Heart, MessageCircle, Globe, ChevronRight,
   Clock, ArrowLeft, CheckCircle2, Hammer, Sparkles,
-  Map, ChevronDown, Info, Shield, BarChart3,
+  Map, ChevronDown, Info, Shield, BarChart3, Download,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import { roadmapSections, type RoadmapStatus } from "@/app/data/roadmap-cards";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { TransparencyPanel } from "./TransparencyPanel";
+import { DownloadPanel } from "./DownloadPanel";
 
-type Tab = "overview" | "news" | "about" | "support" | "privacy" | "transparency";
+type Tab = "overview" | "news" | "about" | "download" | "support" | "privacy" | "transparency";
 
 const TILES = [
   {
@@ -20,6 +21,13 @@ const TILES = [
     label: "Neuigkeiten",
     desc: "Updates & Ankündigungen",
     activity: `${(aregolandNews as unknown[]).length} Einträge`,
+  },
+  {
+    id: "download" as const,
+    icon: Download,
+    gradient: "from-emerald-600 to-green-500",
+    label: "Download",
+    desc: "App für Handy & Computer holen",
   },
   {
     id: "about" as const,
@@ -66,6 +74,7 @@ const TAB_LABEL: Record<Tab, string> = {
   overview: "Aregoland",
   news: "Neuigkeiten",
   about: "Über",
+  download: "Download",
   support: "Support",
   privacy: "Datenschutz",
   transparency: "Transparenz",
@@ -355,6 +364,9 @@ export default function PublicOfficialSpace() {
               </div>
             </div>
           )}
+
+          {/* Download */}
+          {activeTab === "download" && <DownloadPanel />}
 
           {/* Support — Platzhalter */}
           {activeTab === "support" && (

@@ -67,6 +67,7 @@ import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { TransparencyPanel } from "./TransparencyPanel";
+import { DownloadPanel } from "./DownloadPanel";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallE2EE, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
 import { canAccessRoom, getRoomEffectiveMembers } from "@/app/lib/room-membership";
@@ -5190,13 +5191,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── OFFICIAL AREGOLAND SPACE DETAIL ──
   if (view === "detail" && selectedSpace?.id === AREGOLAND_OFFICIAL_ID) {
-    type OfficialTab = "overview" | "news" | "about" | "support" | "world" | "privacy" | "transparency";
-    const currentOfficialTab = (["overview", "news", "about", "support", "world", "privacy", "transparency"].includes(activeTab as string) ? activeTab : "overview") as OfficialTab;
-    const officialTabLabel: Record<OfficialTab, string> = { overview: "Aregoland", news: "Neuigkeiten", about: "Über", support: "Support", world: "World", privacy: "Datenschutz", transparency: "Transparenz" };
+    type OfficialTab = "overview" | "news" | "about" | "download" | "support" | "world" | "privacy" | "transparency";
+    const currentOfficialTab = (["overview", "news", "about", "download", "support", "world", "privacy", "transparency"].includes(activeTab as string) ? activeTab : "overview") as OfficialTab;
+    const officialTabLabel: Record<OfficialTab, string> = { overview: "Aregoland", news: "Neuigkeiten", about: "Über", download: "Download", support: "Support", world: "World", privacy: "Datenschutz", transparency: "Transparenz" };
 
     // Kachel-Reihenfolge
-    type OfficialTileId = "news" | "about" | "support" | "world" | "privacy" | "transparency";
-    const OFFICIAL_TILE_DEFAULTS: OfficialTileId[] = ["news", "about", "transparency", "support", "world", "privacy"];
+    type OfficialTileId = "news" | "about" | "download" | "support" | "world" | "privacy" | "transparency";
+    const OFFICIAL_TILE_DEFAULTS: OfficialTileId[] = ["news", "download", "about", "transparency", "support", "world", "privacy"];
     const loadOfficialTileOrder = (): OfficialTileId[] => {
       try {
         const raw: OfficialTileId[] = JSON.parse(localStorage.getItem("aregoland_official_tiles") ?? "[]");
@@ -5210,6 +5211,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     const officialTileConfig: Record<OfficialTileId, { icon: typeof Newspaper; gradient: string; label: string; desc: string; activity?: string }> = {
       news: { icon: Newspaper, gradient: "from-amber-600 to-orange-500", label: "Neuigkeiten", desc: "Updates & Ankündigungen", activity: `${(aregolandNews as unknown[]).length} Einträge` },
+      download: { icon: Download, gradient: "from-emerald-600 to-green-500", label: "Download", desc: "App für Handy & Computer holen" },
       about: { icon: Heart, gradient: "from-pink-600 to-rose-500", label: "Über", desc: "Hintergrund, Roadmap, Spenden" },
       transparency: { icon: BarChart3, gradient: "from-violet-600 to-purple-500", label: "Transparenz", desc: "Konten, Räume, Einnahmen — alles offen" },
       support: { icon: MessageCircle, gradient: "from-blue-600 to-cyan-500", label: "Support", desc: "Nachricht an die Entwickler" },
@@ -5319,6 +5321,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               ))}
             </div>
           )}
+
+          {currentOfficialTab === "download" && <DownloadPanel />}
 
           {currentOfficialTab === "about" && (
             <div className="space-y-4">

@@ -130,4 +130,20 @@ for f in "${ARTIFACTS[@]}"; do
   log "  → ${URL}"
 done
 
+# Schritt 7 — SHA256SUMS-Asset (Standard-`sha256sum`-Format). Der Download-Tab
+# (Aufgabe 375) liest diese Datei und zeigt pro Installer die Prüfsumme an.
+# Dateinamen = Basenames der Artefakte, identisch zu den Asset-Namen oben.
+log "Erzeuge + lade SHA256SUMS…"
+SUMS_FILE="$(mktemp -t aregoland-desktop-sha256.XXXXXX)"
+for f in "${ARTIFACTS[@]}"; do
+  printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$(basename "$f")" >> "${SUMS_FILE}"
+done
+SUMS_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
+  -F "attachment=@${SUMS_FILE};type=text/plain" \
+  "${API}/releases/${RELEASE_ID}/assets?name=SHA256SUMS")
+SUMS_URL=$(echo "${SUMS_UPLOAD}" | jq -r ".browser_download_url // empty")
+[[ -n "${SUMS_URL}" ]] || fail "SHA256SUMS-Upload fehlgeschlagen: ${SUMS_UPLOAD}"
+rm -f "${SUMS_FILE}"
+log "  → ${SUMS_URL}"
+
 log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${TAG}"

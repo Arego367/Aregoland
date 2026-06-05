@@ -135,6 +135,108 @@ const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
 const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
 
+// Aufgabe 375: Cache für /api/downloads (Forgejo-Release-Assets). Releases sind
+// selten — 10 Min Cache reicht, hält die Forgejo-API von Last frei.
+const DOWNLOADS_CACHE_TTL_MS = 10 * 60 * 1000;
+let _downloadsCache = { at: 0, data: null };
+
+// Klassifiziert ein Release-Asset zu einem Betriebssystem + Anzeigelabel für den
+// Download-Tab (Aufgabe 375). Liefert null für Dateien, die der Nutzer nicht
+// direkt installiert (AAB = nur Play Store, SHA256SUMS = Prüfsummen-Liste,
+// Tauri-Updater-Artefakte). Reihenfolge der Checks: spezifisch vor generisch.
+function classifyDownloadAsset(name) {
+  const n = String(name || '').toLowerCase();
+  if (n === 'sha256sums' || n.endsWith('.sha256') || n.endsWith('.sig')) return null;
+  if (n.endsWith('.aab')) return null;                       // Play-Store-Bundle, nicht installierbar
+  if (n.endsWith('.app.tar.gz') || n.endsWith('.tar.gz')) return null; // Updater-Artefakt
+  if (n.endsWith('.apk')) return { os: 'android', osLabel: 'Android', label: 'APK (Direkt-Installation)' };
+  if (n.endsWith('.appimage')) return { os: 'linux', osLabel: 'Linux', label: 'AppImage (portabel)' };
+  if (n.endsWith('.deb')) return { os: 'linux', osLabel: 'Linux', label: 'Debian / Ubuntu (.deb)' };
+  if (n.endsWith('.rpm')) return { os: 'linux', osLabel: 'Linux', label: 'Fedora / openSUSE (.rpm)' };
+  if (n.endsWith('.msi')) return { os: 'windows', osLabel: 'Windows', label: 'Windows-Installer (MSI)' };
+  if (n.endsWith('-setup.exe') || n.endsWith('.exe')) return { os: 'windows', osLabel: 'Windows', label: 'Windows-Installer (Setup)' };
+  if (n.endsWith('.dmg')) return { os: 'macos', osLabel: 'macOS', label: 'macOS (DMG)' };
+  return null;
+}
+
+// Parst eine SHA256SUMS-Datei (Standard-`sha256sum`-Ausgabe: "<hash>  <datei>"
+// pro Zeile, optional "*" vor dem Dateinamen) in eine Map dateiname → hash.
+function parseSha256Sums(text) {
+  const map = {};
+  for (const line of String(text || '').split('\n')) {
+    const m = line.match(/^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$/);
+    if (m) map[m[2]] = m[1].toLowerCase();
+  }
+  return map;
+}
+
+// Holt die jüngsten Android- + Desktop-Releases von Forgejo und baut die
+// Download-Payload für /api/downloads. Public-Read — Token nur als Fallback,
+// falls das Repo nicht-öffentlich gestellt wird. Gruppiert nach Betriebssystem,
+// Android trägt den Sideload-Hinweis.
+async function buildDownloadsPayload() {
+  const headers = { Accept: 'application/json' };
+  if (FORGEJO_SUPPORT_BOT_TOKEN) headers.Authorization = `token ${FORGEJO_SUPPORT_BOT_TOKEN}`;
+  const api = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
+
+  // Release-Liste (neueste zuerst). Prereleases sind eingeschlossen — die
+  // Android/Desktop-Releases werden als prerelease angelegt, /releases/latest
+  // würde sie überspringen.
+  const listRes = await fetch(`${api}/releases?limit=30`, { headers });
+  if (!listRes.ok) throw new Error(`forgejo releases HTTP ${listRes.status}`);
+  const releases = await listRes.json();
+  if (!Array.isArray(releases)) throw new Error('forgejo releases not an array');
+
+  const live = releases.filter(r => r && !r.draft);
+  const android = live.find(r => /^v\d/.test(r.tag_name || ''));
+  const desktop = live.find(r => /^desktop-v/.test(r.tag_name || ''));
+
+  const groupsByOs = new Map(); // os → group
+
+  const ingest = async (release) => {
+    if (!release || !Array.isArray(release.assets)) return;
+    const releaseUrl = `${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${encodeURIComponent(release.tag_name)}`;
+    // SHA256SUMS-Asset laden (falls vorhanden) → Prüfsummen pro Datei.
+    let sums = {};
+    const sumsAsset = release.assets.find(a => String(a.name || '').toLowerCase() === 'sha256sums');
+    if (sumsAsset && sumsAsset.browser_download_url) {
+      try {
+        const sRes = await fetch(sumsAsset.browser_download_url, { headers });
+        if (sRes.ok) sums = parseSha256Sums(await sRes.text());
+      } catch { /* Prüfsummen optional — UI zeigt "noch nicht verfügbar". */ }
+    }
+    for (const asset of release.assets) {
+      const cls = classifyDownloadAsset(asset.name);
+      if (!cls) continue;
+      if (!groupsByOs.has(cls.os)) {
+        groupsByOs.set(cls.os, {
+          os: cls.os,
+          label: cls.osLabel,
+          release_tag: release.tag_name,
+          release_url: releaseUrl,
+          sideload: cls.os === 'android' || undefined,
+          files: [],
+        });
+      }
+      groupsByOs.get(cls.os).files.push({
+        label: cls.label,
+        filename: asset.name,
+        url: asset.browser_download_url,
+        size: typeof asset.size === 'number' ? asset.size : 0,
+        sha256: sums[asset.name] || null,
+      });
+    }
+  };
+
+  await ingest(android);
+  await ingest(desktop);
+
+  // Stabile Reihenfolge: Android zuerst, dann Desktop-Plattformen.
+  const ORDER = ['android', 'windows', 'macos', 'linux'];
+  const groups = ORDER.map(os => groupsByOs.get(os)).filter(Boolean);
+  return { generated_at: Date.now(), groups };
+}
+
 // Aufgabe 1178b: Admin-Token für Slug-Aktivierung/-Ablehnung. Wird per Bearer-
 // Header geprüft (Authorization: Bearer <token>). Ohne gesetzte Variable
 // werden die /admin/* Endpoints mit 503 ausgeliefert.
@@ -364,18 +466,22 @@ async function initDb() {
       created_at      TEXT NOT NULL
     )
   `);
-  // Aufgabe 359: Öffentliche, vom Server vergebene Anzeige-ID „AL-…" (Häuser
-  // „AL-H-…") als Schicht ÜBER dem Krypto-Fingerabdruck (deriveAregolandId).
+  // Aufgabe 359 / 376a: Öffentliche, vom Server vergebene Profil-ID „AL-…"
+  // (Häuser „AL-H-…") als Schicht ÜBER dem Krypto-Fingerabdruck (deriveAregolandId).
   // Der Fingerabdruck bleibt der Sicherheits-Kern (beweist Schlüssel-Besitz,
   // nicht klaubar, kein Geheimnis auf dem Server); er ist ab jetzt nur noch
-  // intern. Die AL-ID ist ein reines Mapping aregoland_id -> al_id: fortlaufend
-  // hochgezählt (al_id_counters je kind), unveränderlich (first-wins, kein
-  // Setz-/Änder-Endpoint), eindeutig (al_id UNIQUE). Dargestellt als Crockford-
-  // Base32 (ohne I/L/O/U), damit man die ID fehlerfrei vorlesen kann.
+  // intern. Die AL-ID ist ab 376a eine feste PROFIL-ID: alle nicht-abgespaltenen
+  // Geräte desselben EUDI-Profils tragen dieselbe al_id (mehrere Geräte-Zeilen
+  // mit gleichem al_id-Wert) — ein Mensch hat damit über alle seine Geräte EINE
+  // AL-ID. Abgespaltene Profile (is_separated=1) und Häuser ziehen je eine eigene.
+  // Deshalb ist al_id NICHT mehr UNIQUE (geteilt innerhalb eines Profils); die
+  // Vergabe bleibt fortlaufend (al_id_counters je kind), unveränderlich
+  // (first-wins, kein Setz-/Änder-Endpoint). Dargestellt als Crockford-Base32
+  // (ohne I/L/O/U), damit man die ID fehlerfrei vorlesen kann.
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_registry (
       aregoland_id  TEXT PRIMARY KEY,
-      al_id         TEXT UNIQUE NOT NULL,
+      al_id         TEXT NOT NULL,
       kind          TEXT NOT NULL,
       seq           INTEGER NOT NULL,
       created_at    TEXT NOT NULL
@@ -734,6 +840,68 @@ async function initDb() {
            VALUES (?, ?, 1, 0, NULL, ?, ?)`,
           [eudiHash, aregolandId, created, lastHeartbeat || now]
         );
+      }
+    }
+  } catch {}
+
+  // Aufgabe 376a: al_id-Registry vom alten Pro-Gerät-Stand auf den Profil-Stand
+  // bringen. Zwei Schritte, beide idempotent:
+  //  1) UNIQUE(al_id) entfernen — ab 376a teilen sich die Geräte eines Profils
+  //     denselben al_id-Wert, das alte UNIQUE würde das verbieten. sql.js kann
+  //     keinen Constraint per ALTER droppen → Tabelle einmalig neu fassen.
+  //  2) Backfill: bestehende Mehrgeräte-Profile haben je Gerät noch eine eigene
+  //     al_id; pro EUDI-Profil die nicht-abgespaltenen Geräte auf EINE al_id
+  //     (älteste = kleinste seq) zusammenziehen.
+  try {
+    const info = db.exec(`SELECT sql FROM sqlite_master WHERE type='table' AND name='al_id_registry'`);
+    const ddl = info.length && info[0].values.length ? String(info[0].values[0][0]) : '';
+    if (/al_id\s+TEXT\s+UNIQUE/i.test(ddl)) {
+      db.run('BEGIN IMMEDIATE');
+      try {
+        db.run(`CREATE TABLE al_id_registry_new (
+          aregoland_id  TEXT PRIMARY KEY,
+          al_id         TEXT NOT NULL,
+          kind          TEXT NOT NULL,
+          seq           INTEGER NOT NULL,
+          created_at    TEXT NOT NULL
+        )`);
+        db.run(`INSERT INTO al_id_registry_new SELECT aregoland_id, al_id, kind, seq, created_at FROM al_id_registry`);
+        db.run(`DROP TABLE al_id_registry`);
+        db.run(`ALTER TABLE al_id_registry_new RENAME TO al_id_registry`);
+        db.run('COMMIT');
+      } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
+    }
+  } catch {}
+  try {
+    const groups = db.exec(
+      `SELECT eil.eudi_hash
+         FROM eudi_identity_link eil
+         JOIN al_id_registry reg ON reg.aregoland_id = eil.aregoland_id AND reg.kind = 'person'
+        WHERE eil.is_separated = 0
+        GROUP BY eil.eudi_hash
+       HAVING COUNT(DISTINCT reg.al_id) > 1`
+    );
+    if (groups.length && groups[0].values.length) {
+      for (const [eudiHash] of groups[0].values) {
+        const canon = db.exec(
+          `SELECT reg.al_id, reg.seq FROM al_id_registry reg
+             JOIN eudi_identity_link eil ON eil.aregoland_id = reg.aregoland_id
+            WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND reg.kind = 'person'
+            ORDER BY reg.seq ASC LIMIT 1`,
+          [eudiHash]
+        );
+        if (!canon.length || !canon[0].values.length) continue;
+        const [canonAlId, canonSeq] = canon[0].values[0];
+        const ids = db.exec(
+          `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+          [eudiHash]
+        );
+        if (ids.length) for (const [id] of ids[0].values) {
+          db.run(
+            `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE aregoland_id = ? AND kind = 'person'`,
+            [canonAlId, canonSeq, id]
+          );
+        }
       }
     }
   } catch {}
@@ -4589,11 +4757,20 @@ function encodeCrockfordBase32(seq) {
   return out;
 }
 
-// Aufgabe 359: Vergibt einem Konto/Haus EINMALIG eine öffentliche AL-ID und gibt
-// sie zurück. first-wins: existiert schon eine Zeile, wird deren al_id geliefert
-// (nie neu gezogen) — die AL-ID ist damit unveränderlich. Atomar via
-// BEGIN IMMEDIATE, damit zwei parallele Prozesse (WAL, siehe db.js) nicht
-// dieselbe Sequenz ziehen. kind='space' -> Präfix "AL-H-", sonst "AL-".
+// Aufgabe 359 / 376a: Vergibt einem Profil/Haus EINMALIG eine öffentliche AL-ID
+// und gibt sie zurück. first-wins: existiert schon eine Zeile für diese ID, wird
+// deren al_id geliefert (nie neu gezogen) — die AL-ID ist damit unveränderlich.
+//
+// 376a — die AL-ID ist eine feste PROFIL-ID, nicht pro Gerät: trägt schon ein
+// nicht-abgespaltenes Geschwister-Gerät desselben EUDI-Profils eine al_id,
+// übernimmt dieses Gerät genau diese (gleiche al_id + seq, KEINE neue Sequenz).
+// So hat ein Mensch über alle verknüpften Geräte EINE AL-ID. Abgespaltene
+// Profile (is_separated=1, findEudiHashForAregolandId liefert dann null) und
+// Häuser (kind='space') fallen hier durch und ziehen je eine eigene AL-ID — die
+// Trennung abgespaltener Profile nach außen bleibt damit erhalten.
+//
+// Atomar via BEGIN IMMEDIATE, damit zwei parallele Prozesse (WAL, siehe db.js)
+// nicht dieselbe Sequenz ziehen. kind='space' -> Präfix "AL-H-", sonst "AL-".
 function assignAlIdIfAbsent(aregolandId, kind = 'person') {
   if (!aregolandId) return null;
   const normKind = kind === 'space' ? 'space' : 'person';
@@ -4604,21 +4781,49 @@ function assignAlIdIfAbsent(aregolandId, kind = 'person') {
     if (existing.length && existing[0].values.length) {
       assigned = existing[0].values[0][0];
     } else {
-      const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = ?`, [normKind]);
-      const seq = (counterRows.length && counterRows[0].values.length)
-        ? counterRows[0].values[0][0]
-        : AL_ID_SEQ_START;
-      const alId = (normKind === 'space' ? 'AL-H-' : 'AL-') + encodeCrockfordBase32(seq);
-      db.run(
-        `INSERT INTO al_id_counters (kind, next_seq) VALUES (?, ?)
-         ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
-        [normKind, seq + 1]
-      );
-      db.run(
-        `INSERT INTO al_id_registry (aregoland_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
-        [aregolandId, alId, normKind, seq, new Date().toISOString()]
-      );
-      assigned = alId;
+      // 376a: Erst prüfen, ob das Profil (nicht-abgespaltene Geräte desselben
+      // EUDI-Hashes) bereits eine al_id trägt — dann diese teilen.
+      let sibAlId = null;
+      let sibSeq = null;
+      if (normKind === 'person') {
+        const eudiHash = findEudiHashForAregolandId(aregolandId);
+        if (eudiHash) {
+          const sib = db.exec(
+            `SELECT reg.al_id, reg.seq FROM al_id_registry reg
+               JOIN eudi_identity_link eil ON eil.aregoland_id = reg.aregoland_id
+              WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND reg.kind = 'person'
+              ORDER BY reg.seq ASC LIMIT 1`,
+            [eudiHash]
+          );
+          if (sib.length && sib[0].values.length) {
+            sibAlId = sib[0].values[0][0];
+            sibSeq = sib[0].values[0][1];
+          }
+        }
+      }
+      if (sibAlId !== null) {
+        db.run(
+          `INSERT INTO al_id_registry (aregoland_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
+          [aregolandId, sibAlId, normKind, sibSeq, new Date().toISOString()]
+        );
+        assigned = sibAlId;
+      } else {
+        const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = ?`, [normKind]);
+        const seq = (counterRows.length && counterRows[0].values.length)
+          ? counterRows[0].values[0][0]
+          : AL_ID_SEQ_START;
+        const alId = (normKind === 'space' ? 'AL-H-' : 'AL-') + encodeCrockfordBase32(seq);
+        db.run(
+          `INSERT INTO al_id_counters (kind, next_seq) VALUES (?, ?)
+           ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
+          [normKind, seq + 1]
+        );
+        db.run(
+          `INSERT INTO al_id_registry (aregoland_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
+          [aregolandId, alId, normKind, seq, new Date().toISOString()]
+        );
+        assigned = alId;
+      }
     }
     db.run('COMMIT');
   } catch (err) {
@@ -7455,6 +7660,37 @@ const server = createServer(async (req, res) => {
       console.error('[Public-Stats-1138] Fehler:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'stats_failed' }));
+    }
+    return;
+  }
+
+  // ── GET /api/downloads — Desktop-Installer + APK aus Forgejo-Releases ───────
+  // Aufgabe 375: Proxy auf die Forgejo-Release-Assets (öffentlich ausgeliefert).
+  // Liefert die jüngsten Android- + Desktop-Installer mit SHA-256-Prüfsumme,
+  // gruppiert nach Betriebssystem. 10-Min-Cache; bei Forgejo-Ausfall die letzte
+  // gute Antwort weiterreichen statt hart zu failen.
+  if (req.method === 'GET' && req.url === '/api/downloads') {
+    const now = Date.now();
+    if (_downloadsCache.data && (now - _downloadsCache.at) < DOWNLOADS_CACHE_TTL_MS) {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' });
+      res.end(JSON.stringify(_downloadsCache.data));
+      return;
+    }
+    try {
+      const payload = await buildDownloadsPayload();
+      _downloadsCache = { at: now, data: payload };
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' });
+      res.end(JSON.stringify(payload));
+    } catch (err) {
+      console.error('[Downloads-375] Fehler:', err.message);
+      if (_downloadsCache.data) {
+        // Stale-while-error: lieber die letzte gute Liste als ein Fehler-Tab.
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' });
+        res.end(JSON.stringify(_downloadsCache.data));
+      } else {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'downloads_unavailable' }));
+      }
     }
     return;
   }
@@ -20395,6 +20631,14 @@ const server = createServer(async (req, res) => {
             );
           }
         }
+        // Aufgabe 376a: Das eben abgespaltene Gerät trägt noch die (geteilte)
+        // AL-ID des Hauptprofils — die muss weg, sonst wäre die Abspaltung nach
+        // außen nicht anonym. Bisherige al_id löschen und frisch vergeben; da das
+        // Gerät jetzt is_separated=1 ist, zieht assignAlIdIfAbsent eine eigene.
+        try {
+          db.run(`DELETE FROM al_id_registry WHERE aregoland_id = ?`, [target_aregoland_id]);
+          assignAlIdIfAbsent(target_aregoland_id, 'person');
+        } catch {}
       } else if (action === 'create') {
         if (!new_aregoland_id) {
           res.writeHead(400); res.end(JSON.stringify({ error: 'new_aregoland_id erforderlich' })); return;
