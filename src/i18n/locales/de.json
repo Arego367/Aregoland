@@ -446,7 +446,7 @@
     "onlyForYou": "nur für dich",
     "groupHideCalls": "Anruf-Knöpfe in Listen verbergen",
     "groupHideCallsDesc": "Anruf und Video erscheinen dann nur im Detail-Bildschirm der Gruppe — zwei Klicks statt einer.",
-    "aregolandId": "Aregoland ID",
+    "aregolandId": "Geräte-ID",
     "insertAtChild": "Beim Kind einfügen",
     "insertAtChildHint": "Diesen Kontakt direkt für ein von dir verwaltetes Kind freigeben.",
     "insertAtChildTitle": "Bei welchem Kind einfügen?",
@@ -477,7 +477,7 @@
     "title": "Mein Profil",
     "savedLocally": "Profil lokal gespeichert!",
     "avatarTooLarge": "Das Bild ist zu groß ({{size}} KB). Erlaubt sind höchstens 500 KB. Bitte wähle ein kleineres Bild.",
-    "yourId": "Deine Aregoland ID",
+    "yourId": "Deine AL-ID",
     "copyId": "ID kopieren",
     "idUnique": "Diese ID ist einzigartig und kann nicht geändert werden. Andere Nutzer können dich darüber finden.",
     "privacyNote": "Alle folgenden Daten sind optional. Sie werden <u>nicht</u> auf dem Server gespeichert, sondern verbleiben ausschließlich lokal auf deinem Gerät. Ausnahme: Wenn du „Öffentlich auffindbar“ aktivierst, werden Name und Spitzname temporär an den Server übermittelt und nach 3 Tagen Inaktivität automatisch gelöscht.",
@@ -3519,7 +3519,7 @@
       "member": "Mitglied"
     },
     "memberTitle": "Mitglied",
-    "aregolandId": "Aregoland ID",
+    "aregolandId": "Geräte-ID",
     "openChatBtn": "Chat öffnen"
   },
   "childLock": {
