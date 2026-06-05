@@ -121,8 +121,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     const next = !discoverable;
     setDirectoryStatus("loading");
     const ok = next
-      ? await directoryRegister(identity?.aregolandId ?? "", identity?.displayName ?? "")
-      : await directoryRemove(identity?.aregolandId ?? "");
+      ? await directoryRegister(identity?.deviceId ?? "", identity?.displayName ?? "")
+      : await directoryRemove(identity?.deviceId ?? "");
     if (ok) {
       setDiscoverable(next);
       localStorage.setItem(DISCOVERABLE_KEY, String(next));
@@ -148,7 +148,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     saveDiscoverableFields(next);
     if (discoverable && !discoverabilityLocked) {
       // directoryRegister liest das Feld-Set frisch aus dem Storage.
-      const ok = await directoryRegister(identity?.aregolandId ?? "", identity?.displayName ?? "");
+      const ok = await directoryRegister(identity?.deviceId ?? "", identity?.displayName ?? "");
       showToast(ok ? t('settings.discoverableFieldsSaved') : t('common.error'), !ok);
     }
   };

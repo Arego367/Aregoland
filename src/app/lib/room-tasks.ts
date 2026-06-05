@@ -48,7 +48,7 @@ function commentKey(spaceId: string): string {
 // ── Raum-Lookup (für Rollen-Check) ──────────────────────────────────────────
 
 interface SpaceMemberLite {
-  aregolandId: string;
+  deviceId: string;
   role: string;
   // 1172c: Belohnungs-Bilanz pro Kind. Werden in `awardRoomTaskCompletion`
   // gepflegt — Nicht-Kind-Mitglieder lassen die Felder undefined.
@@ -362,7 +362,7 @@ export function createAllowed(spaceId: string, userId: string): boolean {
   const space = loadSpace(spaceId);
   if (!space) return false;
   if (space.founderId === userId) return true;
-  const me = (space.members ?? []).find((m) => m.aregolandId === userId);
+  const me = (space.members ?? []).find((m) => m.deviceId === userId);
   if (!me) return false;
   return me.role === 'founder' || me.role === 'admin';
 }
@@ -380,12 +380,12 @@ export function isRoomMember(spaceId: string, userId: string): boolean {
   const space = loadSpace(spaceId);
   if (!space) return false;
   if (space.founderId === userId) return true;
-  return (space.members ?? []).some((m) => m.aregolandId === userId);
+  return (space.members ?? []).some((m) => m.deviceId === userId);
 }
 
 /**
  * Mitglieder eines Raums — Helper für Fan-Out im App-Layer. Liefert die
- * AregolandIds aller Mitglieder ohne Duplikate, inklusive Gründer falls
+ * DeviceIds aller Mitglieder ohne Duplikate, inklusive Gründer falls
  * nicht in der Members-Liste.
  */
 export function loadRoomMemberIds(spaceId: string): string[] {
@@ -394,7 +394,7 @@ export function loadRoomMemberIds(spaceId: string): string[] {
   const ids = new Set<string>();
   if (space.founderId) ids.add(space.founderId);
   for (const m of space.members ?? []) {
-    if (m.aregolandId) ids.add(m.aregolandId);
+    if (m.deviceId) ids.add(m.deviceId);
   }
   return Array.from(ids);
 }
@@ -420,7 +420,7 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
       new CustomEvent('aregoland-send-room-task-upsert', {
         detail: {
           msg: { _t: 'room_task_upsert', spaceId, task },
-          recipientAregolandIds: allMembers,
+          recipientDeviceIds: allMembers,
         },
       }),
     );
@@ -436,7 +436,7 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
       new CustomEvent('aregoland-send-room-task-upsert', {
         detail: {
           msg: { _t: 'room_task_upsert', spaceId, task },
-          recipientAregolandIds: allowedList,
+          recipientDeviceIds: allowedList,
         },
       }),
     );
@@ -447,7 +447,7 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
       new CustomEvent('aregoland-send-room-task-upsert', {
         detail: {
           msg: { _t: 'room_task_upsert', spaceId, task: stripped },
-          recipientAregolandIds: restList,
+          recipientDeviceIds: restList,
         },
       }),
     );
@@ -530,7 +530,7 @@ function effectiveStreak(rawStreak: number, lastDay: string | undefined, today: 
 export function getRewardBalance(spaceId: string, memberId: string): RewardBalance | null {
   const space = loadSpace(spaceId);
   if (!space) return null;
-  const member = (space.members ?? []).find((m) => m.aregolandId === memberId);
+  const member = (space.members ?? []).find((m) => m.deviceId === memberId);
   if (!member) return null;
   const points = member.points ?? 0;
   return {
@@ -627,7 +627,7 @@ export function awardRoomTaskCompletion(
   const awarded: string[] = [];
 
   for (const assigneeId of assigneeIds) {
-    const idx = members.findIndex((m) => m && m.aregolandId === assigneeId);
+    const idx = members.findIndex((m) => m && m.deviceId === assigneeId);
     if (idx < 0) continue;
     const current = members[idx];
     // Server-Flag `is_child` aus dem synchronisierten Mitglieds-Eintrag mitgeben.

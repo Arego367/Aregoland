@@ -45,7 +45,7 @@ function notifyChange() {
  */
 export function applyReceivedRsvp(
   eventId: string,
-  responderAregolandId: string,
+  responderDeviceId: string,
   status: InviteStatus,
 ): boolean {
   const events = loadCalendarEvents();
@@ -53,7 +53,7 @@ export function applyReceivedRsvp(
   if (idx < 0) return false;
   const ev = events[idx];
   if (!ev.invitees) return false;
-  const invIdx = ev.invitees.findIndex((i) => i.aregolandId === responderAregolandId);
+  const invIdx = ev.invitees.findIndex((i) => i.deviceId === responderDeviceId);
   if (invIdx < 0) return false;
   ev.invitees = ev.invitees.map((inv, i) => (i === invIdx ? { ...inv, status } : inv));
   // Last-Write-Wins-Anker für Multi-Device-Sync (1079) stempeln, damit andere

@@ -111,8 +111,8 @@ export interface UseP2PHandlersArgs {
   setContactsVersion: (fn: (v: number) => number) => void;
   setIncomingCall: (info: IncomingCallInfo | null) => void;
   setTotalUnread: (n: number) => void;
-  handleContactRemovedByPeer: (aregolandId: string, displayName: string, roomId: string | null) => void;
-  updateContactStatus: (aregolandId: string, status: ContactStatus) => void;
+  handleContactRemovedByPeer: (deviceId: string, displayName: string, roomId: string | null) => void;
+  updateContactStatus: (deviceId: string, status: ContactStatus) => void;
 }
 
 /**
@@ -157,7 +157,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // blockierte Sender wurden bereits im P2P-Receiver verworfen.
       if (!chat) {
         const me = loadIdentity();
-        const senderId = getPeerIdFromRoomId(roomId, me?.aregolandId);
+        const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
         if (me && senderId) {
           const preview = msg.type === 'image' ? 'Bild'
             : msg.type === 'file' ? (msg.fileName ?? 'Datei')
@@ -166,7 +166,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             routeStrangerForChildLock({
               senderId,
               senderName: resolveSenderDisplayName(senderId),
-              myId: me.aregolandId,
+              myId: me.deviceId,
               request: { kind: 'message', preview },
             })
           ) {
@@ -268,14 +268,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!roomId.includes(':')) return;
       const me = loadIdentity();
       if (!me) return;
-      const peerId = getPeerIdFromRoomId(roomId, me.aregolandId);
-      if (!peerId || !loadContacts().some((c) => c.aregolandId === peerId)) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !loadContacts().some((c) => c.deviceId === peerId)) return;
       // 69a: Gelöschtes Profil auch beim (Re-)Connect als Lösch-Meldung nachreichen,
       // damit Kontakte, die beim Löschen offline waren, den Eintrag entfernen.
       if (isMyProfileDeleted()) {
         await manager.sendProfileShare(roomId, {
           _t: 'profile_share',
-          senderAregolandId: me.aregolandId,
+          senderDeviceId: me.deviceId,
           deleted: true,
           updatedAt: getMyProfileUpdatedAt(),
         });
@@ -283,7 +283,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const updatedAt = getMyProfileUpdatedAt();
         await manager.sendProfileShare(roomId, {
           _t: 'profile_share',
-          senderAregolandId: me.aregolandId,
+          senderDeviceId: me.deviceId,
           profile: buildMyProfileShare(),
           updatedAt,
         });
@@ -293,8 +293,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const fullAvatar = getMyAvatarBase64();
         if (fullAvatar && fullAvatar.length > AVATAR_SHARE_MAX) {
           await manager.sendAvatarChunks(
-            roomId, me.aregolandId, updatedAt,
-            chunkAvatar(me.aregolandId, updatedAt, fullAvatar),
+            roomId, me.deviceId, updatedAt,
+            chunkAvatar(me.deviceId, updatedAt, fullAvatar),
           );
         }
       }
@@ -415,13 +415,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
         if (!chat) {
           const me = loadIdentity();
-          const senderId = getPeerIdFromRoomId(roomId, me?.aregolandId);
+          const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
           if (me && senderId) {
             if (
               routeStrangerForChildLock({
                 senderId,
                 senderName: resolveSenderDisplayName(senderId),
-                myId: me.aregolandId,
+                myId: me.deviceId,
                 request: { kind: 'call', callKind: signal.callType },
               })
             ) {
@@ -465,7 +465,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         date: invite.date,
         startTime: invite.startTime,
         duration: invite.duration as CalendarEvent['duration'],
-        organizerAregolandId: invite.organizerAregolandId,
+        organizerDeviceId: invite.organizerDeviceId,
         organizerName: invite.organizerName,
         note: invite.blocked ? undefined : invite.note,
         address: invite.blocked ? undefined : invite.address,
@@ -479,7 +479,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     manager.onCalendarRsvp((_roomId, rsvp) => {
-      applyReceivedRsvp(rsvp.eventId, rsvp.responderAregolandId, rsvp.status);
+      applyReceivedRsvp(rsvp.eventId, rsvp.responderDeviceId, rsvp.status);
     });
 
     // Aufgabe 1083: Kind-Termin-Vorschlag (an Verwalter) empfangen → Inbox
@@ -487,9 +487,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       addProposalInboxEntry({
         proposalId: proposal.proposalId,
-        childAregolandId: proposal.childAregolandId,
+        childDeviceId: proposal.childDeviceId,
         childName: proposal.childName,
-        parentAregolandId: me?.aregolandId ?? '',
+        parentDeviceId: me?.deviceId ?? '',
         title: proposal.title,
         date: proposal.date,
         startTime: proposal.startTime,
@@ -504,7 +504,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.dispatchEvent(new CustomEvent('aregoland-receive-calendar-proposal-response', {
         detail: {
           proposalId: response.proposalId,
-          parentAregolandId: response.parentAregolandId,
+          parentDeviceId: response.parentDeviceId,
           parentName: response.parentName,
           approved: response.approved,
           declineNote: response.declineNote,
@@ -515,7 +515,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onSlotRequest((_roomId, request) => {
       addSlotRequest({
         requestId: request.requestId,
-        requesterAregolandId: request.requesterAregolandId,
+        requesterDeviceId: request.requesterDeviceId,
         requesterName: request.requesterName,
         candidates: request.candidates,
         note: request.note,
@@ -539,7 +539,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.dispatchEvent(new CustomEvent('aregoland-receive-slot-response', {
         detail: {
           requestId: response.requestId,
-          responderAregolandId: response.responderAregolandId,
+          responderDeviceId: response.responderDeviceId,
           responderName: response.responderName,
           kind: response.kind,
           chosenSlot: response.chosenSlot,
@@ -553,7 +553,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       addEventAlternativeProposal({
         proposalId: alt.proposalId,
         eventId: alt.eventId,
-        fromAregolandId: alt.fromAregolandId,
+        fromDeviceId: alt.fromDeviceId,
         fromName: alt.fromName,
         kind: alt.kind,
         counterDate: alt.counterDate,
@@ -570,26 +570,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onTaskInvite((_roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
-      handleTaskInvite(msg, me.aregolandId, me.displayName);
+      handleTaskInvite(msg, me.deviceId, me.displayName);
     });
 
     manager.onTaskStatusUpdate((_roomId, msg) => {
       handleTaskStatusUpdate(msg);
       const me = loadIdentity();
-      if (me && me.aregolandId === msg.aregolandId) return;
+      if (me && me.deviceId === msg.deviceId) return;
       const task = loadTasks().find((t) => t.id === msg.taskId);
       const title = task?.title ?? 'Aufgabe';
       if (msg.status === 'done') {
         firePushTrigger('task_member_done', {
           title,
           body: `${msg.name} hat erledigt`,
-          tag: `aregoland-task-done-${msg.taskId}-${msg.aregolandId}`,
+          tag: `aregoland-task-done-${msg.taskId}-${msg.deviceId}`,
         });
       } else if (msg.status === 'snoozed') {
         firePushTrigger('task_member_snoozed', {
           title,
           body: `${msg.name} hat verschoben`,
-          tag: `aregoland-task-snoozed-${msg.taskId}-${msg.aregolandId}`,
+          tag: `aregoland-task-snoozed-${msg.taskId}-${msg.deviceId}`,
         });
       }
     });
@@ -597,13 +597,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onTaskListInvite((_roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
-      handleTaskListInvite(msg, me.aregolandId, me.displayName);
+      handleTaskListInvite(msg, me.deviceId, me.displayName);
     });
 
     manager.onTaskListItemStatus((_roomId, msg) => {
       handleTaskListItemStatus(msg);
       const me = loadIdentity();
-      if (me && me.aregolandId === msg.aregolandId) return;
+      if (me && me.deviceId === msg.deviceId) return;
       if (msg.status !== 'done') return;
       const item = loadTasks().find((t) => t.id === msg.taskId);
       const list = loadTaskLists().find((l) => l.id === msg.listId);
@@ -612,7 +612,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       firePushTrigger('list_item_member_done', {
         title: listTitle ? `${listTitle}: ${itemTitle}` : itemTitle,
         body: `${msg.name} hat abgehakt`,
-        tag: `aregoland-list-item-done-${msg.taskId}-${msg.aregolandId}`,
+        tag: `aregoland-list-item-done-${msg.taskId}-${msg.deviceId}`,
       });
     });
 
@@ -656,26 +656,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       if (Array.isArray(msg.members) && loadGroupMembers(msg.groupId).length === 0) {
         const mirror: GroupMember[] = msg.members.map((m) => ({
-          aregolandId: m.aregolandId,
+          deviceId: m.deviceId,
           displayName: m.displayName,
           avatar: m.avatar,
           role: m.role ?? 'member',
         }));
-        if (!mirror.some((m) => m.aregolandId === me.aregolandId)) {
-          mirror.push({ aregolandId: me.aregolandId, displayName: me.displayName, role: 'member' });
+        if (!mirror.some((m) => m.deviceId === me.deviceId)) {
+          mirror.push({ deviceId: me.deviceId, displayName: me.displayName, role: 'member' });
         }
         for (const m of mirror) addGroupMember(msg.groupId, m);
       }
 
       // 63a-Fallback: Name aus eingehender Nachricht nachführen, falls der
       // Kontakt seinen Namen geändert hat und (noch) kein profile_share ankam.
-      if (msg.senderAregolandId && msg.senderName) {
-        updateContactDisplayName(msg.senderAregolandId, msg.senderName);
+      if (msg.senderDeviceId && msg.senderName) {
+        updateContactDisplayName(msg.senderDeviceId, msg.senderName);
       }
 
       const groupRoomId = msg.groupId;
       const msgId = msg.senderMsgId ?? `g2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const senderLabel = msg.senderName || msg.senderAregolandId;
+      const senderLabel = msg.senderName || msg.senderDeviceId;
       const stored: StoredMessage = {
         id: msgId,
         text: msg.text,
@@ -687,7 +687,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         fileName: msg.fileName,
         fileMime: msg.fileMime,
         senderLabel,
-        senderAregolandId: msg.senderAregolandId,
+        senderDeviceId: msg.senderDeviceId,
       };
 
       const persisted = loadPersistedChats().find((c) => c.id === groupRoomId);
@@ -738,7 +738,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 322a — Berechtigungs-Durchsetzung: Steuer-Ereignisse (Mitglied
     // hinzufügen/entfernen, umbenennen) wurden bisher ungeprüft angenommen.
     // Zwei Lecks werden hier geschlossen:
-    //   1. Absender-Spoofing: `senderAregolandId` ist ein Selbst-Anspruch im
+    //   1. Absender-Spoofing: `senderDeviceId` ist ein Selbst-Anspruch im
     //      Body. Wir binden ihn an den verifizierten Peer der Transport-Pair-Room
     //      (E2E-Session). Wer das Ereignis über seine eigene Pair-Room schickt,
     //      kann sich nicht als jemand anderes (z. B. der Gründer) ausgeben.
@@ -750,12 +750,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
 
       // (1) Absender an die Transport-Identität binden.
-      const transportPeer = getPeerIdFromRoomId(connRoomId, me.aregolandId);
-      if (!transportPeer || transportPeer !== evt.senderAregolandId) return;
+      const transportPeer = getPeerIdFromRoomId(connRoomId, me.deviceId);
+      if (!transportPeer || transportPeer !== evt.senderDeviceId) return;
 
       // (2) Rolle des Absenders im eigenen Spiegel nachschlagen.
       const members = loadGroupMembers(evt.groupId);
-      const senderRole = members.find((m) => m.aregolandId === evt.senderAregolandId)?.role;
+      const senderRole = members.find((m) => m.deviceId === evt.senderDeviceId)?.role;
       const senderPrivileged = senderRole === 'owner' || senderRole === 'admin';
 
       if (evt.action === 'member_added' && evt.member) {
@@ -765,21 +765,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // bekannten Owner verworfen und kommt mit dem nächsten Gruppen-Bootstrap.
         if (!senderPrivileged) return;
         addGroupMember(evt.groupId, {
-          aregolandId: evt.member.aregolandId,
+          deviceId: evt.member.deviceId,
           displayName: evt.member.displayName,
           avatar: evt.member.avatar,
           role: evt.member.role ?? 'member',
         });
-      } else if (evt.action === 'left' && evt.memberAregolandId) {
+      } else if (evt.action === 'left' && evt.memberDeviceId) {
         // Selbst-Austritt: man darf ausschließlich sich selbst austragen.
-        if (evt.memberAregolandId !== evt.senderAregolandId) return;
-        removeGroupMember(evt.groupId, evt.memberAregolandId);
-      } else if (evt.action === 'member_removed' && evt.memberAregolandId) {
+        if (evt.memberDeviceId !== evt.senderDeviceId) return;
+        removeGroupMember(evt.groupId, evt.memberDeviceId);
+      } else if (evt.action === 'member_removed' && evt.memberDeviceId) {
         // Fremd-Entfernung nur durch Owner/Admin; der Owner ist geschützt.
         if (!senderPrivileged) return;
-        const targetRole = members.find((m) => m.aregolandId === evt.memberAregolandId)?.role;
+        const targetRole = members.find((m) => m.deviceId === evt.memberDeviceId)?.role;
         if (targetRole === 'owner') return;
-        removeGroupMember(evt.groupId, evt.memberAregolandId);
+        removeGroupMember(evt.groupId, evt.memberDeviceId);
       } else if (evt.action === 'meta_updated' && evt.groupMeta) {
         if (!senderPrivileged) return;
         const current = loadGroupMeta(evt.groupId);
@@ -812,7 +812,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       parts: (string | undefined)[]; received: number;
     }>();
     manager.onProfileShare((_roomId, share) => {
-      const senderId = share.senderAregolandId;
+      const senderId = share.senderDeviceId;
       if (!senderId) return;
 
       // 69b: Segment eines großen Avatar-Bildes. Puffern, bei Vollständigkeit
@@ -843,7 +843,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
         setContactsVersion((v) => v + 1);
         window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', {
-          detail: { aregolandId: senderId },
+          detail: { deviceId: senderId },
         }));
         return;
       }
@@ -868,7 +868,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           setChatListVersion((v) => v + 1);
         }
         window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', {
-          detail: { aregolandId: senderId },
+          detail: { deviceId: senderId },
         }));
         return;
       }
@@ -894,15 +894,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         setChatListVersion((v) => v + 1);
       }
       window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', {
-        detail: { aregolandId: senderId },
+        detail: { deviceId: senderId },
       }));
     });
 
     // Kontakt-Entfernung vom Peer über DataChannel empfangen
-    manager.onContactRemoved((connRoomId, aregolandId) => {
-      const contact = loadContacts().find((c) => c.aregolandId === aregolandId);
-      const name = contact?.displayName ?? aregolandId;
-      handleContactRemovedByPeer(aregolandId, name, connRoomId);
+    manager.onContactRemoved((connRoomId, deviceId) => {
+      const contact = loadContacts().find((c) => c.deviceId === deviceId);
+      const name = contact?.displayName ?? deviceId;
+      handleContactRemovedByPeer(deviceId, name, connRoomId);
     });
 
     // Lesebestätigung vom Peer empfangen → Nachrichten-Status auf 'read' setzen
@@ -955,10 +955,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Kontakt-Austausch über DataChannel — Status prüfen
     manager.onContactDiscovered((info) => {
-      const status = getContactStatus(info.aregolandId);
+      const status = getContactStatus(info.deviceId);
       if (status === 'removed') return;
 
-      const isNew = !loadContacts().some((c) => c.aregolandId === info.aregolandId);
+      const isNew = !loadContacts().some((c) => c.deviceId === info.deviceId);
 
       // Kind-Konto (4.9-Hardlock): Unbekannter Peer landet in der Verwalter-
       // Inbox, nicht im Kontakt-Store. Erwachsene speichern den Kontakt nicht
@@ -967,12 +967,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // wählt (1146b). Block-Filter greift bereits im P2P-Receiver.
       if (isNew) {
         const me = loadIdentity();
-        if (me && me.aregolandId !== info.aregolandId) {
+        if (me && me.deviceId !== info.deviceId) {
           if (
             routeStrangerForChildLock({
-              senderId: info.aregolandId,
+              senderId: info.deviceId,
               senderName: info.displayName,
-              myId: me.aregolandId,
+              myId: me.deviceId,
               request: { kind: 'message', preview: '' },
               publicKeyJwk: info.publicKeyJwk,
             })
@@ -984,10 +984,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // an, sobald die Pair-Room steht. Saving als Kontakt geschieht erst
           // explizit über die Aktion „Als Kontakt speichern" im Listen-Eintrag.
           if (loadUnknownPolicy() === 'allow') {
-            const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.aregolandId));
-            if (matchingRoom && !loadPersistedChats().some((c) => c.id === info.aregolandId)) {
+            const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.deviceId));
+            if (matchingRoom && !loadPersistedChats().some((c) => c.id === info.deviceId)) {
               savePersistedChat({
-                id: info.aregolandId, name: info.displayName, avatarUrl: '',
+                id: info.deviceId, name: info.displayName, avatarUrl: '',
                 isGroup: false, lastMessage: '', roomId: matchingRoom,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 sortKey: Date.now(), unreadCount: 0,
@@ -1000,18 +1000,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
 
       saveContact({
-        aregolandId: info.aregolandId,
+        deviceId: info.deviceId,
         displayName: info.displayName,
         publicKeyJwk: info.publicKeyJwk,
         addedAt: new Date().toISOString(),
       });
 
       const existingChats = loadPersistedChats();
-      if (!existingChats.some((c) => c.id === info.aregolandId)) {
-        const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.aregolandId));
+      if (!existingChats.some((c) => c.id === info.deviceId)) {
+        const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.deviceId));
         if (matchingRoom) {
           savePersistedChat({
-            id: info.aregolandId, name: info.displayName, avatarUrl: '',
+            id: info.deviceId, name: info.displayName, avatarUrl: '',
             isGroup: false, lastMessage: '', roomId: matchingRoom,
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             sortKey: Date.now(), unreadCount: 0,
@@ -1020,21 +1020,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
 
       if (isNew && !status) {
-        updateContactStatus(info.aregolandId, 'pending');
+        updateContactStatus(info.deviceId, 'pending');
       }
 
       setContactsVersion((v) => v + 1);
       setChatListVersion((v) => v + 1);
 
       if (isNew) {
-        console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.aregolandId);
+        console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.deviceId);
         setToast({ text: `${info.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
         if ('Notification' in window && Notification.permission === 'granted') {
           if (readNotifSettings().push) {
             new Notification('Neuer Kontakt', {
               body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
               icon: '/favicon.ico',
-              tag: `aregoland-contact-${info.aregolandId}`,
+              tag: `aregoland-contact-${info.deviceId}`,
             });
           }
         }

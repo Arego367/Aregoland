@@ -73,7 +73,7 @@ async function run() {
   await handlers.dispatch({
     type: 'space_call_participant_joined',
     spaceId: SPACE,
-    aregolandId: B,
+    deviceId: B,
     participantCount: 2,
     mode: 'mesh',
   });
@@ -105,7 +105,7 @@ async function run() {
   await handlers.dispatch({
     type: 'space_call_participant_joined',
     spaceId: SPACE,
-    aregolandId: C,
+    deviceId: C,
     participantCount: 3,
     mode: 'mesh',
   });
@@ -127,7 +127,7 @@ async function run() {
   await handlers.dispatch({
     type: 'space_call_participant_left',
     spaceId: SPACE,
-    aregolandId: B,
+    deviceId: B,
     participantCount: 2,
     moderatorId: A,
     mode: 'mesh',
@@ -150,7 +150,7 @@ async function run() {
   await handlers.dispatch({
     type: 'space_call_participant_left',
     spaceId: SPACE,
-    aregolandId: C,
+    deviceId: C,
     participantCount: 1,
     moderatorId: A,
     mode: 'mesh',
@@ -164,7 +164,7 @@ async function run() {
   await handlers.dispatch({
     type: 'space_call_participant_left',
     spaceId: SPACE,
-    aregolandId: A,
+    deviceId: A,
     participantCount: 0,
     moderatorId: null,
     mode: 'mesh',

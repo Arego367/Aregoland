@@ -18,7 +18,7 @@ import {
  */
 export function useHelperRelay(identity: UserIdentity | null): void {
   useEffect(() => {
-    if (!identity?.aregolandId) {
+    if (!identity?.deviceId) {
       stopHelperRelay();
       return;
     }
@@ -37,5 +37,5 @@ export function useHelperRelay(identity: UserIdentity | null): void {
       nav.connection?.removeEventListener?.('change', onNetworkChange);
       stopHelperRelay();
     };
-  }, [identity?.aregolandId]);
+  }, [identity?.deviceId]);
 }

@@ -20,7 +20,7 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
   const identity = loadIdentity();
   if (!identity) return { ok: false, error: 'no_identity' };
   const timestamp = new Date().toISOString();
-  const dataToSign = identity.aregolandId + 'delete-account' + timestamp;
+  const dataToSign = identity.deviceId + 'delete-account' + timestamp;
   let signature: string;
   try {
     signature = await signData(getSigningKey(identity), dataToSign);
@@ -33,14 +33,14 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
   try {
     const { deletePreKeyBundleFromServer } = await import('@/app/lib/signal/key-manager');
     const baseUrl = (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ?? '';
-    await deletePreKeyBundleFromServer(identity.aregolandId, getSigningKey(identity), baseUrl, identity.publicKeyJwk);
+    await deletePreKeyBundleFromServer(identity.deviceId, getSigningKey(identity), baseUrl, identity.publicKeyJwk);
   } catch {}
   try {
     const resp = await fetch('/account/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        aregoland_id: identity.aregolandId,
+        aregoland_id: identity.deviceId,
         signature,
         timestamp,
       }),

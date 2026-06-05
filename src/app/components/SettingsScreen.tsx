@@ -381,19 +381,19 @@ function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unkno
   const [bans, setBans] = useState<SpaceBan[]>([]);
   const [loaded, setLoaded] = useState(false);
   const identity = useMemo(() => loadIdentity(), []);
-  const aregolandId = identity?.aregolandId ?? '';
+  const deviceId = identity?.deviceId ?? '';
   const spaceNames = useMemo(() => loadSpaceNamesFromStorage(), []);
 
   useEffect(() => {
-    if (!aregolandId || !identity) { setLoaded(true); return; }
+    if (!deviceId || !identity) { setLoaded(true); return; }
     let cancelled = false;
     // Eigene Sperren lesen — der Server gibt die vollen Datensätze nur an den
     // Betroffenen selbst heraus (240b/B2), darum signierte Abfrage.
-    const softBlockAuth = { callerId: aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    const softBlockAuth = { callerId: deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
     const reload = () => {
       Promise.all([
-        listSoftBlocks(aregolandId, softBlockAuth),
-        listSpaceBansForUser(aregolandId, softBlockAuth),
+        listSoftBlocks(deviceId, softBlockAuth),
+        listSpaceBansForUser(deviceId, softBlockAuth),
       ]).then(([softRes, banList]) => {
         if (cancelled) return;
         setBlocks(softRes.blocks);
@@ -412,7 +412,7 @@ function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unkno
       cancelled = true;
       window.removeEventListener('aregoland-space-ban-changed', onBanChanged);
     };
-  }, [aregolandId, identity]);
+  }, [deviceId, identity]);
 
   if (!loaded || (blocks.length === 0 && bans.length === 0)) return null;
 

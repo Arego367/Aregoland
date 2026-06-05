@@ -31,7 +31,7 @@ const SECTIONS: SectionDef[] = [
   {
     icon: Users,
     gradient: "from-violet-600 to-purple-500",
-    title: "Aregoland-IDs",
+    title: "Geräte-IDs",
     rows: [
       { key: "aregoland_ids_total_created", label: "Total erstellt" },
       { key: "aregoland_ids_active", label: "Aktiv" },

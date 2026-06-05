@@ -91,7 +91,7 @@ function applyCallToEntry(entry: MenschenEntry, call: CallLogEntry, seenAt: numb
 export function buildMenschenEntries(): MenschenEntry[] {
   const byId = new Map<string, MenschenEntry>();
   const cats = loadContactCategories();
-  const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
+  const contactIds = new Set(loadContacts().map((c) => c.deviceId));
 
   for (const chat of loadPersistedChats()) {
     byId.set(chat.id, chatToEntry(chat));
@@ -117,9 +117,9 @@ export function buildMenschenEntries(): MenschenEntry[] {
   }
 
   for (const c of loadContacts()) {
-    if (!byId.has(c.aregolandId)) {
-      byId.set(c.aregolandId, {
-        id: c.aregolandId,
+    if (!byId.has(c.deviceId)) {
+      byId.set(c.deviceId, {
+        id: c.deviceId,
         kind: "person",
         avatar: "",
         name: c.displayName,
@@ -158,10 +158,10 @@ export function buildMenschenEntries(): MenschenEntry[] {
   // einblenden. Existiert schon ein Eintrag für die ID (z.B. ein „Unbekannt"-
   // Sender, der vorher geschrieben hat), wird er nur markiert; sonst neu angelegt.
   for (const req of loadContactRequests()) {
-    let entry = byId.get(req.aregolandId);
+    let entry = byId.get(req.deviceId);
     if (!entry) {
       entry = {
-        id: req.aregolandId,
+        id: req.deviceId,
         kind: "person",
         avatar: "",
         // 363z: nie die nackte ID als Namen zeigen — namenlose Absender
@@ -176,7 +176,7 @@ export function buildMenschenEntries(): MenschenEntry[] {
           preview: i18n.t("menschen.contactRequestPreview"),
         },
       };
-      byId.set(req.aregolandId, entry);
+      byId.set(req.deviceId, entry);
     }
     entry.contactRequest = true;
   }
@@ -187,10 +187,10 @@ export function buildMenschenEntries(): MenschenEntry[] {
   // beides für dieselbe Person vorliegt, bleibt die Anfrage-Markierung führend
   // (im Render hat isRequest Priorität vor isShare).
   for (const share of loadContactShares()) {
-    let entry = byId.get(share.recommendedAregolandId);
+    let entry = byId.get(share.recommendedDeviceId);
     if (!entry) {
       entry = {
-        id: share.recommendedAregolandId,
+        id: share.recommendedDeviceId,
         kind: "person",
         avatar: "",
         name: share.recommendedDisplayName,
@@ -203,7 +203,7 @@ export function buildMenschenEntries(): MenschenEntry[] {
           preview: i18n.t("menschen.contactSharePreview", { name: share.fromDisplayName }),
         },
       };
-      byId.set(share.recommendedAregolandId, entry);
+      byId.set(share.recommendedDeviceId, entry);
     }
     entry.contactShare = true;
   }

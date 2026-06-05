@@ -6,8 +6,8 @@
 // Konventionen
 // ────────────
 // * Eine MLS-Group pro Raum (Aufgabe 1215 Freigabe: „Raum-Granularität").
-// * Eine Group-Leaf pro Mitglieder-Gerät — also pro `(aregolandId, deviceId)`.
-//   `deviceId` ist die libsignal-`registrationId` (Number, eindeutig pro
+// * Eine Group-Leaf pro Mitglieder-Gerät — also pro `(deviceId, registrationId)`.
+//   `registrationId` ist die libsignal-`registrationId` (Number, eindeutig pro
 //   Gerät, dasselbe ID-Schema wie in der 1:1-Session-Adressierung).
 // * Group-ID = UTF-8-Bytes von `aregoland-space:<spaceId>`.
 // * Default-Ciphersuite (Foundation 1215): X25519+AES-128-GCM+SHA-256+Ed25519.
@@ -40,7 +40,7 @@ function groupIdBytes(spaceId: string): Uint8Array {
 
 async function persistState(args: {
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
   state: ClientState;
   encodedKeyPackage: string;
 }): Promise<void> {
@@ -51,7 +51,7 @@ async function persistState(args: {
   const bytes = encoded instanceof Uint8Array ? encoded : Uint8Array.from(encoded as ArrayLike<number>);
   await saveMlsGroupRecord({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     encodedState: bytesToBase64(bytes),
     encodedKeyPackage: args.encodedKeyPackage,
     epoch: Number(args.state.groupContext.epoch),
@@ -80,9 +80,9 @@ async function persistState(args: {
 
 async function loadState(args: {
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
 }): Promise<{ state: ClientState; encodedKeyPackage: string } | null> {
-  const rec = await loadMlsGroupRecord(args.spaceId, args.deviceId);
+  const rec = await loadMlsGroupRecord(args.spaceId, args.registrationId);
   if (!rec) return null;
   const { mls } = await ciphersuite();
   const decoded = mls.decodeGroupState(base64ToBytes(rec.encodedState), 0);
@@ -116,8 +116,8 @@ export interface BootstrapResult {
  *  abgelegt, aber der Bootstrap selbst braucht das Server-Pool-KeyPackage
  *  nicht (das Bootstrap-Gerät kennt sein eigenes PrivateKeyPackage lokal). */
 export async function bootstrapGroup(args: {
-  myAregolandId: string;
-  deviceId: number;
+  myDeviceId: string;
+  registrationId: number;
   spaceId: string;
   encodedKeyPackage: string;
 }): Promise<BootstrapResult> {
@@ -143,7 +143,7 @@ export async function bootstrapGroup(args: {
   );
   await persistState({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     state,
     encodedKeyPackage: args.encodedKeyPackage,
   });
@@ -154,8 +154,8 @@ export async function bootstrapGroup(args: {
  *  wird aus dem lokalen Bag konsumiert; das passende Public wurde vorher
  *  beim Bootstrap-Sender als `ownKeyPackage` mitgeschickt. */
 export async function joinFromWelcome(args: {
-  myAregolandId: string;
-  deviceId: number;
+  myDeviceId: string;
+  registrationId: number;
   spaceId: string;
   /** Wire-Form `mls_welcome` (Base64). */
   welcome: string;
@@ -191,7 +191,7 @@ export async function joinFromWelcome(args: {
   );
   await persistState({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     state,
     encodedKeyPackage: args.ownKeyPackage,
   });
@@ -204,11 +204,11 @@ export async function joinFromWelcome(args: {
  *  wird ein Update-Commit gebildet (Keyschedule-Rotation). */
 export async function commitAddMembers(args: {
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
   addKeyPackages: string[];
 }): Promise<{ welcomeBytes: Uint8Array | null; commitBytes: Uint8Array; newEpoch: number }> {
   const { mls, impl } = await ciphersuite();
-  const loaded = await loadState({ spaceId: args.spaceId, deviceId: args.deviceId });
+  const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) throw new Error('mls/group-manager: kein lokaler State für commitAddMembers');
   let state = loaded.state;
   const proposals = [] as unknown[];
@@ -242,7 +242,7 @@ export async function commitAddMembers(args: {
   }
   await persistState({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     state,
     encodedKeyPackage: loaded.encodedKeyPackage,
   });
@@ -254,15 +254,15 @@ export async function commitAddMembers(args: {
 }
 
 /** Verarbeitet einen empfangenen Commit (eigene Echos werden vor Aufruf
- *  ausgefiltert — wir tracken sie über `senderDeviceId !== eigenes`). */
+ *  ausgefiltert — wir tracken sie über `senderRegistrationId !== eigenes`). */
 export async function applyIncomingCommit(args: {
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
   /** Wire-Form (Base64) der MLSMessage. */
   encodedMessage: string;
 }): Promise<{ epoch: number } | null> {
   const { mls, impl } = await ciphersuite();
-  const loaded = await loadState({ spaceId: args.spaceId, deviceId: args.deviceId });
+  const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) return null;
   const decoded = mls.decodeMlsMessage(base64ToBytes(args.encodedMessage), 0);
   const m = Array.isArray(decoded) ? decoded[0] : decoded;
@@ -282,7 +282,7 @@ export async function applyIncomingCommit(args: {
   const newState = (result as { newState: ClientState }).newState;
   await persistState({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     state: newState,
     encodedKeyPackage: loaded.encodedKeyPackage,
   });
@@ -292,11 +292,11 @@ export async function applyIncomingCommit(args: {
 /** Verschlüsselt einen Klartext als MLS-Application-Message. */
 export async function encryptApplicationMessage(args: {
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
   plaintext: string;
 }): Promise<{ messageBytes: Uint8Array; epoch: number }> {
   const { mls, impl } = await ciphersuite();
-  const loaded = await loadState({ spaceId: args.spaceId, deviceId: args.deviceId });
+  const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) throw new Error('mls/group-manager: kein lokaler State für encryptApplicationMessage');
   const result = await mls.createApplicationMessage(
     loaded.state,
@@ -305,7 +305,7 @@ export async function encryptApplicationMessage(args: {
   );
   await persistState({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     state: result.newState,
     encodedKeyPackage: loaded.encodedKeyPackage,
   });
@@ -323,12 +323,12 @@ export async function encryptApplicationMessage(args: {
 /** Entschlüsselt eine empfangene MLS-Application-Message. */
 export async function decryptApplicationMessage(args: {
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
   /** Wire-Form (Base64) der MLSMessage. */
   encodedMessage: string;
 }): Promise<{ plaintext: string; epoch: number } | null> {
   const { mls, impl } = await ciphersuite();
-  const loaded = await loadState({ spaceId: args.spaceId, deviceId: args.deviceId });
+  const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) return null;
   const decoded = mls.decodeMlsMessage(base64ToBytes(args.encodedMessage), 0);
   const m = Array.isArray(decoded) ? decoded[0] : decoded;
@@ -339,7 +339,7 @@ export async function decryptApplicationMessage(args: {
     // Commit als Private-Message — Group-State aktualisieren, kein Klartext.
     await persistState({
       spaceId: args.spaceId,
-      deviceId: args.deviceId,
+      registrationId: args.registrationId,
       state: (result as { newState: ClientState }).newState,
       encodedKeyPackage: loaded.encodedKeyPackage,
     });
@@ -348,7 +348,7 @@ export async function decryptApplicationMessage(args: {
   const payload = (result as { newState: ClientState; message: Uint8Array }).message;
   await persistState({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     state: (result as { newState: ClientState }).newState,
     encodedKeyPackage: loaded.encodedKeyPackage,
   });
@@ -358,31 +358,31 @@ export async function decryptApplicationMessage(args: {
   };
 }
 
-export async function hasGroupForSpace(spaceId: string, deviceId: number): Promise<boolean> {
-  const loaded = await loadMlsGroupRecord(spaceId, deviceId);
+export async function hasGroupForSpace(spaceId: string, registrationId: number): Promise<boolean> {
+  const loaded = await loadMlsGroupRecord(spaceId, registrationId);
   return !!loaded;
 }
 
-export async function getLocalEpoch(spaceId: string, deviceId: number): Promise<number | null> {
-  const rec = await loadMlsGroupRecord(spaceId, deviceId);
+export async function getLocalEpoch(spaceId: string, registrationId: number): Promise<number | null> {
+  const rec = await loadMlsGroupRecord(spaceId, registrationId);
   return rec ? rec.epoch : null;
 }
 
-export async function getLocalKeyPackage(spaceId: string, deviceId: number): Promise<string | null> {
-  const rec = await loadMlsGroupRecord(spaceId, deviceId);
+export async function getLocalKeyPackage(spaceId: string, registrationId: number): Promise<string | null> {
+  const rec = await loadMlsGroupRecord(spaceId, registrationId);
   if (!rec) return null;
   if (!peekPrivatePackage(rec.encodedKeyPackage)) return null;
   return rec.encodedKeyPackage;
 }
 
-/** Listet die aregolandIds aller aktuellen Group-Leaves (Aufgabe 340c).
+/** Listet die deviceIds aller aktuellen Group-Leaves (Aufgabe 340c).
  *  Jedes Leaf trägt ein `basic`-Credential, dessen Identity-Bytes die
- *  Geräte-aregolandId sind (siehe key-package.ts: generateKeyPackageBatch).
+ *  Geräte-deviceId sind (siehe key-package.ts: generateKeyPackageBatch).
  *  Damit kann der Mitgliedschafts-Abgleich feststellen, welche Geräte-Konten
  *  schon in der Gruppe sind und welche (z.B. ein spät verbundenes Zweitgerät)
  *  noch fehlen. Liefert `[]`, wenn dieses Gerät keinen lokalen State hat. */
-export async function listGroupMemberIdentities(spaceId: string, deviceId: number): Promise<string[]> {
-  const loaded = await loadState({ spaceId, deviceId });
+export async function listGroupMemberIdentities(spaceId: string, registrationId: number): Promise<string[]> {
+  const loaded = await loadState({ spaceId, registrationId });
   if (!loaded) return [];
   const tree = loaded.state.ratchetTree;
   if (!Array.isArray(tree)) return [];

@@ -6,7 +6,7 @@ import { deliverContactOutboxNow } from "@/app/lib/contact-pairing";
 import { getContactOutboxForTarget } from "@/app/lib/contact-outbox";
 
 interface PromptDetail {
-  targetAregolandId: string;
+  targetDeviceId: string;
   displayName: string | null;
 }
 
@@ -38,9 +38,9 @@ export function ContactDeliveryPromptDialog(props: {
   useEffect(() => {
     const onPrompt = (e: Event) => {
       const detail = (e as CustomEvent<PromptDetail>).detail;
-      if (!detail?.targetAregolandId) return;
+      if (!detail?.targetDeviceId) return;
       // Nur zeigen, wenn wirklich noch ein Auftrag offen ist (Race-Schutz).
-      if (getContactOutboxForTarget(detail.targetAregolandId).length === 0) return;
+      if (getContactOutboxForTarget(detail.targetDeviceId).length === 0) return;
       // Erste offene Karte gewinnt — nicht stapeln; weitere Ziele melden sich
       // beim nächsten Online-Weckruf erneut.
       setPrompt((cur) => cur ?? detail);
@@ -56,7 +56,7 @@ export function ContactDeliveryPromptDialog(props: {
     setBusy(true);
     let delivered = false;
     try {
-      delivered = await deliverContactOutboxNow(identity, prompt.targetAregolandId);
+      delivered = await deliverContactOutboxNow(identity, prompt.targetDeviceId);
     } catch {
       delivered = false;
     }

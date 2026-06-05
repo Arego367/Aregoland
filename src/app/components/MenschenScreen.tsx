@@ -225,10 +225,10 @@ export default function MenschenScreen({
   // direkt eine ganz normale Seite (AddContactScreen) mit drei aufklappbaren
   // Karten (+ Kontakt / Mein Code / Suchen).
   const [addContactOpen, setAddContactOpen] = useState(false);
-  // 1146b: aregolandIds der bekannten Kontakte — Listen-Einträge ausserhalb
+  // 1146b: deviceIds der bekannten Kontakte — Listen-Einträge ausserhalb
   // dieser Menge bekommen die „Unbekannt"-Markierung. Refresh bei Kontakt-
   // Änderungen via 'aregoland-contacts-changed'.
-  const [contactIds, setContactIds] = useState<Set<string>>(() => new Set(loadContacts().map((c) => c.aregolandId)));
+  const [contactIds, setContactIds] = useState<Set<string>>(() => new Set(loadContacts().map((c) => c.deviceId)));
   // 1187: Reiter-System (4.3/4.4) — Tabs mit eigenem Filter + Sortier-Modus.
   const [tabs, setTabs] = useState<MenschenTab[]>(() => loadTabs());
   const [activeTabId, setActiveTabId] = useState<string>(() => loadActiveTabId());
@@ -241,12 +241,12 @@ export default function MenschenScreen({
     setEntries(loadMenschenEntries());
     setHiddenCallIds(loadHiddenCallingMemberIds());
     setHiddenGroupIds(loadHiddenCallingGroupIds());
-    setContactIds(new Set(loadContacts().map((c) => c.aregolandId)));
+    setContactIds(new Set(loadContacts().map((c) => c.deviceId)));
   }, [entriesVersion]);
 
   useEffect(() => {
     const refresh = () => {
-      setContactIds(new Set(loadContacts().map((c) => c.aregolandId)));
+      setContactIds(new Set(loadContacts().map((c) => c.deviceId)));
       setEntries(loadMenschenEntries());
     };
     window.addEventListener("aregoland-contacts-changed", refresh);
@@ -1052,11 +1052,11 @@ function NewGroupModal({
     }
   }, [open]);
 
-  const togglePick = (aregolandId: string) => {
+  const togglePick = (deviceId: string) => {
     setPicked((prev) => {
       const next = new Set(prev);
-      if (next.has(aregolandId)) next.delete(aregolandId);
-      else next.add(aregolandId);
+      if (next.has(deviceId)) next.delete(deviceId);
+      else next.add(deviceId);
       return next;
     });
   };
@@ -1064,14 +1064,14 @@ function NewGroupModal({
   const handleCreate = () => {
     const trimmedName = name.trim();
     if (!trimmedName) return;
-    const memberContacts = contacts.filter((c) => picked.has(c.aregolandId));
+    const memberContacts = contacts.filter((c) => picked.has(c.deviceId));
     const owner: GroupMember = {
-      aregolandId: identity.aregolandId,
+      deviceId: identity.deviceId,
       displayName: identity.displayName,
       role: "owner",
     };
     const members: GroupMember[] = memberContacts.map((c) => ({
-      aregolandId: c.aregolandId,
+      deviceId: c.deviceId,
       displayName: c.displayName,
       role: "member",
     }));
@@ -1132,11 +1132,11 @@ function NewGroupModal({
           </li>
         )}
         {contacts.map((c) => {
-          const isPicked = picked.has(c.aregolandId);
+          const isPicked = picked.has(c.deviceId);
           return (
-            <li key={c.aregolandId}>
+            <li key={c.deviceId}>
               <button
-                onClick={() => togglePick(c.aregolandId)}
+                onClick={() => togglePick(c.deviceId)}
                 aria-pressed={isPicked}
                 className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >

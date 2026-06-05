@@ -155,7 +155,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const identity = useMemo(() => loadIdentity(), []);
   const signingKey = useMemo(() => (identity ? getSigningKey(identity) : null), [identity]);
-  const owner = identity?.aregolandId ?? '';
+  const owner = identity?.deviceId ?? '';
 
   const [crumbs, setCrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: t('cloud.title') }]);
   const [folders, setFolders] = useState<CloudFolder[]>([]);
@@ -725,7 +725,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         ownerType: 'user',
         ownerId: owner,
         fileId: file.id,
-        signerAregolandId: owner,
+        signerDeviceId: owner,
         fileBytes: bytes,
         mimeType: file.mime_type,
       });

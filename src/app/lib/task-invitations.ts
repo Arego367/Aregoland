@@ -110,15 +110,15 @@ export function listTaskPendingRooms(): string[] {
 
 export function handleTaskInvite(
   msg: TaskInviteMessage,
-  myAregolandId: string,
+  myDeviceId: string,
   myName: string,
 ): void {
-  applyReceivedInvite(msg.task, myAregolandId, myName, msg.senderAregolandId);
+  applyReceivedInvite(msg.task, myDeviceId, myName, msg.senderDeviceId);
 }
 
 export function handleTaskStatusUpdate(msg: TaskStatusUpdateMessage): void {
   applyRemoteMemberStatus(msg.taskId, {
-    aregolandId: msg.aregolandId,
+    deviceId: msg.deviceId,
     name: msg.name,
     status: msg.status,
     updatedAt: msg.updatedAt,
@@ -127,17 +127,17 @@ export function handleTaskStatusUpdate(msg: TaskStatusUpdateMessage): void {
 
 export function handleTaskListInvite(
   msg: TaskListInviteMessage,
-  myAregolandId: string,
+  myDeviceId: string,
   myName: string,
 ): void {
-  applyReceivedListInvite(msg.list, myAregolandId, myName, msg.senderAregolandId);
+  applyReceivedListInvite(msg.list, myDeviceId, myName, msg.senderDeviceId);
 }
 
 export function handleTaskListItemStatus(msg: TaskListItemStatusMessage): void {
   // Item-Status entspricht semantisch einem Member-Status auf einer Aufgabe
   // (das Listen-Item ist eine Aufgabe mit `listId`).
   applyRemoteMemberStatus(msg.taskId, {
-    aregolandId: msg.aregolandId,
+    deviceId: msg.deviceId,
     name: msg.name,
     status: msg.status,
     updatedAt: msg.updatedAt,

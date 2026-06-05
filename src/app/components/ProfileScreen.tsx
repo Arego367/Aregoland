@@ -3,6 +3,7 @@ import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon,
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
 import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/identity";
+import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import { loadFsk } from "@/app/auth/fsk";
 import AppHeader from "./AppHeader";
@@ -95,17 +96,17 @@ function getPlatform(id: string) {
 }
 
 // Aufgabe 364: Ein frisch erzeugtes Konto ohne eingegebenen Namen trägt als
-// displayName den Krypto-Fingerabdruck (aregolandId, „AC-…"), weil createIdentity
-// dorthin zurückfällt. Dieser Fingerabdruck darf nicht als Vorname im Profil
-// landen — er ist ein Platzhalter, kein echter Name. Erkennt das AC-Muster und
-// behandelt es wie einen leeren Namen.
-function isAregolandIdFingerprint(name: string): boolean {
-  return /^AC-[0-9A-F]{2,4}(-[0-9A-F]{2,4})+$/i.test(name.trim());
+// displayName den Krypto-Fingerabdruck (Geräte-ID), weil createIdentity dorthin
+// zurückfällt. Dieser Fingerabdruck darf nicht als Vorname im Profil landen — er
+// ist ein Platzhalter, kein echter Name. Aufgabe 376: erkennt sowohl das neue
+// reine Hex-Format als auch Bestands-`AC-…` über den geteilten `isDeviceId`.
+function isDeviceIdFingerprint(name: string): boolean {
+  return isDeviceId(name);
 }
 
 function defaultProfile(identity: { displayName: string } | null): ProfileData {
   const rawName = identity?.displayName ?? "";
-  const realName = isAregolandIdFingerprint(rawName) ? "" : rawName;
+  const realName = isDeviceIdFingerprint(rawName) ? "" : rawName;
   const nameParts = realName.split(" ");
   return {
     firstName: nameParts[0] ?? "",
@@ -187,7 +188,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     window.addEventListener('aregoland-al-id-updated', onUpdate);
     return () => window.removeEventListener('aregoland-al-id-updated', onUpdate);
   }, []);
-  const uniqueId = alId ?? identity?.aregolandId ?? "";
+  const uniqueId = alId ?? identity?.deviceId ?? "";
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -200,7 +201,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // Kind: nickname_self_edit vom Server laden
   useEffect(() => {
     if (!isChild || !identity) return;
-    fetch(`/whoami/${encodeURIComponent(identity.aregolandId)}`)
+    fetch(`/whoami/${encodeURIComponent(identity.deviceId)}`)
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data) { setNickSelfEdit(!!data.nickname_self_edit); saveAlId(data.al_id); } })
       .catch(() => {});

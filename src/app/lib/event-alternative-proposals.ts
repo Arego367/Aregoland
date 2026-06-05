@@ -14,7 +14,7 @@ export type AltProposalKind = "counter" | "decline";
 export interface ReceivedEventAlternativeProposal {
   proposalId: string;
   eventId: string;
-  fromAregolandId: string;
+  fromDeviceId: string;
   fromName: string;
   kind: AltProposalKind;
   counterDate?: string;

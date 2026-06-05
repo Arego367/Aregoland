@@ -101,7 +101,7 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
             JSON.stringify({
               type: "update_presence",
               hideOnlineStatus: hideOnline,
-              watchIds: contacts.map((c: { aregolandId: string }) => c.aregolandId),
+              watchIds: contacts.map((c: { deviceId: string }) => c.deviceId),
             }),
           );
         }
@@ -134,13 +134,13 @@ export async function applyGuardianSettingEncrypted(
   kategorie: string,
   payloadEncrypted: string,
   myPrivateKeyJwk: JsonWebKey,
-  myAregolandId: string,
+  myDeviceId: string,
 ): Promise<boolean> {
   let plaintext: string;
   try {
     plaintext = await decryptGuardianSettingPayload(
       myPrivateKeyJwk,
-      myAregolandId,
+      myDeviceId,
       payloadEncrypted,
     );
   } catch {

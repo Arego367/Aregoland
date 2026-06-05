@@ -66,7 +66,7 @@ type ScreenName =
 export interface InboxListenerArgs {
   identity: UserIdentity | null;
   manager: P2PManager;
-  handleContactRemovedByPeer: (aregolandId: string, displayName: string, roomId: string | null) => void;
+  handleContactRemovedByPeer: (deviceId: string, displayName: string, roomId: string | null) => void;
   triggerAccountAutoReset: () => void;
   updateContactStatus: (id: string, status: ContactStatus) => void;
   setToast: (toast: AppToastInfo | null) => void;
@@ -77,7 +77,7 @@ export interface InboxListenerArgs {
   setSpaceDeepLink: (link: SpaceDeepLink) => void;
   setCurrentScreen: (screen: ScreenName) => void;
   /** 363z: Öffnet den Antwort-Dialog zu einer eingehenden Kontakt-Anfrage (Toast-Tap). */
-  openContactRequest: (aregolandId: string) => void;
+  openContactRequest: (deviceId: string) => void;
 }
 
 /**
@@ -150,7 +150,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (!authProof || Date.now() - Number(authProof.timestamp) > 4 * 60 * 1000) {
         try {
           const ts = Date.now().toString();
-          const sig = await signData(getSigningKey(identity), identity.aregolandId + 'auth' + ts);
+          const sig = await signData(getSigningKey(identity), identity.deviceId + 'auth' + ts);
           authProof = { signature: sig, timestamp: ts };
           cachedAuthProof = authProof;
         } catch {
@@ -161,14 +161,14 @@ export function useInboxListener(args: InboxListenerArgs) {
 
       ws.send(JSON.stringify({
         type: 'auth',
-        aregolandId: identity.aregolandId,
+        deviceId: identity.deviceId,
         displayName: identity.displayName,
         publicKeyJwk: identity.publicKeyJwk,
         fsk_stufe: fskData?.level ?? 0,
         // 371c: zusätzlich die Sender-Outbox-Ziele beobachten, damit der Server
         // den Presence-Weckruf auch für offline Kontakt-Anfragen schickt, sobald
         // das Ziel online geht (Wiederhol-Auslöser, kein neuer Server-Push).
-        watchIds: [...new Set([...contacts.map((c) => c.aregolandId), ...contactOutboxTargets()])],
+        watchIds: [...new Set([...contacts.map((c) => c.deviceId), ...contactOutboxTargets()])],
         hideOnlineStatus: hideOnline,
         ...(authProof ?? {}),
         // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
@@ -182,7 +182,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       installDesktopRelayHandler(ws);
 
       // Inbox-Room joinen nach Auth
-      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.aregolandId}` }));
+      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.deviceId}` }));
 
       // Aufgabe 1082 / 155j (Option B): Community-Kalender-Abos werden NICHT mehr
       // über diese angemeldete Verbindung beigetreten. Die cal-sub:<token>-Räume
@@ -216,7 +216,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           fetch('/invite/heartbeat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ founderId: identity.aregolandId }),
+            body: JSON.stringify({ founderId: identity.deviceId }),
           }).then(() => localStorage.setItem('aregoland_invite_heartbeat', new Date().toISOString())).catch(() => {});
         }
       } catch { /* ignore */ }
@@ -304,35 +304,35 @@ export function useInboxListener(args: InboxListenerArgs) {
             const existingContacts = loadContacts();
             let changed = false;
             for (const fc of msg.family_contacts) {
-              console.log('[App] family_contact prüfe:', fc.aregolandId, 'key?', !!fc.publicKeyJwk);
-              if (!fc.aregolandId || !fc.publicKeyJwk || fc.aregolandId === identity.aregolandId) continue;
+              console.log('[App] family_contact prüfe:', fc.deviceId, 'key?', !!fc.publicKeyJwk);
+              if (!fc.deviceId || !fc.publicKeyJwk || fc.deviceId === identity.deviceId) continue;
               // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als guardians-genehmigt (Aufgabe 1021k).
-              markVerwalterApproved(fc.aregolandId);
-              const exists = existingContacts.some(c => c.aregolandId === fc.aregolandId);
+              markVerwalterApproved(fc.deviceId);
+              const exists = existingContacts.some(c => c.deviceId === fc.deviceId);
               if (!exists) {
                 // Kontakt speichern
                 saveContact({
-                  aregolandId: fc.aregolandId,
-                  displayName: fc.displayName || fc.aregolandId,
+                  deviceId: fc.deviceId,
+                  displayName: fc.displayName || fc.deviceId,
                   publicKeyJwk: fc.publicKeyJwk,
                   addedAt: new Date().toISOString(),
                   // Aufgabe 359: AL-ID mitführen, falls der Server sie mitschickt.
                   ...(fc.al_id ? { alId: fc.al_id } : {}),
                 });
                 // Status: mutual (Familie)
-                updateContactStatus(fc.aregolandId, 'mutual');
+                updateContactStatus(fc.deviceId, 'mutual');
                 // Kategorie: Familie
                 try {
                   const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
-                  cats[fc.aregolandId] = ['family'];
+                  cats[fc.deviceId] = ['family'];
                   localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
                 } catch {}
                 // PersistedChat anlegen
-                const rid = deriveRoomId(identity.aregolandId, fc.aregolandId);
-                const existingChat = loadPersistedChats().find(c => c.id === fc.aregolandId);
+                const rid = deriveRoomId(identity.deviceId, fc.deviceId);
+                const existingChat = loadPersistedChats().find(c => c.id === fc.deviceId);
                 if (!existingChat) {
                   savePersistedChat({
-                    id: fc.aregolandId, name: fc.displayName || fc.aregolandId, avatarUrl: '',
+                    id: fc.deviceId, name: fc.displayName || fc.deviceId, avatarUrl: '',
                     isGroup: false, lastMessage: '', roomId: rid,
                     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                     sortKey: Date.now(), unreadCount: 0,
@@ -351,9 +351,9 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
           if (identity && msg.is_child) {
             const ts = new Date().toISOString();
-            signData(getSigningKey(identity), identity.aregolandId + 'pending' + ts).then(sig => {
-              const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
-              fetch(`/child-settings/pending/${encodeURIComponent(identity.aregolandId)}?${params}`)
+            signData(getSigningKey(identity), identity.deviceId + 'pending' + ts).then(sig => {
+              const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
+              fetch(`/child-settings/pending/${encodeURIComponent(identity.deviceId)}?${params}`)
                 .then(r => r.ok ? r.json() : null)
                 .then(data => {
                   if (data?.pending?.length) {
@@ -376,11 +376,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                         // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt;
                         // lokal mit dem eigenen Private-Key entschlüsseln.
                         void applyGuardianSettingEncrypted(
-                          entry.kategorie, entry.payload_encrypted, identity.privateKeyJwk, identity.aregolandId,
+                          entry.kategorie, entry.payload_encrypted, identity.privateKeyJwk, identity.deviceId,
                         );
                       }
                       window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
-                        detail: { type: 'child_settings_update', child_id: identity.aregolandId, kategorie: entry.kategorie, guardian_id: entry.guardian_id, payload_encrypted: entry.payload_encrypted },
+                        detail: { type: 'child_settings_update', child_id: identity.deviceId, kategorie: entry.kategorie, guardian_id: entry.guardian_id, payload_encrypted: entry.payload_encrypted },
                       }));
                     }
                   }
@@ -468,7 +468,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           applyMainDeviceFlag(mainId);
           window.dispatchEvent(new CustomEvent('aregoland-main-device-changed', {
             detail: {
-              mainAregolandId: mainId,
+              mainDeviceId: mainId,
               timestamp: msg.timestamp ?? new Date().toISOString(),
             },
           }));
@@ -480,7 +480,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'cloud_device_mode_changed') {
           window.dispatchEvent(new CustomEvent('aregoland-cloud-device-mode-changed', {
             detail: {
-              targetAregolandId: msg.target_aregoland_id,
+              targetDeviceId: msg.target_aregoland_id,
               mode: msg.mode,
               timestamp: msg.timestamp ?? new Date().toISOString(),
             },
@@ -492,7 +492,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
         // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.
         if (msg.type === 'space_sender_key_share' && msg.payload && identity) {
-          handleIncomingSenderKeyShare(msg.payload, identity.aregolandId).catch(err => {
+          handleIncomingSenderKeyShare(msg.payload, identity.deviceId).catch(err => {
             console.warn('[sender-keys] incoming share handler failed', err);
           });
           return;
@@ -503,7 +503,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'intrusion_alert') {
           window.dispatchEvent(new CustomEvent('aregoland-intrusion-alert', {
             detail: {
-              targetAregolandId: msg.target_aregoland_id ?? null,
+              targetDeviceId: msg.target_aregoland_id ?? null,
               timestamp: msg.timestamp ?? new Date().toISOString(),
               reason: msg.reason ?? 'unknown',
               ip: msg.source?.ip ?? null,
@@ -671,8 +671,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                 ...existing[idx],
                 founderId: newFounderId,
                 members: (existing[idx].members ?? []).map((m: any) => {
-                  if (m.aregolandId === newFounderId) return { ...m, role: 'founder' };
-                  if (m.aregolandId === oldFounderId) return { ...m, role: 'admin' };
+                  if (m.deviceId === newFounderId) return { ...m, role: 'founder' };
+                  if (m.deviceId === oldFounderId) return { ...m, role: 'admin' };
                   return m;
                 }),
                 founderDeletion: undefined,
@@ -681,7 +681,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
               notifySpacesChanged();
               const spaceName = existing[idx]?.name || 'Aregoland';
-              const isMe = identity?.aregolandId === newFounderId;
+              const isMe = identity?.deviceId === newFounderId;
               try {
                 if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                   new Notification(spaceName, {
@@ -858,10 +858,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         // Kontakt-Entfernung über Inbox empfangen
-        if (msg.type === 'contact_removed' && typeof msg.aregolandId === 'string') {
-          const removedId = msg.aregolandId;
+        if (msg.type === 'contact_removed' && typeof msg.deviceId === 'string') {
+          const removedId = msg.deviceId;
           const name = msg.displayName ?? removedId;
-          const rid = identity ? deriveRoomId(identity.aregolandId, removedId) : null;
+          const rid = identity ? deriveRoomId(identity.deviceId, removedId) : null;
           handleContactRemovedByPeer(removedId, name, rid);
           return;
         }
@@ -881,7 +881,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (joinSealed && identity?.privateKeyJwk) {
             try {
               const json = await decryptStringFromSender(
-                identity.privateKeyJwk, identity.aregolandId, joinSealed,
+                identity.privateKeyJwk, identity.deviceId, joinSealed,
               );
               const parsed = JSON.parse(json) as { displayName?: unknown };
               if (typeof parsed.displayName === 'string' && parsed.displayName) reqUserName = parsed.displayName;
@@ -905,12 +905,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // sonst weist der Server die Annahme als 401 ab.
                 await respondJoinRequest({
                   user_id: reqUserId, space_id: reqSpaceId,
-                  gruender_id: identity.aregolandId, action: 'approve',
+                  gruender_id: identity.deviceId, action: 'approve',
                   space_name: sp?.name ?? '', space_template: sp?.template ?? 'community',
                   space_description: sp?.description ?? '', gruender_name: identity.displayName,
                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                 if (sp) {
-                  sp.members = [...(sp.members ?? []), { aregolandId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
+                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
                   localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
                   notifySpacesChanged();
                   // 185c: Wie im Mitglieder-Tab (SpacesScreen) nach dem Annehmen den
@@ -941,7 +941,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (respSealed && identity?.privateKeyJwk) {
             try {
               const json = await decryptStringFromSender(
-                identity.privateKeyJwk, identity.aregolandId, respSealed,
+                identity.privateKeyJwk, identity.deviceId, respSealed,
               );
               const parsed = JSON.parse(json) as { space_name?: unknown; space_description?: unknown; gruender_name?: unknown };
               if (typeof parsed.space_name === 'string' && parsed.space_name) rSpaceName = parsed.space_name;
@@ -958,14 +958,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const members: any[] = [];
                 if (msg.gruender_id && rGruenderName) {
                   members.push({
-                    aregolandId: msg.gruender_id,
+                    deviceId: msg.gruender_id,
                     displayName: rGruenderName,
                     role: 'founder',
                     joinedAt: new Date().toISOString(),
                   });
                 }
                 members.push({
-                  aregolandId: identity.aregolandId,
+                  deviceId: identity.deviceId,
                   displayName: identity.displayName,
                   role: 'guest',
                   joinedAt: new Date().toISOString(),
@@ -1039,7 +1039,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 founderId: space.founderId,
                 // 187i: `roles` (Multi-Role) mitschicken — sonst kommt beim Anfrager
                 // nur die Primär-`role` an. Fallback [role] für Bestand ohne roles.
-                members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt })),
+                members: (space.members ?? []).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt })),
                 // 237g: Pro Anfrager auf die sichtbaren Kanäle filtern
                 // (filterChannelsForRecipient → canSeeChannel) — wie buildSyncPayload.
                 // Sonst liefe dieser Inline-Responder am Sende-Filter vorbei und
@@ -1118,7 +1118,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (typeof msg.kind === 'string') {
             handleBookingRelay(msg as any).catch(() => {});
           } else {
-            decryptBookingRelay(msg, identity.aregolandId)
+            decryptBookingRelay(msg, identity.deviceId)
               .then((decrypted) => { if (decrypted) return handleBookingRelay(decrypted); })
               .catch(() => {});
           }
@@ -1137,7 +1137,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (typeof msg.kind === 'string') {
             handleAbsenceRelay(msg as any).catch(() => {});
           } else {
-            decryptAbsenceRelay(msg, identity.aregolandId)
+            decryptAbsenceRelay(msg, identity.deviceId)
               .then((decrypted) => { if (decrypted) return handleAbsenceRelay(decrypted); })
               .catch(() => {});
           }
@@ -1151,8 +1151,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // danach is_child empfänger-seitig über /is-child/lookup anreichern.
         if (msg.type === 'space_sync_enc' && typeof msg.space_id === 'string' && msg.enc) {
           const id = identity;
-          if (!id?.aregolandId) return;
-          const myId = id.aregolandId;
+          if (!id?.deviceId) return;
+          const myId = id.deviceId;
           const encSpaceId = msg.space_id;
           decryptSpaceSync(msg.enc, myId).then((payload) => {
             if (!payload) return;
@@ -1205,7 +1205,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // unangetastet lassen statt ihn zu leeren.
               posts: (() => {
                 const merged = mergeSpacePosts(existing[idx]?.posts, (msg as any).posts);
-                const myMemberForPosts = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId) : undefined;
+                const myMemberForPosts = identity?.deviceId ? mergedMembers.find(m => m.deviceId === identity.deviceId) : undefined;
                 return myMemberForPosts ? merged.filter(p => canSeeContent(memberRoleList(myMemberForPosts), p)) : merged;
               })(),
               // 237g: Kanäle per Union mergen (statt voll ersetzen) — ein
@@ -1213,10 +1213,10 @@ export function useInboxListener(args: InboxListenerArgs) {
               // eingehenden Stand vorab auf das filtern, was ICH laut Rolle sehen
               // darf (Defense-in-depth gegen alte/manipulierte Sender); der lokale
               // Bestand bleibt unangetastet (nur Eingehendes wird gefiltert).
-              channels: mergeSpaceChannels(existing[idx]?.channels, filterChannelsForRecipient((msg.channels as any[]) ?? [], identity?.aregolandId, mergedMembers)),
+              channels: mergeSpaceChannels(existing[idx]?.channels, filterChannelsForRecipient((msg.channels as any[]) ?? [], identity?.deviceId, mergedMembers)),
               // 237g: Räume analog — eingehenden Stand rollen-gefiltert (gleiche
               // Sicht wie das Organigramm), dann per Union mergen (`mergeSpaceRooms`).
-              rooms: mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.aregolandId, mergedMembers, msg.founderId)),
+              rooms: mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, msg.founderId)),
               customRoles: msg.customRoles ?? [],
               tags: msg.tags ?? [],
               visibility: msg.visibility ?? 'private',
@@ -1243,7 +1243,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // unangetastet lassen statt zu leeren.
                 // 187j: gegen die ganze Rollen-Liste (multi-role) — eine Meldung für
                 // eine nicht-primäre Rolle darf nicht fälschlich verworfen werden.
-                const myMemberForReports = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId) : undefined;
+                const myMemberForReports = identity?.deviceId ? mergedMembers.find(m => m.deviceId === identity.deviceId) : undefined;
                 return myMemberForReports ? union.filter((r: any) => r.targetRoleId !== undefined && memberHasRole(myMemberForReports, r.targetRoleId)) : union;
               })(),
               founderLastSeen: msg.founderLastSeen ?? existing[idx]?.founderLastSeen,
@@ -1291,16 +1291,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             try {
               const oldFounderId: string | undefined = existing[idx]?.founderId;
               const newFounderId: string | undefined = msg.founderId;
-              if (oldFounderId && newFounderId && oldFounderId !== newFounderId && identity?.aregolandId) {
+              if (oldFounderId && newFounderId && oldFounderId !== newFounderId && identity?.deviceId) {
                 const SUCCESSION_NOTICE_KEY = 'aregoland_succession_notices';
                 const noticeRaw: Record<string, string> = (() => {
                   try { return JSON.parse(localStorage.getItem(SUCCESSION_NOTICE_KEY) ?? '{}'); } catch { return {}; }
                 })();
                 const noticeKey = `${msg.space_id}:${newFounderId}`;
                 if (!noticeRaw[noticeKey]) {
-                  const newFounderMember = (msg.members ?? []).find((m: any) => m.aregolandId === newFounderId);
+                  const newFounderMember = (msg.members ?? []).find((m: any) => m.deviceId === newFounderId);
                   const newFounderName = newFounderMember?.displayName ?? newFounderId;
-                  if (identity.aregolandId === newFounderId) {
+                  if (identity.deviceId === newFounderId) {
                     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                       new Notification(mergedSpace.name || 'Aregoland', {
                         body: `Du bist neuer Gründer von ${mergedSpace.name}.`,
@@ -1309,7 +1309,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                     }
                     noticeRaw[noticeKey] = new Date().toISOString();
                     localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
-                  } else if (identity.aregolandId === oldFounderId) {
+                  } else if (identity.deviceId === oldFounderId) {
                     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                       new Notification(mergedSpace.name || 'Aregoland', {
                         body: `Während deiner Abwesenheit wurde ${newFounderName} Gründer dieses Raums.`,
@@ -1328,7 +1328,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             try {
               const oldReportIds = new Set<string>((existing[idx]?.reports ?? []).map((r: any) => r.id));
               const newReports: any[] = (msg.reports ?? []).filter((r: any) => !oldReportIds.has(r.id));
-              const myMember = (mergedSpace.members ?? []).find((m: any) => m.aregolandId === identity?.aregolandId);
+              const myMember = (mergedSpace.members ?? []).find((m: any) => m.deviceId === identity?.deviceId);
               const myRole = myMember?.role;
               const myInboxNew = newReports.filter(r => r.targetRoleId === myRole);
               if (myInboxNew.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -1349,14 +1349,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             // vergangene Termine und für die eigene Rolle unsichtbare Posts
             // werden übersprungen.
             try {
-              if (idx >= 0 && Array.isArray((msg as any).posts) && identity?.aregolandId) {
+              if (idx >= 0 && Array.isArray((msg as any).posts) && identity?.deviceId) {
                 const oldPostIds = new Set<string>((existing[idx]?.posts ?? []).map((p: any) => p.id));
-                const myRole = (mergedSpace.members ?? []).find((m: any) => m.aregolandId === identity.aregolandId)?.role;
+                const myRole = (mergedSpace.members ?? []).find((m: any) => m.deviceId === identity.deviceId)?.role;
                 const todayIso = new Date().toISOString().slice(0, 10);
                 const newEventPosts = ((msg as any).posts as any[]).filter(p =>
                   p.badge === 'event'
                   && !oldPostIds.has(p.id)
-                  && p.authorId !== identity.aregolandId
+                  && p.authorId !== identity.deviceId
                   && (!p.eventDate || p.eventDate >= todayIso)
                   && canSeeContent(myRole, p));
                 if (newEventPosts.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -1377,8 +1377,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Stand). Sichtbarer In-App-Toast (nicht nur Ton → EAA: Hinweis bleibt
             // visuell auf jedem Screen) plus optionale Browser-Notification.
             try {
-              if (identity?.aregolandId) {
-                const notices = computeAccessChangeNotices(existing[idx], mergedSpace, identity.aregolandId);
+              if (identity?.deviceId) {
+                const notices = computeAccessChangeNotices(existing[idx], mergedSpace, identity.deviceId);
                 if (notices.length > 0) {
                   const spaceName = mergedSpace.name || 'Aregoland';
                   const head = notices.length === 1 ? notices[0] : `${notices[0]} (+${notices.length - 1} weitere)`;
@@ -1426,7 +1426,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (isChildLocked()) return;
           const p = decodePayload(msg.payload);
           if (!p || p.exp < Date.now()) return;
-          if (isBlocked(p.aregolandId)) return;
+          if (isBlocked(p.deviceId)) return;
           if (isNonceUsed(p.n)) return;
           markNonceUsed(p.n);
 
@@ -1442,7 +1442,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (symSealed && identity?.privateKeyJwk) {
               try {
                 const json = await decryptStringFromSender(
-                  identity.privateKeyJwk, identity.aregolandId, symSealed,
+                  identity.privateKeyJwk, identity.deviceId, symSealed,
                 );
                 const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
@@ -1450,30 +1450,30 @@ export function useInboxListener(args: InboxListenerArgs) {
               } catch { /* Klartext-Fallback */ }
             }
 
-            const alreadyMutual = getContactStatus(p.aregolandId) === 'mutual';
+            const alreadyMutual = getContactStatus(p.deviceId) === 'mutual';
 
             // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
             // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
-            removeContactRequest(p.aregolandId);
+            removeContactRequest(p.deviceId);
             // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
             // ist, braucht die „Empfehlung"-Karte in der Liste nicht mehr.
-            removeContactShare(p.aregolandId);
+            removeContactShare(p.deviceId);
 
             saveContact({
-              aregolandId: p.aregolandId,
+              deviceId: p.deviceId,
               displayName,
               publicKeyJwk: p.publicKeyJwk,
               addedAt: new Date().toISOString(),
               ...(alId ? { alId } : {}),
             });
-            updateContactStatus(p.aregolandId, 'mutual');
+            updateContactStatus(p.deviceId, 'mutual');
 
-            const rid = identity ? deriveRoomId(identity.aregolandId, p.aregolandId) : null;
+            const rid = identity ? deriveRoomId(identity.deviceId, p.deviceId) : null;
             if (rid) {
-              const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
+              const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
               if (!existing) {
                 savePersistedChat({
-                  id: p.aregolandId, name: displayName, avatarUrl: '',
+                  id: p.deviceId, name: displayName, avatarUrl: '',
                   isGroup: false, lastMessage: '', roomId: rid,
                   time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                   sortKey: Date.now(), unreadCount: 0,
@@ -1492,7 +1492,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   new Notification('Neuer Kontakt', {
                     body: `${displayName} hat dich als Kontakt hinzugefügt`,
                     icon: '/favicon.ico',
-                    tag: `aregoland-contact-${p.aregolandId}`,
+                    tag: `aregoland-contact-${p.deviceId}`,
                   });
                 }
               }
@@ -1507,7 +1507,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'contact_request' && typeof msg.payload === 'string') {
           const p = decodePayload(msg.payload);
           if (!p || p.exp < Date.now()) return;
-          if (isBlocked(p.aregolandId)) return;
+          if (isBlocked(p.deviceId)) return;
 
           // 366x: Absender-Name im für mich verschlüsselten `sealed`-Blob (Server
           // sah nur Ciphertext). Entschlüsseln; Klartext-Payload als Rückfall
@@ -1519,7 +1519,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (reqSealed && identity?.privateKeyJwk) {
               try {
                 const json = await decryptStringFromSender(
-                  identity.privateKeyJwk, identity.aregolandId, reqSealed,
+                  identity.privateKeyJwk, identity.deviceId, reqSealed,
                 );
                 const parsed = JSON.parse(json) as { displayName?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
@@ -1535,7 +1535,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
             if (isChildLocked() && loadFskLevel() !== 12) {
               forwardStrangerRequestToGuardians({
-                fromAregolandId: p.aregolandId,
+                fromDeviceId: p.deviceId,
                 fromDisplayName: displayName,
                 fromPublicKeyJwk: p.publicKeyJwk,
                 kind: 'message',
@@ -1544,10 +1544,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
 
             // Bereits gegenseitiger Kontakt → keine Anfrage nötig.
-            if (getContactStatus(p.aregolandId) === 'mutual') return;
+            if (getContactStatus(p.deviceId) === 'mutual') return;
 
             addContactRequest({
-              aregolandId: p.aregolandId,
+              deviceId: p.deviceId,
               displayName,
               publicKeyJwk: p.publicKeyJwk,
               receivedAt: Date.now(),
@@ -1558,17 +1558,17 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 363z: Echten Namen zeigen (nie die nackte ID) und den Toast
             // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
             // beim Antippen nichts).
-            const reqName = resolveContactRequestName({ aregolandId: p.aregolandId, displayName });
+            const reqName = resolveContactRequestName({ deviceId: p.deviceId, displayName });
             setToast({
               text: `${reqName} möchte sich mit dir verbinden`,
               type: 'info',
-              onClick: () => openContactRequest(p.aregolandId),
+              onClick: () => openContactRequest(p.deviceId),
             });
             if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
               new Notification('Kontakt-Anfrage', {
                 body: `${reqName} möchte sich mit dir verbinden`,
                 icon: '/favicon.ico',
-                tag: `aregoland-contact-request-${p.aregolandId}`,
+                tag: `aregoland-contact-request-${p.deviceId}`,
               });
             }
           })();
@@ -1583,7 +1583,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           const from = decodePayload(msg.payload);
           if (!from || from.exp < Date.now()) return;
           // Empfehlung von einem blockierten Absender ignorieren.
-          if (isBlocked(from.aregolandId)) return;
+          if (isBlocked(from.deviceId)) return;
           // FSK-Hardlock (4.9): Auf einem gelockten Kind-Konto werden Empfehlungen
           // nicht angezeigt — Kontakte gewinnt ein Kind nur über die Verwalter-
           // Freigabe. Still verwerfen (kein Bridge-Weiterreichen wie bei Anfragen).
@@ -1603,7 +1603,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (sealed && identity?.privateKeyJwk) {
               try {
                 const json = await decryptStringFromSender(
-                  identity.privateKeyJwk, identity.aregolandId, sealed,
+                  identity.privateKeyJwk, identity.deviceId, sealed,
                 );
                 const parsed = JSON.parse(json) as {
                   fromDisplayName?: unknown; recId?: unknown; recName?: unknown;
@@ -1617,21 +1617,21 @@ export function useInboxListener(args: InboxListenerArgs) {
                 return; // Blob unlesbar → Empfehlung verwerfen (kein Klartext-Fallback bei sealed).
               }
             } else {
-              const rec = (msg as { recommended?: { aregolandId?: unknown; displayName?: unknown } }).recommended;
-              recId = rec && typeof rec.aregolandId === 'string' ? rec.aregolandId : null;
+              const rec = (msg as { recommended?: { deviceId?: unknown; displayName?: unknown } }).recommended;
+              recId = rec && typeof rec.deviceId === 'string' ? rec.deviceId : null;
               recName = rec && typeof rec.displayName === 'string' ? rec.displayName : null;
             }
             if (!recId || !recName) return;
 
             // Empfohlene Person blockiert, man selbst, oder schon verbunden → ignorieren.
             if (isBlocked(recId)) return;
-            if (identity?.aregolandId && recId === identity.aregolandId) return;
+            if (identity?.deviceId && recId === identity.deviceId) return;
             if (getContactStatus(recId) === 'mutual') return;
 
             addContactShare({
-              recommendedAregolandId: recId,
+              recommendedDeviceId: recId,
               recommendedDisplayName: recName,
-              fromAregolandId: from.aregolandId,
+              fromDeviceId: from.deviceId,
               fromDisplayName,
               receivedAt: Date.now(),
             });
@@ -1661,36 +1661,36 @@ export function useInboxListener(args: InboxListenerArgs) {
         const p = decodePayload(msg.payload);
         if (!p || p.exp < Date.now()) { console.warn('[App] contact_reverse ungültig oder abgelaufen'); return; }
         if (isNonceUsed(p.n)) return;
-        if (isBlocked(p.aregolandId)) return;
+        if (isBlocked(p.deviceId)) return;
         markNonceUsed(p.n);
 
         const isFamily = !!msg.family;
-        const prevStatus = getContactStatus(p.aregolandId);
-        const rid = identity ? deriveRoomId(identity.aregolandId, p.aregolandId) : null;
+        const prevStatus = getContactStatus(p.deviceId);
+        const rid = identity ? deriveRoomId(identity.deviceId, p.deviceId) : null;
 
         saveContact({
-          aregolandId: p.aregolandId,
+          deviceId: p.deviceId,
           displayName: p.displayName,
           publicKeyJwk: p.publicKeyJwk,
           addedAt: new Date().toISOString(),
         });
 
         if (isFamily) {
-          updateContactStatus(p.aregolandId, 'mutual');
+          updateContactStatus(p.deviceId, 'mutual');
 
           try {
             const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
-            if (!cats[p.aregolandId] || !cats[p.aregolandId].includes('family')) {
-              cats[p.aregolandId] = ['family'];
+            if (!cats[p.deviceId] || !cats[p.deviceId].includes('family')) {
+              cats[p.deviceId] = ['family'];
               localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
             }
           } catch {}
 
           if (rid) {
-            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
+            const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
             if (!existing) {
               savePersistedChat({
-                id: p.aregolandId, name: p.displayName, avatarUrl: '',
+                id: p.deviceId, name: p.displayName, avatarUrl: '',
                 isGroup: false, lastMessage: '', roomId: rid,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 sortKey: Date.now(), unreadCount: 0,
@@ -1699,7 +1699,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             manager.connect(rid);
           }
         } else if (prevStatus === 'removed') {
-          updateContactStatus(p.aregolandId, 'pending');
+          updateContactStatus(p.deviceId, 'pending');
 
           if (rid) {
             const history = loadHistory(rid);
@@ -1716,14 +1716,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Bereits gegenseitig → nichts ändern
         } else {
           if (prevStatus !== 'pending') {
-            updateContactStatus(p.aregolandId, 'pending');
+            updateContactStatus(p.deviceId, 'pending');
           }
 
           if (rid) {
-            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
+            const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
             if (!existing) {
               savePersistedChat({
-                id: p.aregolandId, name: p.displayName, avatarUrl: '',
+                id: p.deviceId, name: p.displayName, avatarUrl: '',
                 isGroup: false, lastMessage: '', roomId: rid,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 sortKey: Date.now(), unreadCount: 0,
@@ -1745,7 +1745,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             new Notification('Neuer Kontakt', {
               body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
               icon: '/favicon.ico',
-              tag: `aregoland-contact-${p.aregolandId}`,
+              tag: `aregoland-contact-${p.deviceId}`,
             });
           }
         }
@@ -1836,7 +1836,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
       const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
       const ids = [...new Set([
-        ...loadContacts().map((c) => c.aregolandId),
+        ...loadContacts().map((c) => c.deviceId),
         ...contactOutboxTargets(),
       ])];
       ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: hideOnline, watchIds: ids }));
@@ -1865,5 +1865,5 @@ export function useInboxListener(args: InboxListenerArgs) {
       // beenden, damit kein anonymer Abo-Socket weiterläuft.
       stopCalendarSubscriptionSocket();
     };
-  }, [identity?.aregolandId]);
+  }, [identity?.deviceId]);
 }

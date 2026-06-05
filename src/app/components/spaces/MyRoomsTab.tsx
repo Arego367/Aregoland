@@ -9,15 +9,15 @@ import { getRoomEffectiveMembers } from "@/app/lib/room-membership";
 
 interface MyRoomsTabProps {
   selectedSpace: Space;
-  myAregolandId: string;
+  myDeviceId: string;
   setActiveTab: (tab: "chats" | "members") => void;
   setOpenRoom: (room: Room) => void;
 }
 
-export default function MyRoomsTab({ selectedSpace, myAregolandId, setActiveTab, setOpenRoom }: MyRoomsTabProps) {
+export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, setOpenRoom }: MyRoomsTabProps) {
   const { t } = useTranslation();
   const myRoomsList = selectedSpace.rooms ?? [];
-  const moderatedRooms = myRoomsList.filter(sr => sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId);
+  const moderatedRooms = myRoomsList.filter(sr => sr.creatorId === myDeviceId || sr.moderatorId === myDeviceId);
 
   if (moderatedRooms.length === 0) {
     return (

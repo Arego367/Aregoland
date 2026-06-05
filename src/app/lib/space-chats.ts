@@ -6,11 +6,11 @@
 // 1175a: Authentizitätsschicht. Sender hängt ECDSA-P-256-Signatur + Public-Key
 // an die Nachricht; Empfänger verifiziert, dass (a) der Public-Key zur
 // Aregoland-ID des Absenders hasht (Spoofing-Block) und (b) die Signatur über
-// {senderAregolandId, channelId, timestamp, contentHash} gültig ist. Bestands-
+// {senderDeviceId, channelId, timestamp, contentHash} gültig ist. Bestands-
 // und WebAuthn-Nachrichten gehen unsigniert durch (Backward-Compat).
 
 import {
-  deriveAregolandIdFromJwk,
+  deriveDeviceIdFromJwk,
   signData,
   verifyData,
   encryptWithSenderKey,
@@ -44,14 +44,14 @@ export interface SpaceChatMessage {
   relatedTaskTitle?: string;
   /**
    * 1175a: ECDSA-P-256-Signatur (Base64, raw IEEE-P1363) über
-   * `{senderAregolandId, channelId, timestamp, contentHash}` mit dem
+   * `{senderDeviceId, channelId, timestamp, contentHash}` mit dem
    * Private-Key des Senders. Fehlt bei Bestands-Nachrichten und bei Sendern
    * mit reiner WebAuthn-Identität (UV-pro-Nachricht wäre UX-Killer).
    */
   sig?: string;
   /**
    * 1175a: Public-Key (JWK) des Senders, in jeder signierten Nachricht
-   * mitgeschickt. Self-authenticating: `deriveAregolandIdFromJwk` muss
+   * mitgeschickt. Self-authenticating: `deriveDeviceIdFromJwk` muss
    * `authorId` ergeben — die Aregoland-ID ist SHA-256 des Public-Keys (3.2),
    * Spoofing damit auf Hash-Kollisions-Niveau beschränkt.
    */
@@ -206,13 +206,13 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 function signaturePayload(args: {
-  senderAregolandId: string;
+  senderDeviceId: string;
   channelId: string;
   timestamp: string;
   contentHash: string;
 }): string {
   return JSON.stringify({
-    senderAregolandId: args.senderAregolandId,
+    senderDeviceId: args.senderDeviceId,
     channelId: args.channelId,
     timestamp: args.timestamp,
     contentHash: args.contentHash,
@@ -233,7 +233,7 @@ export async function signSpaceChatMessage(
   if (signingKey.keyType === "webauthn") return msg;
   const contentHash = await sha256Hex(canonicalContent(msg));
   const payload = signaturePayload({
-    senderAregolandId: msg.authorId,
+    senderDeviceId: msg.authorId,
     channelId: msg.channelId,
     timestamp: msg.timestamp,
     contentHash,
@@ -246,7 +246,7 @@ export async function signSpaceChatMessage(
  * Verifiziert eine signierte Raum-Channel-Nachricht. Drei Stufen:
  *  1. Public-Key ist mitgeschickt und ergibt via SHA-256 die `authorId`
  *     (sonst lügt der Absender über seine Identität).
- *  2. ECDSA-Signatur passt zu `{senderAregolandId, channelId, timestamp,
+ *  2. ECDSA-Signatur passt zu `{senderDeviceId, channelId, timestamp,
  *     contentHash}` mit dem mitgelieferten Public-Key.
  *  3. Nachricht ohne `sig` → `unsigned` (Backward-Compat, Bestands- und
  *     WebAuthn-Nachrichten).
@@ -256,11 +256,11 @@ export type SpaceChatVerifyResult = "valid" | "invalid" | "unsigned";
 export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<SpaceChatVerifyResult> {
   if (!msg.sig || !msg.senderPublicKeyJwk) return "unsigned";
   try {
-    const derivedId = await deriveAregolandIdFromJwk(msg.senderPublicKeyJwk);
+    const derivedId = await deriveDeviceIdFromJwk(msg.senderPublicKeyJwk);
     if (derivedId !== msg.authorId) return "invalid";
     const contentHash = await sha256Hex(canonicalContent(msg));
     const payload = signaturePayload({
-      senderAregolandId: msg.authorId,
+      senderDeviceId: msg.authorId,
       channelId: msg.channelId,
       timestamp: msg.timestamp,
       contentHash,
@@ -409,16 +409,16 @@ export class MlsNoGroupStateError extends Error {
 export async function encryptSpaceChatMessageMls(args: {
   msg: SpaceChatMessage;
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
 }): Promise<SpaceChatMessage> {
   const mls = await import("./mls");
-  if (!(await mls.hasGroupForSpace(args.spaceId, args.deviceId))) {
+  if (!(await mls.hasGroupForSpace(args.spaceId, args.registrationId))) {
     throw new MlsNoGroupStateError(args.spaceId);
   }
   const payload = extractPayload(args.msg);
   const { messageBytes, epoch } = await mls.encryptApplicationMessage({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     plaintext: JSON.stringify(payload),
   });
   const stripped = stripPlaintextContent(args.msg);
@@ -443,16 +443,16 @@ export type SpaceChatMlsDecryptResult = "decrypted" | "not_mls" | "missing_state
 export async function decryptSpaceChatMessageMls(args: {
   msg: SpaceChatMessage;
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
 }): Promise<{ msg: SpaceChatMessage; result: SpaceChatMlsDecryptResult }> {
   if (!args.msg.mls) return { msg: args.msg, result: "not_mls" };
   const mls = await import("./mls");
-  if (!(await mls.hasGroupForSpace(args.spaceId, args.deviceId))) {
+  if (!(await mls.hasGroupForSpace(args.spaceId, args.registrationId))) {
     return { msg: args.msg, result: "missing_state" };
   }
   const result = await mls.decryptApplicationMessage({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     encodedMessage: args.msg.mls.msg,
   });
   if (!result) return { msg: args.msg, result: "failed" };

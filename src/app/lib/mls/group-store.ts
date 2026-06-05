@@ -3,10 +3,10 @@
 // Jedes Gerät führt einen eigenen MLS-State (RFC 9420 macht keine Annahmen
 // über Multi-Device-Konten — Aregoland adressiert "User X" als Menge mehrerer
 // Geräte, jedes mit eigenem MLS-Leaf). Damit hat der Store als
-// Primärschlüssel `(spaceId, deviceId)`:
+// Primärschlüssel `(spaceId, registrationId)`:
 //
 //   * `spaceId`  = der Raum, in dem die Gruppe lebt
-//   * `deviceId` = Aregoland-Geräte-Kennung (libsignal-`registrationId` als
+//   * `registrationId` = Aregoland-Geräte-Kennung (libsignal-`registrationId` als
 //                  Number, identisch zur Adressierung in den 1:1-Sessions)
 //
 // Speicherung: IndexedDB-Datenbank `aregoland-mls-groups`, ObjectStore
@@ -18,10 +18,10 @@ const DB_VERSION = 1;
 const STORE_NAME = 'states';
 
 export interface MlsGroupRecord {
-  /** Composite-Key `${spaceId}::${deviceId}` */
+  /** Composite-Key `${spaceId}::${registrationId}` */
   key: string;
   spaceId: string;
-  deviceId: number;
+  registrationId: number;
   /** TLS-encoded GroupState als Base64. */
   encodedState: string;
   /** TLS-encoded `publicPackage` des eigenen MLS-Leafs (Base64). Wird beim
@@ -51,15 +51,15 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-function recordKey(spaceId: string, deviceId: number): string {
-  return `${spaceId}::${deviceId}`;
+function recordKey(spaceId: string, registrationId: number): string {
+  return `${spaceId}::${registrationId}`;
 }
 
 export async function saveMlsGroupRecord(record: Omit<MlsGroupRecord, 'key' | 'updatedAt'>): Promise<void> {
   const db = await openDb();
   const full: MlsGroupRecord = {
     ...record,
-    key: recordKey(record.spaceId, record.deviceId),
+    key: recordKey(record.spaceId, record.registrationId),
     updatedAt: Date.now(),
   };
   return new Promise((resolve, reject) => {
@@ -70,21 +70,21 @@ export async function saveMlsGroupRecord(record: Omit<MlsGroupRecord, 'key' | 'u
   });
 }
 
-export async function loadMlsGroupRecord(spaceId: string, deviceId: number): Promise<MlsGroupRecord | null> {
+export async function loadMlsGroupRecord(spaceId: string, registrationId: number): Promise<MlsGroupRecord | null> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
-    const req = tx.objectStore(STORE_NAME).get(recordKey(spaceId, deviceId));
+    const req = tx.objectStore(STORE_NAME).get(recordKey(spaceId, registrationId));
     req.onsuccess = () => resolve(req.result ?? null);
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function deleteMlsGroupRecord(spaceId: string, deviceId: number): Promise<void> {
+export async function deleteMlsGroupRecord(spaceId: string, registrationId: number): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).delete(recordKey(spaceId, deviceId));
+    tx.objectStore(STORE_NAME).delete(recordKey(spaceId, registrationId));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

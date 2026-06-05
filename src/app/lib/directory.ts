@@ -52,7 +52,7 @@ export function saveDiscoverableFields(fields: DiscoverableFields): void {
   try { localStorage.setItem(DISCOVERABLE_FIELDS_KEY, JSON.stringify(fields)); } catch { /* ignore */ }
 }
 
-export async function directoryRegister(aregolandId: string, displayName: string): Promise<boolean> {
+export async function directoryRegister(deviceId: string, displayName: string): Promise<boolean> {
   try {
     const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
     const identity = loadIdentity();
@@ -66,7 +66,7 @@ export async function directoryRegister(aregolandId: string, displayName: string
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        aregolandId,
+        deviceId,
         displayName,
         firstName: fields.firstName ? (profile.firstName ?? "") : "",
         lastName: fields.lastName ? (profile.lastName ?? "") : "",
@@ -86,7 +86,7 @@ export async function directoryRegister(aregolandId: string, displayName: string
   } catch { return false; }
 }
 
-export async function directoryRemove(aregolandId: string): Promise<boolean> {
+export async function directoryRemove(deviceId: string): Promise<boolean> {
   try {
     // Aufgabe 366l: Löschung mit Eigentümer-Nachweis signieren — der Server lehnt
     // unsignierte/fremde DELETE /directory sonst ab (sonst könnte jeder einen
@@ -97,7 +97,7 @@ export async function directoryRemove(aregolandId: string): Promise<boolean> {
     const res = await fetch("/directory", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ aregolandId, signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
+      body: JSON.stringify({ deviceId, signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
     });
     if (res.ok) localStorage.removeItem(HEARTBEAT_KEY);
     return res.ok;
@@ -114,7 +114,7 @@ export async function maybeDirectoryHeartbeat(): Promise<void> {
     const last = localStorage.getItem(HEARTBEAT_KEY);
     if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return;
     const identity = loadIdentity();
-    if (!identity?.aregolandId) return;
-    await directoryRegister(identity.aregolandId, identity.displayName ?? "");
+    if (!identity?.deviceId) return;
+    await directoryRegister(identity.deviceId, identity.displayName ?? "");
   } catch { /* ignore */ }
 }

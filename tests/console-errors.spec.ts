@@ -38,7 +38,7 @@ test('Console-Fehler nach Registrierung prüfen', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     const mockIdentity = {
-      aregolandId: 'AC-TEST-12345678',
+      deviceId: 'AC-TEST-12345678',
       displayName: 'Test Ümläut 😎',
       publicKey: 'mock-public-key',
       privateKey: 'mock-private-key',

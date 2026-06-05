@@ -47,7 +47,7 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -62,8 +62,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 async function canonicalAclsHashHex(acls) {
   const norm = acls
@@ -77,12 +77,12 @@ async function canonicalAclsHashHex(acls) {
 async function publishAcl(spaceId, founder, acls, version) {
   const ts = Date.now();
   const aclsHash = await canonicalAclsHashHex(acls);
-  const canonical = `space-channel-acl|${spaceId}|${founder.aregolandId}|${version}|${aclsHash}|${ts}`;
+  const canonical = `space-channel-acl|${spaceId}|${founder.deviceId}|${version}|${aclsHash}|${ts}`;
   const signature = await signCanonical(founder.privateKey, canonical);
   return fetch(`${BASE}/space-channel-acl`, {
     method: 'POST', headers: JSON_H,
     body: JSON.stringify({
-      space_id: spaceId, gruender_id: founder.aregolandId, version, timestamp: ts,
+      space_id: spaceId, gruender_id: founder.deviceId, version, timestamp: ts,
       acls, signature, gruender_public_key_jwk: founder.publicKeyJwk,
     }),
   });
@@ -116,8 +116,8 @@ function openMember(spaceId, identity) {
   ws.on('open', async () => {
     const ts = Date.now();
     ws.send(JSON.stringify({
-      type: 'auth', aregolandId: identity.aregolandId, timestamp: ts,
-      signature: await signCanonical(identity.privateKey, `${identity.aregolandId}auth${ts}`),
+      type: 'auth', deviceId: identity.deviceId, timestamp: ts,
+      signature: await signCanonical(identity.privateKey, `${identity.deviceId}auth${ts}`),
       publicKeyJwk: identity.publicKeyJwk,
     }));
   });
@@ -158,7 +158,7 @@ async function run() {
       await a.waitJoined;
       const jm = a.joinedMsg();
       assertTrue(!!jm, 'space_call_joined erwartet');
-      assertTrue(Array.isArray(jm.moderatorIds) && jm.moderatorIds.length === 1 && jm.moderatorIds[0] === m1.aregolandId,
+      assertTrue(Array.isArray(jm.moderatorIds) && jm.moderatorIds.length === 1 && jm.moderatorIds[0] === m1.deviceId,
         `moderatorIds=[m1] erwartet, war ${JSON.stringify(jm.moderatorIds)}`);
       a.close();
     });
@@ -168,11 +168,11 @@ async function run() {
       const b = openMember(openSpaceId, m2); await b.waitJoined;
       await sleep(200);
       // m1 ist Moderator (erster Joiner) → mute auf m2 kommt an.
-      a.send({ type: 'space_call_mute_remote', spaceId: openSpaceId, targetId: m2.aregolandId, track: 'audio' });
+      a.send({ type: 'space_call_mute_remote', spaceId: openSpaceId, targetId: m2.deviceId, track: 'audio' });
       await sleep(250);
       assertTrue(b.received('space_call_muted_by_moderator'), 'm2 sollte muted erhalten (m1 ist Moderator)');
       // m2 ist NICHT Moderator → mute auf m1 wird verworfen.
-      b.send({ type: 'space_call_mute_remote', spaceId: openSpaceId, targetId: m1.aregolandId, track: 'audio' });
+      b.send({ type: 'space_call_mute_remote', spaceId: openSpaceId, targetId: m1.deviceId, track: 'audio' });
       await sleep(250);
       assertTrue(!a.received('space_call_muted_by_moderator'), 'm1 darf NICHT muted werden (m2 ist kein Moderator)');
       a.close(); b.close();
@@ -182,18 +182,18 @@ async function run() {
     // ── Mod-Allowlist publizieren: Beitritt offen für m1+m2, Moderation nur m2 ─
     await check('setup: subscription init (Founder-Anker) → 200', async () => {
       const ts = Date.now();
-      const signature = await signCanonical(founder.privateKey, `space-sub-init|${roleSpaceId}|${founder.aregolandId}|${ts}`);
+      const signature = await signCanonical(founder.privateKey, `space-sub-init|${roleSpaceId}|${founder.deviceId}|${ts}`);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(roleSpaceId)}/subscription`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertTrue(res.status === 200, `status ${res.status}`);
     });
 
     await check('publish: __call__=[m1,m2] (Beitritt) + __call_mod__=[m2] (Moderation) → 200', async () => {
       const acls = [
-        { channel_id: '__call__', reader_ids: [m1.aregolandId, m2.aregolandId] },
-        { channel_id: '__call_mod__', reader_ids: [m2.aregolandId] },
+        { channel_id: '__call__', reader_ids: [m1.deviceId, m2.deviceId] },
+        { channel_id: '__call_mod__', reader_ids: [m2.deviceId] },
       ];
       const res = await publishAcl(roleSpaceId, founder, acls, 1);
       assertTrue(res.status === 200, `status ${res.status}`);
@@ -205,7 +205,7 @@ async function run() {
       await a.waitJoined;
       const jm = a.joinedMsg();
       assertTrue(!!jm, 'space_call_joined erwartet');
-      assertTrue(Array.isArray(jm.moderatorIds) && !jm.moderatorIds.includes(m1.aregolandId),
+      assertTrue(Array.isArray(jm.moderatorIds) && !jm.moderatorIds.includes(m1.deviceId),
         `moderatorIds ohne m1 erwartet, war ${JSON.stringify(jm.moderatorIds)}`);
       a.close();
       await sleep(150);
@@ -216,8 +216,8 @@ async function run() {
       const b = openMember(roleSpaceId, m2); await b.waitJoined;
       await sleep(200);
       const jm = b.joinedMsg();
-      assertTrue(jm.moderatorIds.includes(m2.aregolandId), `m2 sollte Moderator sein: ${JSON.stringify(jm.moderatorIds)}`);
-      assertTrue(!jm.moderatorIds.includes(m1.aregolandId), `m1 sollte KEIN Moderator sein: ${JSON.stringify(jm.moderatorIds)}`);
+      assertTrue(jm.moderatorIds.includes(m2.deviceId), `m2 sollte Moderator sein: ${JSON.stringify(jm.moderatorIds)}`);
+      assertTrue(!jm.moderatorIds.includes(m1.deviceId), `m1 sollte KEIN Moderator sein: ${JSON.stringify(jm.moderatorIds)}`);
       a.close(); b.close();
       await sleep(150);
     });
@@ -226,7 +226,7 @@ async function run() {
       const a = openMember(roleSpaceId, m1); await a.waitJoined;
       const b = openMember(roleSpaceId, m2); await b.waitJoined;
       await sleep(200);
-      b.send({ type: 'space_call_mute_remote', spaceId: roleSpaceId, targetId: m1.aregolandId, track: 'audio' });
+      b.send({ type: 'space_call_mute_remote', spaceId: roleSpaceId, targetId: m1.deviceId, track: 'audio' });
       await sleep(250);
       assertTrue(a.received('space_call_muted_by_moderator'), 'm1 sollte muted erhalten (m2 ist Moderator per Rolle)');
       a.close(); b.close();
@@ -237,8 +237,8 @@ async function run() {
       const a = openMember(roleSpaceId, m1); await a.waitJoined;
       const b = openMember(roleSpaceId, m2); await b.waitJoined;
       await sleep(200);
-      a.send({ type: 'space_call_mute_remote', spaceId: roleSpaceId, targetId: m2.aregolandId, track: 'audio' });
-      a.send({ type: 'space_call_kick', spaceId: roleSpaceId, targetId: m2.aregolandId });
+      a.send({ type: 'space_call_mute_remote', spaceId: roleSpaceId, targetId: m2.deviceId, track: 'audio' });
+      a.send({ type: 'space_call_kick', spaceId: roleSpaceId, targetId: m2.deviceId });
       await sleep(250);
       assertTrue(!b.received('space_call_muted_by_moderator'), 'm2 darf NICHT muted werden (m1 hat kein Recht)');
       assertTrue(!b.received('space_call_kicked'), 'm2 darf NICHT gekickt werden (m1 hat kein Recht)');

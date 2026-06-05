@@ -45,7 +45,7 @@ interface QRCodeScreenProps {
  *                  Backup & Wiederherstellung, Aufgabe 19), aber sicher abgefangen,
  *                  damit private Schlüssel niemals als Roh-Text auf dem Schirm landen.
  *
- *  - "contact"     Kontakt-QR — Base64(JSON({v:1, aregolandId, displayName, publicKeyJwk, exp, n})).
+ *  - "contact"     Kontakt-QR — Base64(JSON({v:1, deviceId, displayName, publicKeyJwk, exp, n})).
  *                  Erkannt durch decodePayload (validiert v=1 + Pflichtfelder).
  *
  *  - "space-invite" Haus-Einladungs-QR — Base64(JSON({type:"space-invite", spaceId, spaceName, …})).
@@ -94,7 +94,7 @@ function classifyScan(raw: string): ScanResult {
       return { type: "space-invite", raw: trimmed, spaceName: typeof obj.spaceName === "string" ? obj.spaceName : "" };
     }
     const contact = decodePayload(trimmed);
-    if (contact && contact.aregolandId) return { type: "contact", payload: contact };
+    if (contact && contact.deviceId) return { type: "contact", payload: contact };
   }
 
   // 3. URL
@@ -115,7 +115,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     window.addEventListener('aregoland-al-id-updated', onUpdate);
     return () => window.removeEventListener('aregoland-al-id-updated', onUpdate);
   }, []);
-  const displayId = alId ?? identity?.aregolandId ?? "";
+  const displayId = alId ?? identity?.deviceId ?? "";
   const [mode, setMode] = useState<"display" | "scan">(initialMode);
 
   // FSK-Gate für „Mein Code" (Aufgabe 328c): Der eigene Kontakt-Code/QR ist erst
@@ -264,7 +264,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     if (isNonceUsed(p.n)) { setScanError(t('addContact.codeUsed')); return; }
     markNonceUsed(p.n);
     const contact: StoredContact = {
-      aregolandId: p.aregolandId,
+      deviceId: p.deviceId,
       displayName: p.displayName,
       publicKeyJwk: p.publicKeyJwk,
       addedAt: new Date().toISOString(),
@@ -291,7 +291,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       setScanError(t('qrScreen.childLinkFsk18Blocked'));
       return;
     }
-    if (scanResult.parentId === identity.aregolandId) {
+    if (scanResult.parentId === identity.deviceId) {
       setScanError(t('qrScreen.childLinkSelf'));
       return;
     }
@@ -305,14 +305,14 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       // gesetzt. Sonst stuft sich das Kind lokal herab, ohne dass server-seitig
       // ein Verwalter eingetragen ist (verwaister Zustand, Befund Audit 99/3.2).
       const ts = new Date().toISOString();
-      const sig = await signData(getSigningKey(identity), identity.aregolandId + 'child_link' + scanResult.parentId + ts);
+      const sig = await signData(getSigningKey(identity), identity.deviceId + 'child_link' + scanResult.parentId + ts);
       let res: Response;
       try {
         res = await fetch('/child-link', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            child_id: identity.aregolandId,
+            child_id: identity.deviceId,
             parent_id: scanResult.parentId,
             child_public_key_jwk: identity.publicKeyJwk,
             signature: sig,
@@ -518,7 +518,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </div>
                         <div>
                           <div className="font-bold text-lg">{scanResult.payload.displayName}</div>
-                          <div className="text-sm text-gray-400 font-mono">{scanResult.payload.al_id ?? scanResult.payload.aregolandId}</div>
+                          <div className="text-sm text-gray-400 font-mono">{scanResult.payload.al_id ?? scanResult.payload.deviceId}</div>
                         </div>
                       </div>
                       {isChildLocked() ? (

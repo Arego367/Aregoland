@@ -29,7 +29,7 @@ function templatesKey(spaceId: string): string {
 }
 
 interface SpaceMemberLite {
-  aregolandId: string;
+  deviceId: string;
   role: string;
 }
 
@@ -169,13 +169,13 @@ export interface InstantiateOptions {
   anchorDate: string;
   /**
    * Pro-Item-Override für die Zuweisung. Key ist der Item-Index (0-basiert),
-   * Wert die Liste aregolandIds, an die das Item zugewiesen werden soll.
+   * Wert die Liste deviceIds, an die das Item zugewiesen werden soll.
    * Wenn ein Item keinen Override hat, fällt die Auflösung auf
    * `defaultAssigneeRole` (alle Mitglieder mit dieser Rolle) zurück. Ist
    * weder Override noch Default-Rolle gesetzt, bleibt die Aufgabe unzugewiesen.
    */
   assigneeOverrides?: Record<number, string[]>;
-  /** AregolandId des Anwenders (wird `createdBy` auf den erzeugten Tasks). */
+  /** DeviceId des Anwenders (wird `createdBy` auf den erzeugten Tasks). */
   createdBy: string;
 }
 
@@ -227,9 +227,9 @@ function buildMembersByRole(space: SpaceLite | null): Map<string, string[]> {
   const map = new Map<string, string[]>();
   if (!space) return map;
   for (const m of space.members ?? []) {
-    if (!m?.aregolandId || !m?.role) continue;
+    if (!m?.deviceId || !m?.role) continue;
     const list = map.get(m.role) ?? [];
-    list.push(m.aregolandId);
+    list.push(m.deviceId);
     map.set(m.role, list);
   }
   // Gründer ohne members-Eintrag landet als 'founder' im Lookup — der Foundation-

@@ -37,7 +37,7 @@ function buildSpace(ownerId: string) {
     createdAt: now,
     visibility: 'private',
     fsk: 18,
-    members: [{ aregolandId: ownerId, displayName: 'Aras', role: 'founder', joinedAt: now }],
+    members: [{ deviceId: ownerId, displayName: 'Aras', role: 'founder', joinedAt: now }],
     posts: [],
     channels: [{
       id: `ch-global-${SPACE_ID}`, spaceId: SPACE_ID, name: 'Global', isGlobal: true,
@@ -77,7 +77,7 @@ async function seedAndOpenSpace(page: Page) {
 
   // Echte App-Identität auslesen und den Space mit DIESER ID als Gründer/Creator
   // bauen — sonst fehlen Verwaltungsrechte und der „Raum löschen"-Knopf erscheint nicht.
-  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').aregolandId);
+  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
   const space = buildSpace(ownerId);
   await page.evaluate(({ space }) => {
     localStorage.setItem('aregoland_spaces', JSON.stringify([space]));

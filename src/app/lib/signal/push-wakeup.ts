@@ -13,19 +13,19 @@ const SIGNALING_BASE_URL =
   `${window.location.protocol}//${window.location.host}`;
 
 export async function registerPushToken(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   token: string,
   provider: 'fcm',
 ): Promise<void> {
   const timestamp = new Date().toISOString();
-  const dataToSign = aregolandId + token + timestamp;
+  const dataToSign = deviceId + token + timestamp;
   const signature = await signData(signingKey, dataToSign);
 
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ arego_id: aregolandId, token, provider, signature, timestamp }),
+    body: JSON.stringify({ arego_id: deviceId, token, provider, signature, timestamp }),
   });
 
   if (!resp.ok) {
@@ -43,22 +43,22 @@ export async function registerPushToken(
  * @param permit Optionaler Anruf-Erlaubnis-Schein (nötig, um ein Kind zu wecken).
  */
 export async function sendCallPush(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
-  targetAregolandId: string,
+  targetDeviceId: string,
   room: string,
   permit?: unknown,
 ): Promise<void> {
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = aregolandId + targetAregolandId + room + timestamp;
+    const dataToSign = deviceId + targetDeviceId + room + timestamp;
     const signature = await signData(signingKey, dataToSign);
     await fetch(`${SIGNALING_BASE_URL}/push/call`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        aregoland_id: aregolandId,
-        target_aregoland_id: targetAregolandId,
+        aregoland_id: deviceId,
+        target_aregoland_id: targetDeviceId,
         room,
         permit: permit ?? null,
         signature,
@@ -89,24 +89,24 @@ const lastMessageWakeupByTarget = new Map<string, number>();
  * Wecken ist optional (der P2P-Catch-up läuft unabhängig).
  */
 export async function sendMessageWakeup(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
-  targetAregolandId: string,
+  targetDeviceId: string,
 ): Promise<void> {
   const now = Date.now();
-  const last = lastMessageWakeupByTarget.get(targetAregolandId) ?? 0;
+  const last = lastMessageWakeupByTarget.get(targetDeviceId) ?? 0;
   if (now - last < MESSAGE_WAKEUP_THROTTLE_MS) return;
-  lastMessageWakeupByTarget.set(targetAregolandId, now);
+  lastMessageWakeupByTarget.set(targetDeviceId, now);
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = aregolandId + targetAregolandId + timestamp;
+    const dataToSign = deviceId + targetDeviceId + timestamp;
     const signature = await signData(signingKey, dataToSign);
     await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        aregoland_id: aregolandId,
-        target_aregoland_id: targetAregolandId,
+        aregoland_id: deviceId,
+        target_aregoland_id: targetDeviceId,
         signature,
         timestamp,
       }),

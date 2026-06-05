@@ -27,7 +27,7 @@ export type SpaceTemplate = "family" | "school" | "club" | "work" | "government"
 export type SpaceRole = "founder" | "admin" | "guest";
 
 export interface SpaceMember {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   /**
    * Primär-/Anzeige-Rolle = höchste Präzedenz aus `roles` (founder > admin >
@@ -81,7 +81,7 @@ export interface SpacePost {
   text: string;
   badge: "announcement" | "news" | "event";
   pinned: boolean;
-  upvotes: string[]; // aregolandIds
+  upvotes: string[]; // deviceIds
   comments: SpaceComment[];
   createdAt: string;
   // 1171a: Vorraum-Flag — Gäste sehen den Post nur, wenn `public === true`.
@@ -90,7 +90,7 @@ export interface SpacePost {
   eventDate?: string;   // ISO date YYYY-MM-DD
   eventTime?: string;   // HH:mm
   eventLocation?: string;
-  rsvp?: Record<string, "yes" | "no" | "maybe">; // aregolandId → response
+  rsvp?: Record<string, "yes" | "no" | "maybe">; // deviceId → response
 }
 
 export interface SpaceChannel {
@@ -100,7 +100,7 @@ export interface SpaceChannel {
   isGlobal: boolean; // Globaler Chat — nur Admin/Moderator/Founder kann schreiben
   readRoles: (SpaceRole | string)[];  // Wer darf lesen (built-in + custom role names)
   writeRoles: (SpaceRole | string)[]; // Wer darf schreiben
-  excludedMemberIds?: string[]; // Moderatoren die sich selbst ausgeschlossen haben (aregolandIds)
+  excludedMemberIds?: string[]; // Moderatoren die sich selbst ausgeschlossen haben (deviceIds)
   // 1171a: Gast-Sicht. Channels mit `public === true` zählen zum „Vorraum"
   // und sind für die Gast-Rolle sichtbar, auch ohne Eintrag in `readRoles`.
   public?: boolean;
@@ -149,7 +149,7 @@ export interface Room {
   id: string;
   spaceId: string;
   name: string;
-  creatorId?: string; // aregolandId des Raum-Erstellers (Moderator)
+  creatorId?: string; // deviceId des Raum-Erstellers (Moderator)
   moderatorId?: string; // expliziter Moderator (falls nicht der Ersteller)
   // Aufgabe 1195d: Privacy-Maske, KEINE eigene Mitglieder-Liste. Members,
   // Rollen, FSK und Pay-Status erbt der Raum vom Haus (Space). `memberIds`
@@ -481,9 +481,9 @@ export function loadSpaces(): Space[] {
  * Aufgabe 1170a: Permission-Check für das Feature-Toggle-UI.
  * Founder und Admin dürfen Features an/aus schalten, alle anderen nicht.
  */
-export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<SpaceMember, "aregolandId" | "role">): boolean {
+export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<SpaceMember, "deviceId" | "role">): boolean {
   if (!member) return false;
-  if (space.founderId && member.aregolandId === space.founderId) return true;
+  if (space.founderId && member.deviceId === space.founderId) return true;
   return member.role === "founder" || member.role === "admin";
 }
 
@@ -727,11 +727,11 @@ export function mergeSpacePosts(local: SpacePost[] | undefined, remote: SpacePos
 export function filterReportsForRecipient(
   reports: SpaceReport[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[] | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[] | undefined,
 ): SpaceReport[] {
   if (!reports || reports.length === 0) return [];
   if (!recipientId) return [];
-  const recipient = (members ?? []).find(m => m.aregolandId === recipientId);
+  const recipient = (members ?? []).find(m => m.deviceId === recipientId);
   if (!recipient) return [];
   // 187i: Empfänger sieht eine Meldung, wenn er die Ziel-Rolle in IRGENDEINER
   // seiner Rollen trägt (multi-role).
@@ -760,11 +760,11 @@ export function filterReportsForRecipient(
 export function filterPostsForRecipient(
   posts: SpacePost[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[] | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[] | undefined,
 ): SpacePost[] {
   if (!posts || posts.length === 0) return [];
   if (!recipientId) return posts;
-  const recipient = (members ?? []).find(m => m.aregolandId === recipientId);
+  const recipient = (members ?? []).find(m => m.deviceId === recipientId);
   const roles = recipient ? memberRoleList(recipient) : ["guest"];
   return posts.filter(p => canSeeContent(roles, p));
 }
@@ -790,11 +790,11 @@ export function filterPostsForRecipient(
 export function filterChannelsForRecipient(
   channels: SpaceChannel[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[] | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[] | undefined,
 ): SpaceChannel[] {
   if (!channels || channels.length === 0) return [];
   if (!recipientId) return channels;
-  const recipient = (members ?? []).find(m => m.aregolandId === recipientId);
+  const recipient = (members ?? []).find(m => m.deviceId === recipientId);
   const roles = recipient ? memberRoleList(recipient) : ["guest"];
   return channels.filter(ch => canSeeChannel(roles, ch));
 }
@@ -815,14 +815,14 @@ export function filterChannelsForRecipient(
 export function filterRoomsForRecipient(
   rooms: Room[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[] | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[] | undefined,
   founderId: string | undefined,
 ): Room[] {
   if (!rooms || rooms.length === 0) return [];
   if (!recipientId) return rooms;
   const tree = buildOrgTree(rooms, {
-    viewerAregolandId: recipientId,
-    spaceMembers: (members ?? []).map(m => ({ aregolandId: m.aregolandId, role: m.role, roles: memberRoleList(m) as string[] })),
+    viewerDeviceId: recipientId,
+    spaceMembers: (members ?? []).map(m => ({ deviceId: m.deviceId, role: m.role, roles: memberRoleList(m) as string[] })),
     founderId: founderId ?? "",
   });
   const visibleIds = new Set<string>();
@@ -830,7 +830,7 @@ export function filterRoomsForRecipient(
     for (const n of nodes) { visibleIds.add(n.room.id); collect(n.children); }
   };
   collect(tree as OrgTreeNode<Room>[]);
-  const recipient = (members ?? []).find(m => m.aregolandId === recipientId);
+  const recipient = (members ?? []).find(m => m.deviceId === recipientId);
   const roles = recipient ? memberRoleList(recipient) : ["guest"];
   return rooms
     .filter(r => visibleIds.has(r.id))
@@ -908,7 +908,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 187i: `roles` (Multi-Role-Liste) mit-syncen, sonst sieht das Zielgerät nur
     // die abgeleitete Primär-`role` und verliert Zweit-/Dritt-Rollen still.
     // Alt-Clients ignorieren das Feld und nutzen weiter `role`.
-    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt })),
+    members: space.members.map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt })),
     // 237g: Pro Empfänger auf die Kanäle filtern, die seine Rolle sehen darf
     // (canSeeChannel) — die Struktur nicht-öffentlicher Kanäle darf nicht auf
     // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur global/public).
@@ -990,7 +990,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
  * mehr.
  */
 export function memberDisplayName(member: SpaceMember): string {
-  return member.displayName || member.aregolandId;
+  return member.displayName || member.deviceId;
 }
 
 /**
@@ -1123,7 +1123,7 @@ export function canWriteChannel(
 // Beschränkte Kanäle ohne `readRoles` ergeben eine leere Allowlist (komplett
 // dicht). Der Gründer-Client publiziert das Ergebnis an `/space-channel-acl`.
 export function computeRestrictedChannelAcls(
-  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[],
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[],
   channels: Pick<SpaceChannel, "id" | "isGlobal" | "public" | "readRoles" | "excludedMemberIds">[],
 ): { channel_id: string; reader_ids: string[] }[] {
   const out: { channel_id: string; reader_ids: string[] }[] = [];
@@ -1131,8 +1131,8 @@ export function computeRestrictedChannelAcls(
     if (ch.isGlobal === true || ch.public === true) continue;
     // 187i: gegen die ganze Rollen-Liste des Mitglieds prüfen (multi-role).
     const readerIds = members
-      .filter(m => !ch.excludedMemberIds?.includes(m.aregolandId) && canSeeChannel(memberRoleList(m), ch))
-      .map(m => m.aregolandId);
+      .filter(m => !ch.excludedMemberIds?.includes(m.deviceId) && canSeeChannel(memberRoleList(m), ch))
+      .map(m => m.deviceId);
     out.push({ channel_id: ch.id, reader_ids: readerIds });
   }
   return out;
@@ -1147,12 +1147,12 @@ export const CALL_ACL_CHANNEL = "__call__";
 // Rolle im Haus ist Mitglied; der Call ist haus-weit, nicht pro Kanal). Der
 // Gründer publiziert sie zusammen mit den Kanal-ACLs an `/space-channel-acl`;
 // der Server gated den space-call-Join dagegen — „keine Rolle → nicht mal sehen"
-// (Aras 202g). Zweit-/Drittgeräte (eigene aregolandId) löst der Server über den
+// (Aras 202g). Zweit-/Drittgeräte (eigene deviceId) löst der Server über den
 // EUDI-Hash auf die hier gelistete Konto-ID auf.
 export function computeCallAcl(
-  members: Pick<SpaceMember, "aregolandId">[],
+  members: Pick<SpaceMember, "deviceId">[],
 ): { channel_id: string; reader_ids: string[] } {
-  return { channel_id: CALL_ACL_CHANNEL, reader_ids: members.map(m => m.aregolandId) };
+  return { channel_id: CALL_ACL_CHANNEL, reader_ids: members.map(m => m.deviceId) };
 }
 
 // 202k: Reservierter Sentinel-channel_id für die Call-Moderatoren-Allowlist. Muss
@@ -1178,12 +1178,12 @@ export function memberCanModerateCalls(
 // 202k: „für jede Rolle soll seine Rechte bekommen — wie die es einstellen, ist
 // uns egal." Fail-open auf den Alt-Pfad (erster Joiner), solange nicht publiziert.
 export function computeCallModeratorAcl(
-  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[],
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[],
   customRoles: CustomRole[],
 ): { channel_id: string; reader_ids: string[] } {
   const ids = members
     .filter(m => memberCanModerateCalls(m, customRoles))
-    .map(m => m.aregolandId);
+    .map(m => m.deviceId);
   return { channel_id: CALL_MOD_ACL_CHANNEL, reader_ids: ids };
 }
 

@@ -111,10 +111,10 @@ async function signWithDaemonKey(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -128,13 +128,13 @@ async function deriveAregolandId(publicKeyJwk) {
 // verifyEcdsaSignature → liest pubkey aus user_directory. Eintrag legen wir
 // per WS-Auth mit publicKeyJwk an (Live-Pfad). Aufgabe 288: nur mit Eigentümer-
 // Nachweis (Signatur über `<id>auth<ts>`) wird der Schlüssel gesetzt.
-async function registerUserPubkey(aregolandId, identity) {
+async function registerUserPubkey(deviceId, identity) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${aregolandId}auth${ts}`);
+  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+    type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
   }));
   // Auf irgendeine Antwort warten (auth_ok / presence_initial), max 1 s.
   await new Promise((r) => setTimeout(r, 300));
@@ -144,15 +144,15 @@ async function registerUserPubkey(aregolandId, identity) {
 
 // Audit 248b: GET /space-nodes ist signatur-gegatet. Signatur über
 // `list-nodes|<space_id>|<aregoland_id>|<ts>` mit dem User-Identity-Key.
-async function listNodes(spaceId, identity, aregolandId, { includeRevoked = false } = {}) {
+async function listNodes(spaceId, identity, deviceId, { includeRevoked = false } = {}) {
   const ts = Date.now();
-  const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${aregolandId}|${ts}`);
+  const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${deviceId}|${ts}`);
   const u = new URL(`${BASE}/space-nodes`);
   u.searchParams.set('space_id', spaceId);
   u.searchParams.set('signature', sig);
   u.searchParams.set('timestamp', String(ts));
   if (includeRevoked) u.searchParams.set('include_revoked', '1');
-  return fetch(u.toString(), { headers: { 'x-aregoland-id': aregolandId } });
+  return fetch(u.toString(), { headers: { 'x-aregoland-id': deviceId } });
 }
 
 async function run() {
@@ -164,7 +164,7 @@ async function run() {
   // 1. Daemon generiert Token + Keypair, Gründer eine eigene Identity (1220b)
   const identity = await generateDaemonIdentity();
   const founderIdentity = await generateDaemonIdentity();
-  const FOUNDER = await deriveAregolandId(founderIdentity.publicKeyJwk);
+  const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
   await registerUserPubkey(FOUNDER, founderIdentity);
   const token = generateToken();
 
@@ -316,7 +316,7 @@ async function run() {
   //     NICHT widerrufen → 403 not_node_claimer. Signatur ist gültig (beweist
   //     nur Identität), die Berechtigung am Knoten fehlt.
   const strangerIdentity = await generateDaemonIdentity();
-  const STRANGER = await deriveAregolandId(strangerIdentity.publicKeyJwk);
+  const STRANGER = await deriveDeviceId(strangerIdentity.publicKeyJwk);
   await registerUserPubkey(STRANGER, strangerIdentity);
   let strangerTs = Date.now();
   let strangerSig = await signWithDaemonKey(

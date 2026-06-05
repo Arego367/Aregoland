@@ -63,17 +63,17 @@ async function getVapidPublicKey(): Promise<string | null> {
 }
 
 async function registerSubscription(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   subscription: PushSubscription,
 ): Promise<boolean> {
   const token = JSON.stringify(subscription.toJSON());
   const timestamp = new Date().toISOString();
-  const signature = await signData(signingKey, aregolandId + token + timestamp);
+  const signature = await signData(signingKey, deviceId + token + timestamp);
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ aregoland_id: aregolandId, token, provider: 'webpush', signature, timestamp }),
+    body: JSON.stringify({ aregoland_id: deviceId, token, provider: 'webpush', signature, timestamp }),
   });
   return resp.ok;
 }
@@ -87,7 +87,7 @@ async function registerSubscription(
  * Fehler werden geschluckt, der Aufrufer-Pfad darf nie blockieren.
  */
 export async function ensureWebPushSubscription(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
 ): Promise<boolean> {
   try {
@@ -105,7 +105,7 @@ export async function ensureWebPushSubscription(
         applicationServerKey: urlBase64ToUint8Array(key),
       });
     }
-    return await registerSubscription(aregolandId, signingKey, sub);
+    return await registerSubscription(deviceId, signingKey, sub);
   } catch {
     return false;
   }
@@ -117,7 +117,7 @@ export async function ensureWebPushSubscription(
  * abschaltet oder das Konto lokal zurücksetzt.
  */
 export async function disableWebPushSubscription(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
 ): Promise<void> {
   try {
@@ -127,11 +127,11 @@ export async function disableWebPushSubscription(
     if (!sub) return;
     const token = JSON.stringify(sub.toJSON());
     const timestamp = new Date().toISOString();
-    const signature = await signData(signingKey, aregolandId + 'deregister' + timestamp);
+    const signature = await signData(signingKey, deviceId + 'deregister' + timestamp);
     await fetch(`${SIGNALING_BASE_URL}/push/register`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ aregoland_id: aregolandId, token, signature, timestamp }),
+      body: JSON.stringify({ aregoland_id: deviceId, token, signature, timestamp }),
     }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
   } catch {

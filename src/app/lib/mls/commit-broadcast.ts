@@ -32,10 +32,10 @@ export interface MlsBroadcastMessage {
    *  Out-of-Order-Erkennung. */
   epoch: number;
   /** Aregoland-Geräte-Kennung des Senders (libsignal-`registrationId`). */
-  senderDeviceId: number;
+  senderRegistrationId: number;
   /** Aregoland-ID des Senders. Wird nicht von MLS gebraucht, hilft aber
    *  beim UI-Routing (Eigenes-Echo ignorieren). */
-  senderAregolandId: string;
+  senderDeviceId: string;
 }
 
 function roomId(spaceId: string): string {
@@ -118,15 +118,15 @@ export function encodeBroadcastMessage(args: {
   kind: MlsBroadcastKind;
   mlsMessageBytes: Uint8Array;
   epoch: number;
-  senderDeviceId: number;
-  senderAregolandId: string;
+  senderRegistrationId: number;
+  senderDeviceId: string;
 }): MlsBroadcastMessage {
   return {
     algo: 'mls-rfc9420-v1',
     kind: args.kind,
     msg: bytesToBase64(args.mlsMessageBytes),
     epoch: args.epoch,
+    senderRegistrationId: args.senderRegistrationId,
     senderDeviceId: args.senderDeviceId,
-    senderAregolandId: args.senderAregolandId,
   };
 }

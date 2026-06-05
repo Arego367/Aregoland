@@ -8,7 +8,7 @@
  * notiere (Telefon/E-Mail/Adresse/Geburtstag + freie Notiz + Spitzname). So
  * bleibt auf einen Blick klar, was vom Kontakt kommt und was eigene Notiz ist.
  *
- * Storage: localStorage `aregoland_contact_notes`, Map aregolandId → Felder.
+ * Storage: localStorage `aregoland_contact_notes`, Map deviceId → Felder.
  * Anders als der Kontakt-Eintrag selbst (`aregoland_contacts`) werden die
  * Notizen NICHT über device-sync verteilt — „rein lokal" gilt pro Gerät.
  */
@@ -32,9 +32,9 @@ export function loadContactNotes(): ContactNoteMap {
   try { return JSON.parse(localStorage.getItem(NOTES_KEY) ?? '{}'); } catch { return {}; }
 }
 
-export function getContactNote(aregolandId: string): ContactNote | null {
-  if (!aregolandId) return null;
-  return loadContactNotes()[aregolandId] ?? null;
+export function getContactNote(deviceId: string): ContactNote | null {
+  if (!deviceId) return null;
+  return loadContactNotes()[deviceId] ?? null;
 }
 
 /**
@@ -44,26 +44,26 @@ export function getContactNote(aregolandId: string): ContactNote | null {
  * und der Speicher bleibt schlank. Ist nach dem Merge kein Feld mehr gesetzt,
  * fällt der ganze Kontakt-Eintrag raus.
  */
-export function saveContactNote(aregolandId: string, fields: ContactNote): void {
-  if (!aregolandId) return;
+export function saveContactNote(deviceId: string, fields: ContactNote): void {
+  if (!deviceId) return;
   const all = loadContactNotes();
-  const next: ContactNote = { ...all[aregolandId] };
+  const next: ContactNote = { ...all[deviceId] };
   for (const key of NOTE_FIELDS) {
     const val = fields[key];
     if (val === undefined) continue;
     const trimmed = val.trim();
     if (trimmed) next[key] = trimmed; else delete next[key];
   }
-  if (Object.keys(next).length === 0) delete all[aregolandId];
-  else all[aregolandId] = next;
+  if (Object.keys(next).length === 0) delete all[deviceId];
+  else all[deviceId] = next;
   try { localStorage.setItem(NOTES_KEY, JSON.stringify(all)); } catch { /* Quota — Notiz nicht kritisch */ }
 }
 
 /** Löscht die Notizen eines einzelnen Kontakts — beim Entfernen des Kontakts. */
-export function deleteContactNote(aregolandId: string): void {
+export function deleteContactNote(deviceId: string): void {
   const all = loadContactNotes();
-  if (!(aregolandId in all)) return;
-  delete all[aregolandId];
+  if (!(deviceId in all)) return;
+  delete all[deviceId];
   localStorage.setItem(NOTES_KEY, JSON.stringify(all));
 }
 

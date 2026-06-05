@@ -115,7 +115,7 @@ export function listRoomTaskPendingRooms(): string[] {
 function acceptedForSpace(spaceId: string): boolean {
   const me = loadIdentity();
   if (!me) return false;
-  return isRoomMember(spaceId, me.aregolandId);
+  return isRoomMember(spaceId, me.deviceId);
 }
 
 export function handleRoomTaskUpsert(msg: RoomTaskUpsertMessage): void {

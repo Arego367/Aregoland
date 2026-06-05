@@ -31,11 +31,11 @@ const securityFaqItems: { q: string; a: string }[] = [
   },
   {
     q: 'Was passiert mit meinen Daten beim Konto zurücksetzen?',
-    a: 'Alles, was dich auf dem Server identifiziert, wird gelöscht: dein Aregoland-Profil-Eintrag, deine Push-Tokens, deine Schlüssel-Bündel, dein Verzeichnis-Eintrag, dein Cloud-Backup auf Hetzner. Räume, in denen du Gründer warst, werden aufgelöst — Räume, in denen du nur Mitglied warst, bleiben (du fliegst nur raus). Lokal wird der ganze App-Speicher geleert. Übrig bleibt 30 Tage lang nur deine alte Aregoland-ID als „Grabstein" (ohne Daten), damit Offline-Geräte die später online gehen erkennen „Konto existiert nicht mehr" und sich automatisch aufräumen. Nach 30 Tagen ist auch das weg.',
+    a: 'Alles, was dich auf dem Server identifiziert, wird gelöscht: dein Aregoland-Profil-Eintrag, deine Push-Tokens, deine Schlüssel-Bündel, dein Verzeichnis-Eintrag, dein Cloud-Backup auf Hetzner. Räume, in denen du Gründer warst, werden aufgelöst — Räume, in denen du nur Mitglied warst, bleiben (du fliegst nur raus). Lokal wird der ganze App-Speicher geleert. Übrig bleibt 30 Tage lang nur deine alte AL-ID als „Grabstein" (ohne Daten), damit Offline-Geräte die später online gehen erkennen „Konto existiert nicht mehr" und sich automatisch aufräumen. Nach 30 Tagen ist auch das weg.',
   },
   {
     q: 'Was bleibt erhalten, was ist endgültig weg?',
-    a: 'Endgültig weg: Aregoland-ID, dein Profil, Cloud-Backup, Push-Tokens, Schlüssel-Material, Verzeichnis-Eintrag, gegründete Räume, EUDI-zu-Aregoland-ID-Verknüpfung. Bleibt erhalten: Nachrichten, die du in der Vergangenheit verschickt hast, liegen auf den Geräten der Empfänger weiter — Aregoland kann sie nicht zurückrufen. Wer dich als Kontakt gespeichert hat, sieht deine alten Profil-Daten, bis er sie selbst löscht. Räume, in denen du nur Mitglied warst, existieren weiter ohne dich. Dein EUDI-Hash bleibt deins — du kannst jederzeit ein neues Aregoland-Konto mit derselben EUDI-Wallet anlegen (neue ID, keine Verknüpfung zur alten).',
+    a: 'Endgültig weg: AL-ID, dein Profil, Cloud-Backup, Push-Tokens, Schlüssel-Material, Verzeichnis-Eintrag, gegründete Räume, EUDI-zu-AL-ID-Verknüpfung. Bleibt erhalten: Nachrichten, die du in der Vergangenheit verschickt hast, liegen auf den Geräten der Empfänger weiter — Aregoland kann sie nicht zurückrufen. Wer dich als Kontakt gespeichert hat, sieht deine alten Profil-Daten, bis er sie selbst löscht. Räume, in denen du nur Mitglied warst, existieren weiter ohne dich. Dein EUDI-Hash bleibt deins — du kannst jederzeit ein neues Aregoland-Konto mit derselben EUDI-Wallet anlegen (neue ID, keine Verknüpfung zur alten).',
   },
   {
     q: 'Wie lange werden Server-Daten aufbewahrt?',
@@ -43,7 +43,7 @@ const securityFaqItems: { q: string; a: string }[] = [
   },
   {
     q: 'Was passiert bei Geräteverlust ohne EUDI?',
-    a: 'Ohne EUDI-Wallet hängt deine Aregoland-ID nur an dem einen Gerät. Ist das Gerät weg und du hast kein lokales Backup, ist die ID weg — niemand (auch nicht das Aregoland-Team) kann sie wiederherstellen, weil der private Schlüssel nur auf dem verlorenen Gerät existierte. Du kannst das Gerät auch nicht „als geklaut melden", weil dafür ein zweiter Anker nötig wäre. Auto-Cleanup nach 90 Tagen räumt das Konto automatisch weg. Für sofortige Löschung: schreib eine E-Mail an support@aregoland.de. Lehre: Mit EUDI-Wallet hast du immer einen zweiten Wiederherstellungs-Anker — Sicherheit gegen Geräteverlust, nicht Überwachung.',
+    a: 'Ohne EUDI-Wallet hängt deine AL-ID nur an dem einen Gerät. Ist das Gerät weg und du hast kein lokales Backup, ist die ID weg — niemand (auch nicht das Aregoland-Team) kann sie wiederherstellen, weil der private Schlüssel nur auf dem verlorenen Gerät existierte. Du kannst das Gerät auch nicht „als geklaut melden", weil dafür ein zweiter Anker nötig wäre. Auto-Cleanup nach 90 Tagen räumt das Konto automatisch weg. Für sofortige Löschung: schreib eine E-Mail an support@aregoland.de. Lehre: Mit EUDI-Wallet hast du immer einen zweiten Wiederherstellungs-Anker — Sicherheit gegen Geräteverlust, nicht Überwachung.',
   },
   {
     q: 'Wie funktioniert die automatische Löschung bei Inaktivität?',

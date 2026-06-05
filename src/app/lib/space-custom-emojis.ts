@@ -16,7 +16,7 @@ export interface SpaceCustomEmoji {
   /** image/png oder image/webp. */
   mime: string;
   createdAt: string;
-  /** aregolandId des Mitglieds, das das Emoji hochgeladen hat. */
+  /** deviceId des Mitglieds, das das Emoji hochgeladen hat. */
   createdBy?: string;
 }
 

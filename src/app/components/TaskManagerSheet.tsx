@@ -91,10 +91,10 @@ function hexFromColor(c: string | undefined): string | undefined {
 
 function MemberStrip({
   members,
-  myAregolandId,
+  myDeviceId,
 }: {
   members: TaskInvitedMember[];
-  myAregolandId: string;
+  myDeviceId: string;
 }) {
   const { t } = useTranslation();
   if (members.length === 0) return null;
@@ -109,8 +109,8 @@ function MemberStrip({
     <div className="flex items-center gap-2 flex-wrap">
       <div className="flex items-center -space-x-1.5">
         {members.slice(0, 6).map((m) => {
-          const initial = (m.name || m.aregolandId).slice(0, 1).toUpperCase();
-          const isMe = m.aregolandId === myAregolandId;
+          const initial = (m.name || m.deviceId).slice(0, 1).toUpperCase();
+          const isMe = m.deviceId === myDeviceId;
           const dotColor =
             m.status === "done"
               ? "bg-green-500"
@@ -119,7 +119,7 @@ function MemberStrip({
                 : "bg-gray-500";
           return (
             <div
-              key={m.aregolandId}
+              key={m.deviceId}
               title={`${m.name}: ${statusLabel(m.status)}`}
               className={`relative w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center border-2 ${
                 isMe
@@ -153,12 +153,12 @@ function TaskPreview({
   task,
   list,
   dimmed,
-  myAregolandId,
+  myDeviceId,
 }: {
   task: Task;
   list: TaskList | undefined;
   dimmed: boolean;
-  myAregolandId: string;
+  myDeviceId: string;
 }) {
   const { t, i18n } = useTranslation();
   const dotHex = hexFromColor(task.color);
@@ -207,7 +207,7 @@ function TaskPreview({
         <div className="shrink-0">
           <MemberStrip
             members={task.invitedMembers ?? []}
-            myAregolandId={myAregolandId}
+            myDeviceId={myDeviceId}
           />
         </div>
       )}
@@ -264,13 +264,13 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
   const [showDone, setShowDone] = useState(false);
 
   const identity = useMemo(() => loadIdentity(), []);
-  const myAregolandId = identity?.aregolandId ?? "";
+  const myDeviceId = identity?.deviceId ?? "";
   const myName = identity?.displayName ?? "";
 
   const contactPicker: ContactPickerEntry[] = useMemo(() => {
     void contactsVersion;
     return loadContacts().map((c) => ({
-      aregolandId: c.aregolandId,
+      deviceId: c.deviceId,
       displayName: c.displayName,
     }));
   }, [contactsVersion]);
@@ -305,23 +305,23 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
     ): TaskInvitedMember[] => {
       const stamp = new Date().toISOString();
       const existingMap = new Map<string, TaskInvitedMember>();
-      for (const m of existing ?? []) existingMap.set(m.aregolandId, m);
+      for (const m of existing ?? []) existingMap.set(m.deviceId, m);
       const out: TaskInvitedMember[] = [];
       const me =
-        existingMap.get(myAregolandId) ?? {
-          aregolandId: myAregolandId,
+        existingMap.get(myDeviceId) ?? {
+          deviceId: myDeviceId,
           name: myName,
           status: "open" as TaskStatus,
           updatedAt: stamp,
         };
       out.push(me);
       for (const id of memberIds) {
-        if (id === myAregolandId) continue;
+        if (id === myDeviceId) continue;
         const prev = existingMap.get(id);
-        const contact = contactPicker.find((c) => c.aregolandId === id);
+        const contact = contactPicker.find((c) => c.deviceId === id);
         out.push(
           prev ?? {
-            aregolandId: id,
+            deviceId: id,
             name: contact?.displayName ?? id.slice(0, 8),
             status: "open",
             updatedAt: stamp,
@@ -330,54 +330,54 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
       }
       return out;
     },
-    [contactPicker, myAregolandId, myName],
+    [contactPicker, myDeviceId, myName],
   );
 
   const dispatchTaskInvites = useCallback(
     (task: Task, freshMemberIds: string[]) => {
-      if (freshMemberIds.length === 0 || !myAregolandId) return;
+      if (freshMemberIds.length === 0 || !myDeviceId) return;
       const msg: TaskInviteMessage = {
         _t: "task_invite",
         taskId: task.id,
-        senderAregolandId: myAregolandId,
+        senderDeviceId: myDeviceId,
         senderName: myName,
         task,
         members: task.invitedMembers ?? [],
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-task-invite", {
-          detail: { msg, recipientAregolandIds: freshMemberIds },
+          detail: { msg, recipientDeviceIds: freshMemberIds },
         }),
       );
     },
-    [myAregolandId, myName],
+    [myDeviceId, myName],
   );
 
   const dispatchTaskStatusUpdate = useCallback(
     (task: Task, status: TaskStatus) => {
-      if (!myAregolandId || !task.invitedMembers) return;
+      if (!myDeviceId || !task.invitedMembers) return;
       const recipients = new Set<string>();
       for (const m of task.invitedMembers) {
-        if (m.aregolandId !== myAregolandId) recipients.add(m.aregolandId);
+        if (m.deviceId !== myDeviceId) recipients.add(m.deviceId);
       }
-      if (task.invitedBy && task.invitedBy !== myAregolandId)
+      if (task.invitedBy && task.invitedBy !== myDeviceId)
         recipients.add(task.invitedBy);
       if (recipients.size === 0) return;
       const msg: TaskStatusUpdateMessage = {
         _t: "task_status_update",
         taskId: task.id,
-        aregolandId: myAregolandId,
+        deviceId: myDeviceId,
         name: myName,
         status,
         updatedAt: new Date().toISOString(),
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-task-status-update", {
-          detail: { msg, recipientAregolandIds: Array.from(recipients) },
+          detail: { msg, recipientDeviceIds: Array.from(recipients) },
         }),
       );
     },
-    [myAregolandId, myName],
+    [myDeviceId, myName],
   );
 
   // ── Mutations ─────────────────────────────────────────────────────────────
@@ -389,8 +389,8 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
       : undefined;
     const inheritedIds =
       list?.invitedMembers
-        ?.filter((m) => m.aregolandId !== myAregolandId)
-        .map((m) => m.aregolandId) ?? [];
+        ?.filter((m) => m.deviceId !== myDeviceId)
+        .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
     const invitedMembers =
       allMemberIds.length > 0 ? buildInvitedMembers(allMemberIds) : undefined;
@@ -404,7 +404,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
       reminder: patch.reminder,
       recurrence: patch.recurrence,
       invitedMembers,
-      invitedBy: invitedMembers ? myAregolandId : undefined,
+      invitedBy: invitedMembers ? myDeviceId : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
     });
@@ -420,8 +420,8 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
       : undefined;
     const inheritedIds =
       list?.invitedMembers
-        ?.filter((m) => m.aregolandId !== myAregolandId)
-        .map((m) => m.aregolandId) ?? [];
+        ?.filter((m) => m.deviceId !== myDeviceId)
+        .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
     const invitedMembers =
       allMemberIds.length > 0
@@ -438,7 +438,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
       recurrence: patch.recurrence,
       invitedMembers,
       invitedBy: invitedMembers
-        ? (existing?.invitedBy ?? myAregolandId)
+        ? (existing?.invitedBy ?? myDeviceId)
         : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
@@ -455,10 +455,10 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
   };
 
   const handleSnooze = (task: Task, untilDay: string) => {
-    if (isInvitedTask(task) && myAregolandId) {
+    if (isInvitedTask(task) && myDeviceId) {
       const updated = setLocalMemberStatus(
         task.id,
-        myAregolandId,
+        myDeviceId,
         myName,
         "snoozed",
         untilDay,
@@ -471,10 +471,10 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
   };
 
   const handleReopen = (task: Task) => {
-    if (isInvitedTask(task) && myAregolandId) {
+    if (isInvitedTask(task) && myDeviceId) {
       const updated = setLocalMemberStatus(
         task.id,
-        myAregolandId,
+        myDeviceId,
         myName,
         "open",
       );
@@ -526,7 +526,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
     const readOnly =
       isInvitedTask(task) &&
       !!task.invitedBy &&
-      task.invitedBy !== myAregolandId;
+      task.invitedBy !== myDeviceId;
     return (
       <EntityManagerRow
         key={task.id}
@@ -535,7 +535,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
             task={task}
             list={list}
             dimmed={dimmed}
-            myAregolandId={myAregolandId}
+            myDeviceId={myDeviceId}
           />
         }
         onDelete={() => handleDelete(task.id)}
@@ -545,7 +545,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
               inline
               initial={task}
               lists={taskLists}
-              myAregolandId={myAregolandId}
+              myDeviceId={myDeviceId}
               contacts={contactPicker}
               allTasks={tasks}
               onAddSubtask={(title) => {
@@ -583,7 +583,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
           initial={null}
           defaultDueDate={defaultDueForNew}
           lists={taskLists}
-          myAregolandId={myAregolandId}
+          myDeviceId={myDeviceId}
           contacts={contactPicker}
           allTasks={tasks}
           onSave={(patch) => {

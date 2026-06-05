@@ -43,8 +43,8 @@ async function loadSignal() {
  *  nicht (Empfänger hat noch kein Pre-Key-Bundle), gibt die Funktion
  *  `'no_session'` zurück und der Aufrufer kann später erneut versuchen. */
 export async function deliverWelcomeToDevice(args: {
-  myAregolandId: string;
-  targetAregolandId: string;
+  myDeviceId: string;
+  targetDeviceId: string;
   spaceId: string;
   inner: MlsWelcomeInner;
 }): Promise<'delivered' | 'queued' | 'no_session' | 'failed'> {
@@ -56,17 +56,17 @@ export async function deliverWelcomeToDevice(args: {
   }
   const identity = await signal.initializeSignal();
   // libsignal-Transport ist pro Nutzer single-device: es gibt genau ein
-  // Pre-Key-Bundle je `aregolandId` (`/prekeys/{id}`, ohne Device-Dimension),
+  // Pre-Key-Bundle je `deviceId` (`/prekeys/{id}`, ohne Device-Dimension),
   // und alle 1:1-Sessions (P2P-Chat, Sender-Key-Verteilung) adressieren auf
-  // deviceId 1. Eine aregolandId ist genau ein Gerät (Aufgabe 340b): weitere
-  // Geräte einer Person sind eigene aregolandIds, jede mit eigenem `/prekeys`-
-  // Bundle. Darum adressiert der Welcome-Transport stabil deviceId 1; es gibt
-  // keine zweite Geräte-Dimension unter einer aregolandId.
+  // registrationId 1. Eine deviceId ist genau ein Gerät (Aufgabe 340b): weitere
+  // Geräte einer Person sind eigene deviceIds, jede mit eigenem `/prekeys`-
+  // Bundle. Darum adressiert der Welcome-Transport stabil registrationId 1; es gibt
+  // keine zweite Geräte-Dimension unter einer deviceId.
   const SIGNAL_DEVICE_ID = 1;
-  const hasOpen = await signal.hasSignalSession(identity.store, args.targetAregolandId, SIGNAL_DEVICE_ID);
-  let session = signal.getSessionCipher(identity.store, args.targetAregolandId, SIGNAL_DEVICE_ID);
+  const hasOpen = await signal.hasSignalSession(identity.store, args.targetDeviceId, SIGNAL_DEVICE_ID);
+  let session = signal.getSessionCipher(identity.store, args.targetDeviceId, SIGNAL_DEVICE_ID);
   if (!hasOpen) {
-    const built = await signal.establishSession(identity.store, args.targetAregolandId, SIGNAL_DEVICE_ID);
+    const built = await signal.establishSession(identity.store, args.targetDeviceId, SIGNAL_DEVICE_ID);
     if (!built) return 'no_session';
     session = built;
   }
@@ -78,8 +78,8 @@ export async function deliverWelcomeToDevice(args: {
     return 'failed';
   }
   const envelope: MlsWelcomeEnvelope = {
-    sender_aregoland_id: args.myAregolandId,
-    target_aregoland_id: args.targetAregolandId,
+    sender_aregoland_id: args.myDeviceId,
+    target_aregoland_id: args.targetDeviceId,
     space_id: args.spaceId,
     signal_message: signalMessage,
   };
@@ -87,7 +87,7 @@ export async function deliverWelcomeToDevice(args: {
     const res = await fetch(`${SIGNALING_BASE_URL}/mls/welcome-relay`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ target_user_id: args.targetAregolandId, payload: envelope }),
+      body: JSON.stringify({ target_user_id: args.targetDeviceId, payload: envelope }),
     });
     if (!res.ok) return 'failed';
     const json = await res.json();
@@ -102,14 +102,14 @@ export async function deliverWelcomeToDevice(args: {
  *  für anderes Gerät / Session-Reset / korrupt). */
 export async function handleIncomingWelcome(
   envelope: MlsWelcomeEnvelope,
-  myAregolandId: string,
+  myDeviceId: string,
 ): Promise<MlsWelcomeInner | null> {
-  if (envelope.target_aregoland_id !== myAregolandId) return null;
+  if (envelope.target_aregoland_id !== myDeviceId) return null;
   if (!envelope.signal_message) return null;
   try {
     const signal = await loadSignal();
     const identity = await signal.initializeSignal();
-    // deviceId 1: libsignal-Transport ist pro Nutzer single-device (siehe
+    // registrationId 1: libsignal-Transport ist pro Nutzer single-device (siehe
     // deliverWelcomeToDevice) — alle 1:1-Sessions adressieren den Peer auf 1.
     const session = signal.getSessionCipher(identity.store, envelope.sender_aregoland_id, 1);
     const json = await signal.signalDecrypt(session, envelope.signal_message);

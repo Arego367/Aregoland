@@ -107,7 +107,7 @@ function resolveAttachmentUrl(url: string): string {
 }
 
 async function getPresignedUploadUrl(
-  aregolandId: string,
+  deviceId: string,
   spaceId: string,
   attachmentId: string,
   mimeType: string,
@@ -116,7 +116,7 @@ async function getPresignedUploadUrl(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Aregoland-Id': aregolandId,
+      'X-Aregoland-Id': deviceId,
     },
     body: JSON.stringify({ spaceId, attachmentId, mimeType }),
   });
@@ -125,14 +125,14 @@ async function getPresignedUploadUrl(
 }
 
 async function getPresignedDownloadUrl(
-  aregolandId: string,
+  deviceId: string,
   s3Key: string,
 ): Promise<string> {
   const res = await fetch(`${API_BASE}/room-task-attachments/download-url`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Aregoland-Id': aregolandId,
+      'X-Aregoland-Id': deviceId,
     },
     body: JSON.stringify({ s3Key }),
   });
@@ -141,12 +141,12 @@ async function getPresignedDownloadUrl(
   return data.url as string;
 }
 
-async function deleteFromBucket(aregolandId: string, s3Key: string): Promise<void> {
+async function deleteFromBucket(deviceId: string, s3Key: string): Promise<void> {
   const res = await fetch(`${API_BASE}/room-task-attachments/delete`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Aregoland-Id': aregolandId,
+      'X-Aregoland-Id': deviceId,
     },
     body: JSON.stringify({ s3Key }),
   });
@@ -218,9 +218,9 @@ export async function uploadRoomTaskAttachment(
  */
 export async function downloadRoomTaskAttachment(
   attachment: RoomTaskAttachment,
-  viewerAregolandId: string,
+  viewerDeviceId: string,
 ): Promise<Blob> {
-  const url = await getPresignedDownloadUrl(viewerAregolandId, attachment.s3Key);
+  const url = await getPresignedDownloadUrl(viewerDeviceId, attachment.s3Key);
   const res = await fetch(resolveAttachmentUrl(url));
   if (!res.ok) throw new Error(`Download GET failed (${res.status})`);
   const ciphertext = await res.arrayBuffer();
@@ -232,9 +232,9 @@ export async function downloadRoomTaskAttachment(
 
 export async function deleteRoomTaskAttachment(
   attachment: RoomTaskAttachment,
-  callerAregolandId: string,
+  callerDeviceId: string,
 ): Promise<void> {
-  await deleteFromBucket(callerAregolandId, attachment.s3Key);
+  await deleteFromBucket(callerDeviceId, attachment.s3Key);
 }
 
 export function isImageAttachment(attachment: RoomTaskAttachment): boolean {

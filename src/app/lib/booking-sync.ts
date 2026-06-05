@@ -32,11 +32,11 @@ import {
 // `false`, wenn keine Session aufgebaut werden kann (Ziel ohne Pre-Key-Bundle)
 // — fire-and-forget wie zuvor; der nächste Sync-Tick holt die Zustellung nach.
 async function relayBooking(
-  myAregolandId: string,
+  myDeviceId: string,
   targetUserId: string,
   message: BookingRelayMessage,
 ): Promise<boolean> {
-  const envelope = await encryptBookingRelay(myAregolandId, targetUserId, message);
+  const envelope = await encryptBookingRelay(myDeviceId, targetUserId, message);
   if (!envelope) return false;
   return postBookingRelay(targetUserId, envelope);
 }
@@ -93,7 +93,7 @@ function getSpaceMemberIds(spaceId: string): string[] {
     const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
     const sp = spaces.find((s: any) => s.id === spaceId);
     return ((sp?.members ?? []) as any[])
-      .map((m) => m?.aregolandId)
+      .map((m) => m?.deviceId)
       .filter((id): id is string => typeof id === "string" && id.length > 0);
   } catch {
     return [];
@@ -252,7 +252,7 @@ export async function submitRequestAsMember(
 export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void> {
   const identity = loadIdentity();
   if (!identity) return;
-  const myId = identity.aregolandId;
+  const myId = identity.deviceId;
 
   if (msg.kind === "sync") {
     applyIncomingSync(msg.senderId, msg.templates ?? [], msg.requests ?? [], myId);

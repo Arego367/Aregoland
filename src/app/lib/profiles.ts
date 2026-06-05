@@ -18,7 +18,7 @@
  *   - Profile-Storage-Prefix-Keys (`__p_*`) selbst
  */
 
-import { generateIdentityKeyPair, deriveAregolandId, exportKeyPairAsJWK } from "@/app/auth/crypto";
+import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK } from "@/app/auth/crypto";
 
 const PROFILES_KEY = "aregoland_profiles";
 const ACTIVE_PROFILE_KEY = "aregoland_active_profile_id";
@@ -32,9 +32,9 @@ const NON_PROFILE_SCOPED_KEYS = new Set([
 ]);
 
 export interface ProfileMeta {
-  id: string;          // Stabiler Identifier (= aregolandId der Profil-Identität)
+  id: string;          // Stabiler Identifier (= deviceId der Profil-Identität)
   name: string;        // Vom Nutzer gewählter Anzeige-Name (intern, nicht extern sichtbar)
-  aregolandId: string; // Aregoland-ID dieses Profils
+  deviceId: string; // Aregoland-ID dieses Profils
   isSeparated: boolean;// false = Multi-Device-Profil (primär), true = abgespalten
   isHidden: boolean;   // Sub d (Geheim-Modus) — verstecktes Profil auf Nicht-Primary-Geräten
   createdAt: string;
@@ -65,15 +65,15 @@ function setActiveProfileId(id: string): void {
 }
 
 /** Profile-Liste + aktive ID. Falls keine Meta da ist, gilt das aktuelle aregoland_*-Setup als Default-Profil. */
-export function ensureProfilesInitialized(currentIdentityAregolandId: string | null): ProfileMeta[] {
+export function ensureProfilesInitialized(currentIdentityDeviceId: string | null): ProfileMeta[] {
   const profiles = listProfiles();
   if (profiles.length > 0) return profiles;
-  if (!currentIdentityAregolandId) return [];
+  if (!currentIdentityDeviceId) return [];
   // Legacy-Profil eintragen (= bisheriges Konto wird als „Persönlich" erfasst)
   const legacy: ProfileMeta = {
-    id: currentIdentityAregolandId,
+    id: currentIdentityDeviceId,
     name: "Persönlich",
-    aregolandId: currentIdentityAregolandId,
+    deviceId: currentIdentityDeviceId,
     isSeparated: false,
     isHidden: false,
     createdAt: new Date().toISOString(),
@@ -157,12 +157,12 @@ export function switchProfile(targetId: string): void {
 export async function createSeparatedProfile(
   internalName: string,
   eudiHash: string,
-  callerAregolandId: string,
+  callerDeviceId: string,
   deviceName?: string,
 ): Promise<ProfileMeta> {
   const trimmed = internalName.trim() || "Neues Profil";
   const keyPair = await generateIdentityKeyPair();
-  const newAregolandId = await deriveAregolandId(keyPair.publicKey);
+  const newDeviceId = await deriveDeviceId(keyPair.publicKey);
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
 
   // Server-Eintrag anlegen — vor lokalen Änderungen, falls Server das ablehnt
@@ -171,9 +171,9 @@ export async function createSeparatedProfile(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       eudi_hash: eudiHash,
-      aregoland_id: callerAregolandId,
+      aregoland_id: callerDeviceId,
       action: "create",
-      new_aregoland_id: newAregolandId,
+      new_aregoland_id: newDeviceId,
       device_name: deviceName ?? trimmed,
     }),
   });
@@ -185,7 +185,7 @@ export async function createSeparatedProfile(
 
   // Neuen Namespace bestücken
   const identity = {
-    aregolandId: newAregolandId,
+    deviceId: newDeviceId,
     displayName: trimmed,
     publicKeyJwk,
     privateKeyJwk,
@@ -199,9 +199,9 @@ export async function createSeparatedProfile(
   // Re-Init via /whoami / EUDI-Verifikation neu hergestellt.
 
   const meta: ProfileMeta = {
-    id: newAregolandId,
+    id: newDeviceId,
     name: trimmed,
-    aregolandId: newAregolandId,
+    deviceId: newDeviceId,
     isSeparated: true,
     isHidden: false,
     createdAt: new Date().toISOString(),
@@ -209,7 +209,7 @@ export async function createSeparatedProfile(
   const profiles = listProfiles();
   profiles.push(meta);
   setProfilesMeta(profiles);
-  setActiveProfileId(newAregolandId);
+  setActiveProfileId(newDeviceId);
 
   return meta;
 }
@@ -231,7 +231,7 @@ export function renameProfile(profileId: string, newName: string): void {
 export async function deleteProfile(
   profileId: string,
   eudiHash: string,
-  callerAregolandId: string,
+  callerDeviceId: string,
 ): Promise<void> {
   const profiles = listProfiles();
   const target = profiles.find(p => p.id === profileId);
@@ -246,8 +246,8 @@ export async function deleteProfile(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       eudi_hash: eudiHash,
-      aregoland_id: callerAregolandId,
-      target_aregoland_id: target.aregolandId,
+      aregoland_id: callerDeviceId,
+      target_aregoland_id: target.deviceId,
     }),
   }).catch(() => {});
 

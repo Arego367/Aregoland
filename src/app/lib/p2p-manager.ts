@@ -43,7 +43,7 @@ export type P2PStatus =
   | 'error';
 
 export interface P2PIdentityInfo {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
 }
@@ -78,8 +78,8 @@ export interface P2PIncomingMessage {
 export interface P2PIncomingGroupMessage extends P2PIncomingMessage {
   groupId: string;
   groupMeta?: { name: string; avatar?: string };
-  members?: Array<{ aregolandId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
-  senderAregolandId: string;
+  members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  senderDeviceId: string;
   senderName: string;
 }
 
@@ -95,10 +95,10 @@ export interface P2PGroupEvent {
   /** Bei `meta_updated` */
   groupMeta?: { name: string; avatar?: string };
   /** Bei `member_added` */
-  member?: { aregolandId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' };
+  member?: { deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' };
   /** Bei `member_removed` / `left` */
-  memberAregolandId?: string;
-  senderAregolandId: string;
+  memberDeviceId?: string;
+  senderDeviceId: string;
   senderName: string;
   /** ISO-Timestamp — Empfänger nutzt für LWW. */
   ts: string;
@@ -189,7 +189,7 @@ type MessageCb = (roomId: string, msg: P2PIncomingMessage) => void;
 type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
 type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
-type ContactRemovedCb = (roomId: string, aregolandId: string) => void;
+type ContactRemovedCb = (roomId: string, deviceId: string) => void;
 type ReadReceiptCb = (roomId: string, msgIds: string[]) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => void;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => void;
@@ -205,7 +205,7 @@ export interface CalendarInviteMessage {
   date: string;         // YYYY-MM-DD
   startTime: string;    // HH:mm
   duration: string;
-  organizerAregolandId: string;
+  organizerDeviceId: string;
   organizerName: string;
   note?: string;
   /** Privacy-Shield Voll (1179) — Ort. Nur in Voll-Invite, bei blocked-only weggelassen. */
@@ -217,7 +217,7 @@ export interface CalendarInviteMessage {
 export interface CalendarRsvpMessage {
   _t: 'calendar_rsvp';
   eventId: string;
-  responderAregolandId: string;
+  responderDeviceId: string;
   responderName: string;
   status: 'accepted' | 'declined' | 'maybe';
 }
@@ -233,7 +233,7 @@ export interface CalendarInviteCancelMessage {
 export interface CalendarProposalMessage {
   _t: 'calendar_proposal';
   proposalId: string;
-  childAregolandId: string;
+  childDeviceId: string;
   childName: string;
   title: string;
   date: string;        // YYYY-MM-DD
@@ -246,7 +246,7 @@ export interface CalendarProposalMessage {
 export interface CalendarProposalResponseMessage {
   _t: 'calendar_proposal_response';
   proposalId: string;
-  parentAregolandId: string;
+  parentDeviceId: string;
   parentName: string;
   approved: boolean;
   declineNote?: string;
@@ -263,7 +263,7 @@ export interface SlotCandidate {
 export interface SlotRequestMessage {
   _t: 'slot_request';
   requestId: string;
-  requesterAregolandId: string;
+  requesterDeviceId: string;
   requesterName: string;
   candidates: SlotCandidate[];
   note?: string;
@@ -277,7 +277,7 @@ export interface SlotRequestMessage {
 export interface SlotResponseMessage {
   _t: 'slot_response';
   requestId: string;
-  responderAregolandId: string;
+  responderDeviceId: string;
   responderName: string;
   kind: 'accept' | 'decline' | 'counter';
   chosenSlot?: SlotCandidate;
@@ -293,7 +293,7 @@ export interface EventAlternativeProposalMessage {
   _t: 'event_alternative_proposal';
   eventId: string;             // Bezug auf bestehenden Termin (Original-Event-ID)
   proposalId: string;          // Eigene ID des Gegenvorschlags
-  fromAregolandId: string;
+  fromDeviceId: string;
   fromName: string;
   kind: 'counter' | 'decline';
   counterDate?: string;        // YYYY-MM-DD — bei kind='counter'
@@ -313,7 +313,7 @@ export interface EventAlternativeProposalMessage {
 export interface TaskInviteMessage {
   _t: 'task_invite';
   taskId: string;
-  senderAregolandId: string;
+  senderDeviceId: string;
   senderName: string;
   task: Task;
   members: TaskInvitedMember[];
@@ -328,7 +328,7 @@ export interface TaskInviteMessage {
 export interface TaskStatusUpdateMessage {
   _t: 'task_status_update';
   taskId: string;
-  aregolandId: string;
+  deviceId: string;
   name: string;
   status: TaskStatus;
   updatedAt: string;
@@ -343,7 +343,7 @@ export interface TaskStatusUpdateMessage {
 export interface TaskListInviteMessage {
   _t: 'task_list_invite';
   listId: string;
-  senderAregolandId: string;
+  senderDeviceId: string;
   senderName: string;
   list: TaskList;
 }
@@ -356,7 +356,7 @@ export interface TaskListItemStatusMessage {
   _t: 'task_list_item_status';
   listId: string;
   taskId: string;
-  aregolandId: string;
+  deviceId: string;
   name: string;
   status: TaskStatus;
   updatedAt: string;
@@ -421,7 +421,7 @@ export interface RoomTaskCommentMessage {
  */
 export interface ProfileShareMessage {
   _t: 'profile_share';
-  senderAregolandId: string;
+  senderDeviceId: string;
   // Bei `deleted: true` (Profil-Löschung, Aufgabe 69a) entfällt `profile` — der
   // Empfänger entfernt dann den kompletten geteilten Eintrag (Name/Bild/Status).
   profile?: {
@@ -459,7 +459,7 @@ export class P2PManager {
   private groupFileBuffers: Map<string, {
     fileName: string; fileMime: string; totalChunks: number;
     chunks: (string | null)[]; received: number; roomId: string;
-    groupId: string; senderAregolandId: string; senderName: string;
+    groupId: string; senderDeviceId: string; senderName: string;
     groupMeta?: { name: string; avatar?: string };
     members?: P2PIncomingGroupMessage['members'];
   }> | null = null;
@@ -592,8 +592,8 @@ export class P2PManager {
   }
 
   /** Verbindung starten mit Peer-Arego-ID für Signal-Session-Lookup */
-  connectWithPeer(roomId: string, peerAregolandId: string) {
-    this.roomPeerMap.set(roomId, peerAregolandId);
+  connectWithPeer(roomId: string, peerDeviceId: string) {
+    this.roomPeerMap.set(roomId, peerDeviceId);
     this.connect(roomId);
   }
 
@@ -611,7 +611,7 @@ export class P2PManager {
     const parts = roomId.split(':');
     if (parts.length !== 2) return null;
     let me: string | undefined;
-    try { me = loadIdentity()?.aregolandId; } catch { me = undefined; }
+    try { me = loadIdentity()?.deviceId; } catch { me = undefined; }
     if (!me) return null;
     if (parts[0] === me) return parts[1] || null;
     if (parts[1] === me) return parts[0] || null;
@@ -712,11 +712,11 @@ export class P2PManager {
   }
 
   /** Sendet ein Kontakt-Entfernen-Signal verschlüsselt über den DataChannel */
-  async sendContactRemove(roomId: string, myAregolandId: string): Promise<boolean> {
+  async sendContactRemove(roomId: string, myDeviceId: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ aregolandId: myAregolandId }), 'contact_remove');
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ deviceId: myDeviceId }), 'contact_remove');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -972,20 +972,20 @@ export class P2PManager {
     groupId: string;
     msgId: string;
     text: string;
-    senderAregolandId: string;
+    senderDeviceId: string;
     senderName: string;
-    perMemberRoomIds: Array<{ aregolandId: string; roomId: string }>;
+    perMemberRoomIds: Array<{ deviceId: string; roomId: string }>;
     groupMeta?: { name: string; avatar?: string };
-    members?: Array<{ aregolandId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
-  }): Promise<Array<{ aregolandId: string; delivered: boolean }>> {
-    const results: Array<{ aregolandId: string; delivered: boolean }> = [];
+    members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
+    const results: Array<{ deviceId: string; delivered: boolean }> = [];
     const payload = JSON.stringify({
       _t: 'group_msg',
       id: args.msgId,
       groupId: args.groupId,
       text: args.text,
       kind: 'text',
-      senderAregolandId: args.senderAregolandId,
+      senderDeviceId: args.senderDeviceId,
       senderName: args.senderName,
       groupMeta: args.groupMeta,
       members: args.members,
@@ -993,15 +993,15 @@ export class P2PManager {
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
       if (!this.isEncryptionReady(c)) {
-        results.push({ aregolandId: target.aregolandId, delivered: false });
+        results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
       try {
         const encrypted = await this.encryptForConn(c, payload);
         c.channel.send(encrypted);
-        results.push({ aregolandId: target.aregolandId, delivered: true });
+        results.push({ deviceId: target.deviceId, delivered: true });
       } catch {
-        results.push({ aregolandId: target.aregolandId, delivered: false });
+        results.push({ deviceId: target.deviceId, delivered: false });
       }
     }
     return results;
@@ -1017,17 +1017,17 @@ export class P2PManager {
     fileData: string;
     fileName: string;
     fileMime: string;
-    senderAregolandId: string;
+    senderDeviceId: string;
     senderName: string;
-    perMemberRoomIds: Array<{ aregolandId: string; roomId: string }>;
+    perMemberRoomIds: Array<{ deviceId: string; roomId: string }>;
     groupMeta?: { name: string; avatar?: string };
-    members?: Array<{ aregolandId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
-  }): Promise<Array<{ aregolandId: string; delivered: boolean }>> {
-    const results: Array<{ aregolandId: string; delivered: boolean }> = [];
+    members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
+    const results: Array<{ deviceId: string; delivered: boolean }> = [];
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
       if (!this.isEncryptionReady(c)) {
-        results.push({ aregolandId: target.aregolandId, delivered: false });
+        results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
       try {
@@ -1040,7 +1040,7 @@ export class P2PManager {
           fileName: args.fileName,
           fileMime: args.fileMime,
           totalChunks,
-          senderAregolandId: args.senderAregolandId,
+          senderDeviceId: args.senderDeviceId,
           senderName: args.senderName,
           groupMeta: args.groupMeta,
           members: args.members,
@@ -1068,9 +1068,9 @@ export class P2PManager {
             });
           }
         }
-        results.push({ aregolandId: target.aregolandId, delivered: true });
+        results.push({ deviceId: target.deviceId, delivered: true });
       } catch {
-        results.push({ aregolandId: target.aregolandId, delivered: false });
+        results.push({ deviceId: target.deviceId, delivered: false });
       }
     }
     return results;
@@ -1082,22 +1082,22 @@ export class P2PManager {
    */
   async sendGroupEvent(args: {
     evt: P2PGroupEvent;
-    perMemberRoomIds: Array<{ aregolandId: string; roomId: string }>;
-  }): Promise<Array<{ aregolandId: string; delivered: boolean }>> {
-    const results: Array<{ aregolandId: string; delivered: boolean }> = [];
+    perMemberRoomIds: Array<{ deviceId: string; roomId: string }>;
+  }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
+    const results: Array<{ deviceId: string; delivered: boolean }> = [];
     const payload = JSON.stringify(args.evt);
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
       if (!this.isEncryptionReady(c)) {
-        results.push({ aregolandId: target.aregolandId, delivered: false });
+        results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
       try {
         const encrypted = await this.encryptForConn(c, payload, 'group_event');
         c.channel.send(encrypted);
-        results.push({ aregolandId: target.aregolandId, delivered: true });
+        results.push({ deviceId: target.deviceId, delivered: true });
       } catch {
-        results.push({ aregolandId: target.aregolandId, delivered: false });
+        results.push({ deviceId: target.deviceId, delivered: false });
       }
     }
     return results;
@@ -1123,7 +1123,7 @@ export class P2PManager {
    */
   async sendAvatarChunks(
     roomId: string,
-    senderAregolandId: string,
+    senderDeviceId: string,
     updatedAt: string,
     chunks: AvatarChunk[],
   ): Promise<boolean> {
@@ -1132,7 +1132,7 @@ export class P2PManager {
     try {
       for (const avatarChunk of chunks) {
         const payload = JSON.stringify({
-          _t: 'profile_share', senderAregolandId, updatedAt, avatarChunk,
+          _t: 'profile_share', senderDeviceId, updatedAt, avatarChunk,
         });
         const encrypted = await this.encryptForConn(c, payload, 'profile_share');
         c.channel.send(encrypted);
@@ -1352,18 +1352,18 @@ export class P2PManager {
 
     // X3DH Session-Aufbau versuchen (nur als Initiator). Peer-Arego-ID kommt aus
     // roomPeerMap oder wird aus der Pair-Room-ID abgeleitet (peerForRoom).
-    const peerAregolandId = this.peerForRoom(c.roomId);
-    if (isInitiator && this.signalStore && peerAregolandId) {
+    const peerDeviceId = this.peerForRoom(c.roomId);
+    if (isInitiator && this.signalStore && peerDeviceId) {
       try {
         const { hasSignalSession, getSessionCipher, establishSession } =
           await import('@/app/lib/signal/session-manager');
-        if (await hasSignalSession(this.signalStore, peerAregolandId)) {
+        if (await hasSignalSession(this.signalStore, peerDeviceId)) {
           // Etablierte Double-Ratchet-Session weiterverwenden — kein erneuter
           // Bundle-Abruf, kein One-Time-Pre-Key-Verbrauch beim Reconnect.
-          c.signalSession = getSessionCipher(this.signalStore, peerAregolandId);
+          c.signalSession = getSessionCipher(this.signalStore, peerDeviceId);
         } else {
           // Erst-Kontakt: X3DH gegen das Server-Bundle des Peers.
-          const session = await establishSession(this.signalStore, peerAregolandId);
+          const session = await establishSession(this.signalStore, peerDeviceId);
           if (session) c.signalSession = session;
         }
       } catch {
@@ -1413,10 +1413,10 @@ export class P2PManager {
       }));
     } else if (offerMsg) {
       // Responder: wenn Initiator signalCapable ist und wir Signal Store haben
-      if (offerMsg.signalCapable && this.signalStore && peerAregolandId) {
+      if (offerMsg.signalCapable && this.signalStore && peerDeviceId) {
         try {
           const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
-          c.signalSession = getSessionCipher(this.signalStore, peerAregolandId);
+          c.signalSession = getSessionCipher(this.signalStore, peerDeviceId);
         } catch {
           // Fallback: ECDH
         }
@@ -1468,9 +1468,9 @@ export class P2PManager {
       // Sound. Sender-ID aus der sortierten Pair-Room-ID `id1:id2` ableiten.
       try {
         const me = loadIdentity();
-        if (me?.aregolandId && c.roomId.includes(':')) {
+        if (me?.deviceId && c.roomId.includes(':')) {
           const parts = c.roomId.split(':');
-          const peerId = parts.find((p) => p !== me.aregolandId);
+          const peerId = parts.find((p) => p !== me.deviceId);
           if (peerId) {
             if (isBlocked(peerId)) return;
             if (shouldDropFromUnknown(peerId)) return;
@@ -1484,7 +1484,7 @@ export class P2PManager {
         if (msg.t === 'id') {
           try {
             const info = JSON.parse(text) as P2PIdentityInfo;
-            if (info.aregolandId && info.displayName && info.publicKeyJwk)
+            if (info.deviceId && info.displayName && info.publicKeyJwk)
               this.contactCb?.(info);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'call') {
@@ -1495,8 +1495,8 @@ export class P2PManager {
           } catch (err) { console.error('[P2P] Call-Signal parse Fehler:', err); }
         } else if (msg.t === 'contact_remove') {
           try {
-            const { aregolandId } = JSON.parse(text) as { aregolandId: string };
-            if (aregolandId) this.contactRemovedCb?.(c.roomId, aregolandId);
+            const { deviceId } = JSON.parse(text) as { deviceId: string };
+            if (deviceId) this.contactRemovedCb?.(c.roomId, deviceId);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'msg_read') {
           try {
@@ -1603,7 +1603,7 @@ export class P2PManager {
         } else if (msg.t === 'profile_share') {
           try {
             const share = JSON.parse(text) as ProfileShareMessage;
-            if (share._t === 'profile_share' && share.senderAregolandId && (share.profile || share.deleted || share.avatarChunk)) {
+            if (share._t === 'profile_share' && share.senderDeviceId && (share.profile || share.deleted || share.avatarChunk)) {
               this.profileShareCb?.(c.roomId, share);
             }
           } catch { /* ignorieren */ }
@@ -1618,7 +1618,7 @@ export class P2PManager {
                 totalChunks: parsed.totalChunks, chunks: new Array(parsed.totalChunks).fill(null),
                 received: 0, roomId: c.roomId,
                 groupId: parsed.groupId,
-                senderAregolandId: parsed.senderAregolandId,
+                senderDeviceId: parsed.senderDeviceId,
                 senderName: parsed.senderName,
                 groupMeta: parsed.groupMeta,
                 members: parsed.members,
@@ -1641,7 +1641,7 @@ export class P2PManager {
                     fileMime: buf.fileMime,
                     senderMsgId: parsed.chunkId,
                     groupId: buf.groupId,
-                    senderAregolandId: buf.senderAregolandId,
+                    senderDeviceId: buf.senderDeviceId,
                     senderName: buf.senderName,
                     groupMeta: buf.groupMeta,
                     members: buf.members,
@@ -1704,7 +1704,7 @@ export class P2PManager {
                 timestamp: ts,
                 senderMsgId: parsed.id,
                 groupId: parsed.groupId,
-                senderAregolandId: parsed.senderAregolandId,
+                senderDeviceId: parsed.senderDeviceId,
                 senderName: parsed.senderName,
                 groupMeta: parsed.groupMeta,
                 members: parsed.members,

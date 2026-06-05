@@ -158,8 +158,8 @@ export default function WeatherScreen({
   // Aufgabe 1321 / 1326 — welche Werte der Nutzer sehen will und in welcher
   // Reihenfolge. Wird seit 1326 ausschließlich im Startbildschirm-Settings
   // gepflegt; hier nur gelesen.
-  const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? null, []);
-  const [view, setView] = useState(() => loadWeatherView(aregolandId));
+  const deviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
+  const [view, setView] = useState(() => loadWeatherView(deviceId));
 
   const active = useMemo(
     () => locations.find((l) => l.id === activeId) ?? locations[0] ?? null,
@@ -172,7 +172,7 @@ export default function WeatherScreen({
       setLocations(loadLocations());
       setActiveIdState(getActiveLocationId());
     };
-    const refreshView = () => setView(loadWeatherView(aregolandId));
+    const refreshView = () => setView(loadWeatherView(deviceId));
     window.addEventListener('aregoland-weather-locations-changed', refresh);
     window.addEventListener('aregoland-weather-active-changed', refresh);
     window.addEventListener('aregoland-weather-view-changed', refreshView);
@@ -185,7 +185,7 @@ export default function WeatherScreen({
       window.removeEventListener('storage', refresh);
       window.removeEventListener('storage', refreshView);
     };
-  }, [aregolandId]);
+  }, [deviceId]);
 
   // Snapshot für aktiven Standort laden — aus Cache und frisch.
   useEffect(() => {

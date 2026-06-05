@@ -25,7 +25,7 @@ export interface ReceivedInvitation {
   date: string;
   startTime: string;
   duration: CalendarEvent["duration"];
-  organizerAregolandId: string;
+  organizerDeviceId: string;
   organizerName: string;
   note?: string;
   /** Optionaler Ort. Bei `blocked === true` weggelassen (Privacy-Shield Voll, 1179). */
@@ -112,7 +112,7 @@ export function invitationsToEvents(invitations: ReceivedInvitation[]): Calendar
           duration: inv.duration,
           reminder: "none" as const,
           color: "gray",
-          organizerAregolandId: inv.organizerAregolandId,
+          organizerDeviceId: inv.organizerDeviceId,
           shielded: true,
         };
       }
@@ -126,7 +126,7 @@ export function invitationsToEvents(invitations: ReceivedInvitation[]): Calendar
         color: "purple",
         address: inv.address,
         note: `${inv.organizerName}${inv.note ? ` — ${inv.note}` : ""}`,
-        organizerAregolandId: inv.organizerAregolandId,
+        organizerDeviceId: inv.organizerDeviceId,
       };
     });
 }
@@ -170,7 +170,7 @@ export interface PendingInvite {
     date: string;
     startTime: string;
     duration: string;
-    organizerAregolandId: string;
+    organizerDeviceId: string;
     organizerName: string;
     note?: string;
     /** Privacy-Shield Voll (1179): optionaler Ort, bei blocked-Invite weggelassen. */
@@ -197,7 +197,7 @@ export interface PendingRsvp {
   rsvp: {
     _t: "calendar_rsvp";
     eventId: string;
-    responderAregolandId: string;
+    responderDeviceId: string;
     responderName: string;
     status: Exclude<InviteStatus, "pending">;
   };
@@ -209,7 +209,7 @@ export interface PendingProposal {
   proposal: {
     _t: "calendar_proposal";
     proposalId: string;
-    childAregolandId: string;
+    childDeviceId: string;
     childName: string;
     title: string;
     date: string;
@@ -226,7 +226,7 @@ export interface PendingProposalResponse {
   response: {
     _t: "calendar_proposal_response";
     proposalId: string;
-    parentAregolandId: string;
+    parentDeviceId: string;
     parentName: string;
     approved: boolean;
     declineNote?: string;
@@ -239,7 +239,7 @@ export interface PendingSlotRequest {
   request: {
     _t: "slot_request";
     requestId: string;
-    requesterAregolandId: string;
+    requesterDeviceId: string;
     requesterName: string;
     candidates: { date: string; start: string; end: string }[];
     note?: string;
@@ -252,7 +252,7 @@ export interface PendingSlotResponse {
   response: {
     _t: "slot_response";
     requestId: string;
-    responderAregolandId: string;
+    responderDeviceId: string;
     responderName: string;
     kind: "accept" | "decline" | "counter";
     chosenSlot?: { date: string; start: string; end: string };
@@ -269,7 +269,7 @@ export interface PendingEventAlternativeProposal {
     _t: "event_alternative_proposal";
     eventId: string;
     proposalId: string;
-    fromAregolandId: string;
+    fromDeviceId: string;
     fromName: string;
     kind: "counter" | "decline";
     counterDate?: string;

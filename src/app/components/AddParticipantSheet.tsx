@@ -32,7 +32,7 @@ export default function AddParticipantSheet({
   const contacts = useMemo(() => {
     const all = loadContacts();
     const excluded = new Set(excludeIds);
-    return all.filter(c => !excluded.has(c.aregolandId));
+    return all.filter(c => !excluded.has(c.deviceId));
   }, [excludeIds, open]); // reload when sheet opens
 
   const filtered = useMemo(() => {
@@ -86,7 +86,7 @@ export default function AddParticipantSheet({
           ) : (
             filtered.map(contact => (
               <button
-                key={contact.aregolandId}
+                key={contact.deviceId}
                 onClick={() => {
                   onSelect(contact);
                   onClose();
@@ -99,7 +99,7 @@ export default function AddParticipantSheet({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-white text-sm font-medium truncate">{contact.displayName}</p>
-                  <p className="text-gray-500 text-xs truncate">{contact.aregolandId.slice(0, 12)}...</p>
+                  <p className="text-gray-500 text-xs truncate">{contact.deviceId.slice(0, 12)}...</p>
                 </div>
                 <UserPlus size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
               </button>

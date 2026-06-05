@@ -457,7 +457,7 @@ export default function ChatScreen({
   // Arego-IDs fuer Glare-Resolution setzen
   useEffect(() => {
     const identity = loadIdentity();
-    if (identity) cm.setAregolandIds(identity.aregolandId, chatId);
+    if (identity) cm.setDeviceIds(identity.deviceId, chatId);
   }, [cm, chatId]);
 
   // Stable ref für sendCallSignal
@@ -596,7 +596,7 @@ export default function ChatScreen({
       const identity = loadIdentity();
       if (identity) {
         const permit = getCallPermitFor(chatId) ?? undefined;
-        void sendCallPush(identity.aregolandId, getSigningKey(identity), chatId, roomId, permit);
+        void sendCallPush(identity.deviceId, getSigningKey(identity), chatId, roomId, permit);
       }
     }
     if (p2pStatus === 'connected') {

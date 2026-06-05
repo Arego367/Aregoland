@@ -179,7 +179,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             ) : (
               <SettingsCard padding="none">
                 {blockedList.map((id) => {
-                  const contact = loadContacts().find(c => c.aregolandId === id);
+                  const contact = loadContacts().find(c => c.deviceId === id);
                   return (
                     <div key={id} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
                       <div className="flex items-center gap-3">

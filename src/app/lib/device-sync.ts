@@ -63,9 +63,9 @@ export type TaskListSync = Omit<TaskList, "items">;
 
 export type DeviceSyncEvent =
   | { type: 'contact_add'; contact: ContactSyncRecord; ts: string }
-  | { type: 'contact_remove'; aregolandId: string; ts: string }
-  | { type: 'contact_block'; aregolandId: string; ts: string }
-  | { type: 'contact_unblock'; aregolandId: string; ts: string }
+  | { type: 'contact_remove'; deviceId: string; ts: string }
+  | { type: 'contact_block'; deviceId: string; ts: string }
+  | { type: 'contact_unblock'; deviceId: string; ts: string }
   | { type: 'request_snapshot'; ts: string }
   | { type: 'snapshot'; contacts: ContactSyncRecord[]; blocked: string[]; tombstones?: TombstoneBundle; ts: string }
   // Calendar (1079 / Welle C) — Last-Write-Wins via `updatedAt` auf Empfänger-Seite.
@@ -161,7 +161,7 @@ export type DeviceSyncEvent =
   | { type: 'guardian_audit_snapshot'; entries: GuardianAuditDetail[]; ts: string };
 
 export interface ContactSyncRecord {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   addedAt: string;
@@ -235,14 +235,14 @@ async function decryptEvent(key: CryptoKey, ivB64: string, ctB64: string): Promi
 
 // ── Manager ──────────────────────────────────────────────────────────────────
 
-export type EventHandler = (event: DeviceSyncEvent, fromAregolandId: string) => void;
+export type EventHandler = (event: DeviceSyncEvent, fromDeviceId: string) => void;
 
 class DeviceSyncManager {
   private ws: WebSocket | null = null;
   private channelId: string | null = null;
   private key: CryptoKey | null = null;
   private eudiHash: string | null = null;
-  private ownAregolandId: string | null = null;
+  private ownDeviceId: string | null = null;
   private handlers: Set<EventHandler> = new Set();
   private seen: Set<string> = new Set();
   private reconnectAttempts = 0;
@@ -259,7 +259,7 @@ class DeviceSyncManager {
     if (!eudi || !identity) return;
 
     this.eudiHash = eudi;
-    this.ownAregolandId = identity.aregolandId;
+    this.ownDeviceId = identity.deviceId;
     const { channelId, key } = await deriveSyncMaterial(eudi);
     this.channelId = channelId;
     this.key = key;
@@ -284,7 +284,7 @@ class DeviceSyncManager {
   /** Broadcast eines Events an alle anderen verknüpften Geräte. */
   async broadcast(event: DeviceSyncEvent): Promise<void> {
     if (this.stopped) return;
-    if (!this.key || !this.channelId || !this.ownAregolandId) {
+    if (!this.key || !this.channelId || !this.ownDeviceId) {
       this.outboundQueue.push(event);
       return;
     }
@@ -299,7 +299,7 @@ class DeviceSyncManager {
       const arr = Array.from(this.seen);
       this.seen = new Set(arr.slice(arr.length - SEEN_LIMIT));
     }
-    const envelope: WireEnvelope = { id, sender: this.ownAregolandId, iv, ciphertext };
+    const envelope: WireEnvelope = { id, sender: this.ownDeviceId, iv, ciphertext };
     this.ws.send(JSON.stringify(envelope));
   }
 
@@ -337,7 +337,7 @@ class DeviceSyncManager {
       if (parsed.type === 'joined' || parsed.type === 'peer_joined' || parsed.type === 'peer_left') return;
       const env = parsed as WireEnvelope;
       if (!env.id || !env.iv || !env.ciphertext || !env.sender) return;
-      if (env.sender === this.ownAregolandId) return;
+      if (env.sender === this.ownDeviceId) return;
       if (this.seen.has(env.id)) return;
       this.seen.add(env.id);
       if (!this.key) return;

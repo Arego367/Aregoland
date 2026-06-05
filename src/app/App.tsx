@@ -33,6 +33,7 @@ import LockScreen from "@/app/components/LockScreen";
 import {
   loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing, getSigningKey, saveAlId,
 } from "@/app/auth/identity";
+import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
@@ -178,9 +179,9 @@ export default function App() {
   const nativeRejectedRoomsRef = useRef<Set<string>>(new Set());
 
   /** Setzt Contact-Status in localStorage + React State gleichzeitig */
-  const updateContactStatus = useCallback((aregolandId: string, status: ContactStatus) => {
-    setContactStatus(aregolandId, status);
-    setContactStatusMap((prev) => ({ ...prev, [aregolandId]: status }));
+  const updateContactStatus = useCallback((deviceId: string, status: ContactStatus) => {
+    setContactStatus(deviceId, status);
+    setContactStatusMap((prev) => ({ ...prev, [deviceId]: status }));
   }, []);
 
   // P2P Status Map für UI (roomId → { status, error })
@@ -204,9 +205,9 @@ export default function App() {
   const manager = managerRef.current;
 
   // ── Zentrale Logik: Kontakt wurde vom Peer entfernt ─────────────────────────
-  const handleContactRemovedByPeer = useCallback((aregolandId: string, displayName: string, roomId: string | null) => {
+  const handleContactRemovedByPeer = useCallback((deviceId: string, displayName: string, roomId: string | null) => {
     // Status auf 'removed' setzen — Chat bleibt sichtbar, aber gesperrt
-    updateContactStatus(aregolandId, 'removed');
+    updateContactStatus(deviceId, 'removed');
 
     // System-Nachricht in Chat-History schreiben
     if (roomId) {
@@ -223,10 +224,10 @@ export default function App() {
     }
 
     // Kontakt aus Kontaktliste entfernen (aber PersistedChat bleibt!)
-    removeContact(aregolandId);
+    removeContact(deviceId);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-    setOnlineContacts((prev) => { const next = new Set(prev); next.delete(aregolandId); return next; });
+    setOnlineContacts((prev) => { const next = new Set(prev); next.delete(deviceId); return next; });
 
     // P2P-Verbindung trennen
     if (roomId) manager.disconnect(roomId);
@@ -240,7 +241,7 @@ export default function App() {
           new Notification('Kontakt entfernt', {
             body: `${displayName} hat dich aus den Kontakten entfernt`,
             icon: '/favicon.ico',
-            tag: `aregoland-remove-${aregolandId}`,
+            tag: `aregoland-remove-${deviceId}`,
           });
         }
       } catch {}
@@ -263,7 +264,7 @@ export default function App() {
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
   // sobald es sich ändert.
-  useProfileBroadcast(manager, identity?.aregolandId);
+  useProfileBroadcast(manager, identity?.deviceId);
 
   // ── Verbindungen starten wenn Identität da ────────────────────────────────
   useEffect(() => {
@@ -272,7 +273,7 @@ export default function App() {
     // Identity-Payload für alle Verbindungen
     manager.setIdentityPayload(
       JSON.stringify({
-        aregolandId: identity.aregolandId,
+        deviceId: identity.deviceId,
         displayName: identity.displayName,
         publicKeyJwk: identity.publicKeyJwk,
       }),
@@ -282,7 +283,7 @@ export default function App() {
     const serverBase = `${window.location.protocol}//${window.location.host}`;
     import('@/app/auth/identity').then(({ getSigningKey }) => {
       import('@/app/lib/signal/key-manager').then(({ initializeKeyManager }) => {
-        initializeKeyManager(identity.aregolandId, getSigningKey(identity), serverBase, identity.publicKeyJwk)
+        initializeKeyManager(identity.deviceId, getSigningKey(identity), serverBase, identity.publicKeyJwk)
           .then((result) => {
             manager.setSignalStore(result.store);
             console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
@@ -301,8 +302,8 @@ export default function App() {
         // 1188: Gruppen-Chat — pro Mitglied (außer mir) die Pair-Room aufmachen,
         // damit eingehende Gruppen-Nachrichten live ankommen.
         for (const m of loadGroupMembers(chat.roomId)) {
-          if (m.aregolandId === me.aregolandId) continue;
-          manager.connect(deriveRoomId(me.aregolandId, m.aregolandId));
+          if (m.deviceId === me.deviceId) continue;
+          manager.connect(deriveRoomId(me.deviceId, m.deviceId));
         }
       }
     }
@@ -311,7 +312,7 @@ export default function App() {
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission();
     }
-  }, [identity?.aregolandId, manager]);
+  }, [identity?.deviceId, manager]);
 
   // Dark Mode beim Start anwenden
   useEffect(() => {
@@ -377,7 +378,7 @@ export default function App() {
 
   // 1254b: Wolke-Direkt-Download-Sender-Host starten, sobald die Identität geladen ist.
   useEffect(() => {
-    const id = identity?.aregolandId;
+    const id = identity?.deviceId;
     if (!id) {
       unmountCloudShareHost();
       return;
@@ -386,7 +387,7 @@ export default function App() {
       console.warn('[Cloud-1254b] Share-Host konnte nicht starten:', err);
     });
     return () => { unmountCloudShareHost(); };
-  }, [identity?.aregolandId]);
+  }, [identity?.deviceId]);
 
   // 1146b: Alt-Anfragen-Welt einmalig in normale PersistedChats migrieren.
   useEffect(() => { migratePendingRequestsOnce(); }, []);
@@ -401,7 +402,7 @@ export default function App() {
   useEffect(() => {
     const MARKER = 'aregoland_is_child_backfill_done';
     if (localStorage.getItem(MARKER)) return;
-    if (!identity?.aregolandId) return;
+    if (!identity?.deviceId) return;
     let cancelled = false;
     (async () => {
       try {
@@ -416,14 +417,14 @@ export default function App() {
         for (const s of spaces) {
           if (!Array.isArray(s?.members)) continue;
           for (const m of s.members) {
-            if (m && typeof m.aregolandId === 'string' && typeof m.is_child !== 'boolean') {
-              missing.add(m.aregolandId);
+            if (m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean') {
+              missing.add(m.deviceId);
             }
           }
         }
         if (missing.size === 0) { localStorage.setItem(MARKER, '1'); return; }
         const ids = Array.from(missing);
-        const result = await lookupIsChild(identity.aregolandId, getSigningKey(identity), ids);
+        const result = await lookupIsChild(identity.deviceId, getSigningKey(identity), ids);
         if (cancelled) return;
         if (!result || Object.keys(result).length === 0) {
           // Netzwerk-/Server-Fehler — Marker nicht setzen, beim nächsten Start erneut.
@@ -433,8 +434,8 @@ export default function App() {
         for (const s of spaces) {
           if (!Array.isArray(s?.members)) continue;
           for (const m of s.members) {
-            if (m && typeof m.aregolandId === 'string' && typeof m.is_child !== 'boolean' && Object.prototype.hasOwnProperty.call(result, m.aregolandId)) {
-              m.is_child = !!result[m.aregolandId];
+            if (m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean' && Object.prototype.hasOwnProperty.call(result, m.deviceId)) {
+              m.is_child = !!result[m.deviceId];
               changed = true;
             }
           }
@@ -447,7 +448,7 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [identity?.aregolandId]);
+  }, [identity?.deviceId]);
 
   // Beim Start: Identität laden oder silent erzeugen, dann Sync starten.
   // Aufgabe 19 — kein Welcome-Screen mehr; Erst-Identität entsteht ohne UI-Schritt.
@@ -467,7 +468,7 @@ export default function App() {
 
       setIdentity(existing);
       // Multi-Profile (1070 Sub c): Legacy-Konto als „Persönlich"-Profil registrieren wenn noch keine Profil-Meta da ist.
-      const profiles = ensureProfilesInitialized(existing.aregolandId);
+      const profiles = ensureProfilesInitialized(existing.deviceId);
       if (profiles.length > 1) {
         setProfilePicker({ profiles, activeId: getActiveProfileId() });
       }
@@ -478,7 +479,7 @@ export default function App() {
 
       // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status.
       // 1137a: 410 = Konto wurde gelöscht → Auto-Reset triggern.
-      fetch(`/whoami/${encodeURIComponent(existing.aregolandId)}`)
+      fetch(`/whoami/${encodeURIComponent(existing.deviceId)}`)
         .then(r => {
           if (r.status === 410) { triggerAccountAutoReset(); return null; }
           return r.ok ? r.json() : null;
@@ -542,13 +543,13 @@ export default function App() {
     if (!identity) return;
     const cleanup = initPhotoBackupManager(identity);
     return () => cleanup();
-  }, [identity?.aregolandId]);
+  }, [identity?.deviceId]);
 
   // 363z: Tap auf den eingehenden „Kontakt-Anfrage"-Toast öffnet direkt den
   // Antwort-Dialog (vorher passierte beim Antippen nichts). Wechselt auf die
   // Menschen-Liste und öffnet die Anfrage, sofern sie noch offen ist.
-  const openContactRequestById = useCallback((aregolandId: string) => {
-    const req = getContactRequest(aregolandId);
+  const openContactRequestById = useCallback((deviceId: string) => {
+    const req = getContactRequest(deviceId);
     if (!req) return;
     setCurrentScreen("menschen");
     setContactRequestDetail(req);
@@ -590,12 +591,12 @@ export default function App() {
     // Löschung über den profile_share-Kanal melden — erreicht Kontakte, die beim
     // Auslösen auf einem anderen Gerät offline waren. Vor disconnect/Wipe und
     // awaitbar, damit die Nachrichten den DataChannel verlassen.
-    try { await broadcastAccountDeletion(manager, identity?.aregolandId); } catch { /* Best-Effort */ }
+    try { await broadcastAccountDeletion(manager, identity?.deviceId); } catch { /* Best-Effort */ }
     try { (window as any).__aregolandWs?.close?.(); } catch {}
     try { manager.disconnectAll(); } catch {}
     await wipeLocalAccount();
     window.location.reload();
-  }, [manager, identity?.aregolandId]);
+  }, [manager, identity?.deviceId]);
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
     // returnTo setzen fuer alle Screens die ueber AppHeader-Dropdown navigieren
@@ -632,8 +633,8 @@ export default function App() {
       const me = identity ?? loadIdentity();
       if (me) {
         for (const m of loadGroupMembers(data.roomId)) {
-          if (m.aregolandId === me.aregolandId) continue;
-          manager.connect(deriveRoomId(me.aregolandId, m.aregolandId));
+          if (m.deviceId === me.deviceId) continue;
+          manager.connect(deriveRoomId(me.deviceId, m.deviceId));
         }
       }
     }
@@ -653,9 +654,9 @@ export default function App() {
 
   const handleStartChat = (contact: import("@/app/types").Contact) => {
     const currentIdentity = identity ?? loadIdentity();
-    const isRealContact = contact.id.startsWith("AC-");
+    const isRealContact = isDeviceId(contact.id);
     const roomId = currentIdentity && isRealContact
-      ? deriveRoomId(currentIdentity.aregolandId, contact.id)
+      ? deriveRoomId(currentIdentity.deviceId, contact.id)
       : contact.id;
 
     const chatData = { id: contact.id, name: contact.name, avatarUrl: contact.avatar ?? '', isGroup: contact.type === 'group', roomId };
@@ -694,7 +695,7 @@ export default function App() {
       return;
     }
     // Eintrag aus Anruf-Log oder Kontakten ohne Chat → wie handleStartChat
-    const stored = loadContacts().find((c) => c.aregolandId === entry.id);
+    const stored = loadContacts().find((c) => c.deviceId === entry.id);
     const contact: import("@/app/types").Contact = {
       id: entry.id,
       name: stored?.displayName ?? entry.name,
@@ -730,7 +731,7 @@ export default function App() {
   // ContactDetailModal auf App-Level (statt direkt den Chat). Der Contact
   // wird aus Stored-Contact (falls vorhanden) oder dem Entry gebaut.
   const handleOpenContactDetailFromEntry = useCallback((entry: MenschenEntry) => {
-    const stored = loadContacts().find((c) => c.aregolandId === entry.id);
+    const stored = loadContacts().find((c) => c.deviceId === entry.id);
     const contact: import("@/app/types").Contact = {
       id: entry.id,
       name: stored?.displayName ?? entry.name,
@@ -758,7 +759,7 @@ export default function App() {
       if (!isChildAccount() || loadFskLevel() !== 12) return;
       notifyGuardiansOfChildDecision({
         decision,
-        fromAregolandId: req.aregolandId,
+        fromDeviceId: req.deviceId,
         fromDisplayName: req.displayName,
       });
     },
@@ -772,20 +773,20 @@ export default function App() {
   // Verbindung bekommt.
   const handleAcceptContactRequest = useCallback(async (req: IncomingContactRequest) => {
     saveContact({
-      aregolandId: req.aregolandId,
+      deviceId: req.deviceId,
       displayName: req.displayName,
       publicKeyJwk: req.publicKeyJwk,
       addedAt: new Date().toISOString(),
     });
-    updateContactStatus(req.aregolandId, 'mutual');
+    updateContactStatus(req.deviceId, 'mutual');
 
     const me = identity ?? loadIdentity();
-    const rid = me ? deriveRoomId(me.aregolandId, req.aregolandId) : null;
+    const rid = me ? deriveRoomId(me.deviceId, req.deviceId) : null;
     if (rid) {
-      const existing = loadPersistedChats().find((c) => c.id === req.aregolandId);
+      const existing = loadPersistedChats().find((c) => c.id === req.deviceId);
       if (!existing) {
         savePersistedChat({
-          id: req.aregolandId, name: req.displayName, avatarUrl: '',
+          id: req.deviceId, name: req.displayName, avatarUrl: '',
           isGroup: false, lastMessage: '', roomId: rid,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           sortKey: Date.now(), unreadCount: 0,
@@ -794,7 +795,7 @@ export default function App() {
       manager.connect(rid);
     }
 
-    removeContactRequest(req.aregolandId);
+    removeContactRequest(req.deviceId);
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
@@ -808,7 +809,7 @@ export default function App() {
     const acceptedName = resolveContactRequestName(req);
     // 366x: Der Anfragende-Pubkey liegt in der angenommenen Anfrage — damit
     // sealt das Sym-Pairing unseren eigenen Namen für ihn (Server nur Ciphertext).
-    const ok = await sendSymPairing(me, req.aregolandId, req.publicKeyJwk);
+    const ok = await sendSymPairing(me, req.deviceId, req.publicKeyJwk);
     setToast({
       text: ok
         ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })
@@ -819,7 +820,7 @@ export default function App() {
 
   // 343a: Ablehnen → Anfrage rein lokal verwerfen.
   const handleRejectContactRequest = useCallback((req: IncomingContactRequest) => {
-    removeContactRequest(req.aregolandId);
+    removeContactRequest(req.deviceId);
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
@@ -828,8 +829,8 @@ export default function App() {
 
   // 343a: Blockieren → Absender in die Blocklist (4.12), Anfrage verwerfen.
   const handleBlockContactRequest = useCallback((req: IncomingContactRequest) => {
-    blockContact(req.aregolandId);
-    removeContactRequest(req.aregolandId);
+    blockContact(req.deviceId);
+    removeContactRequest(req.deviceId);
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
@@ -848,8 +849,8 @@ export default function App() {
   // danach aus der Liste entfernt.
   const handleRequestContactShare = useCallback(async (share: IncomingContactShare) => {
     const me = identity ?? loadIdentity();
-    const result = await sendContactRequest(me, share.recommendedAregolandId);
-    removeContactShare(share.recommendedAregolandId);
+    const result = await sendContactRequest(me, share.recommendedDeviceId);
+    removeContactShare(share.recommendedDeviceId);
     setContactShareDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
@@ -866,18 +867,18 @@ export default function App() {
 
   // 343b: „Verwerfen" → Empfehlung rein lokal verwerfen.
   const handleDismissContactShare = useCallback((share: IncomingContactShare) => {
-    removeContactShare(share.recommendedAregolandId);
+    removeContactShare(share.recommendedDeviceId);
     setContactShareDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
   }, []);
 
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
-  const sendGroupEventToMembers = useCallback(async (groupId: string, partial: Omit<import("@/app/lib/p2p-manager").P2PGroupEvent, '_t' | 'senderAregolandId' | 'senderName' | 'ts' | 'groupId'>) => {
+  const sendGroupEventToMembers = useCallback(async (groupId: string, partial: Omit<import("@/app/lib/p2p-manager").P2PGroupEvent, '_t' | 'senderDeviceId' | 'senderName' | 'ts' | 'groupId'>) => {
     const me = identity ?? loadIdentity();
     if (!me) return;
     const members = loadGroupMembers(groupId);
-    const recipients = buildGroupRecipients(me.aregolandId, members);
+    const recipients = buildGroupRecipients(me.deviceId, members);
     if (recipients.length === 0) return;
     // Sicherstellen, dass die Pair-Rooms verbunden sind.
     for (const r of recipients) manager.connect(r.roomId);
@@ -885,7 +886,7 @@ export default function App() {
       evt: {
         _t: 'group_event',
         groupId,
-        senderAregolandId: me.aregolandId,
+        senderDeviceId: me.deviceId,
         senderName: me.displayName,
         ts: new Date().toISOString(),
         ...partial,
@@ -914,7 +915,7 @@ export default function App() {
       openChat(contactId, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
       return;
     }
-    const stored = loadContacts().find((c) => c.aregolandId === contactId);
+    const stored = loadContacts().find((c) => c.deviceId === contactId);
     handleStartChat({
       id: contactId,
       name: stored?.displayName ?? name,
@@ -936,13 +937,13 @@ export default function App() {
       // 1188: Gruppen-Fanout über die jeweiligen 1:1-Pair-Rooms.
       const members = loadGroupMembers(data.roomId);
       const meta = loadGroupMeta(data.roomId);
-      const recipients = buildGroupRecipients(me.aregolandId, members);
+      const recipients = buildGroupRecipients(me.deviceId, members);
       if (recipients.length === 0) return 'delivered'; // niemand außer mir
       const results = await manager.sendGroupText({
         groupId: data.roomId,
         msgId,
         text,
-        senderAregolandId: me.aregolandId,
+        senderDeviceId: me.deviceId,
         senderName: me.displayName,
         perMemberRoomIds: recipients,
         groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
@@ -954,7 +955,7 @@ export default function App() {
       if (results.some((r) => !r.delivered)) {
         const signingKey = getSigningKey(me);
         for (const r of results) {
-          if (!r.delivered) void sendMessageWakeup(me.aregolandId, signingKey, r.aregolandId);
+          if (!r.delivered) void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
         }
       }
       return results.some((r) => r.delivered) ? 'delivered' : 'pending';
@@ -965,7 +966,7 @@ export default function App() {
     if (sent) return 'delivered';
     // P2P nicht verbunden → in Pending-Queue speichern und Empfänger wecken (350c).
     savePendingMessage(roomId, msgId, text);
-    void sendMessageWakeup(me.aregolandId, getSigningKey(me), data.id);
+    void sendMessageWakeup(me.deviceId, getSigningKey(me), data.id);
     return 'pending';
   }, [manager, identity]);
 
@@ -978,7 +979,7 @@ export default function App() {
     if (data.isGroup && isGroupId(data.roomId)) {
       const members = loadGroupMembers(data.roomId);
       const meta = loadGroupMeta(data.roomId);
-      const recipients = buildGroupRecipients(me.aregolandId, members);
+      const recipients = buildGroupRecipients(me.deviceId, members);
       if (recipients.length === 0) return true;
       const results = await manager.sendGroupFile({
         groupId: data.roomId,
@@ -986,7 +987,7 @@ export default function App() {
         fileData,
         fileName,
         fileMime,
-        senderAregolandId: me.aregolandId,
+        senderDeviceId: me.deviceId,
         senderName: me.displayName,
         perMemberRoomIds: recipients,
         groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
@@ -1273,7 +1274,7 @@ export default function App() {
             // über denselben profile_share-Lösch-Kanal wie 69a melden (mit Grund
             // 'account_deleted'). Awaiten, damit die Nachrichten den DataChannel
             // verlassen, bevor wir trennen und neu laden.
-            try { await broadcastAccountDeletion(manager, identity?.aregolandId); } catch { /* Best-Effort, Reset läuft trotzdem */ }
+            try { await broadcastAccountDeletion(manager, identity?.deviceId); } catch { /* Best-Effort, Reset läuft trotzdem */ }
             manager.disconnectAll();
             localStorage.clear();
             sessionStorage.clear();
@@ -1335,7 +1336,7 @@ export default function App() {
       {currentScreen === "groupProfile" && groupProfileData && identity && (
         <GroupProfileScreen
           groupId={groupProfileData.groupId}
-          myAregolandId={identity.aregolandId}
+          myDeviceId={identity.deviceId}
           onBack={() => setCurrentScreen("menschen")}
           onStartChat={() => {
             const persisted = loadPersistedChats().find((c) => c.id === groupProfileData.groupId);
@@ -1365,22 +1366,22 @@ export default function App() {
           onOpenMember={(member) => {
             // 1:1-Chat dieses Mitglieds öffnen.
             if (!identity) return;
-            const rid = deriveRoomId(identity.aregolandId, member.aregolandId);
-            const persisted = loadPersistedChats().find((c) => c.id === member.aregolandId);
+            const rid = deriveRoomId(identity.deviceId, member.deviceId);
+            const persisted = loadPersistedChats().find((c) => c.id === member.deviceId);
             if (persisted) {
-              openChat(member.aregolandId, {
+              openChat(member.deviceId, {
                 id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
                 isGroup: false, roomId: persisted.roomId,
               });
             } else {
               savePersistedChat({
-                id: member.aregolandId, name: member.displayName, avatarUrl: member.avatar ?? '',
+                id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
                 isGroup: false, lastMessage: '', roomId: rid,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 sortKey: Date.now(), unreadCount: 0,
               });
-              openChat(member.aregolandId, {
-                id: member.aregolandId, name: member.displayName, avatarUrl: member.avatar ?? '',
+              openChat(member.deviceId, {
+                id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
                 isGroup: false, roomId: rid,
               });
             }
@@ -1399,12 +1400,12 @@ export default function App() {
               member,
             });
           }}
-          onMemberRemoved={(aregolandId) => {
+          onMemberRemoved={(deviceId) => {
             const me = identity;
-            const isSelf = !!me && aregolandId === me.aregolandId;
+            const isSelf = !!me && deviceId === me.deviceId;
             void sendGroupEventToMembers(groupProfileData.groupId, {
               action: isSelf ? 'left' : 'member_removed',
-              memberAregolandId: aregolandId,
+              memberDeviceId: deviceId,
             });
           }}
           onMetaUpdated={(meta) => {
@@ -1454,7 +1455,7 @@ export default function App() {
               });
               return;
             }
-            const contact = loadContacts().find((c) => c.aregolandId === peerId);
+            const contact = loadContacts().find((c) => c.deviceId === peerId);
             if (!contact || !identity) return;
             handleStartChat({
               id: peerId,
@@ -1625,7 +1626,7 @@ export default function App() {
             removeCallLogEntriesFor(contactId);
             clearCallsSeenFor(contactId);
             if (me) {
-              const roomId = deriveRoomId(me.aregolandId, contactId);
+              const roomId = deriveRoomId(me.deviceId, contactId);
               clearChatLocal(roomId);
               manager.disconnect(roomId);
             }

@@ -37,7 +37,7 @@ interface SpaceRaw {
   color?: string;
   template?: string;
   founderId?: string;
-  members?: Array<{ aregolandId?: string } | null | undefined>;
+  members?: Array<{ deviceId?: string } | null | undefined>;
 }
 
 function loadSpaceList(): SpaceRaw[] {
@@ -54,7 +54,7 @@ function loadSpaceList(): SpaceRaw[] {
 function isMemberOf(space: SpaceRaw, myId: string): boolean {
   if (space.founderId === myId) return true;
   for (const m of space.members ?? []) {
-    if (m && m.aregolandId === myId) return true;
+    if (m && m.deviceId === myId) return true;
   }
   return false;
 }

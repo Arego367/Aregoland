@@ -56,8 +56,8 @@ export async function recoverAppLockByEudiHash(
   // Der Nachweis muss zum Konto DIESES Geräts gehören — sonst könnte ein
   // beliebiger gültiger Hash eine fremde Geräte-Sperre aufheben.
   const matchesAccount =
-    res.existing.aregolandId === me.aregolandId ||
-    res.existing.linkedIdentities.some((d) => d.aregolandId === me.aregolandId);
+    res.existing.deviceId === me.deviceId ||
+    res.existing.linkedIdentities.some((d) => d.deviceId === me.deviceId);
   if (!matchesAccount) return "wrong_account";
 
   resetAppLock();

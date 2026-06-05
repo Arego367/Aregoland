@@ -50,8 +50,8 @@ export function computeAccessChangeNotices(
 
   const oldMembers = (oldSpace.members ?? []) as MemberWithRoles[];
   const newMembers = (newSpace.members ?? []) as MemberWithRoles[];
-  const oldMember = oldMembers.find(m => m.aregolandId === myId);
-  const newMember = newMembers.find(m => m.aregolandId === myId);
+  const oldMember = oldMembers.find(m => m.deviceId === myId);
+  const newMember = newMembers.find(m => m.deviceId === myId);
   const oldRoles = oldMember ? memberRoleList(oldMember as never) : [];
   const newRoles = newMember ? memberRoleList(newMember as never) : [];
   const gainedRoles = newRoles.filter(r => !oldRoles.includes(r));

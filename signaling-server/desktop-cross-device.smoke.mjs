@@ -88,11 +88,11 @@ function assertJsonContentType(res, label) {
   }
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet (Voraussetzung für die
 // verifyEcdsaSignature-Prüfung der Bridge-/Cloud-Anfragen).
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -108,8 +108,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 async function signCanonical(privateKey, data) {
@@ -131,7 +131,7 @@ function encodeChunk(buf) {
 class MockTauriDevice {
   constructor(identity) {
     this.identity = identity;
-    this.aregolandId = identity.aregolandId;
+    this.deviceId = identity.deviceId;
     this.publicKeyJwk = identity.publicKeyJwk;
     this.storage = new Map(); // storage_key → Buffer
     this.pendingUploads = new Map(); // request_id → {chunks, storage_key, mime}
@@ -142,10 +142,10 @@ class MockTauriDevice {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r) => this.ws.once('open', r));
     const ts = Date.now();
-    const signature = await signCanonical(this.identity.privateKey, `${this.aregolandId}auth${ts}`);
+    const signature = await signCanonical(this.identity.privateKey, `${this.deviceId}auth${ts}`);
     this.ws.send(JSON.stringify({
       type: 'auth',
-      aregolandId: this.aregolandId,
+      deviceId: this.deviceId,
       publicKeyJwk: this.publicKeyJwk,
       signature,
       timestamp: ts,
@@ -215,9 +215,9 @@ async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk, signature, timestamp: ts,
+    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk, signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 250));
   ws.close();
@@ -228,7 +228,7 @@ async function run() {
   await waitForReady();
 
   const ownerIdentity = await generateIdentity();
-  const OWNER = ownerIdentity.aregolandId;
+  const OWNER = ownerIdentity.deviceId;
   await registerUserPubkey(ownerIdentity);
 
   // ── 1) Top-Ordner mit aregoland-desktop-Chain ───────────────────────────
@@ -316,7 +316,7 @@ async function run() {
     const aTs = Date.now();
     const aSig = await signCanonical(ownerIdentity.privateKey, `${OWNER}auth${aTs}`);
     inboxWs.send(JSON.stringify({
-      type: 'auth', aregolandId: OWNER, publicKeyJwk: ownerIdentity.publicKeyJwk,
+      type: 'auth', deviceId: OWNER, publicKeyJwk: ownerIdentity.publicKeyJwk,
       signature: aSig, timestamp: aTs,
     }));
   }

@@ -12,7 +12,7 @@ async function setupApp(page: any) {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.setItem('aregoland_identity', JSON.stringify({
-      aregolandId: 'AC-TEST-CALL-001',
+      deviceId: 'AC-TEST-CALL-001',
       displayName: 'Call Tester',
       publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test' },
       privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test', d: 'test' },

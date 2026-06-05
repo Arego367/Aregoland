@@ -34,7 +34,7 @@ export type SpaceCallMode = 'mesh';
 export type CallMediaType = 'audio' | 'video';
 
 export interface SpaceCallParticipant {
-  aregolandId: string;
+  deviceId: string;
   stream: MediaStream | null;
   screenStream: MediaStream | null;
 }
@@ -48,7 +48,7 @@ export interface SpaceCallE2EE {
   /** Rohe 32 Bytes (AES-GCM-256) unseres eigenen Call-Sender-Keys, oder null wenn nicht verfuegbar. */
   loadOwnKey: () => Promise<Uint8Array | null>;
   /** Rohe 32 Bytes des empfangenen Sender-Keys des angegebenen Teilnehmers, oder null. */
-  loadPeerKey: (peerAregolandId: string) => Promise<Uint8Array | null>;
+  loadPeerKey: (peerDeviceId: string) => Promise<Uint8Array | null>;
   /** Verteilt unseren aktuellen Sender-Key an die angegebenen Teilnehmer (ohne Rotation). */
   distribute: (peerIds: string[]) => Promise<void>;
   /** Rotiert unseren Sender-Key und verteilt an die verbleibenden Teilnehmer (z.B. nach Leave). */
@@ -85,7 +85,7 @@ export interface SpaceCallCallbacks {
   onModeratorsChange: (moderatorIds: string[]) => void;
   onKicked: () => void;
   onMutedByModerator: (track: 'audio' | 'video') => void;
-  onScreenShareChange: (sharing: boolean, aregolandId: string) => void;
+  onScreenShareChange: (sharing: boolean, deviceId: string) => void;
   /**
    * Signaling-Verbindung weg und Wiederaufbau läuft (Server-Neustart o.ä.).
    * Der laufende Anruf bleibt über das P2P-Mesh bestehen; sobald die
@@ -112,7 +112,7 @@ const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15000];
 // ── Mesh-Peer Verbindung ────────────────────────────────────────────────────
 
 interface MeshPeer {
-  aregolandId: string;
+  deviceId: string;
   pc: RTCPeerConnection;
   remoteStream: MediaStream;
   pendingIce: RTCIceCandidateInit[];
@@ -125,7 +125,7 @@ interface MeshPeer {
 export class SpaceCallManager {
   private state: SpaceCallState = 'idle';
   private spaceId: string | null = null;
-  private myAregolandId: string | null = null;
+  private myDeviceId: string | null = null;
   private moderatorId: string | null = null;
   // 202k: rollengebundene Moderation — Server schickt die ganze Moderatoren-Menge
   // (Founder/Admin + Custom-Rollen mit `moderateCalls`). `moderatorId` bleibt für
@@ -168,7 +168,7 @@ export class SpaceCallManager {
   getState(): SpaceCallState { return this.state; }
   getMode(): SpaceCallMode { return 'mesh'; }
   getModeratorId(): string | null { return this.moderatorId; }
-  isModerator(): boolean { return this.myAregolandId != null && this.moderatorIds.has(this.myAregolandId); }
+  isModerator(): boolean { return this.myDeviceId != null && this.moderatorIds.has(this.myDeviceId); }
 
   /** 202k: Moderatoren-Menge aus einer Server-Nachricht übernehmen und melden.
    *  Bevorzugt das `moderatorIds`-Array; Alt-Nachrichten mit nur `moderatorId`
@@ -196,9 +196,9 @@ export class SpaceCallManager {
 
   getParticipants(): SpaceCallParticipant[] {
     return Array.from(this.meshPeers.values()).map(p => ({
-      aregolandId: p.aregolandId,
+      deviceId: p.deviceId,
       stream: p.remoteStream.getTracks().length > 0 ? p.remoteStream : null,
-      screenStream: this.remoteScreenStreams.get(p.aregolandId) ?? null,
+      screenStream: this.remoteScreenStreams.get(p.deviceId) ?? null,
     }));
   }
 
@@ -225,7 +225,7 @@ export class SpaceCallManager {
   /**
    * Einem Space-Call beitreten.
    * @param spaceId  Space-ID
-   * @param aregolandId  Eigene Arego-ID
+   * @param deviceId  Eigene Arego-ID
    * @param mediaType  'audio' oder 'video'
    * @param e2ee  Hooks fuer die Sender-Key-Verteilung (synth. Channel call:<spaceId>)
    * @param authProvider  202g: liefert den Eigentums-Nachweis für die WS-auth
@@ -233,7 +233,7 @@ export class SpaceCallManager {
    */
   async join(
     spaceId: string,
-    aregolandId: string,
+    deviceId: string,
     mediaType: CallMediaType,
     e2ee?: SpaceCallE2EE,
     authProvider?: () => Promise<CallAuthProof | null>,
@@ -244,7 +244,7 @@ export class SpaceCallManager {
     }
 
     this.spaceId = spaceId;
-    this.myAregolandId = aregolandId;
+    this.myDeviceId = deviceId;
     this.mediaType = mediaType;
     this.e2ee = e2ee ?? null;
     this.authProvider = authProvider ?? null;
@@ -311,7 +311,7 @@ export class SpaceCallManager {
       let proof: CallAuthProof | null = null;
       try { proof = this.authProvider ? await this.authProvider() : null; } catch { proof = null; }
       if (ws.readyState !== ws.OPEN) return;
-      ws.send(JSON.stringify({ type: 'auth', aregolandId: this.myAregolandId, ...(proof ?? {}) }));
+      ws.send(JSON.stringify({ type: 'auth', deviceId: this.myDeviceId, ...(proof ?? {}) }));
     };
 
     ws.onmessage = (ev) => {
@@ -436,7 +436,7 @@ export class SpaceCallManager {
       console.log('[SpaceCallManager] Signaling-Reconnect erfolgreich — re-joined.');
     }
 
-    const others = participants.filter(p => p !== this.myAregolandId);
+    const others = participants.filter(p => p !== this.myDeviceId);
 
     // Sender-Key an alle bestehenden Teilnehmer verteilen, bevor wir Mesh-PCs
     // aufbauen — so kennen die Empfaenger unseren Key bei den ersten Frames.
@@ -464,17 +464,17 @@ export class SpaceCallManager {
    * Server-Neustart, wenn alle Geräte quasi gleichzeitig re-joinen.
    */
   private shouldInitiateTo(peerId: string): boolean {
-    return (this.myAregolandId ?? '') < peerId;
+    return (this.myDeviceId ?? '') < peerId;
   }
 
   // ── Neuer Teilnehmer ──────────────────────────────────────────────────
 
   private async handleParticipantJoined(msg: any) {
-    const peerId = msg.aregolandId as string;
+    const peerId = msg.deviceId as string;
 
     // Unseren Sender-Key an den Neuzugang verteilen, damit er unsere Frames
     // ab dem ersten Moment dekodieren kann.
-    if (this.e2ee && peerId !== this.myAregolandId) {
+    if (this.e2ee && peerId !== this.myDeviceId) {
       try { await this.e2ee.distribute([peerId]); }
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung an Neu-Peer fehlgeschlagen', err); }
     }
@@ -482,7 +482,7 @@ export class SpaceCallManager {
     // Mesh-Aufbau symmetrisch zur `handleJoined`-Regel: wenn unsere Arego-ID
     // kleiner ist, bieten wir dem Neuzugang an; sonst warten wir auf dessen
     // Offer (kommt über space_call_sdp). So entsteht pro Paar genau ein Offer.
-    if (peerId !== this.myAregolandId && !this.meshPeers.has(peerId) && this.shouldInitiateTo(peerId)) {
+    if (peerId !== this.myDeviceId && !this.meshPeers.has(peerId) && this.shouldInitiateTo(peerId)) {
       await this.createMeshOffer(peerId);
     }
 
@@ -493,7 +493,7 @@ export class SpaceCallManager {
   // ── Teilnehmer verlassen ──────────────────────────────────────────────
 
   private async handleParticipantLeft(msg: any) {
-    const peerId = msg.aregolandId as string;
+    const peerId = msg.deviceId as string;
 
     // Mesh-Peer aufraeumen
     const peer = this.meshPeers.get(peerId);
@@ -525,7 +525,7 @@ export class SpaceCallManager {
     const remoteStream = new MediaStream();
 
     const meshPeer: MeshPeer = {
-      aregolandId: peerId,
+      deviceId: peerId,
       pc,
       remoteStream,
       pendingIce: [],
@@ -570,7 +570,7 @@ export class SpaceCallManager {
       const remoteStream = new MediaStream();
 
       const meshPeer: MeshPeer = {
-        aregolandId: fromId,
+        deviceId: fromId,
         pc,
         remoteStream,
         pendingIce: [],
@@ -638,10 +638,10 @@ export class SpaceCallManager {
   }
 
   private setupMeshPcCallbacks(meshPeer: MeshPeer) {
-    const { pc, remoteStream, aregolandId } = meshPeer;
+    const { pc, remoteStream, deviceId } = meshPeer;
 
     pc.ontrack = ({ track, receiver }) => {
-      console.log(`[SpaceCallManager] Mesh ontrack von ${aregolandId}:`, track.kind, track.label);
+      console.log(`[SpaceCallManager] Mesh ontrack von ${deviceId}:`, track.kind, track.label);
 
       // Decrypt-Worker fuer diesen Receiver setzen (RTCRtpReceiver existiert
       // erst nach SDP-Aushandlung — daher hier statt in setupInsertableStreams).
@@ -651,9 +651,9 @@ export class SpaceCallManager {
       const existingVideoTracks = remoteStream.getVideoTracks();
       if (track.kind === 'video' && existingVideoTracks.length > 0) {
         const screenStream = new MediaStream([track]);
-        this.remoteScreenStreams.set(aregolandId, screenStream);
+        this.remoteScreenStreams.set(deviceId, screenStream);
         track.onended = () => {
-          this.remoteScreenStreams.delete(aregolandId);
+          this.remoteScreenStreams.delete(deviceId);
           this.emitParticipants();
         };
         this.emitParticipants();
@@ -671,7 +671,7 @@ export class SpaceCallManager {
         this.wsSend({
           type: 'space_call_ice',
           spaceId: this.spaceId,
-          targetId: aregolandId,
+          targetId: deviceId,
           candidate: candidate.toJSON(),
         });
       }
@@ -679,12 +679,12 @@ export class SpaceCallManager {
 
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      console.log(`[SpaceCallManager] Mesh PC ${aregolandId} connectionState:`, s);
+      console.log(`[SpaceCallManager] Mesh PC ${deviceId} connectionState:`, s);
       if (s === 'disconnected' || s === 'failed') {
         // Peer-Verbindung verloren — aufraeumen
         this.terminatePeerWorkers(meshPeer);
         pc.close();
-        this.meshPeers.delete(aregolandId);
+        this.meshPeers.delete(deviceId);
         this.emitParticipants();
       }
     };
@@ -723,7 +723,7 @@ export class SpaceCallManager {
     }
 
     console.log(
-      `[SpaceCallManager] E2EE Peer ${meshPeer.aregolandId}: %d sender (ownKey=%s)`,
+      `[SpaceCallManager] E2EE Peer ${meshPeer.deviceId}: %d sender (ownKey=%s)`,
       meshPeer.encryptWorkers.length,
       !!ownKey,
     );
@@ -755,7 +755,7 @@ export class SpaceCallManager {
    */
   private async attachDecryptWorker(meshPeer: MeshPeer, receiver: RTCRtpReceiver) {
     if (typeof RTCRtpScriptTransform === 'undefined') return;
-    const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(meshPeer.aregolandId).catch(() => null) : null;
+    const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(meshPeer.deviceId).catch(() => null) : null;
     const worker = new Worker(
       new URL('./e2ee-worker.ts', import.meta.url),
       { type: 'module' },
@@ -779,7 +779,7 @@ export class SpaceCallManager {
           w.postMessage({ type: 'setKey', keyData: ownKey });
         }
       }
-      const peerKey = await this.e2ee.loadPeerKey(peer.aregolandId).catch(() => null);
+      const peerKey = await this.e2ee.loadPeerKey(peer.deviceId).catch(() => null);
       if (peerKey) {
         for (const w of peer.decryptWorkers) {
           w.postMessage({ type: 'setKey', keyData: peerKey });
@@ -944,12 +944,12 @@ export class SpaceCallManager {
       this.wsSend({
         type: 'space_call_screen_share',
         spaceId: this.spaceId,
-        fromId: this.myAregolandId,
+        fromId: this.myDeviceId,
         sharing: true,
       });
 
       this.screenSharing = true;
-      this.callbacks.onScreenShareChange(true, this.myAregolandId!);
+      this.callbacks.onScreenShareChange(true, this.myDeviceId!);
       console.log('[SpaceCallManager] Screen Sharing gestartet');
     } catch (err) {
       // User hat Dialog abgebrochen — kein Fehler
@@ -984,13 +984,13 @@ export class SpaceCallManager {
     this.wsSend({
       type: 'space_call_screen_share',
       spaceId: this.spaceId,
-      fromId: this.myAregolandId,
+      fromId: this.myDeviceId,
       sharing: false,
     });
 
     this.screenStream = null;
     this.screenSharing = false;
-    this.callbacks.onScreenShareChange(false, this.myAregolandId!);
+    this.callbacks.onScreenShareChange(false, this.myDeviceId!);
     console.log('[SpaceCallManager] Screen Sharing gestoppt');
   }
 
@@ -1008,7 +1008,7 @@ export class SpaceCallManager {
       this.wsSend({
         type: 'space_call_sdp',
         spaceId: this.spaceId,
-        targetId: peer.aregolandId,
+        targetId: peer.deviceId,
         sdp: offer.sdp,
         sdpType: 'offer',
       });

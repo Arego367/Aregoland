@@ -34,12 +34,12 @@ interface SpaceCallOverlayProps {
   localStream: MediaStream | null;
   localScreenStream: MediaStream | null;
   moderatorIds: string[];
-  myAregolandId: string;
+  myDeviceId: string;
   isScreenSharing: boolean;
   /** Signaling-Verbindung wird nach Abbruch (z.B. Server-Neustart) neu aufgebaut. */
   reconnecting?: boolean;
   /** Callback: Teilnehmer-Anzeigename ermitteln */
-  getDisplayName: (aregolandId: string) => string;
+  getDisplayName: (deviceId: string) => string;
   onLeave: () => void;
   onToggleMic: () => boolean;
   onToggleCamera: () => boolean;
@@ -285,7 +285,7 @@ function ScreenShareView({
 
 export default function SpaceCallOverlay({
   callState, mediaType, spaceName,
-  participants, localStream, localScreenStream, moderatorIds, myAregolandId, isScreenSharing,
+  participants, localStream, localScreenStream, moderatorIds, myDeviceId, isScreenSharing,
   reconnecting = false,
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick,
@@ -299,7 +299,7 @@ export default function SpaceCallOverlay({
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isMod = !!myAregolandId && moderatorIds.includes(myAregolandId);
+  const isMod = !!myDeviceId && moderatorIds.includes(myDeviceId);
   const isVideoCall = mediaType === 'video';
   const totalParticipants = participants.length + 1; // +1 fuer mich
 
@@ -315,7 +315,7 @@ export default function SpaceCallOverlay({
     }
     for (const p of participants) {
       if (p.screenStream) {
-        return { stream: p.screenStream, sharerName: getDisplayName(p.aregolandId), isLocal: false };
+        return { stream: p.screenStream, sharerName: getDisplayName(p.deviceId), isLocal: false };
       }
     }
     return null;
@@ -330,7 +330,7 @@ export default function SpaceCallOverlay({
     // der erste Teilnehmer mit aktivem Audio-Track gilt als Sprecher
     for (const p of participants) {
       const hasAudio = p.stream?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled) ?? false;
-      map.set(p.aregolandId, hasAudio ? 0.5 : 0); // Vereinfacht
+      map.set(p.deviceId, hasAudio ? 0.5 : 0); // Vereinfacht
     }
     return map;
   }, [participants]);
@@ -339,7 +339,7 @@ export default function SpaceCallOverlay({
   const activeSpeakerId = useMemo(() => {
     for (const p of participants) {
       const hasAudio = p.stream?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled) ?? false;
-      if (hasAudio) return p.aregolandId;
+      if (hasAudio) return p.deviceId;
     }
     return null;
   }, [participants]);
@@ -495,16 +495,16 @@ export default function SpaceCallOverlay({
         <AnimatePresence mode="popLayout">
           {participants.map(p => (
             <ParticipantTile
-              key={p.aregolandId}
+              key={p.deviceId}
               participant={p}
-              displayName={getDisplayName(p.aregolandId)}
-              isModerator={moderatorIds.includes(p.aregolandId)}
-              isActiveSpeaker={p.aregolandId === activeSpeakerId}
+              displayName={getDisplayName(p.deviceId)}
+              isModerator={moderatorIds.includes(p.deviceId)}
+              isActiveSpeaker={p.deviceId === activeSpeakerId}
               isSpeakerView={!activeScreenShare && useSpeakerView}
-              isPrimarySpeaker={!activeScreenShare && useSpeakerView && p.aregolandId === activeSpeakerId}
-              showModControls={isMod && p.aregolandId !== myAregolandId}
-              onMute={() => onMuteRemote(p.aregolandId)}
-              onKick={() => onKick(p.aregolandId)}
+              isPrimarySpeaker={!activeScreenShare && useSpeakerView && p.deviceId === activeSpeakerId}
+              showModControls={isMod && p.deviceId !== myDeviceId}
+              onMute={() => onMuteRemote(p.deviceId)}
+              onKick={() => onKick(p.deviceId)}
             />
           ))}
         </AnimatePresence>

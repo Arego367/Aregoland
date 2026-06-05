@@ -89,13 +89,13 @@ const MAX_CLOUD_FOLDER_DEPTH = 32;
 interface SpaceCloudTabProps {
   spaceId: string;
   spaceName: string;
-  actorAregolandId: string;
+  actorDeviceId: string;
   signingKey: SigningKey | null;
   canRead: boolean;
   canWrite: boolean;
   canDelete: boolean;
   /** 1226b: Mitglieder-Liste — für den Cross-Owner-Adressat-Picker. */
-  spaceMembers?: Array<{ aregolandId: string; displayName: string; role?: string }>;
+  spaceMembers?: Array<{ deviceId: string; displayName: string; role?: string }>;
 }
 
 interface BreadcrumbEntry {
@@ -118,7 +118,7 @@ interface ListEntry {
   deletableAfter?: string | null;
   /** 1226b: Cross-Owner-Audit — wenn gesetzt, wurde diese Datei an einen
    *  Adressaten ausgeliefert. */
-  recipientAregolandId?: string | null;
+  recipientDeviceId?: string | null;
   recipientReceivedAt?: string | null;
   /** 1226b: Pending Lösch-Anfrage zu dieser Datei (id für die Decide-Aktion). */
   pendingDeleteRequestId?: string;
@@ -154,7 +154,7 @@ function isDeletableNow(iso: string | null | undefined): boolean {
 export default function SpaceCloudTab({
   spaceId,
   spaceName,
-  actorAregolandId,
+  actorDeviceId,
   signingKey,
   canRead,
   canWrite,
@@ -263,7 +263,7 @@ export default function SpaceCloudTab({
       mime: f.mime_type, createdBy: f.created_by_aregoland_id,
       createdAt: typeof f.created_at === 'string' ? f.created_at : undefined,
       deletableAfter: f.deletable_after ?? null,
-      recipientAregolandId: f.recipient_aregoland_id ?? null,
+      recipientDeviceId: f.recipient_aregoland_id ?? null,
       recipientReceivedAt: f.recipient_received_at ?? null,
       pendingDeleteRequestId: pendingByFileId.get(f.id)?.id,
       tags: Array.isArray(f.tags) ? f.tags : [],
@@ -296,21 +296,21 @@ export default function SpaceCloudTab({
 
   // 1226b: Mitglieder-Liste für den Adressat-Picker — Sender wird ausgenommen.
   const recipientOptions = useMemo(
-    () => spaceMembers.filter((m) => m.aregolandId && m.aregolandId !== actorAregolandId),
-    [spaceMembers, actorAregolandId],
+    () => spaceMembers.filter((m) => m.deviceId && m.deviceId !== actorDeviceId),
+    [spaceMembers, actorDeviceId],
   );
 
   const reload = useCallback(async () => {
-    if (!actorAregolandId || !spaceId) return;
+    if (!actorDeviceId || !spaceId) return;
     setLoading(true);
     setError(null);
     try {
       // 266j: Die Datei-Liste verlangt jetzt eine Gründer-Signatur. Ohne
       // signingKey (Schlüssel noch nicht geladen) zeigen wir nur die Ordner.
       const [folderList, fileList] = await Promise.all([
-        listSpaceFolders(actorAregolandId, spaceId, currentParentId),
+        listSpaceFolders(actorDeviceId, spaceId, currentParentId),
         currentParentId && signingKey
-          ? listSpaceFiles(signingKey, actorAregolandId, spaceId, currentParentId)
+          ? listSpaceFiles(signingKey, actorDeviceId, spaceId, currentParentId)
           : Promise.resolve<SpaceCloudFile[]>([]),
       ]);
       setFolders(folderList);
@@ -321,7 +321,7 @@ export default function SpaceCloudTab({
       // tolerieren Fehler stumm, damit der Haupt-Ladevorgang nicht hängt.
       if (canDelete && signingKey) {
         try {
-          const reqs = await listSpaceCloudFileDeleteRequests(signingKey, actorAregolandId, spaceId, 'pending');
+          const reqs = await listSpaceCloudFileDeleteRequests(signingKey, actorDeviceId, spaceId, 'pending');
           setPendingDeleteRequests(reqs);
         } catch { setPendingDeleteRequests([]); }
       } else {
@@ -332,14 +332,14 @@ export default function SpaceCloudTab({
     } finally {
       setLoading(false);
     }
-  }, [actorAregolandId, spaceId, currentParentId, canDelete, signingKey]);
+  }, [actorDeviceId, spaceId, currentParentId, canDelete, signingKey]);
 
   useEffect(() => { void reload(); }, [reload]);
 
   // 1229a: Signatur-Zähler pro Datei laden (eine Anfrage pro Datei in der
   // aktuell sichtbaren Liste).
   useEffect(() => {
-    if (!actorAregolandId || !spaceId || files.length === 0) {
+    if (!actorDeviceId || !spaceId || files.length === 0) {
       setSignatureCounts({});
       return;
     }
@@ -348,14 +348,14 @@ export default function SpaceCloudTab({
       const counts: Record<string, number> = {};
       await Promise.all(files.map(async (f) => {
         try {
-          const sigs = await listFileSignatures(actorAregolandId, 'space', spaceId, f.id);
+          const sigs = await listFileSignatures(actorDeviceId, 'space', spaceId, f.id);
           counts[f.id] = sigs.length;
         } catch { counts[f.id] = 0; }
       }));
       if (!cancelled) setSignatureCounts(counts);
     })();
     return () => { cancelled = true; };
-  }, [actorAregolandId, spaceId, files]);
+  }, [actorDeviceId, spaceId, files]);
 
   const openFolder = useCallback((folder: SpaceCloudFolder) => {
     setCrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
@@ -370,7 +370,7 @@ export default function SpaceCloudTab({
     if (!name || !signingKey) return;
     setBusy('create');
     try {
-      await createSpaceFolder(signingKey, actorAregolandId, spaceId, name, currentParentId);
+      await createSpaceFolder(signingKey, actorDeviceId, spaceId, name, currentParentId);
       setCreateDialogOpen(false);
       setCreateName('');
       await reload();
@@ -380,11 +380,11 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [createName, signingKey, actorAregolandId, spaceId, currentParentId, reload, t]);
+  }, [createName, signingKey, actorDeviceId, spaceId, currentParentId, reload, t]);
 
   // 1226b: Pending Cross-Owner-Adressat — wird gesetzt, BEVOR der File-Input
   // klickt, damit die Datei-Auswahl direkt im Cross-Owner-Pfad landet.
-  const [pendingRecipient, setPendingRecipient] = useState<{ aregolandId: string; displayName: string } | null>(null);
+  const [pendingRecipient, setPendingRecipient] = useState<{ deviceId: string; displayName: string } | null>(null);
 
   const handleUploadClick = useCallback(() => {
     if (!currentParentId) {
@@ -404,7 +404,7 @@ export default function SpaceCloudTab({
     }
     setPickRecipientOpen(true);
   }, [currentParentId, t]);
-  const handleRecipientPicked = useCallback((member: { aregolandId: string; displayName: string }) => {
+  const handleRecipientPicked = useCallback((member: { deviceId: string; displayName: string }) => {
     setPickRecipientOpen(false);
     setPendingRecipient(member);
     fileInputRef.current?.click();
@@ -421,7 +421,7 @@ export default function SpaceCloudTab({
     try {
       // ── Standard-Pfad: nur Haus-Wolke-Upload (kein Cross-Owner) ──────
       if (!recipient) {
-        const upload = await getSpaceUploadUrl(signingKey, actorAregolandId, spaceId, currentParentId);
+        const upload = await getSpaceUploadUrl(signingKey, actorDeviceId, spaceId, currentParentId);
         let putBody: Blob | File = file;
         let putMime = file.type || 'application/octet-stream';
         let storedSize = file.size;
@@ -447,9 +447,9 @@ export default function SpaceCloudTab({
         const result = await uploadBlobToSpaceChain(
           candidates, body, putMime,
           // 1227c: Cross-Device-Kontext für aregoland-desktop in der Haus-Chain.
-          signingKey ? { signingKey, requester: actorAregolandId } : undefined,
+          signingKey ? { signingKey, requester: actorDeviceId } : undefined,
         );
-        await commitSpaceFile(signingKey, actorAregolandId, spaceId, {
+        await commitSpaceFile(signingKey, actorDeviceId, spaceId, {
           file_id: upload.file_id,
           folder_id: currentParentId,
           name: file.name,
@@ -466,7 +466,7 @@ export default function SpaceCloudTab({
       // Haus-Blob: SCv1 wie Standard. Patient-Blob: PWCv1 mit Empfänger-
       // Public-Key. Server reicht zwei Upload-URLs (Haus + Patient-Storage),
       // sender lädt beide hoch und commit-tet atomar.
-      const recipientInfo = await lookupRecipientPublicKey(recipient.aregolandId);
+      const recipientInfo = await lookupRecipientPublicKey(recipient.deviceId);
       const plaintext = await file.arrayBuffer();
       // Haus-Blob.
       let spaceBody: Blob = file;
@@ -483,12 +483,12 @@ export default function SpaceCloudTab({
       }
       // Patient-Blob.
       const patientBlob = await encryptForRecipient(
-        recipient.aregolandId, recipientInfo.public_key_jwk, plaintext,
+        recipient.deviceId, recipientInfo.public_key_jwk, plaintext,
       );
       // URLs holen + beide Bodys hochladen.
       const urls = await getCrossOwnerUploadUrls(
-        signingKey, actorAregolandId, spaceId, currentParentId,
-        recipient.aregolandId, mimeType,
+        signingKey, actorDeviceId, spaceId, currentParentId,
+        recipient.deviceId, mimeType,
       );
       const spacePut = await fetch(urls.space_upload_url, {
         method: 'PUT',
@@ -502,10 +502,10 @@ export default function SpaceCloudTab({
         body: patientBlob,
       });
       if (!patientPut.ok) throw new Error(`cross_owner_patient_put_${patientPut.status}`);
-      await commitCrossOwnerFile(signingKey, actorAregolandId, {
+      await commitCrossOwnerFile(signingKey, actorDeviceId, {
         space_id: spaceId,
         space_name: spaceName,
-        recipient_aregoland_id: recipient.aregolandId,
+        recipient_aregoland_id: recipient.deviceId,
         recipient_public_key_jwk: recipientInfo.public_key_jwk,
         space_file_id: urls.space_file_id,
         space_storage_key: urls.space_storage_key,
@@ -523,7 +523,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorAregolandId, spaceId, spaceName, currentParentId, reload, pendingRecipient]);
+  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient]);
 
   // 1226b: Lösch-Kennzeichen-Setzen pro Haus-Wolke-Datei.
   const [deletableAfterTarget, setDeletableAfterTarget] = useState<SpaceCloudFile | null>(null);
@@ -535,7 +535,7 @@ export default function SpaceCloudTab({
     try {
       const value = deletableAfterValue.trim();
       await setSpaceFileDeletableAfter(
-        signingKey, actorAregolandId, spaceId, deletableAfterTarget.id, value || null,
+        signingKey, actorDeviceId, spaceId, deletableAfterTarget.id, value || null,
       );
       setDeletableAfterTarget(null);
       setDeletableAfterValue('');
@@ -545,7 +545,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [deletableAfterTarget, deletableAfterValue, signingKey, actorAregolandId, spaceId, reload]);
+  }, [deletableAfterTarget, deletableAfterValue, signingKey, actorDeviceId, spaceId, reload]);
 
   // 1253b (Card 10.18): Tag-Liste anpassen — Diff gegen Bestand, dann
   // Add/Remove sequenziell gegen die Single-Tag-Endpoints (Sub 1253a).
@@ -555,7 +555,7 @@ export default function SpaceCloudTab({
     setTagsError(null);
     try {
       await setSpaceFileTags(
-        signingKey, actorAregolandId, spaceId, tagsTarget.id,
+        signingKey, actorDeviceId, spaceId, tagsTarget.id,
         tagsTarget.tags ?? [], newTags,
       );
       setTagsTarget(null);
@@ -565,7 +565,7 @@ export default function SpaceCloudTab({
     } finally {
       setTagsBusy(false);
     }
-  }, [signingKey, tagsTarget, canWrite, actorAregolandId, spaceId, reload]);
+  }, [signingKey, tagsTarget, canWrite, actorDeviceId, spaceId, reload]);
 
   // 1243: Versions-Aktionen (Card 10.17).
   const openVersionsSheet = useCallback(async (file: SpaceCloudFile) => {
@@ -575,24 +575,24 @@ export default function SpaceCloudTab({
     setVersionsBusy(true);
     try {
       if (!signingKey) throw new Error('signing_key_required');
-      const data = await getSpaceFileVersions(signingKey, actorAregolandId, spaceId, file.id);
+      const data = await getSpaceFileVersions(signingKey, actorDeviceId, spaceId, file.id);
       setVersionsData(data);
     } catch (err) {
       setVersionsError(err instanceof Error ? err.message : 'versions_load_failed');
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorAregolandId, spaceId]);
+  }, [signingKey, actorDeviceId, spaceId]);
 
   const refreshSpaceVersions = useCallback(async () => {
     if (!versionsTarget || !signingKey) return;
     try {
-      const data = await getSpaceFileVersions(signingKey, actorAregolandId, spaceId, versionsTarget.id);
+      const data = await getSpaceFileVersions(signingKey, actorDeviceId, spaceId, versionsTarget.id);
       setVersionsData(data);
     } catch (err) {
       setVersionsError(err instanceof Error ? err.message : 'versions_load_failed');
     }
-  }, [signingKey, actorAregolandId, spaceId, versionsTarget]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget]);
 
   const handleSpaceNewVersionSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -602,7 +602,7 @@ export default function SpaceCloudTab({
     setVersionsError(null);
     try {
       const upload = await getSpaceFileVersionUploadUrl(
-        signingKey, actorAregolandId, spaceId, versionsTarget.id, 'application/octet-stream',
+        signingKey, actorDeviceId, spaceId, versionsTarget.id, 'application/octet-stream',
       );
       const plaintext = await file.arrayBuffer();
       let body: Blob;
@@ -624,9 +624,9 @@ export default function SpaceCloudTab({
           }];
       const result = await uploadBlobToSpaceChain(
         candidates, body, 'application/octet-stream',
-        signingKey ? { signingKey, requester: actorAregolandId } : undefined,
+        signingKey ? { signingKey, requester: actorDeviceId } : undefined,
       );
-      const updated = await commitSpaceFileVersion(signingKey, actorAregolandId, spaceId, {
+      const updated = await commitSpaceFileVersion(signingKey, actorDeviceId, spaceId, {
         file_id: versionsTarget.id,
         version_id: upload.version_id,
         storage_key: result.storage_key,
@@ -647,7 +647,7 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorAregolandId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload]);
 
   const handleRestoreSpaceVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
@@ -655,7 +655,7 @@ export default function SpaceCloudTab({
     setVersionsBusy(true);
     setVersionsError(null);
     try {
-      const updated = await restoreSpaceFileVersion(signingKey, actorAregolandId, spaceId, versionsTarget.id, versionId);
+      const updated = await restoreSpaceFileVersion(signingKey, actorDeviceId, spaceId, versionsTarget.id, versionId);
       setVersionsTarget(updated);
       await refreshSpaceVersions();
       await reload();
@@ -664,7 +664,7 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorAregolandId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload]);
 
   const handleDeleteSpaceVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
@@ -672,21 +672,21 @@ export default function SpaceCloudTab({
     setVersionsBusy(true);
     setVersionsError(null);
     try {
-      await deleteSpaceFileVersion(signingKey, actorAregolandId, spaceId, versionsTarget.id, versionId);
+      await deleteSpaceFileVersion(signingKey, actorDeviceId, spaceId, versionsTarget.id, versionId);
       await refreshSpaceVersions();
     } catch (err) {
       setVersionsError(err instanceof Error ? err.message : 'version_delete_failed');
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorAregolandId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions]);
 
   const handleChangeSpaceRetention = useCallback(async (mode: SpaceRetentionMode | null, value: number | null) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
     setVersionsBusy(true);
     setVersionsError(null);
     try {
-      const updated = await setSpaceFileRetention(signingKey, actorAregolandId, spaceId, versionsTarget.id, mode, value);
+      const updated = await setSpaceFileRetention(signingKey, actorDeviceId, spaceId, versionsTarget.id, mode, value);
       setVersionsTarget(updated);
       await refreshSpaceVersions();
     } catch (err) {
@@ -694,7 +694,7 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorAregolandId, spaceId, versionsTarget, canWrite, refreshSpaceVersions]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, refreshSpaceVersions]);
 
   // 1226b: Lösch-Anfrage-Decide (Admin).
   const [decideTarget, setDecideTarget] = useState<SpaceCloudFileDeleteRequest | null>(null);
@@ -705,7 +705,7 @@ export default function SpaceCloudTab({
     setError(null);
     try {
       await decideSpaceCloudFileDeleteRequest(
-        signingKey, actorAregolandId, spaceId, decideTarget.id, decision, decideReason.trim(),
+        signingKey, actorDeviceId, spaceId, decideTarget.id, decision, decideReason.trim(),
       );
       setDecideTarget(null);
       setDecideReason('');
@@ -715,7 +715,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [decideTarget, decideReason, signingKey, actorAregolandId, spaceId, reload]);
+  }, [decideTarget, decideReason, signingKey, actorDeviceId, spaceId, reload]);
 
   // 1226b: Open-Decide-Dialog für die Datei via ihrer pending-request-ID.
   const openDecideForFile = useCallback((requestId: string) => {
@@ -730,10 +730,10 @@ export default function SpaceCloudTab({
     // deren Storage-Provider `aregoland-desktop` ist (Verwalter-PC).
     // 266j: Download-URL verlangt jetzt eine Gründer-Signatur.
     if (!signingKey) throw new Error('signing_key_required');
-    const descr = await getSpaceDownloadDescriptor(signingKey, actorAregolandId, spaceId, file.id);
+    const descr = await getSpaceDownloadDescriptor(signingKey, actorDeviceId, spaceId, file.id);
     const raw = await fetchSpaceCloudBlob(descr.url, 'application/octet-stream', {
       desktopBridgeToken: descr.desktopBridgeToken,
-      crossDevice: signingKey ? { signingKey, requester: actorAregolandId } : undefined,
+      crossDevice: signingKey ? { signingKey, requester: actorDeviceId } : undefined,
     });
     if (file.mls_epoch != null) {
       const plain = await decryptSpaceFileDownload(spaceId, raw, file.mls_epoch);
@@ -741,7 +741,7 @@ export default function SpaceCloudTab({
     }
     // Klartext-Pfad (Pre-MLS oder Sub-MLS-Schwelle-Raum) — Body ist schon Klartext.
     return new Blob([await raw.arrayBuffer()], { type: file.mime_type || 'application/octet-stream' });
-  }, [actorAregolandId, spaceId, signingKey]);
+  }, [actorDeviceId, spaceId, signingKey]);
 
   // 1229a (Card 10.8): Haus-Wolke-Signieren — Schreibrecht ist Voraussetzung
   // (Rollen-Gating spiegelt die anderen Haus-Aktionen). PAdES/Detached-Wahl
@@ -757,7 +757,7 @@ export default function SpaceCloudTab({
         ownerType: 'space',
         ownerId: spaceId,
         fileId: file.id,
-        signerAregolandId: actorAregolandId,
+        signerDeviceId: actorDeviceId,
         fileBytes: bytes,
         mimeType: file.mime_type,
       });
@@ -767,7 +767,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, canWrite, loadSpaceFileBlob, spaceId, actorAregolandId]);
+  }, [signingKey, canWrite, loadSpaceFileBlob, spaceId, actorDeviceId]);
 
   const handleVerifyFile = useCallback(async (file: SpaceCloudFile) => {
     setVerifyTarget(file);
@@ -775,12 +775,12 @@ export default function SpaceCloudTab({
     setVerifyError(null);
     setVerifyBusy(true);
     try {
-      const sigs = await listFileSignatures(actorAregolandId, 'space', spaceId, file.id);
+      const sigs = await listFileSignatures(actorDeviceId, 'space', spaceId, file.id);
       setVerifySignatures(sigs);
       // 1248a: Anzeigenamen für Signierer, die nicht (mehr) im
       // `spaceMembers`-Lookup auftauchen, fallback-weise aus dem öffentlichen
       // Directory nachladen. Mitglieder mit Treffer brauchen keinen Round-Trip.
-      const memberIds = new Set(spaceMembers.map((m) => m.aregolandId));
+      const memberIds = new Set(spaceMembers.map((m) => m.deviceId));
       const unique = Array.from(new Set(sigs.map((s) => s.signer_aregoland_id)));
       const missing = unique.filter((id) =>
         !memberIds.has(id) && verifySignerNames[id] === undefined,
@@ -798,7 +798,7 @@ export default function SpaceCloudTab({
     } finally {
       setVerifyBusy(false);
     }
-  }, [actorAregolandId, spaceId, spaceMembers, verifySignerNames]);
+  }, [actorDeviceId, spaceId, spaceMembers, verifySignerNames]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
@@ -827,7 +827,7 @@ export default function SpaceCloudTab({
     setBusy('rename');
     try {
       if (renameTarget.kind === 'folder') {
-        await renameSpaceFolder(signingKey, actorAregolandId, spaceId, renameTarget.id, newName);
+        await renameSpaceFolder(signingKey, actorDeviceId, spaceId, renameTarget.id, newName);
       }
       setRenameTarget(null);
       setRenameName('');
@@ -837,7 +837,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [renameTarget, renameName, signingKey, actorAregolandId, spaceId, reload]);
+  }, [renameTarget, renameName, signingKey, actorDeviceId, spaceId, reload]);
 
   // Löschen: founder/admin dürfen alles; andere Rollen dürfen nur eigene
   // Einträge entfernen. Der Server prüft die Identität via Signatur, aber
@@ -845,8 +845,8 @@ export default function SpaceCloudTab({
   const canDeleteEntry = useCallback((entry: ListEntry): boolean => {
     if (canDelete) return true;
     if (!canWrite) return false;
-    return entry.createdBy === actorAregolandId;
-  }, [canDelete, canWrite, actorAregolandId]);
+    return entry.createdBy === actorDeviceId;
+  }, [canDelete, canWrite, actorDeviceId]);
 
   // 1224b: Provider-Chain laden + speichern. Schreibrecht ist die Voraussetzung.
   const openChainSheet = useCallback(async (folderId: string, name: string) => {
@@ -856,7 +856,7 @@ export default function SpaceCloudTab({
     setChainError(null);
     setChainBusy(true);
     try {
-      const resp = await getSpaceFolderProviderChain(actorAregolandId, spaceId, folderId);
+      const resp = await getSpaceFolderProviderChain(actorDeviceId, spaceId, folderId);
       setChain(resp.providers.map((p) => ({ ...p })));
       setChainAccepted(resp.accepted_providers);
     } catch (err) {
@@ -864,7 +864,7 @@ export default function SpaceCloudTab({
     } finally {
       setChainBusy(false);
     }
-  }, [canWrite, actorAregolandId, spaceId, t]);
+  }, [canWrite, actorDeviceId, spaceId, t]);
 
   const handleChainSave = useCallback(async (next: ProviderChainEntry[]) => {
     if (!chainTarget || !signingKey) return;
@@ -872,7 +872,7 @@ export default function SpaceCloudTab({
     setChainError(null);
     try {
       const resp = await setSpaceFolderProviderChain(
-        signingKey, actorAregolandId, spaceId, chainTarget.id,
+        signingKey, actorDeviceId, spaceId, chainTarget.id,
         next.map((e) => ({ provider: e.provider, config: e.config })),
       );
       setChain(resp.providers.map((p) => ({ ...p })));
@@ -882,7 +882,7 @@ export default function SpaceCloudTab({
     } finally {
       setChainBusy(false);
     }
-  }, [chainTarget, signingKey, actorAregolandId, spaceId, t]);
+  }, [chainTarget, signingKey, actorDeviceId, spaceId, t]);
 
   const handleDelete = useCallback(async (entry: ListEntry) => {
     if (!signingKey) return;
@@ -894,9 +894,9 @@ export default function SpaceCloudTab({
     setBusy(`delete-${entry.id}`);
     try {
       if (entry.kind === 'folder') {
-        await deleteSpaceFolder(signingKey, actorAregolandId, spaceId, entry.id);
+        await deleteSpaceFolder(signingKey, actorDeviceId, spaceId, entry.id);
       } else {
-        await deleteSpaceFile(signingKey, actorAregolandId, spaceId, entry.id);
+        await deleteSpaceFile(signingKey, actorDeviceId, spaceId, entry.id);
       }
       await reload();
     } catch (err) {
@@ -904,22 +904,22 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorAregolandId, spaceId, reload, t, canDeleteEntry]);
+  }, [signingKey, actorDeviceId, spaceId, reload, t, canDeleteEntry]);
 
   // ── 1242: Papierkorb-Aktionen ───────────────────────────────────────────
   const reloadTrash = useCallback(async () => {
-    if (!actorAregolandId || !signingKey) return;
+    if (!actorDeviceId || !signingKey) return;
     setTrashLoading(true);
     setTrashError(null);
     try {
-      const list = await listSpaceTrashFiles(signingKey, actorAregolandId, spaceId);
+      const list = await listSpaceTrashFiles(signingKey, actorDeviceId, spaceId);
       setTrashFiles(list);
     } catch (err) {
       setTrashError(err instanceof Error ? err.message : 'load_failed');
     } finally {
       setTrashLoading(false);
     }
-  }, [signingKey, actorAregolandId, spaceId]);
+  }, [signingKey, actorDeviceId, spaceId]);
 
   useEffect(() => {
     if (showTrash) void reloadTrash();
@@ -929,7 +929,7 @@ export default function SpaceCloudTab({
     if (!signingKey) return;
     setBusy(`restore-${file.id}`);
     try {
-      await restoreSpaceFile(signingKey, actorAregolandId, spaceId, file.id);
+      await restoreSpaceFile(signingKey, actorDeviceId, spaceId, file.id);
       await reloadTrash();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'restore_failed';
@@ -939,28 +939,28 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorAregolandId, spaceId, reloadTrash, t]);
+  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t]);
 
   const handleSpacePurge = useCallback(async (file: SpaceCloudFile) => {
     if (!signingKey) return;
     if (!window.confirm(t('spaceCloud.trash.confirmPurge', { name: file.name }))) return;
     setBusy(`purge-${file.id}`);
     try {
-      await purgeSpaceFile(signingKey, actorAregolandId, spaceId, file.id);
+      await purgeSpaceFile(signingKey, actorDeviceId, spaceId, file.id);
       await reloadTrash();
     } catch {
       setTrashError(t('spaceCloud.trash.purgeFailed'));
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorAregolandId, spaceId, reloadTrash, t]);
+  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t]);
 
   const handleSpaceEmptyTrash = useCallback(async () => {
     if (!signingKey) return;
     if (!window.confirm(t('spaceCloud.trash.confirmEmptyAll'))) return;
     setBusy('empty-trash');
     try {
-      const result = await emptySpaceTrash(signingKey, actorAregolandId, spaceId);
+      const result = await emptySpaceTrash(signingKey, actorDeviceId, spaceId);
       await reloadTrash();
       setTrashError(t('spaceCloud.trash.emptyAllResult', { count: result.purged }));
     } catch {
@@ -968,7 +968,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorAregolandId, spaceId, reloadTrash, t]);
+  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t]);
 
   const handleListKeyDown = useCallback((e: React.KeyboardEvent<HTMLUListElement>) => {
     if (entries.length === 0) return;
@@ -996,7 +996,7 @@ export default function SpaceCloudTab({
   // Rollen-Gating (canWrite/canDelete) bleibt identisch zur Liste.
   const fileMenuItems = useCallback((file: SpaceCloudFile): ReactNode => {
     const pendingId = pendingByFileId.get(file.id)?.id;
-    const allowedDelete = canDelete || (canWrite && file.created_by_aregoland_id === actorAregolandId);
+    const allowedDelete = canDelete || (canWrite && file.created_by_aregoland_id === actorDeviceId);
     return (
       <>
         <DropdownMenu.Item
@@ -1072,12 +1072,12 @@ export default function SpaceCloudTab({
         )}
       </>
     );
-  }, [pendingByFileId, canDelete, canWrite, actorAregolandId, handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, openDecideForFile, handleDelete, t]);
+  }, [pendingByFileId, canDelete, canWrite, actorDeviceId, handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, openDecideForFile, handleDelete, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   // Sichtbar nur, wenn es überhaupt eine Aktion gibt (mirror der Listen-Logik).
   const renderFileMenu = useCallback((file: SpaceCloudFile): ReactNode => {
-    const allowedDelete = canDelete || (canWrite && file.created_by_aregoland_id === actorAregolandId);
+    const allowedDelete = canDelete || (canWrite && file.created_by_aregoland_id === actorDeviceId);
     if (!canWrite && !allowedDelete) return null;
     return (
       <DropdownMenu.Root>
@@ -1100,7 +1100,7 @@ export default function SpaceCloudTab({
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
     );
-  }, [fileMenuItems, canWrite, canDelete, actorAregolandId, t]);
+  }, [fileMenuItems, canWrite, canDelete, actorDeviceId, t]);
 
   if (!canRead) {
     return (
@@ -1537,11 +1537,11 @@ export default function SpaceCloudTab({
                           <div>{t('spaceCloud.createdAt', { date: formatDateDe(entry.createdAt) })}</div>
                         )}
                         {/* Cross-Owner-Audit — an wen ausgeliefert. */}
-                        {entry.recipientAregolandId && (
+                        {entry.recipientDeviceId && (
                           <div className="text-teal-400">
                             {t('spaceCloud.deliveredTo', {
-                              name: spaceMembers.find((m) => m.aregolandId === entry.recipientAregolandId)?.displayName
-                                || entry.recipientAregolandId,
+                              name: spaceMembers.find((m) => m.deviceId === entry.recipientDeviceId)?.displayName
+                                || entry.recipientDeviceId,
                               date: formatDateDe(entry.recipientReceivedAt || entry.createdAt),
                             })}
                           </div>
@@ -1723,7 +1723,7 @@ export default function SpaceCloudTab({
       {/* Verschieben-Dialog */}
       {moveTarget && signingKey && (
         <SpaceMoveDialog
-          actorAregolandId={actorAregolandId}
+          actorDeviceId={actorDeviceId}
           spaceId={spaceId}
           spaceName={spaceName}
           signingKey={signingKey}
@@ -1744,8 +1744,8 @@ export default function SpaceCloudTab({
         errorMessage={chainError}
         onClose={() => setChainTarget(null)}
         onSave={(next) => void handleChainSave(next)}
-        onTestConnection={signingKey && actorAregolandId
-          ? (provider, config) => testCloudProviderConnection(signingKey, actorAregolandId, provider, config)
+        onTestConnection={signingKey && actorDeviceId
+          ? (provider, config) => testCloudProviderConnection(signingKey, actorDeviceId, provider, config)
           : undefined}
       />
 
@@ -1756,13 +1756,13 @@ export default function SpaceCloudTab({
             <p className="text-xs text-gray-500 mb-2">{t('spaceCloud.sendToMemberRecipientLabel')}</p>
             <ul className="space-y-1 max-h-72 overflow-y-auto" role="listbox" aria-label={t('spaceCloud.sendToMemberRecipientLabel')}>
               {recipientOptions.map((m) => (
-                <li key={m.aregolandId}>
+                <li key={m.deviceId}>
                   <button
                     type="button"
                     onClick={() => handleRecipientPicked(m)}
                     className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-lg bg-gray-900 hover:bg-gray-700 text-white text-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
                   >
-                    <span className="truncate">{m.displayName || m.aregolandId}</span>
+                    <span className="truncate">{m.displayName || m.deviceId}</span>
                     <Send size={14} aria-hidden="true" className="text-teal-400 shrink-0" />
                   </button>
                 </li>
@@ -1898,7 +1898,7 @@ export default function SpaceCloudTab({
             {decideTarget && (
               <DialogDescription className="text-sm text-gray-300 mb-3 space-y-2">
                 <div>{t('spaceCloud.deleteRequestFromHint', {
-                  name: spaceMembers.find((m) => m.aregolandId === decideTarget.requested_by_aregoland_id)?.displayName
+                  name: spaceMembers.find((m) => m.deviceId === decideTarget.requested_by_aregoland_id)?.displayName
                     || decideTarget.requested_by_aregoland_id,
                 })}</div>
                 <div className="text-xs text-gray-400">
@@ -1973,7 +1973,7 @@ export default function SpaceCloudTab({
                   // 1248a: Anzeigename = Mitglied (primär aus spaceMembers,
                   // damit aktuelle Haus-Namen Vorrang haben) → sonst aus dem
                   // /directory/public-key-Cache (Ex-Mitglieder, Fremd-Signierer).
-                  const signerName = spaceMembers.find((m) => m.aregolandId === sig.signer_aregoland_id)?.displayName
+                  const signerName = spaceMembers.find((m) => m.deviceId === sig.signer_aregoland_id)?.displayName
                     || verifySignerNames[sig.signer_aregoland_id]
                     || '';
                   return (
@@ -2037,7 +2037,7 @@ function SpaceModeButton({ active, onClick, label, icon }: {
 }
 
 interface SpaceMoveDialogProps {
-  actorAregolandId: string;
+  actorDeviceId: string;
   spaceId: string;
   spaceName: string;
   signingKey: SigningKey;
@@ -2047,7 +2047,7 @@ interface SpaceMoveDialogProps {
   onError: (msg: string) => void;
 }
 
-function SpaceMoveDialog({ actorAregolandId, spaceId, spaceName, signingKey, target, onClose, onDone, onError }: SpaceMoveDialogProps) {
+function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target, onClose, onDone, onError }: SpaceMoveDialogProps) {
   const { t } = useTranslation();
   const [crumbs, setCrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: spaceName }]);
   const [folders, setFolders] = useState<SpaceCloudFolder[]>([]);
@@ -2058,18 +2058,18 @@ function SpaceMoveDialog({ actorAregolandId, spaceId, spaceName, signingKey, tar
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    listSpaceFolders(actorAregolandId, spaceId, currentParentId)
+    listSpaceFolders(actorDeviceId, spaceId, currentParentId)
       .then((list) => { if (!cancelled) setFolders(list.filter((f) => f.id !== target.id)); })
       .catch(() => { if (!cancelled) setFolders([]); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [actorAregolandId, spaceId, currentParentId, target.id]);
+  }, [actorDeviceId, spaceId, currentParentId, target.id]);
 
   const handleMoveHere = useCallback(async () => {
     setBusy(true);
     try {
       if (target.kind === 'folder') {
-        await moveSpaceFolder(signingKey, actorAregolandId, spaceId, target.id, currentParentId);
+        await moveSpaceFolder(signingKey, actorDeviceId, spaceId, target.id, currentParentId);
       }
       await onDone();
     } catch (err) {
@@ -2079,7 +2079,7 @@ function SpaceMoveDialog({ actorAregolandId, spaceId, spaceName, signingKey, tar
     } finally {
       setBusy(false);
     }
-  }, [target, signingKey, actorAregolandId, spaceId, currentParentId, onDone, onError, onClose, t]);
+  }, [target, signingKey, actorDeviceId, spaceId, currentParentId, onDone, onError, onClose, t]);
 
   return (
     <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">

@@ -7,7 +7,7 @@
 // der Gründer (gruender_id aus public_spaces) den Snapshot signieren: ECDSA-
 // Signatur über `calendar-broadcast|<spaceId>|<senderId>|<ts>|<events_json>`
 // (±5 min gegen Replay, events_json bindet den exakten Snapshot), geprüft über den
-// selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk) bzw. den
+// selbst-zertifizierenden Public-Key (deriveDeviceIdFromJwk) bzw. den
 // Verzeichnis-Schlüssel.
 //
 // Geprüft wird:
@@ -56,9 +56,9 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende Pfad greift.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -75,8 +75,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 async function run() {
@@ -119,11 +119,11 @@ async function run() {
     await check('setup: öffentlichen Raum registrieren', async () => {
       // Aufgabe 193b: POST /spaces verlangt jetzt einen Gründer-Nachweis.
       const ts = Date.now();
-      const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.aregolandId}|${ts}`);
+      const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.deviceId}|${ts}`);
       const res = await fetch(`${BASE}/spaces`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ space_id: spaceId, name: 'Smoke-Raum', gruender_id: founder.aregolandId, signature: sig, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: spaceId, name: 'Smoke-Raum', gruender_id: founder.deviceId, signature: sig, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
     });
@@ -144,12 +144,12 @@ async function run() {
 
     await check('2. Nicht-Gründer (gültig signiert) → 403 not_founder', async () => {
       const ts = Date.now();
-      const canonical = `calendar-broadcast|${spaceId}|${mallory.aregolandId}|${ts}|${eventsJson}`;
+      const canonical = `calendar-broadcast|${spaceId}|${mallory.deviceId}|${ts}|${eventsJson}`;
       const sig = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: eventsJson, sender_id: mallory.aregolandId, signature: sig, timestamp: ts, public_key_jwk: mallory.publicKeyJwk }),
+        body: JSON.stringify({ events_json: eventsJson, sender_id: mallory.deviceId, signature: sig, timestamp: ts, public_key_jwk: mallory.publicKeyJwk }),
       });
       assertEq(res.status, 403, 'status');
       const data = await res.json().catch(() => ({}));
@@ -158,12 +158,12 @@ async function run() {
 
     await check('3. veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const ts = Date.now() - 6 * 60 * 1000; // 6 min alt, außerhalb ±5 min
-      const canonical = `calendar-broadcast|${spaceId}|${founder.aregolandId}|${ts}|${eventsJson}`;
+      const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${eventsJson}`;
       const sig = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: eventsJson, sender_id: founder.aregolandId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ events_json: eventsJson, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -174,13 +174,13 @@ async function run() {
       const ts = Date.now();
       // Gründer signiert den echten Snapshot, Angreifer hängt einen anderen
       // events_json an dieselbe Signatur — Snapshot-Bindung muss das fangen.
-      const canonical = `calendar-broadcast|${spaceId}|${founder.aregolandId}|${ts}|${eventsJson}`;
+      const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${eventsJson}`;
       const sig = await signCanonical(founder.privateKey, canonical);
       const tampered = JSON.stringify([{ post_id: 'evil', title: 'Fake', event_date: '2026-12-31', public: true }]);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: tampered, sender_id: founder.aregolandId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ events_json: tampered, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -189,12 +189,12 @@ async function run() {
 
     await check('5. gültiger Gründer-Nachweis → 200 ok', async () => {
       const ts = Date.now();
-      const canonical = `calendar-broadcast|${spaceId}|${founder.aregolandId}|${ts}|${eventsJson}`;
+      const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${eventsJson}`;
       const sig = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: eventsJson, sender_id: founder.aregolandId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ events_json: eventsJson, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
@@ -212,12 +212,12 @@ async function run() {
       ];
       const mixedJson = JSON.stringify(mixed);
       const ts = Date.now();
-      const canonical = `calendar-broadcast|${spaceId}|${founder.aregolandId}|${ts}|${mixedJson}`;
+      const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${mixedJson}`;
       const sig = await signCanonical(founder.privateKey, canonical);
       const pushRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: mixedJson, sender_id: founder.aregolandId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ events_json: mixedJson, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(pushRes.status, 200, 'push status');
 

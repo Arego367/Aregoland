@@ -21,7 +21,7 @@ export interface OwnSenderKey {
 }
 
 export interface ReceivedSenderKey {
-  senderAregolandId: string;
+  senderDeviceId: string;
   channelId: string;
   keyBase64: string;
   receivedAt: string;
@@ -76,16 +76,16 @@ function writeReceived(map: ReceivedMap): void {
 }
 
 export function loadReceivedSenderKey(
-  senderAregolandId: string,
+  senderDeviceId: string,
   channelId: string,
 ): ReceivedSenderKey | null {
-  return readReceived()[senderAregolandId]?.[channelId] ?? null;
+  return readReceived()[senderDeviceId]?.[channelId] ?? null;
 }
 
 export function saveReceivedSenderKey(entry: ReceivedSenderKey): void {
   const map = readReceived();
-  if (!map[entry.senderAregolandId]) map[entry.senderAregolandId] = {};
-  map[entry.senderAregolandId][entry.channelId] = entry;
+  if (!map[entry.senderDeviceId]) map[entry.senderDeviceId] = {};
+  map[entry.senderDeviceId][entry.channelId] = entry;
   writeReceived(map);
   dispatchSenderKeysChanged(entry.channelId);
 }
@@ -105,10 +105,10 @@ export function listSendersWithReceivedKey(channelId: string): string[] {
 }
 
 /** Räumt alle empfangenen Keys eines Absenders auf (z.B. nach Austritt). */
-export function dropReceivedSenderKeysOf(senderAregolandId: string): void {
+export function dropReceivedSenderKeysOf(senderDeviceId: string): void {
   const map = readReceived();
-  if (map[senderAregolandId]) {
-    delete map[senderAregolandId];
+  if (map[senderDeviceId]) {
+    delete map[senderDeviceId];
     writeReceived(map);
   }
 }
@@ -151,11 +151,11 @@ export function subscribeSenderKeysChanged(
  */
 export function isChannelEncryptedReady(
   channelId: string,
-  myAregolandId: string,
+  myDeviceId: string,
   memberIds: string[],
 ): boolean {
   if (!loadOwnSenderKey(channelId)) return false;
-  const others = memberIds.filter(id => id !== myAregolandId);
+  const others = memberIds.filter(id => id !== myDeviceId);
   if (others.length === 0) return false; // 1-Mitglied-Channel: Plaintext (kein Empfänger)
   const received = readReceived();
   return others.every(id => !!received[id]?.[channelId]);

@@ -4,7 +4,7 @@ export type AbsenceStatusType = "sick" | "vacation" | "homeoffice" | "other";
 
 export interface MemberAbsenceStatus {
   id: string;
-  memberId: string;         // aregolandId
+  memberId: string;         // deviceId
   spaceId: string;
   type: AbsenceStatusType;
   label?: string;           // Freitext für "other"
@@ -12,7 +12,7 @@ export interface MemberAbsenceStatus {
   endDate?: string;         // optional, für mehrtägig
   note?: string;            // nur für Moderator sichtbar
   reportedAt: string;       // ISO datetime
-  reportedBy: string;       // aregolandId (Eltern melden für Kind)
+  reportedBy: string;       // deviceId (Eltern melden für Kind)
   childId?: string;         // wenn Elternteil für Kind meldet
   displayName?: string;     // Anzeigename des Betroffenen (Kind ist oft kein Space-Member)
 }
@@ -43,7 +43,7 @@ export interface BookingSlot {
   templateId: string;
   startTime: string;        // HH:mm
   endTime: string;          // HH:mm
-  bookedBy?: string;        // aregolandId — null = frei
+  bookedBy?: string;        // deviceId — null = frei
   bookedAt?: string;        // ISO datetime
   status: SlotStatus;
 }
@@ -52,7 +52,7 @@ export interface BookingTemplate {
   id: string;
   spaceId: string;
   title: string;            // z.B. "Elternsprechtag Mai 2026"
-  createdBy: string;        // Moderator aregolandId
+  createdBy: string;        // Moderator deviceId
   date: string;             // ISO YYYY-MM-DD
   startTime: string;        // HH:mm — Fenster-Start
   endTime: string;          // HH:mm — Fenster-Ende
@@ -67,7 +67,7 @@ export interface BookingTemplate {
 export interface BookingRequest {
   id: string;
   templateId: string;
-  requestedBy: string;      // aregolandId
+  requestedBy: string;      // deviceId
   preferredTimes?: string[];
   message?: string;
   status: BookingRequestStatus;
@@ -126,7 +126,7 @@ export type RecurrenceFreq = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 export type InviteStatus = 'pending' | 'accepted' | 'declined' | 'maybe';
 
 export interface EventInvitee {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   status: InviteStatus;
 }
@@ -155,7 +155,7 @@ export interface CalendarEvent {
   rrule?: string;      // RFC 5545 RRULE string, e.g. "FREQ=WEEKLY;INTERVAL=1;COUNT=10"
   exdates?: string[];  // Exception dates (YYYY-MM-DD) excluded from recurrence
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
-  organizerAregolandId?: string;  // Who created/owns this event
+  organizerDeviceId?: string;  // Who created/owns this event
   shielded?: boolean;   // Privacy-Shield (Lite): event stays local — never shared to spaces or invitees. Still syncs to own devices via device-sync.
   // Privacy-Shield (Voll, 1179) — Whitelist berechtigter Empfänger.
   // Greift nur wenn shielded === true.
@@ -283,14 +283,14 @@ export interface TimetableEntry {
   substituteRoom?: string;
   statusNote?: string;
   updatedAt: string;            // ISO datetime
-  createdBy: string;            // aregolandId
+  createdBy: string;            // deviceId
 }
 
 // ── Child Schedule / OGS / Bus types ──
 
 export interface ChildScheduleConfig {
   id: string;
-  childId: string;              // aregolandId
+  childId: string;              // deviceId
   spaceId: string;
   ogsStart?: string;            // HH:mm
   ogsEnd?: string;              // HH:mm
@@ -299,7 +299,7 @@ export interface ChildScheduleConfig {
   hortStart?: string;           // HH:mm
   hortEnd?: string;             // HH:mm
   notes?: string;
-  updatedBy: string;            // aregolandId
+  updatedBy: string;            // deviceId
   updatedAt: string;            // ISO datetime
 }
 
@@ -314,7 +314,7 @@ export interface SchoolHoliday {
   startDate: string;            // ISO YYYY-MM-DD
   endDate: string;              // ISO YYYY-MM-DD
   type: SchoolHolidayType;
-  createdBy: string;            // aregolandId
+  createdBy: string;            // deviceId
 }
 
 // ── Day Plan (aggregated view) types ──
@@ -380,12 +380,12 @@ export interface TaskReminder {
  *
  * Wenn ein Sender eine Aufgabe mit Mitgliedern teilt, wird sie zum kollaborativen
  * Objekt: jede eingeladene Person trägt ihren eigenen Erledigt-Status. Das
- * lokale Gerät zeigt den Status der eigenen `aregolandId`; die anderen Stati
+ * lokale Gerät zeigt den Status der eigenen `deviceId`; die anderen Stati
  * werden via `task_status_update`-Pakete von den jeweiligen Peers gemerged
  * (Last-Write-Wins via `updatedAt`).
  */
 export interface TaskInvitedMember {
-  aregolandId: string;
+  deviceId: string;
   name: string;
   status: TaskStatus;
   /** ISO datetime — LWW-Anker für den Pro-Person-Status. */
@@ -399,7 +399,7 @@ export interface TaskInvitedMember {
  * in `Task.invitedMembers`.
  */
 export interface TaskListInvitedMember {
-  aregolandId: string;
+  deviceId: string;
   name: string;
   role: 'editor';
 }
@@ -474,11 +474,11 @@ export interface Task {
    * Die *eigene* Sicht (lokal) bleibt zusätzlich in `task.status` gespiegelt,
    * damit der Tag-Filter und die Recurrence-Logik unverändert weiter
    * funktionieren. Empfänger erkennen die Aufgabe als „eingeladen", wenn
-   * `invitedMembers` einen Eintrag mit ihrer eigenen `aregolandId` enthält.
+   * `invitedMembers` einen Eintrag mit ihrer eigenen `deviceId` enthält.
    */
   invitedMembers?: TaskInvitedMember[];
   /**
-   * AregolandId des ursprünglichen Senders (Tag-Modul Sub d, 1108d). Nur gesetzt,
+   * DeviceId des ursprünglichen Senders (Tag-Modul Sub d, 1108d). Nur gesetzt,
    * wenn die Aufgabe geteilt wurde — Empfänger füllen das Feld aus dem
    * `task_invite`-Paket. Wird zum Routing der `task_status_update`-Antwort
    * benötigt: Empfänger broadcasten den eigenen Status-Wechsel an alle
@@ -561,7 +561,7 @@ export interface TaskList {
    * vorbelegt (die UI-Schicht erledigt das beim addTask-Aufruf).
    */
   invitedMembers?: TaskListInvitedMember[];
-  /** AregolandId des Listen-Eigentümers — gesetzt bei eingeladenen Listen. */
+  /** DeviceId des Listen-Eigentümers — gesetzt bei eingeladenen Listen. */
   invitedBy?: string;
 }
 
@@ -584,7 +584,7 @@ export interface RoomTask {
   spaceId: string;
   title: string;
   description?: string;
-  /** AregolandIds der zugewiesenen Raum-Mitglieder. */
+  /** DeviceIds der zugewiesenen Raum-Mitglieder. */
   assignedTo: string[];
   /** ISO date YYYY-MM-DD. Optional — Aufgaben ohne Fälligkeit erscheinen nur in 'Aus Räumen'. */
   dueDate?: string;
@@ -601,7 +601,7 @@ export interface RoomTask {
   proofAttachment?: RoomTaskAttachment;
   /** Frei wählbare Tags pro Raum (kein vordefinierter Katalog). */
   tags: string[];
-  /** AregolandId des Aufgabenstellers. */
+  /** DeviceId des Aufgabenstellers. */
   createdBy: string;
   /** ISO-Datetime der Erstellung. */
   createdAt: string;
@@ -674,7 +674,7 @@ export interface RoomTaskAttachment {
   keyB64: string;
   /** 12-Byte AES-GCM IV, base64. */
   ivB64: string;
-  /** AregolandId des Hochladers (typisch der Zugewiesene). */
+  /** DeviceId des Hochladers (typisch der Zugewiesene). */
   uploadedBy: string;
   /** ISO-Datetime des Uploads. */
   uploadedAt: string;
@@ -742,6 +742,6 @@ export interface RoomTaskTemplate {
   items: RoomTaskTemplateItem[];
   createdAt: string;
   updatedAt: string;
-  /** AregolandId des Erstellers. */
+  /** DeviceId des Erstellers. */
   createdBy: string;
 }

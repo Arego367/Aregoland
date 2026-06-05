@@ -100,10 +100,10 @@ function assertJsonContentType(res, label) {
   }
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -121,8 +121,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 async function signCanonical(privateKey, data) {
@@ -140,9 +140,9 @@ async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk,
+    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk,
     signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 300));
@@ -163,9 +163,9 @@ async function run() {
   const alice = await generateIdentity();
   const bob = await generateIdentity();
   const charlie = await generateIdentity();
-  const aliceId = alice.aregolandId;
-  const bobId = bob.aregolandId;
-  const charlieId = charlie.aregolandId;
+  const aliceId = alice.deviceId;
+  const bobId = bob.deviceId;
+  const charlieId = charlie.deviceId;
   await registerUserPubkey(alice);
   await registerUserPubkey(bob);
   await registerUserPubkey(charlie);

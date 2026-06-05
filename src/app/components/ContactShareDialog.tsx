@@ -61,7 +61,7 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss }: Con
               <AlertDialogTitle className="text-xl font-bold text-white">
                 {share.recommendedDisplayName}
               </AlertDialogTitle>
-              <p className="text-sm text-gray-400 font-mono mt-1 break-all">{share.recommendedAregolandId}</p>
+              <p className="text-sm text-gray-400 font-mono mt-1 break-all">{share.recommendedDeviceId}</p>
             </div>
             <AlertDialogDescription className="text-sm text-gray-300 leading-relaxed">
               {t('contactShare.body', { from: share.fromDisplayName, name: share.recommendedDisplayName })}

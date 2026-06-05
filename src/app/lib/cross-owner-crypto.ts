@@ -65,12 +65,12 @@ async function importRecipientPrivateKey(jwk: JsonWebKey): Promise<CryptoKey> {
 }
 
 async function deriveAesKey(
-  shared: ArrayBuffer, recipientAregolandId: string,
+  shared: ArrayBuffer, recipientDeviceId: string,
 ): Promise<CryptoKey> {
   const sharedKey = await crypto.subtle.importKey(
     'raw', shared, { name: 'HKDF' }, false, ['deriveKey'],
   );
-  const info = new TextEncoder().encode(`${HKDF_INFO_PREFIX}|${recipientAregolandId}`);
+  const info = new TextEncoder().encode(`${HKDF_INFO_PREFIX}|${recipientDeviceId}`);
   return crypto.subtle.deriveKey(
     { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info },
     sharedKey,
@@ -85,7 +85,7 @@ async function deriveAesKey(
  * Ciphertext. Wird vom Haus-Admin beim Cross-Owner-Upload aufgerufen.
  */
 export async function encryptForRecipient(
-  recipientAregolandId: string,
+  recipientDeviceId: string,
   recipientPublicKeyJwk: JsonWebKey,
   plaintext: ArrayBuffer,
 ): Promise<Blob> {
@@ -97,7 +97,7 @@ export async function encryptForRecipient(
   const sharedBits = await crypto.subtle.deriveBits(
     { name: 'ECDH', public: recipientPub }, ephemeral.privateKey, 256,
   );
-  const aesKey = await deriveAesKey(sharedBits, recipientAregolandId);
+  const aesKey = await deriveAesKey(sharedBits, recipientDeviceId);
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ciphertextBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext);
   const ciphertext = new Uint8Array(ciphertextBuf);
@@ -123,7 +123,7 @@ export async function encryptForRecipient(
  */
 export async function decryptFromSender(
   myPrivateKeyJwk: JsonWebKey,
-  myAregolandId: string,
+  myDeviceId: string,
   blob: Blob,
 ): Promise<ArrayBuffer> {
   if (!crypto?.subtle) throw new Error('cross_owner_crypto_subtle_unavailable');
@@ -145,7 +145,7 @@ export async function decryptFromSender(
   const sharedBits = await crypto.subtle.deriveBits(
     { name: 'ECDH', public: ephemeralPub }, myPriv, 256,
   );
-  const aesKey = await deriveAesKey(sharedBits, myAregolandId);
+  const aesKey = await deriveAesKey(sharedBits, myDeviceId);
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ciphertext);
 }
 
@@ -177,13 +177,13 @@ export function isEncryptedRecipientName(stored: string): boolean {
 }
 
 export async function encryptStringForRecipient(
-  recipientAregolandId: string,
+  recipientDeviceId: string,
   recipientPublicKeyJwk: JsonWebKey,
   text: string,
 ): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const blob = await encryptForRecipient(
-    recipientAregolandId, recipientPublicKeyJwk, bytes.slice().buffer,
+    recipientDeviceId, recipientPublicKeyJwk, bytes.slice().buffer,
   );
   const buf = new Uint8Array(await blob.arrayBuffer());
   return NAME_PREFIX_PW1 + b64Encode(buf);
@@ -191,13 +191,13 @@ export async function encryptStringForRecipient(
 
 export async function decryptStringFromSender(
   myPrivateKeyJwk: JsonWebKey,
-  myAregolandId: string,
+  myDeviceId: string,
   stored: string,
 ): Promise<string> {
   if (!isEncryptedRecipientName(stored)) return stored; // Alt-Klartext ohne Präfix
   const buf = b64Decode(stored.slice(NAME_PREFIX_PW1.length));
   const ptBuf = await decryptFromSender(
-    myPrivateKeyJwk, myAregolandId, new Blob([buf as BlobPart]),
+    myPrivateKeyJwk, myDeviceId, new Blob([buf as BlobPart]),
   );
   return new TextDecoder().decode(ptBuf);
 }

@@ -26,7 +26,7 @@ test('WebSocket Signaling + P2P Flow Simulation', async ({ page }) => {
       const privJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey);
 
       const identity = {
-        aregolandId: 'AC-TEST-P2PFLOW1',
+        deviceId: 'AC-TEST-P2PFLOW1',
         displayName: 'Test P2P',
         publicKeyJwk: pubJwk,
         privateKeyJwk: privJwk,
@@ -36,7 +36,7 @@ test('WebSocket Signaling + P2P Flow Simulation', async ({ page }) => {
 
       // Kontakt + Chat erstellen
       const contacts = [{
-        aregolandId: 'AC-PEER-P2PFLOW2',
+        deviceId: 'AC-PEER-P2PFLOW2',
         displayName: 'Peer P2P',
         publicKeyJwk: pubJwk,
         addedAt: new Date().toISOString(),
@@ -82,7 +82,7 @@ test('WebSocket Signaling + P2P Flow Simulation', async ({ page }) => {
 
       // Share payload mit Umlauten
       const payload = createSharePayload({
-        aregolandId: 'AC-TEST-UMLAUT',
+        deviceId: 'AC-TEST-UMLAUT',
         displayName: 'Günther Müßig 🚀',
         publicKeyJwk: { kty: 'EC' },
       } as any, 60000);

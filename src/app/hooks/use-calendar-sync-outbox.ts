@@ -49,12 +49,12 @@ export function useCalendarSyncOutbox(opts: {
 
   useEffect(() => {
     if (!identity) return;
-    const myAregolandId = identity.aregolandId;
+    const myDeviceId = identity.deviceId;
     const myName = identity.displayName;
 
     const onSendInvite = async (e: Event) => {
-      const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeAregolandIds: string[] }>).detail;
-      if (!detail?.event || !detail?.inviteeAregolandIds) return;
+      const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeDeviceIds: string[] }>).detail;
+      if (!detail?.event || !detail?.inviteeDeviceIds) return;
       const ev = detail.event;
       // Privacy-Shield Voll (1179): wenn shielded + shieldedRecipients gesetzt,
       // entscheidet die Whitelist pro Empfänger über Voll-Invite vs blocked-only.
@@ -74,7 +74,7 @@ export function useCalendarSyncOutbox(opts: {
             date: ev.date,
             startTime: ev.startTime,
             duration: ev.duration,
-            organizerAregolandId: ev.organizerAregolandId ?? myAregolandId,
+            organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
             organizerName: myName,
             blocked: true,
           };
@@ -86,15 +86,15 @@ export function useCalendarSyncOutbox(opts: {
           date: ev.date,
           startTime: ev.startTime,
           duration: ev.duration,
-          organizerAregolandId: ev.organizerAregolandId ?? myAregolandId,
+          organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
           organizerName: myName,
           note: ev.note,
           address: ev.address,
         };
       };
-      for (const inviteeId of detail.inviteeAregolandIds) {
-        if (inviteeId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, inviteeId);
+      for (const inviteeId of detail.inviteeDeviceIds) {
+        if (inviteeId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, inviteeId);
         const invite = buildInvite(inviteeId);
         const sent = await manager.sendCalendarInvite(roomId, invite);
         if (!sent) {
@@ -107,11 +107,11 @@ export function useCalendarSyncOutbox(opts: {
     // 142b: Einladungs-Absage (Organizer → Eingeladene) — beim Löschen eines
     // Termins oder beim Entfernen von Eingeladenen. Empfänger ruft removeInvitation.
     const onSendInviteCancel = async (e: Event) => {
-      const detail = (e as CustomEvent<{ eventId: string; inviteeAregolandIds: string[] }>).detail;
-      if (!detail?.eventId || !detail?.inviteeAregolandIds) return;
-      for (const inviteeId of detail.inviteeAregolandIds) {
-        if (inviteeId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, inviteeId);
+      const detail = (e as CustomEvent<{ eventId: string; inviteeDeviceIds: string[] }>).detail;
+      if (!detail?.eventId || !detail?.inviteeDeviceIds) return;
+      for (const inviteeId of detail.inviteeDeviceIds) {
+        if (inviteeId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, inviteeId);
         const cancel = { _t: 'calendar_invite_cancel' as const, eventId: detail.eventId };
         const sent = await manager.sendCalendarInviteCancel(roomId, cancel);
         if (!sent) {
@@ -122,14 +122,14 @@ export function useCalendarSyncOutbox(opts: {
     };
 
     const onSendRsvp = async (e: Event) => {
-      const detail = (e as CustomEvent<{ eventId: string; organizerAregolandId: string; status: 'accepted' | 'declined' | 'maybe' }>).detail;
-      if (!detail?.eventId || !detail?.organizerAregolandId) return;
-      if (detail.organizerAregolandId === myAregolandId) return;
-      const roomId = deriveRoomId(myAregolandId, detail.organizerAregolandId);
+      const detail = (e as CustomEvent<{ eventId: string; organizerDeviceId: string; status: 'accepted' | 'declined' | 'maybe' }>).detail;
+      if (!detail?.eventId || !detail?.organizerDeviceId) return;
+      if (detail.organizerDeviceId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.organizerDeviceId);
       const rsvp = {
         _t: 'calendar_rsvp' as const,
         eventId: detail.eventId,
-        responderAregolandId: myAregolandId,
+        responderDeviceId: myDeviceId,
         responderName: myName,
         status: detail.status,
       };
@@ -144,12 +144,12 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ proposal: import("@/app/lib/calendar-proposals").CalendarProposal }>).detail;
       const p = detail?.proposal;
       if (!p) return;
-      if (p.parentAregolandId === myAregolandId) return;
-      const roomId = deriveRoomId(myAregolandId, p.parentAregolandId);
+      if (p.parentDeviceId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, p.parentDeviceId);
       const proposalMsg = {
         _t: 'calendar_proposal' as const,
         proposalId: p.proposalId,
-        childAregolandId: p.childAregolandId,
+        childDeviceId: p.childDeviceId,
         childName: p.childName ?? myName,
         title: p.title,
         date: p.date,
@@ -166,14 +166,14 @@ export function useCalendarSyncOutbox(opts: {
 
     // Aufgabe 1083: Verwalter-Antwort senden (Verwalter → Kind)
     const onSendProposalResponse = async (e: Event) => {
-      const detail = (e as CustomEvent<{ proposalId: string; childAregolandId: string; approved: boolean; declineNote?: string }>).detail;
-      if (!detail?.proposalId || !detail?.childAregolandId) return;
-      if (detail.childAregolandId === myAregolandId) return;
-      const roomId = deriveRoomId(myAregolandId, detail.childAregolandId);
+      const detail = (e as CustomEvent<{ proposalId: string; childDeviceId: string; approved: boolean; declineNote?: string }>).detail;
+      if (!detail?.proposalId || !detail?.childDeviceId) return;
+      if (detail.childDeviceId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.childDeviceId);
       const responseMsg = {
         _t: 'calendar_proposal_response' as const,
         proposalId: detail.proposalId,
-        parentAregolandId: myAregolandId,
+        parentDeviceId: myDeviceId,
         parentName: myName,
         approved: detail.approved,
         declineNote: detail.declineNote,
@@ -186,10 +186,10 @@ export function useCalendarSyncOutbox(opts: {
 
     // Aufgabe 1080a: Persönliche Terminanfrage senden
     const onSendSlotRequest = async (e: Event) => {
-      const detail = (e as CustomEvent<{ request: import('@/app/lib/p2p-manager').SlotRequestMessage; recipientAregolandId: string }>).detail;
-      if (!detail?.request || !detail?.recipientAregolandId) return;
-      if (detail.recipientAregolandId === myAregolandId) return;
-      const roomId = deriveRoomId(myAregolandId, detail.recipientAregolandId);
+      const detail = (e as CustomEvent<{ request: import('@/app/lib/p2p-manager').SlotRequestMessage; recipientDeviceId: string }>).detail;
+      if (!detail?.request || !detail?.recipientDeviceId) return;
+      if (detail.recipientDeviceId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
       const sent = await manager.sendSlotRequest(roomId, detail.request);
       if (!sent) {
         addCalendarPending(roomId, { kind: 'slot_request', requestId: detail.request.requestId, request: detail.request });
@@ -198,10 +198,10 @@ export function useCalendarSyncOutbox(opts: {
 
     // Aufgabe 1080a: Antwort auf Terminanfrage senden
     const onSendSlotResponse = async (e: Event) => {
-      const detail = (e as CustomEvent<{ response: import('@/app/lib/p2p-manager').SlotResponseMessage; recipientAregolandId: string }>).detail;
-      if (!detail?.response || !detail?.recipientAregolandId) return;
-      if (detail.recipientAregolandId === myAregolandId) return;
-      const roomId = deriveRoomId(myAregolandId, detail.recipientAregolandId);
+      const detail = (e as CustomEvent<{ response: import('@/app/lib/p2p-manager').SlotResponseMessage; recipientDeviceId: string }>).detail;
+      if (!detail?.response || !detail?.recipientDeviceId) return;
+      if (detail.recipientDeviceId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
       const sent = await manager.sendSlotResponse(roomId, detail.response);
       if (!sent) {
         addCalendarPending(roomId, { kind: 'slot_response', requestId: detail.response.requestId, response: detail.response });
@@ -211,7 +211,7 @@ export function useCalendarSyncOutbox(opts: {
     // Welle D / 1080b: Konflikt-Gegenvorschlag senden
     const onSendEventAlt = async (e: Event) => {
       const detail = (e as CustomEvent<{
-        targetAregolandId: string;
+        targetDeviceId: string;
         eventId: string;
         proposalId: string;
         kind: 'counter' | 'decline';
@@ -220,14 +220,14 @@ export function useCalendarSyncOutbox(opts: {
         counterDurationMinutes?: number;
         note?: string;
       }>).detail;
-      if (!detail?.targetAregolandId || !detail?.eventId || !detail?.proposalId) return;
-      if (detail.targetAregolandId === myAregolandId) return;
-      const roomId = deriveRoomId(myAregolandId, detail.targetAregolandId);
+      if (!detail?.targetDeviceId || !detail?.eventId || !detail?.proposalId) return;
+      if (detail.targetDeviceId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.targetDeviceId);
       const altMsg = {
         _t: 'event_alternative_proposal' as const,
         eventId: detail.eventId,
         proposalId: detail.proposalId,
-        fromAregolandId: myAregolandId,
+        fromDeviceId: myDeviceId,
         fromName: myName,
         kind: detail.kind,
         counterDate: detail.counterDate,
@@ -243,11 +243,11 @@ export function useCalendarSyncOutbox(opts: {
 
     // Aufgaben-Einladung senden (1108d)
     const onSendTaskInvite = async (e: Event) => {
-      const detail = (e as CustomEvent<{ msg: TaskInviteMessage; recipientAregolandIds: string[] }>).detail;
-      if (!detail?.msg || !detail?.recipientAregolandIds) return;
-      for (const peerId of detail.recipientAregolandIds) {
-        if (peerId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, peerId);
+      const detail = (e as CustomEvent<{ msg: TaskInviteMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
         const sent = await manager.sendTaskInvite(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg: detail.msg });
@@ -257,11 +257,11 @@ export function useCalendarSyncOutbox(opts: {
 
     // Aufgaben-Status-Wechsel an alle Eingeladenen + Sender broadcasten (1108d)
     const onSendTaskStatusUpdate = async (e: Event) => {
-      const detail = (e as CustomEvent<{ msg: TaskStatusUpdateMessage; recipientAregolandIds: string[] }>).detail;
-      if (!detail?.msg || !detail?.recipientAregolandIds) return;
-      for (const peerId of detail.recipientAregolandIds) {
-        if (peerId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, peerId);
+      const detail = (e as CustomEvent<{ msg: TaskStatusUpdateMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
         const sent = await manager.sendTaskStatusUpdate(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_status_update', taskId: detail.msg.taskId, msg: detail.msg });
@@ -271,11 +271,11 @@ export function useCalendarSyncOutbox(opts: {
 
     // Listen-Einladung senden (1108d)
     const onSendTaskListInvite = async (e: Event) => {
-      const detail = (e as CustomEvent<{ msg: TaskListInviteMessage; recipientAregolandIds: string[] }>).detail;
-      if (!detail?.msg || !detail?.recipientAregolandIds) return;
-      for (const peerId of detail.recipientAregolandIds) {
-        if (peerId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, peerId);
+      const detail = (e as CustomEvent<{ msg: TaskListInviteMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
         const sent = await manager.sendTaskListInvite(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg: detail.msg });
@@ -285,11 +285,11 @@ export function useCalendarSyncOutbox(opts: {
 
     // Listen-Item-Status-Wechsel broadcasten (1108d)
     const onSendTaskListItemStatus = async (e: Event) => {
-      const detail = (e as CustomEvent<{ msg: TaskListItemStatusMessage; recipientAregolandIds: string[] }>).detail;
-      if (!detail?.msg || !detail?.recipientAregolandIds) return;
-      for (const peerId of detail.recipientAregolandIds) {
-        if (peerId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, peerId);
+      const detail = (e as CustomEvent<{ msg: TaskListItemStatusMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
         const sent = await manager.sendTaskListItemStatus(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, {
@@ -310,12 +310,12 @@ export function useCalendarSyncOutbox(opts: {
     const onSendRoomTaskUpsert = async (e: Event) => {
       const detail = (e as CustomEvent<{
         msg: RoomTaskUpsertMessage;
-        recipientAregolandIds: string[];
+        recipientDeviceIds: string[];
       }>).detail;
-      if (!detail?.msg || !detail?.recipientAregolandIds) return;
-      for (const peerId of detail.recipientAregolandIds) {
-        if (peerId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, peerId);
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
         // Verbindung aktiv aufbauen (idempotent), damit die Aufgabe auch
         // Mitglieder erreicht, mit denen (noch) kein 1:1-Chat offen ist. Bei
         // offline-Peer flusht das gepufferte Paket beim `connected`-Status.
@@ -335,12 +335,12 @@ export function useCalendarSyncOutbox(opts: {
     const onSendRoomTaskRemove = async (e: Event) => {
       const detail = (e as CustomEvent<{
         msg: RoomTaskRemoveMessage;
-        recipientAregolandIds: string[];
+        recipientDeviceIds: string[];
       }>).detail;
-      if (!detail?.msg || !detail?.recipientAregolandIds) return;
-      for (const peerId of detail.recipientAregolandIds) {
-        if (peerId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, peerId);
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
         manager.connect(roomId);
         const sent = await manager.sendRoomTaskRemove(roomId, detail.msg);
         if (!sent) {
@@ -357,12 +357,12 @@ export function useCalendarSyncOutbox(opts: {
     const onSendRoomTaskComment = async (e: Event) => {
       const detail = (e as CustomEvent<{
         msg: RoomTaskCommentMessage;
-        recipientAregolandIds: string[];
+        recipientDeviceIds: string[];
       }>).detail;
-      if (!detail?.msg || !detail?.recipientAregolandIds) return;
-      for (const peerId of detail.recipientAregolandIds) {
-        if (peerId === myAregolandId) continue;
-        const roomId = deriveRoomId(myAregolandId, peerId);
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
         manager.connect(roomId);
         const sent = await manager.sendRoomTaskComment(roomId, detail.msg);
         if (!sent) {
@@ -379,21 +379,21 @@ export function useCalendarSyncOutbox(opts: {
 
     /**
      * 1155d: Container-Diskussions-Kommentar senden. Wird vom Mini-Chat in
-     * der DayView-ContainerBubble gefeuert. Routing: peerAregolandId → 1:1-Room.
+     * der DayView-ContainerBubble gefeuert. Routing: peerDeviceId → 1:1-Room.
      * Beim Versand-Fehler bleibt der Kommentar nur lokal sichtbar (kein Replay-
      * Mechanismus für v1 — Best-Effort gemäß Aregoland-Filter).
      */
     const onSendTaskDiscussion = async (e: Event) => {
       const detail = (e as CustomEvent<{
-        peerAregolandId: string;
+        peerDeviceId: string;
         msgId: string;
         text: string;
         relatedTaskId: string;
         relatedTaskTitle: string;
       }>).detail;
-      if (!detail?.peerAregolandId || !detail?.msgId || !detail?.text) return;
-      if (detail.peerAregolandId === myAregolandId) return;
-      const roomId = deriveRoomId(myAregolandId, detail.peerAregolandId);
+      if (!detail?.peerDeviceId || !detail?.msgId || !detail?.text) return;
+      if (detail.peerDeviceId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.peerDeviceId);
       manager.connect(roomId);
       await manager.sendTaskDiscussion(
         roomId,

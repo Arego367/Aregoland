@@ -55,11 +55,11 @@ export interface OrgTreeNode<T extends OrgRoomLike> {
 
 export interface BuildOrgTreeOptions {
   /** Aregoland-ID des Anfragers. Leer = anonymer Außenstehender. */
-  viewerAregolandId: string;
+  viewerDeviceId: string;
   /** Mitglieder des Hauses (Quelle: Space.members). Für `house_members`-Check.
    *  187j: `roles` mitführen, damit `canAccessRoom` die Rollen-Sicht
    *  (`visibleRoles`) eines Raums berücksichtigen kann (multi-role). */
-  spaceMembers: { aregolandId: string; role?: string; roles?: (string)[] }[];
+  spaceMembers: { deviceId: string; role?: string; roles?: (string)[] }[];
   /** Founder-ID des Hauses (Quelle: Space.founderId). Sieht alles. */
   founderId: string;
 }
@@ -82,14 +82,14 @@ export function buildOrgTree<T extends OrgRoomLike>(
   rooms: T[],
   options: BuildOrgTreeOptions,
 ): OrgTreeNode<T>[] {
-  const { viewerAregolandId, spaceMembers, founderId } = options;
-  const viewerRole = viewerAregolandId
-    ? spaceMembers.find(m => m.aregolandId === viewerAregolandId)?.role
+  const { viewerDeviceId, spaceMembers, founderId } = options;
+  const viewerRole = viewerDeviceId
+    ? spaceMembers.find(m => m.deviceId === viewerDeviceId)?.role
     : undefined;
   const isFounderOrAdmin =
-    viewerAregolandId === founderId || viewerRole === 'admin';
+    viewerDeviceId === founderId || viewerRole === 'admin';
   const isHouseMember = Boolean(
-    viewerAregolandId && spaceMembers.some(m => m.aregolandId === viewerAregolandId),
+    viewerDeviceId && spaceMembers.some(m => m.deviceId === viewerDeviceId),
   );
 
   const visited = new Set<string>();
@@ -103,14 +103,14 @@ export function buildOrgTree<T extends OrgRoomLike>(
         rooms,
         room,
         visibility,
-        viewerAregolandId,
+        viewerDeviceId,
         isHouseMember,
         isFounderOrAdmin,
         spaceMembers,
       });
       if (!visible) continue; // Subtree-Kaskade: Kinder erst gar nicht laufen.
       const showMembers =
-        isFounderOrAdmin || canAccessRoom(rooms, room, viewerAregolandId, spaceMembers);
+        isFounderOrAdmin || canAccessRoom(rooms, room, viewerDeviceId, spaceMembers);
       out.push({
         room,
         depth,
@@ -128,18 +128,18 @@ interface VisibilityCheckInput<T extends OrgRoomLike> {
   rooms: T[];
   room: T;
   visibility: OrgVisibility;
-  viewerAregolandId: string;
+  viewerDeviceId: string;
   isHouseMember: boolean;
   isFounderOrAdmin: boolean;
-  spaceMembers: { aregolandId: string; role?: string; roles?: (string)[] }[];
+  spaceMembers: { deviceId: string; role?: string; roles?: (string)[] }[];
 }
 
 function isNodeVisibleForViewer<T extends OrgRoomLike>(input: VisibilityCheckInput<T>): boolean {
-  const { rooms, room, visibility, viewerAregolandId, isHouseMember, isFounderOrAdmin, spaceMembers } = input;
+  const { rooms, room, visibility, viewerDeviceId, isHouseMember, isFounderOrAdmin, spaceMembers } = input;
   if (isFounderOrAdmin) return true;
   if (visibility === 'none') return false;
   if (visibility === 'house_members') return isHouseMember;
   // 'room_members' — Privacy-Maske entlang aller Eltern, mit Creator/Moderator-Bypass.
   // 187j: spaceMembers durchreichen → auch Rollen-Sicht (visibleRoles) zählt.
-  return canAccessRoom(rooms, room, viewerAregolandId, spaceMembers);
+  return canAccessRoom(rooms, room, viewerDeviceId, spaceMembers);
 }

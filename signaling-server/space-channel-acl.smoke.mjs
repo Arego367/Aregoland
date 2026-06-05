@@ -43,7 +43,7 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -58,8 +58,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 // MUSS bit-identisch zu canonicalAclsHash (server.js) und canonicalAclsHashHex
@@ -76,7 +76,7 @@ async function canonicalAclsHashHex(acls) {
 
 async function publishAcl(spaceId, founder, acls, version, { signer, claimId } = {}) {
   const ts = Date.now();
-  const gruenderId = claimId ?? founder.aregolandId;
+  const gruenderId = claimId ?? founder.deviceId;
   const aclsHash = await canonicalAclsHashHex(acls);
   const canonical = `space-channel-acl|${spaceId}|${gruenderId}|${version}|${aclsHash}|${ts}`;
   const signature = await signCanonical((signer ?? founder).privateKey, canonical);
@@ -132,23 +132,23 @@ async function run() {
     // Founder-Anker anlegen (Trial-Abo) — sonst kennt der Server den Gründer nicht.
     await check('setup: subscription init (Founder-Anker) → 200', async () => {
       const ts = Date.now();
-      const canonical = `space-sub-init|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
     });
 
-    const acls = [{ channel_id: restrictedCh, reader_ids: [founder.aregolandId, reader] }];
+    const acls = [{ channel_id: restrictedCh, reader_ids: [founder.deviceId, reader] }];
 
     // ── Publish-Auth ──────────────────────────────────────────────────────────
 
     await check('publish: unsigniert → 401 signature_required', async () => {
       const res = await fetch(`${BASE}/space-channel-acl`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.aregolandId, acls, version: 1 }),
+        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.deviceId, acls, version: 1 }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -157,7 +157,7 @@ async function run() {
     await check('publish: Nicht-Gründer (Mallory signiert sich selbst) → 403', async () => {
       // Mallory behauptet, der Gründer zu sein — Signatur über founder-id mit
       // Mallorys Key. Founder-Anker greift VOR der Signatur: 403 nicht der Gründer.
-      const res = await publishAcl(spaceId, mallory, acls, 5, { signer: mallory, claimId: mallory.aregolandId });
+      const res = await publishAcl(spaceId, mallory, acls, 5, { signer: mallory, claimId: mallory.deviceId });
       assertEq(res.status, 403, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'nicht der Gründer', 'error');
     });
@@ -173,12 +173,12 @@ async function run() {
       // austauschen — der Hash in der kanonischen Zeichenkette passt nicht mehr.
       const ts = Date.now();
       const aclsHash = await canonicalAclsHashHex(acls);
-      const canonical = `space-channel-acl|${spaceId}|${founder.aregolandId}|6|${aclsHash}|${ts}`;
+      const canonical = `space-channel-acl|${spaceId}|${founder.deviceId}|6|${aclsHash}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
-      const tampered = [{ channel_id: restrictedCh, reader_ids: [founder.aregolandId, reader, guest] }];
+      const tampered = [{ channel_id: restrictedCh, reader_ids: [founder.deviceId, reader, guest] }];
       const res = await fetch(`${BASE}/space-channel-acl`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.aregolandId, version: 6, timestamp: ts, acls: tampered, signature, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.deviceId, version: 6, timestamp: ts, acls: tampered, signature, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -228,7 +228,7 @@ async function run() {
     // ── Rechte-Entzug: Gast war drin, fällt raus → wird gesperrt ───────────────
 
     await check('publish: Allowlist verengt (reader raus) → 200', async () => {
-      const narrowed = [{ channel_id: restrictedCh, reader_ids: [founder.aregolandId] }];
+      const narrowed = [{ channel_id: restrictedCh, reader_ids: [founder.deviceId] }];
       const res = await publishAcl(spaceId, founder, narrowed, 20);
       assertEq(res.status, 200, 'status');
     });

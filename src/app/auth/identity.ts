@@ -1,7 +1,8 @@
 import {
   generateIdentityKeyPair,
-  deriveAregolandId,
-  deriveAregolandIdFromJwk,
+  deriveDeviceId,
+  deriveDeviceIdFromJwk,
+  isDeviceId,
   exportKeyPairAsJWK,
   createWebAuthnCredential,
   isWebAuthnAvailable,
@@ -36,7 +37,7 @@ export type KeyMaterial = 'software' | 'hardware-android' | 'hardware-webauthn';
 export type IdentityKeyType = 'jwk' | 'webauthn' | 'android-keystore';
 
 export interface UserIdentity {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   /** Vorhanden im Software-Pfad (keyType 'jwk'); fehlt bei Hardware-Pfaden. */
@@ -103,10 +104,10 @@ export function requiresTouchToSign(identity: UserIdentity | null): boolean {
  * den WebAuthn-Touch ab), liefert der Server nur die unsensiblen Konto-Felder.
  */
 export async function buildWhoamiUrl(identity: UserIdentity): Promise<string> {
-  const base = `/whoami/${encodeURIComponent(identity.aregolandId)}`;
+  const base = `/whoami/${encodeURIComponent(identity.deviceId)}`;
   try {
     const ts = Date.now().toString();
-    const sig = await signData(getSigningKey(identity), identity.aregolandId + 'whoami' + ts);
+    const sig = await signData(getSigningKey(identity), identity.deviceId + 'whoami' + ts);
     const params = new URLSearchParams({ sig, ts, pubkey: JSON.stringify(identity.publicKeyJwk) });
     return `${base}?${params.toString()}`;
   } catch {
@@ -129,10 +130,10 @@ export async function buildDirectorySearchUrl(
   query: string,
 ): Promise<string> {
   const ts = Date.now().toString();
-  const sig = await signData(getSigningKey(identity), identity.aregolandId + 'directory-search' + ts);
+  const sig = await signData(getSigningKey(identity), identity.deviceId + 'directory-search' + ts);
   const params = new URLSearchParams({
     q: query,
-    id: identity.aregolandId,
+    id: identity.deviceId,
     sig,
     ts,
     pubkey: JSON.stringify(identity.publicKeyJwk),
@@ -151,7 +152,7 @@ export async function signDirectoryRegistration(
   identity: UserIdentity,
 ): Promise<{ signature: string; timestamp: string }> {
   const timestamp = new Date().toISOString();
-  const signature = await signData(getSigningKey(identity), identity.aregolandId + 'directory' + timestamp);
+  const signature = await signData(getSigningKey(identity), identity.deviceId + 'directory' + timestamp);
   return { signature, timestamp };
 }
 
@@ -166,7 +167,7 @@ export async function signDirectoryRemoval(
   identity: UserIdentity,
 ): Promise<{ signature: string; timestamp: string }> {
   const timestamp = new Date().toISOString();
-  const signature = await signData(getSigningKey(identity), identity.aregolandId + 'directory-delete' + timestamp);
+  const signature = await signData(getSigningKey(identity), identity.deviceId + 'directory-delete' + timestamp);
   return { signature, timestamp };
 }
 
@@ -183,7 +184,7 @@ export async function signEudiRegistration(
   eudiHash: string,
 ): Promise<{ signature: string; timestamp: string }> {
   const timestamp = new Date().toISOString();
-  const signature = await signData(getSigningKey(identity), identity.aregolandId + 'eudi_register' + eudiHash + timestamp);
+  const signature = await signData(getSigningKey(identity), identity.deviceId + 'eudi_register' + eudiHash + timestamp);
   return { signature, timestamp };
 }
 
@@ -199,7 +200,7 @@ export async function signIdentityLink(
   eudiHash: string,
 ): Promise<{ signature: string; timestamp: string }> {
   const timestamp = new Date().toISOString();
-  const signature = await signData(getSigningKey(identity), identity.aregolandId + 'identity_link' + eudiHash + timestamp);
+  const signature = await signData(getSigningKey(identity), identity.deviceId + 'identity_link' + eudiHash + timestamp);
   return { signature, timestamp };
 }
 
@@ -249,7 +250,7 @@ export type CreateIdentityOptions = {
 
 /**
  * Aufgabe 316e: Maximale Anzahl frischer Schlüsselpaare, die bei einer
- * Aregoland-ID-Kollision (Geburtstagsparadoxon, Audit 98/3.1) erzeugt werden.
+ * Geräte-ID-Kollision (Geburtstagsparadoxon, Audit 98/3.1) erzeugt werden.
  * Eine echte Kollision ist extrem selten — mehr als ein paar Treffer in Folge
  * deutet auf einen Server-Fehler hin, nicht auf echte Kollisionen. Dann wird
  * ohne Block fortgefahren (der server-seitige Anker-Schutz aus 283 greift).
@@ -262,9 +263,9 @@ const ID_COLLISION_MAX_ATTEMPTS = 5;
  * Fehler/Unerreichbarkeit → false: offline lieber anlegen als blockieren — eine
  * echte Kollision fängt der Anker-Schutz (283) später server-seitig ab.
  */
-async function isAregolandIdTaken(aregolandId: string): Promise<boolean> {
+async function isDeviceIdTaken(deviceId: string): Promise<boolean> {
   try {
-    const resp = await fetch(`/identity/id-taken?aregoland_id=${encodeURIComponent(aregolandId)}`);
+    const resp = await fetch(`/identity/id-taken?aregoland_id=${encodeURIComponent(deviceId)}`);
     if (!resp.ok) return false;
     const data = await resp.json();
     return data?.taken === true;
@@ -283,21 +284,21 @@ async function isAregolandIdTaken(aregolandId: string): Promise<boolean> {
  * ist eine Kollision pro Einzel-Anlage zudem vernachlässigbar.
  */
 async function generateCollisionFreeSoftwareIdentity(): Promise<{
-  aregolandId: string;
+  deviceId: string;
   publicKeyJwk: JsonWebKey;
   privateKeyJwk: JsonWebKey;
 }> {
   for (let attempt = 1; attempt <= ID_COLLISION_MAX_ATTEMPTS; attempt++) {
     const keyPair = await generateIdentityKeyPair();
-    const aregolandId = await deriveAregolandId(keyPair.publicKey);
+    const deviceId = await deriveDeviceId(keyPair.publicKey);
     const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
-    if (attempt === ID_COLLISION_MAX_ATTEMPTS || !(await isAregolandIdTaken(aregolandId))) {
+    if (attempt === ID_COLLISION_MAX_ATTEMPTS || !(await isDeviceIdTaken(deviceId))) {
       if (attempt > 1) {
         console.warn(`generateCollisionFreeSoftwareIdentity: Kollision aufgelöst nach ${attempt} Versuch(en)`);
       }
-      return { aregolandId, publicKeyJwk, privateKeyJwk };
+      return { deviceId, publicKeyJwk, privateKeyJwk };
     }
-    console.warn(`generateCollisionFreeSoftwareIdentity: Aregoland-ID-Kollision (${aregolandId}), Versuch ${attempt} — neu erzeugen`);
+    console.warn(`generateCollisionFreeSoftwareIdentity: Geräte-ID-Kollision (${deviceId}), Versuch ${attempt} — neu erzeugen`);
   }
   // Unerreichbar (Schleife liefert beim letzten Versuch), nur für den Type-Checker.
   throw new Error('id_collision_unreachable');
@@ -319,11 +320,11 @@ export async function createIdentity(
   }
 
   // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
-  const { aregolandId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
+  const { deviceId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
 
   const identity: UserIdentity = {
-    aregolandId,
-    displayName: displayName.trim() || aregolandId,
+    deviceId,
+    displayName: displayName.trim() || deviceId,
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
@@ -339,10 +340,10 @@ export async function createIdentity(
 async function createIdentityAndroidKeystore(displayName: string): Promise<UserIdentity> {
   const trimmed = displayName.trim();
   const cred = await createAndroidKeystoreCredential();
-  const aregolandId = await deriveAregolandIdFromJwk(cred.publicKeyJwk);
+  const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
   const identity: UserIdentity = {
-    aregolandId,
-    displayName: trimmed || aregolandId,
+    deviceId,
+    displayName: trimmed || deviceId,
     publicKeyJwk: cred.publicKeyJwk,
     keystoreAlias: cred.keystoreAlias,
     hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
@@ -362,10 +363,10 @@ async function createIdentityWebAuthn(displayName: string): Promise<UserIdentity
     userName: trimmed || 'aregoland',
     displayName: trimmed || 'Aregoland',
   });
-  const aregolandId = await deriveAregolandIdFromJwk(cred.publicKeyJwk);
+  const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
   const identity: UserIdentity = {
-    aregolandId,
-    displayName: trimmed || aregolandId,
+    deviceId,
+    displayName: trimmed || deviceId,
     publicKeyJwk: cred.publicKeyJwk,
     credentialId: cred.credentialId,
     createdAt: new Date().toISOString(),
@@ -392,7 +393,15 @@ export function loadIdentity(): UserIdentity | null {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as UserIdentity;
+    const parsed = JSON.parse(raw) as UserIdentity & { aregolandId?: string };
+    // Aufgabe 376: Bestands-Blobs trugen das Feld `aregolandId` — einmalig auf
+    // `deviceId` heben, damit verknüpfte Geräte ihre ID nicht verlieren.
+    if (parsed && !parsed.deviceId && typeof parsed.aregolandId === 'string') {
+      parsed.deviceId = parsed.aregolandId;
+      delete parsed.aregolandId;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -406,14 +415,14 @@ export function deleteIdentity(): void {
 // ── Öffentliche AL-ID (Aufgabe 359) ──────────────────────────────────────────
 //
 // Die AL-ID ist die öffentliche, server-vergebene Anzeige-Kennung (Format
-// „AL-…" für Menschen, „AL-H-…" für Häuser). Sie liegt als Schicht ÜBER dem
-// Krypto-Fingerabdruck (aregolandId, „AC-…"): überall, wo dem Nutzer früher der
-// Fingerabdruck gezeigt wurde, steht jetzt die AL-ID; der Fingerabdruck bleibt
-// intern (macht weiter die Sicherheit). Der Server vergibt sie fortlaufend und
-// unveränderlich (first-wins) und liefert sie über /whoami und POST /directory;
-// der Client hält nur eine Kopie lokal vor. Kann (noch) null sein, solange das
-// Konto seit dem Deploy keinen Server-Kontakt hatte — Anzeige fällt dann auf den
-// Fingerabdruck zurück.
+// „AL-…" für Menschen, „AL-H-…" für Häuser). Sie liegt als Schicht ÜBER der
+// Geräte-ID (Krypto-Fingerabdruck, reines Hex): überall, wo dem Nutzer früher
+// die Geräte-ID gezeigt wurde, steht jetzt die AL-ID; die Geräte-ID bleibt
+// intern (macht weiter die Sicherheit und das Routing). Der Server vergibt die
+// AL-ID fortlaufend und unveränderlich (first-wins) und liefert sie über /whoami
+// und POST /directory; der Client hält nur eine Kopie lokal vor. Kann (noch)
+// null sein, solange das Konto seit dem Deploy keinen Server-Kontakt hatte —
+// Anzeige fällt dann auf die Geräte-ID zurück.
 
 const AL_ID_KEY = "aregoland_al_id";
 
@@ -469,16 +478,15 @@ export function setKindStatus(parentId: string): void {
 
 /** Erstellt QR-Payload fuer Kind-Verknuepfung — enthaelt NUR die Eltern-Arego-ID */
 export function createChildLinkPayload(parentIdentity: UserIdentity): string {
-  return parentIdentity.aregolandId;
+  return parentIdentity.deviceId;
 }
 
-/** Dekodiert QR-Payload — gibt Eltern-Arego-ID zurueck oder null */
+/** Dekodiert QR-Payload — gibt Eltern-Geräte-ID zurueck oder null */
 export function decodeChildLinkPayload(scanned: string): string | null {
   const id = scanned.trim();
-  // Arego-ID Format: AC-… (alt 6 Bytes / AC-XXXX-XXXXXXXX, ab 329a 12 Bytes /
-  // AC-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX). Längen-tolerant — beide Breiten gültig.
-  if (id.startsWith('AC-') && id.length >= 7) return id;
-  return null;
+  // Geräte-ID-Format: neues reines Hex (12/24 Zeichen) oder Bestands-`AC-…`.
+  // `isDeviceId` deckt beide Breiten/Formate ab (Aufgabe 376).
+  return isDeviceId(id) ? id : null;
 }
 
 /** Erstellt ein Kind-Konto und speichert es lokal (auf dem Kind-Gerät) */
@@ -488,11 +496,11 @@ export async function createChildIdentity(
   fsk: 0 | 6 | 12 | 16 | 18 = 0
 ): Promise<UserIdentity & { accountType: 'child'; parentId: string; fsk: number }> {
   // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
-  const { aregolandId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
+  const { deviceId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
 
   const identity = {
-    aregolandId,
-    displayName: displayName.trim() || aregolandId,
+    deviceId,
+    displayName: displayName.trim() || deviceId,
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
@@ -550,7 +558,7 @@ export async function registerEudiHash(hash: string): Promise<void> {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          aregoland_id: identity.aregolandId,
+          aregoland_id: identity.deviceId,
           eudi_hash: normalized,
           key_material: identity.keyMaterial ?? 'software',
           public_key_jwk: identity.publicKeyJwk,
@@ -597,7 +605,7 @@ export function getEudiHash(): string | null {
 export type CloudDeviceMode = 'storage' | 'mirror';
 
 export interface LinkedDevice {
-  aregolandId: string;
+  deviceId: string;
   isPrimary: boolean;
   isSeparated: boolean;
   deviceName: string | null;
@@ -636,7 +644,7 @@ interface ServerLinkedRow {
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
   if (!Array.isArray(rows)) return [];
   return rows.map(r => ({
-    aregolandId: r.aregoland_id,
+    deviceId: r.aregoland_id,
     isPrimary: !!r.is_primary,
     isSeparated: !!r.is_separated,
     deviceName: r.device_name ?? null,
@@ -662,7 +670,7 @@ function normalizeServerSecurityLevel(v: string | null | undefined): HardwareSec
 }
 
 export interface RecoverFoundResult {
-  aregolandId: string;
+  deviceId: string;
   fskLevel: number;
   profile: { displayName?: string; firstName?: string; lastName?: string; nickname?: string; publicKeyJwk?: JsonWebKey } | null;
   isChild: boolean;
@@ -694,7 +702,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
     return {
       found: true,
       existing: {
-        aregolandId: data.aregoland_id,
+        deviceId: data.aregoland_id,
         fskLevel: data.fsk_level ?? 0,
         profile: data.profile ?? null,
         isChild: !!data.is_child,
@@ -713,7 +721,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
       return {
         found: true,
         existing: {
-          aregolandId: identity.aregolandId,
+          deviceId: identity.deviceId,
           fskLevel: fsk?.level ?? 0,
           profile: { displayName: identity.displayName },
           isChild: false,
@@ -721,7 +729,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
           callsEnabled: true,
           maxCallParticipants: 2,
           linkedIdentities: [{
-            aregolandId: identity.aregolandId,
+            deviceId: identity.deviceId,
             isPrimary: true,
             isSeparated: false,
             deviceName: null,
@@ -768,7 +776,7 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
   };
   saveFsk(fskStatus);
   // Display name vom Server-Profil übernehmen wenn lokal noch leer
-  if (existing.profile?.displayName && (!identity.displayName || identity.displayName === identity.aregolandId)) {
+  if (existing.profile?.displayName && (!identity.displayName || identity.displayName === identity.deviceId)) {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     stored.displayName = existing.profile.displayName;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
@@ -800,10 +808,10 @@ export async function addThisDeviceToEudi(
 
   if (shouldUseAndroidKeystore()) {
     const cred = await createAndroidKeystoreCredential();
-    const aregolandId = await deriveAregolandIdFromJwk(cred.publicKeyJwk);
+    const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
     identity = {
-      aregolandId,
-      displayName: displayName || aregolandId,
+      deviceId,
+      displayName: displayName || deviceId,
       publicKeyJwk: cred.publicKeyJwk,
       keystoreAlias: cred.keystoreAlias,
       hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
@@ -818,10 +826,10 @@ export async function addThisDeviceToEudi(
       userName: displayName || 'aregoland',
       displayName: displayName || 'Aregoland',
     });
-    const aregolandId = await deriveAregolandIdFromJwk(cred.publicKeyJwk);
+    const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
     identity = {
-      aregolandId,
-      displayName: displayName || aregolandId,
+      deviceId,
+      displayName: displayName || deviceId,
       publicKeyJwk: cred.publicKeyJwk,
       credentialId: cred.credentialId,
       createdAt: new Date().toISOString(),
@@ -831,10 +839,10 @@ export async function addThisDeviceToEudi(
     attestation = cred.attestationObject;
   } else {
     // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
-    const { aregolandId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
+    const { deviceId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
     identity = {
-      aregolandId,
-      displayName: displayName || aregolandId,
+      deviceId,
+      displayName: displayName || deviceId,
       publicKeyJwk,
       privateKeyJwk,
       createdAt: new Date().toISOString(),
@@ -853,7 +861,7 @@ export async function addThisDeviceToEudi(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: normalized,
-      aregoland_id: identity.aregolandId,
+      aregoland_id: identity.deviceId,
       device_name: deviceName ?? defaultDeviceName(),
       key_material: identity.keyMaterial ?? 'software',
       public_key_jwk: identity.publicKeyJwk,
@@ -888,7 +896,7 @@ export async function addThisDeviceToEudi(
 export async function replaceDeviceOnEudi(
   hash: string,
   existing: RecoverFoundResult,
-  targetAregolandIdToUnlink: string,
+  targetDeviceIdToUnlink: string,
   deviceName?: string,
   opts: CreateIdentityOptions = {},
 ): Promise<UserIdentity> {
@@ -899,8 +907,8 @@ export async function replaceDeviceOnEudi(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         eudi_hash: hash.trim(),
-        aregoland_id: identity.aregolandId,
-        target_aregoland_id: targetAregolandIdToUnlink,
+        aregoland_id: identity.deviceId,
+        target_aregoland_id: targetDeviceIdToUnlink,
       }),
     });
   } catch {
@@ -927,7 +935,7 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
   }
 }
 
-export async function setPrimaryDevice(targetAregolandId: string): Promise<LinkedDevice[]> {
+export async function setPrimaryDevice(targetDeviceId: string): Promise<LinkedDevice[]> {
   const eudi = getEudiHash();
   const identity = loadIdentity();
   if (!eudi || !identity) return [];
@@ -936,8 +944,8 @@ export async function setPrimaryDevice(targetAregolandId: string): Promise<Linke
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: eudi,
-      aregoland_id: identity.aregolandId,
-      target_aregoland_id: targetAregolandId,
+      aregoland_id: identity.deviceId,
+      target_aregoland_id: targetDeviceId,
     }),
   });
   if (!resp.ok) throw new Error('set_primary_failed');
@@ -945,7 +953,7 @@ export async function setPrimaryDevice(targetAregolandId: string): Promise<Linke
   return mapLinked(data.linked_identities);
 }
 
-export async function unlinkDevice(targetAregolandId: string): Promise<LinkedDevice[]> {
+export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice[]> {
   const eudi = getEudiHash();
   const identity = loadIdentity();
   if (!eudi || !identity) return [];
@@ -954,8 +962,8 @@ export async function unlinkDevice(targetAregolandId: string): Promise<LinkedDev
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: eudi,
-      aregoland_id: identity.aregolandId,
-      target_aregoland_id: targetAregolandId,
+      aregoland_id: identity.deviceId,
+      target_aregoland_id: targetDeviceId,
     }),
   });
   if (!resp.ok) throw new Error('unlink_failed');
@@ -964,14 +972,14 @@ export async function unlinkDevice(targetAregolandId: string): Promise<LinkedDev
 }
 
 /** Setzt einen vom Nutzer gewählten Anzeige-Namen für ein verknüpftes Gerät. */
-export async function setLinkedDeviceName(targetAregolandId: string, name: string): Promise<void> {
+export async function setLinkedDeviceName(targetDeviceId: string, name: string): Promise<void> {
   const eudi = getEudiHash();
   if (!eudi) return;
   // /identity/link ist idempotent: wenn die Zeile schon existiert, wird nur device_name + last_seen aktualisiert.
   await fetch('/identity/link', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ eudi_hash: eudi, aregoland_id: targetAregolandId, device_name: name }),
+    body: JSON.stringify({ eudi_hash: eudi, aregoland_id: targetDeviceId, device_name: name }),
   });
 }
 
@@ -990,10 +998,10 @@ const MAIN_DEVICE_INIT_MARKER = 'aregoland_main_device_init_v1_done';
  * Quelle ist immer der Server (entweder via `setMainDevice`-Antwort, via
  * `listLinkedDevices`-Polling oder via `main_device_changed`-WS-Event).
  */
-export function applyMainDeviceFlag(mainAregolandId: string | null): void {
+export function applyMainDeviceFlag(mainDeviceId: string | null): void {
   const identity = loadIdentity();
   if (!identity) return;
-  const next = identity.aregolandId === mainAregolandId;
+  const next = identity.deviceId === mainDeviceId;
   if ((identity.isMainDevice ?? false) === next) return;
   const updated: UserIdentity = { ...identity, isMainDevice: next };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
@@ -1004,7 +1012,7 @@ export function applyMainDeviceFlag(mainAregolandId: string | null): void {
  * Server broadcastet die Änderung an alle verknüpften Geräte; das lokale
  * `isMainDevice`-Flag wird aus der Server-Antwort gespiegelt.
  */
-export async function setMainDevice(targetAregolandId: string): Promise<LinkedDevice[]> {
+export async function setMainDevice(targetDeviceId: string): Promise<LinkedDevice[]> {
   const eudi = getEudiHash();
   const identity = loadIdentity();
   if (!eudi || !identity) return [];
@@ -1012,7 +1020,7 @@ export async function setMainDevice(targetAregolandId: string): Promise<LinkedDe
   // sonst kennen wir den Public-Key des Ziels eh nicht. Server speichert es
   // optional ab; 1175c kann darauf aufbauen, ohne es zwingend zu brauchen.
   const devicePubkey =
-    identity.aregolandId === targetAregolandId && identity.publicKeyJwk
+    identity.deviceId === targetDeviceId && identity.publicKeyJwk
       ? JSON.stringify(identity.publicKeyJwk)
       : '';
   const resp = await fetch('/identity/main-device', {
@@ -1020,15 +1028,15 @@ export async function setMainDevice(targetAregolandId: string): Promise<LinkedDe
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: eudi,
-      aregoland_id: identity.aregolandId,
-      target_aregoland_id: targetAregolandId,
+      aregoland_id: identity.deviceId,
+      target_aregoland_id: targetDeviceId,
       device_pubkey: devicePubkey,
     }),
   });
   if (!resp.ok) throw new Error('set_main_device_failed');
   const data = await resp.json();
   const linked = mapLinked(data.linked_identities);
-  applyMainDeviceFlag(targetAregolandId);
+  applyMainDeviceFlag(targetDeviceId);
   return linked;
 }
 
@@ -1054,7 +1062,7 @@ export function getMyMainDevice(): UserIdentity | null {
  * alle online verknüpften Geräte. Caller muss auch selbst verknüpft sein.
  */
 export async function setCloudDeviceMode(
-  targetAregolandId: string,
+  targetDeviceId: string,
   mode: CloudDeviceMode,
 ): Promise<LinkedDevice[]> {
   const eudi = getEudiHash();
@@ -1065,8 +1073,8 @@ export async function setCloudDeviceMode(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: eudi,
-      aregoland_id: identity.aregolandId,
-      target_aregoland_id: targetAregolandId,
+      aregoland_id: identity.deviceId,
+      target_aregoland_id: targetDeviceId,
       mode,
     }),
   });
@@ -1099,7 +1107,7 @@ export async function getOwnCloudDeviceMode(): Promise<CloudDeviceMode> {
   const identity = loadIdentity();
   if (!identity) return 'mirror';
   const linked = await listLinkedDevices();
-  const own = linked.find(d => d.aregolandId === identity.aregolandId);
+  const own = linked.find(d => d.deviceId === identity.deviceId);
   if (!own) return 'mirror';
   return resolveCloudDeviceMode(own);
 }
@@ -1122,10 +1130,10 @@ export async function initMainDeviceIfMissing(): Promise<void> {
     const existingMain = linked.find(d => d.isMainDevice);
     if (existingMain) {
       // Bereits markiert (von einem anderen Gerät) — lokales Flag spiegeln.
-      applyMainDeviceFlag(existingMain.aregolandId);
+      applyMainDeviceFlag(existingMain.deviceId);
     } else {
       // Kein Hauptgerät unter dieser EUDI bekannt — dieses Gerät übernimmt.
-      await setMainDevice(identity.aregolandId);
+      await setMainDevice(identity.deviceId);
     }
     // 1329: Race-Guard nach dem await. Wenn zwischenzeitlich der Auto-Reset-
     // Pfad gelaufen ist (WS account_deleted / HTTP 410 → wipeLocalAccount →
@@ -1133,7 +1141,7 @@ export async function initMainDeviceIfMissing(): Promise<void> {
     // setzen, sonst überlebt er den Cleanup als einziger aregoland_*-Eintrag
     // (Tester-Befund 1315).
     const current = loadIdentity();
-    if (!current || current.aregolandId !== identity.aregolandId || getEudiHash() !== eudi) return;
+    if (!current || current.deviceId !== identity.deviceId || getEudiHash() !== eudi) return;
     localStorage.setItem(MAIN_DEVICE_INIT_MARKER, '1');
   } catch {
     // Server-Fehler — beim nächsten App-Start wird's nochmal probiert.

@@ -84,7 +84,7 @@ export function getOrCreateOwnSenderKey(
  * oder Membership-Tick) fängt ihn dann auf.
  */
 export async function distributeOwnSenderKey(args: {
-  myAregolandId: string;
+  myDeviceId: string;
   spaceId: string;
   channelId: string;
   memberIds: string[];
@@ -96,7 +96,7 @@ export async function distributeOwnSenderKey(args: {
   const own = getOrCreateOwnSenderKey(args.channelId, { isMainDevice: true });
   if (!own) return result;
 
-  const recipients = args.memberIds.filter(id => id !== args.myAregolandId);
+  const recipients = args.memberIds.filter(id => id !== args.myDeviceId);
   if (recipients.length === 0) return result;
 
   let signal: Awaited<ReturnType<typeof loadSignal>>;
@@ -135,7 +135,7 @@ export async function distributeOwnSenderKey(args: {
       }
       const signalMessage = await signal.signalEncrypt(session, innerJson);
       const envelope: WireShareEnvelope = {
-        sender_aregoland_id: args.myAregolandId,
+        sender_aregoland_id: args.myDeviceId,
         channel_id: args.channelId,
         space_id: args.spaceId,
         signal_message: signalMessage,
@@ -162,7 +162,7 @@ export async function distributeOwnSenderKey(args: {
  * Nachrichten mehr entschlüsseln.
  */
 export async function rotateAndDistributeOwnSenderKey(args: {
-  myAregolandId: string;
+  myDeviceId: string;
   spaceId: string;
   channelId: string;
   memberIds: string[];
@@ -196,10 +196,10 @@ export interface SenderKeyChannel {
  *  Truth fuer die Sicht-Permission, damit Schluessel-Verteilung und Anzeige
  *  nicht auseinanderlaufen. */
 function memberCanReadChannel(
-  member: { aregolandId: string; role: string; roles?: (string)[] },
+  member: { deviceId: string; role: string; roles?: (string)[] },
   channel: SenderKeyChannel,
 ): boolean {
-  if (channel.excludedMemberIds?.includes(member.aregolandId)) return false;
+  if (channel.excludedMemberIds?.includes(member.deviceId)) return false;
   // 187j: ganze Rollen-Liste (multi-role) — konsistent mit den ACLs
   // (computeRestrictedChannelAcls) und der UI-Sicht. Ein Mitglied liest den
   // Kanal, wenn IRGENDEINE seiner Rollen ihn lesen darf. Fallback [role] für
@@ -224,17 +224,17 @@ function memberCanReadChannel(
  * erzeuge/verteile ich auch keinen Key dafuer (der Channel wird uebersprungen).
  */
 export async function reconcileSpaceSenderKeys(args: {
-  myAregolandId: string;
+  myDeviceId: string;
   spaceId: string;
   channels: SenderKeyChannel[];
-  members: { aregolandId: string; role: string; roles?: (string)[] }[];
+  members: { deviceId: string; role: string; roles?: (string)[] }[];
   isMainDevice: boolean;
   rotate?: boolean;
 }): Promise<void> {
   if (!args.isMainDevice) return;
   // 187j: das ganze Mitglied (inkl. roles) statt nur der Primaer-Rolle, damit der
   // Originator-Check dieselbe Multi-Role-Sicht nutzt wie die Empfaenger-Auswahl.
-  const me = args.members.find(m => m.aregolandId === args.myAregolandId);
+  const me = args.members.find(m => m.deviceId === args.myDeviceId);
   for (const ch of args.channels) {
     // Wer den Kanal selbst nicht lesen darf, ist nicht Key-Originator dafuer.
     if (!me || !memberCanReadChannel(me, ch)) {
@@ -242,10 +242,10 @@ export async function reconcileSpaceSenderKeys(args: {
     }
     const memberIds = args.members
       .filter(m => memberCanReadChannel(m, ch))
-      .map(m => m.aregolandId);
+      .map(m => m.deviceId);
     if (args.rotate) {
       await rotateAndDistributeOwnSenderKey({
-        myAregolandId: args.myAregolandId,
+        myDeviceId: args.myDeviceId,
         spaceId: args.spaceId,
         channelId: ch.id,
         memberIds,
@@ -253,7 +253,7 @@ export async function reconcileSpaceSenderKeys(args: {
       });
     } else {
       await distributeOwnSenderKey({
-        myAregolandId: args.myAregolandId,
+        myDeviceId: args.myDeviceId,
         spaceId: args.spaceId,
         channelId: ch.id,
         memberIds,
@@ -283,25 +283,25 @@ export async function reconcileSpaceSenderKeys(args: {
  * sprungen. Kein-Op wenn ich kein Hauptgeraet bin.
  */
 export async function rotateSenderKeysForRevokedReaders(args: {
-  myAregolandId: string;
+  myDeviceId: string;
   spaceId: string;
   before: {
     channels: SenderKeyChannel[];
-    members: { aregolandId: string; role: string }[];
+    members: { deviceId: string; role: string }[];
   };
   after: {
     channels: SenderKeyChannel[];
-    members: { aregolandId: string; role: string }[];
+    members: { deviceId: string; role: string }[];
   };
   isMainDevice: boolean;
 }): Promise<void> {
   if (!args.isMainDevice) return;
   const readersOf = (
     channel: SenderKeyChannel,
-    members: { aregolandId: string; role: string }[],
+    members: { deviceId: string; role: string }[],
   ): Set<string> =>
     new Set(
-      members.filter(m => memberCanReadChannel(m, channel)).map(m => m.aregolandId),
+      members.filter(m => memberCanReadChannel(m, channel)).map(m => m.deviceId),
     );
 
   const beforeById = new Map(args.before.channels.map(c => [c.id, c]));
@@ -319,7 +319,7 @@ export async function rotateSenderKeysForRevokedReaders(args: {
   // Rotation + Verteilung erbt den readRoles-Filter aus Teil 1: der frische Key
   // geht nur an die jetzt noch lese-berechtigten Mitglieder.
   await reconcileSpaceSenderKeys({
-    myAregolandId: args.myAregolandId,
+    myDeviceId: args.myDeviceId,
     spaceId: args.spaceId,
     channels: revokedChannels,
     members: args.after.members,
@@ -336,9 +336,9 @@ export async function rotateSenderKeysForRevokedReaders(args: {
  */
 export async function handleIncomingSenderKeyShare(
   envelope: WireShareEnvelope,
-  myAregolandId: string,
+  myDeviceId: string,
 ): Promise<boolean> {
-  if (envelope.sender_aregoland_id === myAregolandId) return false;
+  if (envelope.sender_aregoland_id === myDeviceId) return false;
   if (!envelope.signal_message) return false;
   try {
     const signal = await loadSignal();
@@ -348,7 +348,7 @@ export async function handleIncomingSenderKeyShare(
     const inner = JSON.parse(innerJson) as WireShareInner;
     if (inner?.v !== 1 || typeof inner.keyBase64 !== 'string' || !inner.channelId) return false;
     saveReceivedSenderKey({
-      senderAregolandId: envelope.sender_aregoland_id,
+      senderDeviceId: envelope.sender_aregoland_id,
       channelId: inner.channelId,
       keyBase64: inner.keyBase64,
       receivedAt: new Date().toISOString(),

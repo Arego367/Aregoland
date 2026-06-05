@@ -58,71 +58,71 @@ const queue: PhotoBackupItem[] = [];
 
 // ── Pref-Schicht (pro Aregoland-Identity) ─────────────────────────────────
 
-export function isPhotoBackupEnabledPref(aregolandId: string): boolean {
+export function isPhotoBackupEnabledPref(deviceId: string): boolean {
   if (typeof localStorage === 'undefined') return false;
-  try { return localStorage.getItem(PREF_KEY_PREFIX + aregolandId) === '1'; } catch { return false; }
+  try { return localStorage.getItem(PREF_KEY_PREFIX + deviceId) === '1'; } catch { return false; }
 }
 
-export function setPhotoBackupEnabledPref(aregolandId: string, enabled: boolean): void {
+export function setPhotoBackupEnabledPref(deviceId: string, enabled: boolean): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    if (enabled) localStorage.setItem(PREF_KEY_PREFIX + aregolandId, '1');
-    else localStorage.removeItem(PREF_KEY_PREFIX + aregolandId);
+    if (enabled) localStorage.setItem(PREF_KEY_PREFIX + deviceId, '1');
+    else localStorage.removeItem(PREF_KEY_PREFIX + deviceId);
   } catch { /* Quota egal — der Toggle-State ist nicht kritisch */ }
 }
 
-function getCachedFolderId(aregolandId: string): string | null {
+function getCachedFolderId(deviceId: string): string | null {
   if (typeof localStorage === 'undefined') return null;
-  try { return localStorage.getItem(FOLDER_ID_KEY_PREFIX + aregolandId); } catch { return null; }
+  try { return localStorage.getItem(FOLDER_ID_KEY_PREFIX + deviceId); } catch { return null; }
 }
 
-function setCachedFolderId(aregolandId: string, id: string): void {
+function setCachedFolderId(deviceId: string, id: string): void {
   if (typeof localStorage === 'undefined') return;
-  try { localStorage.setItem(FOLDER_ID_KEY_PREFIX + aregolandId, id); } catch { /* */ }
+  try { localStorage.setItem(FOLDER_ID_KEY_PREFIX + deviceId, id); } catch { /* */ }
 }
 
-function loadRetryQueue(aregolandId: string): PhotoBackupItem[] {
+function loadRetryQueue(deviceId: string): PhotoBackupItem[] {
   if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(RETRY_QUEUE_KEY_PREFIX + aregolandId);
+    const raw = localStorage.getItem(RETRY_QUEUE_KEY_PREFIX + deviceId);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
 
-function saveRetryQueue(aregolandId: string, items: PhotoBackupItem[]): void {
+function saveRetryQueue(deviceId: string, items: PhotoBackupItem[]): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    if (items.length === 0) localStorage.removeItem(RETRY_QUEUE_KEY_PREFIX + aregolandId);
+    if (items.length === 0) localStorage.removeItem(RETRY_QUEUE_KEY_PREFIX + deviceId);
     // Drop am Anfang: bei Überlauf das älteste Item rausschmeißen, die
     // neuesten 500 behalten. Neue Fehlversuche werden ans Ende gepusht
     // (processQueue), darum die letzten 500 statt der ersten.
-    else localStorage.setItem(RETRY_QUEUE_KEY_PREFIX + aregolandId, JSON.stringify(items.slice(-500)));
+    else localStorage.setItem(RETRY_QUEUE_KEY_PREFIX + deviceId, JSON.stringify(items.slice(-500)));
   } catch { /* Quota-egal */ }
 }
 
 // ── Aufnahmen-Ordner sicherstellen ────────────────────────────────────────
 
 async function ensureAufnahmenFolder(identity: UserIdentity): Promise<CloudFolder> {
-  const aregolandId = identity.aregolandId;
-  const cached = getCachedFolderId(aregolandId);
+  const deviceId = identity.deviceId;
+  const cached = getCachedFolderId(deviceId);
   // Top-Ebene komplett laden — auch wenn wir einen Cached-Treffer haben, prüfen
   // wir, ob er noch existiert. Der Listen-Call ist billig (Top-Ebene hat wenige
   // Einträge).
-  const top = await listFolders(aregolandId, null);
+  const top = await listFolders(deviceId, null);
   if (cached) {
     const hit = top.find((f) => f.id === cached);
     if (hit) return hit;
   }
   const byName = top.find((f) => f.name === AUFNAHMEN_FOLDER_NAME);
   if (byName) {
-    setCachedFolderId(aregolandId, byName.id);
+    setCachedFolderId(deviceId, byName.id);
     return byName;
   }
   const signing = getSigningKey(identity);
-  const created = await createFolder(signing, aregolandId, AUFNAHMEN_FOLDER_NAME, null);
-  setCachedFolderId(aregolandId, created.id);
+  const created = await createFolder(signing, deviceId, AUFNAHMEN_FOLDER_NAME, null);
+  setCachedFolderId(deviceId, created.id);
   // Galerie-Modus als Default für den frischen Ordner — der Pro-Ordner-Modus
   // (Card 10.6) liest manuelle Wahl aus localStorage; wir setzen hier
   // einmalig den Wunsch-Default. Auto-Erkennung griffe später ohnehin, weil
@@ -136,7 +136,7 @@ async function ensureAufnahmenFolder(identity: UserIdentity): Promise<CloudFolde
 // ── Upload-Pipeline pro Item ──────────────────────────────────────────────
 
 async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, folderId: string): Promise<void> {
-  const aregolandId = identity.aregolandId;
+  const deviceId = identity.deviceId;
   const signing = getSigningKey(identity);
 
   // 1) Bytes via Bridge.
@@ -146,10 +146,10 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
   }
 
   // 2) Upload-URL + Chain-Kandidaten holen.
-  const upload = await getUploadUrl(signing, aregolandId, folderId);
+  const upload = await getUploadUrl(signing, deviceId, folderId);
 
   // 3) Verschluesseln mit dem Master-Key des Nutzers (WCv1, Card 10 Krypto).
-  const encrypted = await encryptForUpload(aregolandId, bytes.buffer as ArrayBuffer);
+  const encrypted = await encryptForUpload(deviceId, bytes.buffer as ArrayBuffer);
 
   // 4) Über die Provider-Kette hochladen (gleicher Pfad wie der manuelle
   //    Upload im CloudScreen — Aregoland-Desktop / OneDrive / Google Drive /
@@ -166,11 +166,11 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
     candidates,
     encrypted,
     'application/octet-stream',
-    { signingKey: signing, requester: aregolandId },
+    { signingKey: signing, requester: deviceId },
   );
 
   // 5) Metadaten committen.
-  await commitFile(signing, aregolandId, {
+  await commitFile(signing, deviceId, {
     file_id: upload.file_id,
     folder_id: folderId,
     name: item.name,
@@ -187,7 +187,7 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
     await putCachedFile(upload.file_id, encrypted, 'application/octet-stream');
   } catch (err) {
     console.warn('[photo-backup] cache-write failed, melde dropped', err);
-    try { await reportFileReplica(aregolandId, upload.file_id, 'dropped'); } catch { /* */ }
+    try { await reportFileReplica(deviceId, upload.file_id, 'dropped'); } catch { /* */ }
   }
 
   // 7) Multi-Device-Broadcast.
@@ -220,9 +220,9 @@ async function processQueue(): Promise<void> {
         } else {
           console.warn('[photo-backup] upload failed, retry-queue', err);
         }
-        const retries = loadRetryQueue(identity.aregolandId);
+        const retries = loadRetryQueue(identity.deviceId);
         retries.push(item);
-        saveRetryQueue(identity.aregolandId, retries);
+        saveRetryQueue(identity.deviceId, retries);
       }
     }
   } finally {
@@ -250,16 +250,16 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
   if (!isPhotoBackupAvailable()) return () => { activeIdentity = null; };
 
   // Retry-Queue beim Start mit reinziehen.
-  const retries = loadRetryQueue(identity.aregolandId);
+  const retries = loadRetryQueue(identity.deviceId);
   if (retries.length > 0) {
-    saveRetryQueue(identity.aregolandId, []);
+    saveRetryQueue(identity.deviceId, []);
     enqueue(retries);
   }
 
   // Pref → Observer-State synchronisieren. Wir aktivieren den nativen
   // Observer nur, wenn beide Bedingungen erfüllt sind: Pref on UND
   // Permissions erteilt.
-  if (isPhotoBackupEnabledPref(identity.aregolandId)) {
+  if (isPhotoBackupEnabledPref(identity.deviceId)) {
     if (hasMediaPermissions()) bridgeEnable(false);
     // Hat Pref aber keine Permission: der Settings-Toggle ist sichtbar und
     // erklärt das. Beim nächsten Settings-Besuch oder Permission-Result-Event
@@ -267,7 +267,7 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
   }
 
   const unlisten = addPhotoBatchListener((batch) => {
-    if (!isPhotoBackupEnabledPref(identity.aregolandId)) return;
+    if (!isPhotoBackupEnabledPref(identity.deviceId)) return;
     enqueue(batch.items);
   });
 
@@ -282,7 +282,7 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
  *  der Aufrufer (Settings-Toggle) sie vorher an — sonst kommt nur die Pref
  *  durch und der Observer bleibt aus. */
 export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
-  setPhotoBackupEnabledPref(identity.aregolandId, enabled);
+  setPhotoBackupEnabledPref(identity.deviceId, enabled);
   if (!isPhotoBackupAvailable()) return { ok: true };
   if (!enabled) {
     return bridgeDisable();
@@ -299,6 +299,6 @@ export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boo
 }
 
 /** Für Tests/Diagnose: aktuelle Queue-Länge (in Erinnerung + Retry-Persist). */
-export function getPhotoBackupQueueStats(aregolandId: string): { inMemory: number; persistedRetries: number } {
-  return { inMemory: queue.length, persistedRetries: loadRetryQueue(aregolandId).length };
+export function getPhotoBackupQueueStats(deviceId: string): { inMemory: number; persistedRetries: number } {
+  return { inMemory: queue.length, persistedRetries: loadRetryQueue(deviceId).length };
 }

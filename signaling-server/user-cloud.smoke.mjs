@@ -87,7 +87,7 @@ function assertJsonContentType(res, label) {
 
 // Selbst-zertifizierende Identität: die Aregoland-ID ist der SHA-256-
 // Fingerabdruck des rohen Public-Key-Punkts (erste 6 Bytes, AC-XXXX-XXXXXXXX) —
-// Spiegelbild von deriveAregolandIdFromJwk in server.js. Nötig, damit der
+// Spiegelbild von deriveDeviceIdFromJwk in server.js. Nötig, damit der
 // WS-auth-Handshake (287/288) den Schlüssel mit Eigentümer-Nachweis ins
 // user_directory schreibt: nur ein Schlüssel, dessen Fingerabdruck die ID
 // ergibt, darf den Verzeichnis-/Anker-Eintrag setzen.
@@ -132,7 +132,7 @@ async function registerUserPubkey(identity) {
   const signature = await signCanonical(identity.privateKey, `${identity.id}auth${timestamp}`);
   ws.send(JSON.stringify({
     type: 'auth',
-    aregolandId: identity.id,
+    deviceId: identity.id,
     publicKeyJwk: identity.publicKeyJwk,
     signature,
     timestamp,

@@ -25,13 +25,13 @@ export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-sha
 export interface ContactOutboxItem {
   kind: ContactOutboxKind;
   /** Arego-ID des Ziels (Empfänger der Zustellung). */
-  targetAregolandId: string;
+  targetDeviceId: string;
   /** Anzeigename des Ziels, falls lokal bekannt — nur für die Hinweis-Karte. */
   targetDisplayName?: string;
   /** Sym-Pairing: der in-hand Empfänger-Pubkey (366x: erneutes Sealen des Namens). */
   recipientPublicKeyJwk?: JsonWebKey | null;
   /** Empfehlung („Teilen", 343b): die empfohlene Karte. */
-  recommended?: { aregolandId: string; displayName: string };
+  recommended?: { deviceId: string; displayName: string };
   /** Unix-ms, wann der Auftrag eingereiht wurde. */
   queuedAt: number;
 }
@@ -55,7 +55,7 @@ export function loadContactOutbox(): ContactOutboxItem[] {
     return Array.isArray(arr)
       ? arr.filter(
           (i): i is ContactOutboxItem =>
-            i && typeof i.targetAregolandId === 'string' && typeof i.kind === 'string',
+            i && typeof i.targetDeviceId === 'string' && typeof i.kind === 'string',
         )
       : [];
   } catch {
@@ -72,20 +72,20 @@ function save(items: ContactOutboxItem[]): void {
   }
 }
 
-/** Auftrag einreihen. Dedup pro (kind, targetAregolandId) — jüngster gewinnt,
+/** Auftrag einreihen. Dedup pro (kind, targetDeviceId) — jüngster gewinnt,
  *  damit eine erneut ausgelöste Anfrage keine Doppel-Einträge stapelt. */
 export function addContactOutbox(item: ContactOutboxItem): void {
   const items = loadContactOutbox().filter(
-    (i) => !(i.kind === item.kind && i.targetAregolandId === item.targetAregolandId),
+    (i) => !(i.kind === item.kind && i.targetDeviceId === item.targetDeviceId),
   );
   items.push(item);
   save(items);
   emitChanged();
 }
 
-export function removeContactOutbox(kind: ContactOutboxKind, targetAregolandId: string): void {
+export function removeContactOutbox(kind: ContactOutboxKind, targetDeviceId: string): void {
   const items = loadContactOutbox();
-  const next = items.filter((i) => !(i.kind === kind && i.targetAregolandId === targetAregolandId));
+  const next = items.filter((i) => !(i.kind === kind && i.targetDeviceId === targetDeviceId));
   if (next.length !== items.length) {
     save(next);
     emitChanged();
@@ -93,12 +93,12 @@ export function removeContactOutbox(kind: ContactOutboxKind, targetAregolandId: 
 }
 
 /** Alle offenen Aufträge an ein bestimmtes Ziel. */
-export function getContactOutboxForTarget(targetAregolandId: string): ContactOutboxItem[] {
-  return loadContactOutbox().filter((i) => i.targetAregolandId === targetAregolandId);
+export function getContactOutboxForTarget(targetDeviceId: string): ContactOutboxItem[] {
+  return loadContactOutbox().filter((i) => i.targetDeviceId === targetDeviceId);
 }
 
 /** Eindeutige Ziel-IDs — für die Presence-Watch-Liste (`watchIds`), damit der
  *  Server den Weckruf schickt, sobald ein Outbox-Ziel online geht. */
 export function contactOutboxTargets(): string[] {
-  return [...new Set(loadContactOutbox().map((i) => i.targetAregolandId))];
+  return [...new Set(loadContactOutbox().map((i) => i.targetDeviceId))];
 }

@@ -49,7 +49,7 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
  * PWCv1-Ciphertext (Base64) verschlüsseln, der in `payload_encrypted` läuft.
  */
 export async function encryptGuardianSettingPayload(
-  childAregolandId: string,
+  childDeviceId: string,
   childPublicKeyJwk: JsonWebKey,
   plaintext: string,
 ): Promise<string> {
@@ -58,7 +58,7 @@ export async function encryptGuardianSettingPayload(
     encoded.byteOffset,
     encoded.byteOffset + encoded.byteLength,
   );
-  const blob = await encryptForRecipient(childAregolandId, childPublicKeyJwk, buf);
+  const blob = await encryptForRecipient(childDeviceId, childPublicKeyJwk, buf);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   return bytesToBase64(bytes);
 }
@@ -70,7 +70,7 @@ export async function encryptGuardianSettingPayload(
  */
 export async function decryptGuardianSettingPayload(
   myPrivateKeyJwk: JsonWebKey,
-  myAregolandId: string,
+  myDeviceId: string,
   payloadEncrypted: string,
 ): Promise<string> {
   let bytes: Uint8Array<ArrayBuffer>;
@@ -83,7 +83,7 @@ export async function decryptGuardianSettingPayload(
   if (!isPwcv1Blob(bytes)) return payloadEncrypted;
   const plainBuf = await decryptFromSender(
     myPrivateKeyJwk,
-    myAregolandId,
+    myDeviceId,
     new Blob([bytes]),
   );
   return new TextDecoder().decode(plainBuf);

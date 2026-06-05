@@ -29,22 +29,22 @@ export function usePushRouting(opts: {
       cleanup = setupNativePushRegistration(identity);
     });
     return () => { cleanup?.(); };
-  }, [identity?.aregolandId]);
+  }, [identity?.deviceId]);
 
   // Web-Push-Abo (350a) + Reminder-Schedule-Sync (350b): beim Start sicherstellen
   // und auf Settings-/Reminder-Wechsel reagieren.
   useEffect(() => {
     if (!identity) return;
     const signingKey = getSigningKey(identity);
-    const aregolandId = identity.aregolandId;
-    void ensureWebPushSubscription(aregolandId, signingKey);
+    const deviceId = identity.deviceId;
+    void ensureWebPushSubscription(deviceId, signingKey);
 
     // 350b: Feuer-Zeitpunkte der lokal geplanten Erinnerungen mit dem Server
     // abgleichen → echter Push bei geschlossener App. Debounced, damit Stoß-
     // Aufrufe (z.B. rescheduleAll* oder ein Multi-Device-Sync-Schwung) zu einem
     // Sync gebündelt werden.
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
-    const doSync = () => { void syncReminderSchedule(aregolandId, signingKey); };
+    const doSync = () => { void syncReminderSchedule(deviceId, signingKey); };
     const scheduleSync = () => {
       if (syncTimer) clearTimeout(syncTimer);
       syncTimer = setTimeout(doSync, 2000);
@@ -64,8 +64,8 @@ export function usePushRouting(opts: {
     const onNotifChanged = () => {
       let masterOn = true;
       try { masterOn = (JSON.parse(localStorage.getItem("aregoland_notifications") ?? "{}").push ?? true); } catch { /* default an */ }
-      if (masterOn) void ensureWebPushSubscription(aregolandId, signingKey);
-      else void disableWebPushSubscription(aregolandId, signingKey);
+      if (masterOn) void ensureWebPushSubscription(deviceId, signingKey);
+      else void disableWebPushSubscription(deviceId, signingKey);
       scheduleSync(); // Toggle wirkt auf den Server-Schedule (aus → leerer Satz)
     };
 
@@ -80,7 +80,7 @@ export function usePushRouting(opts: {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [identity?.aregolandId]);
+  }, [identity?.deviceId]);
 
   useEffect(() => {
     syncWeatherWidgetOnce();

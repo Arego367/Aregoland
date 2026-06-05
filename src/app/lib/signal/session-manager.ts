@@ -67,11 +67,11 @@ export interface SignalSession {
  */
 export async function establishSession(
   store: SignalStore,
-  peerAregolandId: string,
+  peerDeviceId: string,
   deviceId: number = 1,
 ): Promise<SignalSession | null> {
   // 1. Pre-Key-Bundle vom Server holen
-  const bundle = await fetchPreKeyBundle(peerAregolandId);
+  const bundle = await fetchPreKeyBundle(peerDeviceId);
   if (!bundle) return null;
 
   // 2. DeviceType für libsignal bauen
@@ -94,7 +94,7 @@ export async function establishSession(
   }
 
   // 3. X3DH Session aufbauen
-  const address = new SignalProtocolAddress(peerAregolandId, deviceId);
+  const address = new SignalProtocolAddress(peerDeviceId, deviceId);
   const builder = new SessionBuilder(store, address);
   await builder.processPreKey(device);
 
@@ -108,10 +108,10 @@ export async function establishSession(
  */
 export function getSessionCipher(
   store: SignalStore,
-  peerAregolandId: string,
+  peerDeviceId: string,
   deviceId: number = 1,
 ): SignalSession {
-  const address = new SignalProtocolAddress(peerAregolandId, deviceId);
+  const address = new SignalProtocolAddress(peerDeviceId, deviceId);
   const cipher = new SessionCipher(store, address);
   return { cipher, address, isSignalSession: true };
 }
@@ -151,10 +151,10 @@ export async function signalDecrypt(
  */
 export async function hasSignalSession(
   store: SignalStore,
-  peerAregolandId: string,
+  peerDeviceId: string,
   deviceId: number = 1,
 ): Promise<boolean> {
-  const address = new SignalProtocolAddress(peerAregolandId, deviceId);
+  const address = new SignalProtocolAddress(peerDeviceId, deviceId);
   const cipher = new SessionCipher(store, address);
   return cipher.hasOpenSession();
 }
@@ -176,9 +176,9 @@ export function isSignalMessage(msg: any): msg is { t: 'sig'; type: number; body
 
 // ── Server-Kommunikation ─────────────────────────────────────────────────────
 
-async function fetchPreKeyBundle(aregolandId: string): Promise<ServerPreKeyBundle | null> {
+async function fetchPreKeyBundle(deviceId: string): Promise<ServerPreKeyBundle | null> {
   try {
-    const resp = await fetch(`${SIGNALING_BASE_URL}/prekeys/${encodeURIComponent(aregolandId)}`);
+    const resp = await fetch(`${SIGNALING_BASE_URL}/prekeys/${encodeURIComponent(deviceId)}`);
     if (resp.status === 404) return null;
     if (!resp.ok) {
       console.warn('[Signal] Pre-Key-Bundle Abruf fehlgeschlagen:', resp.status);

@@ -37,15 +37,15 @@ test('P2PManager Message-Delivery-Kette', async ({ page }) => {
     });
 
     mgr.onContactDiscovered((info) => {
-      log.push(`onContactDiscovered: ${info.aregolandId} ${info.displayName}`);
+      log.push(`onContactDiscovered: ${info.deviceId} ${info.displayName}`);
     });
 
     mgr.onCallSignal((roomId, signal) => {
       log.push(`onCallSignal: ${roomId} ${signal.action}`);
     });
 
-    mgr.onContactRemoved((roomId, aregolandId) => {
-      log.push(`onContactRemoved: ${roomId} ${aregolandId}`);
+    mgr.onContactRemoved((roomId, deviceId) => {
+      log.push(`onContactRemoved: ${roomId} ${deviceId}`);
     });
 
     mgr.onReadReceipt((roomId, msgIds) => {

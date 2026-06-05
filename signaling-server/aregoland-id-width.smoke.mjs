@@ -2,8 +2,8 @@
 //
 // Die Aregoland-ID ist der SHA-256-Fingerabdruck des Public-Keys. Bisher 6 Bytes
 // (48 Bit), ab 329a 12 Bytes (96 Bit, AC-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX). Der
-// selbst-zertifizierende Pfad im Server (deriveAregolandIdFromJwk +
-// aregolandIdSelfCertifies) leitet immer die volle 12-Byte-Form ab und akzeptiert
+// selbst-zertifizierende Pfad im Server (deriveDeviceIdFromJwk +
+// deviceIdSelfCertifies) leitet immer die volle 12-Byte-Form ab und akzeptiert
 // die behauptete ID, wenn sie die volle Form (neu) ODER ihr 6-Byte-Präfix (alt)
 // ist. So bleiben bestehende kurze IDs ohne Migration gültig.
 //

@@ -83,10 +83,10 @@ function assertJsonContentType(res, label) {
   }
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -104,8 +104,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 async function signCanonical(privateKey, data) {
@@ -123,9 +123,9 @@ async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk,
+    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk,
     signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 300));
@@ -190,8 +190,8 @@ async function run() {
 
   const ownerIdentity = await generateIdentity();
   const strangerIdentity = await generateIdentity();
-  const OWNER = ownerIdentity.aregolandId;
-  const STRANGER = strangerIdentity.aregolandId;
+  const OWNER = ownerIdentity.deviceId;
+  const STRANGER = strangerIdentity.deviceId;
   await registerUserPubkey(ownerIdentity);
   await registerUserPubkey(strangerIdentity);
 

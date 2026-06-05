@@ -19,7 +19,7 @@
 export interface BackupManifest {
   version: 2;
   createdAt: string;
-  aregolandId: string;
+  deviceId: string;
   /** Welche Daten-Kategorien enthalten sind */
   includedCategories: string[];
   /** Ob Chats enthalten sind (opt-in) */
@@ -69,7 +69,7 @@ export interface BackupPreview {
   categories: { key: string; label: string; count: number; sizeBytes: number }[];
   totalSizeBytes: number;
   hasEudi: boolean;
-  aregolandId: string;
+  deviceId: string;
 }
 
 // ── Konstanten ────────────────────────────────────────────────────────────────
@@ -141,8 +141,8 @@ async function deriveKey(secret: string, salt: Uint8Array): Promise<CryptoKey> {
   );
 }
 
-function buildSecret(aregolandId: string, eudiHashOrPassword: string): string {
-  return `${eudiHashOrPassword}:${aregolandId}`;
+function buildSecret(deviceId: string, eudiHashOrPassword: string): string {
+  return `${eudiHashOrPassword}:${deviceId}`;
 }
 
 async function encryptData(plaintext: Uint8Array, key: CryptoKey): Promise<{ iv: Uint8Array; ciphertext: Uint8Array }> {
@@ -177,9 +177,9 @@ function countItems(key: string): number {
 
 export function getBackupPreview(): BackupPreview {
   const identity = localStorage.getItem('aregoland_identity');
-  let aregolandId = '';
+  let deviceId = '';
   try {
-    aregolandId = identity ? JSON.parse(identity).aregolandId ?? '' : '';
+    deviceId = identity ? JSON.parse(identity).deviceId ?? '' : '';
   } catch { /* */ }
 
   const categories: BackupPreview['categories'] = [
@@ -206,7 +206,7 @@ export function getBackupPreview(): BackupPreview {
     categories,
     totalSizeBytes: categories.reduce((s, c) => s + c.sizeBytes, 0),
     hasEudi: !!localStorage.getItem('aregoland_eudi_hash'),
-    aregolandId,
+    deviceId,
   };
 }
 
@@ -260,7 +260,7 @@ function collectBackupData(includeChats: boolean): BackupData {
   data.manifest = {
     version: 2,
     createdAt: new Date().toISOString(),
-    aregolandId: (identity?.aregolandId as string | undefined) ?? '',
+    deviceId: (identity?.deviceId as string | undefined) ?? '',
     includedCategories: BACKUP_KEYS.map(b => b.field).filter(f => data[f] != null),
     includesChats: includeChats,
     encryption: localStorage.getItem('aregoland_eudi_hash') ? 'eudi' : 'password',
@@ -282,8 +282,8 @@ export async function createEncryptedBackup(
   const json = JSON.stringify(data);
   const plaintext = new TextEncoder().encode(json);
 
-  const aregolandId = (data.manifest as BackupManifest).aregolandId;
-  const secret = buildSecret(aregolandId, eudiHashOrPassword);
+  const deviceId = (data.manifest as BackupManifest).deviceId;
+  const secret = buildSecret(deviceId, eudiHashOrPassword);
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
   const key = await deriveKey(secret, salt);
   const { iv, ciphertext } = await encryptData(plaintext, key);
@@ -302,13 +302,13 @@ export async function createEncryptedBackup(
   return result;
 }
 
-export function downloadBackup(data: Uint8Array, aregolandId: string): void {
+export function downloadBackup(data: Uint8Array, deviceId: string): void {
   const blob = new Blob([data as BlobPart], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   const date = new Date().toISOString().slice(0, 10);
-  a.download = `aregoland-backup-${aregolandId}-${date}.aregoland`;
+  a.download = `aregoland-backup-${deviceId}-${date}.aregoland`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -345,7 +345,7 @@ export function readBackupFile(buffer: ArrayBuffer): BackupFileInfo {
 export async function decryptBackup(
   fileInfo: BackupFileInfo,
   eudiHashOrPassword: string,
-  aregolandId: string,
+  deviceId: string,
 ): Promise<BackupData | null> {
   if (!fileInfo.valid) return null;
 
@@ -357,7 +357,7 @@ export async function decryptBackup(
   const iv = bytes.slice(offset, offset + IV_BYTES); offset += IV_BYTES;
   const ciphertext = bytes.slice(offset);
 
-  const secret = buildSecret(aregolandId, eudiHashOrPassword);
+  const secret = buildSecret(deviceId, eudiHashOrPassword);
   const key = await deriveKey(secret, salt);
 
   try {

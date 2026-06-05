@@ -338,8 +338,8 @@ export const WEATHER_VALUE_DEFAULTS: WeatherValueId[] = [
 
 const STORAGE_VIEW_PREFIX = 'aregoland.weather.view.v1.';
 
-function weatherViewStorageKey(aregolandId: string | null | undefined): string {
-  return STORAGE_VIEW_PREFIX + (aregolandId && aregolandId.length > 0 ? aregolandId : 'default');
+function weatherViewStorageKey(deviceId: string | null | undefined): string {
+  return STORAGE_VIEW_PREFIX + (deviceId && deviceId.length > 0 ? deviceId : 'default');
 }
 
 /**
@@ -347,10 +347,10 @@ function weatherViewStorageKey(aregolandId: string | null | undefined): string {
  * dazugekommen sind) hängen wir hinten an mit `visible: true`, damit Nutzer
  * sie nicht „verlieren" wenn die App neue Datenfelder bekommt.
  */
-export function loadWeatherView(aregolandId: string | null | undefined): WeatherViewItem[] {
+export function loadWeatherView(deviceId: string | null | undefined): WeatherViewItem[] {
   let stored: WeatherViewItem[] = [];
   try {
-    const raw = localStorage.getItem(weatherViewStorageKey(aregolandId));
+    const raw = localStorage.getItem(weatherViewStorageKey(deviceId));
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -380,17 +380,17 @@ export function loadWeatherView(aregolandId: string | null | undefined): Weather
 }
 
 export function saveWeatherView(
-  aregolandId: string | null | undefined,
+  deviceId: string | null | undefined,
   items: WeatherViewItem[],
 ): void {
-  localStorage.setItem(weatherViewStorageKey(aregolandId), JSON.stringify(items));
+  localStorage.setItem(weatherViewStorageKey(deviceId), JSON.stringify(items));
   window.dispatchEvent(new CustomEvent('aregoland-weather-view-changed'));
 }
 
-export function resetWeatherView(aregolandId: string | null | undefined): WeatherViewItem[] {
-  localStorage.removeItem(weatherViewStorageKey(aregolandId));
+export function resetWeatherView(deviceId: string | null | undefined): WeatherViewItem[] {
+  localStorage.removeItem(weatherViewStorageKey(deviceId));
   window.dispatchEvent(new CustomEvent('aregoland-weather-view-changed'));
-  return loadWeatherView(aregolandId);
+  return loadWeatherView(deviceId);
 }
 
 // ── Storage ────────────────────────────────────────────────────────────────

@@ -136,7 +136,7 @@ export function createHandlers({ store, storage, log }) {
       // Mesh-only Peer↔Peer ausserhalb des Knoten-Pfades.
       if (type.startsWith('space_call_')) {
         const spaceId = String(msg.spaceId ?? msg.space_id ?? msg.room ?? 'unknown');
-        store.appendMessage({ room: spaceId, sender: msg.fromId ?? msg.aregolandId ?? null, type, payload: msg });
+        store.appendMessage({ room: spaceId, sender: msg.fromId ?? msg.deviceId ?? null, type, payload: msg });
 
         if (type === 'space_call_joined') {
           const participants = Array.isArray(msg.participants) ? msg.participants.map(String) : [];
@@ -149,23 +149,23 @@ export function createHandlers({ store, storage, log }) {
             updatedAt: new Date().toISOString(),
           });
         } else if (type === 'space_call_participant_joined') {
-          const aregolandId = msg.aregolandId == null ? null : String(msg.aregolandId);
-          if (aregolandId) {
+          const deviceId = msg.deviceId == null ? null : String(msg.deviceId);
+          if (deviceId) {
             const roster = readCallRoster(store, spaceId) ?? {
               participants: [], moderatorId: null, startTime: null, mode: 'mesh', mutedBy: {},
             };
-            if (!roster.participants.includes(aregolandId)) roster.participants.push(aregolandId);
+            if (!roster.participants.includes(deviceId)) roster.participants.push(deviceId);
             roster.mode = msg.mode ?? roster.mode ?? 'mesh';
             roster.updatedAt = new Date().toISOString();
             writeCallRoster(store, spaceId, roster);
           }
         } else if (type === 'space_call_participant_left') {
-          const aregolandId = msg.aregolandId == null ? null : String(msg.aregolandId);
+          const deviceId = msg.deviceId == null ? null : String(msg.deviceId);
           const roster = readCallRoster(store, spaceId);
           if (roster) {
-            roster.participants = (roster.participants ?? []).filter((id) => id !== aregolandId);
+            roster.participants = (roster.participants ?? []).filter((id) => id !== deviceId);
             if (msg.moderatorId !== undefined) roster.moderatorId = msg.moderatorId;
-            if (roster.mutedBy && aregolandId) delete roster.mutedBy[aregolandId];
+            if (roster.mutedBy && deviceId) delete roster.mutedBy[deviceId];
             roster.updatedAt = new Date().toISOString();
             if (roster.participants.length === 0) {
               // Call ist beendet — Roster löschen, messages-Log behält die Spur.

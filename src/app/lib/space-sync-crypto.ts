@@ -55,11 +55,11 @@ async function loadSignal() {
  * `space_sync_request` beim Haus-Öffnen holt nach).
  */
 export async function encryptSpaceSync(
-  myAregolandId: string,
+  myDeviceId: string,
   targetUserId: string,
   payload: SpaceSyncPayload,
 ): Promise<SpaceSyncEnvelope | null> {
-  if (!myAregolandId || !targetUserId || targetUserId === myAregolandId) return null;
+  if (!myDeviceId || !targetUserId || targetUserId === myDeviceId) return null;
   try {
     const signal = await loadSignal();
     const identity = await signal.initializeSignal();
@@ -73,7 +73,7 @@ export async function encryptSpaceSync(
       session = built;
     }
     const signalMessage = await signal.signalEncrypt(session, JSON.stringify(payload));
-    return { v: 1, sender_aregoland_id: myAregolandId, signal_message: signalMessage };
+    return { v: 1, sender_aregoland_id: myDeviceId, signal_message: signalMessage };
   } catch (err) {
     console.warn("[space-sync] Verschlüsselung fehlgeschlagen für", targetUserId, err);
     return null;
@@ -87,11 +87,11 @@ export async function encryptSpaceSync(
  */
 export async function decryptSpaceSync(
   raw: { sender_aregoland_id?: unknown; signal_message?: unknown } | null | undefined,
-  myAregolandId: string,
+  myDeviceId: string,
 ): Promise<SpaceSyncPayload | null> {
   const senderId = raw?.sender_aregoland_id;
   const signalMessage = raw?.signal_message as { type?: unknown; body?: unknown } | undefined;
-  if (typeof senderId !== "string" || senderId === myAregolandId) return null;
+  if (typeof senderId !== "string" || senderId === myDeviceId) return null;
   if (
     !signalMessage ||
     typeof signalMessage !== "object" ||

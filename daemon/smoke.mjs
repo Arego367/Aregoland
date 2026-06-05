@@ -37,10 +37,10 @@ function assertTrue(cond, label) {
   if (!cond) throw new Error(`assertion failed: ${label}`);
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -175,7 +175,7 @@ async function run() {
   // Aufgabe 342: FOUNDER muss der Fingerabdruck des Founder-Pubkeys sein, sonst
   // greift der selbst-zertifizierende WS-Auth-Pfad (288) nicht und der Schlüssel
   // landet nie im user_directory → die spätere claim-Signaturprüfung scheitert (401).
-  const FOUNDER = await deriveAregolandId(founderPub);
+  const FOUNDER = await deriveDeviceId(founderPub);
   // WS-Auth mit Eigentümer-Nachweis: Signatur über `<id>auth<ts>` (Aufgabe 288).
   const wsAuth = new WebSocket(SERVER_WS);
   await new Promise((r) => wsAuth.once('open', r));
@@ -186,7 +186,7 @@ async function run() {
   );
   const authSig = Buffer.from(authSigBuf).toString('base64');
   wsAuth.send(JSON.stringify({
-    type: 'auth', aregolandId: FOUNDER, publicKeyJwk: founderPub, signature: authSig, timestamp: authTs,
+    type: 'auth', deviceId: FOUNDER, publicKeyJwk: founderPub, signature: authSig, timestamp: authTs,
   }));
   await new Promise((r) => setTimeout(r, 300));
   wsAuth.close();

@@ -7,7 +7,7 @@
 // verlangen beide einen Eigentümer-Nachweis: ECDSA-Signatur über
 // `sym-pairing|<senderId>|<targetId>|<ts>` bzw. `sym-removal|<senderId>|<targetId>|<ts>`
 // (±5 min gegen Replay), geprüft über den selbst-zertifizierenden Public-Key
-// (deriveAregolandIdFromJwk) bzw. den Verzeichnis-Schlüssel. Plus Rate-Limit
+// (deriveDeviceIdFromJwk) bzw. den Verzeichnis-Schlüssel. Plus Rate-Limit
 // 10/min pro Sender.
 //
 // Geprüft wird:
@@ -56,9 +56,9 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende Pfad (Aufgabe 283/288) greift.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -75,15 +75,15 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
-// ContactSharePayload, wie der Client ihn baut — der Server liest aregolandId und
+// ContactSharePayload, wie der Client ihn baut — der Server liest deviceId und
 // publicKeyJwk daraus und prüft den Eigentümer-Nachweis dagegen.
 function encodeSharePayload(id) {
   const share = {
     v: 1,
-    aregolandId: id.aregolandId,
+    deviceId: id.deviceId,
     displayName: 'Smoke',
     publicKeyJwk: id.publicKeyJwk,
     exp: Date.now() + 86_400_000,
@@ -143,7 +143,7 @@ async function run() {
 
     await check('sym-pairing: fremde Signatur → 401 invalid_signature', async () => {
       const ts = Date.now();
-      const canonical = `sym-pairing|${alice.aregolandId}|${victim}|${ts}`;
+      const canonical = `sym-pairing|${alice.deviceId}|${victim}|${ts}`;
       // Angreifer signiert mit SEINEM Schlüssel, gibt aber Alices Payload aus.
       const sig = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/sym-pairing/${encodeURIComponent(victim)}`, {
@@ -158,7 +158,7 @@ async function run() {
 
     await check('sym-pairing: veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const ts = Date.now() - 6 * 60 * 1000; // 6 min alt, außerhalb ±5 min
-      const canonical = `sym-pairing|${alice.aregolandId}|${victim}|${ts}`;
+      const canonical = `sym-pairing|${alice.deviceId}|${victim}|${ts}`;
       const sig = await signCanonical(alice.privateKey, canonical);
       const res = await fetch(`${BASE}/sym-pairing/${encodeURIComponent(victim)}`, {
         method: 'POST',
@@ -172,7 +172,7 @@ async function run() {
 
     await check('sym-pairing: gültiger Nachweis → 202 (buffered)', async () => {
       const ts = Date.now();
-      const canonical = `sym-pairing|${alice.aregolandId}|${victim}|${ts}`;
+      const canonical = `sym-pairing|${alice.deviceId}|${victim}|${ts}`;
       const sig = await signCanonical(alice.privateKey, canonical);
       const res = await fetch(`${BASE}/sym-pairing/${encodeURIComponent(victim)}`, {
         method: 'POST',
@@ -190,7 +190,7 @@ async function run() {
       let last;
       for (let i = 0; i < 10; i++) {
         const ts = Date.now();
-        const canonical = `sym-pairing|${alice.aregolandId}|${victim}|${ts}`;
+        const canonical = `sym-pairing|${alice.deviceId}|${victim}|${ts}`;
         const sig = await signCanonical(alice.privateKey, canonical);
         last = await fetch(`${BASE}/sym-pairing/${encodeURIComponent(victim)}`, {
           method: 'POST',
@@ -212,7 +212,7 @@ async function run() {
       const res = await fetch(`${BASE}/sym-removal/${encodeURIComponent(victim2)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ aregolandId: bob.aregolandId, publicKeyJwk: bob.publicKeyJwk }),
+        body: JSON.stringify({ deviceId: bob.deviceId, publicKeyJwk: bob.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -221,13 +221,13 @@ async function run() {
 
     await check('sym-removal: fremde Signatur → 401 invalid_signature', async () => {
       const ts = Date.now();
-      const canonical = `sym-removal|${bob.aregolandId}|${victim2}|${ts}`;
+      const canonical = `sym-removal|${bob.deviceId}|${victim2}|${ts}`;
       // Angreifer entfernt im Namen von bob, signiert aber mit eigenem Schlüssel.
       const sig = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/sym-removal/${encodeURIComponent(victim2)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ aregolandId: bob.aregolandId, publicKeyJwk: bob.publicKeyJwk, signature: sig, timestamp: ts }),
+        body: JSON.stringify({ deviceId: bob.deviceId, publicKeyJwk: bob.publicKeyJwk, signature: sig, timestamp: ts }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -236,12 +236,12 @@ async function run() {
 
     await check('sym-removal: gültiger Nachweis → 202 (buffered)', async () => {
       const ts = Date.now();
-      const canonical = `sym-removal|${bob.aregolandId}|${victim2}|${ts}`;
+      const canonical = `sym-removal|${bob.deviceId}|${victim2}|${ts}`;
       const sig = await signCanonical(bob.privateKey, canonical);
       const res = await fetch(`${BASE}/sym-removal/${encodeURIComponent(victim2)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ aregolandId: bob.aregolandId, publicKeyJwk: bob.publicKeyJwk, signature: sig, timestamp: ts }),
+        body: JSON.stringify({ deviceId: bob.deviceId, publicKeyJwk: bob.publicKeyJwk, signature: sig, timestamp: ts }),
       });
       assertEq(res.status, 202, 'status');
       const data = await res.json();

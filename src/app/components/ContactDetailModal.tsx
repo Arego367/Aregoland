@@ -25,6 +25,7 @@ import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/sha
 import { loadLinkedChildren, getChildPublicKey, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { approveContactForChild, loadCallGrants } from "@/app/lib/call-permits";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { isDeviceId } from "@/app/auth/crypto";
 import { sendContactShare } from "@/app/lib/contact-pairing";
 
 interface ContactDetailModalProps {
@@ -142,7 +143,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
   // 81: „Beim Kind einfügen" — nur für echte P2P-Einzelkontakte (mit Public-Key)
   // und nur wenn der Nutzer mindestens ein Kind verwaltet.
-  const storedForInsert = !isGroup ? loadContacts().find((c) => c.aregolandId === contact.id) : undefined;
+  const storedForInsert = !isGroup ? loadContacts().find((c) => c.deviceId === contact.id) : undefined;
   const canInsertAtChild = !isGroup && managedChildren.length > 0 && !!storedForInsert?.publicKeyJwk;
 
   // 81: Kontakt direkt beim gewählten Kind als freigegeben einsetzen — derselbe
@@ -150,16 +151,16 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // über die Verwalter-Inbox. Schutzgrenze liegt serverseitig (Verwalter-Signatur).
   const handleInsertAtChild = async (child: CachedLinkedChild) => {
     const id = loadIdentity();
-    const stored = loadContacts().find((c) => c.aregolandId === contact.id);
+    const stored = loadContacts().find((c) => c.deviceId === contact.id);
     if (!id || !stored?.publicKeyJwk) { setInsertFailed(true); return; }
     setInsertFailed(false);
     setInsertingChildId(child.childId);
     try {
       await approveContactForChild({
         signingKey: getSigningKey(id),
-        guardianId: id.aregolandId,
+        guardianId: id.deviceId,
         childId: child.childId,
-        contactAregolandId: contact.id,
+        contactDeviceId: contact.id,
         contactDisplayName: stored.displayName || contact.name,
         contactPublicKeyJwk: stored.publicKeyJwk,
         childPublicKeyJwk: child.publicKeyJwk ?? getChildPublicKey(child.childId),
@@ -175,26 +176,26 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // 343b: Andere eigene P2P-Kontakte, an die die Karte dieses Kontakts empfohlen
   // werden kann — alle echten Einzelkontakte ausser diesem selbst.
   const shareTargets = !isGroup
-    ? loadContacts().filter((c) => c.aregolandId !== contact.id)
+    ? loadContacts().filter((c) => c.deviceId !== contact.id)
     : [];
   const canShareContact = !isGroup && !!storedForInsert && shareTargets.length > 0;
 
   // 343b: Empfehlung an einen anderen Kontakt schicken. Empfänger wird nie
   // automatisch verbunden — er sieht die Empfehlung und kann selbst eine Anfrage
   // starten (Weg A, Inbox-Strecke contact_share).
-  const handleShareToContact = async (targetAregolandId: string) => {
+  const handleShareToContact = async (targetDeviceId: string) => {
     const id = loadIdentity();
     if (!id) { setShareFailed(true); return; }
     setShareFailed(false);
-    setSharingToId(targetAregolandId);
+    setSharingToId(targetDeviceId);
     try {
-      const ok = await sendContactShare(id, targetAregolandId, {
-        aregolandId: contact.id,
+      const ok = await sendContactShare(id, targetDeviceId, {
+        deviceId: contact.id,
         displayName: storedForInsert?.displayName || contact.name,
       });
       if (ok) {
-        const target = shareTargets.find((c) => c.aregolandId === targetAregolandId);
-        setShareDoneTo(target?.displayName || targetAregolandId);
+        const target = shareTargets.find((c) => c.deviceId === targetDeviceId);
+        setShareDoneTo(target?.displayName || targetDeviceId);
       } else {
         setShareFailed(true);
       }
@@ -629,7 +630,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             )}
 
             {/* Kontakt entfernen + Blockieren — nur für echte P2P-Kontakte */}
-            {contact.id.startsWith('AC-') && (
+            {isDeviceId(contact.id) && (
               <div className="mt-6 space-y-2">
                 <Button
                   onClick={() => setShowRemoveConfirm(true)}
@@ -808,20 +809,20 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
             <div className="flex flex-col gap-2 max-h-[50vh] overflow-y-auto no-scrollbar">
               {shareTargets.map((target) => {
-                const busy = sharingToId === target.aregolandId;
+                const busy = sharingToId === target.deviceId;
                 return (
                   <button
-                    key={target.aregolandId}
-                    onClick={() => handleShareToContact(target.aregolandId)}
+                    key={target.deviceId}
+                    onClick={() => handleShareToContact(target.deviceId)}
                     disabled={!!sharingToId}
                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-start text-white transition-colors focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-60"
-                    aria-label={t('contactDetail.shareContactConfirm', { contact: contact.name, target: target.displayName || target.aregolandId })}
+                    aria-label={t('contactDetail.shareContactConfirm', { contact: contact.name, target: target.displayName || target.deviceId })}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
                         {(target.displayName?.[0] ?? "?").toUpperCase()}
                       </span>
-                      <span className="font-medium truncate">{target.displayName || target.aregolandId}</span>
+                      <span className="font-medium truncate">{target.displayName || target.deviceId}</span>
                     </span>
                     {busy
                       ? <Loader2 size={18} className="motion-safe:animate-spin text-sky-300 shrink-0" aria-hidden="true" />

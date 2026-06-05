@@ -17,7 +17,7 @@ const POT_CONTACT = "contact";
 const POT_BLOCKED = "blocked";
 
 export interface StoredContact {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   addedAt: string;
@@ -64,12 +64,12 @@ export function saveContact(contact: StoredContact): void {
 function internalSaveContact(contact: StoredContact): void {
   const tsMs = Date.parse(contact.addedAt) || 0;
   // 370: Lösch-Notiz verdeckt einen älteren/gleichalten Eintrag → keine Wiederbelebung.
-  if (isResurrection(POT_CONTACT, contact.aregolandId, tsMs)) {
-    internalRemoveContact(contact.aregolandId, tombstonedAt(POT_CONTACT, contact.aregolandId), false);
+  if (isResurrection(POT_CONTACT, contact.deviceId, tsMs)) {
+    internalRemoveContact(contact.deviceId, tombstonedAt(POT_CONTACT, contact.deviceId), false);
     return;
   }
   const all = loadContacts();
-  const idx = all.findIndex((c) => c.aregolandId === contact.aregolandId);
+  const idx = all.findIndex((c) => c.deviceId === contact.deviceId);
   if (idx >= 0) {
     // Last-Write-Wins via addedAt (Sync-Konflikte zwischen Geräten auflösen)
     if (Date.parse(all[idx].addedAt) >= Date.parse(contact.addedAt)) return;
@@ -78,7 +78,7 @@ function internalSaveContact(contact: StoredContact): void {
     all.push(contact);
   }
   // Legitimes (jüngeres) Wieder-Anlegen überholt die alte Lösch-Notiz.
-  clearTombstone(POT_CONTACT, contact.aregolandId);
+  clearTombstone(POT_CONTACT, contact.deviceId);
   persistContacts(all);
 }
 
@@ -88,20 +88,20 @@ export function isNonceUsed(nonce: string): boolean {
 }
 
 /** Entfernt einen einzelnen Kontakt */
-export function removeContact(aregolandId: string): void {
-  internalRemoveContact(aregolandId);
-  broadcast({ type: 'contact_remove', aregolandId, ts: nowIso() });
+export function removeContact(deviceId: string): void {
+  internalRemoveContact(deviceId);
+  broadcast({ type: 'contact_remove', deviceId, ts: nowIso() });
 }
 
-function internalRemoveContact(aregolandId: string, deletedAtMs = Date.now(), tombstone = true): void {
+function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombstone = true): void {
   // 370: Lösch-Notiz auch setzen, wenn der Kontakt lokal gar nicht (mehr) liegt —
   // so blockt sie eine spätere Wiederbelebung aus dem Schnappschuss eines Dritt-Geräts.
-  if (tombstone) markTombstone(POT_CONTACT, aregolandId, deletedAtMs);
+  if (tombstone) markTombstone(POT_CONTACT, deviceId, deletedAtMs);
   const all = loadContacts();
-  const filtered = all.filter((c) => c.aregolandId !== aregolandId);
+  const filtered = all.filter((c) => c.deviceId !== deviceId);
   if (filtered.length === all.length) return;
   // 63b: eigene lokale Notizen zum Kontakt gehen mit dem Kontakt.
-  deleteContactNote(aregolandId);
+  deleteContactNote(deviceId);
   persistContacts(filtered);
 }
 
@@ -121,10 +121,10 @@ export function deleteContacts(): void {
  * device-sync-Broadcast: jedes eigene Gerät führt den Namen über seinen eigenen
  * Empfangskanal nach, ein Re-Broadcast würde nur Schleifen erzeugen.
  */
-export function updateContactDisplayName(aregolandId: string, displayName: string): boolean {
-  if (!aregolandId || !displayName) return false;
+export function updateContactDisplayName(deviceId: string, displayName: string): boolean {
+  if (!deviceId || !displayName) return false;
   const all = loadContacts();
-  const idx = all.findIndex((c) => c.aregolandId === aregolandId);
+  const idx = all.findIndex((c) => c.deviceId === deviceId);
   if (idx < 0 || all[idx].displayName === displayName) return false;
   all[idx] = { ...all[idx], displayName };
   persistContacts(all);
@@ -145,9 +145,9 @@ function persistBlocked(list: string[]): void {
   notifyContactsChanged();
 }
 
-export function blockContact(aregolandId: string): void {
-  if (internalBlockContact(aregolandId, Date.now())) {
-    broadcast({ type: 'contact_block', aregolandId, ts: nowIso() });
+export function blockContact(deviceId: string): void {
+  if (internalBlockContact(deviceId, Date.now())) {
+    broadcast({ type: 'contact_block', deviceId, ts: nowIso() });
   }
 }
 
@@ -157,37 +157,37 @@ export function blockContact(aregolandId: string): void {
  * Block nur, wenn KEINE Aufheb-Notiz vorliegt — so wird ein aufgehobener Block
  * nicht aus dem Stand eines Gegen-Geräts wiederbelebt (370).
  */
-function internalBlockContact(aregolandId: string, blockTsMs?: number): boolean {
-  const tomb = tombstonedAt(POT_BLOCKED, aregolandId);
+function internalBlockContact(deviceId: string, blockTsMs?: number): boolean {
+  const tomb = tombstonedAt(POT_BLOCKED, deviceId);
   if (tomb > 0) {
     if (blockTsMs !== undefined && blockTsMs >= tomb) {
-      clearTombstone(POT_BLOCKED, aregolandId); // frischer Block überholt die Aufhebung
+      clearTombstone(POT_BLOCKED, deviceId); // frischer Block überholt die Aufhebung
     } else {
       return false; // Aufhebung gewinnt → nicht erneut blocken
     }
   }
   const list = loadBlocked();
-  if (list.includes(aregolandId)) return false;
-  list.push(aregolandId);
+  if (list.includes(deviceId)) return false;
+  list.push(deviceId);
   persistBlocked(list);
   return true;
 }
 
-export function unblockContact(aregolandId: string): void {
-  markTombstone(POT_BLOCKED, aregolandId, Date.now());
-  internalUnblockContact(aregolandId);
-  broadcast({ type: 'contact_unblock', aregolandId, ts: nowIso() });
+export function unblockContact(deviceId: string): void {
+  markTombstone(POT_BLOCKED, deviceId, Date.now());
+  internalUnblockContact(deviceId);
+  broadcast({ type: 'contact_unblock', deviceId, ts: nowIso() });
 }
 
-function internalUnblockContact(aregolandId: string): boolean {
+function internalUnblockContact(deviceId: string): boolean {
   const list = loadBlocked();
-  if (!list.includes(aregolandId)) return false;
-  persistBlocked(list.filter(id => id !== aregolandId));
+  if (!list.includes(deviceId)) return false;
+  persistBlocked(list.filter(id => id !== deviceId));
   return true;
 }
 
-export function isBlocked(aregolandId: string): boolean {
-  return loadBlocked().includes(aregolandId);
+export function isBlocked(deviceId: string): boolean {
+  return loadBlocked().includes(deviceId);
 }
 
 export function markNonceUsed(nonce: string): void {
@@ -206,10 +206,10 @@ export function markNonceUsed(nonce: string): void {
  */
 function pruneTombstonedContacts(): void {
   const all = loadContacts();
-  const keep = all.filter((c) => !isResurrection(POT_CONTACT, c.aregolandId, Date.parse(c.addedAt) || 0));
+  const keep = all.filter((c) => !isResurrection(POT_CONTACT, c.deviceId, Date.parse(c.addedAt) || 0));
   if (keep.length !== all.length) {
     for (const c of all) {
-      if (!keep.includes(c)) deleteContactNote(c.aregolandId);
+      if (!keep.includes(c)) deleteContactNote(c.deviceId);
     }
     persistContacts(keep);
   }
@@ -236,14 +236,14 @@ export function initContactSync(): void {
         internalSaveContact(event.contact);
         break;
       case 'contact_remove':
-        internalRemoveContact(event.aregolandId, Date.parse(event.ts) || Date.now());
+        internalRemoveContact(event.deviceId, Date.parse(event.ts) || Date.now());
         break;
       case 'contact_block':
-        internalBlockContact(event.aregolandId, Date.parse(event.ts) || Date.now());
+        internalBlockContact(event.deviceId, Date.parse(event.ts) || Date.now());
         break;
       case 'contact_unblock':
-        markTombstone(POT_BLOCKED, event.aregolandId, Date.parse(event.ts) || Date.now());
-        internalUnblockContact(event.aregolandId);
+        markTombstone(POT_BLOCKED, event.deviceId, Date.parse(event.ts) || Date.now());
+        internalUnblockContact(event.deviceId);
         break;
       case 'request_snapshot': {
         const snap: DeviceSyncEvent = {

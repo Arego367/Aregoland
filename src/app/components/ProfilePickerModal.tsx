@@ -52,7 +52,7 @@ export default function ProfilePickerModal({ profiles, activeId, onPick }: Profi
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-gray-500 font-mono truncate mt-0.5">…{p.aregolandId.slice(-12)}</p>
+                <p className="text-xs text-gray-500 font-mono truncate mt-0.5">…{p.deviceId.slice(-12)}</p>
               </div>
             </button>
           );

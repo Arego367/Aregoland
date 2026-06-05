@@ -21,7 +21,7 @@ const STORE = 'files';
 
 interface CacheEntry {
   fileId: string;
-  ownerAregolandId: string;
+  ownerDeviceId: string;
   blob: Blob;
   sizeBytes: number;
   mimeType: string;
@@ -35,7 +35,7 @@ function openDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) {
         const store = db.createObjectStore(STORE, { keyPath: 'fileId' });
-        store.createIndex('owner', 'ownerAregolandId', { unique: false });
+        store.createIndex('owner', 'ownerDeviceId', { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -53,7 +53,7 @@ function txDone(tx: IDBTransaction): Promise<void> {
 
 function getOwner(): string | null {
   const identity = loadIdentity();
-  return identity?.aregolandId ?? null;
+  return identity?.deviceId ?? null;
 }
 
 /**
@@ -68,7 +68,7 @@ export async function putCachedFile(fileId: string, blob: Blob, mimeType: string
     const tx = db.transaction(STORE, 'readwrite');
     const entry: CacheEntry = {
       fileId,
-      ownerAregolandId: owner,
+      ownerDeviceId: owner,
       blob,
       sizeBytes: blob.size,
       mimeType,
@@ -92,7 +92,7 @@ export async function getCachedFile(fileId: string): Promise<Blob | null> {
       const req = tx.objectStore(STORE).get(fileId);
       req.onsuccess = () => {
         const entry = req.result as CacheEntry | undefined;
-        if (!entry || entry.ownerAregolandId !== owner) {
+        if (!entry || entry.ownerDeviceId !== owner) {
           resolve(null);
           return;
         }
@@ -116,7 +116,7 @@ export async function hasCachedFile(fileId: string): Promise<boolean> {
       const req = tx.objectStore(STORE).get(fileId);
       req.onsuccess = () => {
         const entry = req.result as CacheEntry | undefined;
-        resolve(!!entry && entry.ownerAregolandId === owner);
+        resolve(!!entry && entry.ownerDeviceId === owner);
       };
       req.onerror = () => reject(req.error ?? new Error('cache_has_failed'));
     });

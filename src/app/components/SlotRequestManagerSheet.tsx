@@ -152,13 +152,13 @@ function sendDeclineResponse(request: ReceivedSlotRequest): boolean {
   const response: SlotResponseMessage = {
     _t: "slot_response",
     requestId: request.requestId,
-    responderAregolandId: myIdentity.aregolandId,
+    responderDeviceId: myIdentity.deviceId,
     responderName: myIdentity.displayName,
     kind: "decline",
   };
   window.dispatchEvent(
     new CustomEvent("aregoland-send-slot-response", {
-      detail: { response, recipientAregolandId: request.requesterAregolandId },
+      detail: { response, recipientDeviceId: request.requesterDeviceId },
     }),
   );
   updateSlotRequestStatus(request.requestId, "declined");

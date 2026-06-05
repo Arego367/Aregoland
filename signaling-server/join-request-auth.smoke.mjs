@@ -10,7 +10,7 @@
 // Beide verlangen jetzt einen Eigentümer-Nachweis: ECDSA-Signatur des Gründers
 // über `join-respond|<gruender>|<user>|<space>|<action>|<ts>` bzw.
 // `join-requests|<gruender>|<ts>` (±5 min gegen Replay), geprüft über den
-// selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk).
+// selbst-zertifizierenden Public-Key (deriveDeviceIdFromJwk).
 //
 // Geprüft wird je Endpoint:
 //   1. unsigniert              → 401 signature_required.
@@ -57,9 +57,9 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende Pfad (Aufgabe 283/288) greift.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -76,8 +76,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 async function run() {
@@ -121,7 +121,7 @@ async function run() {
       const res = await fetch(`${BASE}/join-request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: joiner, user_name: 'Smoke Joiner', space_id: spaceId, gruender_id: founder.aregolandId }),
+        body: JSON.stringify({ user_id: joiner, user_name: 'Smoke Joiner', space_id: spaceId, gruender_id: founder.deviceId }),
       });
       assertEq(res.status, 200, 'status');
     });
@@ -129,7 +129,7 @@ async function run() {
     // ── GET /join-requests/:gruender_id ───────────────────────────────────────
 
     await check('list: unsigniert → 401 signature_required', async () => {
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.aregolandId)}`);
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}`);
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
       assertEq(data.error, 'signature_required', 'error');
@@ -137,11 +137,11 @@ async function run() {
 
     await check('list: fremde Signatur → 401 invalid_signature', async () => {
       const ts = Date.now();
-      const canonical = `join-requests|${founder.aregolandId}|${ts}`;
+      const canonical = `join-requests|${founder.deviceId}|${ts}`;
       // Mallory signiert mit eigenem Schlüssel, gibt aber den Gründer-Pubkey aus.
       const sig = await signCanonical(mallory.privateKey, canonical);
       const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.aregolandId)}?${params}`);
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
       assertEq(data.error, 'invalid_signature', 'error');
@@ -149,10 +149,10 @@ async function run() {
 
     await check('list: veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const ts = Date.now() - 6 * 60 * 1000;
-      const canonical = `join-requests|${founder.aregolandId}|${ts}`;
+      const canonical = `join-requests|${founder.deviceId}|${ts}`;
       const sig = await signCanonical(founder.privateKey, canonical);
       const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.aregolandId)}?${params}`);
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
       assertEq(data.error, 'timestamp_skew', 'error');
@@ -160,10 +160,10 @@ async function run() {
 
     await check('list: gültiger Nachweis → 200, liefert die Anfrage', async () => {
       const ts = Date.now();
-      const canonical = `join-requests|${founder.aregolandId}|${ts}`;
+      const canonical = `join-requests|${founder.deviceId}|${ts}`;
       const sig = await signCanonical(founder.privateKey, canonical);
       const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.aregolandId)}?${params}`);
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
       assertEq(res.status, 200, 'status');
       const data = await res.json();
       assertTrue(Array.isArray(data.requests) && data.requests.some((r) => r.user_id === joiner), 'Anfrage enthalten');
@@ -175,7 +175,7 @@ async function run() {
       const res = await fetch(`${BASE}/join-request/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.aregolandId, action: 'approve' }),
+        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.deviceId, action: 'approve' }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -184,13 +184,13 @@ async function run() {
 
     await check('respond: fremde Signatur → 401 invalid_signature', async () => {
       const timestamp = Date.now();
-      const canonical = `join-respond|${founder.aregolandId}|${joiner}|${spaceId}|approve|${timestamp}`;
+      const canonical = `join-respond|${founder.deviceId}|${joiner}|${spaceId}|approve|${timestamp}`;
       // Angreifer fälscht die Annahme im Namen des Gründers.
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/join-request/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.aregolandId, action: 'approve', signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.deviceId, action: 'approve', signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -199,12 +199,12 @@ async function run() {
 
     await check('respond: veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const timestamp = Date.now() - 6 * 60 * 1000;
-      const canonical = `join-respond|${founder.aregolandId}|${joiner}|${spaceId}|approve|${timestamp}`;
+      const canonical = `join-respond|${founder.deviceId}|${joiner}|${spaceId}|approve|${timestamp}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/join-request/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.aregolandId, action: 'approve', signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.deviceId, action: 'approve', signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -213,12 +213,12 @@ async function run() {
 
     await check('respond: gültiger Nachweis → 200 ok', async () => {
       const timestamp = Date.now();
-      const canonical = `join-respond|${founder.aregolandId}|${joiner}|${spaceId}|approve|${timestamp}`;
+      const canonical = `join-respond|${founder.deviceId}|${joiner}|${spaceId}|approve|${timestamp}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/join-request/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.aregolandId, action: 'approve', signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.deviceId, action: 'approve', signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       const data = await res.json();

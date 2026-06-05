@@ -6,7 +6,7 @@
 // → Identitäts-Übernahme (Signieren als das Opfer) und Lockout (die WS-Klon-
 // Erkennung schlägt danach beim echten Eigentümer an). Jetzt blockiert:
 //   1. Ohne Signatur/Timestamp                                  → 401 auth_required.
-//   2. Public-Key passt nicht zur aregolandId                   → 403 key_id_mismatch.
+//   2. Public-Key passt nicht zur deviceId                   → 403 key_id_mismatch.
 //   3. Echter Opfer-Key, aber mit fremdem Private-Key signiert  → 403 invalid_signature.
 //   4. Abgelaufener Timestamp                                    → 400 timestamp_expired.
 //   5. Gültige, vom Inhaber signierte Registrierung             → 200, Key liegt im Verzeichnis.
@@ -78,7 +78,7 @@ try {
   const attacker = await makeIdentity();  // will den Verzeichnis-Key des Opfers kapern
 
   // 1) Roher Angriff von früher: nur IDs/Key, kein Nachweis → 401.
-  const r1 = await post({ aregolandId: victim.id, displayName: 'Opfer', publicKeyJwk: victim.jwk });
+  const r1 = await post({ deviceId: victim.id, displayName: 'Opfer', publicKeyJwk: victim.jwk });
   assertEq(r1.status, 401, '1 unsignierter Eintrag abgelehnt');
   assertEq(r1.json?.error, 'auth_required', '1 Fehler');
 
@@ -87,7 +87,7 @@ try {
   const sig2 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attacker.priv,
     new TextEncoder().encode(victim.id + 'directory' + ts2));
   const r2 = await post({
-    aregolandId: victim.id, displayName: 'Hijack', publicKeyJwk: attacker.jwk,
+    deviceId: victim.id, displayName: 'Hijack', publicKeyJwk: attacker.jwk,
     signature: Buffer.from(sig2).toString('base64'), timestamp: ts2,
   });
   assertEq(r2.status, 403, '2 fremder Public-Key Status');
@@ -99,7 +99,7 @@ try {
   const sig3 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attacker.priv,
     new TextEncoder().encode(victim.id + 'directory' + ts3));
   const r3 = await post({
-    aregolandId: victim.id, displayName: 'Hijack', publicKeyJwk: victim.jwk,
+    deviceId: victim.id, displayName: 'Hijack', publicKeyJwk: victim.jwk,
     signature: Buffer.from(sig3).toString('base64'), timestamp: ts3,
   });
   assertEq(r3.status, 403, '3 fremde Signatur Status');
@@ -110,7 +110,7 @@ try {
   const staleSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
     new TextEncoder().encode(victim.id + 'directory' + staleTs));
   const r4 = await post({
-    aregolandId: victim.id, displayName: 'Opfer', publicKeyJwk: victim.jwk,
+    deviceId: victim.id, displayName: 'Opfer', publicKeyJwk: victim.jwk,
     signature: Buffer.from(staleSig).toString('base64'), timestamp: staleTs,
   });
   assertEq(r4.status, 400, '4 abgelaufener Timestamp Status');
@@ -133,7 +133,7 @@ try {
   const sig6 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
     new TextEncoder().encode(victim.id + 'directory' + ts6));
   const r6 = await post({
-    aregolandId: victim.id, displayName: 'Opfer neu',
+    deviceId: victim.id, displayName: 'Opfer neu',
     signature: Buffer.from(sig6).toString('base64'), timestamp: ts6,
   });
   assertEq(r6.status, 200, '6 Update ohne Key gegen Verzeichnis-Key Status');
@@ -145,7 +145,7 @@ try {
   const sig7 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attacker.priv,
     new TextEncoder().encode(victim.id + 'directory' + ts7));
   const r7 = await post({
-    aregolandId: victim.id, displayName: 'Hijack',
+    deviceId: victim.id, displayName: 'Hijack',
     signature: Buffer.from(sig7).toString('base64'), timestamp: ts7,
   });
   assertEq(r7.status, 403, '7 fremde Überschreibung abgelehnt');
@@ -154,7 +154,7 @@ try {
 
   // ── Aufgabe 366l: DELETE /directory verlangt denselben Eigentümer-Nachweis ──
   // 8) DELETE ohne Signatur (alter roher Angriff) → 401, Eintrag bleibt.
-  const d1 = await del({ aregolandId: victim.id });
+  const d1 = await del({ deviceId: victim.id });
   assertEq(d1.status, 401, '8 unsignierte Löschung abgelehnt');
   assertEq(d1.json?.error, 'auth_required', '8 Fehler');
   assertEq((await getPublicKey(victim.id)).status, 200, '8 Eintrag bleibt nach unsigniertem DELETE');
@@ -164,7 +164,7 @@ try {
   const sigD9 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attacker.priv,
     new TextEncoder().encode(victim.id + 'directory-delete' + tsD9));
   const d2 = await del({
-    aregolandId: victim.id, signature: Buffer.from(sigD9).toString('base64'),
+    deviceId: victim.id, signature: Buffer.from(sigD9).toString('base64'),
     timestamp: tsD9, publicKeyJwk: attacker.jwk,
   });
   assertEq(d2.status, 403, '9 fremde Löschung abgelehnt');
@@ -176,7 +176,7 @@ try {
   const sigStaleD = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
     new TextEncoder().encode(victim.id + 'directory-delete' + staleD));
   const d3 = await del({
-    aregolandId: victim.id, signature: Buffer.from(sigStaleD).toString('base64'),
+    deviceId: victim.id, signature: Buffer.from(sigStaleD).toString('base64'),
     timestamp: staleD, publicKeyJwk: victim.jwk,
   });
   assertEq(d3.status, 400, '10 abgelaufene Löschung abgelehnt');

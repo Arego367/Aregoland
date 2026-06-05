@@ -44,11 +44,11 @@ async function loadSignal() {
  * zugestellten Relay (fire-and-forget; der nächste Sync-Tick holt nach).
  */
 export async function encryptAbsenceRelay(
-  myAregolandId: string,
+  myDeviceId: string,
   targetUserId: string,
   message: AbsenceRelayMessage,
 ): Promise<AbsenceRelayEnvelope | null> {
-  if (!targetUserId || targetUserId === myAregolandId) return null;
+  if (!targetUserId || targetUserId === myDeviceId) return null;
   try {
     const signal = await loadSignal();
     const identity = await signal.initializeSignal();
@@ -62,7 +62,7 @@ export async function encryptAbsenceRelay(
       session = built;
     }
     const signalMessage = await signal.signalEncrypt(session, JSON.stringify(message));
-    return { v: 1, sender_aregoland_id: myAregolandId, signal_message: signalMessage };
+    return { v: 1, sender_aregoland_id: myDeviceId, signal_message: signalMessage };
   } catch (err) {
     console.warn("[absence-relay] Verschlüsselung fehlgeschlagen für", targetUserId, err);
     return null;
@@ -76,11 +76,11 @@ export async function encryptAbsenceRelay(
  */
 export async function decryptAbsenceRelay(
   raw: { sender_aregoland_id?: unknown; signal_message?: unknown },
-  myAregolandId: string,
+  myDeviceId: string,
 ): Promise<AbsenceRelayMessage | null> {
   const senderId = raw?.sender_aregoland_id;
   const signalMessage = raw?.signal_message as { type?: unknown; body?: unknown } | undefined;
-  if (typeof senderId !== "string" || senderId === myAregolandId) return null;
+  if (typeof senderId !== "string" || senderId === myDeviceId) return null;
   if (
     !signalMessage ||
     typeof signalMessage !== "object" ||

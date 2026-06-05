@@ -392,7 +392,7 @@ export async function approveCalendarSubscriptionForChild(args: {
       method: "POST",
       headers: JSON_HEADERS,
       body: JSON.stringify({
-        parent_id: identity.aregolandId,
+        parent_id: identity.deviceId,
         child_id: childId,
         space_id: spaceId,
         space_name_encrypted: spaceNameEncrypted,
@@ -409,7 +409,7 @@ export async function approveCalendarSubscriptionForChild(args: {
           recordGuardianAudit({
             auditId: data.audit_id,
             childId,
-            guardianId: identity.aregolandId,
+            guardianId: identity.deviceId,
             kategorie: "calendar_sub_approval",
             aktion: "approve_calendar_sub",
             detail: spaceName,
@@ -463,7 +463,7 @@ export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
     const publicEvents = events.filter(e => e.public === true);
     const eventsJson = JSON.stringify(publicEvents);
     const timestamp = Date.now();
-    const canonical = `calendar-broadcast|${spaceId}|${identity.aregolandId}|${timestamp}|${eventsJson}`;
+    const canonical = `calendar-broadcast|${spaceId}|${identity.deviceId}|${timestamp}|${eventsJson}`;
     let signature: string;
     try {
       signature = await signData(getSigningKey(identity), canonical);
@@ -475,7 +475,7 @@ export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
       headers: JSON_HEADERS,
       body: JSON.stringify({
         events_json: eventsJson,
-        sender_id: identity.aregolandId,
+        sender_id: identity.deviceId,
         signature,
         timestamp,
         public_key_jwk: identity.publicKeyJwk,

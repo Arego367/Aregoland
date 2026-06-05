@@ -49,7 +49,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
   const myIdentity = loadIdentity();
   const allContacts = loadContacts();
   // StoredContact ist immer ein 1:1-Kontakt (Gruppen leben in einem eigenen Store).
-  const peopleContacts = allContacts.filter((c) => !!c.aregolandId);
+  const peopleContacts = allContacts.filter((c) => !!c.deviceId);
 
   const [recipient, setRecipient] = useState<StoredContact | null>(presetRecipient ?? null);
   const [pickerOpen, setPickerOpen] = useState(!presetRecipient);
@@ -65,7 +65,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
 
   const filteredContacts = peopleContacts.filter((c) =>
     c.displayName.toLowerCase().includes(filter.toLowerCase()) ||
-    (c.aregolandId ?? "").toLowerCase().includes(filter.toLowerCase()),
+    (c.deviceId ?? "").toLowerCase().includes(filter.toLowerCase()),
   );
 
   const addCandidate = () => {
@@ -87,11 +87,11 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
     setCandidates(candidates.filter((c) => c.id !== id));
   };
 
-  const canSend = !!recipient?.aregolandId && candidates.length > 0 &&
+  const canSend = !!recipient?.deviceId && candidates.length > 0 &&
     candidates.every((c) => c.date && c.start && c.end && c.start < c.end);
 
   const handleSend = () => {
-    if (!canSend || !recipient?.aregolandId || !myIdentity) return;
+    if (!canSend || !recipient?.deviceId || !myIdentity) return;
     setSending(true);
     const requestId = `slotreq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const slotCandidates: SlotCandidate[] = candidates.map((c) => ({
@@ -102,7 +102,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
     const request: SlotRequestMessage = {
       _t: "slot_request",
       requestId,
-      requesterAregolandId: myIdentity.aregolandId,
+      requesterDeviceId: myIdentity.deviceId,
       requesterName: myIdentity.displayName,
       candidates: slotCandidates,
       note: note.trim() || undefined,
@@ -110,14 +110,14 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
     };
     addSlotOutboxEntry({
       requestId,
-      recipientAregolandId: recipient.aregolandId,
+      recipientDeviceId: recipient.deviceId,
       recipientName: recipient.displayName,
       candidates: slotCandidates,
       note: note.trim() || undefined,
       allowCounter,
     });
     window.dispatchEvent(new CustomEvent("aregoland-send-slot-request", {
-      detail: { request, recipientAregolandId: recipient.aregolandId },
+      detail: { request, recipientDeviceId: recipient.deviceId },
     }));
     onClose();
   };
@@ -184,7 +184,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                       <p className="p-3 text-sm text-gray-500 text-center">{t("calendar.slotRequest.noContacts")}</p>
                     ) : filteredContacts.map((c) => (
                       <button
-                        key={c.aregolandId}
+                        key={c.deviceId}
                         onClick={() => { setRecipient(c); setPickerOpen(false); setFilter(""); }}
                         className="w-full flex items-center gap-3 p-3 hover:bg-gray-700 transition-colors text-start border-b border-gray-700/50 last:border-0"
                       >
@@ -193,7 +193,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-white font-medium truncate">{c.displayName}</p>
-                          <p className="text-xs text-gray-500 truncate">{c.aregolandId}</p>
+                          <p className="text-xs text-gray-500 truncate">{c.deviceId}</p>
                         </div>
                       </button>
                     ))}

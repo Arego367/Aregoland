@@ -126,10 +126,10 @@ async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder, founder
   return { identity, node };
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -141,13 +141,13 @@ async function deriveAregolandId(publicKeyJwk) {
 
 // Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
 // Nachweis (Signatur über `<id>auth<ts>`).
-async function registerUserPubkey(aregolandId, identity) {
+async function registerUserPubkey(deviceId, identity) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${aregolandId}auth${ts}`);
+  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+    type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 200));
   ws.close();
@@ -187,9 +187,9 @@ async function nodeAuth(identity, node) {
   return ws;
 }
 
-async function authUser(aregolandId) {
+async function authUser(deviceId) {
   const ws = await openWs();
-  ws.send(JSON.stringify({ type: 'auth', aregolandId }));
+  ws.send(JSON.stringify({ type: 'auth', deviceId }));
   await collectMessages(ws, 150);
   return ws;
 }
@@ -214,7 +214,7 @@ async function run() {
   const CHANNEL_X = 'ch-some-channel';
 
   const founderIdentity = await generateDaemonIdentity();
-  const FOUNDER = await deriveAregolandId(founderIdentity.publicKeyJwk);
+  const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
   await registerUserPubkey(FOUNDER, founderIdentity);
 
   // Haus-weiter Knoten + scoped Knoten.
@@ -255,10 +255,10 @@ async function run() {
   const userBLog = attachRecorder(userB);
   await joinCall(userB, SPACE_ID);
   await new Promise(r => setTimeout(r, 150));
-  const pjForA = userALog.find(m => m.type === 'space_call_participant_joined' && m.aregolandId === 'aid-call-user-b');
+  const pjForA = userALog.find(m => m.type === 'space_call_participant_joined' && m.deviceId === 'aid-call-user-b');
   assertTrue(!!pjForA, 'user A received participant_joined for B');
   assertEq(pjForA.mode, 'mesh', 'participant_joined mode is mesh');
-  const pjForHaus = hausLog.find(m => m.type === 'space_call_participant_joined' && m.aregolandId === 'aid-call-user-b');
+  const pjForHaus = hausLog.find(m => m.type === 'space_call_participant_joined' && m.deviceId === 'aid-call-user-b');
   assertTrue(!!pjForHaus, 'haus-weit node got participant_joined copy');
   assertTrue(!scopedLog.find(m => m.type === 'space_call_participant_joined'),
     'scoped node did NOT get participant_joined');
@@ -293,10 +293,10 @@ async function run() {
   userBLog.length = 0;
   userA.send(JSON.stringify({ type: 'space_call_leave', spaceId: SPACE_ID }));
   await new Promise(r => setTimeout(r, 150));
-  const leaveAtB = userBLog.find(m => m.type === 'space_call_participant_left' && m.aregolandId === 'aid-call-user-a');
+  const leaveAtB = userBLog.find(m => m.type === 'space_call_participant_left' && m.deviceId === 'aid-call-user-a');
   assertTrue(!!leaveAtB, 'user B got participant_left for A');
   assertEq(leaveAtB.mode, 'mesh', 'participant_left mode is mesh');
-  const leaveAtHaus = hausLog.find(m => m.type === 'space_call_participant_left' && m.aregolandId === 'aid-call-user-a');
+  const leaveAtHaus = hausLog.find(m => m.type === 'space_call_participant_left' && m.deviceId === 'aid-call-user-a');
   assertTrue(!!leaveAtHaus, 'haus-weit node got participant_left copy');
 
   userA.close();

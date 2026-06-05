@@ -151,7 +151,7 @@ export default function FileShareLinksSheet(props: FileShareLinksSheetProps): JS
       await putShareKey({
         token: token.token,
         fileId: file.id,
-        ownerAregolandId: owner,
+        ownerDeviceId: owner,
         linkKey: linkKeyBytes,
         expiresAt: token.expires_at,
         createdAt: token.created_at,

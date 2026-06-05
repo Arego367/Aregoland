@@ -66,25 +66,25 @@ export function loadVerwalterApproved(): string[] {
 }
 
 /** Markiert einen Kontakt als vom Verwalter genehmigt. Idempotent. */
-export function markVerwalterApproved(aregolandId: string): void {
-  if (!aregolandId) return;
+export function markVerwalterApproved(deviceId: string): void {
+  if (!deviceId) return;
   const list = loadVerwalterApproved();
-  if (!list.includes(aregolandId)) {
-    list.push(aregolandId);
+  if (!list.includes(deviceId)) {
+    list.push(deviceId);
     localStorage.setItem(APPROVED_KEY, JSON.stringify(list));
   }
 }
 
 /** Entfernt einen Kontakt aus der Verwalter-Genehmigt-Liste. */
-export function unmarkVerwalterApproved(aregolandId: string): void {
-  if (!aregolandId) return;
-  const list = loadVerwalterApproved().filter((id) => id !== aregolandId);
+export function unmarkVerwalterApproved(deviceId: string): void {
+  if (!deviceId) return;
+  const list = loadVerwalterApproved().filter((id) => id !== deviceId);
   localStorage.setItem(APPROVED_KEY, JSON.stringify(list));
 }
 
 /** True wenn der Kontakt vom Verwalter genehmigt ist. */
-export function isContactVerwalterApproved(aregolandId: string): boolean {
-  return loadVerwalterApproved().includes(aregolandId);
+export function isContactVerwalterApproved(deviceId: string): boolean {
+  return loadVerwalterApproved().includes(deviceId);
 }
 
 /**

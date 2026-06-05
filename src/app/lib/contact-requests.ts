@@ -25,7 +25,7 @@ const KEY = "aregoland_contact_requests";
 
 export interface IncomingContactRequest {
   /** Aregoland-ID des Anfragenden. */
-  aregolandId: string;
+  deviceId: string;
   /** Anzeigename des Anfragenden (aus dem Share-Payload). */
   displayName: string;
   /** Public-Key des Anfragenden — beim Annehmen als Kontakt gespeichert. */
@@ -49,12 +49,12 @@ export function loadContactRequests(): IncomingContactRequest[] {
   }
 }
 
-export function getContactRequest(aregolandId: string): IncomingContactRequest | undefined {
-  return loadContactRequests().find((r) => r.aregolandId === aregolandId);
+export function getContactRequest(deviceId: string): IncomingContactRequest | undefined {
+  return loadContactRequests().find((r) => r.deviceId === deviceId);
 }
 
-export function hasContactRequest(aregolandId: string): boolean {
-  return loadContactRequests().some((r) => r.aregolandId === aregolandId);
+export function hasContactRequest(deviceId: string): boolean {
+  return loadContactRequests().some((r) => r.deviceId === deviceId);
 }
 
 /**
@@ -62,15 +62,15 @@ export function hasContactRequest(aregolandId: string): boolean {
  * werden zusammengefasst (jüngste gewinnt) — kein Duplikat in der Liste.
  */
 export function addContactRequest(req: IncomingContactRequest): void {
-  const filtered = loadContactRequests().filter((r) => r.aregolandId !== req.aregolandId);
+  const filtered = loadContactRequests().filter((r) => r.deviceId !== req.deviceId);
   filtered.push(req);
   localStorage.setItem(KEY, JSON.stringify(filtered));
   emitChanged();
 }
 
-export function removeContactRequest(aregolandId: string): void {
+export function removeContactRequest(deviceId: string): void {
   const before = loadContactRequests();
-  const after = before.filter((r) => r.aregolandId !== aregolandId);
+  const after = before.filter((r) => r.deviceId !== deviceId);
   if (after.length === before.length) return;
   localStorage.setItem(KEY, JSON.stringify(after));
   emitChanged();

@@ -32,14 +32,14 @@ export function readNotifSettings() {
  * in priority order: contact store → contact-shared profile → existing chat
  * entry. Falls back to the ID itself when no name is known.
  */
-export function resolveSenderDisplayName(aregolandId: string): string {
-  const contact = loadContacts().find((c) => c.aregolandId === aregolandId);
+export function resolveSenderDisplayName(deviceId: string): string {
+  const contact = loadContacts().find((c) => c.deviceId === deviceId);
   if (contact?.displayName) return contact.displayName;
-  const shared = getSharedContactProfile(aregolandId);
+  const shared = getSharedContactProfile(deviceId);
   if (shared?.displayName) return shared.displayName;
-  const chat = loadPersistedChats().find((c) => !c.isGroup && c.id === aregolandId);
+  const chat = loadPersistedChats().find((c) => !c.isGroup && c.id === deviceId);
   if (chat?.name) return chat.name;
-  return aregolandId;
+  return deviceId;
 }
 
 /**
@@ -52,11 +52,11 @@ export function resolveSenderDisplayName(aregolandId: string): string {
  * Vorname/Name/Spitzname vorhanden ist").
  */
 export function resolveContactRequestName(req: {
-  aregolandId: string;
+  deviceId: string;
   displayName?: string;
 }): string {
-  if (req.displayName && req.displayName !== req.aregolandId) return req.displayName;
-  return resolveSenderDisplayName(req.aregolandId);
+  if (req.displayName && req.displayName !== req.deviceId) return req.displayName;
+  return resolveSenderDisplayName(req.deviceId);
 }
 
 /** Extracts the Aregoland-ID of the peer from a Room-ID (myId:peerId, sorted). */
@@ -71,14 +71,14 @@ export function getPeerIdFromRoomId(roomId: string, myId: string | null | undefi
  * (skipping the sender itself).
  */
 export function buildGroupRecipients(
-  myAregolandId: string,
+  myDeviceId: string,
   members: GroupMember[],
-): Array<{ aregolandId: string; roomId: string }> {
+): Array<{ deviceId: string; roomId: string }> {
   return members
-    .filter((m) => m.aregolandId !== myAregolandId)
+    .filter((m) => m.deviceId !== myDeviceId)
     .map((m) => ({
-      aregolandId: m.aregolandId,
-      roomId: deriveRoomId(myAregolandId, m.aregolandId),
+      deviceId: m.deviceId,
+      roomId: deriveRoomId(myDeviceId, m.deviceId),
     }));
 }
 
@@ -109,7 +109,7 @@ export function routeStrangerForChildLock(args: {
 }): boolean {
   if (!isChildLocked()) return false;
   forwardStrangerRequestToGuardians({
-    fromAregolandId: args.senderId,
+    fromDeviceId: args.senderId,
     fromDisplayName: args.senderName,
     fromPublicKeyJwk: args.publicKeyJwk,
     kind: args.request.kind,

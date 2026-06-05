@@ -3,7 +3,7 @@
  *
  * Pro-Datei-AES-GCM-256-Schlüssel, gewrappt mit dem nutzer-eigenen Cloud-
  * Master-Key. Der Master-Key lebt in localStorage unter dem Pfad
- * `aregoland.cloud.masterKey.v1.<aregolandId>` — einmal random generiert,
+ * `aregoland.cloud.masterKey.v1.<deviceId>` — einmal random generiert,
  * danach stabil. Phase 2 wird ihn über die linked-devices-Sync verteilen;
  * Phase 1 hat ihn nur auf dem aktuellen Gerät.
  *
@@ -33,8 +33,8 @@ const IV_BYTES = 12;
 const WRAPPED_LEN_BYTES = 2;
 const HEADER_LEN = MAGIC.length + IV_BYTES + WRAPPED_LEN_BYTES;
 
-function masterKeyStorageKey(aregolandId: string): string {
-  return `aregoland.cloud.masterKey.v1.${aregolandId}`;
+function masterKeyStorageKey(deviceId: string): string {
+  return `aregoland.cloud.masterKey.v1.${deviceId}`;
 }
 
 function b64Encode(bytes: Uint8Array): string {
@@ -50,9 +50,9 @@ function b64Decode(s: string): Uint8Array {
   return out;
 }
 
-async function loadMasterKey(aregolandId: string): Promise<CryptoKey> {
+async function loadMasterKey(deviceId: string): Promise<CryptoKey> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
-  const path = masterKeyStorageKey(aregolandId);
+  const path = masterKeyStorageKey(deviceId);
   const existing = localStorage.getItem(path);
   if (existing) {
     const raw = b64Decode(existing);
@@ -70,8 +70,8 @@ async function loadMasterKey(aregolandId: string): Promise<CryptoKey> {
  * Phase 1 streamt nicht (alles in RAM). Für 4K-Videos > 1 GB wird Phase 4
  * einen Chunk-Streaming-Modus ergänzen.
  */
-export async function encryptForUpload(aregolandId: string, plaintext: ArrayBuffer): Promise<Blob> {
-  const masterKey = await loadMasterKey(aregolandId);
+export async function encryptForUpload(deviceId: string, plaintext: ArrayBuffer): Promise<Blob> {
+  const masterKey = await loadMasterKey(deviceId);
 
   const fileKey = await crypto.subtle.generateKey(KEY_ALGO, true, ['encrypt', 'decrypt']);
   const iv1 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
@@ -98,8 +98,8 @@ export async function encryptForUpload(aregolandId: string, plaintext: ArrayBuff
   return new Blob([out], { type: 'application/octet-stream' });
 }
 
-export async function decryptDownload(aregolandId: string, blob: Blob): Promise<ArrayBuffer> {
-  const masterKey = await loadMasterKey(aregolandId);
+export async function decryptDownload(deviceId: string, blob: Blob): Promise<ArrayBuffer> {
+  const masterKey = await loadMasterKey(deviceId);
   const buf = new Uint8Array(await blob.arrayBuffer());
   if (buf.length < HEADER_LEN + IV_BYTES + 16) throw new Error('cloud_crypto_blob_too_small');
   for (let i = 0; i < MAGIC.length; i++) {
@@ -146,9 +146,9 @@ export function plaintextSizeFromEncrypted(encryptedSize: number): number {
 const NAME_PREFIX_WN1 = 'enc:wn1:';
 const URL_PREFIX_WU1 = 'enc:wu1:';
 
-async function encryptWithMaster(aregolandId: string, prefix: string, plain: string): Promise<string> {
+async function encryptWithMaster(deviceId: string, prefix: string, plain: string): Promise<string> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
-  const masterKey = await loadMasterKey(aregolandId);
+  const masterKey = await loadMasterKey(deviceId);
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ptBuf = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv }, masterKey, new TextEncoder().encode(plain) as BufferSource,
@@ -160,9 +160,9 @@ async function encryptWithMaster(aregolandId: string, prefix: string, plain: str
   return prefix + b64Encode(out);
 }
 
-async function decryptWithMaster(aregolandId: string, prefix: string, stored: string): Promise<string> {
+async function decryptWithMaster(deviceId: string, prefix: string, stored: string): Promise<string> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
-  const masterKey = await loadMasterKey(aregolandId);
+  const masterKey = await loadMasterKey(deviceId);
   const raw = b64Decode(stored.slice(prefix.length));
   if (raw.length < IV_BYTES + 16) throw new Error('cloud_crypto_blob_too_small');
   const iv = raw.slice(0, IV_BYTES);
@@ -175,13 +175,13 @@ export function isEncryptedCloudName(stored: string): boolean {
   return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_WN1);
 }
 
-export function encryptCloudName(aregolandId: string, name: string): Promise<string> {
-  return encryptWithMaster(aregolandId, NAME_PREFIX_WN1, name);
+export function encryptCloudName(deviceId: string, name: string): Promise<string> {
+  return encryptWithMaster(deviceId, NAME_PREFIX_WN1, name);
 }
 
-export async function decryptCloudName(aregolandId: string, stored: string): Promise<string> {
+export async function decryptCloudName(deviceId: string, stored: string): Promise<string> {
   if (!isEncryptedCloudName(stored)) return stored; // Alt-Klartext ohne Präfix
-  return decryptWithMaster(aregolandId, NAME_PREFIX_WN1, stored);
+  return decryptWithMaster(deviceId, NAME_PREFIX_WN1, stored);
 }
 
 // 366o — Lesezeichen-Adresse (`external_url`). Gleicher Master-Key, eigener
@@ -190,11 +190,11 @@ export function isEncryptedCloudUrl(stored: string): boolean {
   return typeof stored === 'string' && stored.startsWith(URL_PREFIX_WU1);
 }
 
-export function encryptCloudUrl(aregolandId: string, url: string): Promise<string> {
-  return encryptWithMaster(aregolandId, URL_PREFIX_WU1, url);
+export function encryptCloudUrl(deviceId: string, url: string): Promise<string> {
+  return encryptWithMaster(deviceId, URL_PREFIX_WU1, url);
 }
 
-export async function decryptCloudUrl(aregolandId: string, stored: string): Promise<string> {
+export async function decryptCloudUrl(deviceId: string, stored: string): Promise<string> {
   if (!isEncryptedCloudUrl(stored)) return stored; // Alt-Klartext ohne Präfix
-  return decryptWithMaster(aregolandId, URL_PREFIX_WU1, stored);
+  return decryptWithMaster(deviceId, URL_PREFIX_WU1, stored);
 }

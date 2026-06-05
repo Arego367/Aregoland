@@ -20,9 +20,9 @@ const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
  * Konto) — dann Klartext-Fallback, damit die Zustellung nicht still scheitert.
  * Gleiche Mechanik wie der Kontakt-Knüpf-Pfad (366x, contact-pairing.ts).
  */
-async function fetchDirectoryPublicKey(aregolandId: string): Promise<JsonWebKey | null> {
+async function fetchDirectoryPublicKey(deviceId: string): Promise<JsonWebKey | null> {
   try {
-    const res = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(aregolandId)}`);
+    const res = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(deviceId)}`);
     if (!res.ok) return null;
     const j = await res.json();
     return j && typeof j === 'object' && j.public_key_jwk ? (j.public_key_jwk as JsonWebKey) : null;
@@ -240,15 +240,15 @@ export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<Re
 // Gründer schwenken oder per Decline-Spam die Erbfolge leeren.
 
 /** Heir bestätigt die Übernahme — Server schwenkt gruender_id. */
-export async function acceptHeir(spaceId: string, aregolandId: string, auth: SpaceOwnerAuth): Promise<boolean> {
+export async function acceptHeir(spaceId: string, deviceId: string, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
     const timestamp = Date.now();
-    const canonical = `space-heir-accept|${spaceId}|${aregolandId}|${timestamp}`;
+    const canonical = `space-heir-accept|${spaceId}|${deviceId}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-accept`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ aregoland_id: aregolandId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
+      body: JSON.stringify({ aregoland_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
     });
     return res.ok;
   } catch {
@@ -257,15 +257,15 @@ export async function acceptHeir(spaceId: string, aregolandId: string, auth: Spa
 }
 
 /** Heir lehnt ab — Server stuft current_heir_index hoch. */
-export async function declineHeir(spaceId: string, aregolandId: string, auth: SpaceOwnerAuth): Promise<{ ok: boolean; currentHeirIndex?: number; currentHeirWindowEndsAt?: string }> {
+export async function declineHeir(spaceId: string, deviceId: string, auth: SpaceOwnerAuth): Promise<{ ok: boolean; currentHeirIndex?: number; currentHeirWindowEndsAt?: string }> {
   try {
     const timestamp = Date.now();
-    const canonical = `space-heir-decline|${spaceId}|${aregolandId}|${timestamp}`;
+    const canonical = `space-heir-decline|${spaceId}|${deviceId}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-decline`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ aregoland_id: aregolandId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
+      body: JSON.stringify({ aregoland_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return { ok: false };
     const data = await res.json();
@@ -587,7 +587,7 @@ export interface SpaceSyncPayload {
   // Bleibt im Typ optional für Abwärtskompat mit Alt-Klartext-Syncs.
   // 187i: `roles` = Multi-Role-Liste (Aufgabe 187). Optional für Abwärtskompat —
   // Alt-Clients schicken nur `role`, der Empfänger leitet `roles` daraus ab.
-  members: { aregolandId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean }[];
+  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean }[];
   channels: unknown[];
   customRoles: unknown[];
   // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).
@@ -629,7 +629,7 @@ export interface SpaceSyncPayload {
   // Aufgabe 1173a: Admin-/Erben-Modell mit manueller Succession.
   // `founderLastSeen` wird vom aktuellen Gründer bei jedem Sync mitgeschickt
   // und ist der Inaktivitäts-Counter für den Auto-Transfer.
-  // `heirOrder` ist die geordnete Liste der Admin-aregolandIds, in der Reihenfolge,
+  // `heirOrder` ist die geordnete Liste der Admin-deviceIds, in der Reihenfolge,
   // in der sie nach Inaktivität die Gründerschaft erben (Pos 0 = erster Erbe).
   // `inactivitySuccessionDays` ist die Schwelle in Tagen (Default 90).
   founderLastSeen?: string;
@@ -698,7 +698,7 @@ export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayl
     // 366c: Hausstand E2E verschlüsseln (analog Buchungs-/Abwesenheits-Relay).
     // Der Server bekommt nur den opaken `enc`-Envelope + `space_id` (Routing und
     // Sperr-/Bann-/Soft-Block-Enforcement) zu sehen, nie den Klartext-Payload.
-    const myId = loadIdentity()?.aregolandId ?? '';
+    const myId = loadIdentity()?.deviceId ?? '';
     const enc = myId ? await encryptSpaceSync(myId, targetUserId, payload) : null;
     if (!enc) {
       // Keine libsignal-Session zum Ziel aufbaubar (kein Pre-Key-Bundle) — Sync
@@ -1096,7 +1096,7 @@ export async function submitSpaceUrlRequest(data: {
 
 /**
  * 4.11: Bulk-Lookup für den is_child-Backfill. Liefert pro angefragter
- * aregolandId ein `true` (FSK 6/12 oder Verwalter eingetragen) oder `false`.
+ * deviceId ein `true` (FSK 6/12 oder Verwalter eingetragen) oder `false`.
  * Bei Netzwerkfehlern leeres Map — Caller behandelt das wie „keine Treffer"
  * und versucht es bei nächstem App-Start erneut (Marker noch nicht gesetzt).
  *
@@ -1107,9 +1107,9 @@ export async function submitSpaceUrlRequest(data: {
 export async function lookupIsChild(
   callerId: string,
   signingKey: SigningKey,
-  aregolandIds: string[],
+  deviceIds: string[],
 ): Promise<Record<string, boolean>> {
-  if (!callerId || !Array.isArray(aregolandIds) || aregolandIds.length === 0) return {};
+  if (!callerId || !Array.isArray(deviceIds) || deviceIds.length === 0) return {};
   try {
     const timestamp = Date.now();
     const canonical = `is-child-lookup|${callerId}|${timestamp}`;
@@ -1117,7 +1117,7 @@ export async function lookupIsChild(
     const res = await fetch(`${BASE}/is-child/lookup`, {
       method: 'POST',
       headers: { ...JSON_HEADERS, 'x-aregoland-id': callerId },
-      body: JSON.stringify({ aregolandIds, signature, timestamp }),
+      body: JSON.stringify({ deviceIds, signature, timestamp }),
     });
     if (!res.ok) return {};
     const data = await res.json();
@@ -1155,8 +1155,8 @@ export async function enrichSpaceIsChild(
     const sp = Array.isArray(probe) ? probe.find((s) => s?.id === spaceId) : undefined;
     if (!sp || !Array.isArray(sp.members)) return false;
     const missing = sp.members
-      .filter((m: any) => m && typeof m.aregolandId === 'string' && typeof m.is_child !== 'boolean')
-      .map((m: any) => m.aregolandId as string);
+      .filter((m: any) => m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean')
+      .map((m: any) => m.deviceId as string);
     if (missing.length === 0) return false;
     const result = await lookupIsChild(callerId, signingKey, Array.from(new Set(missing)));
     if (!result || Object.keys(result).length === 0) return false;
@@ -1168,10 +1168,10 @@ export async function enrichSpaceIsChild(
     let changed = false;
     for (const m of sp2.members) {
       if (
-        m && typeof m.aregolandId === 'string' && typeof m.is_child !== 'boolean'
-        && Object.prototype.hasOwnProperty.call(result, m.aregolandId)
+        m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean'
+        && Object.prototype.hasOwnProperty.call(result, m.deviceId)
       ) {
-        m.is_child = !!result[m.aregolandId];
+        m.is_child = !!result[m.deviceId];
         changed = true;
       }
     }

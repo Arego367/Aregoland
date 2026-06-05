@@ -19,7 +19,7 @@ import { getMlsThreshold } from './threshold';
 export type EncryptionMode = 'sender-keys' | 'mls';
 
 export interface SpaceLike {
-  members?: { aregolandId: string }[];
+  members?: { deviceId: string }[];
   encryptionProtocol?: EncryptionMode;
 }
 

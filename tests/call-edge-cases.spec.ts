@@ -14,7 +14,7 @@ async function setupApp(page: any) {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.setItem('aregoland_identity', JSON.stringify({
-      aregolandId: 'AC-TEST-EDGE-001',
+      deviceId: 'AC-TEST-EDGE-001',
       displayName: 'Edge Tester',
       publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test' },
       privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test', d: 'test' },
@@ -151,7 +151,7 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
       const privJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey);
 
       localStorage.setItem('aregoland_identity', JSON.stringify({
-        aregolandId: 'AC-TEST-CHATBTN-001',
+        deviceId: 'AC-TEST-CHATBTN-001',
         displayName: 'Button Tester',
         publicKeyJwk: pubJwk,
         privateKeyJwk: privJwk,
@@ -163,7 +163,7 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
       );
 
       const contacts = [{
-        aregolandId: 'AC-PEER-CHATBTN-002',
+        deviceId: 'AC-PEER-CHATBTN-002',
         displayName: 'Call Partner',
         publicKeyJwk: peerPubJwk,
         addedAt: new Date().toISOString(),
@@ -215,7 +215,7 @@ test.describe('Kinderschutz Einstellungen', () => {
     const result = await page.evaluate(async () => {
       // Pruefen dass die Identity-Felder existieren
       const identity = {
-        aregolandId: 'AC-KIND-001',
+        deviceId: 'AC-KIND-001',
         displayName: 'Kind',
         calls_enabled: false,
         max_call_participants: 2,

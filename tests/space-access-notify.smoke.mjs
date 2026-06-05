@@ -32,7 +32,7 @@ function space(members, rooms) {
   return { members, rooms };
 }
 function member(id, roles) {
-  return { aregolandId: id, roles, role: roles[0] };
+  return { deviceId: id, roles, role: roles[0] };
 }
 function room(id, name, opts = {}) {
   return {

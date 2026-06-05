@@ -38,7 +38,7 @@ import SettingsCard from "../SettingsCard";
 const SPACES_KEY = "aregoland_spaces";
 
 interface MinimalSpaceMember {
-  aregolandId: string;
+  deviceId: string;
   role?: string;
   is_child?: boolean;
 }
@@ -75,11 +75,11 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   const [openSpaceId, setOpenSpaceId] = useState<string | null>(null);
   const [spaces, setSpaces] = useState<MinimalSpace[]>(loadSpacesLocal);
   const identity = loadIdentity();
-  const myId = identity?.aregolandId ?? "";
+  const myId = identity?.deviceId ?? "";
 
   useEffect(() => subscribeSpacesChanged(() => setSpaces(loadSpacesLocal())), []);
 
-  const mySpaces = spaces.filter(s => s.members?.some(m => m.aregolandId === myId));
+  const mySpaces = spaces.filter(s => s.members?.some(m => m.deviceId === myId));
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
@@ -106,7 +106,7 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
             </SettingsCard>
           ) : (
             mySpaces.map(space => {
-              const me = space.members.find(m => m.aregolandId === myId);
+              const me = space.members.find(m => m.deviceId === myId);
               const isOpen = openSpaceId === space.id;
               const initial = (space.name[0] ?? "?").toUpperCase();
               return (
@@ -154,7 +154,7 @@ function HouseEditor({
   };
 
   // Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins.
-  const isFounderOrAdmin = me?.role === "founder" || me?.role === "admin" || space.founderId === me?.aregolandId;
+  const isFounderOrAdmin = me?.role === "founder" || me?.role === "admin" || space.founderId === me?.deviceId;
   const [helper, setHelper] = useState<HelperConfig>(() => getHelperConfig(space.id));
   const [onCellular, setOnCellular] = useState(false);
   useEffect(() => {
@@ -181,7 +181,7 @@ function HouseEditor({
   // `isRewardActiveForSpace`, weil dessen Kind-Marker nur auf dem Verwalter-
   // Gerät liegt und nicht synct (211b). Eltern sehen die Bilanz pro Kind im
   // Mitglieder-Tab (6.46).
-  const myBalance = me?.is_child === true ? getRewardBalance(space.id, me.aregolandId) : null;
+  const myBalance = me?.is_child === true ? getRewardBalance(space.id, me.deviceId) : null;
 
   return (
     <div className="p-4 space-y-4">

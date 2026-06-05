@@ -87,7 +87,7 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
     try {
       const me = loadIdentity();
       await enableBiometric({
-        userName: me?.aregolandId ?? "aregoland-user",
+        userName: me?.deviceId ?? "aregoland-user",
         displayName: me?.displayName ?? "Aregoland",
       });
       setBioOn(true);

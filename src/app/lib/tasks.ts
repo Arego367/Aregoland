@@ -864,9 +864,9 @@ export function isInvitedTask(task: Task): boolean {
 /** Findet den eigenen Mitglieder-Eintrag (oder undefined). */
 export function getOwnInvitedMember(
   task: Task,
-  aregolandId: string,
+  deviceId: string,
 ): TaskInvitedMember | undefined {
-  return task.invitedMembers?.find((m) => m.aregolandId === aregolandId);
+  return task.invitedMembers?.find((m) => m.deviceId === deviceId);
 }
 
 /**
@@ -878,7 +878,7 @@ export function getOwnInvitedMember(
  */
 export function setLocalMemberStatus(
   taskId: string,
-  aregolandId: string,
+  deviceId: string,
   name: string,
   status: TaskStatus,
   snoozedUntil?: string,
@@ -891,9 +891,9 @@ export function setLocalMemberStatus(
   const master = all[idx];
   const stamp = nowIso();
   const members = (master.invitedMembers ?? []).slice();
-  const memberIdx = members.findIndex((m) => m.aregolandId === aregolandId);
+  const memberIdx = members.findIndex((m) => m.deviceId === deviceId);
   const memberEntry: TaskInvitedMember = {
-    aregolandId,
+    deviceId,
     name,
     status,
     updatedAt: stamp,
@@ -956,7 +956,7 @@ export function applyRemoteMemberStatus(
   if (idx < 0) return false;
   const master = all[idx];
   const members = (master.invitedMembers ?? []).slice();
-  const memberIdx = members.findIndex((m) => m.aregolandId === member.aregolandId);
+  const memberIdx = members.findIndex((m) => m.deviceId === member.deviceId);
   if (memberIdx >= 0) {
     const existing = members[memberIdx];
     if (Date.parse(existing.updatedAt) >= Date.parse(member.updatedAt)) return false;
@@ -991,7 +991,7 @@ export function applyRemoteMemberStatus(
  */
 export function applyReceivedInvite(
   incoming: Task,
-  myAregolandId: string,
+  myDeviceId: string,
   myName: string,
   invitedBy: string,
 ): Task {
@@ -1003,23 +1003,23 @@ export function applyReceivedInvite(
   // Mitglieder pro Eintrag über den eigenen updatedAt-Anker mergen — lokaler
   // Stand bleibt erhalten, sofern er nicht älter als der eingehende ist.
   const memberMap = new Map<string, TaskInvitedMember>();
-  for (const m of existing?.invitedMembers ?? []) memberMap.set(m.aregolandId, m);
+  for (const m of existing?.invitedMembers ?? []) memberMap.set(m.deviceId, m);
   for (const m of incoming.invitedMembers ?? []) {
-    const local = memberMap.get(m.aregolandId);
+    const local = memberMap.get(m.deviceId);
     if (!local || Date.parse(m.updatedAt) > Date.parse(local.updatedAt)) {
-      memberMap.set(m.aregolandId, m);
+      memberMap.set(m.deviceId, m);
     }
   }
-  if (!memberMap.has(myAregolandId)) {
-    memberMap.set(myAregolandId, {
-      aregolandId: myAregolandId,
+  if (!memberMap.has(myDeviceId)) {
+    memberMap.set(myDeviceId, {
+      deviceId: myDeviceId,
       name: myName,
       status: 'open',
       updatedAt: stamp,
     });
   }
   const members = Array.from(memberMap.values());
-  const ownMember = memberMap.get(myAregolandId)!;
+  const ownMember = memberMap.get(myDeviceId)!;
 
   // Inhalt per LWW: neuerer Stand gewinnt. Eigener Master-Stempel wird dabei
   // nicht künstlich gebumpt (analog applyRemoteMemberStatus).
@@ -1078,11 +1078,11 @@ export function setListMembers(
   for (const t of tasks) {
     if (t.listId !== listId) continue;
     const memberMap = new Map<string, TaskInvitedMember>();
-    for (const m of t.invitedMembers ?? []) memberMap.set(m.aregolandId, m);
+    for (const m of t.invitedMembers ?? []) memberMap.set(m.deviceId, m);
     for (const lm of members) {
-      if (!memberMap.has(lm.aregolandId)) {
-        memberMap.set(lm.aregolandId, {
-          aregolandId: lm.aregolandId,
+      if (!memberMap.has(lm.deviceId)) {
+        memberMap.set(lm.deviceId, {
+          deviceId: lm.deviceId,
           name: lm.name,
           status: 'open',
           updatedAt: stamp,
@@ -1117,15 +1117,15 @@ export function setListMembers(
  */
 export function applyReceivedListInvite(
   incoming: TaskList,
-  myAregolandId: string,
+  myDeviceId: string,
   myName: string,
   invitedBy: string,
 ): TaskList {
   const stored = loadStoredTaskLists();
   const idx = stored.findIndex((l) => l.id === incoming.id);
   const members = (incoming.invitedMembers ?? []).slice();
-  if (!members.find((m) => m.aregolandId === myAregolandId)) {
-    members.push({ aregolandId: myAregolandId, name: '', role: 'editor' });
+  if (!members.find((m) => m.deviceId === myDeviceId)) {
+    members.push({ deviceId: myDeviceId, name: '', role: 'editor' });
   }
   const meta: StoredTaskList = {
     id: incoming.id,
@@ -1140,7 +1140,7 @@ export function applyReceivedListInvite(
   // Listen-Eigentümer (`invitedBy`) ist auch der ursprüngliche Item-Sender.
   for (const item of incoming.items ?? []) {
     if (item.listId !== incoming.id) continue;
-    applyReceivedInvite(item, myAregolandId, myName, invitedBy);
+    applyReceivedInvite(item, myDeviceId, myName, invitedBy);
   }
   if (idx < 0) {
     stored.push(meta);

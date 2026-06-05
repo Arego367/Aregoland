@@ -6,16 +6,16 @@
 //      Erbfolge — siehe Aras-Entscheidung in 1209: Custom-Rollen haben
 //      keine Hierarchie, die wir hier ableiten könnten.
 //   2. Admin-Fallback — alle übrigen Admins (nicht schon in heirOrder),
-//      sortiert nach aregolandId, damit alle Clients deterministisch
+//      sortiert nach deviceId, damit alle Clients deterministisch
 //      dieselbe Reihenfolge bilden.
 // Gründer selbst und das alte gelöschte Gründer-Konto kommen nie in die Liste.
 
 interface HeirCandidate {
-  aregolandId: string;
+  deviceId: string;
 }
 
 interface MemberLike {
-  aregolandId: string;
+  deviceId: string;
   role: string;
 }
 
@@ -26,8 +26,8 @@ export function buildEffectiveHeirOrder(
 ): string[] {
   const adminIds = new Set(
     (members ?? [])
-      .filter(m => m.role === "admin" && m.aregolandId !== oldFounderId)
-      .map(m => m.aregolandId)
+      .filter(m => m.role === "admin" && m.deviceId !== oldFounderId)
+      .map(m => m.deviceId)
   );
   const seen = new Set<string>();
   const result: string[] = [];
@@ -63,13 +63,13 @@ export function getCurrentHeirAtIndex(
 
 // Convenience: bin ich derzeit der Erbe? Wird vom Banner-Render-Pfad genutzt.
 export function isCurrentHeir(
-  myAregolandId: string,
+  myDeviceId: string,
   members: MemberLike[] | undefined,
   heirOrder: string[] | undefined,
   oldFounderId: string,
   currentHeirIndex: number,
 ): boolean {
-  return getCurrentHeirAtIndex(members, heirOrder, oldFounderId, currentHeirIndex) === myAregolandId;
+  return getCurrentHeirAtIndex(members, heirOrder, oldFounderId, currentHeirIndex) === myDeviceId;
 }
 
 export type { HeirCandidate, MemberLike };

@@ -58,7 +58,7 @@ const SEND_BUFFER_HIGH = 1_024 * 1024;
 const SEND_BUFFER_LOW = 256 * 1024;
 
 interface HostContext {
-  aregolandId: string;
+  deviceId: string;
 }
 
 let context: HostContext | null = null;
@@ -172,7 +172,7 @@ class PeerSession {
 
   private async streamFile(resumeFrom: number, gen: number): Promise<void> {
     if (!this.channel || !context) return;
-    const owner = context.aregolandId;
+    const owner = context.deviceId;
 
     const descriptor = await getDownloadDescriptor(owner, this.entry.fileId);
     const encryptedBlob = await fetchCloudBlob(descriptor.url, 'application/octet-stream');
@@ -398,11 +398,11 @@ class TokenSession {
  * eingeloggt ist. Zweiter Aufruf mit derselben Identität ist idempotent;
  * Aufruf mit anderer Identität tauscht den Kontext aus.
  */
-export async function mountCloudShareHost(aregolandId: string): Promise<void> {
+export async function mountCloudShareHost(deviceId: string): Promise<void> {
   if (typeof window === 'undefined') return;
-  if (context && context.aregolandId === aregolandId) return;
+  if (context && context.deviceId === deviceId) return;
   unmountCloudShareHost();
-  context = { aregolandId };
+  context = { deviceId };
   await reconcileTokens();
 }
 
@@ -427,7 +427,7 @@ export function notifyShareTokensChanged(): void {
 
 async function reconcileTokens(): Promise<void> {
   if (!context) return;
-  const owner = context.aregolandId;
+  const owner = context.deviceId;
   const keyEntries = await listShareKeysForOwner(owner);
   if (keyEntries.length === 0) {
     for (const session of tokenSessions.values()) session.close();

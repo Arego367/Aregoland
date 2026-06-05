@@ -21,7 +21,7 @@ const SPACES_KEY = "aregoland_spaces";
 interface StoredSpace {
   id: string;
   isImplicit?: boolean;
-  members?: Array<{ aregolandId: string }>;
+  members?: Array<{ deviceId: string }>;
   [key: string]: unknown;
 }
 

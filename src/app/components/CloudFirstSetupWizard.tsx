@@ -9,7 +9,7 @@
  * Aregoland verkauft seit 1227b keinen Speicher mehr — der Wizard führt
  * den Nutzer einmalig durch die Wahl seiner eigenen Infrastruktur.
  *
- * Abschluss-Flag: `aregoland.cloud.firstSetup.done.v1.<aregolandId>` in
+ * Abschluss-Flag: `aregoland.cloud.firstSetup.done.v1.<deviceId>` in
  * localStorage. Wird gesetzt, sobald ein Pfad gewählt ist oder der
  * Nutzer den Dialog schließt. Beim nächsten Wolke-Öffnen läuft er nicht
  * mehr — der Nutzer landet direkt im CloudScreen.
@@ -30,23 +30,23 @@ import {
 
 const FIRST_SETUP_KEY_PREFIX = 'aregoland.cloud.firstSetup.done.v1.';
 
-export function getFirstSetupKey(aregolandId: string): string {
-  return `${FIRST_SETUP_KEY_PREFIX}${aregolandId}`;
+export function getFirstSetupKey(deviceId: string): string {
+  return `${FIRST_SETUP_KEY_PREFIX}${deviceId}`;
 }
 
-export function isFirstSetupDone(aregolandId: string): boolean {
-  if (!aregolandId) return true;
+export function isFirstSetupDone(deviceId: string): boolean {
+  if (!deviceId) return true;
   try {
-    return localStorage.getItem(getFirstSetupKey(aregolandId)) === '1';
+    return localStorage.getItem(getFirstSetupKey(deviceId)) === '1';
   } catch {
     return true;
   }
 }
 
-export function markFirstSetupDone(aregolandId: string): void {
-  if (!aregolandId) return;
+export function markFirstSetupDone(deviceId: string): void {
+  if (!deviceId) return;
   try {
-    localStorage.setItem(getFirstSetupKey(aregolandId), '1');
+    localStorage.setItem(getFirstSetupKey(deviceId), '1');
   } catch {
     // localStorage voll oder Privacy-Mode — kein harter Fehler.
   }

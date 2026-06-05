@@ -61,13 +61,13 @@ import type {
 
 export interface RoomTaskManagerSectionProps {
   spaceId: string;
-  myAregolandId: string;
+  myDeviceId: string;
   /**
    * Mitglieder mit Anzeigenamen und Rolle. Rolle wird vom Aufgaben-Vorlagen-
    * Editor (1177) gebraucht, um Default-Assignee-Rollen anzubieten und beim
    * Anwenden die Vorauswahl zu treffen.
    */
-  members: Array<{ aregolandId: string; displayName: string; role: string }>;
+  members: Array<{ deviceId: string; displayName: string; role: string }>;
   /** Aufgabe 1177: Custom-Rollen-Namen des Raums — fließen in den Default-Rollen-Picker der Vorlagen. */
   customRoleNames: string[];
   /** Darf der aktuelle Nutzer Aufgaben anlegen? Aus `createAllowed` (Foundation). */
@@ -196,7 +196,7 @@ function formatDateTime(iso: string, locale: string): string {
 
 export default function RoomTaskManagerSection({
   spaceId,
-  myAregolandId,
+  myDeviceId,
   members,
   customRoleNames,
   canCreate,
@@ -232,7 +232,7 @@ export default function RoomTaskManagerSection({
 
   const memberMap = useMemo(() => {
     const map = new Map<string, string>();
-    for (const m of members) map.set(m.aregolandId, m.displayName);
+    for (const m of members) map.set(m.deviceId, m.displayName);
     return map;
   }, [members]);
 
@@ -264,7 +264,7 @@ export default function RoomTaskManagerSection({
       const recipients = loadRoomMemberIds(spaceId);
       window.dispatchEvent(
         new CustomEvent(`aregoland-send-room-task-${kind}`, {
-          detail: { msg, recipientAregolandIds: recipients },
+          detail: { msg, recipientDeviceIds: recipients },
         }),
       );
     },
@@ -298,7 +298,7 @@ export default function RoomTaskManagerSection({
         proofRequired: form.proofRequired,
         proofVisibility: form.proofVisibility,
         tags: tagsFromString(form.tags),
-        createdBy: myAregolandId,
+        createdBy: myDeviceId,
         public: form.public,
         recurrence: formStateToRecurrence(form),
         rewardPoints: rewardActive && form.rewardPoints > 0
@@ -309,7 +309,7 @@ export default function RoomTaskManagerSection({
       fanOutRoomTaskUpsert(spaceId, task);
       refresh();
     },
-    [spaceId, myAregolandId, refresh, rewardActive],
+    [spaceId, myDeviceId, refresh, rewardActive],
   );
 
   const handleUpdate = useCallback(
@@ -347,7 +347,7 @@ export default function RoomTaskManagerSection({
         // hinfällig — S3-Blob best-effort entsorgen (Cleanup-Fehler werden
         // verschluckt, der Task-State ist bereits korrekt).
         if (result.advanced && prev?.proofAttachment) {
-          deleteRoomTaskAttachment(prev.proofAttachment, myAregolandId).catch((err) => {
+          deleteRoomTaskAttachment(prev.proofAttachment, myDeviceId).catch((err) => {
             console.warn("[RoomTaskAttachment] recurrence-advance cleanup failed:", err);
           });
         }
@@ -356,7 +356,7 @@ export default function RoomTaskManagerSection({
       }
       handleUpdate(taskId, { status });
     },
-    [spaceId, tasks, myAregolandId, handleUpdate, refresh],
+    [spaceId, tasks, myDeviceId, handleUpdate, refresh],
   );
 
   const handleDelete = useCallback(
@@ -366,7 +366,7 @@ export default function RoomTaskManagerSection({
       // idempotent, deshalb darf der S3-Call ruhig fehlschlagen.
       if (task?.proofAttachment) {
         try {
-          await deleteRoomTaskAttachment(task.proofAttachment, myAregolandId);
+          await deleteRoomTaskAttachment(task.proofAttachment, myDeviceId);
         } catch (err) {
           console.warn("[RoomTaskAttachment] delete failed:", err);
         }
@@ -380,7 +380,7 @@ export default function RoomTaskManagerSection({
       });
       refresh();
     },
-    [spaceId, tasks, myAregolandId, fanOutFlat, refresh],
+    [spaceId, tasks, myDeviceId, fanOutFlat, refresh],
   );
 
   const handleAddComment = useCallback(
@@ -389,13 +389,13 @@ export default function RoomTaskManagerSection({
       if (!trimmed) return;
       const comment = addRoomTaskComment(spaceId, {
         roomTaskId: taskId,
-        authorId: myAregolandId,
+        authorId: myDeviceId,
         text: trimmed,
       });
       fanOutFlat("comment", { _t: "room_task_comment", spaceId, comment });
       refresh();
     },
-    [spaceId, myAregolandId, fanOutFlat, refresh],
+    [spaceId, myDeviceId, fanOutFlat, refresh],
   );
 
   /**
@@ -408,20 +408,20 @@ export default function RoomTaskManagerSection({
       const attachment = await uploadRoomTaskAttachment({
         spaceId,
         file,
-        uploadedBy: myAregolandId,
+        uploadedBy: myDeviceId,
       });
       // Alten Anhang (falls vorhanden) aus dem Bucket räumen — Best-Effort.
       const prev = loadRoomTasks(spaceId).find((t) => t.id === taskId)?.proofAttachment;
       if (prev && prev.s3Key !== attachment.s3Key) {
         try {
-          await deleteRoomTaskAttachment(prev, myAregolandId);
+          await deleteRoomTaskAttachment(prev, myDeviceId);
         } catch (err) {
           console.warn("[RoomTaskAttachment] cleanup of previous failed:", err);
         }
       }
       handleUpdate(taskId, { proofAttachment: attachment });
     },
-    [spaceId, myAregolandId, handleUpdate],
+    [spaceId, myDeviceId, handleUpdate],
   );
 
   const handleRemoveAttachment = useCallback(
@@ -429,13 +429,13 @@ export default function RoomTaskManagerSection({
       const current = loadRoomTasks(spaceId).find((t) => t.id === taskId)?.proofAttachment;
       if (!current) return;
       try {
-        await deleteRoomTaskAttachment(current, myAregolandId);
+        await deleteRoomTaskAttachment(current, myDeviceId);
       } catch (err) {
         console.warn("[RoomTaskAttachment] delete failed:", err);
       }
       handleUpdate(taskId, { proofAttachment: undefined });
     },
-    [spaceId, myAregolandId, handleUpdate],
+    [spaceId, myDeviceId, handleUpdate],
   );
 
   const sortedTasks = useMemo(() => {
@@ -485,7 +485,7 @@ export default function RoomTaskManagerSection({
               .sort((a, b) => a.createdAt.localeCompare(b.createdAt))}
             members={members}
             memberMap={memberMap}
-            myAregolandId={myAregolandId}
+            myDeviceId={myDeviceId}
             myChildIdToName={myChildIdToName}
             locale={locale}
             rewardActive={rewardActive}
@@ -553,7 +553,7 @@ export default function RoomTaskManagerSection({
       {/* Aufgabe 1177: Vorlagen-Sektion — wiederverwendbare Aufgaben-Sets. */}
       <RoomTaskTemplatesSection
         spaceId={spaceId}
-        myAregolandId={myAregolandId}
+        myDeviceId={myDeviceId}
         members={members}
         customRoleNames={customRoleNames}
         canManage={canCreate}
@@ -567,9 +567,9 @@ export default function RoomTaskManagerSection({
 interface RoomTaskRowProps {
   task: RoomTask;
   comments: RoomTaskComment[];
-  members: Array<{ aregolandId: string; displayName: string }>;
+  members: Array<{ deviceId: string; displayName: string }>;
   memberMap: Map<string, string>;
-  myAregolandId: string;
+  myDeviceId: string;
   /** 1158f: childId → Anzeigename meiner verknüpften Kinder, leer wenn ich kein Verwalter bin. */
   myChildIdToName: Map<string, string>;
   locale: string;
@@ -588,7 +588,7 @@ function RoomTaskRow({
   comments,
   members,
   memberMap,
-  myAregolandId,
+  myDeviceId,
   myChildIdToName,
   locale,
   rewardActive,
@@ -601,8 +601,8 @@ function RoomTaskRow({
 }: RoomTaskRowProps) {
   const { t } = useTranslation();
 
-  const isCreator = task.createdBy === myAregolandId;
-  const isAssignee = task.assignedTo.includes(myAregolandId);
+  const isCreator = task.createdBy === myDeviceId;
+  const isAssignee = task.assignedTo.includes(myDeviceId);
   // 1158f — Tasks die an meine verknüpften Kinder gehen (ich selbst nicht
   // notwendigerweise Assignee/Creator). Bestimmt den „für [Kind]"-Marker und
   // sperrt Status-Aktionen für den Verwalter.
@@ -795,7 +795,7 @@ function RoomTaskRow({
         task={task}
         isCreator={isCreator}
         isAssignee={isAssignee}
-        myAregolandId={myAregolandId}
+        myDeviceId={myDeviceId}
         onUploadAttachment={onUploadAttachment}
         onRemoveAttachment={onRemoveAttachment}
         onUpdate={onUpdate}
@@ -1063,7 +1063,7 @@ interface ProofSectionProps {
   task: RoomTask;
   isCreator: boolean;
   isAssignee: boolean;
-  myAregolandId: string;
+  myDeviceId: string;
   onUploadAttachment: (file: File) => Promise<void>;
   onRemoveAttachment: () => Promise<void>;
   onUpdate: (patch: RoomTaskPatch) => void;
@@ -1073,7 +1073,7 @@ function ProofSection({
   task,
   isCreator,
   isAssignee,
-  myAregolandId,
+  myDeviceId,
   onUploadAttachment,
   onRemoveAttachment,
   onUpdate,
@@ -1088,8 +1088,8 @@ function ProofSection({
     !!attachment &&
     (task.proofVisibility === "whole_space" ||
       isCreator ||
-      attachment.uploadedBy === myAregolandId ||
-      task.assignedTo.includes(myAregolandId));
+      attachment.uploadedBy === myDeviceId ||
+      task.assignedTo.includes(myDeviceId));
 
   const canUpload =
     isAssignee &&
@@ -1156,7 +1156,7 @@ function ProofSection({
       </div>
 
       {attachment && canSeeProof && (
-        <ProofPreview attachment={attachment} myAregolandId={myAregolandId} />
+        <ProofPreview attachment={attachment} myDeviceId={myDeviceId} />
       )}
       {attachment && !canSeeProof && (
         <div className="text-[11px] text-gray-500 italic">
@@ -1185,7 +1185,7 @@ function ProofSection({
                 ? t("spaces.roomTasks.proofReplace")
                 : t("spaces.roomTasks.proofUpload")}
           </Button>
-          {attachment && attachment.uploadedBy === myAregolandId && (
+          {attachment && attachment.uploadedBy === myDeviceId && (
             <button
               type="button"
               onClick={handleRemove}
@@ -1209,10 +1209,10 @@ function ProofSection({
 
 interface ProofPreviewProps {
   attachment: RoomTaskAttachment;
-  myAregolandId: string;
+  myDeviceId: string;
 }
 
-function ProofPreview({ attachment, myAregolandId }: ProofPreviewProps) {
+function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
   const { t } = useTranslation();
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1229,7 +1229,7 @@ function ProofPreview({ attachment, myAregolandId }: ProofPreviewProps) {
     if (isImage && attachment.size < 3 * 1024 * 1024) {
       setLoading(true);
       setError(null);
-      downloadRoomTaskAttachment(attachment, myAregolandId)
+      downloadRoomTaskAttachment(attachment, myDeviceId)
         .then((blob) => {
           if (cancelled) return;
           const url = URL.createObjectURL(blob);
@@ -1249,13 +1249,13 @@ function ProofPreview({ attachment, myAregolandId }: ProofPreviewProps) {
       cancelled = true;
       if (revoke) URL.revokeObjectURL(revoke);
     };
-  }, [attachment, myAregolandId, isImage, t]);
+  }, [attachment, myDeviceId, isImage, t]);
 
   const handleOpen = async () => {
     setLoading(true);
     setError(null);
     try {
-      const blob = await downloadRoomTaskAttachment(attachment, myAregolandId);
+      const blob = await downloadRoomTaskAttachment(attachment, myDeviceId);
       const url = URL.createObjectURL(blob);
       // Anker bauen: für Bilder neue Tab, für PDFs neue Tab, sonst Download.
       const a = document.createElement("a");
@@ -1391,7 +1391,7 @@ function RoomTaskReadOnlyFields({
 
 interface RoomTaskFormFieldsProps {
   form: FormState;
-  members: Array<{ aregolandId: string; displayName: string }>;
+  members: Array<{ deviceId: string; displayName: string }>;
   onChange: (next: FormState) => void;
   /** 1172c: Belohnungs-Feature im Raum aktiv (Familien-Raum oder markiertes Kind). */
   rewardActive: boolean;
@@ -1449,11 +1449,11 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {members.map((m) => {
-              const active = form.assignedTo.includes(m.aregolandId);
+              const active = form.assignedTo.includes(m.deviceId);
               return (
                 <button
-                  key={m.aregolandId}
-                  onClick={() => toggleAssignee(m.aregolandId)}
+                  key={m.deviceId}
+                  onClick={() => toggleAssignee(m.deviceId)}
                   className={`px-2 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                     active
                       ? "bg-blue-600 border-blue-500 text-white"

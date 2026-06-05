@@ -74,7 +74,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   const [cloudModeTarget, setCloudModeTarget] = useState<{ id: string; nextMode: CloudDeviceMode } | null>(null);
 
   const ownIdentity = loadIdentity();
-  const ownAregolandId = ownIdentity?.aregolandId ?? null;
+  const ownDeviceId = ownIdentity?.deviceId ?? null;
   const eudi = getEudiHash();
 
   const refresh = useCallback(async () => {
@@ -111,15 +111,15 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   }, [refresh]);
 
   const startRename = (device: LinkedDevice) => {
-    setRenamingId(device.aregolandId);
+    setRenamingId(device.deviceId);
     setRenameValue(device.deviceName ?? "");
   };
 
   const commitRename = async (device: LinkedDevice) => {
     const name = renameValue.trim().slice(0, 80);
-    setBusyId(device.aregolandId);
+    setBusyId(device.deviceId);
     try {
-      await setLinkedDeviceName(device.aregolandId, name);
+      await setLinkedDeviceName(device.deviceId, name);
       setRenamingId(null);
       await refresh();
     } catch {
@@ -130,9 +130,9 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   };
 
   const promoteToPrimary = async (device: LinkedDevice) => {
-    setBusyId(device.aregolandId);
+    setBusyId(device.deviceId);
     try {
-      await setPrimaryDevice(device.aregolandId);
+      await setPrimaryDevice(device.deviceId);
       await refresh();
     } catch {
       setError("Primary-Wechsel fehlgeschlagen.");
@@ -142,9 +142,9 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   };
 
   const removeDevice = async (device: LinkedDevice) => {
-    setBusyId(device.aregolandId);
+    setBusyId(device.deviceId);
     try {
-      await unlinkDevice(device.aregolandId);
+      await unlinkDevice(device.deviceId);
       await refresh();
     } catch {
       setError("Gerät entfernen fehlgeschlagen.");
@@ -157,7 +157,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   // Wenn das Gerät schon Hauptgerät ist, ist der Radio nicht klickbar (siehe Render).
   const requestMainDeviceChange = (device: LinkedDevice) => {
     if (device.isMainDevice) return;
-    setMainDeviceTarget(device.aregolandId);
+    setMainDeviceTarget(device.deviceId);
   };
 
   const confirmMainDeviceChange = async () => {
@@ -185,7 +185,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   const requestCloudModeChange = (device: LinkedDevice, nextMode: CloudDeviceMode) => {
     const current = resolveCloudDeviceMode(device);
     if (current === nextMode) return;
-    setCloudModeTarget({ id: device.aregolandId, nextMode });
+    setCloudModeTarget({ id: device.deviceId, nextMode });
   };
   const confirmCloudModeChange = async () => {
     if (!cloudModeTarget) return;
@@ -194,7 +194,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
       await setCloudDeviceMode(cloudModeTarget.id, cloudModeTarget.nextMode);
       // Wechsel auf 'mirror' für das eigene Gerät: Cache räumen (sonst hängen
       // die Bytes weiterhin auf der Disk, obwohl der Modus „nur Abbild" sagt).
-      if (cloudModeTarget.id === ownAregolandId && cloudModeTarget.nextMode === 'mirror') {
+      if (cloudModeTarget.id === ownDeviceId && cloudModeTarget.nextMode === 'mirror') {
         try { await clearOwnCache(); } catch {}
       }
       setCloudModeTarget(null);
@@ -297,11 +297,11 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
           ) : (
             <div className="space-y-2">
               {devices.map(device => {
-                const isOwn = device.aregolandId === ownAregolandId;
-                const isRenaming = renamingId === device.aregolandId;
-                const busy = busyId === device.aregolandId;
+                const isOwn = device.deviceId === ownDeviceId;
+                const isRenaming = renamingId === device.deviceId;
+                const busy = busyId === device.deviceId;
                 return (
-                  <SettingsCard key={device.aregolandId} highlighted={isOwn}>
+                  <SettingsCard key={device.deviceId} highlighted={isOwn}>
                     <div className="flex items-start gap-3">
                       <div className={`p-2 rounded-lg shrink-0 ${device.online ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
                         <Smartphone size={20} />
@@ -337,7 +337,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                           ) : (
                             <>
                               <span className="font-medium text-white">
-                                {device.deviceName?.trim() || `Gerät ${idSuffix(device.aregolandId)}`}
+                                {device.deviceName?.trim() || `Gerät ${idSuffix(device.deviceId)}`}
                               </span>
                               {device.isPrimary && (
                                 <span className="inline-flex items-center gap-1 text-xs bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full">
@@ -405,7 +405,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                             {device.online ? "online" : `zuletzt ${formatLastSeen(device.lastSeenAt)}`}
                           </span>
                           <span className="text-gray-600">·</span>
-                          <span className="font-mono">…{idSuffix(device.aregolandId)}</span>
+                          <span className="font-mono">…{idSuffix(device.deviceId)}</span>
                         </div>
 
                         {!isRenaming && (
@@ -430,8 +430,8 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                   }`}
                                   aria-pressed={isStorage}
                                   aria-label={isStorage
-                                    ? `Wolke-Inhalte auf „${device.deviceName?.trim() || idSuffix(device.aregolandId)}" speichern — jetzt aktiv. Klick: auf nur Abbild umstellen.`
-                                    : `Wolke-Inhalte auf „${device.deviceName?.trim() || idSuffix(device.aregolandId)}" speichern — gerade nur Abbild. Klick: aktivieren.`}
+                                    ? `Wolke-Inhalte auf „${device.deviceName?.trim() || idSuffix(device.deviceId)}" speichern — jetzt aktiv. Klick: auf nur Abbild umstellen.`
+                                    : `Wolke-Inhalte auf „${device.deviceName?.trim() || idSuffix(device.deviceId)}" speichern — gerade nur Abbild. Klick: aktivieren.`}
                                   title={isStorage
                                     ? "Volle Datei lokal — Wolke-Inhalte werden auf diesem Gerät gespeichert."
                                     : "Nur Vorschau + Metadaten — die Datei liegt anderswo."}
@@ -494,7 +494,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                               <AlertDialogDescription className="text-sm text-gray-400 leading-relaxed mb-4">
                                 {isOwn
                                   ? "Dieses Gerät wird vom EUDI-Hash getrennt. Du kannst dich danach hier nicht mehr automatisch identifizieren."
-                                  : `„${device.deviceName?.trim() || idSuffix(device.aregolandId)}" wird vom EUDI-Hash getrennt. Bestehende Sessions auf jenem Gerät bleiben aktiv, bis es sich wieder anmeldet — dann fliegt es raus.`}
+                                  : `„${device.deviceName?.trim() || idSuffix(device.deviceId)}" wird vom EUDI-Hash getrennt. Bestehende Sessions auf jenem Gerät bleiben aktiv, bis es sich wieder anmeldet — dann fliegt es raus.`}
                               </AlertDialogDescription>
                               <div className="flex gap-2">
                                 <AlertDialogAction asChild>
@@ -580,7 +580,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
           </div>
         </div>
         {(() => {
-          const targetDevice = devices.find(d => d.aregolandId === mainDeviceTarget);
+          const targetDevice = devices.find(d => d.deviceId === mainDeviceTarget);
           const label = targetDevice?.deviceName?.trim() || (mainDeviceTarget ? `Gerät …${idSuffix(mainDeviceTarget)}` : '');
           const busy = busyId === mainDeviceTarget;
           return (
@@ -635,7 +635,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
         </div>
         {(() => {
           const target = cloudModeTarget;
-          const targetDevice = devices.find(d => d.aregolandId === target?.id);
+          const targetDevice = devices.find(d => d.deviceId === target?.id);
           const label = targetDevice?.deviceName?.trim() || (target ? `Gerät …${idSuffix(target.id)}` : '');
           const busy = busyId === target?.id;
           const toStorage = target?.nextMode === 'storage';

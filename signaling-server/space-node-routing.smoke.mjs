@@ -101,14 +101,14 @@ async function signWithDaemonKey(privateKey, data) {
 
 // Audit 248b: GET /space-nodes ist signatur-gegatet (x-aregoland-id +
 // `list-nodes|<space_id>|<aregoland_id>|<ts>`).
-async function listNodes(spaceId, identity, aregolandId) {
+async function listNodes(spaceId, identity, deviceId) {
   const ts = Date.now();
-  const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${aregolandId}|${ts}`);
+  const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${deviceId}|${ts}`);
   const u = new URL(`${BASE}/space-nodes`);
   u.searchParams.set('space_id', spaceId);
   u.searchParams.set('signature', sig);
   u.searchParams.set('timestamp', String(ts));
-  return fetch(u.toString(), { headers: { 'x-aregoland-id': aregolandId } });
+  return fetch(u.toString(), { headers: { 'x-aregoland-id': deviceId } });
 }
 
 async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder, founderIdentity }) {
@@ -143,10 +143,10 @@ async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder, founder
   return { identity, node };
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -158,13 +158,13 @@ async function deriveAregolandId(publicKeyJwk) {
 
 // Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
 // Nachweis (Signatur über `<id>auth<ts>`).
-async function registerUserPubkey(aregolandId, identity) {
+async function registerUserPubkey(deviceId, identity) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${aregolandId}auth${ts}`);
+  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+    type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 300));
   ws.close();
@@ -180,11 +180,11 @@ function openWs() { return new Promise((r, j) => {
 // 240e: Signierter User-Auth-Handshake (authOwner) + Capture des Session-Tokens
 // aus dem auth_ok — der Token weist die Identität bei HTTP-Aufrufen wie
 // /space-sync aus, ohne pro Aufruf zu signieren.
-async function signedUserAuthCapture(aregolandId, identity) {
+async function signedUserAuthCapture(deviceId, identity) {
   const ws = await openWs();
   const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${aregolandId}auth${ts}`);
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts }));
+  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
+  ws.send(JSON.stringify({ type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts }));
   const initial = await collectMessages(ws, 300);
   const authOk = initial.find((m) => m.type === 'auth_ok');
   return { ws, sessionToken: authOk?.session_token ?? null };
@@ -229,7 +229,7 @@ async function run() {
   // 1220b: Founder-Identity registrieren, sodass der Server verifyEcdsaSignature
   // gegen einen bekannten Pubkey laufen lässt.
   const founderIdentity = await generateDaemonIdentity();
-  const FOUNDER = await deriveAregolandId(founderIdentity.publicKeyJwk);
+  const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
   await registerUserPubkey(FOUNDER, founderIdentity);
   const haus = await pairAndAuth({
     scoped_rooms: [], label: 'haus-weit-knoten',
@@ -257,7 +257,7 @@ async function run() {
   // — 4. Sender-User joint space-chat:<spaceId>:<CHANNEL_PUBLIC> und sendet —
   const sender = await openWs();
   const senderId = 'aid-sender-routing';
-  sender.send(JSON.stringify({ type: 'auth', aregolandId: senderId }));
+  sender.send(JSON.stringify({ type: 'auth', deviceId: senderId }));
   // Auth-Ack ignorieren (auth_ok)
   await collectMessages(sender, 200);
 
@@ -321,7 +321,7 @@ async function run() {
   // 240e: /space-sync verlangt jetzt den Session-Token (fail-closed). Signierten
   // Absender anmelden, Token abholen, mitschicken. SYNC_SENDER ist nicht gebannt.
   const syncIdentity = await generateDaemonIdentity();
-  const SYNC_SENDER = await deriveAregolandId(syncIdentity.publicKeyJwk);
+  const SYNC_SENDER = await deriveDeviceId(syncIdentity.publicKeyJwk);
   const { ws: syncWs, sessionToken } = await signedUserAuthCapture(SYNC_SENDER, syncIdentity);
   assertTrue(!!sessionToken, 'space-sync sender got session_token');
   res = await fetch(`${BASE}/space-sync`, {

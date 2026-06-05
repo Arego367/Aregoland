@@ -103,7 +103,7 @@ console.log("\n── Anruf-only + Kontakt-only ──");
     [K.callLog]: [
       { id: "c2", contactId: "bob", contactName: "Bob", contactAvatar: "", callType: "audio", direction: "outgoing", timestamp: 5000, durationSeconds: 42 },
     ],
-    [K.contacts]: [{ aregolandId: "carol", displayName: "Carol" }],
+    [K.contacts]: [{ deviceId: "carol", displayName: "Carol" }],
   });
   const entries = buildMenschenEntries();
   const bob = byId(entries, "bob");
@@ -165,8 +165,8 @@ console.log("\n── Kontakt-Anfragen ──");
       { id: "gina", name: "Gina", avatarUrl: "", isGroup: false, lastMessage: "hi", time: "08:00", sortKey: 1000, unreadCount: 0, roomId: "" },
     ],
     [K.requests]: [
-      { aregolandId: "gina", displayName: "Gina", receivedAt: 9000 },
-      { aregolandId: "hans", displayName: "Hans", receivedAt: 9500 },
+      { deviceId: "gina", displayName: "Gina", receivedAt: 9000 },
+      { deviceId: "hans", displayName: "Hans", receivedAt: 9500 },
     ],
   });
   const entries = buildMenschenEntries();

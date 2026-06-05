@@ -76,7 +76,7 @@ async function signWithDaemonKey(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -101,11 +101,11 @@ function collectMessages(ws, durationMs = 400) {
   });
 }
 // Signierter User-Auth-Handshake (authOwner) — ws offen halten + Session-Token.
-async function signedUserAuthCapture(aregolandId, identity) {
+async function signedUserAuthCapture(deviceId, identity) {
   const ws = await openWs();
   const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${aregolandId}auth${ts}`);
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts }));
+  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
+  ws.send(JSON.stringify({ type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts }));
   const initial = await collectMessages(ws, 300);
   const authOk = initial.find((m) => m.type === 'auth_ok');
   return { ws, sessionToken: authOk?.session_token ?? null };
@@ -117,9 +117,9 @@ async function run() {
   const SPACE_ID = 'sp-sync-e2e-366c';
 
   const senderIdentity = await generateDaemonIdentity();
-  const SENDER = await deriveAregolandId(senderIdentity.publicKeyJwk);
+  const SENDER = await deriveDeviceId(senderIdentity.publicKeyJwk);
   const targetIdentity = await generateDaemonIdentity();
-  const TARGET = await deriveAregolandId(targetIdentity.publicKeyJwk);
+  const TARGET = await deriveDeviceId(targetIdentity.publicKeyJwk);
 
   // Sender authentifizieren → Session-Token; Ziel authentifizieren → online + lauschen.
   const { ws: senderWs, sessionToken } = await signedUserAuthCapture(SENDER, senderIdentity);
@@ -167,7 +167,7 @@ async function run() {
     template: 'community',
     color: 'from-purple-600 to-fuchsia-500',
     founderId: SENDER,
-    members: [{ aregolandId: SENDER, displayName: 'Sender', role: 'founder' }],
+    members: [{ deviceId: SENDER, displayName: 'Sender', role: 'founder' }],
     channels: [],
     customRoles: [],
     tags: [],

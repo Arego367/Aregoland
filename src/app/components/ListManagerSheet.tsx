@@ -69,14 +69,14 @@ import type {
 // ── ListInlineForm (Neu-anlegen / Footer) ──────────────────────────────────
 
 interface ListInlineFormProps {
-  myAregolandId?: string;
+  myDeviceId?: string;
   contacts: ContactPickerEntry[];
   onSave: (patch: { title: string; invitedMemberIds?: string[] }) => void;
   onCancel: () => void;
 }
 
 const ListInlineForm: FC<ListInlineFormProps> = ({
-  myAregolandId,
+  myDeviceId,
   contacts,
   onSave,
   onCancel,
@@ -118,12 +118,12 @@ const ListInlineForm: FC<ListInlineFormProps> = ({
         autoFocus
         className="w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
       />
-      {contacts.length > 0 && myAregolandId && (
+      {contacts.length > 0 && myDeviceId && (
         <div>
           {memberIds.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">
               {memberIds.map((id) => {
-                const c = contacts.find((ct) => ct.aregolandId === id);
+                const c = contacts.find((ct) => ct.deviceId === id);
                 return (
                   <span
                     key={id}
@@ -160,12 +160,12 @@ const ListInlineForm: FC<ListInlineFormProps> = ({
               >
                 <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
                   {contacts.map((c) => {
-                    const selected = memberIds.includes(c.aregolandId);
+                    const selected = memberIds.includes(c.deviceId);
                     return (
                       <button
-                        key={c.aregolandId}
+                        key={c.deviceId}
                         type="button"
-                        onClick={() => toggleMember(c.aregolandId)}
+                        onClick={() => toggleMember(c.deviceId)}
                         className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
                           selected
                             ? "bg-orange-600/15 text-orange-300"
@@ -201,7 +201,7 @@ const ListInlineForm: FC<ListInlineFormProps> = ({
 
 interface ListExpandedProps {
   list: TaskList;
-  myAregolandId: string;
+  myDeviceId: string;
   myName: string;
   contacts: ContactPickerEntry[];
   taskLists: TaskList[];
@@ -216,7 +216,7 @@ interface ListExpandedProps {
 
 const ListExpanded: FC<ListExpandedProps> = ({
   list,
-  myAregolandId,
+  myDeviceId,
   myName,
   contacts,
   taskLists,
@@ -229,24 +229,24 @@ const ListExpanded: FC<ListExpandedProps> = ({
   onUpdateItem,
 }) => {
   const { t } = useTranslation();
-  const readOnly = !!list.invitedBy && list.invitedBy !== myAregolandId;
+  const readOnly = !!list.invitedBy && list.invitedBy !== myDeviceId;
   const [title, setTitle] = useState(list.title);
   useEffect(() => setTitle(list.title), [list.title]);
 
   const initialMemberIds = (list.invitedMembers ?? [])
-    .filter((m) => m.aregolandId !== myAregolandId)
-    .map((m) => m.aregolandId);
+    .filter((m) => m.deviceId !== myDeviceId)
+    .map((m) => m.deviceId);
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   useEffect(() => {
     setMemberIds(
       (list.invitedMembers ?? [])
-        .filter((m) => m.aregolandId !== myAregolandId)
-        .map((m) => m.aregolandId),
+        .filter((m) => m.deviceId !== myDeviceId)
+        .map((m) => m.deviceId),
     );
-  }, [list.invitedMembers, myAregolandId]);
+  }, [list.invitedMembers, myDeviceId]);
   const memberMap = useMemo(() => {
     const map = new Map<string, TaskListInvitedMember>();
-    for (const m of list.invitedMembers ?? []) map.set(m.aregolandId, m);
+    for (const m of list.invitedMembers ?? []) map.set(m.deviceId, m);
     return map;
   }, [list.invitedMembers]);
 
@@ -281,15 +281,15 @@ const ListExpanded: FC<ListExpandedProps> = ({
   const items = list.items ?? [];
   const openItems = items.filter((it) => {
     const myStatus =
-      isInvitedTask(it) && myAregolandId
-        ? it.invitedMembers?.find((m) => m.aregolandId === myAregolandId)?.status
+      isInvitedTask(it) && myDeviceId
+        ? it.invitedMembers?.find((m) => m.deviceId === myDeviceId)?.status
         : it.status;
     return myStatus !== "done";
   });
   const doneItems = items.filter((it) => {
     const myStatus =
-      isInvitedTask(it) && myAregolandId
-        ? it.invitedMembers?.find((m) => m.aregolandId === myAregolandId)?.status
+      isInvitedTask(it) && myDeviceId
+        ? it.invitedMembers?.find((m) => m.deviceId === myDeviceId)?.status
         : it.status;
     return myStatus === "done";
   });
@@ -309,7 +309,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
     const itemReadOnly =
       isInvitedTask(item) &&
       !!item.invitedBy &&
-      item.invitedBy !== myAregolandId;
+      item.invitedBy !== myDeviceId;
     return (
       <div
         key={item.id}
@@ -361,7 +361,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
                   inline
                   initial={item}
                   lists={taskLists}
-                  myAregolandId={myAregolandId}
+                  myDeviceId={myDeviceId}
                   contacts={contacts}
                   allTasks={allTasks}
                   readOnly={itemReadOnly}
@@ -419,7 +419,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
           {memberIds.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">
               {memberIds.map((id) => {
-                const c = contacts.find((ct) => ct.aregolandId === id);
+                const c = contacts.find((ct) => ct.deviceId === id);
                 const name =
                   memberMap.get(id)?.name ?? c?.displayName ?? id.slice(0, 8);
                 return (
@@ -468,12 +468,12 @@ const ListExpanded: FC<ListExpandedProps> = ({
               >
                 <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
                   {contacts.map((c) => {
-                    const selected = memberIds.includes(c.aregolandId);
+                    const selected = memberIds.includes(c.deviceId);
                     return (
                       <button
-                        key={c.aregolandId}
+                        key={c.deviceId}
                         type="button"
-                        onClick={() => toggleMember(c.aregolandId)}
+                        onClick={() => toggleMember(c.deviceId)}
                         className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
                           selected
                             ? "bg-orange-600/15 text-orange-300"
@@ -562,13 +562,13 @@ export default function ListManagerSheet({ onClose }: Props) {
   const [contactsVersion, setContactsVersion] = useState(0);
 
   const identity = useMemo(() => loadIdentity(), []);
-  const myAregolandId = identity?.aregolandId ?? "";
+  const myDeviceId = identity?.deviceId ?? "";
   const myName = identity?.displayName ?? "";
 
   const contactPicker: ContactPickerEntry[] = useMemo(() => {
     void contactsVersion;
     return loadContacts().map((c) => ({
-      aregolandId: c.aregolandId,
+      deviceId: c.deviceId,
       displayName: c.displayName,
     }));
   }, [contactsVersion]);
@@ -606,23 +606,23 @@ export default function ListManagerSheet({ onClose }: Props) {
     ): TaskInvitedMember[] => {
       const stamp = new Date().toISOString();
       const existingMap = new Map<string, TaskInvitedMember>();
-      for (const m of existing ?? []) existingMap.set(m.aregolandId, m);
+      for (const m of existing ?? []) existingMap.set(m.deviceId, m);
       const out: TaskInvitedMember[] = [];
       const me =
-        existingMap.get(myAregolandId) ?? {
-          aregolandId: myAregolandId,
+        existingMap.get(myDeviceId) ?? {
+          deviceId: myDeviceId,
           name: myName,
           status: "open" as TaskStatus,
           updatedAt: stamp,
         };
       out.push(me);
       for (const id of memberIds) {
-        if (id === myAregolandId) continue;
+        if (id === myDeviceId) continue;
         const prev = existingMap.get(id);
-        const contact = contactPicker.find((c) => c.aregolandId === id);
+        const contact = contactPicker.find((c) => c.deviceId === id);
         out.push(
           prev ?? {
-            aregolandId: id,
+            deviceId: id,
             name: contact?.displayName ?? id.slice(0, 8),
             status: "open",
             updatedAt: stamp,
@@ -631,93 +631,93 @@ export default function ListManagerSheet({ onClose }: Props) {
       }
       return out;
     },
-    [contactPicker, myAregolandId, myName],
+    [contactPicker, myDeviceId, myName],
   );
 
   const dispatchTaskInvites = useCallback(
     (task: Task, freshMemberIds: string[]) => {
-      if (freshMemberIds.length === 0 || !myAregolandId) return;
+      if (freshMemberIds.length === 0 || !myDeviceId) return;
       const msg: TaskInviteMessage = {
         _t: "task_invite",
         taskId: task.id,
-        senderAregolandId: myAregolandId,
+        senderDeviceId: myDeviceId,
         senderName: myName,
         task,
         members: task.invitedMembers ?? [],
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-task-invite", {
-          detail: { msg, recipientAregolandIds: freshMemberIds },
+          detail: { msg, recipientDeviceIds: freshMemberIds },
         }),
       );
     },
-    [myAregolandId, myName],
+    [myDeviceId, myName],
   );
 
   const dispatchTaskStatusUpdate = useCallback(
     (task: Task, status: TaskStatus) => {
-      if (!myAregolandId || !task.invitedMembers) return;
+      if (!myDeviceId || !task.invitedMembers) return;
       const recipients = new Set<string>();
       for (const m of task.invitedMembers) {
-        if (m.aregolandId !== myAregolandId) recipients.add(m.aregolandId);
+        if (m.deviceId !== myDeviceId) recipients.add(m.deviceId);
       }
-      if (task.invitedBy && task.invitedBy !== myAregolandId)
+      if (task.invitedBy && task.invitedBy !== myDeviceId)
         recipients.add(task.invitedBy);
       if (recipients.size === 0) return;
       const msg: TaskStatusUpdateMessage = {
         _t: "task_status_update",
         taskId: task.id,
-        aregolandId: myAregolandId,
+        deviceId: myDeviceId,
         name: myName,
         status,
         updatedAt: new Date().toISOString(),
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-task-status-update", {
-          detail: { msg, recipientAregolandIds: Array.from(recipients) },
+          detail: { msg, recipientDeviceIds: Array.from(recipients) },
         }),
       );
     },
-    [myAregolandId, myName],
+    [myDeviceId, myName],
   );
 
   const dispatchListInvite = useCallback(
     (list: TaskList, members: TaskListInvitedMember[]) => {
-      if (!myAregolandId) return;
+      if (!myDeviceId) return;
       const recipients = members
-        .map((m) => m.aregolandId)
-        .filter((id) => id !== myAregolandId);
+        .map((m) => m.deviceId)
+        .filter((id) => id !== myDeviceId);
       if (recipients.length === 0) return;
       const msg: TaskListInviteMessage = {
         _t: "task_list_invite",
         listId: list.id,
-        senderAregolandId: myAregolandId,
+        senderDeviceId: myDeviceId,
         senderName: myName,
-        list: { ...list, invitedMembers: members, invitedBy: myAregolandId },
+        list: { ...list, invitedMembers: members, invitedBy: myDeviceId },
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-task-list-invite", {
-          detail: { msg, recipientAregolandIds: recipients },
+          detail: { msg, recipientDeviceIds: recipients },
         }),
       );
     },
-    [myAregolandId, myName],
+    [myDeviceId, myName],
   );
 
   const dispatchListItemStatus = useCallback(
     (list: TaskList, taskId: string, status: TaskStatus) => {
-      if (!myAregolandId || !list.invitedMembers) return;
+      if (!myDeviceId || !list.invitedMembers) return;
       const recipients = list.invitedMembers
-        .map((m) => m.aregolandId)
-        .filter((id) => id !== myAregolandId);
-      if (list.invitedBy && list.invitedBy !== myAregolandId)
+        .map((m) => m.deviceId)
+        .filter((id) => id !== myDeviceId);
+      if (list.invitedBy && list.invitedBy !== myDeviceId)
         recipients.push(list.invitedBy);
       if (recipients.length === 0) return;
       const msg: TaskListItemStatusMessage = {
         _t: "task_list_item_status",
         listId: list.id,
         taskId,
-        aregolandId: myAregolandId,
+        deviceId: myDeviceId,
         name: myName,
         status,
         updatedAt: new Date().toISOString(),
@@ -726,12 +726,12 @@ export default function ListManagerSheet({ onClose }: Props) {
         new CustomEvent("aregoland-send-task-list-item-status", {
           detail: {
             msg,
-            recipientAregolandIds: Array.from(new Set(recipients)),
+            recipientDeviceIds: Array.from(new Set(recipients)),
           },
         }),
       );
     },
-    [myAregolandId, myName],
+    [myDeviceId, myName],
   );
 
   // ── List CRUD ─────────────────────────────────────────────────────────────
@@ -739,25 +739,25 @@ export default function ListManagerSheet({ onClose }: Props) {
   const buildListMembers = useCallback(
     (memberIds: string[]): TaskListInvitedMember[] => {
       const members: TaskListInvitedMember[] = [];
-      if (myAregolandId) {
+      if (myDeviceId) {
         members.push({
-          aregolandId: myAregolandId,
+          deviceId: myDeviceId,
           name: myName,
           role: "editor",
         });
       }
       for (const id of memberIds) {
-        if (id === myAregolandId) continue;
-        const c = contactPicker.find((cp) => cp.aregolandId === id);
+        if (id === myDeviceId) continue;
+        const c = contactPicker.find((cp) => cp.deviceId === id);
         members.push({
-          aregolandId: id,
+          deviceId: id,
           name: c?.displayName ?? id.slice(0, 8),
           role: "editor",
         });
       }
       return members;
     },
-    [contactPicker, myAregolandId, myName],
+    [contactPicker, myDeviceId, myName],
   );
 
   const handleCreateList = (patch: {
@@ -766,7 +766,7 @@ export default function ListManagerSheet({ onClose }: Props) {
   }) => {
     const list = addTaskList({ title: patch.title });
     const memberIds = patch.invitedMemberIds ?? [];
-    if (memberIds.length > 0 && myAregolandId) {
+    if (memberIds.length > 0 && myDeviceId) {
       const members = buildListMembers(memberIds);
       const updated = setListMembers(list.id, members);
       dispatchListInvite(updated ?? { ...list, items: [] }, members);
@@ -780,7 +780,7 @@ export default function ListManagerSheet({ onClose }: Props) {
   };
 
   const handleSetMembers = (id: string, memberIds: string[]) => {
-    if (!myAregolandId) return;
+    if (!myDeviceId) return;
     if (memberIds.length > 0) {
       const members = buildListMembers(memberIds);
       const updated = setListMembers(id, members);
@@ -802,15 +802,15 @@ export default function ListManagerSheet({ onClose }: Props) {
     const list = taskLists.find((l) => l.id === listId);
     const inheritedIds =
       list?.invitedMembers
-        ?.filter((m) => m.aregolandId !== myAregolandId)
-        .map((m) => m.aregolandId) ?? [];
+        ?.filter((m) => m.deviceId !== myDeviceId)
+        .map((m) => m.deviceId) ?? [];
     const invitedMembers =
       inheritedIds.length > 0 ? buildInvitedMembers(inheritedIds) : undefined;
     const created = addTask({
       title,
       listId,
       invitedMembers,
-      invitedBy: invitedMembers ? myAregolandId : undefined,
+      invitedBy: invitedMembers ? myDeviceId : undefined,
     });
     refreshLocal();
     if (invitedMembers) dispatchTaskInvites(created, inheritedIds);
@@ -819,14 +819,14 @@ export default function ListManagerSheet({ onClose }: Props) {
   const handleToggleItem = (taskId: string) => {
     const target = tasks.find((t) => t.id === taskId);
     if (!target) return;
-    if (isInvitedTask(target) && myAregolandId) {
+    if (isInvitedTask(target) && myDeviceId) {
       const myStatus =
-        target.invitedMembers?.find((m) => m.aregolandId === myAregolandId)
+        target.invitedMembers?.find((m) => m.deviceId === myDeviceId)
           ?.status ?? "open";
       const next: TaskStatus = myStatus === "done" ? "open" : "done";
       const updated = setLocalMemberStatus(
         taskId,
-        myAregolandId,
+        myDeviceId,
         myName,
         next,
       );
@@ -860,8 +860,8 @@ export default function ListManagerSheet({ onClose }: Props) {
       : undefined;
     const inheritedIds =
       list?.invitedMembers
-        ?.filter((m) => m.aregolandId !== myAregolandId)
-        .map((m) => m.aregolandId) ?? [];
+        ?.filter((m) => m.deviceId !== myDeviceId)
+        .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
     const invitedMembers =
       allMemberIds.length > 0
@@ -877,7 +877,7 @@ export default function ListManagerSheet({ onClose }: Props) {
       recurrence: patch.recurrence,
       invitedMembers,
       invitedBy: invitedMembers
-        ? (existing?.invitedBy ?? myAregolandId)
+        ? (existing?.invitedBy ?? myDeviceId)
         : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
@@ -903,8 +903,8 @@ export default function ListManagerSheet({ onClose }: Props) {
     const total = list.items?.length ?? 0;
     const open = (list.items ?? []).filter((it) => {
       const myStatus =
-        isInvitedTask(it) && myAregolandId
-          ? it.invitedMembers?.find((m) => m.aregolandId === myAregolandId)
+        isInvitedTask(it) && myDeviceId
+          ? it.invitedMembers?.find((m) => m.deviceId === myDeviceId)
               ?.status
           : it.status;
       return myStatus !== "done";
@@ -925,7 +925,7 @@ export default function ListManagerSheet({ onClose }: Props) {
       addLabel={t("calendar.manager.listsAdd")}
       renderAddForm={(close) => (
         <ListInlineForm
-          myAregolandId={myAregolandId}
+          myDeviceId={myDeviceId}
           contacts={contactPicker}
           onSave={(patch) => {
             handleCreateList(patch);
@@ -949,7 +949,7 @@ export default function ListManagerSheet({ onClose }: Props) {
             expandedContent={
               <ListExpanded
                 list={list}
-                myAregolandId={myAregolandId}
+                myDeviceId={myDeviceId}
                 myName={myName}
                 contacts={contactPicker}
                 taskLists={taskLists}

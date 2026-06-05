@@ -25,7 +25,7 @@ import Button from "@/app/components/Button";
 
 interface GroupProfileScreenProps {
   groupId: string;
-  myAregolandId: string;
+  myDeviceId: string;
   onBack: () => void;
   onStartChat: () => void;
   onStartCall: (type: "audio" | "video") => void;
@@ -35,7 +35,7 @@ interface GroupProfileScreenProps {
   onGroupLeft: () => void;
   /** Hook für „Mitglied hinzufügen / entfernen / Meta-Update" — App.tsx schickt die jeweiligen P2P-Events. */
   onMemberAdded?: (member: GroupMember) => void;
-  onMemberRemoved?: (aregolandId: string) => void;
+  onMemberRemoved?: (deviceId: string) => void;
   onMetaUpdated?: (meta: GroupMeta) => void;
 }
 
@@ -48,7 +48,7 @@ function getInitials(name: string): string {
 
 export default function GroupProfileScreen({
   groupId,
-  myAregolandId,
+  myDeviceId,
   onBack,
   onStartChat,
   onStartCall,
@@ -88,7 +88,7 @@ export default function GroupProfileScreen({
   }, [toast]);
 
   const owner = useMemo(() => members.find((m) => m.role === "owner"), [members]);
-  const iAmOwner = isGroupOwner(groupId, myAregolandId);
+  const iAmOwner = isGroupOwner(groupId, myDeviceId);
 
   const handleSaveName = useCallback(() => {
     const trimmed = draftName.trim();
@@ -113,26 +113,26 @@ export default function GroupProfileScreen({
     // Erst das „du bist raus"-Paket verschicken, solange das Mitglied noch in
     // der Liste steht — sonst baut der Sender den Empfänger-Kreis aus der schon
     // bereinigten Liste und genau der Entfernte bekommt die Nachricht NICHT.
-    onMemberRemoved?.(member.aregolandId);
-    removeGroupMember(groupId, member.aregolandId);
+    onMemberRemoved?.(member.deviceId);
+    removeGroupMember(groupId, member.deviceId);
     setMembers(loadGroupMembers(groupId));
     setRemoveConfirm(null);
   }, [groupId, onMemberRemoved]);
 
   const handleLeave = useCallback(() => {
-    onMemberRemoved?.(myAregolandId);
+    onMemberRemoved?.(myDeviceId);
     leaveGroup(groupId);
     setLeaveConfirm(false);
     onGroupLeft();
-  }, [groupId, myAregolandId, onGroupLeft, onMemberRemoved]);
+  }, [groupId, myDeviceId, onGroupLeft, onMemberRemoved]);
 
   const handleAddMember = useCallback((contact: StoredContact) => {
-    if (members.some((m) => m.aregolandId === contact.aregolandId)) {
+    if (members.some((m) => m.deviceId === contact.deviceId)) {
       setPickerOpen(false);
       return;
     }
     const member: GroupMember = {
-      aregolandId: contact.aregolandId,
+      deviceId: contact.deviceId,
       displayName: contact.displayName,
       role: "member",
     };
@@ -274,11 +274,11 @@ export default function GroupProfileScreen({
           </header>
           <ul className="divide-y divide-gray-800/60 bg-gray-800/40 rounded-xl overflow-hidden">
             {members.map((m) => {
-              const isMe = m.aregolandId === myAregolandId;
+              const isMe = m.deviceId === myDeviceId;
               const RoleIcon = m.role === "owner" ? Crown : m.role === "admin" ? Shield : null;
               return (
                 <li
-                  key={m.aregolandId}
+                  key={m.deviceId}
                   className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-800/60 transition-colors"
                 >
                   <button
@@ -369,7 +369,7 @@ export default function GroupProfileScreen({
       <AddMemberPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        existingIds={new Set(members.map((m) => m.aregolandId))}
+        existingIds={new Set(members.map((m) => m.deviceId))}
         onPick={handleAddMember}
       />
 
@@ -455,7 +455,7 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
 
   const handleCopy = () => {
     if (!member) return;
-    navigator.clipboard?.writeText(member.aregolandId);
+    navigator.clipboard?.writeText(member.deviceId);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -497,7 +497,7 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
                 {t("groupProfile.aregolandId")}
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{member.aregolandId}</span>
+                <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{member.deviceId}</span>
                 <Button
                   variant="ghost"
                   onClick={handleCopy}
@@ -545,7 +545,7 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
   const candidates = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("de-DE");
     return contacts
-      .filter((c) => !existingIds.has(c.aregolandId))
+      .filter((c) => !existingIds.has(c.deviceId))
       .filter((c) => !q || c.displayName.toLocaleLowerCase("de-DE").includes(q));
   }, [contacts, query, existingIds]);
 
@@ -584,7 +584,7 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
           </li>
         )}
         {candidates.map((c) => (
-          <li key={c.aregolandId}>
+          <li key={c.deviceId}>
             <button
               onClick={() => onPick(c)}
               className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-start transition-colors"

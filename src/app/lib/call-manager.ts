@@ -57,8 +57,8 @@ export class CallManager {
   private ringTimer: ReturnType<typeof setTimeout> | null = null;
   private sendSignal: SendSignalFn | null = null;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
-  private localAregolandId: string | null = null;
-  private peerAregolandId: string | null = null;
+  private localDeviceId: string | null = null;
+  private peerDeviceId: string | null = null;
 
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
@@ -71,9 +71,9 @@ export class CallManager {
   onError(cb: ErrorCb) { this.errorCb = cb; }
 
   /** Arego-IDs fuer Glare-Resolution setzen (niedrigere ID = Caller gewinnt). */
-  setAregolandIds(localId: string, peerId: string) {
-    this.localAregolandId = localId;
-    this.peerAregolandId = peerId;
+  setDeviceIds(localId: string, peerId: string) {
+    this.localDeviceId = localId;
+    this.peerDeviceId = peerId;
   }
 
   // ── Getter ──────────────────────────────────────────────────────────────
@@ -184,10 +184,10 @@ export class CallManager {
   }
 
   private async handleOffer(signal: CallSignal): Promise<void> {
-    if (this.state === 'ringing' && this.localAregolandId && this.peerAregolandId) {
+    if (this.state === 'ringing' && this.localDeviceId && this.peerDeviceId) {
       // Glare: beide Seiten rufen gleichzeitig an.
       // Niedrigere Arego-ID gewinnt als Caller, hoehere wird Callee.
-      if (this.localAregolandId < this.peerAregolandId) {
+      if (this.localDeviceId < this.peerDeviceId) {
         // Wir sind Caller — eigenen Offer behalten, eingehenden Offer ignorieren
         console.log('[CallManager] Glare-Resolution: Wir sind Caller (niedrigere ID), Offer ignoriert');
         return;

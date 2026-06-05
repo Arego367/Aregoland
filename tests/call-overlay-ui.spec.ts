@@ -15,7 +15,7 @@ async function setupApp(page: any) {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.setItem('aregoland_identity', JSON.stringify({
-      aregolandId: 'AC-TEST-OVERLAY-001',
+      deviceId: 'AC-TEST-OVERLAY-001',
       displayName: 'Overlay Tester',
       publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test' },
       privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test', d: 'test' },

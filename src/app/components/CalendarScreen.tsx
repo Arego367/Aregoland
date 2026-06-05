@@ -1074,18 +1074,18 @@ function classifyConflict(a: CalendarEvent, b: CalendarEvent): ConflictKind {
 // Auf welchem Event können Ablehnen/Alternative überhaupt etwas bewirken?
 // True, wenn das Event von jemand anderem organisiert wird (eingeladen)
 // oder eigener Termin mit mindestens einem anderen Eingeladenen ist.
-function isActionableTarget(ev: CalendarEvent, myAregolandId: string | undefined): boolean {
-  if (ev.organizerAregolandId && ev.organizerAregolandId !== myAregolandId) return true;
-  if (ev.invitees && ev.invitees.some((i) => i.aregolandId !== myAregolandId)) return true;
+function isActionableTarget(ev: CalendarEvent, myDeviceId: string | undefined): boolean {
+  if (ev.organizerDeviceId && ev.organizerDeviceId !== myDeviceId) return true;
+  if (ev.invitees && ev.invitees.some((i) => i.deviceId !== myDeviceId)) return true;
   return false;
 }
 
 // Ziel für Ablehnen/Alternative: den eingeladenen/ablehnbaren Termin bevorzugen,
 // nicht den nach Uhrzeit späteren. Sind beide oder keiner aktionierbar, gilt der
 // frühere Default (flexiblen bevorzugen, sonst b).
-function pickConflictTarget(c: EventConflict, myAregolandId: string | undefined): CalendarEvent {
-  const aActionable = isActionableTarget(c.a, myAregolandId);
-  const bActionable = isActionableTarget(c.b, myAregolandId);
+function pickConflictTarget(c: EventConflict, myDeviceId: string | undefined): CalendarEvent {
+  const aActionable = isActionableTarget(c.a, myDeviceId);
+  const bActionable = isActionableTarget(c.b, myDeviceId);
   if (aActionable && !bActionable) return c.a;
   if (bActionable && !aActionable) return c.b;
   if (c.kind === 'fixed_vs_flexible') return eventPriority(c.a) === 'fixed' ? c.b : c.a;
@@ -1109,7 +1109,7 @@ interface CalendarScreenProps {
   miniChatDeepLink?: { containerId: string; messageId: string } | null;
   onMiniChatDeepLinkConsumed?: () => void;
   /** 1155d: Mini-Chat-Header „Im Chat öffnen"-Link öffnet 1:1-Chat. */
-  onOpenContainerChat?: (peerAregolandId: string) => void;
+  onOpenContainerChat?: (peerDeviceId: string) => void;
   /**
    * 1158c: Tap auf eine Reihe in der „Aus Räumen"-Sektion des Alltag-Tabs
    * springt in den Aufgaben-Tab des Raums. Reicht nur durch — App.tsx setzt
@@ -1136,12 +1136,12 @@ export default function CalendarScreen({
   // `dueDate && status !== 'done'`. Status-Wechsel auf `done` (eigene oder
   // empfangen) lässt das Event automatisch verschwinden.
   const [roomTaskEvents, setRoomTaskEvents] = useState<CalendarEvent[]>(() =>
-    buildRoomTaskCalendarEvents(loadIdentity()?.aregolandId ?? ""),
+    buildRoomTaskCalendarEvents(loadIdentity()?.deviceId ?? ""),
   );
   // 1158f — Eltern-Sicht: virtuelle Events aus RoomTasks der verknüpften Kinder.
   // Read-only, eigenes ID-Präfix (`room-task-child:`), Tap springt zum Raum.
   const [childRoomTaskEvents, setChildRoomTaskEvents] = useState<CalendarEvent[]>(() =>
-    buildChildRoomTaskCalendarEvents(loadIdentity()?.aregolandId ?? ""),
+    buildChildRoomTaskCalendarEvents(loadIdentity()?.deviceId ?? ""),
   );
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
   // der Modul-Sinn („was mache ich heute"), Monat/Tage sind Detail-Ansichten.
@@ -1215,7 +1215,7 @@ export default function CalendarScreen({
   // `initialCounterMode` öffnet das Modal direkt im Gegenvorschlag-Editor.
   const [activeSlotPicker, setActiveSlotPicker] = useState<{
     requestId: string;
-    peerAregolandId: string;
+    peerDeviceId: string;
     peerName: string;
     candidates: SlotCandidate[];
     note?: string;
@@ -1386,7 +1386,7 @@ export default function CalendarScreen({
     // 1158d — RoomTask-Bridge: virtuelle Events aus mir zugewiesenen
     // RoomTasks mit Fälligkeit. Quelle ist `loadMyAssignedRoomTasks` (1158c).
     const refreshRoomTasks = () => {
-      const myId = loadIdentity()?.aregolandId ?? "";
+      const myId = loadIdentity()?.deviceId ?? "";
       setRoomTaskEvents(buildRoomTaskCalendarEvents(myId));
       setChildRoomTaskEvents(buildChildRoomTaskCalendarEvents(myId));
     };
@@ -1401,9 +1401,9 @@ export default function CalendarScreen({
 
     // 1080a — Slot-Request-Form aus ContactDetailModal öffnen
     const openSlotForm = (e: Event) => {
-      const detail = (e as CustomEvent<{ contact: { aregolandId?: string; displayName: string; id: string; type?: string } }>).detail;
-      if (!detail?.contact?.aregolandId) return;
-      const c = loadContacts().find((x) => x.aregolandId === detail.contact.aregolandId);
+      const detail = (e as CustomEvent<{ contact: { deviceId?: string; displayName: string; id: string; type?: string } }>).detail;
+      if (!detail?.contact?.deviceId) return;
+      const c = loadContacts().find((x) => x.deviceId === detail.contact.deviceId);
       setSlotFormPreset(c ?? null);
       setShowSlotRequestForm(true);
     };
@@ -1639,7 +1639,7 @@ export default function CalendarScreen({
           if (!selectedLabelNames.has(evLabel)) return false;
         }
         if (searchInvitees.length > 0) {
-          const inviteeIds = new Set((ev.invitees ?? []).map((i) => i.aregolandId));
+          const inviteeIds = new Set((ev.invitees ?? []).map((i) => i.deviceId));
           if (!searchInvitees.some((id) => inviteeIds.has(id))) return false;
         }
         return true;
@@ -1672,7 +1672,7 @@ export default function CalendarScreen({
   }, [events, onOpenSpaceTasks]);
 
   const addOrUpdateEvent = useCallback((ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => {
-    const myAregolandId = loadIdentity()?.aregolandId;
+    const myDeviceId = loadIdentity()?.deviceId;
     const scope: RecurrenceScope = opts?.scope ?? 'all';
 
     // Helper: dispatch invite events to new invitees.
@@ -1682,17 +1682,17 @@ export default function CalendarScreen({
     //                                                   pro Empfänger Voll vs blocked-only.
     //   !shielded                                     → Voll-Invite an alle.
     const notifyInvitees = (forEvent: CalendarEvent) => {
-      if (!myAregolandId) return;
+      if (!myDeviceId) return;
       if (forEvent.shielded && forEvent.shieldedRecipients === undefined) return;
       // 142b: an ALLE Eingeladenen senden (nicht nur neue), damit Datum/Uhrzeit-
       // Änderungen bereits Eingeladene erreichen. Der Empfänger upsertet seine
       // Einladung per eventId (addInvitation), RSVP-Status bleibt erhalten.
       const ids = (forEvent.invitees ?? [])
-        .map((i) => i.aregolandId)
-        .filter((id) => id !== myAregolandId);
+        .map((i) => i.deviceId)
+        .filter((id) => id !== myDeviceId);
       if (ids.length === 0) return;
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
-        detail: { event: forEvent, inviteeAregolandIds: ids },
+        detail: { event: forEvent, inviteeDeviceIds: ids },
       }));
     };
 
@@ -1715,7 +1715,7 @@ export default function CalendarScreen({
             date: opts.instanceDate!,
             rrule: undefined,
             exdates: undefined,
-            organizerAregolandId: ev.organizerAregolandId ?? master.organizerAregolandId ?? myAregolandId,
+            organizerDeviceId: ev.organizerDeviceId ?? master.organizerDeviceId ?? myDeviceId,
           });
           next.push(standalone);
           scheduleSWReminder(standalone);
@@ -1733,7 +1733,7 @@ export default function CalendarScreen({
             id: generateId(),
             date: opts.instanceDate!,
             exdates: undefined,
-            organizerAregolandId: ev.organizerAregolandId ?? master.organizerAregolandId ?? myAregolandId,
+            organizerDeviceId: ev.organizerDeviceId ?? master.organizerDeviceId ?? myDeviceId,
           });
           next.push(newMaster);
           // Reminder am alten Master neu setzen (Datum unverändert; Sicherheit), neuer Master frisch.
@@ -1755,7 +1755,7 @@ export default function CalendarScreen({
     // scope === 'all' (Default für non-recurring & "Alle Termine der Serie")
     // 1079: updatedAt-Stempel als Last-Write-Wins-Anker für Multi-Device-Sync.
     const eventWithOrganizer: CalendarEvent = stampUpdatedAt(
-      ev.organizerAregolandId ? ev : { ...ev, organizerAregolandId: myAregolandId }
+      ev.organizerDeviceId ? ev : { ...ev, organizerDeviceId: myDeviceId }
     );
 
     let wasUpdate = false;
@@ -1764,10 +1764,10 @@ export default function CalendarScreen({
       const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
       if (exists >= 0) {
         wasUpdate = true;
-        const nextIds = new Set((eventWithOrganizer.invitees ?? []).map((i) => i.aregolandId));
+        const nextIds = new Set((eventWithOrganizer.invitees ?? []).map((i) => i.deviceId));
         removedInviteeIds = (prev[exists].invitees ?? [])
-          .map((i) => i.aregolandId)
-          .filter((id) => !nextIds.has(id) && id !== myAregolandId);
+          .map((i) => i.deviceId)
+          .filter((id) => !nextIds.has(id) && id !== myDeviceId);
         const next = [...prev];
         next[exists] = eventWithOrganizer;
         return next;
@@ -1785,21 +1785,21 @@ export default function CalendarScreen({
     // Privacy-Shield Lite (shieldedRecipients === undefined): kein Dispatch.
     // Privacy-Shield Voll: Dispatch, App.tsx routet pro Empfänger Voll vs blocked-only.
     const shieldedLite = eventWithOrganizer.shielded && eventWithOrganizer.shieldedRecipients === undefined;
-    if (myAregolandId && !shieldedLite) {
+    if (myDeviceId && !shieldedLite) {
       const targets = (eventWithOrganizer.invitees ?? [])
-        .map((i) => i.aregolandId)
-        .filter((id) => id !== myAregolandId);
+        .map((i) => i.deviceId)
+        .filter((id) => id !== myDeviceId);
       if (targets.length > 0) {
         window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
-          detail: { event: eventWithOrganizer, inviteeAregolandIds: targets },
+          detail: { event: eventWithOrganizer, inviteeDeviceIds: targets },
         }));
       }
     }
     // 142b: Beim Bearbeiten entfernte Eingeladene erhalten eine Absage, damit
     // keine Geister-Einladung beim Empfänger zurückbleibt.
-    if (myAregolandId && removedInviteeIds.length > 0) {
+    if (myDeviceId && removedInviteeIds.length > 0) {
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
-        detail: { eventId: eventWithOrganizer.id, inviteeAregolandIds: removedInviteeIds },
+        detail: { eventId: eventWithOrganizer.id, inviteeDeviceIds: removedInviteeIds },
       }));
     }
 
@@ -1830,9 +1830,9 @@ export default function CalendarScreen({
       const proposal: CalendarProposal = {
         proposalId: generateId(),
         proposalGroupId,
-        childAregolandId: me.aregolandId,
+        childDeviceId: me.deviceId,
         childName: me.displayName,
-        parentAregolandId: guardianId,
+        parentDeviceId: guardianId,
         title: draft.title,
         date: draft.date,
         startTime: draft.startTime,
@@ -1869,10 +1869,10 @@ export default function CalendarScreen({
         reminders: [],
         color: "pink",
         note: entry.note,
-        organizerAregolandId: me.aregolandId,
+        organizerDeviceId: me.deviceId,
         invitees: [{
-          aregolandId: entry.childAregolandId,
-          displayName: entry.childName ?? entry.childAregolandId,
+          deviceId: entry.childDeviceId,
+          displayName: entry.childName ?? entry.childDeviceId,
           status: 'accepted',
         }],
       });
@@ -1883,7 +1883,7 @@ export default function CalendarScreen({
     window.dispatchEvent(new CustomEvent('aregoland-send-calendar-proposal-response', {
       detail: {
         proposalId: entry.proposalId,
-        childAregolandId: entry.childAregolandId,
+        childDeviceId: entry.childDeviceId,
         approved,
         declineNote: approved ? undefined : declineNote,
       },
@@ -1899,7 +1899,7 @@ export default function CalendarScreen({
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<{
         proposalId: string;
-        parentAregolandId: string;
+        parentDeviceId: string;
         parentName: string;
         approved: boolean;
         declineNote?: string;
@@ -1938,10 +1938,10 @@ export default function CalendarScreen({
             reminders: [],
             color: "pink",
             note: entry.note,
-            organizerAregolandId: detail.parentAregolandId,
+            organizerDeviceId: detail.parentDeviceId,
             invitees: [{
-              aregolandId: detail.parentAregolandId,
-              displayName: detail.parentName || detail.parentAregolandId,
+              deviceId: detail.parentDeviceId,
+              displayName: detail.parentName || detail.parentDeviceId,
               status: 'accepted',
             }],
           });
@@ -1982,14 +1982,14 @@ export default function CalendarScreen({
       setDetailInstanceDate(null);
       return;
     }
-    const myAregolandId = loadIdentity()?.aregolandId;
+    const myDeviceId = loadIdentity()?.deviceId;
     let removedInviteeIds: string[] = [];
     setEvents((prev) => {
       const target = prev.find((e) => e.id === id);
       if (target) {
         removedInviteeIds = (target.invitees ?? [])
-          .map((i) => i.aregolandId)
-          .filter((iid) => iid !== myAregolandId);
+          .map((i) => i.deviceId)
+          .filter((iid) => iid !== myDeviceId);
       }
       return prev.filter((e) => e.id !== id);
     });
@@ -1997,9 +1997,9 @@ export default function CalendarScreen({
     broadcastEventRemove(id);
     // 142b: Eingeladene über die Löschung informieren — Empfänger entfernt die
     // Einladung (removeInvitation), sonst bleibt eine Geister-Einladung stehen.
-    if (myAregolandId && removedInviteeIds.length > 0) {
+    if (myDeviceId && removedInviteeIds.length > 0) {
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
-        detail: { eventId: id, inviteeAregolandIds: removedInviteeIds },
+        detail: { eventId: id, inviteeDeviceIds: removedInviteeIds },
       }));
     }
     setDetailEvent(null);
@@ -2386,7 +2386,7 @@ export default function CalendarScreen({
                   );
                 })}
                 {searchInvitees.map((id) => {
-                  const c = searchContactsList.find((sc) => sc.aregolandId === id);
+                  const c = searchContactsList.find((sc) => sc.deviceId === id);
                   if (!c) return null;
                   return (
                     <button
@@ -2489,13 +2489,13 @@ export default function CalendarScreen({
                         <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">{t('calendar.searchFilterInvitee')}</div>
                         <div className="flex flex-wrap gap-1.5">
                           {searchContactsList.map((c) => {
-                            const active = searchInvitees.includes(c.aregolandId);
+                            const active = searchInvitees.includes(c.deviceId);
                             return (
                               <button
-                                key={c.aregolandId}
+                                key={c.deviceId}
                                 onClick={() =>
                                   setSearchInvitees((prev) =>
-                                    prev.includes(c.aregolandId) ? prev.filter((x) => x !== c.aregolandId) : [...prev, c.aregolandId]
+                                    prev.includes(c.deviceId) ? prev.filter((x) => x !== c.deviceId) : [...prev, c.deviceId]
                                   )
                                 }
                                 className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
@@ -3011,7 +3011,7 @@ export default function CalendarScreen({
       {activeSlotPicker && (
         <SlotPickerModal
           requestId={activeSlotPicker.requestId}
-          peerAregolandId={activeSlotPicker.peerAregolandId}
+          peerDeviceId={activeSlotPicker.peerDeviceId}
           peerName={activeSlotPicker.peerName}
           candidates={activeSlotPicker.candidates}
           note={activeSlotPicker.note}
@@ -3051,7 +3051,7 @@ export default function CalendarScreen({
             const candidates = isCounter && request.resolvedSlot ? [request.resolvedSlot] : request.candidates;
             setActiveSlotPicker({
               requestId: request.requestId,
-              peerAregolandId: request.requesterAregolandId,
+              peerDeviceId: request.requesterDeviceId,
               peerName: request.requesterName,
               candidates,
               note: request.note,
@@ -3067,7 +3067,7 @@ export default function CalendarScreen({
             const candidates = entry.responseSlot ? [entry.responseSlot] : entry.candidates;
             setActiveSlotPicker({
               requestId: entry.requestId,
-              peerAregolandId: entry.recipientAregolandId,
+              peerDeviceId: entry.recipientDeviceId,
               peerName: entry.recipientName,
               candidates,
               note: entry.note,
@@ -3140,22 +3140,22 @@ export default function CalendarScreen({
             onAccept={(c) => dismissConflict(c)}
             onIgnore={(c) => dismissConflict(c)}
             onDecline={(c, target) => {
-              const myAregolandId = loadIdentity()?.aregolandId;
+              const myDeviceId = loadIdentity()?.deviceId;
               const ev = target;
               // Eingeladenes Event (anderer Organizer) → RSVP=declined
-              if (ev.organizerAregolandId && ev.organizerAregolandId !== myAregolandId) {
+              if (ev.organizerDeviceId && ev.organizerDeviceId !== myDeviceId) {
                 updateRsvp(ev.id, 'declined');
                 setInvitations(loadInvitations());
                 window.dispatchEvent(new CustomEvent('aregoland-send-calendar-rsvp', {
-                  detail: { eventId: ev.id, organizerAregolandId: ev.organizerAregolandId, status: 'declined' },
+                  detail: { eventId: ev.id, organizerDeviceId: ev.organizerDeviceId, status: 'declined' },
                 }));
               } else if (ev.invitees && ev.invitees.length > 0) {
                 // Eigener Termin mit Eingeladenen → decline-Pakettyp an alle Eingeladenen
                 for (const inv of ev.invitees) {
-                  if (myAregolandId && inv.aregolandId !== myAregolandId) {
+                  if (myDeviceId && inv.deviceId !== myDeviceId) {
                     window.dispatchEvent(new CustomEvent('aregoland-send-event-alternative-proposal', {
                       detail: {
-                        targetAregolandId: inv.aregolandId,
+                        targetDeviceId: inv.deviceId,
                         eventId: ev.id,
                         proposalId: generateId(),
                         kind: 'decline',
@@ -3168,15 +3168,15 @@ export default function CalendarScreen({
               dismissConflict(c);
             }}
             onPropose={(c, target, alt) => {
-              const myAregolandId = loadIdentity()?.aregolandId;
+              const myDeviceId = loadIdentity()?.deviceId;
               const ev = target;
-              const targetAregolandId = (ev.organizerAregolandId && ev.organizerAregolandId !== myAregolandId)
-                ? ev.organizerAregolandId
-                : (ev.invitees ?? []).map((i) => i.aregolandId).find((id) => id !== myAregolandId);
-              if (targetAregolandId) {
+              const targetDeviceId = (ev.organizerDeviceId && ev.organizerDeviceId !== myDeviceId)
+                ? ev.organizerDeviceId
+                : (ev.invitees ?? []).map((i) => i.deviceId).find((id) => id !== myDeviceId);
+              if (targetDeviceId) {
                 window.dispatchEvent(new CustomEvent('aregoland-send-event-alternative-proposal', {
                   detail: {
-                    targetAregolandId,
+                    targetDeviceId,
                     eventId: ev.id,
                     proposalId: generateId(),
                     kind: 'counter',
@@ -3240,10 +3240,10 @@ export default function CalendarScreen({
               updateRsvp(eventId, status);
               setInvitations(loadInvitations());
               // RSVP an den Organizer zurueckschicken — App.tsx hört auf das CustomEvent
-              const organizerAregolandId = detailEvent?.organizerAregolandId;
-              if (organizerAregolandId) {
+              const organizerDeviceId = detailEvent?.organizerDeviceId;
+              if (organizerDeviceId) {
                 window.dispatchEvent(new CustomEvent('aregoland-send-calendar-rsvp', {
-                  detail: { eventId, organizerAregolandId, status },
+                  detail: { eventId, organizerDeviceId, status },
                 }));
               }
               setDetailEvent(null);
@@ -3950,7 +3950,7 @@ function EventFormModal({
   // Invitees
   const contacts = useMemo(() => loadContacts(), []);
   const [selectedInvitees, setSelectedInvitees] = useState<string[]>(
-    initial?.invitees?.map((i) => i.aregolandId) ?? []
+    initial?.invitees?.map((i) => i.deviceId) ?? []
   );
   const [showInviteePicker, setShowInviteePicker] = useState(false);
 
@@ -4014,9 +4014,9 @@ function EventFormModal({
     setDismissedTbHints(prev => new Set(prev).add(blockId));
   };
 
-  const toggleInvitee = (aregolandId: string) => {
+  const toggleInvitee = (deviceId: string) => {
     setSelectedInvitees((prev) =>
-      prev.includes(aregolandId) ? prev.filter((id) => id !== aregolandId) : [...prev, aregolandId]
+      prev.includes(deviceId) ? prev.filter((id) => id !== deviceId) : [...prev, deviceId]
     );
   };
 
@@ -4104,10 +4104,10 @@ function EventFormModal({
     if (labelText.trim()) handleSaveLabel();
     const invitees: EventInvitee[] | undefined = selectedInvitees.length > 0
       ? selectedInvitees.map((id) => {
-          const existing = initial?.invitees?.find((i) => i.aregolandId === id);
-          const contact = contacts.find((c) => c.aregolandId === id);
+          const existing = initial?.invitees?.find((i) => i.deviceId === id);
+          const contact = contacts.find((c) => c.deviceId === id);
           return {
-            aregolandId: id,
+            deviceId: id,
             displayName: existing?.displayName ?? contact?.displayName ?? id,
             status: existing?.status ?? ("pending" as InviteStatus),
           };
@@ -4568,7 +4568,7 @@ function EventFormModal({
             {selectedInvitees.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {selectedInvitees.map((id) => {
-                  const c = contacts.find((ct) => ct.aregolandId === id);
+                  const c = contacts.find((ct) => ct.deviceId === id);
                   return (
                     <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-purple-600/20 text-purple-300 text-xs font-medium">
                       {c?.displayName ?? id.slice(0, 8)}
@@ -4594,11 +4594,11 @@ function EventFormModal({
                 >
                   <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
                     {contacts.map((c) => {
-                      const selected = selectedInvitees.includes(c.aregolandId);
+                      const selected = selectedInvitees.includes(c.deviceId);
                       return (
                         <button
-                          key={c.aregolandId}
-                          onClick={() => toggleInvitee(c.aregolandId)}
+                          key={c.deviceId}
+                          onClick={() => toggleInvitee(c.deviceId)}
                           className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
                             selected ? "bg-purple-600/15 text-purple-300" : "text-gray-300 hover:bg-gray-700"
                           }`}
@@ -4740,7 +4740,7 @@ function EventFormModal({
             {shieldedRecipients !== undefined && (
               <div className="space-y-1">
                 {selectedInvitees.map((id) => {
-                  const c = contacts.find((ct) => ct.aregolandId === id);
+                  const c = contacts.find((ct) => ct.deviceId === id);
                   const checked = shieldedRecipients.includes(id);
                   return (
                     <button
@@ -5077,7 +5077,7 @@ function EventDetailModal({
             <p className="text-xs text-gray-500 font-bold mb-1.5">{t('calendar.invitees')}</p>
             <div className="space-y-1">
               {event.invitees.map((inv) => (
-                <div key={inv.aregolandId} className="flex items-center gap-2 text-sm">
+                <div key={inv.deviceId} className="flex items-center gap-2 text-sm">
                   <span className={`w-2 h-2 rounded-full ${
                     inv.status === "accepted" ? "bg-green-500" :
                     inv.status === "declined" ? "bg-red-500" :
@@ -5203,7 +5203,7 @@ interface PickerEntry {
 function loadPickerEntries(): PickerEntry[] {
   const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; } })();
   const contacts: PickerEntry[] = loadContacts().map((c) => ({
-    id: c.aregolandId,
+    id: c.deviceId,
     label: c.displayName,
     kind: 'contact' as const,
   }));
@@ -6469,19 +6469,19 @@ function BirthdayImportPanel({
 
   const realContacts: Contact[] = useMemo(() => {
     // Geburtsdaten liegen in den lokalen Kontakt-Notizen (contact-notes.ts),
-    // Kategorie-Zugehörigkeit in `aregoland_contact_categories` (aregolandId →
+    // Kategorie-Zugehörigkeit in `aregoland_contact_categories` (deviceId →
     // Kategorie-Ids; Default für Kontakte ohne Eintrag: ["friends"]).
     const notes = loadContactNotes();
     const cats: Record<string, string[]> = (() => {
       try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; }
     })();
     return loadContacts().map(sc => ({
-      id: sc.aregolandId,
+      id: sc.deviceId,
       name: sc.displayName,
-      categories: cats[sc.aregolandId] ?? ['friends'],
+      categories: cats[sc.deviceId] ?? ['friends'],
       avatar: '',
       type: 'individual' as const,
-      birthday: notes[sc.aregolandId]?.birthday,
+      birthday: notes[sc.deviceId]?.birthday,
     }));
   }, []);
 
@@ -6788,7 +6788,7 @@ function ConflictModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const myAregolandId = loadIdentity()?.aregolandId;
+  const myDeviceId = loadIdentity()?.deviceId;
   const [proposeFor, setProposeFor] = useState<{ key: string; ev: CalendarEvent } | null>(null);
   const [propDate, setPropDate] = useState("");
   const [propStart, setPropStart] = useState("");
@@ -6892,11 +6892,11 @@ function ConflictModal({
               : c.kind === 'fixed_vs_fixed' ? t('calendar.conflictAdviceFixedFixed')
               : c.kind === 'with_proposal' ? t('calendar.conflictAdviceWithProposal')
               : t('calendar.conflictAdviceFlexFlex');
-            const suggestedTarget: CalendarEvent = pickConflictTarget(c, myAregolandId);
+            const suggestedTarget: CalendarEvent = pickConflictTarget(c, myDeviceId);
             // Ablehnen/Alternative nur anbieten, wenn das Ziel wirklich eine
             // Aktion auslöst (eingeladener Termin oder eigener mit Eingeladenen).
             // Sonst würden die Knöpfe nur still wegwischen.
-            const hasActionableTarget = isActionableTarget(suggestedTarget, myAregolandId);
+            const hasActionableTarget = isActionableTarget(suggestedTarget, myDeviceId);
             const proposeOpenFor = proposeFor?.key === c.key ? proposeFor.ev : null;
 
             return (
@@ -7212,7 +7212,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                   <span className="text-[11px] text-gray-400 shrink-0">{entry.date} {entry.startTime}</span>
                 </div>
                 <div className="text-xs text-gray-400">
-                  {t('calendar.proposal.fromChild', { name: entry.childName ?? entry.childAregolandId })}
+                  {t('calendar.proposal.fromChild', { name: entry.childName ?? entry.childDeviceId })}
                 </div>
                 {entry.note && (
                   <p className="text-xs text-gray-300 bg-gray-900/50 rounded-lg p-2 border border-gray-700">{entry.note}</p>

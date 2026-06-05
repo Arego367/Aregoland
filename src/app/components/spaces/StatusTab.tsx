@@ -30,7 +30,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   const [, setSyncVersion] = useState(0);
   useEffect(() => subscribeAbsenceChanged(() => setSyncVersion(v => v + 1)), []);
 
-  const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
+  const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role ?? "guest";
   const isModRole = myRole === "founder" || myRole === "admin";
   const statusCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
   const isModerator = isModRole || !!statusCustomRole?.permissions.viewAbsenceDetails;
@@ -49,8 +49,8 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   const filtered = statusFilter === "all" ? activeAbsences : activeAbsences.filter(a => a.type === statusFilter);
   const sorted = [...filtered].sort((a, b) => {
     if (statusSort === "name") {
-      const nameA = selectedSpace.members.find(m => m.aregolandId === a.memberId)?.displayName ?? "";
-      const nameB = selectedSpace.members.find(m => m.aregolandId === b.memberId)?.displayName ?? "";
+      const nameA = selectedSpace.members.find(m => m.deviceId === a.memberId)?.displayName ?? "";
+      const nameB = selectedSpace.members.find(m => m.deviceId === b.memberId)?.displayName ?? "";
       return nameA.localeCompare(nameB);
     }
     return new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime();
@@ -131,9 +131,9 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
       ) : (
         <div className="space-y-2">
           {sorted.map(absence => {
-            const member = selectedSpace.members.find(m => m.aregolandId === absence.memberId);
+            const member = selectedSpace.members.find(m => m.deviceId === absence.memberId);
             const reporter = absence.reportedBy
-              ? selectedSpace.members.find(m => m.aregolandId === absence.reportedBy)
+              ? selectedSpace.members.find(m => m.deviceId === absence.reportedBy)
               : null;
             const dateLabel = absence.endDate
               ? `${absence.startDate} – ${absence.endDate}`

@@ -47,7 +47,7 @@ export interface TaskEditorPatch {
   color?: string;
   reminder?: TaskReminder;
   recurrence?: string;
-  /** AregolandIds, mit denen die Aufgabe geteilt wird (1108d). */
+  /** DeviceIds, mit denen die Aufgabe geteilt wird (1108d). */
   invitedMemberIds?: string[];
   /** Trigger-Abhängigkeit (1155b). `null` = entfernen, `undefined` = unverändert. */
   dependsOn?: TaskDependency | null;
@@ -56,7 +56,7 @@ export interface TaskEditorPatch {
 }
 
 export interface ContactPickerEntry {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
 }
 
@@ -65,9 +65,9 @@ interface Props {
   defaultDueDate?: string;
   defaultListId?: string;
   lists: TaskList[];
-  /** Eigene aregolandId — wird beim Speichern in `invitedMembers` aufgenommen,
+  /** Eigene deviceId — wird beim Speichern in `invitedMembers` aufgenommen,
    *  damit der Sender selbst eigene Stati pflegen kann (1108d). */
-  myAregolandId?: string;
+  myDeviceId?: string;
   /** Verfügbare Kontakte für den Mitglieder-Picker (1108d). */
   contacts?: ContactPickerEntry[];
   /** Alle Tasks (für Trigger-Picker + Sub-Aufgaben-Liste, 1155b). */
@@ -203,7 +203,7 @@ export default function TaskEditorModal({
   defaultDueDate,
   defaultListId,
   lists,
-  myAregolandId,
+  myDeviceId,
   contacts,
   allTasks,
   onAddSubtask,
@@ -240,13 +240,13 @@ export default function TaskEditorModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Mitglieder-Picker (1108d) — initial befüllt aus invitedMembers (ohne mich).
   const initialMemberIds = (initial?.invitedMembers ?? [])
-    .filter((m) => m.aregolandId !== myAregolandId)
-    .map((m) => m.aregolandId);
+    .filter((m) => m.deviceId !== myDeviceId)
+    .map((m) => m.deviceId);
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   const [showMemberPicker, setShowMemberPicker] = useState(false);
   const memberStatus = useMemo(() => {
     const map = new Map<string, TaskInvitedMember>();
-    for (const m of initial?.invitedMembers ?? []) map.set(m.aregolandId, m);
+    for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
     return map;
   }, [initial]);
   const availableContacts = contacts ?? [];
@@ -271,10 +271,10 @@ export default function TaskEditorModal({
     return allTasks
       .filter((t) => t.id !== selfId)
       .filter((t) => !(selfId && t.parentTaskId === selfId))
-      .filter((t) => !t.invitedBy || t.invitedBy === myAregolandId)
+      .filter((t) => !t.invitedBy || t.invitedBy === myDeviceId)
       .map((t) => ({ task: t, list: t.listId ? listById.get(t.listId) : undefined }))
       .sort((a, b) => (a.task.title || "").localeCompare(b.task.title || ""));
-  }, [allTasks, initial?.id, lists, myAregolandId]);
+  }, [allTasks, initial?.id, lists, myDeviceId]);
 
   const triggerSourceTitle = useMemo(() => {
     if (!trigger.sourceTaskId) return "";
@@ -294,10 +294,10 @@ export default function TaskEditorModal({
       .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
   }, [showSubtaskSection, allTasks, initial]);
 
-  const toggleMember = (aregolandId: string) => {
-    setMemberIds((prev) => prev.includes(aregolandId)
-      ? prev.filter((id) => id !== aregolandId)
-      : [...prev, aregolandId]);
+  const toggleMember = (deviceId: string) => {
+    setMemberIds((prev) => prev.includes(deviceId)
+      ? prev.filter((id) => id !== deviceId)
+      : [...prev, deviceId]);
   };
 
   const handleSave = () => {
@@ -666,7 +666,7 @@ export default function TaskEditorModal({
             {memberIds.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {memberIds.map((id) => {
-                  const c = availableContacts.find((ct) => ct.aregolandId === id);
+                  const c = availableContacts.find((ct) => ct.deviceId === id);
                   const status = memberStatus.get(id)?.status;
                   const dot = status === 'done' ? '✓ ' : status === 'snoozed' ? '⏸ ' : '';
                   return (
@@ -715,12 +715,12 @@ export default function TaskEditorModal({
                 >
                   <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
                     {availableContacts.map((c) => {
-                      const selected = memberIds.includes(c.aregolandId);
+                      const selected = memberIds.includes(c.deviceId);
                       return (
                         <button
-                          key={c.aregolandId}
+                          key={c.deviceId}
                           type="button"
-                          onClick={() => toggleMember(c.aregolandId)}
+                          onClick={() => toggleMember(c.deviceId)}
                           className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
                             selected ? "bg-blue-600/15 text-blue-300" : "text-gray-300 hover:bg-gray-700"
                           }`}

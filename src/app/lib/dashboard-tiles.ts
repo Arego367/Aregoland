@@ -20,7 +20,7 @@ export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
 const ALL_IDS = new Set<DashboardTileId>(DASHBOARD_TILE_DEFAULT_ORDER);
 
 function storageKey(): string | null {
-  const id = loadIdentity()?.aregolandId;
+  const id = loadIdentity()?.deviceId;
   if (!id) return null;
   return `aregoland.dashboard.tiles.v1.${id}`;
 }

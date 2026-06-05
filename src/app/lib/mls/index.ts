@@ -102,16 +102,16 @@ export {
   type MlsGroupRecord,
 } from './group-store';
 
-// ── 1216: Cached deviceId-Helper für UI-Pfad ────────────────────────────────
+// ── 1216: Cached registrationId-Helper für UI-Pfad ────────────────────────────────
 
-let cachedDeviceId: number | null = null;
+let cachedRegistrationId: number | null = null;
 
 /** Liefert die Aregoland-Geräte-Kennung (libsignal-`registrationId`).
  *  Erstaufruf lädt das Signal-Modul, weitere Aufrufe sind synchron. */
-export async function getMlsDeviceId(): Promise<number> {
-  if (cachedDeviceId !== null) return cachedDeviceId;
+export async function getMlsRegistrationId(): Promise<number> {
+  if (cachedRegistrationId !== null) return cachedRegistrationId;
   const signal = await import("@/app/lib/signal");
   const { registrationId } = await signal.initializeSignal();
-  cachedDeviceId = registrationId;
-  return cachedDeviceId;
+  cachedRegistrationId = registrationId;
+  return cachedRegistrationId;
 }

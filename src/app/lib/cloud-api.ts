@@ -505,10 +505,10 @@ export async function requestCrossOwnerDeletion(
 // bei der Identity-Schicht. Hier nur ein dünner Lookup-Helper für den Sender
 // (Haus-Admin), der den Public-Key des Adressaten braucht.
 export async function lookupRecipientPublicKey(
-  aregolandId: string,
+  deviceId: string,
 ): Promise<{ public_key_jwk: JsonWebKey; display_name: string }> {
   const res = await fetch(
-    `${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(aregolandId)}`,
+    `${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(deviceId)}`,
   );
   const data = await jsonOrThrow(res, 'lookupRecipientPublicKey') as {
     public_key_jwk: JsonWebKey; display_name?: string;

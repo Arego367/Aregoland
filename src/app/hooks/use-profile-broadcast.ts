@@ -20,9 +20,9 @@ import {
  * die gerade offline sind, bekommen das aktuelle Profil beim nächsten Connect
  * (siehe `flushProfileShare` in use-p2p-handlers).
  */
-export function useProfileBroadcast(manager: P2PManager, myAregolandId: string | undefined) {
+export function useProfileBroadcast(manager: P2PManager, myDeviceId: string | undefined) {
   useEffect(() => {
-    if (!myAregolandId) return;
+    if (!myDeviceId) return;
 
     const broadcast = () => {
       // 69a: Wurde das Profil gelöscht, senden wir eine Lösch-Meldung statt der
@@ -33,27 +33,27 @@ export function useProfileBroadcast(manager: P2PManager, myAregolandId: string |
       // 69b: Großes Avatar-Bild, das nicht inline passt, stückweise nachreichen.
       const fullAvatar = deleted ? null : getMyAvatarBase64();
       const avatarChunks = fullAvatar && fullAvatar.length > AVATAR_SHARE_MAX
-        ? chunkAvatar(myAregolandId, updatedAt, fullAvatar)
+        ? chunkAvatar(myDeviceId, updatedAt, fullAvatar)
         : [];
-      const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
+      const contactIds = new Set(loadContacts().map((c) => c.deviceId));
       for (const roomId of manager.getRoomIds()) {
         if (!roomId.includes(':')) continue;
-        const peerId = getPeerIdFromRoomId(roomId, myAregolandId);
+        const peerId = getPeerIdFromRoomId(roomId, myDeviceId);
         if (!peerId || !contactIds.has(peerId)) continue;
         manager.sendProfileShare(roomId, deleted
-          ? { _t: 'profile_share', senderAregolandId: myAregolandId, deleted: true, updatedAt }
-          : { _t: 'profile_share', senderAregolandId: myAregolandId, profile: profile!, updatedAt });
+          ? { _t: 'profile_share', senderDeviceId: myDeviceId, deleted: true, updatedAt }
+          : { _t: 'profile_share', senderDeviceId: myDeviceId, profile: profile!, updatedAt });
         // 75: Avatar-Segmente gedrosselt und sequenziell nachreichen, damit der
         // geteilte DataChannel nicht überläuft und den Chat-/Foto-Verkehr abreißt.
         if (avatarChunks.length) {
-          void manager.sendAvatarChunks(roomId, myAregolandId, updatedAt, avatarChunks);
+          void manager.sendAvatarChunks(roomId, myDeviceId, updatedAt, avatarChunks);
         }
       }
     };
 
     window.addEventListener('aregoland-profile-updated', broadcast);
     return () => window.removeEventListener('aregoland-profile-updated', broadcast);
-  }, [manager, myAregolandId]);
+  }, [manager, myDeviceId]);
 }
 
 /**
@@ -72,19 +72,19 @@ export function useProfileBroadcast(manager: P2PManager, myAregolandId: string |
  */
 export async function broadcastAccountDeletion(
   manager: P2PManager,
-  myAregolandId: string | undefined,
+  myDeviceId: string | undefined,
 ): Promise<void> {
-  if (!myAregolandId) return;
+  if (!myDeviceId) return;
   const updatedAt = new Date().toISOString();
-  const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
+  const contactIds = new Set(loadContacts().map((c) => c.deviceId));
   const sends: Promise<boolean>[] = [];
   for (const roomId of manager.getRoomIds()) {
     if (!roomId.includes(':')) continue;
-    const peerId = getPeerIdFromRoomId(roomId, myAregolandId);
+    const peerId = getPeerIdFromRoomId(roomId, myDeviceId);
     if (!peerId || !contactIds.has(peerId)) continue;
     sends.push(manager.sendProfileShare(roomId, {
       _t: 'profile_share',
-      senderAregolandId: myAregolandId,
+      senderDeviceId: myDeviceId,
       deleted: true,
       reason: 'account_deleted',
       updatedAt,

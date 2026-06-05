@@ -102,8 +102,8 @@ export default function StartScreenSettingsTab({
   const [startScreen, setStartScreen] = useState("dashboard");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [tilePrefs, setTilePrefs] = useState<DashboardTilePref[]>(() => loadDashboardTilePrefs());
-  const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? null, []);
-  const [weatherView, setWeatherView] = useState<WeatherViewItem[]>(() => loadWeatherView(aregolandId));
+  const deviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
+  const [weatherView, setWeatherView] = useState<WeatherViewItem[]>(() => loadWeatherView(deviceId));
   const [openSection, setOpenSection] = useState<SectionKey>(null);
 
   const toggleSectionOpen = (key: Exclude<SectionKey, null>) =>
@@ -131,7 +131,7 @@ export default function StartScreenSettingsTab({
 
   const updateWeatherView = (next: WeatherViewItem[]) => {
     setWeatherView(next);
-    saveWeatherView(aregolandId, next);
+    saveWeatherView(deviceId, next);
   };
 
   const toggleWeatherValue = (id: WeatherValueId) => {
@@ -167,7 +167,7 @@ export default function StartScreenSettingsTab({
   };
 
   const handleWeatherReset = () => {
-    setWeatherView(resetWeatherView(aregolandId));
+    setWeatherView(resetWeatherView(deviceId));
   };
 
   const startScreenOptions: DropdownOption[] = [

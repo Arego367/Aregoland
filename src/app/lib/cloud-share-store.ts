@@ -10,7 +10,7 @@
  *
  * Layout: IDB-DB `aregoland-cloud-share-keys`, Object-Store `keys`,
  *   key   = token (string)
- *   value = { token, fileId, ownerAregolandId, linkKey (Uint8Array), expiresAt, createdAt }
+ *   value = { token, fileId, ownerDeviceId, linkKey (Uint8Array), expiresAt, createdAt }
  */
 
 const DB_NAME = 'aregoland-cloud-share-keys';
@@ -20,7 +20,7 @@ const STORE = 'keys';
 export interface ShareKeyEntry {
   token: string;
   fileId: string;
-  ownerAregolandId: string;
+  ownerDeviceId: string;
   linkKey: Uint8Array;
   expiresAt: string;
   createdAt: string;
@@ -37,7 +37,7 @@ function openDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) {
         const store = db.createObjectStore(STORE, { keyPath: 'token' });
-        store.createIndex('owner', 'ownerAregolandId', { unique: false });
+        store.createIndex('owner', 'ownerDeviceId', { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -78,13 +78,13 @@ export async function getShareKey(token: string): Promise<ShareKeyEntry | null> 
   }
 }
 
-export async function listShareKeysForOwner(ownerAregolandId: string): Promise<ShareKeyEntry[]> {
+export async function listShareKeysForOwner(ownerDeviceId: string): Promise<ShareKeyEntry[]> {
   const db = await openDb();
   try {
     return await new Promise<ShareKeyEntry[]>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly');
       const index = tx.objectStore(STORE).index('owner');
-      const req = index.getAll(IDBKeyRange.only(ownerAregolandId));
+      const req = index.getAll(IDBKeyRange.only(ownerDeviceId));
       req.onsuccess = () => resolve((req.result as ShareKeyEntry[]) ?? []);
       req.onerror = () => reject(req.error ?? new Error('share_store_list_failed'));
     });

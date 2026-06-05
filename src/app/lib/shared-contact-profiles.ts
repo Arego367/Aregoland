@@ -59,8 +59,8 @@ export function loadSharedContactProfiles(): SharedProfileMap {
   try { return JSON.parse(localStorage.getItem(SHARED_KEY) ?? '{}'); } catch { return {}; }
 }
 
-export function getSharedContactProfile(aregolandId: string): StoredSharedProfile | null {
-  return loadSharedContactProfiles()[aregolandId] ?? null;
+export function getSharedContactProfile(deviceId: string): StoredSharedProfile | null {
+  return loadSharedContactProfiles()[deviceId] ?? null;
 }
 
 /**
@@ -70,21 +70,21 @@ export function getSharedContactProfile(aregolandId: string): StoredSharedProfil
  * Quota-Knappheit nicht Name/Status mitreißen (gleiche Härtung wie child_profile_sync).
  */
 export function saveSharedContactProfile(
-  aregolandId: string,
+  deviceId: string,
   profile: SharedProfileData,
   updatedAt: string,
 ): boolean {
-  if (!aregolandId || !updatedAt) return false;
+  if (!deviceId || !updatedAt) return false;
   const all = loadSharedContactProfiles();
-  const existing = all[aregolandId];
+  const existing = all[deviceId];
   if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) return false;
 
   const { avatarBase64, ...core } = profile;
-  all[aregolandId] = { ...core, updatedAt };
+  all[deviceId] = { ...core, updatedAt };
   try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); } catch { return false; }
 
   if (avatarBase64 !== undefined) {
-    all[aregolandId] = { ...all[aregolandId], avatarBase64 };
+    all[deviceId] = { ...all[deviceId], avatarBase64 };
     try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); } catch { /* Avatar zu groß — Kerndaten bleiben erhalten */ }
   }
   return true;
@@ -98,15 +98,15 @@ export function saveSharedContactProfile(
  * `true` zurück, wenn das Bild geschrieben wurde.
  */
 export function saveSharedContactAvatar(
-  aregolandId: string,
+  deviceId: string,
   avatarBase64: string,
   updatedAt: string,
 ): boolean {
-  if (!aregolandId || !updatedAt) return false;
+  if (!deviceId || !updatedAt) return false;
   const all = loadSharedContactProfiles();
-  const existing = all[aregolandId];
+  const existing = all[deviceId];
   if (existing && Date.parse(existing.updatedAt) > Date.parse(updatedAt)) return false;
-  all[aregolandId] = {
+  all[deviceId] = {
     ...(existing ?? {}),
     avatarBase64,
     updatedAt: existing?.updatedAt ?? updatedAt,
@@ -132,17 +132,17 @@ export function loadDeletedAccountContacts(): string[] {
   catch { return []; }
 }
 
-export function isDeletedAccountContact(aregolandId: string): boolean {
-  if (!aregolandId) return false;
-  return loadDeletedAccountContacts().includes(aregolandId);
+export function isDeletedAccountContact(deviceId: string): boolean {
+  if (!deviceId) return false;
+  return loadDeletedAccountContacts().includes(deviceId);
 }
 
 /** Markiert einen Kontakt als „Konto gelöscht" (Aufgabe 74). Idempotent. */
-export function markContactAccountDeleted(aregolandId: string): void {
-  if (!aregolandId) return;
+export function markContactAccountDeleted(deviceId: string): void {
+  if (!deviceId) return;
   const all = loadDeletedAccountContacts();
-  if (all.includes(aregolandId)) return;
-  all.push(aregolandId);
+  if (all.includes(deviceId)) return;
+  all.push(deviceId);
   try { localStorage.setItem(DELETED_ACCOUNTS_KEY, JSON.stringify(all)); } catch { /* Quota — Anzeige fällt auf alten Namen zurück */ }
 }
 
@@ -152,11 +152,11 @@ export function markContactAccountDeleted(aregolandId: string): void {
  * Löschen seines Profils meldet (Aufgabe 69a). Gibt `true` zurück, wenn ein
  * Eintrag entfernt wurde.
  */
-export function removeSharedContactProfile(aregolandId: string): boolean {
-  if (!aregolandId) return false;
+export function removeSharedContactProfile(deviceId: string): boolean {
+  if (!deviceId) return false;
   const all = loadSharedContactProfiles();
-  if (!(aregolandId in all)) return false;
-  delete all[aregolandId];
+  if (!(deviceId in all)) return false;
+  delete all[deviceId];
   try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); } catch { return false; }
   return true;
 }
@@ -224,11 +224,11 @@ export interface AvatarChunk {
  * Transfer-Kennung bindet die Segmente an den Profil-Stand `updatedAt`.
  */
 export function chunkAvatar(
-  senderAregolandId: string,
+  senderDeviceId: string,
   updatedAt: string,
   avatar: string,
 ): AvatarChunk[] {
-  const id = `${senderAregolandId}:${updatedAt}`;
+  const id = `${senderDeviceId}:${updatedAt}`;
   const total = Math.ceil(avatar.length / AVATAR_CHUNK_SIZE);
   const parts: AvatarChunk[] = [];
   for (let index = 0; index < total; index++) {

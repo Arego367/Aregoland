@@ -26,11 +26,11 @@ const KEY = "aregoland_contact_shares";
 
 export interface IncomingContactShare {
   /** Aregoland-ID der empfohlenen Person (A) — das Ziel einer späteren Anfrage. */
-  recommendedAregolandId: string;
+  recommendedDeviceId: string;
   /** Anzeigename der empfohlenen Person. */
   recommendedDisplayName: string;
   /** Aregoland-ID des Empfehlenden (X). */
-  fromAregolandId: string;
+  fromDeviceId: string;
   /** Anzeigename des Empfehlenden. */
   fromDisplayName: string;
   /** Empfangs-Zeitpunkt (Unix-ms). */
@@ -52,8 +52,8 @@ export function loadContactShares(): IncomingContactShare[] {
   }
 }
 
-export function getContactShare(recommendedAregolandId: string): IncomingContactShare | undefined {
-  return loadContactShares().find((s) => s.recommendedAregolandId === recommendedAregolandId);
+export function getContactShare(recommendedDeviceId: string): IncomingContactShare | undefined {
+  return loadContactShares().find((s) => s.recommendedDeviceId === recommendedDeviceId);
 }
 
 /**
@@ -62,16 +62,16 @@ export function getContactShare(recommendedAregolandId: string): IncomingContact
  */
 export function addContactShare(share: IncomingContactShare): void {
   const filtered = loadContactShares().filter(
-    (s) => s.recommendedAregolandId !== share.recommendedAregolandId,
+    (s) => s.recommendedDeviceId !== share.recommendedDeviceId,
   );
   filtered.push(share);
   localStorage.setItem(KEY, JSON.stringify(filtered));
   emitChanged();
 }
 
-export function removeContactShare(recommendedAregolandId: string): void {
+export function removeContactShare(recommendedDeviceId: string): void {
   const before = loadContactShares();
-  const after = before.filter((s) => s.recommendedAregolandId !== recommendedAregolandId);
+  const after = before.filter((s) => s.recommendedDeviceId !== recommendedDeviceId);
   if (after.length === before.length) return;
   localStorage.setItem(KEY, JSON.stringify(after));
   emitChanged();

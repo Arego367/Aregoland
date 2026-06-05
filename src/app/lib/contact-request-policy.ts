@@ -55,13 +55,13 @@ export async function setContactRequestPolicy(
   try {
     const accept = p === "allow";
     const timestamp = Date.now();
-    const canonical = `contact-request-policy|${id.aregolandId}|${accept ? 1 : 0}|${timestamp}`;
+    const canonical = `contact-request-policy|${id.deviceId}|${accept ? 1 : 0}|${timestamp}`;
     const signature = await signData(getSigningKey(id), canonical);
     const res = await fetch("/contact-request-policy", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        aregolandId: id.aregolandId,
+        deviceId: id.deviceId,
         accept,
         signature,
         timestamp,
@@ -83,12 +83,12 @@ export async function fetchContactRequestPolicy(
   if (!id) return null;
   try {
     const timestamp = Date.now();
-    const canonical = `contact-request-policy|${id.aregolandId}|${timestamp}`;
+    const canonical = `contact-request-policy|${id.deviceId}|${timestamp}`;
     const signature = await signData(getSigningKey(id), canonical);
     const params = new URLSearchParams({ sig: signature, ts: String(timestamp) });
     if (id.publicKeyJwk) params.set("pubkey", JSON.stringify(id.publicKeyJwk));
     const res = await fetch(
-      `/contact-request-policy/${encodeURIComponent(id.aregolandId)}?${params.toString()}`,
+      `/contact-request-policy/${encodeURIComponent(id.deviceId)}?${params.toString()}`,
     );
     if (!res.ok) return null;
     const data = await res.json();

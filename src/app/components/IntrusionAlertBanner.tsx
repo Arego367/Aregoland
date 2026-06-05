@@ -13,7 +13,7 @@ import Button from "./Button";
  */
 
 interface IntrusionAlert {
-  targetAregolandId: string | null;
+  targetDeviceId: string | null;
   timestamp: string;
   reason: string;
   ip: string | null;

@@ -39,7 +39,7 @@
  * Sender-Keys-Pfad nachziehen oder die Schwelle für Cloud-tragende Räume
  * auf 1 absenken.
  */
-import { loadMls, getMlsDeviceId } from '@/app/lib/mls';
+import { loadMls, getMlsRegistrationId } from '@/app/lib/mls';
 import { DEFAULT_MLS_CIPHERSUITE_NAME } from '@/app/lib/mls/ciphersuite';
 import { loadMlsGroupRecord, base64ToBytes } from '@/app/lib/mls/group-store';
 import {
@@ -76,8 +76,8 @@ async function deriveAesKey(
  *  Sub-MLS-Schwelle-Räumen (Phase-1-Klartext-Fallback). */
 export async function hasSpaceCloudKey(spaceId: string): Promise<boolean> {
   try {
-    const deviceId = await getMlsDeviceId();
-    const rec = await loadMlsGroupRecord(spaceId, deviceId);
+    const registrationId = await getMlsRegistrationId();
+    const rec = await loadMlsGroupRecord(spaceId, registrationId);
     return rec != null;
   } catch {
     return false;
@@ -92,8 +92,8 @@ export async function encryptSpaceFileForUpload(
   spaceId: string,
   plaintext: ArrayBuffer,
 ): Promise<{ blob: Blob; epoch: number }> {
-  const deviceId = await getMlsDeviceId();
-  const rec = await loadMlsGroupRecord(spaceId, deviceId);
+  const registrationId = await getMlsRegistrationId();
+  const rec = await loadMlsGroupRecord(spaceId, registrationId);
   if (!rec) throw new Error('space_cloud_crypto_no_mls_group');
   const epoch = rec.epoch;
   // Cache-Hit ist Pflicht: `persistState` legt bei jedem Group-Save das
@@ -104,7 +104,7 @@ export async function encryptSpaceFileForUpload(
   if (!cached) {
     // Selbstheilungs-Pfad: Exporter-Secret aus dem aktuellen Group-State
     // re-importieren und cachen.
-    const refreshed = await reCacheCurrentExporterFromState(spaceId, deviceId);
+    const refreshed = await reCacheCurrentExporterFromState(spaceId, registrationId);
     if (!refreshed) throw new Error('space_cloud_crypto_no_exporter_cached');
     cached = refreshed;
   }
@@ -191,13 +191,13 @@ export function isEncryptedSpaceCloudName(stored: string): boolean {
 }
 
 export async function encryptSpaceCloudName(spaceId: string, name: string): Promise<string> {
-  const deviceId = await getMlsDeviceId();
-  const rec = await loadMlsGroupRecord(spaceId, deviceId);
+  const registrationId = await getMlsRegistrationId();
+  const rec = await loadMlsGroupRecord(spaceId, registrationId);
   if (!rec) return name; // Sub-MLS-Schwelle → Klartext-Fallback (wie der Inhalt)
   const epoch = rec.epoch;
   let cached = await loadEpochSecret(spaceId, epoch);
   if (!cached) {
-    const refreshed = await reCacheCurrentExporterFromState(spaceId, deviceId);
+    const refreshed = await reCacheCurrentExporterFromState(spaceId, registrationId);
     if (!refreshed) throw new Error('space_cloud_crypto_no_exporter_cached');
     cached = refreshed;
   }
@@ -241,9 +241,9 @@ export async function decryptSpaceCloudName(spaceId: string, stored: string): Pr
 // werden, weil ts-mls den `keySchedule` nur für die aktuelle Epoch hält.
 async function reCacheCurrentExporterFromState(
   spaceId: string,
-  deviceId: number,
+  registrationId: number,
 ): Promise<CachedEpochSecret | null> {
-  const rec = await loadMlsGroupRecord(spaceId, deviceId);
+  const rec = await loadMlsGroupRecord(spaceId, registrationId);
   if (!rec) return null;
   try {
     const mls = await loadMls();

@@ -53,11 +53,11 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet (Voraussetzung für
 // verifyEcdsaSignature beim Lookup).
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -74,8 +74,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 // Aufgabe 288: WS-Auth schreibt den Verzeichnis-Schlüssel nur mit Eigentümer-
 // Nachweis (Signatur über `<id>auth<ts>`). Ohne den landet die ID nicht im
@@ -84,9 +84,9 @@ async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk,
+    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk,
     signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 300));
@@ -126,7 +126,7 @@ async function run() {
     }
 
     const alice = await generateIdentity();
-    const aliceId = alice.aregolandId;
+    const aliceId = alice.deviceId;
     await registerUserPubkey(alice);
     const targets = ['ARGSMK298-T1', 'ARGSMK298-T2'];
 
@@ -134,7 +134,7 @@ async function run() {
       const res = await fetch(`${BASE}/is-child/lookup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ aregolandIds: targets }),
+        body: JSON.stringify({ deviceIds: targets }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -146,7 +146,7 @@ async function run() {
       const res = await fetch(`${BASE}/is-child/lookup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
-        body: JSON.stringify({ aregolandIds: targets }),
+        body: JSON.stringify({ deviceIds: targets }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -160,7 +160,7 @@ async function run() {
       const res = await fetch(`${BASE}/is-child/lookup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
-        body: JSON.stringify({ aregolandIds: targets, signature: sig, timestamp: ts }),
+        body: JSON.stringify({ deviceIds: targets, signature: sig, timestamp: ts }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -174,7 +174,7 @@ async function run() {
       const res = await fetch(`${BASE}/is-child/lookup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
-        body: JSON.stringify({ aregolandIds: targets, signature: sig, timestamp: ts }),
+        body: JSON.stringify({ deviceIds: targets, signature: sig, timestamp: ts }),
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
@@ -187,7 +187,7 @@ async function run() {
       const res = await fetch(`${BASE}/is-child/lookup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
-        body: JSON.stringify({ aregolandIds: targets, signature: sig, timestamp: ts }),
+        body: JSON.stringify({ deviceIds: targets, signature: sig, timestamp: ts }),
       });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
@@ -206,7 +206,7 @@ async function run() {
         last = await fetch(`${BASE}/is-child/lookup`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
-          body: JSON.stringify({ aregolandIds: targets, signature: sig, timestamp: ts }),
+          body: JSON.stringify({ deviceIds: targets, signature: sig, timestamp: ts }),
         });
       }
       assertEq(last.status, 429, 'letzter Call über Limit');

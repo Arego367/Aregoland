@@ -62,7 +62,7 @@ export async function signFile(
     ownerType: FileSignatureOwnerType;
     ownerId: string;
     fileId: string;
-    signerAregolandId: string;
+    signerDeviceId: string;
     fileBytes: ArrayBuffer;
     mimeType?: string | null;
   },
@@ -71,16 +71,16 @@ export async function signFile(
   const signatureFormat = pickSignatureFormat(args.mimeType);
   const timestamp = Date.now();
   const canonical =
-    `file-sign|${args.ownerType}|${args.ownerId}|${args.fileId}|${args.signerAregolandId}|${fileHash}|${signatureFormat}|${timestamp}`;
+    `file-sign|${args.ownerType}|${args.ownerId}|${args.fileId}|${args.signerDeviceId}|${fileHash}|${signatureFormat}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/file-signature`, {
     method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': args.signerAregolandId },
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': args.signerDeviceId },
     body: JSON.stringify({
       owner_type: args.ownerType,
       owner_id: args.ownerId,
       file_id: args.fileId,
-      signer_aregoland_id: args.signerAregolandId,
+      signer_aregoland_id: args.signerDeviceId,
       signature_format: signatureFormat,
       file_hash: fileHash,
       signature,
@@ -92,7 +92,7 @@ export async function signFile(
 }
 
 export async function listFileSignatures(
-  callerAregolandId: string,
+  callerDeviceId: string,
   ownerType: FileSignatureOwnerType,
   ownerId: string,
   fileId: string,
@@ -100,24 +100,24 @@ export async function listFileSignatures(
   const url = `${BASE}/file-signature?owner_type=${encodeURIComponent(ownerType)}`
     + `&owner_id=${encodeURIComponent(ownerId)}`
     + `&file_id=${encodeURIComponent(fileId)}`;
-  const res = await fetch(url, { headers: { 'x-aregoland-id': callerAregolandId } });
+  const res = await fetch(url, { headers: { 'x-aregoland-id': callerDeviceId } });
   const data = await jsonOrThrow(res, 'listFileSignatures') as { signatures?: FileSignature[] };
   return Array.isArray(data.signatures) ? data.signatures : [];
 }
 
 export async function deleteFileSignature(
   signingKey: SigningKey,
-  signerAregolandId: string,
+  signerDeviceId: string,
   signatureId: string,
 ): Promise<void> {
   const timestamp = Date.now();
-  const canonical = `file-signature-delete|${signatureId}|${signerAregolandId}|${timestamp}`;
+  const canonical = `file-signature-delete|${signatureId}|${signerDeviceId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/file-signature/${encodeURIComponent(signatureId)}`, {
     method: 'DELETE',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': signerAregolandId },
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': signerDeviceId },
     body: JSON.stringify({
-      signer_aregoland_id: signerAregolandId,
+      signer_aregoland_id: signerDeviceId,
       signature,
       timestamp,
     }),
@@ -130,11 +130,11 @@ export async function deleteFileSignature(
  *  öffentliche Verifier-Seite (aregoland.eu/signatur-pruefen) komplett ohne
  *  Aregoland-API-Zugriff prüfen kann. */
 export async function downloadSignatureBlobUrl(
-  callerAregolandId: string,
+  callerDeviceId: string,
   signatureId: string,
 ): Promise<FileSignature & { format: string; signer_public_key_jwk: JsonWebKey | null }> {
   const res = await fetch(`${BASE}/file-signature/${encodeURIComponent(signatureId)}/blob`, {
-    headers: { 'x-aregoland-id': callerAregolandId },
+    headers: { 'x-aregoland-id': callerDeviceId },
   });
   return (await jsonOrThrow(res, 'downloadSignatureBlob')) as FileSignature & {
     format: string;
@@ -146,10 +146,10 @@ export async function downloadSignatureBlobUrl(
  *  `/directory/public-key`-Endpoint (gibt Public-Key + display_name zurück) —
  *  fail-soft: leerer String bei unbekannter ID oder Netzfehler, damit der
  *  Dialog bei einem fehlenden Eintrag nicht ganz blank wird. */
-export async function lookupSignerDisplayName(aregolandId: string): Promise<string> {
+export async function lookupSignerDisplayName(deviceId: string): Promise<string> {
   try {
     const res = await fetch(
-      `${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(aregolandId)}`,
+      `${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(deviceId)}`,
     );
     if (!res.ok) return '';
     const data = (await res.json()) as { display_name?: string };

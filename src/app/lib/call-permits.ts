@@ -177,7 +177,7 @@ export async function approveContactForChild(args: {
   signingKey: SigningKey;
   guardianId: string;
   childId: string;
-  contactAregolandId: string;
+  contactDeviceId: string;
   contactDisplayName: string;
   contactPublicKeyJwk?: JsonWebKey | null;
   /**
@@ -189,13 +189,13 @@ export async function approveContactForChild(args: {
    */
   childPublicKeyJwk?: JsonWebKey | null;
 }): Promise<void> {
-  const { signingKey, guardianId, childId, contactAregolandId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk } = args;
+  const { signingKey, guardianId, childId, contactDeviceId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk } = args;
   const ts = new Date().toISOString();
-  const sig = await signData(signingKey, childId + 'approve_contact' + contactAregolandId + ts);
-  const callPermit = await buildCallPermit(signingKey, guardianId, childId, contactAregolandId);
+  const sig = await signData(signingKey, childId + 'approve_contact' + contactDeviceId + ts);
+  const callPermit = await buildCallPermit(signingKey, guardianId, childId, contactDeviceId);
   recordCallGrant({
     childId,
-    contactId: contactAregolandId,
+    contactId: contactDeviceId,
     contactDisplayName,
     contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
   });
@@ -213,7 +213,7 @@ export async function approveContactForChild(args: {
     body: JSON.stringify({
       parent_id: guardianId,
       child_id: childId,
-      contact_aregoland_id: contactAregolandId,
+      contact_aregoland_id: contactDeviceId,
       display_name_encrypted: displayNameEncrypted,
       contact_public_key_jwk: contactPublicKeyJwk ?? null,
       call_permit: callPermit,

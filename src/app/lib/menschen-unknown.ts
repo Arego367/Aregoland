@@ -35,17 +35,17 @@ export function setUnknownPolicy(p: UnknownPolicy): void {
 }
 
 /** Sender ist „unbekannt", wenn er nicht im Kontakt-Store steht. */
-export function isUnknownSender(aregolandId: string): boolean {
-  if (!aregolandId) return true;
-  return !loadContacts().some((c) => c.aregolandId === aregolandId);
+export function isUnknownSender(deviceId: string): boolean {
+  if (!deviceId) return true;
+  return !loadContacts().some((c) => c.deviceId === deviceId);
 }
 
 /** True wenn ein eingehendes Paket des Senders verworfen werden soll
  *  (Policy `block` und Sender ausserhalb der Kontakte). Wird im P2P-Receiver
  *  und im Inbox-WS-Handler vor jeder Paket-Verarbeitung gecheckt. */
-export function shouldDropFromUnknown(aregolandId: string): boolean {
+export function shouldDropFromUnknown(deviceId: string): boolean {
   if (loadUnknownPolicy() !== "block") return false;
-  return isUnknownSender(aregolandId);
+  return isUnknownSender(deviceId);
 }
 
 /** Einmalige Migration der Alt-Anfragen-Welt (1021m → 1146b):

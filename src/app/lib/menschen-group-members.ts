@@ -17,7 +17,7 @@
 export type GroupMemberRole = "owner" | "admin" | "member";
 
 export interface GroupMember {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   avatar?: string;
   role?: GroupMemberRole;
@@ -88,7 +88,7 @@ export function saveGroupMembers(groupId: string, members: GroupMember[]): void 
 
 export function addGroupMember(groupId: string, member: GroupMember): GroupMember[] {
   const current = loadGroupMembers(groupId);
-  const idx = current.findIndex((m) => m.aregolandId === member.aregolandId);
+  const idx = current.findIndex((m) => m.deviceId === member.deviceId);
   const next = current.slice();
   if (idx >= 0) {
     next[idx] = { ...current[idx], ...member, role: current[idx].role ?? member.role ?? "member" };
@@ -99,17 +99,17 @@ export function addGroupMember(groupId: string, member: GroupMember): GroupMembe
   return next;
 }
 
-export function removeGroupMember(groupId: string, aregolandId: string): GroupMember[] {
+export function removeGroupMember(groupId: string, deviceId: string): GroupMember[] {
   const current = loadGroupMembers(groupId);
-  const next = current.filter((m) => m.aregolandId !== aregolandId);
+  const next = current.filter((m) => m.deviceId !== deviceId);
   if (next.length === current.length) return current;
   saveGroupMembers(groupId, next);
   return next;
 }
 
-export function setGroupMemberRole(groupId: string, aregolandId: string, role: GroupMemberRole): void {
+export function setGroupMemberRole(groupId: string, deviceId: string, role: GroupMemberRole): void {
   const current = loadGroupMembers(groupId);
-  const idx = current.findIndex((m) => m.aregolandId === aregolandId);
+  const idx = current.findIndex((m) => m.deviceId === deviceId);
   if (idx < 0) return;
   const next = current.slice();
   next[idx] = { ...current[idx], role };
@@ -124,8 +124,8 @@ export function deleteGroupMembers(groupId: string): void {
   dispatchChanged(groupId);
 }
 
-export function isGroupOwner(groupId: string, aregolandId: string): boolean {
-  return loadGroupMembers(groupId).some((m) => m.aregolandId === aregolandId && m.role === "owner");
+export function isGroupOwner(groupId: string, deviceId: string): boolean {
+  return loadGroupMembers(groupId).some((m) => m.deviceId === deviceId && m.role === "owner");
 }
 
 // ── Meta (Name, Avatar) ─────────────────────────────────────────────────────
@@ -192,10 +192,10 @@ export function createGroup(args: {
   };
   saveGroupMeta(meta);
   const dedup = new Map<string, GroupMember>();
-  dedup.set(args.owner.aregolandId, { ...args.owner, role: "owner" });
+  dedup.set(args.owner.deviceId, { ...args.owner, role: "owner" });
   for (const m of args.members) {
-    if (m.aregolandId === args.owner.aregolandId) continue;
-    if (!dedup.has(m.aregolandId)) dedup.set(m.aregolandId, { role: "member", ...m });
+    if (m.deviceId === args.owner.deviceId) continue;
+    if (!dedup.has(m.deviceId)) dedup.set(m.deviceId, { role: "member", ...m });
   }
   saveGroupMembers(id, Array.from(dedup.values()));
   return meta;

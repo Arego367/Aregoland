@@ -97,17 +97,17 @@ async function hashReminderId(eventId: string): Promise<string> {
 }
 
 async function postReminders(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   reminders: { id: string; fireAt: number }[],
 ): Promise<boolean> {
   const remindersJson = JSON.stringify(reminders);
   const timestamp = new Date().toISOString();
-  const signature = await signData(signingKey, aregolandId + remindersJson + timestamp);
+  const signature = await signData(signingKey, deviceId + remindersJson + timestamp);
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/reminders`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ aregoland_id: aregolandId, reminders: remindersJson, signature, timestamp }),
+    body: JSON.stringify({ aregoland_id: deviceId, reminders: remindersJson, signature, timestamp }),
   });
   return resp.ok;
 }
@@ -117,11 +117,11 @@ async function postReminders(
  * Server. Bei ausgeschaltetem Master-Push wird ein leerer Satz gesendet, damit
  * der Server alte Einträge räumt. Best-effort — Fehler werden geschluckt.
  */
-export async function syncReminderSchedule(aregolandId: string, signingKey: SigningKey): Promise<boolean> {
+export async function syncReminderSchedule(deviceId: string, signingKey: SigningKey): Promise<boolean> {
   try {
     if (typeof indexedDB === 'undefined') return false;
     if (!isMasterPushOn()) {
-      return await postReminders(aregolandId, signingKey, []);
+      return await postReminders(deviceId, signingKey, []);
     }
     const now = Date.now();
     const all = await readAllReminders();
@@ -137,7 +137,7 @@ export async function syncReminderSchedule(aregolandId: string, signingKey: Sign
       out.push({ id, fireAt: r.fireAt });
       if (out.length >= MAX_REMINDERS) break;
     }
-    return await postReminders(aregolandId, signingKey, out);
+    return await postReminders(deviceId, signingKey, out);
   } catch {
     return false;
   }

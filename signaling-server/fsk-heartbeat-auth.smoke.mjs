@@ -49,7 +49,7 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -66,8 +66,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 async function run() {
@@ -135,7 +135,7 @@ async function run() {
     await check('redeem: unsigniert → 401 signature_required', async () => {
       const res = await fetch(`${BASE}/fsk/redeem`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.aregolandId }),
+        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -143,11 +143,11 @@ async function run() {
 
     await check('redeem: fremde Signatur → 401 invalid_signature', async () => {
       const ts = Date.now();
-      const canonical = `fsk-redeem|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `fsk-redeem|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/redeem`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -155,11 +155,11 @@ async function run() {
 
     await check('redeem: gültiger Nachweis → 200, bindet Gründer', async () => {
       const ts = Date.now();
-      const canonical = `fsk-redeem|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `fsk-redeem|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/redeem`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
@@ -172,7 +172,7 @@ async function run() {
     await check('heartbeat: unsigniert → 401 signature_required', async () => {
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.aregolandId }),
+        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -180,11 +180,11 @@ async function run() {
 
     await check('heartbeat: veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const ts = Date.now() - 6 * 60 * 1000;
-      const canonical = `fsk-heartbeat|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `fsk-heartbeat|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
@@ -194,22 +194,22 @@ async function run() {
       // Mallory kennt die space_id, signiert korrekt für SEINE ID — der Server
       // lehnt ab, weil die gespeicherte gruender_id dem Gründer gehört.
       const ts = Date.now();
-      const canonical = `fsk-heartbeat|${spaceId}|${mallory.aregolandId}|${ts}`;
+      const canonical = `fsk-heartbeat|${spaceId}|${mallory.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: mallory.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: mallory.publicKeyJwk }),
+        body: JSON.stringify({ space_id: spaceId, gruender_id: mallory.deviceId, signature, timestamp: ts, gruender_public_key_jwk: mallory.publicKeyJwk }),
       });
       assertEq(res.status, 403, 'status');
     });
 
     await check('heartbeat: gültiger Gründer-Nachweis → 200 ok', async () => {
       const ts = Date.now();
-      const canonical = `fsk-heartbeat|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `fsk-heartbeat|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       assertEq((await res.json()).ok, true, 'ok');
@@ -218,11 +218,11 @@ async function run() {
     await check('heartbeat: unbekannte space_id → 404 not_approved', async () => {
       const ts = Date.now();
       const unknownId = 'space-does-not-exist';
-      const canonical = `fsk-heartbeat|${unknownId}|${founder.aregolandId}|${ts}`;
+      const canonical = `fsk-heartbeat|${unknownId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: unknownId, gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: unknownId, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 404, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'not_approved', 'error');

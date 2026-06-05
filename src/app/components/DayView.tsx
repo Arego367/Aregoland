@@ -214,7 +214,7 @@ interface DayViewProps {
    * im Mini-Chat-Header). Empfänger ist die andere Aregoland-ID; App.tsx
    * wired das auf die normale `openChat`-Funktion.
    */
-  onOpenContainerChat?: (peerAregolandId: string) => void;
+  onOpenContainerChat?: (peerDeviceId: string) => void;
   /**
    * 1158c: Sprung in den Aufgaben-Tab des Raums. Die „Aus Räumen"-Sektion
    * im Alltag listet alle mir zugewiesenen RoomTasks aller meiner Räume —
@@ -250,14 +250,14 @@ export default function DayView({
 
   // Identitäts-Daten (für Mitglieder-Synchronisation, 1108d).
   const identity = useMemo(() => loadIdentity(), []);
-  const myAregolandId = identity?.aregolandId ?? "";
+  const myDeviceId = identity?.deviceId ?? "";
   const myName = identity?.displayName ?? "";
 
   // Kontakt-Picker für Mitglieder-Auswahl (1108d).
   const contactPicker: ContactPickerEntry[] = useMemo(() => {
     void contactsVersion;
     return loadContacts().map((c) => ({
-      aregolandId: c.aregolandId,
+      deviceId: c.deviceId,
       displayName: c.displayName,
     }));
   }, [contactsVersion]);
@@ -272,11 +272,11 @@ export default function DayView({
   // nach Fälligkeit). Refresh bei lokalen Mutationen (`aregoland:room-tasks-
   // changed`), Sync-Updates aus App.tsx und Raum-Änderungen.
   const [fromSpacesTasks, setFromSpacesTasks] = useState<AggregatedRoomTask[]>(() =>
-    loadMyAssignedRoomTasks(loadIdentity()?.aregolandId ?? ""),
+    loadMyAssignedRoomTasks(loadIdentity()?.deviceId ?? ""),
   );
   // 1158f — Eltern-Sicht: RoomTasks der verknüpften Kinder, pro Kind gebündelt.
   const [childrenTaskBundles, setChildrenTaskBundles] = useState<ChildRoomTasksBundle[]>(() =>
-    loadChildrenAssignedRoomTasks(loadIdentity()?.aregolandId ?? ""),
+    loadChildrenAssignedRoomTasks(loadIdentity()?.deviceId ?? ""),
   );
 
   useEffect(() => {
@@ -287,8 +287,8 @@ export default function DayView({
       setTaskLists(loadTaskLists());
     };
     const refreshFromSpaces = () => {
-      setFromSpacesTasks(loadMyAssignedRoomTasks(myAregolandId));
-      setChildrenTaskBundles(loadChildrenAssignedRoomTasks(myAregolandId));
+      setFromSpacesTasks(loadMyAssignedRoomTasks(myDeviceId));
+      setChildrenTaskBundles(loadChildrenAssignedRoomTasks(myDeviceId));
     };
     const refreshContacts = () => setContactsVersion((v) => v + 1);
     window.addEventListener("storage", refresh);
@@ -311,29 +311,29 @@ export default function DayView({
       window.removeEventListener("aregoland:spaces-changed", refreshFromSpaces);
       window.removeEventListener("aregoland-linked-children-updated", refreshFromSpaces);
     };
-  }, [myAregolandId]);
+  }, [myDeviceId]);
 
   /** Hilfs-Helfer: Mitglieder-Liste aus IDs + eigenem Eintrag bauen (1108d). */
   const buildInvitedMembers = useCallback(
     (memberIds: string[], existing?: TaskInvitedMember[]): TaskInvitedMember[] => {
       const stamp = new Date().toISOString();
       const existingMap = new Map<string, TaskInvitedMember>();
-      for (const m of existing ?? []) existingMap.set(m.aregolandId, m);
+      for (const m of existing ?? []) existingMap.set(m.deviceId, m);
       const out: TaskInvitedMember[] = [];
       // Sender immer mit aufnehmen — er soll seinen eigenen Stand pflegen.
-      const me = existingMap.get(myAregolandId) ?? {
-        aregolandId: myAregolandId,
+      const me = existingMap.get(myDeviceId) ?? {
+        deviceId: myDeviceId,
         name: myName,
         status: 'open' as TaskStatus,
         updatedAt: stamp,
       };
       out.push(me);
       for (const id of memberIds) {
-        if (id === myAregolandId) continue;
+        if (id === myDeviceId) continue;
         const prev = existingMap.get(id);
-        const contact = contactPicker.find((c) => c.aregolandId === id);
+        const contact = contactPicker.find((c) => c.deviceId === id);
         out.push(prev ?? {
-          aregolandId: id,
+          deviceId: id,
           name: contact?.displayName ?? id.slice(0, 8),
           status: 'open',
           updatedAt: stamp,
@@ -341,51 +341,51 @@ export default function DayView({
       }
       return out;
     },
-    [contactPicker, myAregolandId, myName],
+    [contactPicker, myDeviceId, myName],
   );
 
   /** Sendet `task_invite` an alle frischen Mitglieder (1108d). */
   const dispatchTaskInvites = useCallback(
     (task: Task, freshMemberIds: string[]) => {
-      if (freshMemberIds.length === 0 || !myAregolandId) return;
+      if (freshMemberIds.length === 0 || !myDeviceId) return;
       const msg: TaskInviteMessage = {
         _t: 'task_invite',
         taskId: task.id,
-        senderAregolandId: myAregolandId,
+        senderDeviceId: myDeviceId,
         senderName: myName,
         task,
         members: task.invitedMembers ?? [],
       };
       window.dispatchEvent(new CustomEvent('aregoland-send-task-invite', {
-        detail: { msg, recipientAregolandIds: freshMemberIds },
+        detail: { msg, recipientDeviceIds: freshMemberIds },
       }));
     },
-    [myAregolandId, myName],
+    [myDeviceId, myName],
   );
 
   /** Broadcastet eigenen Status-Wechsel an alle Eingeladenen + Sender (1108d). */
   const dispatchTaskStatusUpdate = useCallback(
     (task: Task, status: TaskStatus) => {
-      if (!myAregolandId || !task.invitedMembers) return;
+      if (!myDeviceId || !task.invitedMembers) return;
       const recipients = new Set<string>();
       for (const m of task.invitedMembers) {
-        if (m.aregolandId !== myAregolandId) recipients.add(m.aregolandId);
+        if (m.deviceId !== myDeviceId) recipients.add(m.deviceId);
       }
-      if (task.invitedBy && task.invitedBy !== myAregolandId) recipients.add(task.invitedBy);
+      if (task.invitedBy && task.invitedBy !== myDeviceId) recipients.add(task.invitedBy);
       if (recipients.size === 0) return;
       const msg: TaskStatusUpdateMessage = {
         _t: 'task_status_update',
         taskId: task.id,
-        aregolandId: myAregolandId,
+        deviceId: myDeviceId,
         name: myName,
         status,
         updatedAt: new Date().toISOString(),
       };
       window.dispatchEvent(new CustomEvent('aregoland-send-task-status-update', {
-        detail: { msg, recipientAregolandIds: Array.from(recipients) },
+        detail: { msg, recipientDeviceIds: Array.from(recipients) },
       }));
     },
-    [myAregolandId, myName],
+    [myDeviceId, myName],
   );
 
   const dayEvents = useMemo(() => getEventsForDay(events, day), [events, day]);
@@ -442,17 +442,17 @@ export default function DayView({
     // Der Editor blendet Speichern bei readOnly aus — falls dieser Pfad trotzdem
     // erreicht wird, hier hart abbrechen, damit kein fremder Stand per LWW an
     // alle Mitglieder broadcastet wird. Status pflegt der Empfänger separat.
-    if (existing?.invitedBy && existing.invitedBy !== myAregolandId) return;
+    if (existing?.invitedBy && existing.invitedBy !== myDeviceId) return;
     const memberIds = patch.invitedMemberIds ?? [];
     const previousIds = (existing?.invitedMembers ?? [])
-      .filter((m) => m.aregolandId !== myAregolandId)
-      .map((m) => m.aregolandId);
+      .filter((m) => m.deviceId !== myDeviceId)
+      .map((m) => m.deviceId);
     const list = patch.listId
       ? taskLists.find((l) => l.id === patch.listId)
       : undefined;
     const inheritedIds = list?.invitedMembers
-      ?.filter((m) => m.aregolandId !== myAregolandId)
-      .map((m) => m.aregolandId) ?? [];
+      ?.filter((m) => m.deviceId !== myDeviceId)
+      .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
     const invitedMembers = allMemberIds.length > 0
       ? buildInvitedMembers(allMemberIds, existing?.invitedMembers)
@@ -467,7 +467,7 @@ export default function DayView({
       reminder: patch.reminder,
       recurrence: patch.recurrence,
       invitedMembers,
-      invitedBy: invitedMembers ? (existing?.invitedBy ?? myAregolandId) : undefined,
+      invitedBy: invitedMembers ? (existing?.invitedBy ?? myDeviceId) : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
     });
@@ -494,33 +494,33 @@ export default function DayView({
     // Titel-/Mitglieder-Broadcast durch einen Empfänger (LWW). Item-Status pflegt
     // der Empfänger separat über broadcastListItemStatus.
     const existingList = taskLists.find((l) => l.id === id);
-    if (existingList?.invitedBy && existingList.invitedBy !== myAregolandId) return;
+    if (existingList?.invitedBy && existingList.invitedBy !== myDeviceId) return;
     updateTaskList(id, { title: patch.title });
     const memberIds = patch.invitedMemberIds ?? [];
-    if (memberIds.length > 0 && myAregolandId) {
+    if (memberIds.length > 0 && myDeviceId) {
       const members: TaskListInvitedMember[] = [];
-      members.push({ aregolandId: myAregolandId, name: myName, role: 'editor' });
+      members.push({ deviceId: myDeviceId, name: myName, role: 'editor' });
       for (const memberId of memberIds) {
-        if (memberId === myAregolandId) continue;
-        const c = contactPicker.find((cp) => cp.aregolandId === memberId);
-        members.push({ aregolandId: memberId, name: c?.displayName ?? memberId.slice(0, 8), role: 'editor' });
+        if (memberId === myDeviceId) continue;
+        const c = contactPicker.find((cp) => cp.deviceId === memberId);
+        members.push({ deviceId: memberId, name: c?.displayName ?? memberId.slice(0, 8), role: 'editor' });
       }
       const updatedList = setListMembers(id, members);
       const listMsg: TaskListInviteMessage = {
         _t: 'task_list_invite',
         listId: id,
-        senderAregolandId: myAregolandId,
+        senderDeviceId: myDeviceId,
         senderName: myName,
         list: updatedList ?? {
           id, title: patch.title, items: [], createdAt: new Date().toISOString(),
-          invitedMembers: members, invitedBy: myAregolandId,
+          invitedMembers: members, invitedBy: myDeviceId,
         },
       };
-      const recipientIds = memberIds.filter((rid) => rid !== myAregolandId);
+      const recipientIds = memberIds.filter((rid) => rid !== myDeviceId);
       window.dispatchEvent(new CustomEvent('aregoland-send-task-list-invite', {
-        detail: { msg: listMsg, recipientAregolandIds: recipientIds },
+        detail: { msg: listMsg, recipientDeviceIds: recipientIds },
       }));
-    } else if (myAregolandId) {
+    } else if (myDeviceId) {
       // Keine Mitglieder mehr — Listen-Mitglieder leeren.
       setListMembers(id, []);
     }
@@ -547,13 +547,13 @@ export default function DayView({
   /** Sendet Listen-Item-Status an Listen-Mitglieder (für reine Listen-Mitglieder,
    *  die das Item selbst nicht direkt eingeladen sind — siehe 5.41). */
   const broadcastListItemStatus = (target: Task, next: TaskStatus) => {
-    if (!target.listId || !myAregolandId) return;
+    if (!target.listId || !myDeviceId) return;
     const list = taskLists.find((l) => l.id === target.listId);
     if (!list?.invitedMembers || list.invitedMembers.length === 0) return;
     const recipients = list.invitedMembers
-      .map((m) => m.aregolandId)
-      .filter((id) => id !== myAregolandId);
-    if (list.invitedBy && list.invitedBy !== myAregolandId) {
+      .map((m) => m.deviceId)
+      .filter((id) => id !== myDeviceId);
+    if (list.invitedBy && list.invitedBy !== myDeviceId) {
       recipients.push(list.invitedBy);
     }
     if (recipients.length === 0) return;
@@ -561,13 +561,13 @@ export default function DayView({
       _t: 'task_list_item_status',
       listId: target.listId,
       taskId: target.id,
-      aregolandId: myAregolandId,
+      deviceId: myDeviceId,
       name: myName,
       status: next,
       updatedAt: new Date().toISOString(),
     };
     window.dispatchEvent(new CustomEvent('aregoland-send-task-list-item-status', {
-      detail: { msg, recipientAregolandIds: Array.from(new Set(recipients)) },
+      detail: { msg, recipientDeviceIds: Array.from(new Set(recipients)) },
     }));
   };
 
@@ -578,7 +578,7 @@ export default function DayView({
     const masterId = occ ? occ.masterId : taskId;
     const master = tasks.find((t) => t.id === masterId);
     if (!master) return;
-    const ownMember = master.invitedMembers?.find((m) => m.aregolandId === myAregolandId);
+    const ownMember = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
     const currentStatus: TaskStatus =
       isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
     const isRecOcc = !!occ && !!master.recurrence;
@@ -591,8 +591,8 @@ export default function DayView({
     // `allowMultiTap` ausdrücklich eingeschaltet hat.
     const multiTap = !!master.recurrence && master.allowMultiTap === true;
 
-    if (isInvitedTask(master) && myAregolandId) {
-      const updated = setLocalMemberStatus(taskId, myAregolandId, myName, nextStatus);
+    if (isInvitedTask(master) && myDeviceId) {
+      const updated = setLocalMemberStatus(taskId, myDeviceId, myName, nextStatus);
       if (updated) {
         dispatchTaskStatusUpdate(updated, nextStatus);
         if (master.listId) broadcastListItemStatus(master, nextStatus);
@@ -637,8 +637,8 @@ export default function DayView({
     const occ = parseTaskOccurrenceId(taskId);
     const masterId = occ ? occ.masterId : taskId;
     const master = tasks.find((t) => t.id === masterId);
-    if (master && isInvitedTask(master) && myAregolandId) {
-      const updated = setLocalMemberStatus(taskId, myAregolandId, myName, 'snoozed', untilDay);
+    if (master && isInvitedTask(master) && myDeviceId) {
+      const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'snoozed', untilDay);
       if (updated) dispatchTaskStatusUpdate(updated, 'snoozed');
     } else {
       snoozeTask(taskId, untilDay);
@@ -649,8 +649,8 @@ export default function DayView({
   const handleAddListItem = (listId: string, title: string) => {
     const list = taskLists.find((l) => l.id === listId);
     const inheritedIds = list?.invitedMembers
-      ?.filter((m) => m.aregolandId !== myAregolandId)
-      .map((m) => m.aregolandId) ?? [];
+      ?.filter((m) => m.deviceId !== myDeviceId)
+      .map((m) => m.deviceId) ?? [];
     const invitedMembers = inheritedIds.length > 0
       ? buildInvitedMembers(inheritedIds)
       : undefined;
@@ -658,7 +658,7 @@ export default function DayView({
       title,
       listId,
       invitedMembers,
-      invitedBy: invitedMembers ? myAregolandId : undefined,
+      invitedBy: invitedMembers ? myDeviceId : undefined,
     });
     refreshTasksAndLists();
     if (invitedMembers) dispatchTaskInvites(created, inheritedIds);
@@ -706,17 +706,17 @@ export default function DayView({
       // proofAttachment-Felder nur zu Aufgabensteller + Zugewiesenen.
       fanOutRoomTaskUpsert(spaceId, updated);
       const recipients = loadRoomMemberIds(spaceId);
-      if (reason && reason.trim().length > 0 && myAregolandId) {
+      if (reason && reason.trim().length > 0 && myDeviceId) {
         const comment = addRoomTaskComment(spaceId, {
           roomTaskId: taskId,
-          authorId: myAregolandId,
+          authorId: myDeviceId,
           text: reason.trim(),
         });
         window.dispatchEvent(
           new CustomEvent("aregoland-send-room-task-comment", {
             detail: {
               msg: { _t: "room_task_comment", spaceId, comment },
-              recipientAregolandIds: recipients,
+              recipientDeviceIds: recipients,
             },
           }),
         );
@@ -726,10 +726,10 @@ export default function DayView({
           detail: { spaceId, taskId, kind: "upsert" },
         }),
       );
-      setFromSpacesTasks(loadMyAssignedRoomTasks(myAregolandId));
-      setChildrenTaskBundles(loadChildrenAssignedRoomTasks(myAregolandId));
+      setFromSpacesTasks(loadMyAssignedRoomTasks(myDeviceId));
+      setChildrenTaskBundles(loadChildrenAssignedRoomTasks(myDeviceId));
     },
-    [myAregolandId],
+    [myDeviceId],
   );
 
   /** Map aller Sub-Aufgaben (parentTaskId → Liste der Subs). Wird einmal pro
@@ -757,7 +757,7 @@ export default function DayView({
 
         <FromSpacesSection
           items={fromSpacesTasks}
-          myAregolandId={myAregolandId}
+          myDeviceId={myDeviceId}
           onOpenSpaceTasks={onOpenSpaceTasks}
           onStatusChange={handleRoomTaskStatusChange}
         />
@@ -780,7 +780,7 @@ export default function DayView({
           items={dayTaskItems}
           allTasks={tasks}
           subsByParentId={subsByParentId}
-          myAregolandId={myAregolandId}
+          myDeviceId={myDeviceId}
           myName={myName}
           day={day}
           todayIso={todayIsoStr}
@@ -816,7 +816,7 @@ export default function DayView({
             ]}
             allTasks={tasks}
             subsByParentId={subsByParentId}
-            myAregolandId={myAregolandId}
+            myDeviceId={myDeviceId}
             myName={myName}
             day={day}
             todayIso={todayIsoStr}
@@ -846,7 +846,7 @@ export default function DayView({
           <TaskEditorModal
             initial={editingTask}
             lists={taskLists}
-            myAregolandId={myAregolandId}
+            myDeviceId={myDeviceId}
             contacts={contactPicker}
             allTasks={tasks}
             onAddSubtask={(title) => {
@@ -856,7 +856,7 @@ export default function DayView({
               refreshTasksAndLists();
             }}
             onOpenSubtask={(sub) => setEditingTask(sub)}
-            readOnly={!!editingTask.invitedBy && editingTask.invitedBy !== myAregolandId}
+            readOnly={!!editingTask.invitedBy && editingTask.invitedBy !== myDeviceId}
             onSave={(patch) => handleUpdateTask(editingTask.id, patch)}
             onDelete={() => handleDeleteTaskFromEditor(editingTask.id)}
             onClose={() => setEditingTask(null)}
@@ -865,9 +865,9 @@ export default function DayView({
         {editingList && (
           <TaskListEditorModal
             initial={editingList}
-            myAregolandId={myAregolandId}
+            myDeviceId={myDeviceId}
             contacts={contactPicker}
-            readOnly={!!editingList.invitedBy && editingList.invitedBy !== myAregolandId}
+            readOnly={!!editingList.invitedBy && editingList.invitedBy !== myDeviceId}
             onSave={(patch) => handleUpdateList(editingList.id, patch)}
             onDelete={() => handleDeleteListFromEditor(editingList.id)}
             onClose={() => setEditingList(null)}
@@ -984,12 +984,12 @@ function yearsSince(b: CalendarBirthday): number {
  */
 function FromSpacesSection({
   items,
-  myAregolandId,
+  myDeviceId,
   onOpenSpaceTasks,
   onStatusChange,
 }: {
   items: AggregatedRoomTask[];
-  myAregolandId: string;
+  myDeviceId: string;
   onOpenSpaceTasks?: (spaceId: string) => void;
   onStatusChange: (
     spaceId: string,
@@ -1013,7 +1013,7 @@ function FromSpacesSection({
       <div className="mt-3 space-y-2">
         {items.map((entry) => {
           const { task, space } = entry;
-          const isAssignee = task.assignedTo.includes(myAregolandId);
+          const isAssignee = task.assignedTo.includes(myDeviceId);
           const inReject = rejectingId === task.id;
           return (
             <div
@@ -1359,7 +1359,7 @@ function ContainerBubble({
   items,
   allTasks,
   subsByParentId,
-  myAregolandId,
+  myDeviceId,
   myName,
   day,
   todayIso,
@@ -1382,7 +1382,7 @@ function ContainerBubble({
   items: Task[];
   allTasks: Task[];
   subsByParentId: Map<string, Task[]>;
-  myAregolandId: string;
+  myDeviceId: string;
   myName: string;
   contacts?: ContactPickerEntry[];
   day: string;
@@ -1396,7 +1396,7 @@ function ContainerBubble({
   onOpenEditContainer?: () => void;
   miniChatDeepLink?: { containerId: string; messageId: string } | null;
   onMiniChatDeepLinkConsumed?: () => void;
-  onOpenContainerChat?: (peerAregolandId: string) => void;
+  onOpenContainerChat?: (peerDeviceId: string) => void;
 }) {
   const { t } = useTranslation();
   const containerId = kind === "list" ? list?.id ?? "" : "";
@@ -1405,30 +1405,30 @@ function ContainerBubble({
   // mindestens einem *anderen* Mitglied bekommen einen Mini-Chat. Freistehende
   // Aufgaben-Töpfe haben keine Container-Mitgliedschaft → kein Mini-Chat.
   const otherMembers = useMemo(() => {
-    if (kind !== "list") return [] as { aregolandId: string; name: string }[];
+    if (kind !== "list") return [] as { deviceId: string; name: string }[];
     const seen = new Set<string>();
-    const out: { aregolandId: string; name: string }[] = [];
+    const out: { deviceId: string; name: string }[] = [];
     const collect = (id: string | undefined, name: string | undefined) => {
       if (!id || !name) return;
-      if (id === myAregolandId) return;
+      if (id === myDeviceId) return;
       if (seen.has(id)) return;
       seen.add(id);
-      out.push({ aregolandId: id, name });
+      out.push({ deviceId: id, name });
     };
     for (const m of list?.invitedMembers ?? []) {
-      collect(m.aregolandId, m.name);
+      collect(m.deviceId, m.name);
     }
     // Sender (invitedBy) als zusätzliches Gegenüber, wenn nicht selbst Sender.
     // Echten Anzeige-Namen auflösen (Kontakt → Mitglieder-Eintrag → gekürzte ID)
     // statt die rohe Aregoland-ID als Name zu verwenden (175c).
-    if (list?.invitedBy && list.invitedBy !== myAregolandId) {
+    if (list?.invitedBy && list.invitedBy !== myDeviceId) {
       const inviterId = list.invitedBy;
-      const fromContacts = contacts?.find((c) => c.aregolandId === inviterId)?.displayName;
-      const fromMembers = list.invitedMembers?.find((m) => m.aregolandId === inviterId)?.name;
+      const fromContacts = contacts?.find((c) => c.deviceId === inviterId)?.displayName;
+      const fromMembers = list.invitedMembers?.find((m) => m.deviceId === inviterId)?.name;
       collect(inviterId, fromContacts ?? fromMembers ?? inviterId.slice(0, 8));
     }
     return out;
-  }, [kind, list, myAregolandId, contacts]);
+  }, [kind, list, myDeviceId, contacts]);
 
   // Multi-Member-Container (≥ 2 weitere Mitglieder) zeigen den Mini-Chat als
   // Read-Only-Hinweis — der Gruppen-Chat-Sende-Pfad existiert im aktuellen
@@ -1443,8 +1443,8 @@ function ContainerBubble({
 
   const miniChatRoomId = useMemo(() => {
     if (miniChatMode !== "one_to_one") return null;
-    return deriveRoomId(myAregolandId, otherMembers[0].aregolandId);
-  }, [miniChatMode, myAregolandId, otherMembers]);
+    return deriveRoomId(myDeviceId, otherMembers[0].deviceId);
+  }, [miniChatMode, myDeviceId, otherMembers]);
 
   const deepLinkForThisBubble =
     miniChatDeepLink && miniChatDeepLink.containerId === containerId
@@ -1502,11 +1502,11 @@ function ContainerBubble({
   const openCount = useMemo(() => {
     let n = 0;
     for (const item of visibleItems) {
-      const ownStatus = effectiveStatus(item, myAregolandId);
+      const ownStatus = effectiveStatus(item, myDeviceId);
       if (ownStatus !== 'done') n += 1;
     }
     return n;
-  }, [visibleItems, myAregolandId]);
+  }, [visibleItems, myDeviceId]);
   const totalCount = visibleItems.length;
 
   const submitNewItem = () => {
@@ -1573,7 +1573,7 @@ function ContainerBubble({
               <div className="px-4 py-2 border-b border-gray-700/60 bg-gray-800/60">
                 <ListMemberStrip
                   members={listMembers}
-                  myAregolandId={myAregolandId}
+                  myDeviceId={myDeviceId}
                   invitedBy={listInvitedBy}
                 />
               </div>
@@ -1598,7 +1598,7 @@ function ContainerBubble({
                       parseTaskOccurrenceId(item.id)?.masterId ?? item.id,
                     ) ?? []
                   }
-                  myAregolandId={myAregolandId}
+                  myDeviceId={myDeviceId}
                   day={day}
                   todayIso={todayIso}
                   onToggle={onToggleItem}
@@ -1677,16 +1677,16 @@ function ContainerBubble({
                 containerId={containerId}
                 containerTitle={title}
                 roomId={miniChatRoomId}
-                peerAregolandId={
-                  miniChatMode === "one_to_one" ? otherMembers[0].aregolandId : null
+                peerDeviceId={
+                  miniChatMode === "one_to_one" ? otherMembers[0].deviceId : null
                 }
                 peerName={miniChatMode === "one_to_one" ? otherMembers[0].name : null}
-                myAregolandId={myAregolandId}
+                myDeviceId={myDeviceId}
                 myName={myName}
                 multiMemberReadOnly={miniChatMode === "multi_readonly"}
                 onOpenChat={
                   miniChatMode === "one_to_one" && onOpenContainerChat
-                    ? () => onOpenContainerChat(otherMembers[0].aregolandId)
+                    ? () => onOpenContainerChat(otherMembers[0].deviceId)
                     : undefined
                 }
                 highlightMessageId={deepLinkForThisBubble?.messageId ?? null}
@@ -1700,8 +1700,8 @@ function ContainerBubble({
   );
 }
 
-function effectiveStatus(item: Task, myAregolandId: string): TaskStatus {
-  const ownMember = item.invitedMembers?.find((m) => m.aregolandId === myAregolandId);
+function effectiveStatus(item: Task, myDeviceId: string): TaskStatus {
+  const ownMember = item.invitedMembers?.find((m) => m.deviceId === myDeviceId);
   const invited = (item.invitedMembers?.length ?? 0) > 0;
   return (invited ? (ownMember?.status ?? 'open') : item.status) as TaskStatus;
 }
@@ -1717,7 +1717,7 @@ function ItemRow({
   item,
   allTasks,
   subs,
-  myAregolandId,
+  myDeviceId,
   day,
   todayIso,
   onToggle,
@@ -1730,7 +1730,7 @@ function ItemRow({
   item: Task;
   allTasks: Task[];
   subs: Task[];
-  myAregolandId: string;
+  myDeviceId: string;
   day: string;
   todayIso: string;
   onToggle: (id: string) => void;
@@ -1758,7 +1758,7 @@ function ItemRow({
   const masterId = occ ? occ.masterId : item.id;
   const master = allTasks.find((t) => t.id === masterId) ?? item;
 
-  const ownMember = master.invitedMembers?.find((m) => m.aregolandId === myAregolandId);
+  const ownMember = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
   const isInvited = (master.invitedMembers?.length ?? 0) > 0;
   const ownStatus = ownMember?.status ?? master.status;
   const isDone = (isInvited ? ownStatus : item.status) === "done";
@@ -1835,7 +1835,7 @@ function ItemRow({
             {isInvited && (
               <InlineMemberStatus
                 members={master.invitedMembers ?? []}
-                myAregolandId={myAregolandId}
+                myDeviceId={myDeviceId}
               />
             )}
             {isNew && (
@@ -1854,7 +1854,7 @@ function ItemRow({
           {isInvited && (
             <MemberRow
               members={master.invitedMembers ?? []}
-              myAregolandId={myAregolandId}
+              myDeviceId={myDeviceId}
               invitedBy={master.invitedBy}
             />
           )}
@@ -1875,7 +1875,7 @@ function ItemRow({
               item={sub}
               allTasks={allTasks}
               subs={[]}
-              myAregolandId={myAregolandId}
+              myDeviceId={myDeviceId}
               day={day}
               todayIso={todayIso}
               onToggle={onToggle}
@@ -2034,14 +2034,14 @@ function blockedHint(
  */
 function InlineMemberStatus({
   members,
-  myAregolandId,
+  myDeviceId,
 }: {
   members: TaskInvitedMember[];
-  myAregolandId: string;
+  myDeviceId: string;
 }) {
   const { t } = useTranslation();
   const others = members.filter(
-    (m) => m.aregolandId !== myAregolandId && (m.status === "done" || m.status === "snoozed"),
+    (m) => m.deviceId !== myDeviceId && (m.status === "done" || m.status === "snoozed"),
   );
   if (others.length === 0) return null;
 
@@ -2052,7 +2052,7 @@ function InlineMemberStatus({
   if (others.length === 1) {
     const m = others[0];
     const status = m.status as "done" | "snoozed";
-    const displayName = (m.name || m.aregolandId).split(" ")[0];
+    const displayName = (m.name || m.deviceId).split(" ")[0];
     return (
       <span
         title={`${m.name}: ${statusLabel(status)}`}
@@ -2073,11 +2073,11 @@ function InlineMemberStatus({
   return (
     <span className="inline-flex items-center -space-x-1.5 shrink-0">
       {visible.map((m) => {
-        const initial = (m.name || m.aregolandId).slice(0, 1).toUpperCase();
+        const initial = (m.name || m.deviceId).slice(0, 1).toUpperCase();
         const status = m.status as "done" | "snoozed";
         return (
           <span
-            key={m.aregolandId}
+            key={m.deviceId}
             title={`${m.name}: ${statusLabel(status)}`}
             className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold border-2 border-gray-900 ${
               status === "done" ? "bg-green-700 text-green-50" : "bg-amber-700 text-amber-50"
@@ -2106,26 +2106,26 @@ function InlineMemberStatus({
  */
 function MemberRow({
   members,
-  myAregolandId,
+  myDeviceId,
   invitedBy,
 }: {
   members: TaskInvitedMember[];
-  myAregolandId: string;
+  myDeviceId: string;
   invitedBy?: string;
 }) {
   const { t } = useTranslation();
   if (members.length === 0) return null;
   const doneCount = members.filter((m) => m.status === 'done').length;
   const totalCount = members.length;
-  const inviter = invitedBy && invitedBy !== myAregolandId
-    ? members.find((m) => m.aregolandId === invitedBy)
+  const inviter = invitedBy && invitedBy !== myDeviceId
+    ? members.find((m) => m.deviceId === invitedBy)
     : undefined;
   return (
     <div className="mt-1.5 flex items-center gap-2 flex-wrap">
       <div className="flex items-center -space-x-1.5">
         {members.slice(0, 5).map((m) => {
-          const initial = (m.name || m.aregolandId).slice(0, 1).toUpperCase();
-          const isMe = m.aregolandId === myAregolandId;
+          const initial = (m.name || m.deviceId).slice(0, 1).toUpperCase();
+          const isMe = m.deviceId === myDeviceId;
           const statusLabel =
             m.status === 'done' ? t("day.memberStatusDone")
             : m.status === 'snoozed' ? t("day.memberStatusSnoozed")
@@ -2133,7 +2133,7 @@ function MemberRow({
           const tooltip = `${m.name}: ${statusLabel}`;
           return (
             <div
-              key={m.aregolandId}
+              key={m.deviceId}
               title={tooltip}
               className={`relative w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center border-2 ${
                 isMe
@@ -2175,26 +2175,26 @@ function MemberRow({
  */
 function ListMemberStrip({
   members,
-  myAregolandId,
+  myDeviceId,
   invitedBy,
 }: {
   members: TaskListInvitedMember[];
-  myAregolandId: string;
+  myDeviceId: string;
   invitedBy?: string;
 }) {
   const { t } = useTranslation();
-  const inviter = invitedBy && invitedBy !== myAregolandId
-    ? members.find((m) => m.aregolandId === invitedBy)
+  const inviter = invitedBy && invitedBy !== myDeviceId
+    ? members.find((m) => m.deviceId === invitedBy)
     : undefined;
   return (
     <div className="mt-1 flex items-center gap-2">
       <div className="flex items-center -space-x-1.5">
         {members.slice(0, 5).map((m) => {
-          const initial = (m.name || m.aregolandId).slice(0, 1).toUpperCase();
-          const isMe = m.aregolandId === myAregolandId;
+          const initial = (m.name || m.deviceId).slice(0, 1).toUpperCase();
+          const isMe = m.deviceId === myDeviceId;
           return (
             <div
-              key={m.aregolandId}
+              key={m.deviceId}
               title={m.name}
               className={`w-4 h-4 rounded-full text-[8px] font-bold flex items-center justify-center border ${
                 isMe

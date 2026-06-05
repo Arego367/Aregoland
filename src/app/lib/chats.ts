@@ -5,7 +5,7 @@
 const CHATS_KEY = 'aregoland_chats';
 
 export interface PersistedChat {
-  id: string;       // aregolandId des Kontakts (oder Mock-ID)
+  id: string;       // deviceId des Kontakts (oder Mock-ID)
   name: string;
   avatarUrl: string;
   isGroup: boolean;
@@ -127,7 +127,7 @@ export interface StoredMessage {
    */
   senderLabel?: string;
   /** Optional: Aregoland-ID des Senders bei Gruppen-Nachrichten. */
-  senderAregolandId?: string;
+  senderDeviceId?: string;
 }
 
 /** Lädt den Nachrichtenverlauf eines speicherbaren Rooms (1:1-Pair oder Gruppen-Room). */
@@ -280,19 +280,19 @@ export function loadContactStatuses(): Record<string, ContactStatus> {
   }
 }
 
-export function getContactStatus(aregolandId: string): ContactStatus | null {
-  return loadContactStatuses()[aregolandId] ?? null;
+export function getContactStatus(deviceId: string): ContactStatus | null {
+  return loadContactStatuses()[deviceId] ?? null;
 }
 
-export function setContactStatus(aregolandId: string, status: ContactStatus): void {
+export function setContactStatus(deviceId: string, status: ContactStatus): void {
   const all = loadContactStatuses();
-  all[aregolandId] = status;
+  all[deviceId] = status;
   localStorage.setItem(STATUS_KEY, JSON.stringify(all));
 }
 
-export function deleteContactStatus(aregolandId: string): void {
+export function deleteContactStatus(deviceId: string): void {
   const all = loadContactStatuses();
-  delete all[aregolandId];
+  delete all[deviceId];
   localStorage.setItem(STATUS_KEY, JSON.stringify(all));
 }
 

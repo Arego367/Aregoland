@@ -42,7 +42,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
     if (isNonceUsed(payload.n)) { setError(t('addContact.codeUsed')); return; }
     markNonceUsed(payload.n);
     const contact: StoredContact = {
-      aregolandId: payload.aregolandId,
+      deviceId: payload.deviceId,
       displayName: payload.displayName,
       publicKeyJwk: payload.publicKeyJwk,
       addedAt: new Date().toISOString(),
@@ -86,7 +86,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
                   <AlertDialogTitle className="text-xl font-bold text-white">
                     {payload.displayName}
                   </AlertDialogTitle>
-                  <p className="text-sm text-gray-400 font-mono mt-1 break-all">{payload.aregolandId}</p>
+                  <p className="text-sm text-gray-400 font-mono mt-1 break-all">{payload.deviceId}</p>
                 </div>
               </div>
 

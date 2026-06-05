@@ -6,7 +6,7 @@ test('Video-Anruf UI wird nach Annehmen korrekt angezeigt', async ({ page }) => 
   // Registrierung überspringen: Identity in localStorage injizieren
   await page.evaluate(() => {
     const mockIdentity = {
-      aregolandId: 'AC-TEST-12345678',
+      deviceId: 'AC-TEST-12345678',
       displayName: 'Test User',
       publicKey: 'mock-public-key',
       privateKey: 'mock-private-key',

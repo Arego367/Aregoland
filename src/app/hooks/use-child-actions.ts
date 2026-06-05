@@ -21,7 +21,7 @@ import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile
  * synchronisiert), sonst aus dem Server-Verzeichnis als Rückfall.
  */
 async function resolveGuardianPublicKey(guardianId: string): Promise<JsonWebKey | null> {
-  const local = loadContacts().find((c) => c.aregolandId === guardianId);
+  const local = loadContacts().find((c) => c.deviceId === guardianId);
   if (local?.publicKeyJwk) return local.publicKeyJwk;
   try {
     const res = await fetch(`/directory/public-key?aregoland_id=${encodeURIComponent(guardianId)}`);
@@ -121,14 +121,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
     if (!identity) return false;
     const contactId = typeof payload.contact_aregoland_id === 'string' ? payload.contact_aregoland_id : null;
-    if (!contactId || contactId === identity.aregolandId) return false;
+    if (!contactId || contactId === identity.deviceId) return false;
 
     // ── Echtheitsprüfung der Verwalter-Freigabe ──
     const parentId = typeof payload.parent_id === 'string' ? payload.parent_id : null;
     const signature = typeof payload.signature === 'string' ? payload.signature : null;
     const timestamp = typeof payload.timestamp === 'string' ? payload.timestamp : null;
     // child_id muss — wenn mitgeliefert — dieses Konto sein.
-    if (typeof payload.child_id === 'string' && payload.child_id !== identity.aregolandId) return false;
+    if (typeof payload.child_id === 'string' && payload.child_id !== identity.deviceId) return false;
     if (!parentId || !signature || !timestamp) {
       console.warn('[297] child_contact_approved ohne Signatur verworfen');
       return false;
@@ -143,7 +143,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[297] Verwalter-Public-Key nicht auflösbar — Freigabe verworfen');
       return false;
     }
-    const dataToVerify = identity.aregolandId + 'approve_contact' + contactId + timestamp;
+    const dataToVerify = identity.deviceId + 'approve_contact' + contactId + timestamp;
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[297] child_contact_approved mit ungültiger Signatur verworfen');
@@ -158,7 +158,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const encName = typeof payload.display_name_encrypted === 'string' ? payload.display_name_encrypted : '';
     if (encName && identity.privateKeyJwk) {
       try {
-        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.aregolandId, encName);
+        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
         if (dec) displayName = dec;
       } catch { /* Entschlüsselung fehlgeschlagen → Kontakt-ID */ }
     } else if (typeof payload.contact_display_name === 'string' && payload.contact_display_name) {
@@ -168,17 +168,17 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       ? payload.contact_public_key_jwk as JsonWebKey : null;
     markVerwalterApproved(contactId);
     const existingContacts = loadContacts();
-    const alreadyKnown = existingContacts.some(c => c.aregolandId === contactId);
+    const alreadyKnown = existingContacts.some(c => c.deviceId === contactId);
     if (!alreadyKnown && publicKeyJwk) {
       saveContact({
-        aregolandId: contactId,
+        deviceId: contactId,
         displayName,
         publicKeyJwk,
         addedAt: new Date().toISOString(),
       });
       updateContactStatus(contactId, 'mutual');
     }
-    const rid = deriveRoomId(identity.aregolandId, contactId);
+    const rid = deriveRoomId(identity.deviceId, contactId);
     const existingChat = loadPersistedChats().find(c => c.id === contactId);
     if (!existingChat) {
       savePersistedChat({
@@ -297,7 +297,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Aufgabe 79: Variante für das ZWEITE Verwalter-Gerät — trägt `child_id` und
     // betrifft ein verknüpftes Kind, nicht das eigene Profil. Lokalen Kind-Profil-
     // Cache aktualisieren und FamilyTab nachladen, NICHT das eigene Profil anfassen.
-    const me = identity?.aregolandId;
+    const me = identity?.deviceId;
     if (msg.child_id && msg.child_id !== me) {
       // 368i: über den Device-Sync-Chokepoint speichern → lokal + linked-children-
       // Cache anreichern + an die eigenen Geräte broadcasten.
@@ -339,7 +339,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       if (!identity.privateKeyJwk) return;
       try {
         const json = await decryptGuardianSettingPayload(
-          identity.privateKeyJwk, identity.aregolandId, msg.encrypted_profile,
+          identity.privateKeyJwk, identity.deviceId, msg.encrypted_profile,
         );
         profile = JSON.parse(json);
       } catch {
@@ -349,7 +349,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       }
     }
     if (!profile || typeof profile !== 'object') return;
-    const isMe = msg.child_id === identity.aregolandId;
+    const isMe = msg.child_id === identity.deviceId;
     let stored = false;
     if (isMe) {
       // Ich bin das Kind — Profil übernehmen
@@ -423,7 +423,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
   // Kind: FSK 18 — Loslösung vom Verwalter
   const handleChildDetached: ChildActionHandlers['handleChildDetached'] = (msg) => {
-    const isMe = identity && msg.child_id === identity.aregolandId;
+    const isMe = identity && msg.child_id === identity.deviceId;
     if (isMe) {
       // Eigenes Konto: Verwalter-Daten entfernen
       try {
@@ -462,7 +462,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       const encName = typeof msg.display_name_encrypted === 'string' ? msg.display_name_encrypted : '';
       if (encName && identity.privateKeyJwk) {
         try {
-          const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.aregolandId, encName);
+          const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
           if (dec) name = dec;
         } catch { /* Kontakt-ID als Rückfall */ }
       }
@@ -483,7 +483,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt — lokal mit dem
     // eigenen Private-Key entschlüsseln, bevor die Einstellung angewendet wird.
     if (identity?.privateKeyJwk) {
-      void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.aregolandId);
+      void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.deviceId);
     }
     window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
     showFlashToast(childSettingToastText(kategorie), 'blue');
@@ -507,7 +507,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const kind = msg.kind === 'call' ? 'call' : 'message';
     addPendingChildRequest({
       childId,
-      fromAregolandId: fromId,
+      fromDeviceId: fromId,
       fromDisplayName: typeof msg.from_display_name === 'string' && msg.from_display_name ? msg.from_display_name : fromId,
       fromPublicKeyJwk: (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
         ? msg.from_public_key_jwk as JsonWebKey : undefined,
@@ -539,7 +539,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!decision) return;
     const fromName = typeof msg.from_display_name === 'string' && msg.from_display_name
       ? msg.from_display_name : fromId;
-    addChildDecisionNotice({ childId, fromAregolandId: fromId, fromDisplayName: fromName, decision });
+    addChildDecisionNotice({ childId, fromDeviceId: fromId, fromDisplayName: fromName, decision });
 
     const childName = getChildDisplayName(childId);
     const verb = decision === 'accepted' ? 'angenommen' : decision === 'blocked' ? 'blockiert' : 'abgelehnt';
@@ -627,7 +627,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
     const signature = typeof msg.signature === 'string' ? msg.signature : null;
     const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
-    if (typeof msg.child_id === 'string' && msg.child_id !== identity.aregolandId) return;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) return;
     if (!parentId || !signature || !timestamp) {
       console.warn('[154q] child_calendar_sub_approved ohne Signatur verworfen');
       return;
@@ -641,7 +641,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[154q] Verwalter-Public-Key nicht auflösbar — Kalender-Freigabe verworfen');
       return;
     }
-    const dataToVerify = identity.aregolandId + 'approve_calendar_sub' + spaceId + timestamp;
+    const dataToVerify = identity.deviceId + 'approve_calendar_sub' + spaceId + timestamp;
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[154q] child_calendar_sub_approved mit ungültiger Signatur verworfen');
@@ -654,7 +654,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const encName = typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : '';
     if (encName && identity.privateKeyJwk) {
       try {
-        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.aregolandId, encName);
+        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
         if (dec) spaceName = dec;
       } catch { /* Raum-ID als Rückfall */ }
     } else if (typeof msg.space_name === 'string' && msg.space_name) {

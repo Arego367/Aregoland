@@ -107,10 +107,10 @@ async function postWithRetry(url: string, body: string): Promise<PostResult> {
 async function signOwnership(
   kind: PairingKind,
   identity: UserIdentity,
-  targetAregolandId: string,
+  targetDeviceId: string,
   timestamp: number,
 ): Promise<string | null> {
-  const canonical = `${kind}|${identity.aregolandId}|${targetAregolandId}|${timestamp}`;
+  const canonical = `${kind}|${identity.deviceId}|${targetDeviceId}|${timestamp}`;
   try {
     return await signData(getSigningKey(identity), canonical);
   } catch {
@@ -128,7 +128,7 @@ async function signOwnership(
  */
 async function sealOwnName(
   full: ContactSharePayload,
-  targetAregolandId: string,
+  targetDeviceId: string,
   recipientPublicKeyJwk: JsonWebKey,
 ): Promise<string> {
   const fields = loadDiscoverableFields();
@@ -136,7 +136,7 @@ async function sealOwnName(
     displayName: full.displayName,
     ...(fields.alId && full.al_id ? { al_id: full.al_id } : {}),
   };
-  return encryptStringForRecipient(targetAregolandId, recipientPublicKeyJwk, JSON.stringify(content));
+  return encryptStringForRecipient(targetDeviceId, recipientPublicKeyJwk, JSON.stringify(content));
 }
 
 /** Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey (Signatur-/
@@ -150,9 +150,9 @@ function strippedPayload(full: ContactSharePayload): ContactSharePayload {
 /** Holt den Public-Key des Ziels aus dem Verzeichnis (für das Sealen des
  *  eigenen Namens bei der Kontakt-Anfrage). null, wenn das Ziel nicht im
  *  Verzeichnis steht (z.B. Kind/privates Konto) — dann Klartext-Fallback. */
-async function fetchDirectoryPublicKey(aregolandId: string): Promise<JsonWebKey | null> {
+async function fetchDirectoryPublicKey(deviceId: string): Promise<JsonWebKey | null> {
   try {
-    const res = await fetch(`/directory/public-key?aregoland_id=${encodeURIComponent(aregolandId)}`);
+    const res = await fetch(`/directory/public-key?aregoland_id=${encodeURIComponent(deviceId)}`);
     if (!res.ok) return null;
     const j = await res.json();
     return j && typeof j === "object" && j.public_key_jwk ? (j.public_key_jwk as JsonWebKey) : null;
@@ -164,22 +164,22 @@ async function fetchDirectoryPublicKey(aregolandId: string): Promise<JsonWebKey 
 async function deliverShare(
   kind: "sym-pairing" | "contact-request",
   identity: UserIdentity | null,
-  targetAregolandId: string,
+  targetDeviceId: string,
   recipientPublicKeyJwk?: JsonWebKey | null,
 ): Promise<PostResult> {
   if (!identity) return { ok: false, status: 0, error: null, delivered: null };
   const full = createSharePayload(identity, 24 * 60 * 60 * 1000);
   const timestamp = Date.now();
-  const signature = await signOwnership(kind, identity, targetAregolandId, timestamp);
+  const signature = await signOwnership(kind, identity, targetDeviceId, timestamp);
   if (!signature) return { ok: false, status: 0, error: null, delivered: null };
-  const url = `${location.protocol}//${location.host}/${kind}/${encodeURIComponent(targetAregolandId)}`;
+  const url = `${location.protocol}//${location.host}/${kind}/${encodeURIComponent(targetDeviceId)}`;
 
   // 366x: Ist der Empfänger-Pubkey bekannt (Sym-Pairing: aus dem gescannten/
   // eingelösten Code in der Hand; Kontakt-Anfrage: aus dem Verzeichnis-Lookup),
   // sealen wir den eigenen Namen für das Ziel — der Server sieht nur Ciphertext.
   if (recipientPublicKeyJwk) {
     try {
-      const sealed = await sealOwnName(full, targetAregolandId, recipientPublicKeyJwk);
+      const sealed = await sealOwnName(full, targetDeviceId, recipientPublicKeyJwk);
       const body = JSON.stringify({
         payload: encodePayload(strippedPayload(full)),
         sealed,
@@ -202,8 +202,8 @@ async function deliverShare(
 /** Anzeigename eines Ziels aus den lokalen Kontakten (nur für die Hinweis-Karte
  *  bei Touch-Konten — bei Verzeichnis-Anfragen an Nicht-Kontakte bleibt er leer
  *  und die Karte zeigt einen neutralen Platzhalter). */
-function resolveTargetName(targetAregolandId: string): string | undefined {
-  return loadContacts().find((c) => c.aregolandId === targetAregolandId)?.displayName;
+function resolveTargetName(targetDeviceId: string): string | undefined {
+  return loadContacts().find((c) => c.deviceId === targetDeviceId)?.displayName;
 }
 
 /**
@@ -219,11 +219,11 @@ function resolveTargetName(targetAregolandId: string): string | undefined {
  *  Ohne Identität wird nicht eingereiht (der Aufrufer guardet das ohnehin). */
 function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
   if (result.status >= 400 && result.status < 500) {
-    removeContactOutbox(item.kind, item.targetAregolandId);
+    removeContactOutbox(item.kind, item.targetDeviceId);
     return;
   }
   if (result.delivered === true) {
-    removeContactOutbox(item.kind, item.targetAregolandId);
+    removeContactOutbox(item.kind, item.targetDeviceId);
     return;
   }
   if (result.delivered === false || (!result.ok && result.status === 0)) {
@@ -237,15 +237,15 @@ function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
  *  366x sealt den eigenen Namen damit für das Ziel. */
 export async function sendSymPairing(
   identity: UserIdentity | null,
-  targetAregolandId: string,
+  targetDeviceId: string,
   recipientPublicKeyJwk?: JsonWebKey | null,
 ): Promise<boolean> {
-  const result = await deliverShare("sym-pairing", identity, targetAregolandId, recipientPublicKeyJwk);
+  const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
   if (identity) {
     reconcileOutbox(result, {
       kind: "sym-pairing",
-      targetAregolandId,
-      targetDisplayName: resolveTargetName(targetAregolandId),
+      targetDeviceId,
+      targetDisplayName: resolveTargetName(targetDeviceId),
       recipientPublicKeyJwk: recipientPublicKeyJwk ?? null,
       queuedAt: Date.now(),
     });
@@ -266,21 +266,21 @@ export interface ContactRequestResult {
  *  Absender offen „nimmt keine Anfragen an" angezeigt bekommt. */
 export async function sendContactRequest(
   identity: UserIdentity | null,
-  targetAregolandId: string,
+  targetDeviceId: string,
 ): Promise<ContactRequestResult> {
   // 366x: Empfänger-Pubkey aus dem Verzeichnis holen, um den eigenen Namen für
   // das Ziel zu sealen. Steht das Ziel nicht im Verzeichnis (Kind/privates
   // Konto), gibt es keinen Pubkey → deliverShare fällt auf den Klartext-Weg
   // zurück (eine Anfrage darf nicht still scheitern).
-  const recipientPublicKeyJwk = await fetchDirectoryPublicKey(targetAregolandId);
-  const r = await deliverShare("contact-request", identity, targetAregolandId, recipientPublicKeyJwk);
+  const recipientPublicKeyJwk = await fetchDirectoryPublicKey(targetDeviceId);
+  const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk);
   if (identity) {
     // 371c: KEIN Pubkey speichern — beim Wiederholen wird der Verzeichnis-Pubkey
     // frisch geholt (er kann sich geändert haben / nachträglich da sein).
     reconcileOutbox(r, {
       kind: "contact-request",
-      targetAregolandId,
-      targetDisplayName: resolveTargetName(targetAregolandId),
+      targetDeviceId,
+      targetDisplayName: resolveTargetName(targetDeviceId),
       queuedAt: Date.now(),
     });
   }
@@ -306,7 +306,7 @@ interface ContactShareSealed {
 
 /**
  * Kontakt-Empfehlung (343b „Teilen" — Weg A): Der Empfehlende (`identity`)
- * tippt dem Ziel `targetAregolandId` die Kontaktkarte `recommended` an. Anders
+ * tippt dem Ziel `targetDeviceId` die Kontaktkarte `recommended` an. Anders
  * als bei Anfrage/Pairing reist hier NICHT die eigene Karte als Verbindungs-
  * Material, sondern die der empfohlenen Person — die eigene Karte (Payload)
  * dient nur dem Eigentümer-Nachweis (306).
@@ -327,26 +327,26 @@ interface ContactShareSealed {
  */
 export async function sendContactShare(
   identity: UserIdentity | null,
-  targetAregolandId: string,
-  recommended: { aregolandId: string; displayName: string },
+  targetDeviceId: string,
+  recommended: { deviceId: string; displayName: string },
 ): Promise<boolean> {
   if (!identity) return false;
   const timestamp = Date.now();
-  const signature = await signOwnership("contact-share", identity, targetAregolandId, timestamp);
+  const signature = await signOwnership("contact-share", identity, targetDeviceId, timestamp);
   if (!signature) return false;
-  const url = `${location.protocol}//${location.host}/contact-share/${encodeURIComponent(targetAregolandId)}`;
+  const url = `${location.protocol}//${location.host}/contact-share/${encodeURIComponent(targetDeviceId)}`;
 
   // 371c: Auftrag für die Outbox-Abrechnung (delivered:false → Wiederholung).
   const outboxItem: ContactOutboxItem = {
     kind: "contact-share",
-    targetAregolandId,
-    targetDisplayName: resolveTargetName(targetAregolandId),
-    recommended: { aregolandId: recommended.aregolandId, displayName: recommended.displayName },
+    targetDeviceId,
+    targetDisplayName: resolveTargetName(targetDeviceId),
+    recommended: { deviceId: recommended.deviceId, displayName: recommended.displayName },
     queuedAt: Date.now(),
   };
 
   // Empfänger-Pubkey aus dem lokalen Kontaktspeicher (Ziel ist ein eigener Kontakt).
-  const target = loadContacts().find((c) => c.aregolandId === targetAregolandId);
+  const target = loadContacts().find((c) => c.deviceId === targetDeviceId);
   if (target?.publicKeyJwk) {
     try {
       // Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey (für die
@@ -356,11 +356,11 @@ export async function sendContactShare(
       delete publicPayload.al_id;
       const sealedContent: ContactShareSealed = {
         fromDisplayName: identity.displayName,
-        recId: recommended.aregolandId,
+        recId: recommended.deviceId,
         recName: recommended.displayName,
       };
       const sealed = await encryptStringForRecipient(
-        targetAregolandId,
+        targetDeviceId,
         target.publicKeyJwk,
         JSON.stringify(sealedContent),
       );
@@ -383,7 +383,7 @@ export async function sendContactShare(
   const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
   const body = JSON.stringify({
     payload: encodePayload(myPayload),
-    recommended: { aregolandId: recommended.aregolandId, displayName: recommended.displayName },
+    recommended: { deviceId: recommended.deviceId, displayName: recommended.displayName },
     signature,
     timestamp,
   });
@@ -400,11 +400,11 @@ export async function sendContactShare(
 async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxItem): Promise<void> {
   try {
     if (item.kind === "sym-pairing") {
-      await sendSymPairing(identity, item.targetAregolandId, item.recipientPublicKeyJwk ?? null);
+      await sendSymPairing(identity, item.targetDeviceId, item.recipientPublicKeyJwk ?? null);
     } else if (item.kind === "contact-request") {
-      await sendContactRequest(identity, item.targetAregolandId);
+      await sendContactRequest(identity, item.targetDeviceId);
     } else if (item.kind === "contact-share" && item.recommended) {
-      await sendContactShare(identity, item.targetAregolandId, item.recommended);
+      await sendContactShare(identity, item.targetDeviceId, item.recommended);
     }
   } catch {
     /* nächster Versuch via Presence-Weckruf oder Mount-Drain */
@@ -420,15 +420,15 @@ async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxIt
  *    das `aregoland-contact-outbox-prompt`-Event für die Hinweis-Karte (App-
  *    Ebene, 1 bewusster Touch).
  */
-export function onContactTargetOnline(identity: UserIdentity | null, targetAregolandId: string): void {
+export function onContactTargetOnline(identity: UserIdentity | null, targetDeviceId: string): void {
   if (!identity) return;
-  const items = getContactOutboxForTarget(targetAregolandId);
+  const items = getContactOutboxForTarget(targetDeviceId);
   if (items.length === 0) return;
   if (requiresTouchToSign(identity)) {
     try {
       window.dispatchEvent(
         new CustomEvent("aregoland-contact-outbox-prompt", {
-          detail: { targetAregolandId, displayName: items[0].targetDisplayName ?? null },
+          detail: { targetDeviceId, displayName: items[0].targetDisplayName ?? null },
         }),
       );
     } catch {
@@ -463,10 +463,10 @@ export function flushContactOutbox(identity: UserIdentity | null): void {
  */
 export async function deliverContactOutboxNow(
   identity: UserIdentity | null,
-  targetAregolandId: string,
+  targetDeviceId: string,
 ): Promise<boolean> {
   if (!identity) return false;
-  const items = getContactOutboxForTarget(targetAregolandId);
+  const items = getContactOutboxForTarget(targetDeviceId);
   for (const item of items) await redeliverOutboxItem(identity, item);
-  return getContactOutboxForTarget(targetAregolandId).length === 0;
+  return getContactOutboxForTarget(targetDeviceId).length === 0;
 }

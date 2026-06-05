@@ -54,7 +54,7 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -69,12 +69,12 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 function encodeSharePayload(id) {
   const share = {
-    v: 1, aregolandId: id.aregolandId, displayName: 'Smoke',
+    v: 1, deviceId: id.deviceId, displayName: 'Smoke',
     publicKeyJwk: id.publicKeyJwk, exp: Date.now() + 86_400_000, n: 'smoke-nonce',
   };
   return Buffer.from(JSON.stringify(share)).toString('base64');
@@ -83,17 +83,17 @@ function encodeSharePayload(id) {
 // Signierter GET — liest das eigene Flag.
 async function getPolicy(id) {
   const ts = Date.now();
-  const sig = await signCanonical(id.privateKey, `contact-request-policy|${id.aregolandId}|${ts}`);
+  const sig = await signCanonical(id.privateKey, `contact-request-policy|${id.deviceId}|${ts}`);
   const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(id.publicKeyJwk) });
-  const res = await fetch(`${BASE}/contact-request-policy/${encodeURIComponent(id.aregolandId)}?${params}`);
+  const res = await fetch(`${BASE}/contact-request-policy/${encodeURIComponent(id.deviceId)}?${params}`);
   const data = await res.json().catch(() => ({}));
   return { status: res.status, data };
 }
 // Signierter POST — setzt das eigene Flag (optional mit fremdem Signierer).
 async function postPolicy(id, accept, { signer = id, signed = true, ts = Date.now() } = {}) {
-  const body = { aregolandId: id.aregolandId, accept, timestamp: ts, publicKeyJwk: id.publicKeyJwk };
+  const body = { deviceId: id.deviceId, accept, timestamp: ts, publicKeyJwk: id.publicKeyJwk };
   if (signed) {
-    body.signature = await signCanonical(signer.privateKey, `contact-request-policy|${id.aregolandId}|${accept ? 1 : 0}|${ts}`);
+    body.signature = await signCanonical(signer.privateKey, `contact-request-policy|${id.deviceId}|${accept ? 1 : 0}|${ts}`);
   }
   const res = await fetch(`${BASE}/contact-request-policy`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -103,7 +103,7 @@ async function postPolicy(id, accept, { signer = id, signed = true, ts = Date.no
 }
 async function sendContactRequest(sender, targetId) {
   const ts = Date.now();
-  const sig = await signCanonical(sender.privateKey, `contact-request|${sender.aregolandId}|${targetId}|${ts}`);
+  const sig = await signCanonical(sender.privateKey, `contact-request|${sender.deviceId}|${targetId}|${ts}`);
   const res = await fetch(`${BASE}/contact-request/${encodeURIComponent(targetId)}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ payload: encodeSharePayload(sender), signature: sig, timestamp: ts }),
@@ -165,7 +165,7 @@ async function run() {
     });
 
     await check('/contact-request bei aus → 403 requests_disabled (nicht zugestellt)', async () => {
-      const { status, data } = await sendContactRequest(alice, victim.aregolandId);
+      const { status, data } = await sendContactRequest(alice, victim.deviceId);
       assertEq(status, 403, 'status');
       assertEq(data.error, 'requests_disabled', 'error');
     });
@@ -174,7 +174,7 @@ async function run() {
       const post = await postPolicy(victim, true);
       assertEq(post.status, 200, 'post status');
       assertEq(post.data.accept, true, 'post accept');
-      const req = await sendContactRequest(alice, victim.aregolandId);
+      const req = await sendContactRequest(alice, victim.deviceId);
       assertEq(req.status, 202, 'request status');
       assertTrue(req.data.buffered === true || req.data.delivered === true, 'buffered oder delivered');
     });

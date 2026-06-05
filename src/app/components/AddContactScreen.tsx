@@ -43,7 +43,7 @@ type AddTab = 'shortcode' | 'qr';
 
 /** Treffer aus der öffentlichen Verzeichnis-Suche (`GET /directory`). */
 interface DirectoryProfile {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   firstName: string;
   lastName: string;
@@ -173,7 +173,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
   // Server-Registrieren des Kurzcodes (registerShortCode) für jüngere Stufen.
   const myCodeBlocked = (loadFsk()?.level ?? 0) < 12;
   // Hinweis: Gegenseitiger Kontakt-Austausch läuft automatisch über den
-  // persistenten Inbox-Listener in App.tsx (inbox:<myAregolandId>).
+  // persistenten Inbox-Listener in App.tsx (inbox:<myDeviceId>).
   // Kein separater WebSocket nötig — funktioniert auch wenn dieses Modal geschlossen ist.
 
   const generate = useCallback(async () => {
@@ -338,7 +338,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
 // ── Suchen Tab (öffentliche Verzeichnis-Suche) ───────────────────────────────
 
 function profileName(p: DirectoryProfile): string {
-  return [p.firstName, p.lastName].filter(Boolean).join(' ') || p.displayName || p.nickname || p.aregolandId;
+  return [p.firstName, p.lastName].filter(Boolean).join(' ') || p.displayName || p.nickname || p.deviceId;
 }
 
 /**
@@ -363,11 +363,11 @@ function SearchView({
 
   const sendRequest = async (p: DirectoryProfile) => {
     if (!identity) return;
-    setReqState((s) => ({ ...s, [p.aregolandId]: 'sending' }));
-    const r = await sendContactRequest(identity, p.aregolandId);
+    setReqState((s) => ({ ...s, [p.deviceId]: 'sending' }));
+    const r = await sendContactRequest(identity, p.deviceId);
     setReqState((s) => ({
       ...s,
-      [p.aregolandId]: r.ok ? 'sent' : r.reason === 'requests_disabled' ? 'disabled' : 'failed',
+      [p.deviceId]: r.ok ? 'sent' : r.reason === 'requests_disabled' ? 'disabled' : 'failed',
     }));
   };
 
@@ -384,7 +384,7 @@ function SearchView({
       return (
         profileName(p).toLowerCase().includes(needle) ||
         p.nickname.toLowerCase().includes(needle) ||
-        p.aregolandId.toLowerCase().includes(needle)
+        p.deviceId.toLowerCase().includes(needle)
       );
     })
     .sort((a, b) => {
@@ -475,10 +475,10 @@ function SearchView({
       {visible.length > 0 && (
         <div className="space-y-2" role="list">
           {visible.map((p) => {
-            const state = reqState[p.aregolandId] ?? 'idle';
+            const state = reqState[p.deviceId] ?? 'idle';
             return (
               <div
-                key={p.aregolandId}
+                key={p.deviceId}
                 role="listitem"
                 className="flex items-center justify-between gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50"
               >
@@ -491,7 +491,7 @@ function SearchView({
                     {p.nickname && <div className="text-[11px] text-gray-500 truncate">@{p.nickname}</div>}
                     {/* 367e: Nur die kurze AL-ID zeigen, wenn freigegeben. Ist sie
                         ausgeblendet (al_id null), keine ID anzeigen — die lange
-                        aregolandId bleibt im Hintergrund für „Anfrage", wird aber
+                        deviceId bleibt im Hintergrund für „Anfrage", wird aber
                         nie sichtbar geleakt. */}
                     {p.al_id && <div className="text-[11px] text-gray-600 font-mono truncate">{p.al_id}</div>}
                   </div>
@@ -559,10 +559,10 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
    * (geteilt mit dem Annehmen einer Kontakt-Anfrage, 343a).
    */
   const sendSymPairingHandshake = (
-    targetAregolandId: string,
+    targetDeviceId: string,
     recipientPublicKeyJwk?: JsonWebKey | null,
   ): Promise<boolean> =>
-    sendSymPairing(identity, targetAregolandId, recipientPublicKeyJwk);
+    sendSymPairing(identity, targetDeviceId, recipientPublicKeyJwk);
 
   const processPayload = (payload: ContactSharePayload) => {
     if (isChildLocked()) {
@@ -579,20 +579,20 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     }
     markNonceUsed(payload.n);
     const contact: StoredContact = {
-      aregolandId: payload.aregolandId,
+      deviceId: payload.deviceId,
       displayName: payload.displayName,
       publicKeyJwk: payload.publicKeyJwk,
       addedAt: new Date().toISOString(),
       ...(payload.al_id ? { alId: payload.al_id } : {}),
     };
     saveContact(contact);
-    setContactStatus(payload.aregolandId, "mutual");
+    setContactStatus(payload.deviceId, "mutual");
     setPairingWarning('');
     // Lokaler Kontakt ist schon gespeichert — der Handshake darf parallel
     // laufen. Schlägt er endgültig fehl, sehen wir das in der Success-View.
     // 366x: Der gescannte/eingelöste Code trägt den Pubkey der Gegenseite — damit
     // sealt der Handshake unseren eigenen Namen für sie (Server nur Ciphertext).
-    sendSymPairingHandshake(payload.aregolandId, payload.publicKeyJwk).then((ok) => {
+    sendSymPairingHandshake(payload.deviceId, payload.publicKeyJwk).then((ok) => {
       if (!ok) setPairingWarning(t('addContact.pairingDeliveryFailed'));
     });
     setSuccess(contact);
@@ -673,7 +673,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         </div>
         <div>
           <h3 className="text-xl font-bold text-white">{success.displayName}</h3>
-          <p className="text-sm text-gray-400 font-mono mt-1">{success.alId ?? success.aregolandId}</p>
+          <p className="text-sm text-gray-400 font-mono mt-1">{success.alId ?? success.deviceId}</p>
         </div>
         <p className="text-sm text-gray-400">{t('addContact.contactAdded')}</p>
         <div className="flex items-center gap-2 bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-2">
@@ -834,10 +834,10 @@ export function AddContactScreen({
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
-        const myId = identity.aregolandId;
-        const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
+        const myId = identity.deviceId;
+        const contactIds = new Set(loadContacts().map((c) => c.deviceId));
         const profiles: DirectoryProfile[] = (data.profiles ?? []).filter(
-          (p: DirectoryProfile) => p.aregolandId !== myId && !contactIds.has(p.aregolandId) && !isBlocked(p.aregolandId),
+          (p: DirectoryProfile) => p.deviceId !== myId && !contactIds.has(p.deviceId) && !isBlocked(p.deviceId),
         );
         setDir({ loaded: true, loading: false, error: '', profiles });
       } else {

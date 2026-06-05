@@ -74,7 +74,7 @@ async function getSearchSigned(identity, query) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 function ids(json) {
-  return new Set((json?.profiles ?? []).map((p) => p.aregolandId));
+  return new Set((json?.profiles ?? []).map((p) => p.deviceId));
 }
 
 // Persona einrichten: user_auth-Zeile via /eudi/register, FSK setzen via

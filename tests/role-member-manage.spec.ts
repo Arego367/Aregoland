@@ -28,9 +28,9 @@ function buildSpace(ownerId: string) {
     visibility: 'private',
     fsk: 18,
     members: [
-      { aregolandId: ownerId, displayName: 'Aras', role: 'founder', roles: ['founder'], joinedAt: now },
-      { aregolandId: 'user-berta', displayName: 'Berta', role: 'guest', roles: ['guest'], joinedAt: now },
-      { aregolandId: 'user-carl', displayName: 'Carl', role: 'admin', roles: ['admin'], joinedAt: now },
+      { deviceId: ownerId, displayName: 'Aras', role: 'founder', roles: ['founder'], joinedAt: now },
+      { deviceId: 'user-berta', displayName: 'Berta', role: 'guest', roles: ['guest'], joinedAt: now },
+      { deviceId: 'user-carl', displayName: 'Carl', role: 'admin', roles: ['admin'], joinedAt: now },
     ],
     posts: [],
     channels: [{
@@ -74,7 +74,7 @@ async function seedAndOpenSpace(page: Page) {
   if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
   await page.waitForTimeout(500);
 
-  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').aregolandId);
+  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
   const space = buildSpace(ownerId);
   await page.evaluate(({ space }) => {
     localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
@@ -94,12 +94,12 @@ async function seedAndOpenSpace(page: Page) {
   await page.waitForTimeout(800);
 }
 
-async function memberRoles(page: Page, aregolandId: string): Promise<string[]> {
+async function memberRoles(page: Page, deviceId: string): Promise<string[]> {
   return page.evaluate((id) => {
     const spaces = JSON.parse(localStorage.getItem('aregoland_spaces') || '[]');
-    const m = (spaces[0]?.members ?? []).find((x: { aregolandId: string }) => x.aregolandId === id);
+    const m = (spaces[0]?.members ?? []).find((x: { deviceId: string }) => x.deviceId === id);
     return m?.roles ?? [];
-  }, aregolandId);
+  }, deviceId);
 }
 
 async function openRolesSection(page: Page) {

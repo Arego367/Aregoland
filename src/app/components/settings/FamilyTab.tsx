@@ -224,7 +224,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         try {
           const ts = new Date().toISOString();
           const sig = await signData(getSigningKey(identity), g.childId + 'approve_contact' + g.contactId + ts);
-          const callPermit = await buildCallPermit(getSigningKey(identity), identity.aregolandId, g.childId, g.contactId);
+          const callPermit = await buildCallPermit(getSigningKey(identity), identity.deviceId, g.childId, g.contactId);
           // 368c: Kontakt-Anzeigename Ende-zu-Ende fürs Kind verschlüsseln (PWCv1),
           // damit der Server ihn beim Schein-Erneuern nicht im Klartext sieht.
           // Schlüssel aus dem Verwalter-Cache (kein linkedChildren-State-Dep im Effekt).
@@ -238,7 +238,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              parent_id: identity.aregolandId,
+              parent_id: identity.deviceId,
               child_id: g.childId,
               contact_aregoland_id: g.contactId,
               display_name_encrypted: displayNameEncrypted,
@@ -257,7 +257,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 recordGuardianAudit({
                   auditId: data.audit_id,
                   childId: g.childId,
-                  guardianId: identity.aregolandId,
+                  guardianId: identity.deviceId,
                   kategorie: "contact_approval",
                   aktion: "approve_contact",
                   detail: g.contactDisplayName,
@@ -290,9 +290,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // einfügen" aus dem Kontakt-Profil (Aufgabe 81).
       await approveContactForChild({
         signingKey: getSigningKey(identity),
-        guardianId: identity.aregolandId,
+        guardianId: identity.deviceId,
         childId: req.childId,
-        contactAregolandId: req.fromAregolandId,
+        contactDeviceId: req.fromDeviceId,
         contactDisplayName: req.fromDisplayName,
         contactPublicKeyJwk: req.fromPublicKeyJwk,
         childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk ?? null,
@@ -365,7 +365,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           try { await scanner.stop(); } catch {}
           try { scanner.clear(); } catch {}
           parentScannerRef.current = null;
-          const childId = identity?.aregolandId ?? '';
+          const childId = identity?.deviceId ?? '';
           if (!childId || !parentId) { setParentScanActive(false); return; }
           if (parentId === childId) {
             setParentScanActive(false);
@@ -464,7 +464,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               const ts = new Date().toISOString();
               const sig = await signData(getSigningKey(identity!), vid + 'child_settings' + ts);
               const params = new URLSearchParams({
-                requester_id: identity!.aregolandId,
+                requester_id: identity!.deviceId,
                 signature: sig,
                 timestamp: ts,
               });
@@ -583,7 +583,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            guardian_id: identity.aregolandId,
+            guardian_id: identity.deviceId,
             child_id: activeChild.child_id,
             kategorie,
             aktion,
@@ -647,7 +647,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       try {
         const ts = new Date().toISOString();
         const sig = await signData(getSigningKey(identity), activeChild.child_id + 'audit' + ts);
-        const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
+        const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
         const resp = await fetch(`/child-settings/audit/${encodeURIComponent(activeChild.child_id)}?${params}`);
         if (resp.ok) {
           const data = await resp.json();
@@ -700,12 +700,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         let famCats: Record<string, string[]> = {};
         try { famCats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}') || {}; } catch { famCats = {}; }
         for (const c of loadContacts()) {
-          if (!c.aregolandId || !c.publicKeyJwk || c.aregolandId === identity.aregolandId) continue;
-          if (!Array.isArray(famCats[c.aregolandId]) || !famCats[c.aregolandId].includes('family')) continue;
-          if (encrypted[c.aregolandId]) continue;
+          if (!c.deviceId || !c.publicKeyJwk || c.deviceId === identity.deviceId) continue;
+          if (!Array.isArray(famCats[c.deviceId]) || !famCats[c.deviceId].includes('family')) continue;
+          if (encrypted[c.deviceId]) continue;
           try {
-            encrypted[c.aregolandId] = await encryptGuardianSettingPayload(
-              c.aregolandId, c.publicKeyJwk, profileJson,
+            encrypted[c.deviceId] = await encryptGuardianSettingPayload(
+              c.deviceId, c.publicKeyJwk, profileJson,
             );
           } catch { /* Kontakt-Schlüssel unbrauchbar — überspringen */ }
         }
@@ -747,7 +747,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         const resp = await fetch('/child-settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.aregolandId, nickname_self_edit: newVal }),
+          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.deviceId, nickname_self_edit: newVal }),
         });
         if (resp.ok) {
           setChildNickSelfEdit(newVal);
@@ -779,7 +779,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         const resp = await fetch('/child-settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.aregolandId, calls_enabled: newVal }),
+          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.deviceId, calls_enabled: newVal }),
         });
         if (resp.ok) {
           setChildCallsEnabled(newVal);
@@ -973,7 +973,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </div>
 
               <SettingsCard>
-                <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">Aregoland-ID</p>
+                <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">Geräte-ID</p>
                 <p className="text-sm text-gray-400 font-mono">{activeChild.child_id}</p>
               </SettingsCard>
             </>}
@@ -1082,7 +1082,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         {auditDetailMap.get(entry.id) && (
                           <p className="text-xs text-gray-300">{auditDetailMap.get(entry.id)}</p>
                         )}
-                        <p className="text-[10px] text-gray-600 mt-0.5">von {entry.guardian_id === identity?.aregolandId ? 'dir' : entry.guardian_id}</p>
+                        <p className="text-[10px] text-gray-600 mt-0.5">von {entry.guardian_id === identity?.deviceId ? 'dir' : entry.guardian_id}</p>
                       </div>
                     ))}
                   </div>
@@ -1093,7 +1093,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 try {
                   const ts = new Date().toISOString();
                   const sig = await signData(getSigningKey(identity), activeChild.child_id + 'export' + ts);
-                  const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
+                  const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
                   const resp = await fetch(`/child-settings/export/${encodeURIComponent(activeChild.child_id)}?${params}`);
                   if (resp.ok) {
                     const data = await resp.json();
@@ -1254,7 +1254,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm shrink-0">{initial}</div>
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-sm text-white truncate">{req.fromDisplayName}</div>
-                          <div className="text-[11px] text-gray-500 font-mono truncate">{req.fromAregolandId}</div>
+                          <div className="text-[11px] text-gray-500 font-mono truncate">{req.fromDeviceId}</div>
                           <div className="flex items-center gap-1.5 text-xs text-pink-300/80 mt-1">
                             <Icon size={12} className="shrink-0" />
                             <span className="truncate">{t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
@@ -1342,7 +1342,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm shrink-0" aria-hidden="true">{initial}</div>
                       <div className="flex-1 min-w-0">
                         <div className="font-medium text-sm text-white truncate">{n.fromDisplayName}</div>
-                        <div className="text-[11px] text-gray-500 font-mono truncate">{n.fromAregolandId}</div>
+                        <div className="text-[11px] text-gray-500 font-mono truncate">{n.fromDeviceId}</div>
                         <div className={`text-xs mt-1 ${tone}`}>{t(decisionKey, { child: childName })}</div>
                         <div className="text-[11px] text-gray-400 mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.decidedAt) })}</div>
                       </div>
@@ -1450,11 +1450,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 const newVal = !childVerwalterEinstellungenErlaubt;
                 try {
                   const ts = new Date().toISOString();
-                  const sig = await signData(getSigningKey(identity), identity.aregolandId + 'self_determination' + ts);
+                  const sig = await signData(getSigningKey(identity), identity.deviceId + 'self_determination' + ts);
                   const resp = await fetch('/child-settings/self-determination', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ child_id: identity.aregolandId, guardian_settings_allowed: newVal, signature: sig, timestamp: ts }),
+                    body: JSON.stringify({ child_id: identity.deviceId, guardian_settings_allowed: newVal, signature: sig, timestamp: ts }),
                   });
                   if (resp.ok) setChildVerwalterEinstellungenErlaubt(newVal);
                 } catch (err) { console.error('self-determination Fehler:', err); }
@@ -1479,9 +1479,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   setChildAuditLoading(true);
                   try {
                     const ts = new Date().toISOString();
-                    const sig = await signData(getSigningKey(identity), identity.aregolandId + 'audit' + ts);
-                    const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
-                    const resp = await fetch(`/child-settings/audit/${encodeURIComponent(identity.aregolandId)}?${params}`);
+                    const sig = await signData(getSigningKey(identity), identity.deviceId + 'audit' + ts);
+                    const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
+                    const resp = await fetch(`/child-settings/audit/${encodeURIComponent(identity.deviceId)}?${params}`);
                     if (resp.ok) { const data = await resp.json(); setChildAuditLog(data.audits ?? []); }
                   } catch (err) { console.error('audit-log Fehler:', err); }
                   setChildAuditLoading(false);

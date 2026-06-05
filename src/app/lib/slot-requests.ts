@@ -17,7 +17,7 @@ export type SlotRequestStatus = "pending" | "accepted" | "declined" | "countered
 /** Eingehende Anfrage (Empfänger-Inbox). */
 export interface ReceivedSlotRequest {
   requestId: string;
-  requesterAregolandId: string;
+  requesterDeviceId: string;
   requesterName: string;
   candidates: SlotCandidate[];
   note?: string;
@@ -43,7 +43,7 @@ export interface ReceivedSlotRequest {
 /** Eigene gesendete Anfrage (Sender-Outbox). */
 export interface OutboxSlotRequest {
   requestId: string;
-  recipientAregolandId: string;
+  recipientDeviceId: string;
   recipientName: string;
   candidates: SlotCandidate[];
   note?: string;

@@ -1,7 +1,7 @@
 // 1216: MLS-KeyPackage-Verwaltung pro Gerät.
 //
 // Jedes Gerät erzeugt einen Vorrat an KeyPackages (RFC 9420 §10), legt sie
-// auf dem Server unter `(aregolandId, deviceId)` ab und konsumiert genau
+// auf dem Server unter `(deviceId, registrationId)` ab und konsumiert genau
 // einen pro neuem Beitritt. Analog zu den 1175a/1213-PreKey-Bundles, nur
 // dass MLS-KeyPackages eine eigene Wire-Form haben (`encodeMlsMessage` mit
 // Wireformat `mls_key_package`).
@@ -142,8 +142,8 @@ export interface MlsKeyPackagePublishResult {
 }
 
 export async function publishKeyPackages(args: {
-  aregolandId: string;
-  deviceId: number;
+  deviceId: string;
+  registrationId: number;
   identityKey: string;
   signingKey: SigningKey;
   packages: GeneratedKeyPackage[];
@@ -156,14 +156,14 @@ export async function publishKeyPackages(args: {
 }): Promise<MlsKeyPackagePublishResult> {
   const timestamp = new Date().toISOString();
   const encodedList = args.packages.map(p => p.encodedPublic);
-  const dataToSign = args.aregolandId + ':mls:' + args.deviceId + ':' + timestamp;
+  const dataToSign = args.deviceId + ':mls:' + args.registrationId + ':' + timestamp;
   const signature = await signData(args.signingKey, dataToSign);
   const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages`, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify({
-      aregoland_id: args.aregolandId,
-      device_id: args.deviceId,
+      aregoland_id: args.deviceId,
+      device_id: args.registrationId,
       identity_key: args.identityKey,
       key_packages: encodedList,
       public_key_jwk: args.publicKeyJwk,
@@ -183,12 +183,12 @@ export async function publishKeyPackages(args: {
   };
 }
 
-/** Holt ein konsumierbares KeyPackage für genau eine aregolandId (= ein Gerät,
- *  Aufgabe 340b). Weitere Geräte einer Person sind eigene aregolandIds und werden
+/** Holt ein konsumierbares KeyPackage für genau eine deviceId (= ein Gerät,
+ *  Aufgabe 340b). Weitere Geräte einer Person sind eigene deviceIds und werden
  *  vom Aufrufer (Konto→Geräte-Fanout, `resolveAccountDevices`) separat aufgelöst.
  *  Liefert die Wire-Form (Base64) oder `null`, wenn der Server keinen Vorrat hat. */
-export async function fetchKeyPackageForUser(aregolandId: string): Promise<string | null> {
-  const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(aregolandId)}`);
+export async function fetchKeyPackageForUser(deviceId: string): Promise<string | null> {
+  const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(deviceId)}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`mls/keypackages fetch failed: ${res.status}`);
   const json = await res.json();
@@ -200,27 +200,27 @@ export interface KeyPackageStatus {
   totalForUser: number;
 }
 
-export async function getKeyPackageStatus(aregolandId: string): Promise<KeyPackageStatus> {
-  const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(aregolandId)}/status`);
+export async function getKeyPackageStatus(deviceId: string): Promise<KeyPackageStatus> {
+  const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(deviceId)}/status`);
   if (!res.ok) return { totalForUser: 0 };
   const json = await res.json();
   return { totalForUser: Number(json?.remaining) || 0 };
 }
 
 export async function deleteOwnKeyPackages(args: {
-  aregolandId: string;
-  deviceId: number;
+  deviceId: string;
+  registrationId: number;
   signingKey: SigningKey;
   /** Selbst-zertifizierender Public-Key, siehe publishKeyPackages (Aufgabe 325). */
   publicKeyJwk?: JsonWebKey;
 }): Promise<boolean> {
   const timestamp = new Date().toISOString();
-  const dataToSign = args.aregolandId + ':mls-delete:' + args.deviceId + ':' + timestamp;
+  const dataToSign = args.deviceId + ':mls-delete:' + args.registrationId + ':' + timestamp;
   let signature: string;
   try { signature = await signData(args.signingKey, dataToSign); } catch { return false; }
   try {
     const res = await fetch(
-      `${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(args.aregolandId)}/${args.deviceId}`,
+      `${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(args.deviceId)}/${args.registrationId}`,
       {
         method: 'DELETE',
         headers: JSON_HEADERS,

@@ -187,12 +187,12 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                     if (identity) {
                       try {
                         const ts = new Date().toISOString();
-                        const sig = await signData(getSigningKey(identity), identity.aregolandId + 'eudi_upgrade' + level + ts);
+                        const sig = await signData(getSigningKey(identity), identity.deviceId + 'eudi_upgrade' + level + ts);
                         const resp = await fetch('/fsk/eudi-upgrade', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
-                            aregoland_id: identity.aregolandId,
+                            aregoland_id: identity.deviceId,
                             verified_age: level,
                             signature: sig,
                             timestamp: ts,

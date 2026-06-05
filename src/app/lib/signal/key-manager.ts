@@ -92,7 +92,7 @@ export interface KeyManagerResult {
  * - Prüft Signed-Pre-Key-Rotation
  * - Füllt One-Time-Pre-Keys auf
  *
- * @param aregolandId - Die Arego-ID des Nutzers
+ * @param deviceId - Die Arego-ID des Nutzers
  * @param signingKey - Signatur-Backend (Software-JWK oder WebAuthn)
  * @param serverBaseUrl - Server-URL für Pre-Key-Upload
  * @param publicKeyJwk - ECDSA-P-256-Public-Key des Nutzers. Wird bei Upload/
@@ -102,7 +102,7 @@ export interface KeyManagerResult {
  *   den Verzeichnis-Schlüssel zurück — der bei Kindern fehlt bzw. nach TTL abläuft.
  */
 export async function initializeKeyManager(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   serverBaseUrl: string,
   publicKeyJwk?: JsonWebKey,
@@ -164,7 +164,7 @@ export async function initializeKeyManager(
   // oben generiert UND persistiert. Kein Re-Derive/Neugenerieren mehr (Audit 135 B3).
   if (needsSignedPreKeyRotation && signedPreKey) {
     await uploadPreKeyBundle(
-      aregolandId,
+      deviceId,
       signingKey,
       serverBaseUrl,
       identityKeyPair,
@@ -181,7 +181,7 @@ export async function initializeKeyManager(
   // (neue Identität / Rotation) überspringen — gerade ist 50/50 hochgeladen.
   if (!needsSignedPreKeyRotation) {
     try {
-      await checkAndReplenishIfNeeded(aregolandId, signingKey, serverBaseUrl, store, publicKeyJwk);
+      await checkAndReplenishIfNeeded(deviceId, signingKey, serverBaseUrl, store, publicKeyJwk);
     } catch {
       // Best-Effort — App-Start nicht blockieren
     }
@@ -194,7 +194,7 @@ export async function initializeKeyManager(
  * Prüft ob One-Time-Pre-Keys nachgefüllt werden müssen und füllt auf.
  */
 export async function replenishIfNeeded(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   serverBaseUrl: string,
   store: SignalStore,
@@ -209,7 +209,7 @@ export async function replenishIfNeeded(
   await saveMeta(meta);
 
   if (newPreKeys.length > 0) {
-    await replenishPreKeys(aregolandId, signingKey, serverBaseUrl, newPreKeys, publicKeyJwk);
+    await replenishPreKeys(deviceId, signingKey, serverBaseUrl, newPreKeys, publicKeyJwk);
   }
 }
 
@@ -224,7 +224,7 @@ export async function replenishIfNeeded(
  * `initializeKeyManager` selbst noch nicht hochgeladen hat. Kein Replenish.
  */
 export async function checkAndReplenishIfNeeded(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   serverBaseUrl: string,
   store: SignalStore,
@@ -232,7 +232,7 @@ export async function checkAndReplenishIfNeeded(
 ): Promise<void> {
   let remaining: number;
   try {
-    const resp = await fetch(`${serverBaseUrl}/prekeys/${encodeURIComponent(aregolandId)}/status`);
+    const resp = await fetch(`${serverBaseUrl}/prekeys/${encodeURIComponent(deviceId)}/status`);
     if (!resp.ok) return;
     const data = await resp.json();
     remaining = typeof data?.remaining_one_time_pre_keys === 'number'
@@ -241,7 +241,7 @@ export async function checkAndReplenishIfNeeded(
   } catch {
     return;
   }
-  await replenishIfNeeded(aregolandId, signingKey, serverBaseUrl, store, remaining, publicKeyJwk);
+  await replenishIfNeeded(deviceId, signingKey, serverBaseUrl, store, remaining, publicKeyJwk);
 }
 
 /**
@@ -252,13 +252,13 @@ export async function checkAndReplenishIfNeeded(
  * Server-Cascade-Detail — hier dokumentieren wir die Client-Verantwortung).
  */
 export async function deletePreKeyBundleFromServer(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   serverBaseUrl: string,
   publicKeyJwk?: JsonWebKey,
 ): Promise<boolean> {
   const timestamp = new Date().toISOString();
-  const dataToSign = aregolandId + 'delete' + timestamp;
+  const dataToSign = deviceId + 'delete' + timestamp;
   let signature: string;
   try {
     signature = await signData(signingKey, dataToSign);
@@ -266,7 +266,7 @@ export async function deletePreKeyBundleFromServer(
     return false;
   }
   try {
-    const resp = await fetch(`${serverBaseUrl}/prekeys/${encodeURIComponent(aregolandId)}`, {
+    const resp = await fetch(`${serverBaseUrl}/prekeys/${encodeURIComponent(deviceId)}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ signature, timestamp, public_key_jwk: publicKeyJwk }),
@@ -295,7 +295,7 @@ async function generatePreKeyBatch(
 }
 
 async function uploadPreKeyBundle(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   serverBaseUrl: string,
   identityKeyPair: KeyPairType,
@@ -306,11 +306,11 @@ async function uploadPreKeyBundle(
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const identityKeyB64 = arrayBufferToBase64(identityKeyPair.pubKey);
-  const dataToSign = aregolandId + identityKeyB64 + timestamp;
+  const dataToSign = deviceId + identityKeyB64 + timestamp;
   const signature = await signData(signingKey, dataToSign);
 
   const payload = {
-    aregoland_id: aregolandId,
+    aregoland_id: deviceId,
     identity_key: identityKeyB64,
     registration_id: registrationId,
     signed_pre_key_id: signedPreKey.keyId,
@@ -342,18 +342,18 @@ async function uploadPreKeyBundle(
 }
 
 async function replenishPreKeys(
-  aregolandId: string,
+  deviceId: string,
   signingKey: SigningKey,
   serverBaseUrl: string,
   newPreKeys: PreKeyPairType[],
   publicKeyJwk?: JsonWebKey,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
-  const dataToSign = aregolandId + 'replenish' + timestamp;
+  const dataToSign = deviceId + 'replenish' + timestamp;
   const signature = await signData(signingKey, dataToSign);
 
   const payload = {
-    aregoland_id: aregolandId,
+    aregoland_id: deviceId,
     one_time_pre_keys: newPreKeys.map(pk => ({
       id: pk.keyId,
       key: arrayBufferToBase64(pk.keyPair.pubKey),

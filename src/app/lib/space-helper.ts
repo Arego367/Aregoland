@@ -138,7 +138,7 @@ export async function buildHelperSubMessage(spaceId: string, identity: UserIdent
   const timestamp = Date.now();
   const signature = await signData(
     getSigningKey(identity),
-    `helper-sub|${spaceId}|${identity.aregolandId}|${timestamp}`,
+    `helper-sub|${spaceId}|${identity.deviceId}|${timestamp}`,
   );
   return JSON.stringify({ type: 'helper_sub', space_id: spaceId, timestamp, signature });
 }
@@ -201,7 +201,7 @@ function sendAuth(ws: WebSocket): void {
   const hideOnline = localStorage.getItem('aregoland_hide_online') !== 'false';
   ws.send(JSON.stringify({
     type: 'auth',
-    aregolandId: currentIdentity.aregolandId,
+    deviceId: currentIdentity.deviceId,
     displayName: currentIdentity.displayName,
     publicKeyJwk: currentIdentity.publicKeyJwk,
     fsk_stufe: fsk?.level ?? 0,

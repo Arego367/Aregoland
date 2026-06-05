@@ -37,7 +37,7 @@ interface MinimalChannel {
 }
 
 interface MinimalMember {
-  aregolandId: string;
+  deviceId: string;
 }
 
 interface MinimalSpace {
@@ -209,7 +209,7 @@ export function loadHiddenCallingMemberIds(): Set<string> {
     const settings = getRoomFloatingSettings(space.id);
     if (!settings.hideCallButtons) continue;
     for (const m of space.members ?? []) {
-      if (m.aregolandId) result.add(m.aregolandId);
+      if (m.deviceId) result.add(m.deviceId);
     }
   }
   return result;

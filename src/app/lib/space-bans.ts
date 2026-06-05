@@ -105,14 +105,14 @@ export async function listSpaceBansForSpace(
  * Aktive Banns für die eigene Aregoland-ID — sowohl direkt verknüpft als auch
  * über den EUDI-Hash gespiegelt. Wird in der „Aktive Sperren"-Sektion in den
  * Einstellungen gerendert (Card 2.4.32). Signierte Abfrage (246b): die vollen
- * Datensätze bekommt nur der Betroffene selbst (callerId == aregolandId).
+ * Datensätze bekommt nur der Betroffene selbst (callerId == deviceId).
  */
-export async function listSpaceBansForUser(aregolandId: string, auth: SpaceBanAuth): Promise<SpaceBan[]> {
+export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth): Promise<SpaceBan[]> {
   const url = new URL(`${BASE}/space-bans-for-user`, window.location.origin);
-  url.searchParams.set('aregoland_id', aregolandId);
+  url.searchParams.set('aregoland_id', deviceId);
   try {
     const timestamp = Date.now();
-    const canonical = `space-bans-for-user|${auth.callerId}|${aregolandId}|${timestamp}`;
+    const canonical = `space-bans-for-user|${auth.callerId}|${deviceId}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     url.searchParams.set('ts', String(timestamp));
     url.searchParams.set('sig', signature);
@@ -150,12 +150,12 @@ export async function revokeSpaceBan(id: string, revokedBy: string, auth: SpaceB
 export function findActiveSpaceBan(
   bans: SpaceBan[],
   spaceId: string,
-  aregolandId: string,
+  deviceId: string,
 ): SpaceBan | null {
   for (const b of bans) {
     if (b.status !== 'active') continue;
     if (b.space_id !== spaceId) continue;
-    if (b.aregoland_id !== aregolandId) continue;
+    if (b.aregoland_id !== deviceId) continue;
     return b;
   }
   return null;

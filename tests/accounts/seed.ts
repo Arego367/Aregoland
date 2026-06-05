@@ -18,7 +18,7 @@ async function seed() {
 
   for (const { label, displayName } of STANDARD_ACCOUNTS) {
     const entry = await createAccount(label, { displayName });
-    console.log(`  ✓ ${label} → ${entry.identity.aregolandId}`);
+    console.log(`  ✓ ${label} → ${entry.identity.deviceId}`);
   }
 
   console.log(`\nRegistry now contains ${listLabels().length} account(s):`);

@@ -40,7 +40,7 @@ interface SlotPickerModalProps {
   /** ID der zugehörigen Anfrage (gleich in beiden Richtungen). */
   requestId: string;
   /** Gegenseite, an die die Antwort geht. */
-  peerAregolandId: string;
+  peerDeviceId: string;
   /** Name der Gegenseite (für die „Von …"-Zeile). */
   peerName: string;
   /** Zur Auswahl stehende Slots (initiale Kandidaten bzw. der offene Gegenvorschlag). */
@@ -199,7 +199,7 @@ function formatDateLabel(dateStr: string): string {
 
 export default function SlotPickerModal({
   requestId,
-  peerAregolandId,
+  peerDeviceId,
   peerName,
   candidates,
   note,
@@ -234,14 +234,14 @@ export default function SlotPickerModal({
     const response: SlotResponseMessage = {
       _t: "slot_response",
       requestId,
-      responderAregolandId: myIdentity.aregolandId,
+      responderDeviceId: myIdentity.deviceId,
       responderName: myIdentity.displayName,
       kind,
       chosenSlot,
       counterSlot,
     };
     window.dispatchEvent(new CustomEvent("aregoland-send-slot-response", {
-      detail: { response, recipientAregolandId: peerAregolandId },
+      detail: { response, recipientDeviceId: peerDeviceId },
     }));
     onResponded(kind, chosenSlot ?? counterSlot);
     onClose();

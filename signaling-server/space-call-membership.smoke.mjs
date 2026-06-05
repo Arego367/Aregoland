@@ -49,7 +49,7 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -64,8 +64,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 async function canonicalAclsHashHex(acls) {
   const norm = acls
@@ -79,12 +79,12 @@ async function canonicalAclsHashHex(acls) {
 async function publishAcl(spaceId, founder, acls, version) {
   const ts = Date.now();
   const aclsHash = await canonicalAclsHashHex(acls);
-  const canonical = `space-channel-acl|${spaceId}|${founder.aregolandId}|${version}|${aclsHash}|${ts}`;
+  const canonical = `space-channel-acl|${spaceId}|${founder.deviceId}|${version}|${aclsHash}|${ts}`;
   const signature = await signCanonical(founder.privateKey, canonical);
   return fetch(`${BASE}/space-channel-acl`, {
     method: 'POST', headers: JSON_H,
     body: JSON.stringify({
-      space_id: spaceId, gruender_id: founder.aregolandId, version, timestamp: ts,
+      space_id: spaceId, gruender_id: founder.deviceId, version, timestamp: ts,
       acls, signature, gruender_public_key_jwk: founder.publicKeyJwk,
     }),
   });
@@ -110,10 +110,10 @@ async function joinCall(spaceId, identity, { signed = true } = {}) {
     });
     ws.on('error', () => {});
     ws.on('open', async () => {
-      const authMsg = { type: 'auth', aregolandId: identity.aregolandId };
+      const authMsg = { type: 'auth', deviceId: identity.deviceId };
       if (signed) {
         const ts = Date.now();
-        authMsg.signature = await signCanonical(identity.privateKey, `${identity.aregolandId}auth${ts}`);
+        authMsg.signature = await signCanonical(identity.privateKey, `${identity.deviceId}auth${ts}`);
         authMsg.timestamp = ts;
         authMsg.publicKeyJwk = identity.publicKeyJwk;
       }
@@ -154,10 +154,10 @@ async function run() {
     // Founder-Anker (Trial-Abo) anlegen.
     await check('setup: subscription init (Founder-Anker) → 200', async () => {
       const ts = Date.now();
-      const signature = await signCanonical(founder.privateKey, `space-sub-init|${spaceId}|${founder.aregolandId}|${ts}`);
+      const signature = await signCanonical(founder.privateKey, `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
     });
@@ -171,7 +171,7 @@ async function run() {
 
     // ── Allowlist publizieren: nur founder + member dürfen in den Call ───────
     await check('publish: Call-Allowlist (__call__) mit founder+member → 200', async () => {
-      const acls = [{ channel_id: '__call__', reader_ids: [founder.aregolandId, member.aregolandId] }];
+      const acls = [{ channel_id: '__call__', reader_ids: [founder.deviceId, member.deviceId] }];
       const res = await publishAcl(spaceId, founder, acls, 1);
       assertEq(res.status, 200, 'status');
     });

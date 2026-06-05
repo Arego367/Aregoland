@@ -95,7 +95,7 @@ function collectCategory(entry: typeof EXPORT_KEYS[number]): ExportCategory {
  * raus, privateKeyJwk steht bewusst NICHT auf der Liste.
  */
 const IDENTITY_EXPORT_ALLOWLIST = [
-  "aregolandId",
+  "deviceId",
   "displayName",
   "publicKeyJwk",
   "credentialId",

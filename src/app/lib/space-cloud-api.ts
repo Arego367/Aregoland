@@ -548,11 +548,11 @@ export async function getCrossOwnerUploadUrls(
   actor: string,
   spaceId: string,
   folderId: string,
-  recipientAregolandId: string,
+  recipientDeviceId: string,
   mimeType: string,
 ): Promise<CrossOwnerUploadUrlsResponse> {
   const timestamp = Date.now();
-  const canonical = `space-cloud-file-cross-owner-upload-urls|${spaceId}|${folderId}|${actor}|${recipientAregolandId}|${timestamp}`;
+  const canonical = `space-cloud-file-cross-owner-upload-urls|${spaceId}|${folderId}|${actor}|${recipientDeviceId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/cross-owner/upload-urls`, {
     method: 'POST',
@@ -561,7 +561,7 @@ export async function getCrossOwnerUploadUrls(
       space_id: spaceId,
       folder_id: folderId,
       requested_by: actor,
-      recipient_aregoland_id: recipientAregolandId,
+      recipient_aregoland_id: recipientDeviceId,
       mime_type: mimeType,
       signature, timestamp,
     }),

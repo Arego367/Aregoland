@@ -33,7 +33,7 @@ export interface RoomWithPrivacy extends RoomLike {
 
 /** Mitglied-Form, die `getRoomPrivacyMaskIntersection` für die Rollen-Sicht braucht. */
 export interface MemberWithRoles {
-  aregolandId: string;
+  deviceId: string;
   role?: string;
   roles?: (string)[];
 }
@@ -45,7 +45,7 @@ function rolesOf(member: MemberWithRoles): string[] {
 }
 
 /**
- * Erlaubte aregolandIds einer einzelnen Raum-Ebene: die Personen-Maske
+ * Erlaubte deviceIds einer einzelnen Raum-Ebene: die Personen-Maske
  * `memberIds` plus alle Mitglieder, die eine in `visibleRoles` gelistete Rolle
  * tragen (nur wenn `members` übergeben ist).
  */
@@ -57,7 +57,7 @@ function levelAllowedSet<T extends RoomWithPrivacy>(
   if (members && room.visibleRoles && room.visibleRoles.length > 0) {
     const visible = room.visibleRoles;
     for (const m of members) {
-      if (rolesOf(m).some(r => visible.includes(r))) set.add(m.aregolandId);
+      if (rolesOf(m).some(r => visible.includes(r))) set.add(m.deviceId);
     }
   }
   return set;
@@ -89,23 +89,23 @@ export function getRoomPrivacyMaskIntersection<T extends RoomWithPrivacy>(
 }
 
 /**
- * Darf `aregolandId` diesen Raum sehen? True, wenn die Person Creator oder
+ * Darf `deviceId` diesen Raum sehen? True, wenn die Person Creator oder
  * Moderator des Raums ist (Bypass), sonst nur, wenn sie die geschnittene
  * Privacy-Maske entlang aller Eltern passiert.
  */
 export function canAccessRoom<T extends RoomWithPrivacy>(
   rooms: T[],
   room: T,
-  aregolandId: string,
+  deviceId: string,
   members?: ReadonlyArray<MemberWithRoles>,
 ): boolean {
-  if (!aregolandId) return false;
-  if (room.creatorId === aregolandId) return true;
-  if (room.moderatorId === aregolandId) return true;
+  if (!deviceId) return false;
+  if (room.creatorId === deviceId) return true;
+  if (room.moderatorId === deviceId) return true;
   // 187j: `members` durchreichen — dann zählt auch die Rollen-Sicht
   // (`visibleRoles`) in der Masken-Schnittmenge. Ohne `members` reine Personen-Maske.
   const mask = getRoomPrivacyMaskIntersection(rooms, room.id, members);
-  return mask.has(aregolandId);
+  return mask.has(deviceId);
 }
 
 /**
@@ -123,5 +123,5 @@ export function getRoomEffectiveMembers<T extends RoomWithPrivacy, M extends Mem
   // wer eine gelistete Rolle trägt, zählt zur effektiven Mitglieder-Menge.
   const mask = getRoomPrivacyMaskIntersection(rooms, roomId, spaceMembers);
   if (mask.size === 0) return [];
-  return spaceMembers.filter(m => mask.has(m.aregolandId));
+  return spaceMembers.filter(m => mask.has(m.deviceId));
 }

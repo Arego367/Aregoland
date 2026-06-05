@@ -82,10 +82,10 @@ function assertJsonContentType(res, label) {
   }
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet.
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -103,8 +103,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 async function signCanonical(privateKey, data) {
@@ -121,11 +121,11 @@ async function signCanonical(privateKey, data) {
 // x-aregoland-id-Header. `canonicalParts` ist der Präfix ohne Aktor/Timestamp.
 async function signedFileGet(ident, path, baseParams, canonicalParts) {
   const ts = Date.now();
-  const canonical = [...canonicalParts, ident.aregolandId, ts].join('|');
+  const canonical = [...canonicalParts, ident.deviceId, ts].join('|');
   const signature = await signCanonical(ident.privateKey, canonical);
   const params = new URLSearchParams({ ...baseParams, timestamp: String(ts), signature });
   return fetch(`${BASE}${path}?${params.toString()}`, {
-    headers: { 'x-aregoland-id': ident.aregolandId },
+    headers: { 'x-aregoland-id': ident.deviceId },
   });
 }
 
@@ -135,9 +135,9 @@ async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk,
+    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk,
     signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 300));
@@ -150,12 +150,12 @@ async function registerUserPubkey(id) {
 // ist public_spaces.gruender_id — hier per register-space gesetzt.
 async function registerSpaceFounder(spaceId, founder) {
   const ts = Date.now();
-  const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.aregolandId}|${ts}`);
+  const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.deviceId}|${ts}`);
   const res = await fetch(`${BASE}/spaces`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      space_id: spaceId, name: 'Smoke Cloud Haus', gruender_id: founder.aregolandId,
+      space_id: spaceId, name: 'Smoke Cloud Haus', gruender_id: founder.deviceId,
       signature: sig, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk,
     }),
   });
@@ -168,8 +168,8 @@ async function run() {
   const SPACE_ID = 'space-cloud-smoke-1';
   const founderIdent = await generateIdentity();
   const memberIdent = await generateIdentity();
-  const FOUNDER = founderIdent.aregolandId;
-  const MEMBER = memberIdent.aregolandId;
+  const FOUNDER = founderIdent.deviceId;
+  const MEMBER = memberIdent.deviceId;
   await registerUserPubkey(founderIdent);
   await registerUserPubkey(memberIdent);
   await registerSpaceFounder(SPACE_ID, founderIdent);

@@ -1,7 +1,7 @@
 // Test-Helfer: erzeugt eine selbst-zertifizierende Kind-Identität (ECDSA-P-256)
 // und signiert eine /child-link-Anfrage genau wie der Client (QRCodeScreen /
 // FamilyTab). Die Aregoland-ID ist der SHA-256-Fingerabdruck des Public-Keys —
-// Spiegelbild von src/app/auth/crypto.ts und deriveAregolandIdFromJwk in
+// Spiegelbild von src/app/auth/crypto.ts und deriveDeviceIdFromJwk in
 // server.js. Aufgabe 329a: Standard-Breite ist die bestehende 6-Byte-Form
 // (AC-XXXX-XXXXXXXX) — so prüfen alle Bestandstests weiter die Abwärtskompati-
 // bilität. `makeIdentityWide()` erzeugt die neue 12-Byte-ID (96 Bit).
@@ -12,8 +12,8 @@ const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2,
 
 // Formatiert die ersten `idBytes` des Hashes als Aregoland-ID. 6 Bytes ergeben
 // die Alt-Form AC-XXXX-XXXXXXXX (2+4 Bytes); ab 329a gruppiert die volle Form
-// in 2-Byte-Blöcke (AC-XXXX-XXXX-…), wie der Client (formatAregolandId).
-function formatAregolandId(hash, idBytes) {
+// in 2-Byte-Blöcke (AC-XXXX-XXXX-…), wie der Client (formatDeviceId).
+function formatDeviceId(hash, idBytes) {
   if (idBytes === 6) return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
   const groups = [];
   for (let i = 0; i < idBytes; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
@@ -25,7 +25,7 @@ export async function makeChildIdentity({ idBytes = 6 } = {}) {
   const jwk = await subtle.exportKey('jwk', kp.publicKey);
   const raw = new Uint8Array(await subtle.exportKey('raw', kp.publicKey));
   const hash = new Uint8Array(await subtle.digest('SHA-256', raw));
-  const id = formatAregolandId(hash, idBytes);
+  const id = formatDeviceId(hash, idBytes);
   return { id, jwk, priv: kp.privateKey };
 }
 
@@ -86,7 +86,7 @@ export async function signDirectory(identity, extra = {}) {
   const data = identity.id + 'directory' + timestamp;
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   return {
-    aregolandId: identity.id,
+    deviceId: identity.id,
     publicKeyJwk: identity.jwk,
     signature: Buffer.from(sig).toString('base64'),
     timestamp,
@@ -102,7 +102,7 @@ export async function signDirectoryRemoval(identity, extra = {}) {
   const data = identity.id + 'directory-delete' + timestamp;
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   return {
-    aregolandId: identity.id,
+    deviceId: identity.id,
     publicKeyJwk: identity.jwk,
     signature: Buffer.from(sig).toString('base64'),
     timestamp,

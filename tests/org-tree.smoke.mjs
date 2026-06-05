@@ -42,12 +42,12 @@ const childK2 = 'child-k2';
 const outsiderX = 'outsider-x';
 
 const spaceMembers = [
-  { aregolandId: founderId, role: 'founder' },
-  { aregolandId: teacher, role: 'member' },
-  { aregolandId: parentE1, role: 'member' },
-  { aregolandId: parentE2, role: 'member' },
-  { aregolandId: childK1, role: 'member' },
-  { aregolandId: childK2, role: 'member' },
+  { deviceId: founderId, role: 'founder' },
+  { deviceId: teacher, role: 'member' },
+  { deviceId: parentE1, role: 'member' },
+  { deviceId: parentE2, role: 'member' },
+  { deviceId: childK1, role: 'member' },
+  { deviceId: childK2, role: 'member' },
 ];
 
 const rooms = [
@@ -83,7 +83,7 @@ const rooms = [
 ];
 
 const opts = (viewer) => ({
-  viewerAregolandId: viewer,
+  viewerDeviceId: viewer,
   spaceMembers,
   founderId,
 });

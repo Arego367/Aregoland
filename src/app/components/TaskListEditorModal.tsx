@@ -22,18 +22,18 @@ import type { TaskList, TaskListInvitedMember } from "@/app/types";
 
 export interface TaskListEditorPatch {
   title: string;
-  /** AregolandIds der eingeladenen Mitglieder (1108d). */
+  /** DeviceIds der eingeladenen Mitglieder (1108d). */
   invitedMemberIds?: string[];
 }
 
 export interface ContactPickerEntry {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
 }
 
 interface Props {
   initial: TaskList | null;
-  myAregolandId?: string;
+  myDeviceId?: string;
   contacts?: ContactPickerEntry[];
   /** True, wenn die Liste von jemand anderem eingeladen wurde — Mitglieder-
    *  Anzeige read-only. */
@@ -45,7 +45,7 @@ interface Props {
 
 const TaskListEditorModal: FC<Props> = ({
   initial,
-  myAregolandId,
+  myDeviceId,
   contacts,
   readOnly,
   onSave,
@@ -57,21 +57,21 @@ const TaskListEditorModal: FC<Props> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const initialMemberIds = (initial?.invitedMembers ?? [])
-    .filter((m) => m.aregolandId !== myAregolandId)
-    .map((m) => m.aregolandId);
+    .filter((m) => m.deviceId !== myDeviceId)
+    .map((m) => m.deviceId);
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   const [showMemberPicker, setShowMemberPicker] = useState(false);
   const memberMap = useMemo(() => {
     const map = new Map<string, TaskListInvitedMember>();
-    for (const m of initial?.invitedMembers ?? []) map.set(m.aregolandId, m);
+    for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
     return map;
   }, [initial]);
   const availableContacts = contacts ?? [];
 
-  const toggleMember = (aregolandId: string) => {
-    setMemberIds((prev) => prev.includes(aregolandId)
-      ? prev.filter((id) => id !== aregolandId)
-      : [...prev, aregolandId]);
+  const toggleMember = (deviceId: string) => {
+    setMemberIds((prev) => prev.includes(deviceId)
+      ? prev.filter((id) => id !== deviceId)
+      : [...prev, deviceId]);
   };
 
   const handleSave = () => {
@@ -141,7 +141,7 @@ const TaskListEditorModal: FC<Props> = ({
             {memberIds.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {memberIds.map((id) => {
-                  const c = availableContacts.find((ct) => ct.aregolandId === id);
+                  const c = availableContacts.find((ct) => ct.deviceId === id);
                   const name = memberMap.get(id)?.name ?? c?.displayName ?? id.slice(0, 8);
                   return (
                     <span
@@ -189,12 +189,12 @@ const TaskListEditorModal: FC<Props> = ({
                 >
                   <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
                     {availableContacts.map((c) => {
-                      const selected = memberIds.includes(c.aregolandId);
+                      const selected = memberIds.includes(c.deviceId);
                       return (
                         <button
-                          key={c.aregolandId}
+                          key={c.deviceId}
                           type="button"
-                          onClick={() => toggleMember(c.aregolandId)}
+                          onClick={() => toggleMember(c.deviceId)}
                           className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
                             selected ? "bg-orange-600/15 text-orange-300" : "text-gray-300 hover:bg-gray-700"
                           }`}

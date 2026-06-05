@@ -58,11 +58,11 @@ const VALID_TYPES: readonly AbsenceStatusType[] = ["sick", "vacation", "homeoffi
 // `false`, wenn keine Session aufgebaut werden kann (Ziel ohne Pre-Key-Bundle)
 // — fire-and-forget wie zuvor; der nächste Sync-Tick holt die Zustellung nach.
 async function relayAbsence(
-  myAregolandId: string,
+  myDeviceId: string,
   targetUserId: string,
   message: AbsenceRelayMessage,
 ): Promise<boolean> {
-  const envelope = await encryptAbsenceRelay(myAregolandId, targetUserId, message);
+  const envelope = await encryptAbsenceRelay(myDeviceId, targetUserId, message);
   if (!envelope) return false;
   return sendAbsenceRelay(targetUserId, envelope);
 }
@@ -77,8 +77,8 @@ function loadSpace(spaceId: string): Space | null {
   }
 }
 
-function isMember(space: Space, aregolandId: string): boolean {
-  return (space.members ?? []).some((m) => m.aregolandId === aregolandId);
+function isMember(space: Space, deviceId: string): boolean {
+  return (space.members ?? []).some((m) => m.deviceId === deviceId);
 }
 
 // Moderator = Gründer/Admin ODER eine Custom-Rolle mit viewAbsenceDetails.
@@ -105,7 +105,7 @@ function relevantAbsences(spaceId: string): MemberAbsenceStatus[] {
 // Sicht für einen einzelnen Empfänger: Moderatoren bekommen alles, normale
 // Mitglieder nur ihre eigenen Datensätze (gemeldet von oder über sie).
 function viewForMember(space: Space, all: MemberAbsenceStatus[], memberId: string): MemberAbsenceStatus[] {
-  const member = (space.members ?? []).find((m) => m.aregolandId === memberId);
+  const member = (space.members ?? []).find((m) => m.deviceId === memberId);
   if (isModerator(space, member)) return all;
   return all.filter((a) => a.memberId === memberId || a.reportedBy === memberId);
 }
@@ -116,7 +116,7 @@ export async function distributeAbsenceState(spaceId: string): Promise<void> {
   const identity = loadIdentity();
   if (!space || !identity) return;
   // Nur der Gründer ist autoritativ und verteilt.
-  if (space.founderId !== identity.aregolandId) return;
+  if (space.founderId !== identity.deviceId) return;
   const all = relevantAbsences(spaceId);
   // Empfänger sind ALLE Mitglieder inkl. des Gründers selbst: der Relay liefert
   // an alle verknüpften Geräte einer ID, so konvergieren auch die weiteren
@@ -124,14 +124,14 @@ export async function distributeAbsenceState(spaceId: string): Promise<void> {
   // eingehende `sync`-Nachricht ersetzt nur lokal und verteilt nicht weiter —
   // also kein Echo-Loop, der Self-Sync ist idempotent.
   const recipients = (space.members ?? [])
-    .map((m) => m.aregolandId)
+    .map((m) => m.deviceId)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
   await Promise.all(
     recipients.map((memberId) =>
-      relayAbsence(identity.aregolandId, memberId, {
+      relayAbsence(identity.deviceId, memberId, {
         kind: "sync",
         spaceId,
-        senderId: identity.aregolandId,
+        senderId: identity.deviceId,
         absences: viewForMember(space, all, memberId),
       }).catch(() => false),
     ),
@@ -166,10 +166,10 @@ export async function reportAbsence(
   const space = loadSpace(record.spaceId);
   const identity = loadIdentity();
   if (!space || !identity) return full;
-  if (space.founderId === identity.aregolandId) {
+  if (space.founderId === identity.deviceId) {
     await distributeAbsenceState(record.spaceId);
   } else {
-    await relayAbsence(identity.aregolandId, space.founderId, { kind: "report", spaceId: record.spaceId, absence: full }).catch(() => false);
+    await relayAbsence(identity.deviceId, space.founderId, { kind: "report", spaceId: record.spaceId, absence: full }).catch(() => false);
   }
   return full;
 }
@@ -180,10 +180,10 @@ export async function withdrawAbsence(spaceId: string, absenceId: string): Promi
   const space = loadSpace(spaceId);
   const identity = loadIdentity();
   if (!space || !identity) return;
-  if (space.founderId === identity.aregolandId) {
+  if (space.founderId === identity.deviceId) {
     await distributeAbsenceState(spaceId);
   } else if (existing) {
-    await relayAbsence(identity.aregolandId, space.founderId, {
+    await relayAbsence(identity.deviceId, space.founderId, {
       kind: "withdraw",
       spaceId,
       absenceId,
@@ -209,7 +209,7 @@ function isAcceptableReport(space: Space, absence: MemberAbsenceStatus): boolean
 export async function handleAbsenceRelay(msg: AbsenceRelayMessage): Promise<void> {
   const identity = loadIdentity();
   if (!identity) return;
-  const myId = identity.aregolandId;
+  const myId = identity.deviceId;
 
   // Mitglied-Seite: autoritativen Stand des Hauses übernehmen.
   if (msg.kind === "sync") {

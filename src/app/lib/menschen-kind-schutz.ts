@@ -87,19 +87,19 @@ export function unregisterKindInRoom(spaceId: string, childId: string): void {
  */
 export function isProtectedChildInRoom(
   spaceId: string,
-  memberAregolandId: string,
+  memberDeviceId: string,
   memberIsChild?: boolean,
 ): boolean {
   if (memberIsChild === true) return true;
   const list = getKindEntriesInRoom(spaceId);
-  return list.some(e => e.childId === memberAregolandId);
+  return list.some(e => e.childId === memberDeviceId);
 }
 
 /** Liefert den Verwalter-Eintrag eines Kindes in einem Raum, oder null. */
 export function getVerwalterForKindInRoom(
   spaceId: string,
-  childAregolandId: string,
+  childDeviceId: string,
 ): KindInRoomEntry | null {
   const list = getKindEntriesInRoom(spaceId);
-  return list.find(e => e.childId === childAregolandId) ?? null;
+  return list.find(e => e.childId === childDeviceId) ?? null;
 }

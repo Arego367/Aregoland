@@ -51,7 +51,7 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -68,8 +68,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 async function run() {
@@ -108,7 +108,7 @@ async function run() {
     await check('init: unsigniert → 401 signature_required', async () => {
       const res = await fetch(subUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId }),
+        body: JSON.stringify({ gruender_id: founder.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -118,11 +118,11 @@ async function run() {
       // Mallory signiert mit SEINEM Schlüssel, behauptet aber, der Gründer zu sein,
       // um sich vor dem echten Gründer als Abo-Eigentümer einzutragen.
       const ts = Date.now();
-      const canonical = `space-sub-init|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(subUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -130,11 +130,11 @@ async function run() {
 
     await check('init: veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const ts = Date.now() - 6 * 60 * 1000;
-      const canonical = `space-sub-init|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(subUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
@@ -142,15 +142,15 @@ async function run() {
 
     await check('init: gültiger Nachweis → 200, Trial mit korrektem Gründer', async () => {
       const ts = Date.now();
-      const canonical = `space-sub-init|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(subUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
-      assertEq(data.gruender_id, founder.aregolandId, 'gruender_id');
+      assertEq(data.gruender_id, founder.deviceId, 'gruender_id');
       assertEq(data.pay_status, 'trial', 'pay_status');
     });
 
@@ -160,7 +160,7 @@ async function run() {
       const res = await fetch(subUrl);
       assertEq(res.status, 200, 'status');
       const data = await res.json();
-      assertEq(data.gruender_id, founder.aregolandId, 'gruender_id');
+      assertEq(data.gruender_id, founder.deviceId, 'gruender_id');
     });
 
     // ── POST /spaces/:id/pay ──────────────────────────────────────────────────
@@ -168,7 +168,7 @@ async function run() {
     await check('pay: unsigniert → 401 signature_required', async () => {
       const res = await fetch(payUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId }),
+        body: JSON.stringify({ gruender_id: founder.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -176,11 +176,11 @@ async function run() {
 
     await check('pay: Mitglied mit bekannter gruender_id, fremde Signatur → 401', async () => {
       const ts = Date.now();
-      const canonical = `space-pay|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-pay|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(payUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -188,11 +188,11 @@ async function run() {
 
     await check('pay: gültiger Nachweis → 200, paid_until gesetzt, active', async () => {
       const ts = Date.now();
-      const canonical = `space-pay|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-pay|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(payUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
@@ -206,11 +206,11 @@ async function run() {
       const squatId = 'space-smoke-338a-squat';
       const squatUrl = `${BASE}/spaces/${encodeURIComponent(squatId)}/pay`;
       const ts = Date.now();
-      const canonical = `space-pay|${squatId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-pay|${squatId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(squatUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -221,7 +221,7 @@ async function run() {
     await check('auto-renew: unsigniert → 401 signature_required', async () => {
       const res = await fetch(renewUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, auto_renew: false }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, auto_renew: false }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -229,11 +229,11 @@ async function run() {
 
     await check('auto-renew: fremde Signatur → 401 invalid_signature', async () => {
       const ts = Date.now();
-      const canonical = `space-autorenew|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-autorenew|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(renewUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, auto_renew: false, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, auto_renew: false, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -241,11 +241,11 @@ async function run() {
 
     await check('auto-renew: gültiger Nachweis → 200, Regler gesetzt', async () => {
       const ts = Date.now();
-      const canonical = `space-autorenew|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `space-autorenew|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(renewUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, auto_renew: false, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, auto_renew: false, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       assertEq((await res.json()).auto_renew, false, 'auto_renew');

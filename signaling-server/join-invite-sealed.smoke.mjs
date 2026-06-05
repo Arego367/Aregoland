@@ -32,7 +32,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-join-invite-sealed.db';
 const TEST_PORT = '33915';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const AREGOLAND_ID_BYTES = 12;
+const DEVICE_ID_BYTES = 12;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -72,15 +72,15 @@ function assert(cond, label) {
   console.log(`  ok: ${label}`);
 }
 
-// Reproduziert die server-seitige AL-ID-Ableitung (deriveAregolandIdFromJwk):
+// Reproduziert die server-seitige AL-ID-Ableitung (deriveDeviceIdFromJwk):
 // SHA-256 über den rohen Public-Key, in AC-XXXX-…-Gruppen.
-async function deriveAregolandId(jwk) {
+async function deriveDeviceId(jwk) {
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
   const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
   const groups = [];
-  for (let i = 0; i < AREGOLAND_ID_BYTES; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  for (let i = 0; i < DEVICE_ID_BYTES; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
   return `AC-${groups.join('-')}`;
 }
 
@@ -93,7 +93,7 @@ try {
   // ── (A) Beitrittsanfrage ──────────────────────────────────────────────────
   const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
-  const founderId = await deriveAregolandId(pubJwk);
+  const founderId = await deriveDeviceId(pubJwk);
   const userId = 'AC-1111-2222-3333-4444-5555-6666';
   const spaceId = 'space-smoke-366u';
   const JOIN_SEALED = 'enc:pw1:DEADBEEFCAFE';

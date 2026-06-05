@@ -310,11 +310,11 @@ function assertJsonContentType(res, label) {
   if (!ct.includes('application/json')) throw new Error(`${label}: expected application/json, got "${ct}"`);
 }
 
-// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet (Voraussetzung für
 // verifyEcdsaSignature in den Signatur-Checks der /user-cloud-*-Endpoints).
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -331,8 +331,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 async function signCanonical(privateKey, data) {
   const sig = await globalThis.crypto.subtle.sign(
@@ -349,9 +349,9 @@ async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk,
+    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk,
     signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 300));
@@ -426,7 +426,7 @@ async function run() {
 
     // Test-Identity anlegen
     const alice = await generateIdentity();
-    const aliceId = alice.aregolandId;
+    const aliceId = alice.deviceId;
     await registerUserPubkey(alice);
 
     // ── Block A: Adapter-Roundtrip pro Provider ─────────────────────────────
@@ -820,7 +820,7 @@ async function run() {
 
     // ── Block D: Account-Owner-Schutz ─────────────────────────────────────
     const bob = await generateIdentity();
-    const bobId = bob.aregolandId;
+    const bobId = bob.deviceId;
     await registerUserPubkey(bob);
 
     await check('Schutz: Bob kann Alice-Account nicht in seine Chain einsetzen → 403', async () => {

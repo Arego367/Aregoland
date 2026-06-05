@@ -68,7 +68,7 @@ function generateToken() {
   globalThis.crypto.getRandomValues(bytes);
   return Buffer.from(bytes).toString('base64url');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -83,8 +83,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 async function sign(privateKey, data) {
   const sig = await globalThis.crypto.subtle.sign(
@@ -136,19 +136,19 @@ function waitFor(ws, predicate, timeoutMs = 600) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function authUser(aregolandId, identity) {
+async function authUser(deviceId, identity) {
   const ws = await openWs();
   const ts = Date.now();
-  const signature = await sign(identity.privateKey, `${aregolandId}auth${ts}`);
+  const signature = await sign(identity.privateKey, `${deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+    type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
   }));
   await collectMessages(ws, 150);
   return ws;
 }
-async function helperSub(ws, identity, aregolandId, spaceId) {
+async function helperSub(ws, identity, deviceId, spaceId) {
   const ts = Date.now();
-  const sig = await sign(identity.privateKey, `helper-sub|${spaceId}|${aregolandId}|${ts}`);
+  const sig = await sign(identity.privateKey, `helper-sub|${spaceId}|${deviceId}|${ts}`);
   ws.send(JSON.stringify({ type: 'helper_sub', space_id: spaceId, timestamp: ts, signature: sig }));
 }
 async function joinRoom(ws, roomId) {
@@ -157,23 +157,23 @@ async function joinRoom(ws, roomId) {
 }
 async function initSubscription(spaceId, founder) {
   const ts = Date.now();
-  const canonical = `space-sub-init|${spaceId}|${founder.aregolandId}|${ts}`;
+  const canonical = `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`;
   const signature = await sign(founder.privateKey, canonical);
   const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+    body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
   });
   assertEq(res.status, 200, 'subscription init');
 }
 async function publishAcl(spaceId, founder, acls, version) {
   const ts = Date.now();
   const aclsHash = await canonicalAclsHashHex(acls);
-  const canonical = `space-channel-acl|${spaceId}|${founder.aregolandId}|${version}|${aclsHash}|${ts}`;
+  const canonical = `space-channel-acl|${spaceId}|${founder.deviceId}|${version}|${aclsHash}|${ts}`;
   const signature = await sign(founder.privateKey, canonical);
   const res = await fetch(`${BASE}/space-channel-acl`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      space_id: spaceId, gruender_id: founder.aregolandId, version, timestamp: ts,
+      space_id: spaceId, gruender_id: founder.deviceId, version, timestamp: ts,
       acls, signature, gruender_public_key_jwk: founder.publicKeyJwk,
     }),
   });
@@ -227,23 +227,23 @@ async function run() {
   // Founder-Anker + Lese-Allowlist für ch-mod (ch-open bleibt ungelistet = offen).
   await initSubscription(SPACE, founder);
   await publishAcl(SPACE, founder, [
-    { channel_id: 'ch-mod', reader_ids: [founder.aregolandId, readerH.aregolandId] },
+    { channel_id: 'ch-mod', reader_ids: [founder.deviceId, readerH.deviceId] },
   ], 1);
 
   // pubkeys registrieren (verifyEcdsaSignature braucht user_directory-Eintrag).
-  const founderWs = await authUser(founder.aregolandId, founder);
-  await authUser(guestNodeClaimer.aregolandId, guestNodeClaimer);
+  const founderWs = await authUser(founder.deviceId, founder);
+  await authUser(guestNodeClaimer.deviceId, guestNodeClaimer);
 
   // Founder postet in den beschränkten Kanal (182k-Join-Gate lässt ihn rein).
   await joinRoom(founderWs, MOD_ROOM);
 
   // ── Helfer-Gate live (noch kein Knoten online) ──────────────────────────────
-  const readerHelperWs = await authUser(readerH.aregolandId, readerH);
-  const guestHelperWs = await authUser(guestH.aregolandId, guestH);
+  const readerHelperWs = await authUser(readerH.deviceId, readerH);
+  const guestHelperWs = await authUser(guestH.deviceId, guestH);
   const readerHelperLog = attachRecorder(readerHelperWs);
   const guestHelperLog = attachRecorder(guestHelperWs);
-  await helperSub(readerHelperWs, readerH, readerH.aregolandId, SPACE);
-  await helperSub(guestHelperWs, guestH, guestH.aregolandId, SPACE);
+  await helperSub(readerHelperWs, readerH, readerH.deviceId, SPACE);
+  await helperSub(guestHelperWs, guestH, guestH.deviceId, SPACE);
   await sleep(120);
 
   readerHelperLog.length = 0; guestHelperLog.length = 0;
@@ -259,7 +259,7 @@ async function run() {
   // Offener Kanal → fail-open: auch der Gast-Helfer bekommt ihn. Eigener Sender
   // mit eigener Identität, joint den offenen Kanal (kein Join-Gate).
   const openSenderId = await generateIdentity();
-  const openSender = await authUser(openSenderId.aregolandId, openSenderId);
+  const openSender = await authUser(openSenderId.deviceId, openSenderId);
   await joinRoom(openSender, OPEN_ROOM);
   readerHelperLog.length = 0; guestHelperLog.length = 0;
   openSender.send(JSON.stringify({ _t: 'msg', id: 'm-open-live', text: 'fuer alle' }));
@@ -279,20 +279,20 @@ async function run() {
   const readerH2 = await generateIdentity();
   // readerH2 muss lese-berechtigt sein → ACL erweitern (v2).
   await publishAcl(SPACE, founder, [
-    { channel_id: 'ch-mod', reader_ids: [founder.aregolandId, readerH.aregolandId, readerH2.aregolandId] },
+    { channel_id: 'ch-mod', reader_ids: [founder.deviceId, readerH.deviceId, readerH2.deviceId] },
   ], 2);
-  const readerH2Ws = await authUser(readerH2.aregolandId, readerH2);
+  const readerH2Ws = await authUser(readerH2.deviceId, readerH2);
   const readerH2Log = attachRecorder(readerH2Ws);
-  await helperSub(readerH2Ws, readerH2, readerH2.aregolandId, SPACE);
+  await helperSub(readerH2Ws, readerH2, readerH2.deviceId, SPACE);
   await sleep(250);
   assertTrue(readerH2Log.find((m) => m.id === 'm-mod-buf'),
     'replay: berechtigter Helfer bekommt gepufferten beschränkten Kanal');
   passed++;
 
   const guestH2 = await generateIdentity();
-  const guestH2Ws = await authUser(guestH2.aregolandId, guestH2);
+  const guestH2Ws = await authUser(guestH2.deviceId, guestH2);
   const guestH2Log = attachRecorder(guestH2Ws);
-  await helperSub(guestH2Ws, guestH2, guestH2.aregolandId, SPACE);
+  await helperSub(guestH2Ws, guestH2, guestH2.deviceId, SPACE);
   await sleep(250);
   assertTrue(!guestH2Log.find((m) => m.id === 'm-mod-buf'),
     'replay: Gast-Helfer bekommt gepufferten beschränkten Kanal NICHT (Gate)');
@@ -305,8 +305,8 @@ async function run() {
   // ── Knoten-Gate live ────────────────────────────────────────────────────────
   // Knoten vom Gast geclaimt → darf beschränkten Kanal NICHT bekommen;
   // Knoten vom Founder geclaimt → bekommt ihn.
-  const guestNode = await pairNode({ spaceId: SPACE, claimerId: guestNodeClaimer.aregolandId, claimerIdentity: guestNodeClaimer });
-  const founderNode = await pairNode({ spaceId: SPACE, claimerId: founder.aregolandId, claimerIdentity: founder });
+  const guestNode = await pairNode({ spaceId: SPACE, claimerId: guestNodeClaimer.deviceId, claimerIdentity: guestNodeClaimer });
+  const founderNode = await pairNode({ spaceId: SPACE, claimerId: founder.deviceId, claimerIdentity: founder });
   const guestNodeWs = await nodeAuth(guestNode.identity, guestNode.node);
   const founderNodeWs = await nodeAuth(founderNode.identity, founderNode.node);
   const guestNodeLog = attachRecorder(guestNodeWs);
@@ -325,7 +325,7 @@ async function run() {
 
   // Offener Kanal → beide Knoten bekommen ihn (fail-open).
   const openSender2Id = await generateIdentity();
-  const openSender2 = await authUser(openSender2Id.aregolandId, openSender2Id);
+  const openSender2 = await authUser(openSender2Id.deviceId, openSender2Id);
   await joinRoom(openSender2, OPEN_ROOM);
   guestNodeLog.length = 0; founderNodeLog.length = 0;
   openSender2.send(JSON.stringify({ _t: 'msg', id: 'm-open-node', text: 'offen an knoten' }));

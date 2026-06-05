@@ -46,23 +46,23 @@ import { getSigningKey } from '@/app/auth/identity';
 const SIGNALING_BASE_URL =
   (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
-/** Konto→Geräte-Auflösung (Aufgabe 340a). In Aregoland ist eine aregolandId
- *  genau EIN Gerät; mehrere Geräte einer Person sind getrennte aregolandIds
+/** Konto→Geräte-Auflösung (Aufgabe 340a). In Aregoland ist eine deviceId
+ *  genau EIN Gerät; mehrere Geräte einer Person sind getrennte deviceIds
  *  unter demselben eudi_hash (eudi_identity_link). Ein Raum-Mitglied steht mit
- *  nur EINER aregolandId in `space.members` — der MLS-Bootstrap muss aber jedes
+ *  nur EINER deviceId in `space.members` — der MLS-Bootstrap muss aber jedes
  *  Geräte-Konto als eigenes Leaf aufnehmen und je ein Welcome dorthin fanout-en,
  *  sonst bekommt ein Zweitgerät nie Welcome/Leaf.
  *
- *  Diese Auflösung (aregolandId → eudi_hash → Geschwister-aregolandIds) kann
+ *  Diese Auflösung (deviceId → eudi_hash → Geschwister-deviceIds) kann
  *  nur der Server (`POST /mls/account-devices`), weil der eudi_hash ein
  *  Wallet-Geheimnis ist, das ein fremdes Mitglied nie besitzt. Zurück kommen
- *  nur die Geräte-aregolandIds, nie der eudi_hash. Abgespaltene Geräte sind
+ *  nur die Geräte-deviceIds, nie der eudi_hash. Abgespaltene Geräte sind
  *  eigene Konten und werden serverseitig herausgefiltert.
  *
- *  Liefert die deduplizierte, flache Liste ALLER Geräte-aregolandIds. Bei
+ *  Liefert die deduplizierte, flache Liste ALLER Geräte-deviceIds. Bei
  *  Server-Fehler Fallback auf die Eingabe-IDs (jede zählt als Single-Device). */
-export async function resolveAccountDevices(aregolandIds: string[]): Promise<string[]> {
-  const unique = Array.from(new Set(aregolandIds.filter(Boolean)));
+export async function resolveAccountDevices(deviceIds: string[]): Promise<string[]> {
+  const unique = Array.from(new Set(deviceIds.filter(Boolean)));
   if (unique.length === 0) return [];
   try {
     const res = await fetch(`${SIGNALING_BASE_URL}/mls/account-devices`, {
@@ -96,11 +96,11 @@ export interface MlsSwitchResult {
  *  jetzt fahren soll. */
 export function shouldRunSwitch(args: {
   space: SpaceLike & { founderId?: string };
-  myAregolandId: string;
+  myDeviceId: string;
   isMainDevice: boolean;
 }): boolean {
   if (!args.isMainDevice) return false;
-  if (!args.space.founderId || args.space.founderId !== args.myAregolandId) return false;
+  if (!args.space.founderId || args.space.founderId !== args.myDeviceId) return false;
   if (args.space.encryptionProtocol === 'mls') return false;
   return getDesiredEncryptionMode(args.space) === 'mls';
 }
@@ -113,31 +113,31 @@ export function shouldRunSwitch(args: {
  *  ein freier Server-RTT verfügbar ist. Die Funktion ist nicht idempotent
  *  bei parallelem Aufruf — `hasGroupForSpace` schützt vor Doppel-Bootstrap. */
 export async function runMlsBootstrap(args: {
-  myAregolandId: string;
-  deviceId: number;
+  myDeviceId: string;
+  registrationId: number;
   identityKey: string;
   signingKey: SigningKey;
   spaceId: string;
-  memberAregolandIds: string[];
+  memberDeviceIds: string[];
   /** Selbst-zertifizierender Public-Key für den KeyPackage-Upload (Aufgabe 325):
    *  ohne ihn könnten Kinder (kein Verzeichnis-Eintrag) keine KeyPackages
    *  publizieren und an keiner MLS-Gruppe teilnehmen. */
   publicKeyJwk?: JsonWebKey;
 }): Promise<MlsSwitchResult> {
-  if (await hasGroupForSpace(args.spaceId, args.deviceId)) {
+  if (await hasGroupForSpace(args.spaceId, args.registrationId)) {
     return { triggered: false, reason: 'already_bootstrapped' };
   }
 
   // 1) Eigene KeyPackages erzeugen und auf Server publizieren — der Switch
   //    selbst nutzt eines lokal, der Rest steht für künftige Joiner bereit.
-  const ownBatch = await generateKeyPackageBatch(args.myAregolandId, KEY_PACKAGE_BATCH_SIZE);
+  const ownBatch = await generateKeyPackageBatch(args.myDeviceId, KEY_PACKAGE_BATCH_SIZE);
   storePrivatePackages(ownBatch);
   const ownPublic = ownBatch[0]?.encodedPublic;
   if (!ownPublic) return { triggered: false, reason: 'no_keypackage' };
   try {
     await publishKeyPackages({
-      aregolandId: args.myAregolandId,
-      deviceId: args.deviceId,
+      deviceId: args.myDeviceId,
+      registrationId: args.registrationId,
       identityKey: args.identityKey,
       signingKey: args.signingKey,
       packages: ownBatch.slice(1), // KP[0] wird gleich lokal verbraucht
@@ -149,26 +149,26 @@ export async function runMlsBootstrap(args: {
 
   // 2) Lokale Group starten (Founder = einziges Leaf).
   await bootstrapGroup({
-    myAregolandId: args.myAregolandId,
-    deviceId: args.deviceId,
+    myDeviceId: args.myDeviceId,
+    registrationId: args.registrationId,
     spaceId: args.spaceId,
     encodedKeyPackage: ownPublic,
   });
 
   // 3) Mitgliedschaft auf Konto-Ebene auflösen (Aufgabe 340a): jede
-  //    Mitglieds-aregolandId steht für genau ein Gerät; weitere Geräte derselben
-  //    Person sind getrennte aregolandIds unter demselben eudi_hash. Erst alle
-  //    Geräte-aregolandIds (inkl. eigener Zweitgeräte des Gründers) auflösen,
-  //    dann je aregolandId das eine veröffentlichte KeyPackage holen — wer nichts
+  //    Mitglieds-deviceId steht für genau ein Gerät; weitere Geräte derselben
+  //    Person sind getrennte deviceIds unter demselben eudi_hash. Erst alle
+  //    Geräte-deviceIds (inkl. eigener Zweitgeräte des Gründers) auflösen,
+  //    dann je deviceId das eine veröffentlichte KeyPackage holen — wer nichts
   //    hat, wird beim nächsten Switch-Tick nachgezogen (nicht beim ersten Versuch).
-  //    Aufgabe 340b: ein KeyPackage je aregolandId, keine device_id-Fanout-Schleife.
-  const allDeviceIds = await resolveAccountDevices(args.memberAregolandIds);
-  const otherMembers = allDeviceIds.filter(id => id !== args.myAregolandId);
-  const adds: Array<{ aregolandId: string; encodedPublic: string }> = [];
+  //    Aufgabe 340b: ein KeyPackage je deviceId, keine device_id-Fanout-Schleife.
+  const allRegistrationIds = await resolveAccountDevices(args.memberDeviceIds);
+  const otherMembers = allRegistrationIds.filter(id => id !== args.myDeviceId);
+  const adds: Array<{ deviceId: string; encodedPublic: string }> = [];
   for (const memberId of otherMembers) {
     try {
       const encodedPublic = await fetchKeyPackageForUser(memberId);
-      if (encodedPublic) adds.push({ aregolandId: memberId, encodedPublic });
+      if (encodedPublic) adds.push({ deviceId: memberId, encodedPublic });
     } catch {
       /* Mitglied hat kein Bundle — überspringen, kommt im nächsten Tick */
     }
@@ -181,8 +181,8 @@ export async function runMlsBootstrap(args: {
   // 4) Add-Commit über alle gesammelten Geräte erzeugen, Welcome + Commit
   //    schicken.
   const { newEpoch } = await commitAddsAndFanout({
-    myAregolandId: args.myAregolandId,
-    deviceId: args.deviceId,
+    myDeviceId: args.myDeviceId,
+    registrationId: args.registrationId,
     spaceId: args.spaceId,
     adds,
   });
@@ -202,14 +202,14 @@ export async function runMlsBootstrap(args: {
  *  leer sein — sonst würde commitAddMembers einen reinen Update-Commit
  *  (Keyschedule-Rotation) ohne Welcome erzeugen. */
 async function commitAddsAndFanout(args: {
-  myAregolandId: string;
-  deviceId: number;
+  myDeviceId: string;
+  registrationId: number;
   spaceId: string;
-  adds: Array<{ aregolandId: string; encodedPublic: string }>;
+  adds: Array<{ deviceId: string; encodedPublic: string }>;
 }): Promise<{ newEpoch: number }> {
   const { welcomeBytes, commitBytes, newEpoch } = await commitAddMembers({
     spaceId: args.spaceId,
-    deviceId: args.deviceId,
+    registrationId: args.registrationId,
     addKeyPackages: args.adds.map(a => a.encodedPublic),
   });
 
@@ -225,13 +225,13 @@ async function commitAddsAndFanout(args: {
       };
       try {
         await deliverWelcomeToDevice({
-          myAregolandId: args.myAregolandId,
-          targetAregolandId: add.aregolandId,
+          myDeviceId: args.myDeviceId,
+          targetDeviceId: add.deviceId,
           spaceId: args.spaceId,
           inner,
         });
       } catch (err) {
-        console.warn('[mls/auto-switch] welcome an', add.aregolandId, 'gescheitert', err);
+        console.warn('[mls/auto-switch] welcome an', add.deviceId, 'gescheitert', err);
       }
     }
   }
@@ -242,8 +242,8 @@ async function commitAddsAndFanout(args: {
       kind: 'commit',
       mlsMessageBytes: commitBytes,
       epoch: newEpoch,
-      senderDeviceId: args.deviceId,
-      senderAregolandId: args.myAregolandId,
+      senderRegistrationId: args.registrationId,
+      senderDeviceId: args.myDeviceId,
     }),
   });
 
@@ -260,7 +260,7 @@ export interface MlsReconcileResult {
 
 /** Aufgabe 340c — spät hinzukommendes Gerät nachträglich in eine bestehende
  *  MLS-Gruppe aufnehmen. Verbindet sich ein Mitglied mit einem weiteren Gerät
- *  (addThisDeviceToEudi), entsteht eine NEUE aregolandId unter demselben
+ *  (addThisDeviceToEudi), entsteht eine NEUE deviceId unter demselben
  *  eudi_hash; `space.members` ändert sich dabei nicht (ein Mitglieds-Eintrag
  *  pro Konto). Das neue Gerät kann sich nicht selbst in die Gruppe committen —
  *  das kann nur ein bestehendes Mitglied, das den Group-State hält. Darum
@@ -275,27 +275,27 @@ export interface MlsReconcileResult {
  *  noch kein KeyPackage hat, kommt im nächsten Tick. Voraussetzung: dieses
  *  Gerät hält bereits den lokalen Group-State (`hasGroupForSpace`). */
 export async function reconcileMlsMembership(args: {
-  myAregolandId: string;
-  deviceId: number;
+  myDeviceId: string;
+  registrationId: number;
   spaceId: string;
-  memberAregolandIds: string[];
+  memberDeviceIds: string[];
 }): Promise<MlsReconcileResult> {
-  if (!(await hasGroupForSpace(args.spaceId, args.deviceId))) {
+  if (!(await hasGroupForSpace(args.spaceId, args.registrationId))) {
     return { triggered: false, reason: 'no_local_group' };
   }
 
-  const allDeviceIds = await resolveAccountDevices(args.memberAregolandIds);
-  const currentLeaves = new Set(await listGroupMemberIdentities(args.spaceId, args.deviceId));
-  const missing = allDeviceIds.filter(id => id !== args.myAregolandId && !currentLeaves.has(id));
+  const allRegistrationIds = await resolveAccountDevices(args.memberDeviceIds);
+  const currentLeaves = new Set(await listGroupMemberIdentities(args.spaceId, args.registrationId));
+  const missing = allRegistrationIds.filter(id => id !== args.myDeviceId && !currentLeaves.has(id));
   if (missing.length === 0) {
     return { triggered: false, reason: 'already_consistent' };
   }
 
-  const adds: Array<{ aregolandId: string; encodedPublic: string }> = [];
+  const adds: Array<{ deviceId: string; encodedPublic: string }> = [];
   for (const memberId of missing) {
     try {
       const encodedPublic = await fetchKeyPackageForUser(memberId);
-      if (encodedPublic) adds.push({ aregolandId: memberId, encodedPublic });
+      if (encodedPublic) adds.push({ deviceId: memberId, encodedPublic });
     } catch {
       /* Gerät hat kein Bundle — überspringen, kommt im nächsten Tick */
     }
@@ -305,8 +305,8 @@ export async function reconcileMlsMembership(args: {
   }
 
   const { newEpoch } = await commitAddsAndFanout({
-    myAregolandId: args.myAregolandId,
-    deviceId: args.deviceId,
+    myDeviceId: args.myDeviceId,
+    registrationId: args.registrationId,
     spaceId: args.spaceId,
     adds,
   });
@@ -320,15 +320,15 @@ export type { GeneratedKeyPackage };
 
 /**
  * SpacesScreen-Helper: prüft die Switch-Bedingung und führt den MLS-Bootstrap
- * aus, ohne den Aufrufer mit deviceId/identityKey/signingKey-Beschaffung zu
+ * aus, ohne den Aufrufer mit registrationId/identityKey/signingKey-Beschaffung zu
  * belasten. Liefert das `MlsSwitchResult` zurück (für Toast/Debug).
  */
 export async function runMlsBootstrapForSpace(args: {
-  space: SpaceLike & { id: string; founderId?: string; members: { aregolandId: string }[] };
+  space: SpaceLike & { id: string; founderId?: string; members: { deviceId: string }[] };
   identity: UserIdentity;
 }): Promise<MlsSwitchResult> {
   if (!args.identity.isMainDevice) return { triggered: false, reason: 'not_main_device' };
-  if (!shouldRunSwitch({ space: args.space, myAregolandId: args.identity.aregolandId, isMainDevice: true })) {
+  if (!shouldRunSwitch({ space: args.space, myDeviceId: args.identity.deviceId, isMainDevice: true })) {
     return { triggered: false, reason: 'not_eligible' };
   }
   const signal = await import('@/app/lib/signal');
@@ -340,12 +340,12 @@ export async function runMlsBootstrapForSpace(args: {
   for (let i = 0; i < identityKeyBytes.length; i++) bin += String.fromCharCode(identityKeyBytes[i]);
   const identityKeyBase64 = btoa(bin);
   return runMlsBootstrap({
-    myAregolandId: args.identity.aregolandId,
-    deviceId: registrationId,
+    myDeviceId: args.identity.deviceId,
+    registrationId: registrationId,
     identityKey: identityKeyBase64,
     signingKey: getSigningKey(args.identity),
     spaceId: args.space.id,
-    memberAregolandIds: args.space.members.map(m => m.aregolandId),
+    memberDeviceIds: args.space.members.map(m => m.deviceId),
     publicKeyJwk: args.identity.publicKeyJwk,
   });
 }
@@ -360,18 +360,18 @@ export async function runMlsBootstrapForSpace(args: {
  * vorhandenen lokalen Group-State, er publiziert keine eigenen KeyPackages.
  */
 export async function reconcileMlsMembershipForSpace(args: {
-  space: SpaceLike & { id: string; founderId?: string; members: { aregolandId: string }[] };
+  space: SpaceLike & { id: string; founderId?: string; members: { deviceId: string }[] };
   identity: UserIdentity;
 }): Promise<MlsReconcileResult> {
   if (!args.identity.isMainDevice) return { triggered: false, reason: 'not_main_device' };
-  if (args.space.founderId !== args.identity.aregolandId) return { triggered: false, reason: 'not_founder' };
+  if (args.space.founderId !== args.identity.deviceId) return { triggered: false, reason: 'not_founder' };
   if (args.space.encryptionProtocol !== 'mls') return { triggered: false, reason: 'not_mls' };
   const signal = await import('@/app/lib/signal');
   const { registrationId } = await signal.initializeSignal();
   return reconcileMlsMembership({
-    myAregolandId: args.identity.aregolandId,
-    deviceId: registrationId,
+    myDeviceId: args.identity.deviceId,
+    registrationId: registrationId,
     spaceId: args.space.id,
-    memberAregolandIds: args.space.members.map(m => m.aregolandId),
+    memberDeviceIds: args.space.members.map(m => m.deviceId),
   });
 }

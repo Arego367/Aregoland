@@ -86,19 +86,19 @@ export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth
  * den nächsten Block (basierend auf 30d/90d-Counter).
  */
 export async function listSoftBlocks(
-  aregolandId: string,
+  deviceId: string,
   auth: SoftBlockAuth,
   opts: { includeInactive?: boolean } = {},
 ): Promise<{ blocks: SoftBlock[]; suggestion: SoftBlockSuggestion }> {
   const empty = { blocks: [], suggestion: { stage: 1 as const, days: 1, count30: 0, count90: 0 } };
   const url = new URL(`${BASE}/soft-blocks`, window.location.origin);
-  url.searchParams.set('aregoland_id', aregolandId);
+  url.searchParams.set('aregoland_id', deviceId);
   if (opts.includeInactive) url.searchParams.set('include_inactive', '1');
   try {
     // Auth (240b/B2): Aufrufer signiert die Abfrage; volle Datensätze (inkl.
     // reason) bekommt nur der Betroffene selbst zurück, sonst nur `suggestion`.
     const timestamp = Date.now();
-    const canonical = `soft-blocks-list|${auth.callerId}|${aregolandId}|${timestamp}`;
+    const canonical = `soft-blocks-list|${auth.callerId}|${deviceId}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     url.searchParams.set('ts', String(timestamp));
     url.searchParams.set('sig', signature);

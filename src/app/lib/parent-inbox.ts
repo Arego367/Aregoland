@@ -36,7 +36,7 @@ export interface PendingChildRequest {
   /** Aregoland-ID des Kindes für das die Anfrage gilt. */
   childId: string;
   /** Aregoland-ID des Anfragenden. */
-  fromAregolandId: string;
+  fromDeviceId: string;
   /** Anzeigename des Anfragenden (kann unverifiziert sein). */
   fromDisplayName: string;
   /** Public-Key des Anfragenden — wird beim Annehmen als Kontakt am Kind gespeichert. */
@@ -77,13 +77,13 @@ export function addPendingChildRequest(
   const id = req.id ?? `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const receivedAt = req.receivedAt ?? Date.now();
   const filtered = list.filter(
-    (r) => !(r.childId === req.childId && r.fromAregolandId === req.fromAregolandId),
+    (r) => !(r.childId === req.childId && r.fromDeviceId === req.fromDeviceId),
   );
   const entry: PendingChildRequest = {
     id,
     receivedAt,
     childId: req.childId,
-    fromAregolandId: req.fromAregolandId,
+    fromDeviceId: req.fromDeviceId,
     fromDisplayName: req.fromDisplayName,
     fromPublicKeyJwk: req.fromPublicKeyJwk,
     kind: req.kind,
@@ -108,7 +108,7 @@ export function acceptPendingChildRequest(id: string): PendingChildRequest | nul
   const list = loadPendingChildRequests();
   const entry = list.find((r) => r.id === id);
   if (!entry) return null;
-  markVerwalterApproved(entry.fromAregolandId);
+  markVerwalterApproved(entry.fromDeviceId);
   removePendingChildRequest(id);
   return entry;
 }
@@ -138,7 +138,7 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
  * hartnäckiger Absender löst die Weiterleitung beim nächsten Versuch erneut aus.
  */
 export function forwardStrangerRequestToGuardians(req: {
-  fromAregolandId: string;
+  fromDeviceId: string;
   fromDisplayName: string;
   fromPublicKeyJwk?: JsonWebKey;
   kind: "message" | "call";
@@ -149,7 +149,7 @@ export function forwardStrangerRequestToGuardians(req: {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     ws.send(JSON.stringify({
       type: "stranger_request",
-      from_aregoland_id: req.fromAregolandId,
+      from_aregoland_id: req.fromDeviceId,
       from_display_name: req.fromDisplayName,
       from_public_key_jwk: req.fromPublicKeyJwk ?? null,
       kind: req.kind,
@@ -177,7 +177,7 @@ export type ChildRequestDecision = "accepted" | "rejected" | "blocked";
  */
 export function notifyGuardiansOfChildDecision(d: {
   decision: ChildRequestDecision;
-  fromAregolandId: string;
+  fromDeviceId: string;
   fromDisplayName: string;
 }): void {
   try {
@@ -186,7 +186,7 @@ export function notifyGuardiansOfChildDecision(d: {
     ws.send(JSON.stringify({
       type: "child_request_decision",
       decision: d.decision,
-      from_aregoland_id: d.fromAregolandId,
+      from_aregoland_id: d.fromDeviceId,
       from_display_name: d.fromDisplayName,
     }));
   } catch {

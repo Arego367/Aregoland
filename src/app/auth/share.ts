@@ -3,7 +3,7 @@
  *
  * QR-Code:   base64(JSON(ContactSharePayload))  — gültig 10 Min
  * Kurzcode:  6 Zeichen, auf Signaling-Server hinterlegt — gültig 1 Stunde, einmalig
- * Room-ID:   sort([aregolandIdA, aregolandIdB]).join(':')  — deterministisch für beide Seiten
+ * Room-ID:   sort([deviceIdA, deviceIdB]).join(':')  — deterministisch für beide Seiten
  */
 
 import { UserIdentity, loadAlId } from '@/app/auth/identity';
@@ -24,14 +24,14 @@ function generateClientCode(): string {
 
 export interface ContactSharePayload {
   v: 1;
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   exp: number;  // Unix ms — Ablaufzeitpunkt
   n: string;    // Nonce — für einmalige Nutzungskontrolle
   /**
    * Aufgabe 359: öffentliche AL-ID des Teilenden (Format „AL-…"). Zusätzlich
-   * zur kryptografischen aregolandId, damit der neue Kontakt die hübsche,
+   * zur kryptografischen deviceId, damit der neue Kontakt die hübsche,
    * anzeigbare Kennung gespeichert bekommt. Optional — fehlt bei Konten ohne
    * Server-Kontakt; der Empfänger fällt dann auf den Fingerabdruck zurück.
    */
@@ -52,7 +52,7 @@ export function createSharePayload(
   const alId = loadAlId();
   return {
     v: 1,
-    aregolandId: identity.aregolandId,
+    deviceId: identity.deviceId,
     displayName: identity.displayName,
     publicKeyJwk: identity.publicKeyJwk,
     exp: Date.now() + ttlMs,
@@ -77,7 +77,7 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
     const p = JSON.parse(new TextDecoder().decode(bytes)) as ContactSharePayload;
     if (
       p.v !== 1 ||
-      typeof p.aregolandId !== 'string' ||
+      typeof p.deviceId !== 'string' ||
       typeof p.displayName !== 'string' ||
       !p.publicKeyJwk ||
       typeof p.exp !== 'number' ||
@@ -171,6 +171,6 @@ export async function redeemShortCode(code: string): Promise<ContactSharePayload
  * Leitet eine deterministische P2P Room-ID aus zwei Arego-IDs ab.
  * Beide Seiten berechnen dieselbe ID unabhängig voneinander.
  */
-export function deriveRoomId(aregolandIdA: string, aregolandIdB: string): string {
-  return [aregolandIdA, aregolandIdB].sort().join(':');
+export function deriveRoomId(deviceIdA: string, deviceIdB: string): string {
+  return [deviceIdA, deviceIdB].sort().join(':');
 }

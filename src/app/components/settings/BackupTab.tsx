@@ -175,17 +175,17 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
 
   const preview = useMemo(() => getBackupPreview(), []);
   const scenario = useMemo(() => getBackupScenario(), []);
-  const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? '', []);
+  const deviceId = useMemo(() => loadIdentity()?.deviceId ?? '', []);
 
   const handleCreate = async () => {
     setPasswordError('');
     if (password.length < 6) { setPasswordError(t('settings.backupPasswordTooShort')); return; }
     if (password !== passwordConfirm) { setPasswordError(t('settings.backupPasswordMismatch')); return; }
-    if (!aregolandId) { setPasswordError(t('settings.backupCreateFailed')); return; }
+    if (!deviceId) { setPasswordError(t('settings.backupCreateFailed')); return; }
     setCreating(true);
     try {
       const data = await createEncryptedBackup(password, includeChats, 'password');
-      downloadBackup(data, aregolandId);
+      downloadBackup(data, deviceId);
       setCreated(true);
     } catch {
       setPasswordError(t('settings.backupCreateFailed'));
@@ -349,7 +349,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
 }) {
   const [importFile, setImportFile] = useState<BackupFileInfo | null>(null);
   const [importKey, setImportKey] = useState('');
-  const [importAregolandId, setImportAregolandId] = useState('');
+  const [importDeviceId, setImportDeviceId] = useState('');
   const [importError, setImportError] = useState('');
   const [decrypting, setDecrypting] = useState(false);
   const [importSuccess, setImportSuccess] = useState(false);
@@ -374,11 +374,11 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   };
 
   const handleDecrypt = async () => {
-    if (!importFile || !importKey.trim() || !importAregolandId.trim()) return;
+    if (!importFile || !importKey.trim() || !importDeviceId.trim()) return;
     setDecrypting(true);
     setImportError('');
     try {
-      const data = await decryptBackup(importFile, importKey.trim(), importAregolandId.trim());
+      const data = await decryptBackup(importFile, importKey.trim(), importDeviceId.trim());
       if (!data) {
         setImportError(t('settings.backupImportFailed'));
         return;
@@ -440,9 +440,9 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                     <label className="text-xs text-gray-400">{t('settings.backupImportEnterAregolandId')}</label>
                     <input
                       type="text"
-                      value={importAregolandId}
-                      onChange={e => setImportAregolandId(e.target.value)}
-                      placeholder="AC-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                      value={importDeviceId}
+                      onChange={e => setImportDeviceId(e.target.value)}
+                      placeholder="z.B. 1a2b3c4d5e6f7a8b9c0d1e2f"
                       className="w-full bg-gray-700/50 border border-gray-600 rounded-xl px-4 py-2.5 text-sm font-mono placeholder-gray-500 focus:outline-none focus:border-blue-500"
                     />
                   </div>
@@ -467,7 +467,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
 
                   <Button
                     onClick={handleDecrypt}
-                    disabled={decrypting || !importKey.trim() || !importAregolandId.trim()}
+                    disabled={decrypting || !importKey.trim() || !importDeviceId.trim()}
                     block
                   >
                     {decrypting ? (
@@ -541,7 +541,7 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
     setDecisionError(null);
     setDecisionPending(true);
     try {
-      await replaceDeviceOnEudi(eudiHash.trim(), existing, target.aregolandId, defaultDeviceName(), { hardware: useHardwareKey });
+      await replaceDeviceOnEudi(eudiHash.trim(), existing, target.deviceId, defaultDeviceName(), { hardware: useHardwareKey });
       window.location.reload();
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -654,7 +654,7 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                 <p className="text-xs text-gray-500 uppercase tracking-wider px-1">{t('settings.eudiRecoveryReplaceTitle')}</p>
                 {existing.linkedIdentities.filter(d => !d.isSeparated).map(device => (
                   <button
-                    key={device.aregolandId}
+                    key={device.deviceId}
                     onClick={() => handleReplaceDevice(device)}
                     disabled={decisionPending}
                     className="w-full text-start bg-gray-900/60 hover:bg-gray-900 disabled:opacity-40 border border-gray-700/50 rounded-xl px-4 py-3 flex items-center gap-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -662,7 +662,7 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                     <Smartphone size={16} className={device.online ? 'text-green-400' : 'text-gray-500'} aria-hidden="true" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-white truncate">
-                        {device.deviceName?.trim() || t('settings.eudiRecoveryDeviceFallback', { suffix: device.aregolandId.slice(-8) })}
+                        {device.deviceName?.trim() || t('settings.eudiRecoveryDeviceFallback', { suffix: device.deviceId.slice(-8) })}
                         {device.isPrimary && <span className="text-xs text-amber-400 ms-2">{t('settings.eudiRecoveryDevicePrimary')}</span>}
                       </p>
                       <p className="text-xs text-gray-500">

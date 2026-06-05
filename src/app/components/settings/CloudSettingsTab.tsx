@@ -65,7 +65,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     let cancelled = false;
     (async () => {
       try {
-        const s: CloudSettings = await getCloudSettings(id.aregolandId);
+        const s: CloudSettings = await getCloudSettings(id.deviceId);
         if (cancelled) return;
         setRetentionMode(s.default_retention_mode);
         setRetentionValue(String(s.default_retention_value ?? (s.default_retention_mode === 'days' ? 30 : 10)));
@@ -95,7 +95,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         }
         value = v;
       }
-      await setCloudSettings(signingKey, id.aregolandId, retentionMode, value);
+      await setCloudSettings(signingKey, id.deviceId, retentionMode, value);
       setRetentionSaved(true);
     } catch (err) {
       setRetentionError(err instanceof Error ? err.message : 'save_failed');
@@ -109,7 +109,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     setIdentity(id);
     setAvailable(isPhotoBackupAvailable());
     setPermitted(hasMediaPermissions());
-    if (id) setEnabled(isPhotoBackupEnabledPref(id.aregolandId));
+    if (id) setEnabled(isPhotoBackupEnabledPref(id.deviceId));
   }, []);
 
   useEffect(() => {
@@ -118,7 +118,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
       setPermitted(granted);
       if (!granted) setPermissionDeniedSeen(true);
       const id = loadIdentity();
-      if (granted && id && isPhotoBackupEnabledPref(id.aregolandId)) {
+      if (granted && id && isPhotoBackupEnabledPref(id.deviceId)) {
         void setPhotoBackupEnabled(id, true);
       }
     });
@@ -132,7 +132,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     try {
       const next = !enabled;
       if (next && available && !permitted) {
-        const id = identity.aregolandId;
+        const id = identity.deviceId;
         setPhotoBackupEnabledPref(id, true);
         setEnabled(true);
         requestMediaPermissions();
@@ -141,7 +141,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
       const result = await setPhotoBackupEnabled(identity, next);
       if (!result.ok) {
         setError(result.error || "toggle_failed");
-        setEnabled(isPhotoBackupEnabledPref(identity.aregolandId));
+        setEnabled(isPhotoBackupEnabledPref(identity.deviceId));
         return;
       }
       setEnabled(next);

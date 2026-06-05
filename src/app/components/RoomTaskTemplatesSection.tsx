@@ -40,14 +40,14 @@ import type { RoomTaskTemplate, RoomTaskTemplateItem } from "@/app/types";
 const BUILTIN_ROLES = ["founder", "admin", "guest"] as const;
 
 interface SpaceMemberLite {
-  aregolandId: string;
+  deviceId: string;
   displayName: string;
   role: string;
 }
 
 export interface RoomTaskTemplatesSectionProps {
   spaceId: string;
-  myAregolandId: string;
+  myDeviceId: string;
   members: SpaceMemberLite[];
   /** Namen der Custom-Rollen im Raum — fließen in den Default-Rollen-Picker. */
   customRoleNames: string[];
@@ -136,7 +136,7 @@ function parseIntOrNull(s: string): number | null {
 
 export default function RoomTaskTemplatesSection({
   spaceId,
-  myAregolandId,
+  myDeviceId,
   members,
   customRoleNames,
   canManage,
@@ -211,7 +211,7 @@ export default function RoomTaskTemplatesSection({
         name,
         description: form.description.trim() || undefined,
         items,
-        createdBy: myAregolandId,
+        createdBy: myDeviceId,
       };
       createTemplate(spaceId, input);
     }
@@ -369,7 +369,7 @@ export default function RoomTaskTemplatesSection({
             <ApplySheet
               template={templates.find((tt) => tt.id === applyingTemplateId)!}
               members={members}
-              myAregolandId={myAregolandId}
+              myDeviceId={myDeviceId}
               spaceId={spaceId}
               onClose={() => setApplyingTemplateId(null)}
               onApplied={handleApplyDone}
@@ -573,7 +573,7 @@ function TemplateFormCard({
 interface ApplySheetProps {
   template: RoomTaskTemplate;
   members: SpaceMemberLite[];
-  myAregolandId: string;
+  myDeviceId: string;
   spaceId: string;
   onClose: () => void;
   onApplied: (count: number) => void;
@@ -582,7 +582,7 @@ interface ApplySheetProps {
 function ApplySheet({
   template,
   members,
-  myAregolandId,
+  myDeviceId,
   spaceId,
   onClose,
   onApplied,
@@ -600,7 +600,7 @@ function ApplySheet({
       if (it.defaultAssigneeRole) {
         const ids = members
           .filter((m) => m.role === it.defaultAssigneeRole)
-          .map((m) => m.aregolandId);
+          .map((m) => m.deviceId);
         map[idx] = ids;
       } else {
         map[idx] = [];
@@ -611,11 +611,11 @@ function ApplySheet({
 
   const [overrides, setOverrides] = useState<Record<number, string[]>>(initialOverrides);
 
-  const toggleAssignee = (idx: number, aregolandId: string) => {
+  const toggleAssignee = (idx: number, deviceId: string) => {
     const current = overrides[idx] ?? [];
-    const next = current.includes(aregolandId)
-      ? current.filter((id) => id !== aregolandId)
-      : [...current, aregolandId];
+    const next = current.includes(deviceId)
+      ? current.filter((id) => id !== deviceId)
+      : [...current, deviceId];
     setOverrides({ ...overrides, [idx]: next });
   };
 
@@ -623,7 +623,7 @@ function ApplySheet({
     const options: InstantiateOptions = {
       anchorDate,
       assigneeOverrides: overrides,
-      createdBy: myAregolandId,
+      createdBy: myDeviceId,
     };
     const { tasks } = instantiateTemplate(spaceId, template.id, options);
     for (const task of tasks) {
@@ -705,11 +705,11 @@ function ApplySheet({
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {members.map((m) => {
-                        const isOn = selected.includes(m.aregolandId);
+                        const isOn = selected.includes(m.deviceId);
                         return (
                           <button
-                            key={m.aregolandId}
-                            onClick={() => toggleAssignee(idx, m.aregolandId)}
+                            key={m.deviceId}
+                            onClick={() => toggleAssignee(idx, m.deviceId)}
                             className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
                               isOn
                                 ? "bg-blue-600/30 border-blue-500 text-blue-200"

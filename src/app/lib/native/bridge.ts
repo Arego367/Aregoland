@@ -105,7 +105,7 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   const registerIfFresh = async (token: string) => {
     if (!token || token === lastRegistered) return;
     try {
-      await registerPushToken(identity.aregolandId, getSigningKey(identity), token, 'fcm');
+      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm');
       lastRegistered = token;
     } catch (err) {
       console.warn('[native-bridge] push register failed', err);

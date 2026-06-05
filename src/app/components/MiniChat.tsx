@@ -57,11 +57,11 @@ interface MiniChatProps {
   /** 1:1-Routing-Ziel (genau 1 anderes Mitglied). Null wenn nicht 1:1-Modus. */
   roomId: string | null;
   /** Die Aregoland-ID des einzigen anderen Mitglieds (1:1-Modus). */
-  peerAregolandId: string | null;
+  peerDeviceId: string | null;
   /** Anzeige des einzigen anderen Mitglieds (für Avatar-Initiale im 1:1-Modus). */
   peerName: string | null;
   /** Eigene Aregoland-ID + Anzeigename. */
-  myAregolandId: string;
+  myDeviceId: string;
   myName: string;
   /**
    * 1167b: ≥ 2 weitere Mitglieder — Read-Only-Hinweis statt Eingabe-Feld.
@@ -80,9 +80,9 @@ export default function MiniChat({
   containerId,
   containerTitle,
   roomId,
-  peerAregolandId,
+  peerDeviceId,
   peerName,
-  myAregolandId,
+  myDeviceId,
   myName,
   multiMemberReadOnly = false,
   onOpenChat,
@@ -91,7 +91,7 @@ export default function MiniChat({
 }: MiniChatProps) {
   const { t } = useTranslation();
 
-  const is1on1Mode = !!roomId && !!peerAregolandId && !multiMemberReadOnly;
+  const is1on1Mode = !!roomId && !!peerDeviceId && !multiMemberReadOnly;
 
   // ── 1:1-History-Loader ─────────────────────────────────────────────────────
 
@@ -159,7 +159,7 @@ export default function MiniChat({
 
   const handleSend = () => {
     const text = input.trim();
-    if (!text || !is1on1Mode || !roomId || !peerAregolandId) return;
+    if (!text || !is1on1Mode || !roomId || !peerDeviceId) return;
     const msgId = `tdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const stored: StoredMessage = {
       id: msgId,
@@ -178,7 +178,7 @@ export default function MiniChat({
     window.dispatchEvent(
       new CustomEvent("aregoland-send-task-discussion", {
         detail: {
-          peerAregolandId,
+          peerDeviceId,
           msgId,
           text,
           relatedTaskId: containerId,

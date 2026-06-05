@@ -190,7 +190,7 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
       ws.send(JSON.stringify({
         type: 'update_presence',
         hideOnlineStatus: !visible,
-        watchIds: contacts.map((c: any) => c.aregolandId),
+        watchIds: contacts.map((c: any) => c.deviceId),
       }));
     }
   };

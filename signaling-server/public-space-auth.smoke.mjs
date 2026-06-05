@@ -51,7 +51,7 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -68,14 +68,14 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
 function registerBody(founder, spaceId, ts, name = 'Smoke Raum', fsk = 18) {
   return {
     space_id: spaceId, name, beschreibung: 'Test', sprache: 'de',
-    tags: ['test'], mitgliederzahl: 1, gruender_id: founder.aregolandId,
+    tags: ['test'], mitgliederzahl: 1, gruender_id: founder.deviceId,
     fsk,
     timestamp: ts,
     gruender_public_key_jwk: founder.publicKeyJwk,
@@ -122,7 +122,7 @@ async function run() {
 
     await check('register: fremde Signatur → 401 invalid_signature', async () => {
       const ts = Date.now();
-      const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `register-space|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces`, {
         method: 'POST', headers: JSON_H,
@@ -134,7 +134,7 @@ async function run() {
 
     await check('register: veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const ts = Date.now() - 6 * 60 * 1000;
-      const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `register-space|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces`, {
         method: 'POST', headers: JSON_H,
@@ -147,7 +147,7 @@ async function run() {
     let assignedAlId = null;
     await check('register: gültiger Nachweis → 200 ok + AL-H-ID (Aufgabe 359)', async () => {
       const ts = Date.now();
-      const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `register-space|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces`, {
         method: 'POST', headers: JSON_H,
@@ -164,7 +164,7 @@ async function run() {
 
     await check('register: erneuter Heartbeat → SELBE AL-H-ID (first-wins)', async () => {
       const ts = Date.now();
-      const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `register-space|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces`, {
         method: 'POST', headers: JSON_H,
@@ -178,7 +178,7 @@ async function run() {
       // Mallory signiert korrekt für SEINE eigene ID, will aber denselben space_id
       // (öffentlich bekannt) überschreiben. Server lehnt mit 403 ab.
       const ts = Date.now();
-      const canonical = `register-space|${spaceId}|${mallory.aregolandId}|${ts}`;
+      const canonical = `register-space|${spaceId}|${mallory.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces`, {
         method: 'POST', headers: JSON_H,
@@ -196,7 +196,7 @@ async function run() {
       const entry = (data.spaces ?? []).find((s) => s.space_id === spaceId);
       assertTrue(!!entry, 'Eintrag enthalten');
       assertTrue(!('caldav_token' in entry), 'caldav_token darf NICHT im Listing stehen');
-      assertEq(entry.gruender_id, founder.aregolandId, 'gruender_id bleibt fürs Join enthalten');
+      assertEq(entry.gruender_id, founder.deviceId, 'gruender_id bleibt fürs Join enthalten');
       // Aufgabe 359: AL-H-ID kommt im Listing mit (LEFT JOIN al_id_registry).
       assertEq(entry.al_id, assignedAlId, 'AL-H-ID im Listing');
       // Aufgabe 193d: FSK im Listing (registerBody-Default 18).
@@ -210,7 +210,7 @@ async function run() {
 
     await check('register: Kinder-Raum mit fsk=6 → 200', async () => {
       const ts = Date.now();
-      const canonical = `register-space|${kidSpaceId}|${kidFounder.aregolandId}|${ts}`;
+      const canonical = `register-space|${kidSpaceId}|${kidFounder.deviceId}|${ts}`;
       const signature = await signCanonical(kidFounder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces`, {
         method: 'POST', headers: JSON_H,
@@ -223,7 +223,7 @@ async function run() {
       const bogusId = 'space-smoke-193d-bogus';
       const bogusFounder = await generateIdentity();
       const ts = Date.now();
-      const canonical = `register-space|${bogusId}|${bogusFounder.aregolandId}|${ts}`;
+      const canonical = `register-space|${bogusId}|${bogusFounder.deviceId}|${ts}`;
       const signature = await signCanonical(bogusFounder.privateKey, canonical);
       await fetch(`${BASE}/spaces`, {
         method: 'POST', headers: JSON_H,
@@ -254,7 +254,7 @@ async function run() {
     await check('caldav-enable: unsigniert → 401 signature_required', async () => {
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId }),
+        body: JSON.stringify({ gruender_id: founder.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -263,11 +263,11 @@ async function run() {
     let issuedToken = null;
     await check('caldav-enable: gültiger Nachweis → 200, gibt Token', async () => {
       const ts = Date.now();
-      const canonical = `caldav-enable|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `caldav-enable|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
@@ -285,11 +285,11 @@ async function run() {
 
     await check('caldav-disable: fremde Signatur → 401 invalid_signature', async () => {
       const ts = Date.now();
-      const canonical = `caldav-disable|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `caldav-disable|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
         method: 'DELETE', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -300,7 +300,7 @@ async function run() {
     await check('delete: unsigniert → 401 signature_required', async () => {
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}`, {
         method: 'DELETE', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId }),
+        body: JSON.stringify({ gruender_id: founder.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -310,11 +310,11 @@ async function run() {
       // Der klassische Befund-2-Angriff: Mallory liest die gruender_id aus dem
       // Listing und spielt sie zurück — ohne gültige Gründer-Signatur scheitert er.
       const ts = Date.now();
-      const canonical = `delete-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `delete-space|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}`, {
         method: 'DELETE', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -322,11 +322,11 @@ async function run() {
 
     await check('delete: gültiger Nachweis → 200 ok', async () => {
       const ts = Date.now();
-      const canonical = `delete-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const canonical = `delete-space|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}`, {
         method: 'DELETE', headers: JSON_H,
-        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       assertEq((await res.json()).ok, true, 'ok');

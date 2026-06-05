@@ -88,7 +88,7 @@ const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 // Identitäts-Helfer (gespiegelt aus space-cloud.smoke.mjs) — die ID ist der
 // Fingerabdruck des Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad
 // greift und der Schlüssel im user_directory landet (verifyEcdsaSignature).
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -103,8 +103,8 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 async function signCanonical(privateKey, data) {
   const sig = await globalThis.crypto.subtle.sign(
@@ -116,9 +116,9 @@ async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
   const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
   ws.send(JSON.stringify({
-    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk, signature, timestamp: ts,
+    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk, signature, timestamp: ts,
   }));
   await new Promise((r) => setTimeout(r, 300));
   ws.close();
@@ -128,12 +128,12 @@ async function registerUserPubkey(id) {
 // die getSpaceFounderId für die 266b-Gründer-Sperre liest.
 async function registerSpaceFounder(spaceId, founder) {
   const ts = Date.now();
-  const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.aregolandId}|${ts}`);
+  const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.deviceId}|${ts}`);
   const res = await fetch(`${BASE}/spaces`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      space_id: spaceId, name: 'Smoke Storage Haus', gruender_id: founder.aregolandId,
+      space_id: spaceId, name: 'Smoke Storage Haus', gruender_id: founder.deviceId,
       signature: sig, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk,
     }),
   });
@@ -144,22 +144,22 @@ async function putBinding(ident, fields) {
   const ts = Date.now();
   const roomId = fields.room_id || '';
   const provider = String(fields.provider || '');
-  const canonical = `space-storage-provider-set|${fields.space_id}|${roomId}|${ident.aregolandId}|${provider}|${ts}`;
+  const canonical = `space-storage-provider-set|${fields.space_id}|${roomId}|${ident.deviceId}|${provider}|${ts}`;
   const sig = await signCanonical(ident.privateKey, canonical);
   return fetch(`${BASE}/space-storage-provider`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': ident.aregolandId },
-    body: JSON.stringify({ ...fields, room_id: roomId, updated_by: ident.aregolandId, signature: sig, timestamp: ts }),
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': ident.deviceId },
+    body: JSON.stringify({ ...fields, room_id: roomId, updated_by: ident.deviceId, signature: sig, timestamp: ts }),
   });
 }
 async function deleteBinding(ident, spaceId, roomId = '') {
   const ts = Date.now();
-  const canonical = `space-storage-provider-delete|${spaceId}|${roomId}|${ident.aregolandId}|${ts}`;
+  const canonical = `space-storage-provider-delete|${spaceId}|${roomId}|${ident.deviceId}|${ts}`;
   const sig = await signCanonical(ident.privateKey, canonical);
   return fetch(`${BASE}/space-storage-provider`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': ident.aregolandId },
-    body: JSON.stringify({ space_id: spaceId, room_id: roomId, updated_by: ident.aregolandId, signature: sig, timestamp: ts }),
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': ident.deviceId },
+    body: JSON.stringify({ space_id: spaceId, room_id: roomId, updated_by: ident.deviceId, signature: sig, timestamp: ts }),
   });
 }
 
@@ -173,7 +173,7 @@ async function run() {
   await registerUserPubkey(founder);
   await registerUserPubkey(outsider);
   await registerSpaceFounder(SPACE, founder);
-  const ADMIN = founder.aregolandId;
+  const ADMIN = founder.deviceId;
 
   // 1) GET ohne Eintrag → default
   {

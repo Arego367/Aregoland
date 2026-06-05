@@ -24,9 +24,9 @@ export interface CalendarProposal {
    * Alt-Einträge ohne groupId weiter funktionieren.
    */
   proposalGroupId?: string;
-  childAregolandId: string;
+  childDeviceId: string;
   childName?: string;
-  parentAregolandId: string;
+  parentDeviceId: string;
   title: string;
   date: string;        // YYYY-MM-DD
   startTime: string;   // HH:mm

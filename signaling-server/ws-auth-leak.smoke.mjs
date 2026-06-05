@@ -82,7 +82,7 @@ async function wsAuth(id, extra = {}) {
       let m; try { m = JSON.parse(raw.toString()); } catch { return; }
       if (m.type === 'auth_ok') { clearTimeout(timer); resolve(m); }
     });
-    ws.send(JSON.stringify({ type: 'auth', aregolandId: id, fsk_stufe: 18, ...extra }));
+    ws.send(JSON.stringify({ type: 'auth', deviceId: id, fsk_stufe: 18, ...extra }));
   });
   try { ws.close(); } catch {}
   return authOk;
@@ -132,7 +132,7 @@ try {
   assertEq(forged.is_child, undefined, 'fremde Signatur: KEIN is_child');
 
   // 4. Kind C selbst (selbst-zertifizierende ID, NICHT im Verzeichnis) weist sich
-  //    über den mitgelieferten Public-Key aus (deriveAregolandIdFromJwk-Pfad) und
+  //    über den mitgelieferten Public-Key aus (deriveDeviceIdFromJwk-Pfad) und
   //    sieht seinen eigenen is_child=true.
   console.log('--- Kind C verbindet MIT eigenem Schlüssel ---');
   const childAuth = await wsAuth(C, { publicKeyJwk: childIdent.jwk, ...(await signWsAuth(childIdent)) });

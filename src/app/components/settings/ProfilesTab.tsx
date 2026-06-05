@@ -94,7 +94,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     setBusy(true);
     setError(null);
     try {
-      await createSeparatedProfile(newName, eudi, ownIdentity.aregolandId);
+      await createSeparatedProfile(newName, eudi, ownIdentity.deviceId);
       window.location.reload();
     } catch {
       setError("Profil-Erstellung fehlgeschlagen.");
@@ -147,7 +147,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     if (!eudi || !ownIdentity) return;
     setBusy(true);
     try {
-      await deleteProfile(p.id, eudi, ownIdentity.aregolandId);
+      await deleteProfile(p.id, eudi, ownIdentity.deviceId);
       refresh();
     } catch (e: any) {
       if (e?.message === "cannot_delete_active_profile") {
@@ -334,7 +334,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                           </>
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-gray-500 font-mono truncate">…{p.aregolandId.slice(-12)}</p>
+                      <p className="mt-1 text-xs text-gray-500 font-mono truncate">…{p.deviceId.slice(-12)}</p>
 
                       {!isRenaming && (
                         <div className="mt-3 flex flex-wrap gap-2">

@@ -4,7 +4,7 @@
 // über den Server laufen — die Frei-Text-Anfragen von Eltern/Kindern ("Slot
 // anfragen") müssen E2E sein wie der Messenger ("wir wollen nirgendwo einfach
 // frei lesbar haben"). Bis hierher schickte `sendBookingRelay` die komplette
-// `BookingRelayMessage` (Vorlagen-Titel, Zeiten, aregolandId UND die Freitexte)
+// `BookingRelayMessage` (Vorlagen-Titel, Zeiten, deviceId UND die Freitexte)
 // als Klartext-JSON; der Server pufferte sie 24 h offen lesbar in der Inbox
 // (Befund Audit 226a/226c/226d).
 //
@@ -45,11 +45,11 @@ async function loadSignal() {
  * zugestellten Relay (fire-and-forget; der nächste Sync-Tick holt nach).
  */
 export async function encryptBookingRelay(
-  myAregolandId: string,
+  myDeviceId: string,
   targetUserId: string,
   message: BookingRelayMessage,
 ): Promise<BookingRelayEnvelope | null> {
-  if (!targetUserId || targetUserId === myAregolandId) return null;
+  if (!targetUserId || targetUserId === myDeviceId) return null;
   try {
     const signal = await loadSignal();
     const identity = await signal.initializeSignal();
@@ -63,7 +63,7 @@ export async function encryptBookingRelay(
       session = built;
     }
     const signalMessage = await signal.signalEncrypt(session, JSON.stringify(message));
-    return { v: 1, sender_aregoland_id: myAregolandId, signal_message: signalMessage };
+    return { v: 1, sender_aregoland_id: myDeviceId, signal_message: signalMessage };
   } catch (err) {
     console.warn("[booking-relay] Verschlüsselung fehlgeschlagen für", targetUserId, err);
     return null;
@@ -77,11 +77,11 @@ export async function encryptBookingRelay(
  */
 export async function decryptBookingRelay(
   raw: { sender_aregoland_id?: unknown; signal_message?: unknown },
-  myAregolandId: string,
+  myDeviceId: string,
 ): Promise<BookingRelayMessage | null> {
   const senderId = raw?.sender_aregoland_id;
   const signalMessage = raw?.signal_message as { type?: unknown; body?: unknown } | undefined;
-  if (typeof senderId !== "string" || senderId === myAregolandId) return null;
+  if (typeof senderId !== "string" || senderId === myDeviceId) return null;
   if (
     !signalMessage ||
     typeof signalMessage !== "object" ||

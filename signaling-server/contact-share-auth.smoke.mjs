@@ -3,7 +3,7 @@
 // Die Kontakt-Empfehlung („Teilen", Weg A) liefert (wie /contact-request,
 // Aufgabe 306) nur mit Eigentümer-Nachweis: ECDSA-Signatur über
 // `contact-share|<senderId>|<targetId>|<ts>` (±5 min gegen Replay), geprüft über
-// den selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk) bzw. den
+// den selbst-zertifizierenden Public-Key (deriveDeviceIdFromJwk) bzw. den
 // Verzeichnis-Schlüssel. Plus Rate-Limit 10/min pro Sender. So kann niemand mit
 // fremder Arego-ID Empfehlungs-Spam unter falschem Namen verschicken.
 //
@@ -54,7 +54,7 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function deriveAregolandId(publicKeyJwk) {
+async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
   );
@@ -71,13 +71,13 @@ async function generateIdentity() {
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
-  const aregolandId = await deriveAregolandId(publicKeyJwk);
-  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 function encodeSharePayload(id) {
   const share = {
     v: 1,
-    aregolandId: id.aregolandId,
+    deviceId: id.deviceId,
     displayName: 'Smoke',
     publicKeyJwk: id.publicKeyJwk,
     exp: Date.now() + 86_400_000,
@@ -120,13 +120,13 @@ async function run() {
     const alice = await generateIdentity();   // der Empfehlende
     const mallory = await generateIdentity();  // Angreifer ohne Alices Schlüssel
     const victim = 'AC-SMOKE-VICTIM';          // Ziel-Inbox (offline → buffered)
-    const recommended = { aregolandId: 'AC-REC-OMMEND', displayName: 'Charlie' };
+    const recommended = { deviceId: 'AC-REC-OMMEND', displayName: 'Charlie' };
     const payload = encodeSharePayload(alice);
     const url = `${BASE}/contact-share/${encodeURIComponent(victim)}`;
 
     await check('contact-share: ohne empfohlene Karte → 400 invalid_recommended', async () => {
       const ts = Date.now();
-      const canonical = `contact-share|${alice.aregolandId}|${victim}|${ts}`;
+      const canonical = `contact-share|${alice.deviceId}|${victim}|${ts}`;
       const sig = await signCanonical(alice.privateKey, canonical);
       const res = await fetch(url, {
         method: 'POST',
@@ -151,7 +151,7 @@ async function run() {
 
     await check('contact-share: fremde Signatur → 401 invalid_signature', async () => {
       const ts = Date.now();
-      const canonical = `contact-share|${alice.aregolandId}|${victim}|${ts}`;
+      const canonical = `contact-share|${alice.deviceId}|${victim}|${ts}`;
       const sig = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(url, {
         method: 'POST',
@@ -165,7 +165,7 @@ async function run() {
 
     await check('contact-share: veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const ts = Date.now() - 6 * 60 * 1000;
-      const canonical = `contact-share|${alice.aregolandId}|${victim}|${ts}`;
+      const canonical = `contact-share|${alice.deviceId}|${victim}|${ts}`;
       const sig = await signCanonical(alice.privateKey, canonical);
       const res = await fetch(url, {
         method: 'POST',
@@ -179,7 +179,7 @@ async function run() {
 
     await check('contact-share: gültiger Nachweis → 202 (buffered)', async () => {
       const ts = Date.now();
-      const canonical = `contact-share|${alice.aregolandId}|${victim}|${ts}`;
+      const canonical = `contact-share|${alice.deviceId}|${victim}|${ts}`;
       const sig = await signCanonical(alice.privateKey, canonical);
       const res = await fetch(url, {
         method: 'POST',
@@ -195,7 +195,7 @@ async function run() {
       let last;
       for (let i = 0; i < 10; i++) {
         const ts = Date.now();
-        const canonical = `contact-share|${alice.aregolandId}|${victim}|${ts}`;
+        const canonical = `contact-share|${alice.deviceId}|${victim}|${ts}`;
         const sig = await signCanonical(alice.privateKey, canonical);
         last = await fetch(url, {
           method: 'POST',

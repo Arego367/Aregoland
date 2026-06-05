@@ -44,8 +44,8 @@
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
  *  POST /prekeys               → Pre-Key-Bundle hochladen (ECDSA-signiert)
- *  GET  /prekeys/:aregolandId      → Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key)
- *  DELETE /prekeys/:aregolandId    → Alle Pre-Keys löschen (ECDSA-signiert)
+ *  GET  /prekeys/:deviceId      → Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key)
+ *  DELETE /prekeys/:deviceId    → Alle Pre-Keys löschen (ECDSA-signiert)
  *  POST /prekeys/replenish     → One-Time-Pre-Keys nachliefern
  *
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
@@ -58,7 +58,7 @@
  *
  * WebSocket:
  *  Räume vom Typ "chat:…" / normale IDs → max 2 Peers (P2P Chat)
- *  Räume vom Typ "inbox:<aregolandId>"      → bis zu 50 Peers, Offline-Pufferung
+ *  Räume vom Typ "inbox:<deviceId>"      → bis zu 50 Peers, Offline-Pufferung
  *
  * Presence:
  *  update_presence     → als online markieren + Kontakte beobachten
@@ -299,6 +299,15 @@ let vapidKeys = null;
 
 async function initDb() {
   db = openDb(DB_PATH);
+  // ── Speicher-Vertrag: `aregoland_id` = Geräte-ID (Aufgabe 376) ──────────────
+  // Im Client-Code wurde `aregolandId` → `deviceId` umbenannt (Geräte-ID, das
+  // technische Pro-Gerät-Routing-/Krypto-Anker). Die DB-Spalten und die Felder
+  // in bereits signierten Blobs (`signer_aregoland_id` u.a.) heißen bewusst
+  // WEITER `aregoland_id`/`al_id` — sie sind ein stabiler interner Speicher-
+  // Vertrag: ein Rename bräuchte eine riskante Migration über PRIMARY-KEY-Spalten
+  // und würde bereits signierte Daten ungültig machen. Diese Namen sieht nie ein
+  // Nutzer. Lies also: Spalte `aregoland_id` = Geräte-ID, Spalte `al_id` =
+  // öffentliche Profil-ID.
   // Migration (Aufgabe 1066): deutsche → englische Identifier in DB-Schema
   // Tabellen umbenennen, dann Spalten umbenennen — vor CREATE TABLE IF NOT EXISTS,
   // sonst kollidiert die neue Definition mit der alten Tabelle.
@@ -370,7 +379,7 @@ async function initDb() {
     )
   `);
   // Aufgabe 1209: Erbe-Übergabe nach Hard-Delete des Gründer-Kontos.
-  // Wenn purgeSingleAregolandId(reason='unpaid') läuft, gehen die Räume des
+  // Wenn purgeSingleDeviceId(reason='unpaid') läuft, gehen die Räume des
   // Gründers NICHT direkt weg. Stattdessen landet pro Raum eine Zeile hier mit
   // 60-Tage-Frist und 14-Tage-Pro-Erbe-Fenster (Restzeit am letzten). Der
   // Cron-Tick stuft den Heir-Index hoch oder löscht endgültig wenn die Frist
@@ -467,7 +476,7 @@ async function initDb() {
     )
   `);
   // Aufgabe 359 / 376a: Öffentliche, vom Server vergebene Profil-ID „AL-…"
-  // (Häuser „AL-H-…") als Schicht ÜBER dem Krypto-Fingerabdruck (deriveAregolandId).
+  // (Häuser „AL-H-…") als Schicht ÜBER dem Krypto-Fingerabdruck (deriveDeviceId).
   // Der Fingerabdruck bleibt der Sicherheits-Kern (beweist Schlüssel-Besitz,
   // nicht klaubar, kein Geheimnis auf dem Server); er ist ab jetzt nur noch
   // intern. Die AL-ID ist ab 376a eine feste PROFIL-ID: alle nicht-abgespaltenen
@@ -754,10 +763,10 @@ async function initDb() {
 
 
   // MLS-KeyPackages pro Konto (Aufgabe 340b).
-  // Primärschlüssel (aregoland_id) — in Aregoland ist eine aregolandId genau EIN
-  // Gerät; weitere Geräte einer Person sind getrennte aregolandIds unter
+  // Primärschlüssel (aregoland_id) — in Aregoland ist eine deviceId genau EIN
+  // Gerät; weitere Geräte einer Person sind getrennte deviceIds unter
   // demselben eudi_hash (eudi_identity_link), nicht ein device_id unter einer
-  // aregolandId. Darum eine Zeile je aregolandId. `device_id` bleibt als Spalte
+  // deviceId. Darum eine Zeile je deviceId. `device_id` bleibt als Spalte
   // erhalten — es ist die libsignal-registrationId des publizierenden (= einzigen)
   // Geräts und geht in das Signaturschema ein, ist aber keine Fanout-Dimension.
   // Aufgabe 340b: alte Composite-PK (aregoland_id, device_id) wird verworfen. SQLite
@@ -832,13 +841,13 @@ async function initDb() {
     );
     if (legacyRows.length && legacyRows[0].values.length) {
       const now = new Date().toISOString();
-      for (const [aregolandId, eudiHash, lastHeartbeat] of legacyRows[0].values) {
+      for (const [deviceId, eudiHash, lastHeartbeat] of legacyRows[0].values) {
         const created = lastHeartbeat || now;
         db.run(
           `INSERT OR IGNORE INTO eudi_identity_link
              (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
            VALUES (?, ?, 1, 0, NULL, ?, ?)`,
-          [eudiHash, aregolandId, created, lastHeartbeat || now]
+          [eudiHash, deviceId, created, lastHeartbeat || now]
         );
       }
     }
@@ -1716,11 +1725,11 @@ async function initDb() {
 // entfernt, eine Tombstone-Zeile pro ID verhindert das Resurrection-Szenario
 // für offline-Geräte.
 
-function isAregolandIdTombstoned(aregolandId) {
+function isDeviceIdTombstoned(deviceId) {
   try {
     const rows = db.exec(
       `SELECT 1 FROM deleted_aregoland_ids WHERE aregoland_id = ? LIMIT 1`,
-      [aregolandId]
+      [deviceId]
     );
     return !!(rows.length && rows[0].values.length);
   } catch {
@@ -1730,18 +1739,18 @@ function isAregolandIdTombstoned(aregolandId) {
 
 // Findet den EUDI-Hash für eine Aregoland-ID — sowohl via eudi_identity_link
 // (neues Multi-Device-Mapping) als auch über das Legacy-Feld user_auth.eudi_hash.
-function findEudiHashForCleanup(aregolandId) {
+function findEudiHashForCleanup(deviceId) {
   try {
     const linkRows = db.exec(
       `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? LIMIT 1`,
-      [aregolandId]
+      [deviceId]
     );
     if (linkRows.length && linkRows[0].values.length) {
       return linkRows[0].values[0][0];
     }
     const authRows = db.exec(
       `SELECT eudi_hash FROM user_auth WHERE aregoland_id = ? LIMIT 1`,
-      [aregolandId]
+      [deviceId]
     );
     if (authRows.length && authRows[0].values.length && authRows[0].values[0][0]) {
       return authRows[0].values[0][0];
@@ -1752,9 +1761,9 @@ function findEudiHashForCleanup(aregolandId) {
 
 // Sammelt alle Aregoland-IDs, die zum Konto gehören (entweder via gemeinsamem
 // EUDI-Hash oder — wenn kein EUDI verknüpft ist — nur die übergebene ID).
-function collectAregolandIdsForDeletion(initiatorAregolandId) {
-  const eudiHash = findEudiHashForCleanup(initiatorAregolandId);
-  const ids = new Set([initiatorAregolandId]);
+function collectDeviceIdsForDeletion(initiatorDeviceId) {
+  const eudiHash = findEudiHashForCleanup(initiatorDeviceId);
+  const ids = new Set([initiatorDeviceId]);
   if (eudiHash) {
     try {
       const linkRows = db.exec(
@@ -1783,12 +1792,12 @@ function collectAregolandIdsForDeletion(initiatorAregolandId) {
 // Schickt allen online-Sockets der Aregoland-ID einen account_deleted-Push und
 // schließt die Verbindungen. Offline-Geräte bekommen den Reset beim nächsten
 // WS-Auth/HTTP-Whoami über den Tombstone-Pfad.
-function pushAccountDeletedAndClose(aregolandId) {
-  const sockets = onlineUsers.get(aregolandId);
+function pushAccountDeletedAndClose(deviceId) {
+  const sockets = onlineUsers.get(deviceId);
   if (!sockets || !sockets.size) return;
   const payload = JSON.stringify({
     type: 'account_deleted',
-    aregoland_id: aregolandId,
+    aregoland_id: deviceId,
     timestamp: new Date().toISOString(),
   });
   for (const ws of Array.from(sockets)) {
@@ -1798,12 +1807,12 @@ function pushAccountDeletedAndClose(aregolandId) {
 }
 
 // Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
-async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) {
+async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
   try {
     const rows = db.exec(
       `SELECT backup_s3_key FROM user_auth WHERE aregoland_id = ? AND backup_s3_key IS NOT NULL`,
-      [aregolandId]
+      [deviceId]
     );
     if (rows.length && rows[0].values.length && rows[0].values[0][0]) {
       const key = rows[0].values[0][0];
@@ -1814,25 +1823,25 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
   } catch {}
 
   // DB-Cleanup — alle Tabellen mit aregoland_id-Bezug
-  try { db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [deviceId]); } catch {}
   // Aufgabe 283: Voll-starken Schlüssel-Anker mit-entfernen (DSGVO Art. 17). Der
   // Tombstone verhindert Resurrection; eine neue Identität bekommt zwangsläufig
   // eine neue ID (= neuer Schlüssel-Fingerabdruck), daher gibt es keinen Konflikt.
-  try { db.run(`DELETE FROM identity_key_anchors WHERE aregoland_id = ?`, [aregolandId]); } catch {}
-  try { db.run(`DELETE FROM push_tokens WHERE aregoland_id = ?`, [aregolandId]); } catch {}
-  try { db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ?`, [aregolandId]); } catch {}
-  try { db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [aregolandId]); } catch {}
-  try { db.run(`DELETE FROM eudi_identity_link WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM identity_key_anchors WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM push_tokens WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM eudi_identity_link WHERE aregoland_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
-  try { db.run(`DELETE FROM aregoland_main_device WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM aregoland_main_device WHERE aregoland_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1226a: Replica-Bookkeeping des Geräts mit weg.
-  try { db.run(`DELETE FROM user_cloud_file_replicas WHERE aregoland_id = ?`, [aregolandId]); } catch {}
-  try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
-  try { db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
-  try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [aregolandId, aregolandId, aregolandId]); } catch {}
-  try { db.run(`DELETE FROM pending_call_permits WHERE contact_id = ?`, [aregolandId]); } catch {}
-  try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [aregolandId]); } catch {}
-  try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [aregolandId, aregolandId]); } catch {}
+  try { db.run(`DELETE FROM user_cloud_file_replicas WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
+  try { db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
+  try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [deviceId, deviceId, deviceId]); } catch {}
+  try { db.run(`DELETE FROM pending_call_permits WHERE contact_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [deviceId, deviceId]); } catch {}
   // Aufgabe 1209: Bei reason='unpaid' (Hard-Delete am Tag 37 der Pay-Achse,
   // siehe 9.12) bleiben die Räume des Gründers stehen und gehen in eine
   // 60-Tage-Erben-Übergabe-Frist mit 14-Tage-Pro-Erbe-Fenster. Erster Erbe
@@ -1847,7 +1856,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
     try {
       const spaceIds = new Set();
       try {
-        const publicRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+        const publicRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
         if (publicRows.length) {
           for (const row of publicRows[0].values) {
             if (row[0]) spaceIds.add(row[0]);
@@ -1855,7 +1864,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
         }
       } catch {}
       try {
-        const subRows = db.exec(`SELECT space_id FROM space_subscriptions WHERE gruender_id = ?`, [aregolandId]);
+        const subRows = db.exec(`SELECT space_id FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]);
         if (subRows.length) {
           for (const row of subRows[0].values) {
             if (row[0]) spaceIds.add(row[0]);
@@ -1863,7 +1872,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
         }
       } catch {}
       for (const spaceId of spaceIds) {
-        insertFounderDeletion(spaceId, aregolandId, reason);
+        insertFounderDeletion(spaceId, deviceId, reason);
       }
       if (spaceIds.size > 0) {
         const nowIso = new Date().toISOString();
@@ -1873,7 +1882,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
           broadcastToAllOnline({
             type: 'space_founder_deleted',
             space_id: spaceId,
-            old_founder_id: aregolandId,
+            old_founder_id: deviceId,
             founder_deleted_at: fd.founder_deleted_at ?? nowIso,
             grace_ends_at: fd.grace_ends_at,
             current_heir_index: fd.current_heir_index,
@@ -1885,7 +1894,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
     } catch {}
   } else {
     try {
-      const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+      const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
       if (spaceRows.length && spaceRows[0].values.length) {
         const spacesRemoved = spaceRows[0].values.length;
         for (const row of spaceRows[0].values) {
@@ -1896,24 +1905,24 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
           try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
           try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
         }
-        db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
-        try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [aregolandId]); } catch {}
+        db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
+        try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]); } catch {}
         bumpLifetimeCounter('spaces_deleted', spacesRemoved);
       }
       // Falls space_subscriptions ohne public_spaces-Eintrag existieren (rein
       // private Räume), separat aufräumen.
-      try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [aregolandId]); } catch {}
+      try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]); } catch {}
     } catch {}
   }
   // Verwalter-Verknüpfung in fremden user_auth-Zeilen lösen (Kind verliert Eltern,
   // wenn Eltern-Konto gelöscht wird).
-  try { db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE guardian_1 = ?`, [aregolandId]); } catch {}
-  try { db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE guardian_2 = ?`, [aregolandId]); } catch {}
+  try { db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE guardian_1 = ?`, [deviceId]); } catch {}
+  try { db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE guardian_2 = ?`, [deviceId]); } catch {}
   // 208c: Nachweis-Eigentums-Einträge dieses Hochladers lösen (reine Metadaten;
   // die Blobs selbst räumt der Haus-/Storage-Lösch-Pfad).
-  try { db.run(`DELETE FROM room_task_attachment_owners WHERE uploader_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM room_task_attachment_owners WHERE uploader_id = ?`, [deviceId]); } catch {}
   // Eigentlicher user_auth-Eintrag zuletzt
-  try { db.run(`DELETE FROM user_auth WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM user_auth WHERE aregoland_id = ?`, [deviceId]); } catch {}
 
   // Tombstone setzen — verhindert Resurrection durch offline-Gerät.
   // Aufgabe 1138: deletion_reason für Forensik + Lifetime-Counter.
@@ -1924,7 +1933,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
        ON CONFLICT(aregoland_id) DO UPDATE SET
          deleted_at = excluded.deleted_at,
          deletion_reason = excluded.deletion_reason`,
-      [aregolandId, now, reason]
+      [deviceId, now, reason]
     );
   } catch {}
 
@@ -1940,22 +1949,22 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
   }
 
   // Online-Geräte aufräumen
-  pushAccountDeletedAndClose(aregolandId);
+  pushAccountDeletedAndClose(deviceId);
 
   // In-Memory-Spuren räumen
-  try { sessionsByAregolandId.delete(aregolandId); } catch {}
-  try { onlineUsers.delete(aregolandId); } catch {}
-  try { hiddenPresenceUsers.delete(aregolandId); } catch {}
+  try { sessionsByDeviceId.delete(deviceId); } catch {}
+  try { onlineUsers.delete(deviceId); } catch {}
+  try { hiddenPresenceUsers.delete(deviceId); } catch {}
 }
 
 // Endgültige Konto-Löschung: räumt alle Aregoland-IDs unter dem gemeinsamen
 // EUDI-Hash; ohne EUDI nur die eine ID. Wird sowohl vom manuellen Reset
 // (`POST /account/delete`) als auch vom Auto-Cleanup (Aufgabe 1137c) genutzt.
 // `reason` fließt in den 1138-Lifetime-Counter.
-async function deleteAccountForUser(initiatorAregolandId, { reason = 'manual' } = {}) {
-  const { ids } = collectAregolandIdsForDeletion(initiatorAregolandId);
+async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {}) {
+  const { ids } = collectDeviceIdsForDeletion(initiatorDeviceId);
   for (const id of ids) {
-    await purgeSingleAregolandId(id, { reason });
+    await purgeSingleDeviceId(id, { reason });
   }
   return { deleted_count: ids.length };
 }
@@ -2098,13 +2107,13 @@ export async function runAutoCleanup1137c() {
   } catch {
     linkRows = [];
   }
-  const eudiByAregolandId = new Map(); // aregoland_id → eudi_hash
-  for (const [id, hash] of linkRows) if (id && hash) eudiByAregolandId.set(id, hash);
+  const eudiByDeviceId = new Map(); // aregoland_id → eudi_hash
+  for (const [id, hash] of linkRows) if (id && hash) eudiByDeviceId.set(id, hash);
 
   // Gruppen-MAX im Application-Code: pro EUDI-Hash das jüngste letzter_heartbeat.
   const groupMaxHb = new Map(); // eudi_hash → max ISO-Timestamp
   for (const [id, hb, legacyHash] of authRows) {
-    const hash = eudiByAregolandId.get(id) || legacyHash;
+    const hash = eudiByDeviceId.get(id) || legacyHash;
     if (!hash || !hb) continue;
     const prev = groupMaxHb.get(hash);
     if (!prev || hb > prev) groupMaxHb.set(hash, hb);
@@ -2113,9 +2122,9 @@ export async function runAutoCleanup1137c() {
   const groupsToDelete = new Set();     // EUDI-Gruppen für 365d-Löschung
   const singlesToDelete = new Set();    // Aregoland-IDs ohne EUDI für 180d-Löschung
 
-  for (const [aregolandId, hb, legacyHash] of authRows) {
-    if (!aregolandId || !hb) continue;
-    const hash = eudiByAregolandId.get(aregolandId) || legacyHash;
+  for (const [deviceId, hb, legacyHash] of authRows) {
+    if (!deviceId || !hb) continue;
+    const hash = eudiByDeviceId.get(deviceId) || legacyHash;
     const effectiveHb = hash ? (groupMaxHb.get(hash) || hb) : hb;
     const effectiveMs = Date.parse(effectiveHb);
     if (Number.isNaN(effectiveMs)) continue;
@@ -2123,18 +2132,18 @@ export async function runAutoCleanup1137c() {
     const deleteCutoff = hash ? cutoffWithEudiMs : cutoffNoEudiMs;
     if (effectiveMs < deleteCutoff) {
       if (hash) groupsToDelete.add(hash);
-      else singlesToDelete.add(aregolandId);
+      else singlesToDelete.add(deviceId);
     }
   }
 
   let deleted = 0;
   // Pro EUDI-Gruppe genau einmal: ein beliebiger Member trägt die Löschung.
-  // Hash-Spur in deleted_eudi_traces VOR der Löschung schreiben — purgeSingleAregolandId
+  // Hash-Spur in deleted_eudi_traces VOR der Löschung schreiben — purgeSingleDeviceId
   // räumt eudi_identity_link mit weg, danach wäre der Hash-Bezug nicht mehr da.
   for (const hash of groupsToDelete) {
     let initiator = null;
     for (const [id, , legacyHash] of authRows) {
-      const h = eudiByAregolandId.get(id) || legacyHash;
+      const h = eudiByDeviceId.get(id) || legacyHash;
       if (h === hash) { initiator = id; break; }
     }
     if (!initiator) continue;
@@ -2409,7 +2418,7 @@ function computeNextHeirWindowEnd(nowMs, graceEndsAtIso) {
   return new Date(Math.min(fourteenDaysOut, graceMs)).toISOString();
 }
 
-// Trägt eine Zeile ein. Wird aus purgeSingleAregolandId aufgerufen, wenn der
+// Trägt eine Zeile ein. Wird aus purgeSingleDeviceId aufgerufen, wenn der
 // gelöschte User Gründer eines Raums war (public_spaces oder space_subscriptions).
 function insertFounderDeletion(spaceId, oldFounderId, reason = 'unpaid') {
   if (!db || !spaceId || !oldFounderId) return null;
@@ -2624,29 +2633,29 @@ function softBlockRowToObject(row) {
   };
 }
 
-function listSoftBlocksForUser(aregolandId, { includeInactive = false } = {}) {
-  if (!db || !aregolandId) return [];
+function listSoftBlocksForUser(deviceId, { includeInactive = false } = {}) {
+  if (!db || !deviceId) return [];
   const sql = includeInactive
     ? `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
        FROM aregoland_soft_blocks WHERE aregoland_id = ? ORDER BY set_at DESC`
     : `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
        FROM aregoland_soft_blocks WHERE aregoland_id = ? AND status = 'active' ORDER BY set_at DESC`;
-  const res = db.exec(sql, [aregolandId]);
+  const res = db.exec(sql, [deviceId]);
   if (!res.length) return [];
   return res[0].values.map(softBlockRowToObject);
 }
 
 // Liefert einen aktiven Block (nicht abgelaufen) für genau einen Scope + Target,
 // oder null. Wird bei jeder Schreib-Operation aufgerufen (siehe /space-sync).
-function findActiveSoftBlock(aregolandId, scope, scopeTarget) {
-  if (!db || !aregolandId || !scope) return null;
+function findActiveSoftBlock(deviceId, scope, scopeTarget) {
+  if (!db || !deviceId || !scope) return null;
   const nowIso = new Date().toISOString();
   const res = db.exec(
     `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
      FROM aregoland_soft_blocks
      WHERE aregoland_id = ? AND scope = ? AND scope_target = ? AND status = 'active' AND expires_at > ?
      ORDER BY expires_at DESC LIMIT 1`,
-    [aregolandId, scope, scopeTarget, nowIso]
+    [deviceId, scope, scopeTarget, nowIso]
   );
   if (!res.length || !res[0].values.length) return null;
   return softBlockRowToObject(res[0].values[0]);
@@ -2655,12 +2664,12 @@ function findActiveSoftBlock(aregolandId, scope, scopeTarget) {
 // Counter pro Aregoland-ID innerhalb eines Zeitfensters — für die 3-Stufen-
 // Eskalation. Zählt alle gesetzten (nicht widerrufenen) Blocks unabhängig vom
 // Status, da auch abgelaufene Blocks für die Eskalation zählen.
-function countSoftBlocksSince(aregolandId, sinceIso) {
-  if (!db || !aregolandId) return 0;
+function countSoftBlocksSince(deviceId, sinceIso) {
+  if (!db || !deviceId) return 0;
   const res = db.exec(
     `SELECT COUNT(*) FROM aregoland_soft_blocks
      WHERE aregoland_id = ? AND status != 'revoked' AND set_at >= ?`,
-    [aregolandId, sinceIso]
+    [deviceId, sinceIso]
   );
   if (!res.length || !res[0].values.length) return 0;
   return res[0].values[0][0] | 0;
@@ -2670,12 +2679,12 @@ function countSoftBlocksSince(aregolandId, sinceIso) {
 // Stufe 1: 1–2 Tage frei wählbar (Default 1).
 // Stufe 2: >=1 Soft-Block innerhalb 30 Tagen → 7 Tage.
 // Stufe 3: >=1 Soft-Block innerhalb 90 Tagen ZUSÄTZLICH zu Stufe-2-Treffer → 30 Tage.
-function suggestSoftBlockDurationDays(aregolandId) {
+function suggestSoftBlockDurationDays(deviceId) {
   const now = Date.now();
   const since30 = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
   const since90 = new Date(now - 90 * 24 * 60 * 60 * 1000).toISOString();
-  const count30 = countSoftBlocksSince(aregolandId, since30);
-  const count90 = countSoftBlocksSince(aregolandId, since90);
+  const count30 = countSoftBlocksSince(deviceId, since30);
+  const count90 = countSoftBlocksSince(deviceId, since90);
   if (count90 >= 2 && count30 >= 1) return { stage: 3, days: 30, count30, count90 };
   if (count30 >= 1) return { stage: 2, days: 7, count30, count90 };
   return { stage: 1, days: 1, count30, count90 };
@@ -3696,7 +3705,7 @@ async function verifyNodeSignature(nodeId, signature, dataToVerify) {
 //
 // EUDI-Hash-Auflösung über findEudiHashForCleanup (Zeile ~651) — die zieht
 // den Hash auch für abgespaltene Profile (is_separated=1), genau der Pfad
-// den dieser Bann gegen Zweit-Profile braucht. findEudiHashForAregolandId
+// den dieser Bann gegen Zweit-Profile braucht. findEudiHashForDeviceId
 // filtert is_separated=0 und ist hier deshalb FALSCH.
 
 function spaceBanRowToPublic(row) {
@@ -3730,18 +3739,18 @@ function listSpaceBansForSpace(spaceId, { includeRevoked = false } = {}) {
 
 // Aktive Banns für eine Aregoland-ID — sowohl direkt als auch über EUDI-Hash
 // gespiegelt. Nutzt der Betroffene für seine „Aktive Sperren"-Sektion.
-function listSpaceBansForUser(aregolandId) {
-  if (!db || !aregolandId) return [];
+function listSpaceBansForUser(deviceId) {
+  if (!db || !deviceId) return [];
   const collected = new Map();
   try {
     const direct = db.exec(
       `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
        FROM aregoland_space_bans WHERE aregoland_id = ? AND status = 'active'`,
-      [aregolandId]
+      [deviceId]
     );
     if (direct.length) for (const r of direct[0].values) collected.set(r[0], r);
   } catch {}
-  const eudiHash = findEudiHashForCleanup(aregolandId);
+  const eudiHash = findEudiHashForCleanup(deviceId);
   if (eudiHash) {
     try {
       const viaHash = db.exec(
@@ -3761,17 +3770,17 @@ function listSpaceBansForUser(aregolandId) {
 // — entweder direkt über die Aregoland-ID oder gespiegelt über den EUDI-Hash
 // (Zweit-Profil-Schutz). Liefert das Bann-Objekt oder null. Public-Variante
 // ohne eudi_hash im Return-Wert.
-function findActiveSpaceBan(spaceId, aregolandId) {
-  if (!db || !spaceId || !aregolandId) return null;
+function findActiveSpaceBan(spaceId, deviceId) {
+  if (!db || !spaceId || !deviceId) return null;
   try {
     const direct = db.exec(
       `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
        FROM aregoland_space_bans WHERE space_id = ? AND aregoland_id = ? AND status = 'active' LIMIT 1`,
-      [spaceId, aregolandId]
+      [spaceId, deviceId]
     );
     if (direct.length && direct[0].values.length) return spaceBanRowToPublic(direct[0].values[0]);
   } catch {}
-  const eudiHash = findEudiHashForCleanup(aregolandId);
+  const eudiHash = findEudiHashForCleanup(deviceId);
   if (!eudiHash) return null;
   try {
     const viaHash = db.exec(
@@ -3825,23 +3834,23 @@ function loadChannelReaderSet(spaceId, channelId) {
 
 // Darf diese Aregoland-ID den Kanal lesen? true auch wenn der Kanal nicht
 // gegated ist (kein Eintrag → offen). Nur eine vorhandene Allowlist sperrt.
-function memberMayReadChannel(spaceId, channelId, aregolandId) {
+function memberMayReadChannel(spaceId, channelId, deviceId) {
   const readers = loadChannelReaderSet(spaceId, channelId);
   if (readers === null) return true;
-  return readers.has(aregolandId);
+  return readers.has(deviceId);
 }
 
 // 202g: Darf diese beitretende Call-ID rein? Geprüft gegen die vom Gründer
 // publizierte Call-Allowlist (`CALL_ACL_CHANNEL`). Die Allowlist enthält die
 // Konto-IDs der Mitglieder; im Call ist aber jedes Gerät ein eigener Mesh-Peer
-// mit eigener aregolandId (Card 6.25). Ein Zweit-/Drittgerät steht daher NICHT
+// mit eigener deviceId (Card 6.25). Ein Zweit-/Drittgerät steht daher NICHT
 // direkt in der Liste — wir lösen seine ID über den EUDI-Hash auf die Konto-
 // Geschwister auf und akzeptieren, wenn das in der Mitglieder-Liste eingetragene
 // (Primär-)Gerät erlaubt ist. `readers` ist das bereits geladene Allowlist-Set.
-function callJoinerIsMember(readers, aregolandId) {
-  if (readers.has(aregolandId)) return true;
+function callJoinerIsMember(readers, deviceId) {
+  if (readers.has(deviceId)) return true;
   try {
-    const { ids } = collectAregolandIdsForDeletion(aregolandId);
+    const { ids } = collectDeviceIdsForDeletion(deviceId);
     return ids.some(id => readers.has(id));
   } catch { return false; }
 }
@@ -3856,10 +3865,10 @@ const CALL_MOD_ACL_CHANNEL = '__call_mod__';
 // Drittgeräte werden über den EUDI-Hash aufs Konto aufgelöst (callJoinerIsMember).
 // Fail-open auf den Alt-Pfad „erster Joiner = Moderator" (call.moderatorId),
 // solange (noch) keine Moderatoren-Allowlist publiziert ist.
-function isCallModerator(spaceId, call, aregolandId) {
+function isCallModerator(spaceId, call, deviceId) {
   const modReaders = loadChannelReaderSet(spaceId, CALL_MOD_ACL_CHANNEL);
-  if (modReaders === null) return call.moderatorId === aregolandId;
-  return callJoinerIsMember(modReaders, aregolandId);
+  if (modReaders === null) return call.moderatorId === deviceId;
+  return callJoinerIsMember(modReaders, deviceId);
 }
 
 // 202k: aktuelle Moderatoren im Call (Schnittmenge Teilnehmer × Allowlist) — für
@@ -4030,10 +4039,10 @@ async function runReminderTick() {
     const now = Date.now();
     const dueRows = db.exec(`SELECT DISTINCT aregoland_id FROM reminder_schedule WHERE fire_at <= ?`, [now]);
     if (!dueRows.length || !dueRows[0].values.length) return;
-    for (const [aregolandId] of dueRows[0].values) {
+    for (const [deviceId] of dueRows[0].values) {
       let tokens = [];
       try {
-        const r = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [aregolandId]);
+        const r = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [deviceId]);
         if (r.length && r[0].values.length) tokens = r[0].values;
       } catch { /* weiter — Zeilen trotzdem abräumen */ }
       for (const [token, provider] of tokens) {
@@ -4050,7 +4059,7 @@ async function runReminderTick() {
       // Gefeuerte (fällige) Reminder dieses Nutzers entfernen — verhindert
       // Re-Fire beim nächsten Tick. Nur <= now: in der Zwischenzeit fällig
       // gewordene Einträge feuern erst im nächsten Tick.
-      try { db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ? AND fire_at <= ?`, [aregolandId, now]); } catch {}
+      try { db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ? AND fire_at <= ?`, [deviceId, now]); } catch {}
     }
   } catch (err) {
     console.error('[Reminder-350b] Tick fehlgeschlagen:', err.message);
@@ -4065,10 +4074,10 @@ setInterval(runReminderTick, REMINDER_TICK_MS).unref();
 // ── In-Memory Stores ──────────────────────────────────────────────────────────
 const codes        = new Map(); // code → { payload, expires }
 const rooms        = new Map(); // roomId → Set<WebSocket>
-const inboxPending = new Map(); // 'inbox:<aregolandId>' → [{ text, expires }]
+const inboxPending = new Map(); // 'inbox:<deviceId>' → [{ text, expires }]
 
 // Rate-Limiting für Support-Chat: max 5 Nachrichten pro 10 Sekunden pro Arego-ID
-const supportRateLimit = new Map(); // aregolandId → [timestamp, timestamp, ...]
+const supportRateLimit = new Map(); // deviceId → [timestamp, timestamp, ...]
 
 // Primäre Support-Bremse pro Client-IP (Audit 188b): die mitgeschickte
 // aregoland_id ist frei wählbar und damit als alleiniger Schlüssel wertlos —
@@ -4078,7 +4087,7 @@ const supportRateLimit = new Map(); // aregolandId → [timestamp, timestamp, ..
 const supportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
 // Rate-Limiting für URL-Antrag (1178a): max 10 Anträge pro Tag pro Arego-ID
-const urlRequestRateLimit = new Map(); // aregolandId → [timestamp, ...]
+const urlRequestRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Pro-IP-Bremse für URL-Anträge (241b): gruender_id im Body ist — wie die
 // aregoland_id beim Support — frei wählbar und als alleiniger Schlüssel
@@ -4091,7 +4100,7 @@ const urlRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
 
 // Rate-Limiting für Pre-Key Uploads: max 10/min pro Arego-ID (ARE-341)
-const preKeyRateLimit = new Map(); // aregolandId → [timestamp, ...]
+const preKeyRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Schutz für GET /prekeys/:id gegen OTP-Pool-Leerräumen (Audit 134/135 B1, Aufgabe 312a).
 // Zwei Bremsen ohne Client-Umbau:
@@ -4099,7 +4108,7 @@ const preKeyRateLimit = new Map(); // aregolandId → [timestamp, ...]
 //    mehr herausgegeben (nur noch der langlebige signed_pre_key), damit der Pool nicht
 //    leergeräumt werden kann.
 //  - Pro-IP: zu viele Abrufe von einer Quelle in kurzer Zeit → 429.
-const preKeyGetVictimLimit = new Map(); // aregolandId (Ziel) → [timestamp, ...]
+const preKeyGetVictimLimit = new Map(); // deviceId (Ziel) → [timestamp, ...]
 const preKeyGetIpLimit = new Map();     // client-IP → [timestamp, ...]
 
 // Aufgabe 155d: Bremse für POST /spaces/:id/subscribe gegen unbegrenztes Anwachsen
@@ -4108,19 +4117,19 @@ const preKeyGetIpLimit = new Map();     // client-IP → [timestamp, ...]
 const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
 
 // Rate-Limiting für MLS-KeyPackage-Uploads (Aufgabe 1216): max 10/min pro Arego-ID
-const mlsKeyPackageRateLimit = new Map(); // aregolandId → [timestamp, ...]
+const mlsKeyPackageRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
-const pushWakeupRateLimit = new Map(); // aregolandId → [timestamp, ...]
+const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
-const pushCallRateLimit = new Map(); // aregolandId → [timestamp, ...]
+const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Rate-Limiting für Reminder-Schedule-Sync: max 30/min pro Arego-ID (350b)
-const pushReminderRateLimit = new Map(); // aregolandId → [timestamp, ...]
+const pushReminderRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Rate-Limiting für is_child-Bulk-Lookup: max 30/min pro Arego-ID (Aufgabe 298)
-const isChildLookupRateLimit = new Map(); // aregolandId → [timestamp, ...]
+const isChildLookupRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Rate-Limiting für Sym-Pairing/Sym-Removal: max 10/min pro Sender-ID (Aufgabe 306)
 const symPairingRateLimit = new Map(); // senderId → [timestamp, ...]
@@ -4131,13 +4140,13 @@ const contactRequestRateLimit = new Map(); // senderId → [timestamp, ...]
 const contactShareRateLimit = new Map(); // senderId → [timestamp, ...]
 
 // Presence — nur RAM, kein Disk, kein Verlauf
-const onlineUsers      = new Map(); // aregolandId → Set<WebSocket>
-const presenceWatchers = new Map(); // aregolandId → Set<WebSocket>  (wer beobachtet diesen User?)
-const hiddenPresenceUsers = new Set(); // aregolandIds die ihren Status verbergen
+const onlineUsers      = new Map(); // deviceId → Set<WebSocket>
+const presenceWatchers = new Map(); // deviceId → Set<WebSocket>  (wer beobachtet diesen User?)
+const hiddenPresenceUsers = new Set(); // deviceIds die ihren Status verbergen
 
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
 const wsSessions       = new Map(); // WebSocket → { aregoland_id, fsk_stufe }
-const sessionsByAregolandId = new Map(); // aregolandId → { aregoland_id, fsk_stufe }
+const sessionsByDeviceId = new Map(); // deviceId → { aregoland_id, fsk_stufe }
 
 // ── Session-Token (Aufgabe 240e, Audit 6.65 Befund B4) ───────────────────────
 // Träger-Nachweis der beim signierten WS-Auth-Handshake (authOwner) bereits
@@ -4154,16 +4163,16 @@ const sessionsByAregolandId = new Map(); // aregolandId → { aregoland_id, fsk_
 // wenn der Header fehlte (gesperrter Sender umging so den Offline-/Persistenz-
 // Pfad). Siehe Härtung am POST /space-sync.
 const SESSION_TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
-const sessionTokens = new Map();              // token → { aregolandId, authOwner, expiresAt }
-const sessionTokenByAregolandId = new Map();  // aregolandId → token (für Rotation)
+const sessionTokens = new Map();              // token → { deviceId, authOwner, expiresAt }
+const sessionTokenByDeviceId = new Map();  // deviceId → token (für Rotation)
 
-function issueSessionToken(aregolandId, authOwner) {
+function issueSessionToken(deviceId, authOwner) {
   // Alten Token derselben Identität fallen lassen (Rotation hält die Map klein).
-  const prev = sessionTokenByAregolandId.get(aregolandId);
+  const prev = sessionTokenByDeviceId.get(deviceId);
   if (prev) sessionTokens.delete(prev);
   const token = nodeRandomBytes(32).toString('hex');
-  sessionTokens.set(token, { aregolandId, authOwner: !!authOwner, expiresAt: Date.now() + SESSION_TOKEN_TTL_MS });
-  sessionTokenByAregolandId.set(aregolandId, token);
+  sessionTokens.set(token, { deviceId, authOwner: !!authOwner, expiresAt: Date.now() + SESSION_TOKEN_TTL_MS });
+  sessionTokenByDeviceId.set(deviceId, token);
   return token;
 }
 
@@ -4173,7 +4182,7 @@ function resolveSessionToken(token) {
   if (!rec) return null;
   if (rec.expiresAt < Date.now()) {
     sessionTokens.delete(token);
-    if (sessionTokenByAregolandId.get(rec.aregolandId) === token) sessionTokenByAregolandId.delete(rec.aregolandId);
+    if (sessionTokenByDeviceId.get(rec.deviceId) === token) sessionTokenByDeviceId.delete(rec.deviceId);
     return null;
   }
   return rec;
@@ -4426,7 +4435,7 @@ function parseSpaceIdFromWsRoom(roomId) {
 }
 
 // Space-Calls — nur RAM, keine Persistenz, keine Logs (DSGVO)
-// spaceId → { participants: Map<aregolandId, WebSocket>, moderatorId, startTime }
+// spaceId → { participants: Map<deviceId, WebSocket>, moderatorId, startTime }
 const spaceCalls = new Map();
 
 // Aufgabe 25: harter Mesh-Cap pro Space-Call. Aregoland-Linie ist Mesh-only
@@ -4458,7 +4467,7 @@ setInterval(() => {
   for (const [token, rec] of sessionTokens) {
     if (rec.expiresAt < now) {
       sessionTokens.delete(token);
-      if (sessionTokenByAregolandId.get(rec.aregolandId) === token) sessionTokenByAregolandId.delete(rec.aregolandId);
+      if (sessionTokenByDeviceId.get(rec.deviceId) === token) sessionTokenByDeviceId.delete(rec.deviceId);
     }
   }
   // 1368: Rate-Limit-Maps. Einträge sind reine Timestamp-Arrays — wenn alle
@@ -4576,7 +4585,7 @@ setInterval(() => {
 // — der PC ist als Always-On-Gerät ohnehin der ideale dauerhaft erreichbare
 // Knoten. Der Anfrager wiederholt beim nächsten Versuch, sobald der PC online
 // ist.
-const desktopSessions = new Map(); // aregolandId → Set<WebSocket>
+const desktopSessions = new Map(); // deviceId → Set<WebSocket>
 const desktopRelays = new Map(); // request_id → live relay-state
 const DESKTOP_RELAY_TTL_MS = 15 * 60 * 1000;
 const DESKTOP_CHUNK_SIZE = 64 * 1024; // 64 KiB raw → ~88 KiB base64 pro WS-Frame
@@ -4588,20 +4597,20 @@ const DESKTOP_CHUNK_SIZE = 64 * 1024; // 64 KiB raw → ~88 KiB base64 pro WS-Fr
 const DESKTOP_RELAY_HWM = 8 * 1024 * 1024; // 8 MiB
 const DESKTOP_RELAY_LWM = 2 * 1024 * 1024; // 2 MiB
 
-function registerDesktopSession(aregolandId, ws) {
-  if (!aregolandId) return;
-  if (!desktopSessions.has(aregolandId)) desktopSessions.set(aregolandId, new Set());
-  desktopSessions.get(aregolandId).add(ws);
+function registerDesktopSession(deviceId, ws) {
+  if (!deviceId) return;
+  if (!desktopSessions.has(deviceId)) desktopSessions.set(deviceId, new Set());
+  desktopSessions.get(deviceId).add(ws);
   // 373: Kein Server-Puffer mehr — beim Reconnect gibt es nichts zurückzuspielen.
   // Der Anfrager wiederholt seinen Versuch von sich aus, sobald der PC online ist.
 }
 
-function unregisterDesktopSession(aregolandId, ws) {
-  if (!aregolandId) return;
-  const set = desktopSessions.get(aregolandId);
+function unregisterDesktopSession(deviceId, ws) {
+  if (!deviceId) return;
+  const set = desktopSessions.get(deviceId);
   if (!set) return;
   set.delete(ws);
-  if (set.size === 0) desktopSessions.delete(aregolandId);
+  if (set.size === 0) desktopSessions.delete(deviceId);
   for (const [requestId, relay] of desktopRelays) {
     if (relay.ws === ws) {
       try { relay.cleanup?.(new Error('tauri_disconnected')); } catch {}
@@ -4610,8 +4619,8 @@ function unregisterDesktopSession(aregolandId, ws) {
   }
 }
 
-function findDesktopSession(aregolandId) {
-  const set = desktopSessions.get(aregolandId);
+function findDesktopSession(deviceId) {
+  const set = desktopSessions.get(deviceId);
   if (!set || set.size === 0) return null;
   for (const ws of set) {
     if (ws.readyState === 1) return ws;
@@ -4731,7 +4740,7 @@ function inspectBundleCommitHeader(req) {
 }
 
 // Aregoland-ID-Format ist `AC-` + 6 Hex-Gruppen + 5 Bindestriche = 32 Zeichen
-// (12 Bytes, siehe deriveAregolandId in crypto.ts). Der frühere 20-Zeichen-Cap
+// (12 Bytes, siehe deriveDeviceId in crypto.ts). Der frühere 20-Zeichen-Cap
 // stammt aus der Zeit kürzerer IDs (16 Zeichen) und schnitt jede neue 32-Zeichen-ID
 // ab — das ließ deliverToInbox in einen abgeschnittenen `inbox:<id>`-Raum puffern
 // (Empfänger sieht nichts) und brach die Eigentümer-Signatur (Kanonisch mit
@@ -4765,19 +4774,19 @@ function encodeCrockfordBase32(seq) {
 // nicht-abgespaltenes Geschwister-Gerät desselben EUDI-Profils eine al_id,
 // übernimmt dieses Gerät genau diese (gleiche al_id + seq, KEINE neue Sequenz).
 // So hat ein Mensch über alle verknüpften Geräte EINE AL-ID. Abgespaltene
-// Profile (is_separated=1, findEudiHashForAregolandId liefert dann null) und
+// Profile (is_separated=1, findEudiHashForDeviceId liefert dann null) und
 // Häuser (kind='space') fallen hier durch und ziehen je eine eigene AL-ID — die
 // Trennung abgespaltener Profile nach außen bleibt damit erhalten.
 //
 // Atomar via BEGIN IMMEDIATE, damit zwei parallele Prozesse (WAL, siehe db.js)
 // nicht dieselbe Sequenz ziehen. kind='space' -> Präfix "AL-H-", sonst "AL-".
-function assignAlIdIfAbsent(aregolandId, kind = 'person') {
-  if (!aregolandId) return null;
+function assignAlIdIfAbsent(deviceId, kind = 'person') {
+  if (!deviceId) return null;
   const normKind = kind === 'space' ? 'space' : 'person';
   let assigned = null;
   db.run('BEGIN IMMEDIATE');
   try {
-    const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE aregoland_id = ?`, [aregolandId]);
+    const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE aregoland_id = ?`, [deviceId]);
     if (existing.length && existing[0].values.length) {
       assigned = existing[0].values[0][0];
     } else {
@@ -4786,7 +4795,7 @@ function assignAlIdIfAbsent(aregolandId, kind = 'person') {
       let sibAlId = null;
       let sibSeq = null;
       if (normKind === 'person') {
-        const eudiHash = findEudiHashForAregolandId(aregolandId);
+        const eudiHash = findEudiHashForDeviceId(deviceId);
         if (eudiHash) {
           const sib = db.exec(
             `SELECT reg.al_id, reg.seq FROM al_id_registry reg
@@ -4804,7 +4813,7 @@ function assignAlIdIfAbsent(aregolandId, kind = 'person') {
       if (sibAlId !== null) {
         db.run(
           `INSERT INTO al_id_registry (aregoland_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
-          [aregolandId, sibAlId, normKind, sibSeq, new Date().toISOString()]
+          [deviceId, sibAlId, normKind, sibSeq, new Date().toISOString()]
         );
         assigned = sibAlId;
       } else {
@@ -4820,7 +4829,7 @@ function assignAlIdIfAbsent(aregolandId, kind = 'person') {
         );
         db.run(
           `INSERT INTO al_id_registry (aregoland_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
-          [aregolandId, alId, normKind, seq, new Date().toISOString()]
+          [deviceId, alId, normKind, seq, new Date().toISOString()]
         );
         assigned = alId;
       }
@@ -4830,7 +4839,7 @@ function assignAlIdIfAbsent(aregolandId, kind = 'person') {
     try { db.run('ROLLBACK'); } catch {}
     // Race/Unique-Kollision: die bereits geschriebene Zeile gewinnt (first-wins).
     try {
-      const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE aregoland_id = ?`, [aregolandId]);
+      const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE aregoland_id = ?`, [deviceId]);
       if (existing.length && existing[0].values.length) assigned = existing[0].values[0][0];
     } catch {}
   }
@@ -4848,10 +4857,10 @@ function storePending(roomId, raw) {
 // (inboxPending). Gibt zurück, ob mindestens ein lebendiger Socket beliefert
 // wurde — der HTTP-Endpoint nutzt das für die Antwort, Calendar-/Task-Invite-
 // und contact_reverse-Pfade in Sub b/c teilen sich dieselbe Funktion.
-function deliverToInbox(targetAregolandId, raw) {
+function deliverToInbox(targetDeviceId, raw) {
   const text = typeof raw === 'string' ? raw : raw.toString();
   let delivered = 0;
-  const direct = onlineUsers.get(targetAregolandId);
+  const direct = onlineUsers.get(targetDeviceId);
   if (direct && direct.size > 0) {
     for (const s of direct) {
       if (s.readyState === 1) {
@@ -4862,7 +4871,7 @@ function deliverToInbox(targetAregolandId, raw) {
   if (delivered > 0) {
     return { delivered: true, buffered: false, viaFallback: false };
   }
-  const fallback = getOnlineLinkedFallbackSockets(targetAregolandId);
+  const fallback = getOnlineLinkedFallbackSockets(targetDeviceId);
   if (fallback) {
     for (const s of fallback.sockets) {
       if (s.readyState === 1) {
@@ -4873,7 +4882,7 @@ function deliverToInbox(targetAregolandId, raw) {
       return { delivered: true, buffered: false, viaFallback: true };
     }
   }
-  storePending(`inbox:${targetAregolandId}`, text);
+  storePending(`inbox:${targetDeviceId}`, text);
   return { delivered: false, buffered: true, viaFallback: false };
 }
 
@@ -4883,10 +4892,10 @@ function deliverToInbox(targetAregolandId, raw) {
 // (storePending). Harte Regel (Aregoland.md): Server ist Vermittler, nie Speicher.
 // Bei offline-Empfänger wiederholt der Sender selbst (Client-Outbox + Presence-
 // Weckruf, siehe 371c). buffered ist immer false.
-function deliverLiveOnly(targetAregolandId, raw) {
+function deliverLiveOnly(targetDeviceId, raw) {
   const text = typeof raw === 'string' ? raw : raw.toString();
   let delivered = 0;
-  const direct = onlineUsers.get(targetAregolandId);
+  const direct = onlineUsers.get(targetDeviceId);
   if (direct && direct.size > 0) {
     for (const s of direct) {
       if (s.readyState === 1) {
@@ -4897,7 +4906,7 @@ function deliverLiveOnly(targetAregolandId, raw) {
   if (delivered > 0) {
     return { delivered: true, buffered: false, viaFallback: false };
   }
-  const fallback = getOnlineLinkedFallbackSockets(targetAregolandId);
+  const fallback = getOnlineLinkedFallbackSockets(targetDeviceId);
   if (fallback) {
     for (const s of fallback.sockets) {
       if (s.readyState === 1) {
@@ -4923,15 +4932,15 @@ function deliverLiveOnly(targetAregolandId, raw) {
 // Anstehende nach, und das hält die FCM/WebPush-Endpoints locker. Fire-and-
 // forget: die Pushes laufen asynchron, der Aufrufer wartet nicht.
 const lastWakeupByTarget = new Map();
-function wakeupTargetDevices(targetAregolandId) {
-  if (!targetAregolandId) return;
+function wakeupTargetDevices(targetDeviceId) {
+  if (!targetDeviceId) return;
   const now = Date.now();
-  const last = lastWakeupByTarget.get(targetAregolandId) ?? 0;
+  const last = lastWakeupByTarget.get(targetDeviceId) ?? 0;
   if (now - last < 60_000) return;
-  lastWakeupByTarget.set(targetAregolandId, now);
+  lastWakeupByTarget.set(targetDeviceId, now);
   let rows;
   try {
-    rows = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [targetAregolandId]);
+    rows = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [targetDeviceId]);
   } catch { return; }
   if (!rows.length || !rows[0].values.length) return;
   for (const [token, provider] of rows[0].values) {
@@ -4942,7 +4951,7 @@ function wakeupTargetDevices(targetAregolandId) {
         } else if (provider === 'webpush' && vapidKeys) {
           const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
           // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
-          if (r.gone) db.run(`DELETE FROM push_tokens WHERE aregoland_id = ? AND token = ?`, [targetAregolandId, token]);
+          if (r.gone) db.run(`DELETE FROM push_tokens WHERE aregoland_id = ? AND token = ?`, [targetDeviceId, token]);
         }
       } catch { /* best-effort — Token evtl. ungültig, Cleanup erledigt das */ }
     })();
@@ -5233,8 +5242,8 @@ function jwkPublicKeyEquals(a, b) {
 //    Base64URL(SHA-256(dataToVerify)), und die ECDSA-Signatur über
 //    authenticatorData || sha256(clientDataJSON) gegen den gespeicherten
 //    public_key_jwk.
-async function verifyEcdsaSignature(aregolandId, signature, dataToVerify) {
-  const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
+async function verifyEcdsaSignature(deviceId, signature, dataToVerify) {
+  const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [deviceId]);
   if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return false;
   try {
     return await verifyEcdsaSignatureWithJwk(JSON.parse(rows[0].values[0][0]), signature, dataToVerify);
@@ -5246,7 +5255,7 @@ async function verifyEcdsaSignature(aregolandId, signature, dataToVerify) {
 // Verifiziert eine Signatur gegen einen DIREKT übergebenen Public-Key-JWK statt
 // gegen den im Verzeichnis hinterlegten. Nötig für Subjekte, die NIE im
 // Verzeichnis stehen (Kinder, 1186d) — dort ersetzt der selbst-zertifizierende
-// Aregoland-Hash den Verzeichnis-Anker (siehe deriveAregolandIdFromJwk).
+// Aregoland-Hash den Verzeichnis-Anker (siehe deriveDeviceIdFromJwk).
 // Behandelt WA1-WebAuthn-Signaturen identisch zu verifyEcdsaSignature.
 async function verifyEcdsaSignatureWithJwk(jwk, signature, dataToVerify) {
   try {
@@ -5266,16 +5275,16 @@ async function verifyEcdsaSignatureWithJwk(jwk, signature, dataToVerify) {
   }
 }
 
-// Spiegelbild von deriveAregolandId/deriveAregolandIdFromJwk im Client
+// Spiegelbild von deriveDeviceId/deriveDeviceIdFromJwk im Client
 // (src/app/auth/crypto.ts): SHA-256 über den rohen (unkomprimierten) EC-Punkt,
 // die ersten 12 Bytes (96 Bit, Aufgabe 329a) als AC-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX.
 // Die Aregoland-ID ist damit ein Fingerabdruck des Public-Keys — wer einen Key
 // vorlegt, dessen Fingerabdruck die ID ergibt, beweist Besitz genau dieser
 // Identität, ohne Verzeichnis-Eintrag. Liefert immer die VOLLE 12-Byte-Form;
-// der Vergleich mit der behaupteten ID läuft über aregolandIdSelfCertifies, das
+// der Vergleich mit der behaupteten ID läuft über deviceIdSelfCertifies, das
 // auch bestehende 6-Byte-IDs (Präfix derselben Hash-Bytes) akzeptiert.
-const AREGOLAND_ID_BYTES = 12;
-async function deriveAregolandIdFromJwk(jwk) {
+const DEVICE_ID_BYTES = 12;
+async function deriveDeviceIdFromJwk(jwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']
   );
@@ -5283,28 +5292,28 @@ async function deriveAregolandIdFromJwk(jwk) {
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
   const groups = [];
-  for (let i = 0; i < AREGOLAND_ID_BYTES; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  for (let i = 0; i < DEVICE_ID_BYTES; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
   return `AC-${groups.join('-')}`;
 }
 
 // Aufgabe 329a: Normalisiert eine Aregoland-ID auf reine Hex-Zeichen — ohne
 // `AC-`-Präfix und ohne Gruppen-Bindestriche — oder null bei ungültigem Format.
-function aregolandIdHex(id) {
+function deviceIdHex(id) {
   if (typeof id !== 'string') return null;
   const hex = id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase();
   return hex.length > 0 && /^[0-9A-F]+$/.test(hex) ? hex : null;
 }
 
 // Aufgabe 329a: Prüft, ob die vom Client behauptete ID zum vollen 12-Byte-
-// Fingerabdruck `derivedFullId` (aus deriveAregolandIdFromJwk) passt. Akzeptiert
+// Fingerabdruck `derivedFullId` (aus deriveDeviceIdFromJwk) passt. Akzeptiert
 // zwei Breiten: die neue 96-Bit-ID (24 Hex, exakte Gleichheit) und eine
 // bestehende 48-Bit-ID (12 Hex, Präfix desselben Fingerabdrucks) — so bleiben
 // alle vor 329a angelegten kurzen IDs ohne Migration gültig. Andere Längen
 // werden abgelehnt, damit niemand mit einer beliebig kurzen ID die nötige
 // Trefferbreite künstlich senkt.
-function aregolandIdSelfCertifies(derivedFullId, claimedId) {
-  const derived = aregolandIdHex(derivedFullId);
-  const claimed = aregolandIdHex(claimedId);
+function deviceIdSelfCertifies(derivedFullId, claimedId) {
+  const derived = deviceIdHex(derivedFullId);
+  const claimed = deviceIdHex(claimedId);
   if (!derived || !claimed) return false;
   if (claimed.length !== 12 && claimed.length !== 24) return false;
   return derived.startsWith(claimed);
@@ -5313,9 +5322,9 @@ function aregolandIdSelfCertifies(derivedFullId, claimedId) {
 // ── Voll-starker Schlüssel-Anker (Aufgabe 283) ───────────────────────────────
 // Liefert den verankerten Public-Key-JWK einer Identität oder null, wenn noch
 // kein Anker gesetzt ist (allererster Kontakt).
-function getIdentityKeyAnchor(aregolandId) {
+function getIdentityKeyAnchor(deviceId) {
   try {
-    const rows = db.exec(`SELECT public_key_jwk FROM identity_key_anchors WHERE aregoland_id = ?`, [aregolandId]);
+    const rows = db.exec(`SELECT public_key_jwk FROM identity_key_anchors WHERE aregoland_id = ?`, [deviceId]);
     if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return null;
     return JSON.parse(rows[0].values[0][0]);
   } catch {
@@ -5328,12 +5337,12 @@ function getIdentityKeyAnchor(aregolandId) {
 // NIE überschrieben (verhindert späteres Umbiegen einer Identität). Nur nach
 // erfolgreichem Eigentümer-Nachweis aufrufen (gültige Signatur + Schlüssel hasht
 // zur ID).
-function setIdentityKeyAnchorIfAbsent(aregolandId, jwk) {
-  if (!aregolandId || !jwk) return;
+function setIdentityKeyAnchorIfAbsent(deviceId, jwk) {
+  if (!deviceId || !jwk) return;
   try {
     db.run(
       `INSERT OR IGNORE INTO identity_key_anchors (aregoland_id, public_key_jwk, created_at) VALUES (?, ?, ?)`,
-      [aregolandId, JSON.stringify(jwk), new Date().toISOString()]
+      [deviceId, JSON.stringify(jwk), new Date().toISOString()]
     );
   } catch {}
 }
@@ -5343,8 +5352,8 @@ function setIdentityKeyAnchorIfAbsent(aregolandId, jwk) {
 // ODER er gleicht dem verankerten Schlüssel EXAKT (nicht nur über die 48 Bit der
 // ID). false = Anker existiert und der vorgelegte Schlüssel weicht ab — also eine
 // 48-Bit-Kollisions-Fälschung, die trotz passendem ID-Hash abgewiesen wird.
-function keyAllowedByAnchor(aregolandId, jwk) {
-  const anchor = getIdentityKeyAnchor(aregolandId);
+function keyAllowedByAnchor(deviceId, jwk) {
+  const anchor = getIdentityKeyAnchor(deviceId);
   if (!anchor) return true;
   return jwkPublicKeyEquals(anchor, jwk);
 }
@@ -5355,7 +5364,7 @@ function keyAllowedByAnchor(aregolandId, jwk) {
 //   1) Verzeichnis-Schlüssel: die ID steht im user_directory (Erwachsene/Geräte),
 //      Signatur via verifyEcdsaSignature geprüft. Kein publicKeyJwk nötig.
 //   2) Selbst-zertifizierender Schlüssel: der mitgelieferte publicKeyJwk muss zur
-//      claimedId hashen (deriveAregolandIdFromJwk) und — sobald ein Anker existiert
+//      claimedId hashen (deriveDeviceIdFromJwk) und — sobald ein Anker existiert
 //      — exakt dem verankerten Schlüssel gleichen (gegen 48-Bit-Kollision, 283).
 //      Bei Erfolg wird der Anker gesetzt (erster-gewinnt). Deckt IDs ab, die NIE
 //      im Verzeichnis stehen, und behandelt WA1-WebAuthn-Signaturen transparent.
@@ -5365,8 +5374,8 @@ async function verifyIdentityOwnership(claimedId, signature, dataToVerify, publi
   if (await verifyEcdsaSignature(claimedId, signature, dataToVerify)) return true;
   if (!publicKeyJwk) return false;
   try {
-    const derived = await deriveAregolandIdFromJwk(publicKeyJwk);
-    if (aregolandIdSelfCertifies(derived, claimedId)
+    const derived = await deriveDeviceIdFromJwk(publicKeyJwk);
+    if (deviceIdSelfCertifies(derived, claimedId)
       && keyAllowedByAnchor(claimedId, publicKeyJwk)
       && await verifyEcdsaSignatureWithJwk(publicKeyJwk, signature, dataToVerify)) {
       setIdentityKeyAnchorIfAbsent(claimedId, publicKeyJwk);
@@ -5541,11 +5550,11 @@ function listLinkedIdentities(eudiHash) {
   });
 }
 
-function findEudiHashForAregolandId(aregolandId) {
-  if (!db || !aregolandId) return null;
+function findEudiHashForDeviceId(deviceId) {
+  if (!db || !deviceId) return null;
   const rows = db.exec(
     `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? AND is_separated = 0 LIMIT 1`,
-    [aregolandId]
+    [deviceId]
   );
   if (rows.length && rows[0].values.length) return rows[0].values[0][0];
   return null;
@@ -5557,10 +5566,10 @@ function findEudiHashForAregolandId(aregolandId) {
  * Fällt auf die eigene user_auth-Zeile zurück, wenn keine Geräte-Verknüpfung
  * existiert (Single-Device / vor dem ersten /identity/link).
  */
-function getAccountFsk(aregolandId) {
-  if (!db || !aregolandId) return 0;
+function getAccountFsk(deviceId) {
+  if (!db || !deviceId) return 0;
   let maxFsk = 0;
-  const eudiHash = findEudiHashForAregolandId(aregolandId);
+  const eudiHash = findEudiHashForDeviceId(deviceId);
   if (eudiHash) {
     const rows = db.exec(
       `SELECT MAX(ua.fsk_stufe) FROM eudi_identity_link eil
@@ -5572,7 +5581,7 @@ function getAccountFsk(aregolandId) {
       maxFsk = rows[0].values[0][0];
     }
   }
-  const own = db.exec(`SELECT fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
+  const own = db.exec(`SELECT fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [deviceId]);
   if (own.length && own[0].values.length && typeof own[0].values[0][0] === 'number') {
     maxFsk = Math.max(maxFsk, own[0].values[0][0]);
   }
@@ -5584,10 +5593,10 @@ function getAccountFsk(aregolandId) {
  *  - jede nicht-abgespaltene verknüpfte user_auth-Zeile auf newFsk anheben (nur hoch),
  *  - allen gerade online verknüpften Geräten einen `account_fsk_synced`-Push schicken,
  *    damit sie ihren lokalen FSK-Wert sofort übernehmen (ohne Reconnect).
- * Das auslösende Gerät (originAregolandId) wird vom Push ausgenommen — es hat den
+ * Das auslösende Gerät (originDeviceId) wird vom Push ausgenommen — es hat den
  * Wert bereits lokal gespeichert.
  */
-function propagateFskToAccount(eudiHash, newFsk, originAregolandId) {
+function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
   if (!db || !eudiHash || ![6, 12, 16, 18].includes(newFsk)) return;
   const linked = db.exec(
     `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
@@ -5608,7 +5617,7 @@ function propagateFskToAccount(eudiHash, newFsk, originAregolandId) {
       `UPDATE user_directory SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`,
       [newFsk, id, newFsk]
     );
-    if (id === originAregolandId) continue;
+    if (id === originDeviceId) continue;
     const sockets = onlineUsers.get(id);
     if (!sockets) continue;
     for (const ws of sockets) {
@@ -5622,14 +5631,14 @@ function propagateFskToAccount(eudiHash, newFsk, originAregolandId) {
  * — als Fallback wenn das eigentliche Ziel-Gerät offline ist.
  * Empfangs-Gerät übernimmt P2P-Distribution an alle anderen verknüpften Geräte.
  */
-function getOnlineLinkedFallbackSockets(targetAregolandId) {
-  if (!db || !targetAregolandId) return null;
-  const eudiHash = findEudiHashForAregolandId(targetAregolandId);
+function getOnlineLinkedFallbackSockets(targetDeviceId) {
+  if (!db || !targetDeviceId) return null;
+  const eudiHash = findEudiHashForDeviceId(targetDeviceId);
   if (!eudiHash) return null;
   const linked = db.exec(
     `SELECT aregoland_id FROM eudi_identity_link
      WHERE eudi_hash = ? AND is_separated = 0 AND aregoland_id != ?`,
-    [eudiHash, targetAregolandId]
+    [eudiHash, targetDeviceId]
   );
   if (!linked.length || !linked[0].values.length) return null;
   for (const row of linked[0].values) {
@@ -5654,36 +5663,36 @@ function getOnlineLinkedFallbackSockets(targetAregolandId) {
  * separierten Aufrufer aber durch, weil hier `is_separated` nicht geprüft wurde.
  * Deshalb gilt nur eine non-separated Zeile als Mitglied.
  */
-function isLinkedUnderEudi(eudiHash, aregolandId) {
-  if (!db || !eudiHash || !aregolandId) return false;
+function isLinkedUnderEudi(eudiHash, deviceId) {
+  if (!db || !eudiHash || !deviceId) return false;
   const rows = db.exec(
     `SELECT 1 FROM eudi_identity_link
      WHERE eudi_hash = ? AND aregoland_id = ? AND is_separated = 0 LIMIT 1`,
-    [eudiHash, aregolandId]
+    [eudiHash, deviceId]
   );
   return rows.length > 0 && rows[0].values.length > 0;
 }
 
-function touchIdentityLastSeen(eudiHash, aregolandId) {
-  if (!db || !eudiHash || !aregolandId) return;
+function touchIdentityLastSeen(eudiHash, deviceId) {
+  if (!db || !eudiHash || !deviceId) return;
   db.run(
     `UPDATE eudi_identity_link SET last_seen_at = ? WHERE eudi_hash = ? AND aregoland_id = ?`,
-    [new Date().toISOString(), eudiHash, aregolandId]
+    [new Date().toISOString(), eudiHash, deviceId]
   );
 }
 
 /**
  * Aufgabe 79: Die Verwalter-Beziehung hängt am MENSCHEN (EUDI-Hash), nicht am
  * einzelnen Gerät. Liefert ein Set aller nicht-abgespaltenen Aregoland-IDs
- * desselben EUDI-Hashes wie `aregolandId` — inklusive der ID selbst. Fällt auf
- * {aregolandId} zurück, wenn keine Geräte-Verknüpfung existiert (Single-Device).
+ * desselben EUDI-Hashes wie `deviceId` — inklusive der ID selbst. Fällt auf
+ * {deviceId} zurück, wenn keine Geräte-Verknüpfung existiert (Single-Device).
  */
-function getLinkedAregolandIds(aregolandId) {
+function getLinkedDeviceIds(deviceId) {
   const set = new Set();
-  if (!aregolandId) return set;
-  set.add(aregolandId);
+  if (!deviceId) return set;
+  set.add(deviceId);
   if (!db) return set;
-  const eudiHash = findEudiHashForAregolandId(aregolandId);
+  const eudiHash = findEudiHashForDeviceId(deviceId);
   if (eudiHash) {
     const rows = db.exec(
       `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
@@ -5703,7 +5712,7 @@ function getLinkedAregolandIds(aregolandId) {
 function isGuardianMatch(requesterId, v1, v2) {
   if (!requesterId) return false;
   if (v1 === requesterId || v2 === requesterId) return true;
-  const linked = getLinkedAregolandIds(requesterId);
+  const linked = getLinkedDeviceIds(requesterId);
   return (v1 != null && linked.has(v1)) || (v2 != null && linked.has(v2));
 }
 
@@ -5714,9 +5723,9 @@ function isGuardianMatch(requesterId, v1, v2) {
  * Online → WebSocket, offline → Inbox (storePending). `excludeId` lässt das
  * auslösende Gerät aus.
  */
-function pushToGuardianDevices(guardianAregolandId, payload, excludeId) {
+function pushToGuardianDevices(guardianDeviceId, payload, excludeId) {
   const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  for (const id of getLinkedAregolandIds(guardianAregolandId)) {
+  for (const id of getLinkedDeviceIds(guardianDeviceId)) {
     if (excludeId && id === excludeId) continue;
     const sockets = onlineUsers.get(id);
     let delivered = false;
@@ -5734,9 +5743,9 @@ function pushToGuardianDevices(guardianAregolandId, payload, excludeId) {
 // durch (best-effort, fail-closed — siehe parent-inbox.ts). Die übrigen
 // Verwalter-Hinweis-Pfade (child_request_decision, child_calendar_subscription,
 // 343d/154) nutzen weiter pushToGuardianDevices; nur die 366g-Bridge ist hier.
-function pushToGuardianDevicesLive(guardianAregolandId, payload) {
+function pushToGuardianDevicesLive(guardianDeviceId, payload) {
   const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  for (const id of getLinkedAregolandIds(guardianAregolandId)) {
+  for (const id of getLinkedDeviceIds(guardianDeviceId)) {
     const sockets = onlineUsers.get(id);
     let delivered = false;
     if (sockets) {
@@ -5755,11 +5764,11 @@ function pushToGuardianDevicesLive(guardianAregolandId, payload) {
  * Event-Eintrag im Speicher (es gibt keinen Speicher — der Funktionsaufruf endet).
  *
  * @param {string} eudiHash — EUDI-Hash des Eigentümers (zur Empfänger-Auswahl)
- * @param {string} targetAregolandId — die Aregoland-ID, gegen die der Versuch lief
+ * @param {string} targetDeviceId — die Aregoland-ID, gegen die der Versuch lief
  * @param {object} sourceInfo — { ip, userAgent? } vom Versuchs-Socket
  * @param {string} reason — Detail (z.B. 'public_key_mismatch')
  */
-function pushIntrusionAlert(eudiHash, targetAregolandId, sourceInfo, reason) {
+function pushIntrusionAlert(eudiHash, targetDeviceId, sourceInfo, reason) {
   if (!eudiHash) return;
   const linked = db.exec(
     `SELECT aregoland_id FROM eudi_identity_link
@@ -5769,7 +5778,7 @@ function pushIntrusionAlert(eudiHash, targetAregolandId, sourceInfo, reason) {
   if (!linked.length || !linked[0].values.length) return;
   const event = {
     type: 'intrusion_alert',
-    target_aregoland_id: targetAregolandId,
+    target_aregoland_id: targetDeviceId,
     timestamp: new Date().toISOString(),
     reason,
     source: {
@@ -5780,7 +5789,7 @@ function pushIntrusionAlert(eudiHash, targetAregolandId, sourceInfo, reason) {
   const payload = JSON.stringify(event);
   for (const row of linked[0].values) {
     const id = row[0];
-    if (id === targetAregolandId) continue; // den Versuch nicht an ihn selbst zurückspiegeln
+    if (id === targetDeviceId) continue; // den Versuch nicht an ihn selbst zurückspiegeln
     const sockets = onlineUsers.get(id);
     if (!sockets) continue;
     for (const ws of sockets) {
@@ -5813,8 +5822,8 @@ function getMainDeviceForEudi(eudiHash) {
  * Aufgabe 1175b: aregoland_id als Hauptgerät unter eudiHash setzen.
  * Idempotent — entfernt automatisch jede frühere Hauptgerät-Zeile unter derselben EUDI.
  */
-function setMainDeviceForEudi(eudiHash, mainAregolandId, devicePubkey) {
-  if (!db || !eudiHash || !mainAregolandId) return;
+function setMainDeviceForEudi(eudiHash, mainDeviceId, devicePubkey) {
+  if (!db || !eudiHash || !mainDeviceId) return;
   // Alle bisherigen Hauptgerät-Markierungen unter diesem EUDI löschen.
   db.run(
     `DELETE FROM aregoland_main_device
@@ -5826,7 +5835,7 @@ function setMainDeviceForEudi(eudiHash, mainAregolandId, devicePubkey) {
   db.run(
     `INSERT OR REPLACE INTO aregoland_main_device (aregoland_id, device_pubkey, updated_at)
      VALUES (?, ?, ?)`,
-    [mainAregolandId, devicePubkey ?? '', new Date().toISOString()]
+    [mainDeviceId, devicePubkey ?? '', new Date().toISOString()]
   );
 }
 
@@ -5836,8 +5845,8 @@ function setMainDeviceForEudi(eudiHash, mainAregolandId, devicePubkey) {
  * lokal ihr `isMainDevice`-Flag und (in 1175c) entscheiden, ob sie Sender Keys neu
  * erzeugen müssen.
  */
-function pushMainDeviceChanged(eudiHash, mainAregolandId) {
-  if (!eudiHash || !mainAregolandId) return;
+function pushMainDeviceChanged(eudiHash, mainDeviceId) {
+  if (!eudiHash || !mainDeviceId) return;
   const linked = db.exec(
     `SELECT aregoland_id FROM eudi_identity_link
      WHERE eudi_hash = ? AND is_separated = 0`,
@@ -5846,7 +5855,7 @@ function pushMainDeviceChanged(eudiHash, mainAregolandId) {
   if (!linked.length || !linked[0].values.length) return;
   const payload = JSON.stringify({
     type: 'main_device_changed',
-    main_aregoland_id: mainAregolandId,
+    main_aregoland_id: mainDeviceId,
     timestamp: new Date().toISOString(),
   });
   for (const row of linked[0].values) {
@@ -5867,8 +5876,8 @@ function pushMainDeviceChanged(eudiHash, mainAregolandId) {
  * lokal und entscheiden, ob sie ihren IndexedDB-Cache angreifen müssen
  * (Speicher → Abbild = Cache räumen + Replica-Drop ans Server).
  */
-function pushCloudDeviceModeChanged(eudiHash, targetAregolandId, mode) {
-  if (!eudiHash || !targetAregolandId) return;
+function pushCloudDeviceModeChanged(eudiHash, targetDeviceId, mode) {
+  if (!eudiHash || !targetDeviceId) return;
   const linked = db.exec(
     `SELECT aregoland_id FROM eudi_identity_link
      WHERE eudi_hash = ? AND is_separated = 0`,
@@ -5877,7 +5886,7 @@ function pushCloudDeviceModeChanged(eudiHash, targetAregolandId, mode) {
   if (!linked.length || !linked[0].values.length) return;
   const payload = JSON.stringify({
     type: 'cloud_device_mode_changed',
-    target_aregoland_id: targetAregolandId,
+    target_aregoland_id: targetDeviceId,
     mode,
     timestamp: new Date().toISOString(),
   });
@@ -5897,14 +5906,14 @@ function pushCloudDeviceModeChanged(eudiHash, targetAregolandId, mode) {
  * Aufgabe 1226a: Replica-Bookkeeping pro Datei. Schreibt einen Eintrag
  * `cached` oder `dropped` für (file_id, aregoland_id). UPSERT.
  */
-function upsertCloudFileReplica(fileId, aregolandId, status) {
-  if (!db || !fileId || !aregolandId) return;
+function upsertCloudFileReplica(fileId, deviceId, status) {
+  if (!db || !fileId || !deviceId) return;
   if (status !== 'cached' && status !== 'dropped') return;
   db.run(
     `INSERT INTO user_cloud_file_replicas (file_id, aregoland_id, status, updated_at)
      VALUES (?, ?, ?, ?)
      ON CONFLICT(file_id, aregoland_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
-    [fileId, aregolandId, status, new Date().toISOString()]
+    [fileId, deviceId, status, new Date().toISOString()]
   );
 }
 
@@ -6323,7 +6332,7 @@ const server = createServer(async (req, res) => {
   // dass er wirklich die im Payload einschleusende ID ist: Signatur über
   // `sym-pairing|<senderId>|<targetId>|<timestamp>` (±5 min, gegen Replay),
   // geprüft gegen den Verzeichnis-Schlüssel ODER den selbst-zertifizierenden
-  // Public-Key aus dem Payload (deriveAregolandIdFromJwk). Plus Rate-Limit
+  // Public-Key aus dem Payload (deriveDeviceIdFromJwk). Plus Rate-Limit
   // 10/min pro Sender. Der senderId/publicKeyJwk kommen aus dem dekodierten
   // ContactSharePayload — kein Doppel-Versand nötig.
   const symPairingMatch = req.method === 'POST' && req.url?.match(/^\/sym-pairing\/([^/]+)$/);
@@ -6347,7 +6356,7 @@ const server = createServer(async (req, res) => {
       // Server prüft so, dass der Anfragende der einschleusenden ID gleicht.
       let share;
       try { share = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')); } catch { share = null; }
-      const senderId = share && typeof share.aregolandId === 'string' ? sanitizeId(share.aregolandId) : null;
+      const senderId = share && typeof share.deviceId === 'string' ? sanitizeId(share.deviceId) : null;
       const senderJwk = share && share.publicKeyJwk && typeof share.publicKeyJwk === 'object' ? share.publicKeyJwk : null;
       if (!senderId || !senderJwk) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -6434,7 +6443,7 @@ const server = createServer(async (req, res) => {
       }
       let share;
       try { share = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')); } catch { share = null; }
-      const senderId = share && typeof share.aregolandId === 'string' ? sanitizeId(share.aregolandId) : null;
+      const senderId = share && typeof share.deviceId === 'string' ? sanitizeId(share.deviceId) : null;
       const senderJwk = share && share.publicKeyJwk && typeof share.publicKeyJwk === 'object' ? share.publicKeyJwk : null;
       if (!senderId || !senderJwk) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -6503,7 +6512,7 @@ const server = createServer(async (req, res) => {
 
   // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten" lesen/setzen.
   //   GET  /contact-request-policy/:id?sig=&ts=&pubkey=  → { accept: bool }
-  //   POST /contact-request-policy  { aregolandId, accept, signature, timestamp, publicKeyJwk? }
+  //   POST /contact-request-policy  { deviceId, accept, signature, timestamp, publicKeyJwk? }
   // Eigentümer-Nachweis wie /join-requests / /whoami: Signatur über
   //   `contact-request-policy|<id>|<ts>`               (GET, nur lesen)
   //   `contact-request-policy|<id>|<accept?1:0>|<ts>`  (POST, schreiben)
@@ -6556,7 +6565,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const id = typeof parsed.aregolandId === 'string' ? sanitizeId(parsed.aregolandId) : null;
+      const id = typeof parsed.deviceId === 'string' ? sanitizeId(parsed.deviceId) : null;
       const accept = parsed.accept === true ? 1 : parsed.accept === false ? 0 : null;
       const signature = typeof parsed.signature === 'string' ? parsed.signature : null;
       const timestamp = typeof parsed.timestamp === 'number' ? parsed.timestamp : NaN;
@@ -6601,7 +6610,7 @@ const server = createServer(async (req, res) => {
   // 343b: POST /contact-share/:targetId
   // Kontakt-Empfehlung („Teilen", Weg A). Ein Kontakt X empfiehlt dem Ziel die
   // Kontaktkarte eines DRITTEN (A). Body: { payload: <X's ContactSharePayload-
-  // Base64, für Eigentümer-Nachweis + „von X"-Label>, recommended: { aregolandId,
+  // Base64, für Eigentümer-Nachweis + „von X"-Label>, recommended: { deviceId,
   // displayName }, signature, timestamp }. Der Empfänger wird NICHT verbunden —
   // er kann aus der Empfehlung selbst eine Anfrage an A starten. Antwort 202 mit
   // { delivered, buffered, viaFallback }.
@@ -6631,7 +6640,7 @@ const server = createServer(async (req, res) => {
       }
       let share;
       try { share = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')); } catch { share = null; }
-      const senderId = share && typeof share.aregolandId === 'string' ? sanitizeId(share.aregolandId) : null;
+      const senderId = share && typeof share.deviceId === 'string' ? sanitizeId(share.deviceId) : null;
       const senderJwk = share && share.publicKeyJwk && typeof share.publicKeyJwk === 'object' ? share.publicKeyJwk : null;
       if (!senderId || !senderJwk) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -6646,7 +6655,7 @@ const server = createServer(async (req, res) => {
       const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
         ? parsed.sealed : null;
       const rec = parsed.recommended;
-      const recId = rec && typeof rec.aregolandId === 'string' ? sanitizeId(rec.aregolandId) : null;
+      const recId = rec && typeof rec.deviceId === 'string' ? sanitizeId(rec.deviceId) : null;
       const recName = rec && typeof rec.displayName === 'string' ? rec.displayName.slice(0, 100) : null;
       if (!sealed && (!recId || !recName)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -6686,7 +6695,7 @@ const server = createServer(async (req, res) => {
         type: 'contact_share',
         payload,
         ...(sealed ? { sealed } : {}),
-        ...(recId && recName ? { recommended: { aregolandId: recId, displayName: recName } } : {}),
+        ...(recId && recName ? { recommended: { deviceId: recId, displayName: recName } } : {}),
       });
       const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
@@ -6704,7 +6713,7 @@ const server = createServer(async (req, res) => {
 
   // 1332: POST /sym-removal/:targetId
   // Sym-Removal-Spiegelbild zu /sym-pairing — A entfernt B aus den Kontakten,
-  // B's Liste verliert A symmetrisch. Body: { aregolandId: <senderArego>,
+  // B's Liste verliert A symmetrisch. Body: { deviceId: <senderArego>,
   // publicKeyJwk, signature, timestamp, displayName?: <anzeige> }. Antwort 202
   // mit { delivered, buffered, viaFallback }, 400 bei kaputtem Body.
   //
@@ -6725,7 +6734,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const senderId = sanitizeId(String(parsed.aregolandId ?? ''));
+      const senderId = sanitizeId(String(parsed.deviceId ?? ''));
       const displayName = typeof parsed.displayName === 'string'
         ? parsed.displayName.slice(0, 200)
         : null;
@@ -6766,7 +6775,7 @@ const server = createServer(async (req, res) => {
 
       const envelope = JSON.stringify({
         type: 'contact_removed',
-        aregolandId: senderId,
+        deviceId: senderId,
         ...(displayName ? { displayName } : {}),
       });
       const result = deliverLiveOnly(targetId, envelope);
@@ -6784,7 +6793,7 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /spaces/:id/subscribe — Anonymer Calendar-Abo (Aufgabe 1082) ──────
-  // Server vergibt opaken Token. Speichert nur (token, space_id) — nie token → aregolandId.
+  // Server vergibt opaken Token. Speichert nur (token, space_id) — nie token → deviceId.
   // Nur für öffentliche Räume.
   const subscribeMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/subscribe$/);
   if (subscribeMatch) {
@@ -8009,7 +8018,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'session_token_required' }));
         return;
       }
-      const callerId = callerSession.aregolandId;
+      const callerId = callerSession.deviceId;
 
       // Aufgabe 1168 Sub c: gesperrte Räume dürfen keine Sync-Pushes mehr
       // senden — der Empfänger soll den letzten Stand sehen, nicht laufende
@@ -8082,7 +8091,7 @@ const server = createServer(async (req, res) => {
       // Read-Side-ODER aus 4.10 schützt weiter über die Eltern-Markierung.
       if (Array.isArray(payload.members) && payload.members.length > 0) {
         const memberIds = payload.members
-          .map(m => m && typeof m.aregolandId === 'string' ? m.aregolandId : null)
+          .map(m => m && typeof m.deviceId === 'string' ? m.deviceId : null)
           .filter(Boolean);
         if (memberIds.length > 0) {
           try {
@@ -8106,8 +8115,8 @@ const server = createServer(async (req, res) => {
               }
             }
             payload.members = payload.members.map(m => {
-              if (!m || typeof m.aregolandId !== 'string') return m;
-              if (childSet.has(m.aregolandId)) {
+              if (!m || typeof m.deviceId !== 'string') return m;
+              if (childSet.has(m.deviceId)) {
                 return { ...m, is_child: true };
               }
               const { is_child: _drop, ...rest } = m;
@@ -8158,9 +8167,9 @@ const server = createServer(async (req, res) => {
 
   // ── POST /is-child/lookup — Bulk-Lookup is_child für Backfill (4.11) ──────
   //
-  // Body: { aregolandIds: string[], signature, timestamp }
+  // Body: { deviceIds: string[], signature, timestamp }
   // Header: x-aregoland-id (Aufrufer)
-  // Antwort: { [aregolandId: string]: boolean }
+  // Antwort: { [deviceId: string]: boolean }
   //
   // Wird vom Backfill-useEffect der App beim ersten Start nach Deployment
   // aufgerufen, um bestehende SpaceMember-Einträge ohne is_child-Flag
@@ -8188,7 +8197,7 @@ const server = createServer(async (req, res) => {
       }
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { aregolandIds, signature, timestamp } = parsed;
+      const { deviceIds, signature, timestamp } = parsed;
       if (!signature || typeof timestamp !== 'number') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
@@ -8217,12 +8226,12 @@ const server = createServer(async (req, res) => {
       }
       recent.push(now);
       isChildLookupRateLimit.set(String(callerId), recent);
-      if (!Array.isArray(aregolandIds)) {
+      if (!Array.isArray(deviceIds)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregolandIds erforderlich' }));
+        res.end(JSON.stringify({ error: 'deviceIds erforderlich' }));
         return;
       }
-      const cleanIds = aregolandIds
+      const cleanIds = deviceIds
         .filter(id => typeof id === 'string' && id.length > 0)
         .slice(0, 1000); // Sicherheits-Cap gegen riesige Requests
       const result = {};
@@ -8363,9 +8372,9 @@ const server = createServer(async (req, res) => {
   // Auth (240b/B2): vorher offen — JEDER konnte zu jeder ID die Sperren samt
   // frei eingetipptem reason-Text abrufen (Moderations-/Datenleck, live belegt).
   // Jetzt muss sich der Aufrufer ausweisen (x-aregoland-id + Signatur über
-  // `soft-blocks-list|<callerId>|<aregolandId>|<ts>`, Skew ±60 s). Die vollen
+  // `soft-blocks-list|<callerId>|<deviceId>|<ts>`, Skew ±60 s). Die vollen
   // Datensätze (inkl. reason) bekommt NUR der Betroffene selbst
-  // (callerId == aregolandId, „Aktive Sperren" in den Einstellungen). Andere
+  // (callerId == deviceId, „Aktive Sperren" in den Einstellungen). Andere
   // ausgewiesene Aufrufer (Founder/Admin im Meldungen-Tab) erhalten nur die
   // Stufen-`suggestion` (Zähler für den Eskalations-Vorschlag) — die UI nutzt
   // für fremde IDs ohnehin ausschließlich `suggestion`, nie die blocks-Liste.
@@ -8378,8 +8387,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const url = new URL(req.url, 'http://x');
-      const aregolandId = url.searchParams.get('aregoland_id');
-      if (!aregolandId) {
+      const deviceId = url.searchParams.get('aregoland_id');
+      if (!deviceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
         return;
@@ -8399,7 +8408,7 @@ const server = createServer(async (req, res) => {
       let callerPubkey = null;
       const rawPubkey = url.searchParams.get('caller_pubkey');
       if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
-      const canonical = `soft-blocks-list|${callerId}|${aregolandId}|${ts}`;
+      const canonical = `soft-blocks-list|${callerId}|${deviceId}|${ts}`;
       const sigOk = await verifyIdentityOwnership(String(callerId), String(sig), canonical, callerPubkey);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -8407,10 +8416,10 @@ const server = createServer(async (req, res) => {
         return;
       }
       const includeInactive = url.searchParams.get('include_inactive') === '1';
-      const suggestion = suggestSoftBlockDurationDays(aregolandId);
+      const suggestion = suggestSoftBlockDurationDays(deviceId);
       // Volle Datensätze nur an den Betroffenen selbst; sonst nur die Zähler.
-      const blocks = String(callerId) === String(aregolandId)
-        ? listSoftBlocksForUser(aregolandId, { includeInactive })
+      const blocks = String(callerId) === String(deviceId)
+        ? listSoftBlocksForUser(deviceId, { includeInactive })
         : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ blocks, suggestion }));
@@ -8473,7 +8482,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [aregolandId, scope, scopeTarget, status] = rows[0].values[0];
+      const [deviceId, scope, scopeTarget, status] = rows[0].values[0];
       if (status !== 'active') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_active', status }));
@@ -8485,7 +8494,7 @@ const server = createServer(async (req, res) => {
         [now, String(revokedBy), id]
       );
       // Push: den Betroffenen über den Widerruf informieren.
-      const userSockets = onlineUsers.get(String(aregolandId));
+      const userSockets = onlineUsers.get(String(deviceId));
       if (userSockets) {
         const msg = JSON.stringify({ type: 'soft_block_revoked', id, scope, scope_target: scopeTarget });
         for (const ws of userSockets) {
@@ -8506,7 +8515,7 @@ const server = createServer(async (req, res) => {
   //
   // Der Server ist die EUDI-Wand davor — das Haus/UI sieht den eudi_hash
   // niemals. Beim Setzen löst der Server den Hash über findEudiHashForCleanup
-  // auf (NICHT findEudiHashForAregolandId — siehe Begründung am Aufruf weiter
+  // auf (NICHT findEudiHashForDeviceId — siehe Begründung am Aufruf weiter
   // unten) und persistiert ihn parallel zur Aregoland-ID. Beim Beitritts-Check
   // schlägt findActiveSpaceBan sowohl direkt als auch über den Hash an, sodass
   // ein abgespaltenes Zweit-Profil derselben Person ebenfalls aus dem Raum
@@ -8572,7 +8581,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: true, ban: existing, already_active: true }));
         return;
       }
-      // findEudiHashForCleanup statt findEudiHashForAregolandId, damit auch
+      // findEudiHashForCleanup statt findEudiHashForDeviceId, damit auch
       // abgespaltene Profile (is_separated=1) ihren Hash mitgeben — sonst
       // würde der Bann ein abgespaltenes Zweit-Profil nicht erfassen, was
       // genau der Zweck der Aufgabe verfehlen würde.
@@ -8628,8 +8637,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const url = new URL(req.url, 'http://x');
-      const aregolandId = url.searchParams.get('aregoland_id');
-      if (!aregolandId) {
+      const deviceId = url.searchParams.get('aregoland_id');
+      if (!deviceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
         return;
@@ -8649,7 +8658,7 @@ const server = createServer(async (req, res) => {
       let callerPubkey = null;
       const rawPubkey = url.searchParams.get('caller_pubkey');
       if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
-      const canonical = `space-bans-for-user|${callerId}|${aregolandId}|${ts}`;
+      const canonical = `space-bans-for-user|${callerId}|${deviceId}|${ts}`;
       const sigOk = await verifyIdentityOwnership(String(callerId), String(sig), canonical, callerPubkey);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -8658,7 +8667,7 @@ const server = createServer(async (req, res) => {
       }
       // Volle Bann-Liste (inkl. reason) nur an den Betroffenen selbst — die
       // „Aktive Sperren"-Sektion in den Einstellungen. Sonst leere Liste.
-      const bans = String(callerId) === String(aregolandId) ? listSpaceBansForUser(aregolandId) : [];
+      const bans = String(callerId) === String(deviceId) ? listSpaceBansForUser(deviceId) : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ bans }));
     } catch (err) {
@@ -8771,7 +8780,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [spaceId, aregolandId, status] = rows[0].values[0];
+      const [spaceId, deviceId, status] = rows[0].values[0];
       if (status !== 'active') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_active', status }));
@@ -8782,7 +8791,7 @@ const server = createServer(async (req, res) => {
         `UPDATE aregoland_space_bans SET status = 'revoked', revoked_at = ?, revoked_by = ? WHERE id = ?`,
         [now, String(revokedBy), id]
       );
-      const userSockets = onlineUsers.get(String(aregolandId));
+      const userSockets = onlineUsers.get(String(deviceId));
       if (userSockets) {
         const msg = JSON.stringify({ type: 'space_ban_revoked', id, space_id: String(spaceId) });
         for (const ws of userSockets) {
@@ -13525,13 +13534,13 @@ const server = createServer(async (req, res) => {
     return `fsig-${Buffer.from(bytes).toString('base64url')}`;
   }
 
-  async function computeEudiHashStub(signerAregolandId, signedAtIso, fileHashB64) {
+  async function computeEudiHashStub(signerDeviceId, signedAtIso, fileHashB64) {
     // Deterministisch, kollisionsarm, an die drei Identitäts-Komponenten
     // gebunden. Format-Marker `aregoland-stub-v1` macht den Stub für Sub-b-
     // Validator eindeutig erkennbar — wenn die EUDI-Wallet später echte
     // Hashes liefert, ist der Marker `eudi-wallet-v1` (oder Wallet-eigene
     // Cert-Chain), und der Validator zeigt den Status „QES".
-    const input = `aregoland-stub-v1|${signerAregolandId}|${signedAtIso}|${fileHashB64}`;
+    const input = `aregoland-stub-v1|${signerDeviceId}|${signedAtIso}|${fileHashB64}`;
     const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
     return Buffer.from(buf).toString('base64');
   }
@@ -17261,17 +17270,17 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/directory') {
     try {
       const body = await readBody(req);
-      const { aregolandId, displayName, firstName, lastName, nickname, publicKeyJwk, signature, timestamp, showAlId } = JSON.parse(body);
+      const { deviceId, displayName, firstName, lastName, nickname, publicKeyJwk, signature, timestamp, showAlId } = JSON.parse(body);
       // 367e: Pro-Feld-Auffindbarkeit der kurzen AL-ID. Älterer Client ohne Feld
       // → default sichtbar (1), damit Bestands-Einträge unverändert bleiben.
       const showAlIdValue = showAlId === false ? 0 : 1;
-      if (!aregolandId) {
+      if (!deviceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregolandId erforderlich' }));
+        res.end(JSON.stringify({ error: 'deviceId erforderlich' }));
         return;
       }
       // 1137a: Auto-Reset-Signal für offline-Geräte beim nächsten Heartbeat.
-      if (isAregolandIdTombstoned(aregolandId)) {
+      if (isDeviceIdTombstoned(deviceId)) {
         res.writeHead(410, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
@@ -17280,7 +17289,7 @@ const server = createServer(async (req, res) => {
       // 344a: zusätzlich jedes Konto unter FSK 16 — nicht nur verwaltete Kind-Konten,
       // auch unverifizierte/niedrig eingestufte Konten. Spiegelt die Client-Sperre
       // im PrivacyTab (Schalter „Öffentlich auffindbar" ist dort gesperrt).
-      const guardianRows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
+      const guardianRows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [deviceId]);
       if (guardianRows.length && guardianRows[0].values.length) {
         const [g1, g2, fskStufe] = guardianRows[0].values[0];
         if (g1 || g2) {
@@ -17317,21 +17326,21 @@ const server = createServer(async (req, res) => {
       // fremden Key umgebogen werden.
       if (publicKeyJwk) {
         let derivedDirId = null;
-        try { derivedDirId = await deriveAregolandIdFromJwk(publicKeyJwk); } catch { derivedDirId = null; }
-        if (!aregolandIdSelfCertifies(derivedDirId, aregolandId)) {
+        try { derivedDirId = await deriveDeviceIdFromJwk(publicKeyJwk); } catch { derivedDirId = null; }
+        if (!deviceIdSelfCertifies(derivedDirId, deviceId)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
         }
       }
-      const dirDataToVerify = aregolandId + 'directory' + timestamp;
-      const existingDirKey = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
+      const dirDataToVerify = deviceId + 'directory' + timestamp;
+      const existingDirKey = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [deviceId]);
       const hasDirKey = existingDirKey.length && existingDirKey[0].values.length && existingDirKey[0].values[0][0];
       let dirValid = false;
       if (publicKeyJwk) {
         dirValid = await verifyEcdsaSignatureWithJwk(publicKeyJwk, signature, dirDataToVerify);
       } else if (hasDirKey) {
-        dirValid = await verifyEcdsaSignature(aregolandId, signature, dirDataToVerify);
+        dirValid = await verifyEcdsaSignature(deviceId, signature, dirDataToVerify);
       }
       if (!dirValid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -17341,7 +17350,7 @@ const server = createServer(async (req, res) => {
       // Aufgabe 344d: FSK-Stufe autoritativ server-seitig bestimmen (kontoweit
       // über getAccountFsk) und mit-fortschreiben — NIE einen vom Client
       // gelieferten Wert übernehmen. Die Suche trennt darüber nach FSK-Band.
-      const dirFsk = getAccountFsk(aregolandId);
+      const dirFsk = getAccountFsk(deviceId);
       db.run(
         `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, fsk_stufe, show_al_id, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -17354,11 +17363,11 @@ const server = createServer(async (req, res) => {
            fsk_stufe = excluded.fsk_stufe,
            show_al_id = excluded.show_al_id,
            updated_at = excluded.updated_at`,
-        [aregolandId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, dirFsk, showAlIdValue, new Date().toISOString()]
+        [deviceId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, dirFsk, showAlIdValue, new Date().toISOString()]
       );
       // Aufgabe 359: Bei jedem Bekanntwerden eines Kontos einmalig eine
       // öffentliche AL-ID vergeben (first-wins, unveränderlich) und mitliefern.
-      const alId = assignAlIdIfAbsent(aregolandId, 'person');
+      const alId = assignAlIdIfAbsent(deviceId, 'person');
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: alId }));
     } catch {
@@ -17370,7 +17379,7 @@ const server = createServer(async (req, res) => {
   // ── DELETE /directory — Nutzer aus dem Verzeichnis entfernen ────────────────
   // Aufgabe 366l (Sicherheits-Nebenbefund aus 366a): DELETE verlangt — wie das
   // Gegenstück POST /directory (282) — einen Eigentümer-Nachweis. Ohne ihn konnte
-  // JEDER mit nur {aregolandId} einen fremden Verzeichnis-Eintrag löschen und so
+  // JEDER mit nur {deviceId} einen fremden Verzeichnis-Eintrag löschen und so
   // ein Opfer aus Suche/Kontaktaufnahme aussperren. Signatur über
   // `<id>directory-delete<ts>`, ±5 min gegen Replay, geprüft via
   // verifyIdentityOwnership (Verzeichnis-Schlüssel ODER selbst-zertifizierender
@@ -17378,10 +17387,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'DELETE' && req.url === '/directory') {
     try {
       const body = await readBody(req);
-      const { aregolandId, signature, timestamp, publicKeyJwk } = JSON.parse(body);
-      if (!aregolandId) {
+      const { deviceId, signature, timestamp, publicKeyJwk } = JSON.parse(body);
+      if (!deviceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregolandId erforderlich' }));
+        res.end(JSON.stringify({ error: 'deviceId erforderlich' }));
         return;
       }
       if (!signature || !timestamp) {
@@ -17395,13 +17404,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const delDataToVerify = aregolandId + 'directory-delete' + timestamp;
-      if (!(await verifyIdentityOwnership(aregolandId, signature, delDataToVerify, publicKeyJwk ?? null))) {
+      const delDataToVerify = deviceId + 'directory-delete' + timestamp;
+      if (!(await verifyIdentityOwnership(deviceId, signature, delDataToVerify, publicKeyJwk ?? null))) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Löschung nicht vom Inhaber autorisiert' }));
         return;
       }
-      db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
+      db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [deviceId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -17521,8 +17530,8 @@ const server = createServer(async (req, res) => {
         if (pubkeyRaw) {
           try {
             const jwk = JSON.parse(pubkeyRaw);
-            const derived = await deriveAregolandIdFromJwk(jwk);
-            if (aregolandIdSelfCertifies(derived, searcherId)
+            const derived = await deriveDeviceIdFromJwk(jwk);
+            if (deviceIdSelfCertifies(derived, searcherId)
               && keyAllowedByAnchor(searcherId, jwk)
               && await verifyEcdsaSignatureWithJwk(jwk, sig, searchData)) {
               searcherValid = true;
@@ -17572,9 +17581,9 @@ const server = createServer(async (req, res) => {
         sqlParams
       );
       // 367e: show_al_id = 0 → kurze AL-ID nicht ausliefern (Variante A). Die lange
-      // aregolandId bleibt drin, damit „Anfrage" aus der Suche weiter funktioniert.
+      // deviceId bleibt drin, damit „Anfrage" aus der Suche weiter funktioniert.
       const profiles = (rows[0]?.values ?? []).map(r => ({
-        aregolandId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4], al_id: r[6] ? (r[5] ?? null) : null,
+        deviceId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4], al_id: r[6] ? (r[5] ?? null) : null,
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ profiles }));
@@ -18536,18 +18545,18 @@ const server = createServer(async (req, res) => {
   // über `<aregoland_id>whoami<ts>` (gleiche Bauart wie die anderen signierten
   // Endpoints): geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht
   // im Verzeichnis stehen (Kinder, 1186d) — gegen einen mitgelieferten Public-Key,
-  // dessen Fingerabdruck die ID ergibt (deriveAregolandIdFromJwk, selbst-zertifizierend).
+  // dessen Fingerabdruck die ID ergibt (deriveDeviceIdFromJwk, selbst-zertifizierend).
   const whoamiMatch = req.method === 'GET' && req.url?.match(/^\/whoami\/([^/?]+)(?:\?(.*))?$/);
   if (whoamiMatch) {
     try {
-      const aregolandId = decodeURIComponent(whoamiMatch[1]);
+      const deviceId = decodeURIComponent(whoamiMatch[1]);
       // 1137a: getombstonete IDs sofort als 410 — Client triggert Auto-Reset.
-      if (isAregolandIdTombstoned(aregolandId)) {
+      if (isDeviceIdTombstoned(deviceId)) {
         res.writeHead(410, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
+      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`, [deviceId]);
       if (!rows.length || !rows[0].values.length) {
         // Konto nie existent (z.B. WS-Auth-Insert wurde verpasst) — 404 für normalen Fall.
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -18556,7 +18565,7 @@ const server = createServer(async (req, res) => {
       }
       const [ownFsk, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants] = rows[0].values[0];
       // Aufgabe 36: FSK ist kontoweit — höchsten Wert über alle verknüpften Geräte melden.
-      const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(aregolandId));
+      const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(deviceId));
       const is_child = !!(guardian_1 || guardian_2);
 
       // Aufgabe 280: Eigentümer-Nachweis prüfen. ts MUSS frisch sein (±5 min, gegen
@@ -18567,9 +18576,9 @@ const server = createServer(async (req, res) => {
       const ts = qs.get('ts');
       const tsNum = ts != null ? Number(ts) : NaN;
       if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
-        const dataToVerify = aregolandId + 'whoami' + ts;
+        const dataToVerify = deviceId + 'whoami' + ts;
         // 1) Verzeichnis-Schlüssel (volle Stärke, für Erwachsene/Geräte im Directory).
-        if (await verifyEcdsaSignature(aregolandId, sig, dataToVerify)) {
+        if (await verifyEcdsaSignature(deviceId, sig, dataToVerify)) {
           isOwner = true;
         } else {
           // 2) Selbst-zertifizierender Public-Key (Kinder stehen NIE im Verzeichnis,
@@ -18579,16 +18588,16 @@ const server = createServer(async (req, res) => {
           if (pubkeyRaw) {
             try {
               const jwk = JSON.parse(pubkeyRaw);
-              const derived = await deriveAregolandIdFromJwk(jwk);
+              const derived = await deriveDeviceIdFromJwk(jwk);
               // Aufgabe 283: Voll-Prüfung gegen den Anker, sobald er existiert —
               // ein 48-Bit-Kollisions-Schlüssel mit passendem ID-Hash wird
               // abgewiesen. Ohne Anker gilt Vertrauen-beim-Erstkontakt; nach
               // erfolgreichem Nachweis wird der Anker gesetzt (erster-gewinnt).
-              if (aregolandIdSelfCertifies(derived, aregolandId)
-                && keyAllowedByAnchor(aregolandId, jwk)
+              if (deviceIdSelfCertifies(derived, deviceId)
+                && keyAllowedByAnchor(deviceId, jwk)
                 && await verifyEcdsaSignatureWithJwk(jwk, sig, dataToVerify)) {
                 isOwner = true;
-                setIdentityKeyAnchorIfAbsent(aregolandId, jwk);
+                setIdentityKeyAnchorIfAbsent(deviceId, jwk);
               }
             } catch {}
           }
@@ -18603,7 +18612,7 @@ const server = createServer(async (req, res) => {
       try {
         db.run(
           `UPDATE user_auth SET letzter_heartbeat = ? WHERE aregoland_id = ?`,
-          [new Date().toISOString(), aregolandId]
+          [new Date().toISOString(), deviceId]
         );
       } catch {}
 
@@ -18611,11 +18620,11 @@ const server = createServer(async (req, res) => {
       // Konten ohne Verzeichnis-Eintrag (Kinder, 1186d) und Bestandskonten beim
       // nächsten Kontakt eine AL-ID, robust mit und ohne DB-Neustart. /whoami ist
       // der Polling-Endpoint, das Konto existiert hier nachweislich (user_auth).
-      const al_id = assignAlIdIfAbsent(aregolandId, 'person');
+      const al_id = assignAlIdIfAbsent(deviceId, 'person');
 
       // Unsensible Basis-Antwort — immer (FSK + Konto-Einstellungen, keine PII).
       const payload = {
-        aregoland_id: aregolandId,
+        aregoland_id: deviceId,
         al_id,
         fsk_stufe,
         nickname_self_edit: !!nickname_self_edit,
@@ -18633,7 +18642,7 @@ const server = createServer(async (req, res) => {
         // nur noch Verknüpfung (child_id), FSK, Konto-Einstellungen und der
         // verankerte Public-Key. Den Namen bezieht der Verwalter aus Device-Sync
         // (368i) bzw. der PWCv1-Erst-Zustellung (368h).
-        const guardianIds = [...getLinkedAregolandIds(aregolandId)];
+        const guardianIds = [...getLinkedDeviceIds(deviceId)];
         const guardianPlaceholders = guardianIds.map(() => '?').join(',');
         // Aufgabe 154f: den verankerten P-256-Public-Key des Kindes
         // (identity_key_anchors, Aufgabe 283) mitliefern. Der Verwalter braucht
@@ -18712,8 +18721,8 @@ const server = createServer(async (req, res) => {
           return;
         }
         let derivedId = null;
-        try { derivedId = await deriveAregolandIdFromJwk(child_public_key_jwk); } catch { derivedId = null; }
-        if (!aregolandIdSelfCertifies(derivedId, child_id)) {
+        try { derivedId = await deriveDeviceIdFromJwk(child_public_key_jwk); } catch { derivedId = null; }
+        if (!deviceIdSelfCertifies(derivedId, child_id)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -19091,7 +19100,7 @@ const server = createServer(async (req, res) => {
           permit: call_permit,
         });
         let permitDelivered = false;
-        for (const cid of getLinkedAregolandIds(contact_aregoland_id)) {
+        for (const cid of getLinkedDeviceIds(contact_aregoland_id)) {
           const socks = onlineUsers.get(cid);
           if (socks) {
             for (const ws2 of socks) {
@@ -19722,8 +19731,8 @@ const server = createServer(async (req, res) => {
           return;
         }
         let derivedId = null;
-        try { derivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { derivedId = null; }
-        if (!aregolandIdSelfCertifies(derivedId, aregoland_id)) {
+        try { derivedId = await deriveDeviceIdFromJwk(public_key_jwk); } catch { derivedId = null; }
+        if (!deviceIdSelfCertifies(derivedId, aregoland_id)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -19763,7 +19772,7 @@ const server = createServer(async (req, res) => {
       db.run(`UPDATE user_directory SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`, [newFsk, aregoland_id, newFsk]);
       // Aufgabe 36: FSK ist kontoweit — Hochstufung auf alle verknüpften Geräte
       // verteilen (DB-Zeilen anheben + Live-Push an gerade online Geräte).
-      const eudiHashForFskSync = findEudiHashForAregolandId(aregoland_id);
+      const eudiHashForFskSync = findEudiHashForDeviceId(aregoland_id);
       if (eudiHashForFskSync) propagateFskToAccount(eudiHashForFskSync, newFsk, aregoland_id);
       // Ab FSK 16: nickname_self_edit wird irrelevant, aber setzen wir auf 1
       if (newFsk >= 16) {
@@ -19814,7 +19823,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       // 1137a: getombstonete IDs nicht resurrecten — Client soll Auto-Reset machen.
-      if (isAregolandIdTombstoned(aregoland_id)) {
+      if (isDeviceIdTombstoned(aregoland_id)) {
         res.writeHead(410, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
@@ -19853,8 +19862,8 @@ const server = createServer(async (req, res) => {
           return;
         }
         let regDerivedId = null;
-        try { regDerivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { regDerivedId = null; }
-        if (!aregolandIdSelfCertifies(regDerivedId, aregoland_id)) {
+        try { regDerivedId = await deriveDeviceIdFromJwk(public_key_jwk); } catch { regDerivedId = null; }
+        if (!deviceIdSelfCertifies(regDerivedId, aregoland_id)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -19968,19 +19977,19 @@ const server = createServer(async (req, res) => {
       // Fallback: legacy user_auth.eudi_hash (für Pre-Migration-Konten).
       let primaryRow = linked.find(l => l.is_primary && !l.is_separated)
         ?? linked.find(l => !l.is_separated);
-      let aregolandId = primaryRow?.aregoland_id;
+      let deviceId = primaryRow?.aregoland_id;
 
-      if (!aregolandId) {
+      if (!deviceId) {
         const legacy = db.exec(
           `SELECT aregoland_id FROM user_auth WHERE eudi_hash = ?`,
           [normalized]
         );
         if (legacy.length && legacy[0].values.length) {
-          aregolandId = legacy[0].values[0][0];
+          deviceId = legacy[0].values[0][0];
         }
       }
 
-      if (!aregolandId) {
+      if (!deviceId) {
         // Aufgabe 1212: Hash-Spur prüfen — wenn unter diesem EUDI-Hash schon mal
         // ein Konto existierte (vom Auto-Cleanup gelöscht), bekommt der Client
         // `previously_existed:true` und kann „Wiederbeleben?"-Dialog zeigen.
@@ -20003,7 +20012,7 @@ const server = createServer(async (req, res) => {
         `SELECT fsk_stufe, guardian_1, guardian_2,
                 calls_enabled, max_call_participants
          FROM user_auth WHERE aregoland_id = ?`,
-        [aregolandId]
+        [deviceId]
       );
       const [fskStufe, v1, v2, callsEnabled, maxCallParticipants] =
         rows.length && rows[0].values.length ? rows[0].values[0] : [6, null, null, 1, 2];
@@ -20017,7 +20026,7 @@ const server = createServer(async (req, res) => {
       const dirRows = db.exec(
         `SELECT display_name, first_name, last_name, nickname, public_key_jwk
          FROM user_directory WHERE aregoland_id = ?`,
-        [aregolandId]
+        [deviceId]
       );
       const profile = dirRows.length && dirRows[0].values.length
         ? { displayName: recoverIsChild ? '' : dirRows[0].values[0][0],
@@ -20035,12 +20044,12 @@ const server = createServer(async (req, res) => {
 
       // Heartbeat aktualisieren
       db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE aregoland_id = ?`,
-        [new Date().toISOString(), aregolandId]);
+        [new Date().toISOString(), deviceId]);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         found: true,
-        aregoland_id: aregolandId,
+        aregoland_id: deviceId,
         fsk_level: fskStufe,
         profile,
         is_child: !!(v1 || v2),
@@ -20085,7 +20094,7 @@ const server = createServer(async (req, res) => {
         hits(`SELECT 1 FROM identity_key_anchors WHERE aregoland_id = ? LIMIT 1`) ||
         hits(`SELECT 1 FROM user_auth WHERE aregoland_id = ? LIMIT 1`) ||
         hits(`SELECT 1 FROM user_directory WHERE aregoland_id = ? LIMIT 1`) ||
-        isAregolandIdTombstoned(id);
+        isDeviceIdTombstoned(id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ taken }));
     } catch (err) {
@@ -20124,17 +20133,17 @@ const server = createServer(async (req, res) => {
   // ── POST /mls/account-devices — Konto→Geräte-Auflösung für MLS-Fanout (340a) ──
   // Body: { aregoland_ids: [...] }. Antwort: { accounts: { <input-id>: [<geräte-id>, …] } }.
   //
-  // Warum: In Aregoland ist eine aregolandId genau EIN Gerät; mehrere Geräte
-  // einer Person sind getrennte aregolandIds unter demselben eudi_hash
-  // (eudi_identity_link). Ein Raum-Mitglied steht mit nur EINER aregolandId in
+  // Warum: In Aregoland ist eine deviceId genau EIN Gerät; mehrere Geräte
+  // einer Person sind getrennte deviceIds unter demselben eudi_hash
+  // (eudi_identity_link). Ein Raum-Mitglied steht mit nur EINER deviceId in
   // der Mitglieder-Liste — der MLS-Bootstrap muss aber alle Geräte des Kontos
   // als Leaf aufnehmen und je ein Welcome dorthin fanout-en. Diese Auflösung
-  // (aregolandId → eudi_hash → Geschwister-aregolandIds) kann nur der Server,
+  // (deviceId → eudi_hash → Geschwister-deviceIds) kann nur der Server,
   // weil der eudi_hash ein Wallet-Geheimnis ist, das ein anderes Mitglied nie hat.
   //
   // Datenschutz: Der eudi_hash verlässt den Server NICHT — zurück gehen nur die
-  // Geräte-aregolandIds. Die Konto-Geräte-Verknüpfung muss der Bootstrapper aber
-  // ohnehin erfahren (das KeyPackage-Credential trägt die Geräte-aregolandId);
+  // Geräte-deviceIds. Die Konto-Geräte-Verknüpfung muss der Bootstrapper aber
+  // ohnehin erfahren (das KeyPackage-Credential trägt die Geräte-deviceId);
   // die Verknüpfung ist dem client-seitigen MLS-Leaf-Aufbau inhärent. Abgespaltene
   // (`is_separated`) Geräte sind eigene Konten und werden NICHT mit zurückgegeben.
   // Mechanik analog zur ungesicherten Routing-Fläche von /prekeys u. GET /mls/keypackages.
@@ -20153,7 +20162,7 @@ const server = createServer(async (req, res) => {
         const id = sanitizeId(raw);
         if (!id || seenInput.has(id)) continue;
         seenInput.add(id);
-        const eudiHash = findEudiHashForAregolandId(id);
+        const eudiHash = findEudiHashForDeviceId(id);
         if (!eudiHash) {
           // Nicht verknüpft (Single-Device / vor erstem /identity/link) oder
           // abgespaltenes Konto: das Gerät steht für sich selbst.
@@ -20285,8 +20294,8 @@ const server = createServer(async (req, res) => {
             return;
           }
           let linkDerivedId = null;
-          try { linkDerivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { linkDerivedId = null; }
-          if (!aregolandIdSelfCertifies(linkDerivedId, id)) {
+          try { linkDerivedId = await deriveDeviceIdFromJwk(public_key_jwk); } catch { linkDerivedId = null; }
+          if (!deviceIdSelfCertifies(linkDerivedId, id)) {
             res.writeHead(403, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
             return;
@@ -20731,15 +20740,15 @@ const server = createServer(async (req, res) => {
   )) {
     const action = req.url.split('/').pop(); // upload-url | download-url | delete
     try {
-      const aregolandId = req.headers['x-aregoland-id'];
-      if (!aregolandId || typeof aregolandId !== 'string') {
+      const deviceId = req.headers['x-aregoland-id'];
+      if (!deviceId || typeof deviceId !== 'string') {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'x-aregoland-id Header erforderlich' }));
         return;
       }
       const authRows = db.exec(
         `SELECT 1 FROM user_auth WHERE aregoland_id = ?`,
-        [aregolandId]
+        [deviceId]
       );
       if (!authRows.length || !authRows[0].values.length) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -20776,7 +20785,7 @@ const server = createServer(async (req, res) => {
           `INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at)
            VALUES (?, ?, ?)
            ON CONFLICT(s3_key) DO NOTHING`,
-          [s3Key, aregolandId, new Date().toISOString()]
+          [s3Key, deviceId, new Date().toISOString()]
         );
         // 1217e: Pro-Haus-Storage-Provider auflösen (Raum-Override optional).
         const safeRoomId = roomId && safe.test(roomId) ? roomId : '';
@@ -20862,7 +20871,7 @@ const server = createServer(async (req, res) => {
         // ownerId === null: vor 208c hochgeladen, kein Eigentums-Eintrag. Solche
         // Altbestände bleiben löschbar (kein Roster, um den Hochlader nachträglich
         // zu ermitteln); jeder neue Upload ist ab sofort gebunden.
-        if (ownerId !== null && ownerId !== aregolandId) {
+        if (ownerId !== null && ownerId !== deviceId) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'not_attachment_uploader' }));
           return;
@@ -21446,7 +21455,7 @@ const server = createServer(async (req, res) => {
         }
       }
       // Push-Tokens ALLER Geräte des Angerufenen laden (Multi-Device via EUDI-Link).
-      const targetIds = [...getLinkedAregolandIds(target_aregoland_id)];
+      const targetIds = [...getLinkedDeviceIds(target_aregoland_id)];
       const placeholders = targetIds.map(() => '?').join(',');
       const rows = db.exec(
         `SELECT token, provider FROM push_tokens WHERE aregoland_id IN (${placeholders})`,
@@ -21679,16 +21688,16 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /prekeys/:aregolandId/status — Restmenge ohne OTP-Konsum (Aufgabe 1213) ──
+  // ── GET /prekeys/:deviceId/status — Restmenge ohne OTP-Konsum (Aufgabe 1213) ──
   // Wird vom Client zum Replenish-Check genutzt: "wie viele OTPs liegen noch für mich?".
   // Muss VOR /prekeys/:id stehen, sonst matched die generische Route zuerst und konsumiert.
   const preKeyStatusMatch = req.method === 'GET' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)\/status$/);
   if (preKeyStatusMatch) {
     try {
-      const aregolandId = preKeyStatusMatch[1];
+      const deviceId = preKeyStatusMatch[1];
       const rows = db.exec(
         `SELECT one_time_pre_keys FROM pre_key_bundles WHERE aregoland_id = ?`,
-        [aregolandId]
+        [deviceId]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -21704,7 +21713,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /prekeys/:aregolandId — Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key) (ARE-341) ──
+  // ── GET /prekeys/:deviceId — Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key) (ARE-341) ──
   //
   // Bewusst OHNE Signatur-Pflicht des Anfragenden (Audit 134/135 B1, Aufgabe 312a):
   // Der Bundle-Abruf läuft AUTOMATISCH beim allerersten Kontakt, ohne Nutzer-Aktion.
@@ -21721,7 +21730,7 @@ const server = createServer(async (req, res) => {
   const preKeyGetMatch = req.method === 'GET' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)$/);
   if (preKeyGetMatch) {
     try {
-      const aregolandId = preKeyGetMatch[1];
+      const deviceId = preKeyGetMatch[1];
       const now = Date.now();
       const minuteAgo = now - 60_000;
       // Pro-IP-Bremse: harte Grenze pro Quelle/Minute → 429.
@@ -21740,7 +21749,7 @@ const server = createServer(async (req, res) => {
       const rows = db.exec(
         `SELECT identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys
          FROM pre_key_bundles WHERE aregoland_id = ?`,
-        [aregolandId]
+        [deviceId]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -21750,21 +21759,21 @@ const server = createServer(async (req, res) => {
       const [identityKey, registrationId, signedPreKeyId, signedPreKey, signedPreKeySig, otpksJson] = rows[0].values[0];
       const otpks = JSON.parse(otpksJson || '[]');
       // Pro-Opfer-Bremse: über dem Limit/Minute keinen OTP mehr konsumieren — nur signed_pre_key.
-      const victimHits = (preKeyGetVictimLimit.get(aregolandId) || []).filter(t => t > minuteAgo);
+      const victimHits = (preKeyGetVictimLimit.get(deviceId) || []).filter(t => t > minuteAgo);
       const otpAllowed = victimHits.length < 10;
       victimHits.push(now);
-      preKeyGetVictimLimit.set(aregolandId, victimHits);
+      preKeyGetVictimLimit.set(deviceId, victimHits);
       // Einen One-Time-Pre-Key konsumieren (FIFO) — nur solange die Pro-Opfer-Bremse offen ist.
       let consumedPreKey = null;
       if (otpAllowed && otpks.length > 0) {
         consumedPreKey = otpks.shift();
         db.run(
           `UPDATE pre_key_bundles SET one_time_pre_keys = ? WHERE aregoland_id = ?`,
-          [JSON.stringify(otpks), aregolandId]
+          [JSON.stringify(otpks), deviceId]
         );
       }
       const bundle = {
-        aregoland_id: aregolandId,
+        aregoland_id: deviceId,
         identity_key: identityKey,
         registration_id: registrationId || 0,
         signed_pre_key: { keyId: signedPreKeyId, publicKey: signedPreKey, signature: signedPreKeySig },
@@ -21779,11 +21788,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── DELETE /prekeys/:aregolandId — Alle Pre-Keys löschen (ECDSA-signiert) (ARE-341) ──
+  // ── DELETE /prekeys/:deviceId — Alle Pre-Keys löschen (ECDSA-signiert) (ARE-341) ──
   const preKeyDeleteMatch = req.method === 'DELETE' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)$/);
   if (preKeyDeleteMatch) {
     try {
-      const aregolandId = preKeyDeleteMatch[1];
+      const deviceId = preKeyDeleteMatch[1];
       const body = await readBody(req);
       const { signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!signature || !timestamp) {
@@ -21800,14 +21809,14 @@ const server = createServer(async (req, res) => {
       // Audit 135 (B5): verifyIdentityOwnership statt verifyEcdsaSignature — siehe
       // POST /prekeys. So kann auch ein Kind (kein Verzeichnis-Schlüssel) sein
       // eigenes Bundle beim Konto-Reset löschen.
-      const dataToVerify = aregolandId + 'delete' + timestamp;
-      const valid = await verifyIdentityOwnership(aregolandId, signature, dataToVerify, public_key_jwk);
+      const dataToVerify = deviceId + 'delete' + timestamp;
+      const valid = await verifyIdentityOwnership(deviceId, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [aregolandId]);
+      db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [deviceId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -21885,16 +21894,16 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /mls/keypackages/:aregolandId/status — Restmenge des Kontos (1216) ──
+  // ── GET /mls/keypackages/:deviceId/status — Restmenge des Kontos (1216) ──
   // Muss VOR /mls/keypackages/:id stehen, sonst matched die generische Route zuerst.
-  // Eine aregolandId = ein Gerät (Aufgabe 340b): genau ein Restwert.
+  // Eine deviceId = ein Gerät (Aufgabe 340b): genau ein Restwert.
   const mlsStatusMatch = req.method === 'GET' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)\/status$/);
   if (mlsStatusMatch) {
     try {
-      const aregolandId = mlsStatusMatch[1];
+      const deviceId = mlsStatusMatch[1];
       const rows = db.exec(
         `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
-        [aregolandId]
+        [deviceId]
       );
       let remaining = 0;
       if (rows.length && rows[0].values.length) {
@@ -21913,17 +21922,17 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /mls/keypackages/:aregolandId — Ein KeyPackage konsumieren (1216) ──
-  // Bootstrap/Add-Pfad: Founder zieht ein KeyPackage je Empfänger-aregolandId
+  // ── GET /mls/keypackages/:deviceId — Ein KeyPackage konsumieren (1216) ──
+  // Bootstrap/Add-Pfad: Founder zieht ein KeyPackage je Empfänger-deviceId
   // (= ein Gerät, Aufgabe 340b). Weitere Geräte einer Person sind eigene
-  // aregolandIds und werden vom Caller separat aufgelöst und gefetcht.
+  // deviceIds und werden vom Caller separat aufgelöst und gefetcht.
   const mlsGetMatch = req.method === 'GET' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)$/);
   if (mlsGetMatch) {
     try {
-      const aregolandId = mlsGetMatch[1];
+      const deviceId = mlsGetMatch[1];
       const rows = db.exec(
         `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
-        [aregolandId]
+        [deviceId]
       );
       let arr = [];
       if (rows.length && rows[0].values.length) {
@@ -21937,10 +21946,10 @@ const server = createServer(async (req, res) => {
       const consumed = arr.shift();
       db.run(
         `UPDATE mls_key_packages SET key_packages = ? WHERE aregoland_id = ?`,
-        [JSON.stringify(arr), aregolandId]
+        [JSON.stringify(arr), deviceId]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ aregoland_id: aregolandId, key_package: consumed }));
+      res.end(JSON.stringify({ aregoland_id: deviceId, key_package: consumed }));
     } catch (err) {
       console.error('[mls/1216] GET /mls/keypackages/... fehlgeschlagen:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -21949,11 +21958,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── DELETE /mls/keypackages/:aregolandId/:deviceId — Eigene KPs löschen (1216) ──
+  // ── DELETE /mls/keypackages/:deviceId/:deviceId — Eigene KPs löschen (1216) ──
   const mlsDeleteMatch = req.method === 'DELETE' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)\/(\d+)$/);
   if (mlsDeleteMatch) {
     try {
-      const aregolandId = mlsDeleteMatch[1];
+      const deviceId = mlsDeleteMatch[1];
       const deviceId = Number(mlsDeleteMatch[2]);
       const body = await readBody(req);
       const { signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
@@ -21971,16 +21980,16 @@ const server = createServer(async (req, res) => {
       // Audit 135 (B5) / Aufgabe 325: verifyIdentityOwnership statt
       // verifyEcdsaSignature — siehe POST /mls/keypackages. So kann auch ein Kind
       // (kein Verzeichnis-Schlüssel) seine eigenen KeyPackages löschen.
-      const dataToVerify = aregolandId + ':mls-delete:' + deviceId + ':' + timestamp;
-      const valid = await verifyIdentityOwnership(aregolandId, signature, dataToVerify, public_key_jwk);
+      const dataToVerify = deviceId + ':mls-delete:' + deviceId + ':' + timestamp;
+      const valid = await verifyIdentityOwnership(deviceId, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Aufgabe 340b: eine Zeile je aregolandId — device_id bleibt nur Teil des
+      // Aufgabe 340b: eine Zeile je deviceId — device_id bleibt nur Teil des
       // Signaturschemas (registrationId des löschenden Geräts), nicht der WHERE-Klausel.
-      db.run(`DELETE FROM mls_key_packages WHERE aregoland_id = ?`, [aregolandId]);
+      db.run(`DELETE FROM mls_key_packages WHERE aregoland_id = ?`, [deviceId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
@@ -22202,8 +22211,8 @@ wss.on('connection', (ws, req) => {
   }
 
   let roomId = null;
-  let presenceId = null;      // eigene aregolandId für Presence
-  let watchIds = [];           // aregolandIds die beobachtet werden
+  let presenceId = null;      // eigene deviceId für Presence
+  let watchIds = [];           // deviceIds die beobachtet werden
 
   ws.on('message', async (raw) => {
     let msg;
@@ -22350,7 +22359,7 @@ wss.on('connection', (ws, req) => {
         // Call-State initialisieren oder beitreten
         if (!spaceCalls.has(spaceId)) {
           spaceCalls.set(spaceId, {
-            participants: new Map(), // aregolandId → WebSocket
+            participants: new Map(), // deviceId → WebSocket
             moderatorId: session.aregoland_id,
             startTime: Date.now(),
           });
@@ -22411,7 +22420,7 @@ wss.on('connection', (ws, req) => {
           const joinMsg = JSON.stringify({
             type: 'space_call_participant_joined',
             spaceId,
-            aregolandId: session.aregoland_id,
+            deviceId: session.aregoland_id,
             participantCount: call.participants.size,
             moderatorIds: callModeratorIds(spaceId, call),
             mode: 'mesh',
@@ -22513,17 +22522,17 @@ wss.on('connection', (ws, req) => {
 
     // ── Auth Handshake — zentrale Authentifizierung beim Connect ────────────
     if (msg.type === 'auth') {
-      const aregolandId = String(msg.aregolandId ?? '').slice(0, 64);
-      if (!aregolandId) {
+      const deviceId = String(msg.deviceId ?? '').slice(0, 64);
+      if (!deviceId) {
         ws.send(JSON.stringify({ type: 'auth_error', error: 'missing_id', message: 'Aregoland-ID fehlt' }));
-        ws.close(4001, 'Missing aregolandId');
+        ws.close(4001, 'Missing deviceId');
         return;
       }
 
       // 1137a: Tombstone-Check. Eine ID, die per Konto-Reset/Auto-Cleanup
       // entsorgt wurde, wird nicht resurrected — auch nicht durch ein offline-Gerät,
       // das den privaten Schlüssel noch hat. Der Client triggert daraufhin Auto-Reset.
-      if (isAregolandIdTombstoned(aregolandId)) {
+      if (isDeviceIdTombstoned(deviceId)) {
         ws.send(JSON.stringify({
           type: 'auth_error',
           error: 'account_deleted',
@@ -22537,7 +22546,7 @@ wss.on('connection', (ws, req) => {
       // dem vom Client gemeldeten Wert und dem höchsten Wert aller verknüpften
       // Geräte — ein veraltetes Gerät kann die Stufe so nie herabsetzen.
       const reportedFsk = [0, 6, 12, 16, 18].includes(msg.fsk_stufe) ? msg.fsk_stufe : 0;
-      const fskStufe = Math.max(reportedFsk, getAccountFsk(aregolandId));
+      const fskStufe = Math.max(reportedFsk, getAccountFsk(deviceId));
       const now = new Date().toISOString();
 
       db.run(`
@@ -22546,13 +22555,13 @@ wss.on('connection', (ws, req) => {
         ON CONFLICT(aregoland_id) DO UPDATE SET
           fsk_stufe = MAX(user_auth.fsk_stufe, excluded.fsk_stufe),
           letzter_heartbeat = excluded.letzter_heartbeat
-      `, [aregolandId, fskStufe, now]);
+      `, [deviceId, fskStufe, now]);
 
       // Aufgabe 287/288: Eigentümer-Nachweis für den WS-auth-Handshake. Eine
       // ECDSA-Signatur über `<id>auth<ts>` (ts frisch, ±5 min gegen Replay),
       // geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht im
       // Verzeichnis stehen (Kinder, 1186d) bzw. beim Erst-Eintrag — gegen den
-      // mitgelieferten, selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk).
+      // mitgelieferten, selbst-zertifizierenden Public-Key (deriveDeviceIdFromJwk).
       // Mechanik identisch zu 280/281/282. authOwner steuert ZWEI Seiten desselben
       // Handshakes: die SCHREIB-Seite (288, Anker-Schlüssel setzen, gleich unten)
       // und die LESE-Seite (287, sensible Felder im auth_ok, weiter unten).
@@ -22562,20 +22571,20 @@ wss.on('connection', (ws, req) => {
         const ts = msg.timestamp != null ? String(msg.timestamp) : null;
         const tsNum = ts != null ? Number(ts) : NaN;
         if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
-          const dataToVerify = aregolandId + 'auth' + ts;
-          if (await verifyEcdsaSignature(aregolandId, sig, dataToVerify)) {
+          const dataToVerify = deviceId + 'auth' + ts;
+          if (await verifyEcdsaSignature(deviceId, sig, dataToVerify)) {
             authOwner = true;
           } else if (msg.publicKeyJwk) {
             try {
-              const derived = await deriveAregolandIdFromJwk(msg.publicKeyJwk);
+              const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
               // Aufgabe 283: selbst-zertifizierender Pfad — der Fingerabdruck muss
               // die ID ergeben UND, sobald ein Anker existiert, EXAKT dem
               // verankerten Schlüssel gleichen. So wird eine 48-Bit-Kollisions-
               // Fälschung trotz passendem ID-Hash abgewiesen. Ohne Anker (allerter
               // Kontakt) gilt Vertrauen-beim-Erstkontakt; der Anker wird gleich
               // unten gesetzt.
-              if (aregolandIdSelfCertifies(derived, aregolandId)
-                && keyAllowedByAnchor(aregolandId, msg.publicKeyJwk)
+              if (deviceIdSelfCertifies(derived, deviceId)
+                && keyAllowedByAnchor(deviceId, msg.publicKeyJwk)
                 && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
                 authOwner = true;
               }
@@ -22591,7 +22600,7 @@ wss.on('connection', (ws, req) => {
       // → Auth ablehnen. Sub f hängt hier den intrusion_alert-Push an.
       if (msg.publicKeyJwk) {
         const existingKey = db.exec(
-          `SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregolandId]
+          `SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [deviceId]
         );
         if (existingKey.length && existingKey[0].values.length && existingKey[0].values[0][0]) {
           let stored = null;
@@ -22599,14 +22608,14 @@ wss.on('connection', (ws, req) => {
           if (stored && !jwkPublicKeyEquals(stored, msg.publicKeyJwk)) {
             // Sub f: intrusion_alert an alle online verknüpften Geräte des Eigentümers
             try {
-              const ownerEudi = findEudiHashForAregolandId(aregolandId);
+              const ownerEudi = findEudiHashForDeviceId(deviceId);
               if (ownerEudi) {
                 const ip =
                   (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
                   req.socket?.remoteAddress ||
                   null;
                 const userAgent = req.headers['user-agent']?.toString().slice(0, 200) || null;
-                pushIntrusionAlert(ownerEudi, aregolandId, { ip, userAgent }, 'public_key_mismatch');
+                pushIntrusionAlert(ownerEudi, deviceId, { ip, userAgent }, 'public_key_mismatch');
               }
             } catch {}
             ws.send(JSON.stringify({
@@ -22635,7 +22644,7 @@ wss.on('connection', (ws, req) => {
           // die Klon-Erkennung bleiben unverändert; nur der Name wird geleert.
           const childCheck = db.exec(
             `SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`,
-            [aregolandId]
+            [deviceId]
           );
           const isChildAccount = !!(childCheck.length && childCheck[0].values.length
             && (childCheck[0].values[0][0] || childCheck[0].values[0][1]));
@@ -22647,7 +22656,7 @@ wss.on('connection', (ws, req) => {
                display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
                public_key_jwk = excluded.public_key_jwk,
                updated_at = excluded.updated_at`,
-            [aregolandId, dirDisplayName, JSON.stringify(msg.publicKeyJwk), now]
+            [deviceId, dirDisplayName, JSON.stringify(msg.publicKeyJwk), now]
           );
           // Aufgabe 283: Voll-starken Anker beim ersten authentifizierten WS-Login
           // setzen (Plan A — jede Identität, nicht nur Kinder). Das passiert direkt
@@ -22655,35 +22664,35 @@ wss.on('connection', (ws, req) => {
           // also das Erstkontakt-Fenster für Kinder komplett. Erster-gewinnt: ein
           // bereits gesetzter Anker bleibt unangetastet. Im Gegensatz zum
           // Verzeichnis-Eintrag oben läuft der Anker NICHT nach 3 Tagen ab.
-          setIdentityKeyAnchorIfAbsent(aregolandId, msg.publicKeyJwk);
+          setIdentityKeyAnchorIfAbsent(deviceId, msg.publicKeyJwk);
         }
       }
 
       // Session speichern. `auth_owner` (288: Eigentums-Nachweis erbracht) wird
       // mitgeführt, damit gated Pfade (z.B. 202g Call-Mitgliedschaft) eine
       // bewiesene ID von einer bloß behaupteten unterscheiden können.
-      const session = { aregoland_id: aregolandId, fsk_stufe: fskStufe, auth_owner: authOwner };
+      const session = { aregoland_id: deviceId, fsk_stufe: fskStufe, auth_owner: authOwner };
       // 1227c: Aregoland-Desktop-Sessions zusätzlich in desktopSessions
       // registrieren, damit Cross-Device-Bridge-Anfragen die richtige WS
       // finden. Anfragen-Backlog wird im selben Schritt an die Anfrager-Inboxen
       // zurückgespielt.
       if (msg.client_type === 'aregoland-desktop') {
         session.client_type = 'aregoland-desktop';
-        registerDesktopSession(aregolandId, ws);
+        registerDesktopSession(deviceId, ws);
       }
       wsSessions.set(ws, session);
-      sessionsByAregolandId.set(aregolandId, session);
+      sessionsByDeviceId.set(deviceId, session);
       // 240e: Session-Token ausstellen — Träger-Nachweis dieser (per authOwner
       // signiert belegten) Identität für HTTP-Endpoints wie /space-sync. Der
       // authOwner-Flag reist mit, sodass der Endpoint eine bewiesene von einer
       // bloß behaupteten ID unterscheiden kann.
-      const sessionToken = issueSessionToken(aregolandId, authOwner);
+      const sessionToken = issueSessionToken(deviceId, authOwner);
       session.token = sessionToken;
-      presenceId = aregolandId;
+      presenceId = deviceId;
 
       // last_seen_at auf eudi_identity_link aktualisieren (Aufgabe 1070, Sub a)
-      const eudiHashOfId = findEudiHashForAregolandId(aregolandId);
-      if (eudiHashOfId) touchIdentityLastSeen(eudiHashOfId, aregolandId);
+      const eudiHashOfId = findEudiHashForDeviceId(deviceId);
+      if (eudiHashOfId) touchIdentityLastSeen(eudiHashOfId, deviceId);
 
       // Hidden-Presence: wenn User seinen Status verbirgt
       const hideOnline = !!msg.hideOnlineStatus;
@@ -22732,7 +22741,7 @@ wss.on('connection', (ws, req) => {
       }
 
       // Kind-Status aus user_auth ermitteln (guardian_1/guardian_2 + nickname_self_edit)
-      const authRows = db.exec(`SELECT guardian_1, guardian_2, nickname_self_edit FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
+      const authRows = db.exec(`SELECT guardian_1, guardian_2, nickname_self_edit FROM user_auth WHERE aregoland_id = ?`, [deviceId]);
       const v1 = authRows.length ? authRows[0].values[0][0] : null;
       const v2 = authRows.length ? authRows[0].values[0][1] : null;
       const nickSelfEdit = authRows.length ? !!authRows[0].values[0][2] : false;
@@ -22745,7 +22754,7 @@ wss.on('connection', (ws, req) => {
       // Verknüpfung (child_id), FSK, Konto-Einstellungen und der verankerte
       // Public-Key. Den Namen bezieht der Verwalter aus Device-Sync (368i) bzw.
       // der PWCv1-Erst-Zustellung (368h).
-      const guardianIds = [...getLinkedAregolandIds(aregolandId)];
+      const guardianIds = [...getLinkedDeviceIds(deviceId)];
       const guardianPlaceholders = guardianIds.map(() => '?').join(',');
       // 368c: den verankerten P-256-Public-Key des Kindes (identity_key_anchors,
       // Aufgabe 283) mitliefern — analog /whoami. Der Verwalter braucht ihn, um
@@ -22786,7 +22795,7 @@ wss.on('connection', (ws, req) => {
           familyContacts = famRows[0].values
             .filter(r => r[4]) // nur mit Public Key
             .map(r => ({
-              aregolandId: r[0],
+              deviceId: r[0],
               displayName: [r[2], r[3]].filter(Boolean).join(' ') || r[1] || r[0],
               publicKeyJwk: JSON.parse(r[4]),
             }));
@@ -22814,7 +22823,7 @@ wss.on('connection', (ws, req) => {
       // nachgewiesenen Eigentümer.
       ws.send(JSON.stringify({
         type: 'auth_ok',
-        aregoland_id: aregolandId,
+        aregoland_id: deviceId,
         fsk_stufe: fskStufe,
         nickname_self_edit: nickSelfEdit,
         statuses,
@@ -23263,7 +23272,7 @@ wss.on('connection', (ws, req) => {
       // Kind + der zweite Verwalter — jeweils die kanonische ID, an die der
       // Blob gebunden ist. Die weiteren eigenen Geräte eines Empfängers holen
       // das Profil über Device-Sync (368i), nicht über diesen Kanal.
-      const senderLinked = getLinkedAregolandIds(session.aregoland_id);
+      const senderLinked = getLinkedDeviceIds(session.aregoland_id);
       const senderIsV1 = v1 && (v1 === session.aregoland_id || senderLinked.has(v1));
       const otherGuardian = senderIsV1 ? v2 : v1;
 
@@ -23400,7 +23409,7 @@ wss.on('connection', (ws, req) => {
       const leaveMsg = JSON.stringify({
         type: 'space_call_participant_left',
         spaceId,
-        aregolandId: leavingId,
+        deviceId: leavingId,
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
         moderatorIds: callModeratorIds(spaceId, call),
@@ -23488,7 +23497,7 @@ wss.on('connection', (ws, req) => {
       const kickMsg = JSON.stringify({
         type: 'space_call_participant_left',
         spaceId,
-        aregolandId: targetId,
+        deviceId: targetId,
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
         moderatorIds: callModeratorIds(spaceId, call),
@@ -23705,7 +23714,7 @@ wss.on('connection', (ws, req) => {
           const leaveMsg = JSON.stringify({
             type: 'space_call_participant_left',
             spaceId,
-            aregolandId: leavingId,
+            deviceId: leavingId,
             participantCount: call.participants.size,
             moderatorId: call.moderatorId,
             moderatorIds: callModeratorIds(spaceId, call),
@@ -23762,10 +23771,10 @@ wss.on('connection', (ws, req) => {
     // Session aufräumen
     const session = wsSessions.get(ws);
     if (session) {
-      // Nur aus sessionsByAregolandId entfernen wenn kein anderer Socket mehr existiert
+      // Nur aus sessionsByDeviceId entfernen wenn kein anderer Socket mehr existiert
       const otherSockets = onlineUsers.get(session.aregoland_id);
       if (!otherSockets || otherSockets.size === 0) {
-        sessionsByAregolandId.delete(session.aregoland_id);
+        sessionsByDeviceId.delete(session.aregoland_id);
       }
       wsSessions.delete(ws);
     }

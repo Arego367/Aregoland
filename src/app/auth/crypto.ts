@@ -42,45 +42,55 @@ export async function generateIdentityKeyPair(): Promise<CryptoKeyPair> {
 }
 
 /**
- * Aufgabe 329a: Breite der Aregoland-ID in Bytes des SHA-256-Fingerabdrucks.
+ * Aufgabe 329a: Breite der Geräte-ID in Bytes des SHA-256-Fingerabdrucks.
  * 12 Bytes = 96 Bit (24 Hex-Zeichen) — die Geburtstags-Schwelle liegt damit bei
  * ~2,8·10¹⁴ IDs, eine zufällige Kollision ist praktisch ausgeschlossen. Bisher
- * 6 Bytes (48 Bit). Bestehende kurze 6-Byte-IDs (`AC-XXXX-XXXXXXXX`) bleiben
- * gültig: ihre Hex-Zeichen sind das Präfix derselben Hash-Bytes, der selbst-
- * zertifizierende Server-Pfad akzeptiert beide Breiten (siehe server.js
- * `aregolandIdSelfCertifies`). Neue Konten bekommen die volle 12-Byte-ID.
+ * 6 Bytes (48 Bit). Bestehende kurze 6-Byte-IDs bleiben gültig: ihre Hex-Zeichen
+ * sind das Präfix derselben Hash-Bytes, der selbst-zertifizierende Server-Pfad
+ * akzeptiert beide Breiten (siehe server.js `deviceIdSelfCertifies`). Neue Geräte
+ * bekommen die volle 12-Byte-ID.
  */
-const AREGOLAND_ID_BYTES = 12;
+const DEVICE_ID_BYTES = 12;
 
 /**
- * Formatiert die ersten `AREGOLAND_ID_BYTES` eines SHA-256-Hashes als
- * Aregoland-ID: `AC-` plus 2-Byte-Gruppen (je 4 Hex-Zeichen), durch Bindestriche
- * getrennt — z.B. `AC-1A2B-3C4D-5E6F-7A8B-9C0D-1E2F` bei 12 Bytes. Die Gruppen
- * machen die ID beim Backup-Import (Hand-Eingabe) und für Kinder besser lesbar.
+ * Aufgabe 376: Formatiert die ersten `DEVICE_ID_BYTES` eines SHA-256-Hashes als
+ * Geräte-ID — reines Kleinbuchstaben-Hex ohne Präfix und ohne Trenner
+ * (z.B. `1a2b3c4d5e6f7a8b9c0d1e2f` bei 12 Bytes). Die Geräte-ID ist eine rein
+ * interne Routing-/Verschlüsselungs-Adresse und wird dem Nutzer nicht mehr als
+ * „seine ID" gezeigt (das ist die AL-ID); das frühere `AC-`-Präfix entfällt.
+ * Bestands-IDs im alten `AC-…`-Format bleiben gültig (siehe `isDeviceId` und die
+ * normalisierende Selbst-Zertifizierung auf dem Server).
  */
-function formatAregolandId(hash: Uint8Array): string {
-  const toHex = (bytes: Uint8Array) =>
-    Array.from(bytes)
-      .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
-      .join("");
-  const groups: string[] = [];
-  for (let i = 0; i < AREGOLAND_ID_BYTES; i += 2) {
-    groups.push(toHex(hash.slice(i, i + 2)));
-  }
-  return `AC-${groups.join("-")}`;
+function formatDeviceId(hash: Uint8Array): string {
+  return Array.from(hash.slice(0, DEVICE_ID_BYTES))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-/** Leitet die Arego-ID aus dem öffentlichen Schlüssel ab (96-Bit-SHA-256-Fingerabdruck) */
-export async function deriveAregolandId(publicKey: CryptoKey): Promise<string> {
+/**
+ * Aufgabe 376: Erkennt einen Geräte-ID-Fingerabdruck — sowohl das neue reine
+ * Hex-Format (12 oder 24 Hex-Zeichen, 48-/96-Bit) als auch das frühere
+ * `AC-`-Gruppen-Format. Genutzt überall, wo bisher `startsWith('AC-')` einen
+ * „echten" kryptografischen Kontakt von anderem Text (Gruppen, Platzhalter)
+ * unterschied.
+ */
+export function isDeviceId(value: string): boolean {
+  const v = (value ?? "").trim();
+  if (/^[0-9a-fA-F]{12}$/.test(v) || /^[0-9a-fA-F]{24}$/.test(v)) return true;
+  return /^AC-[0-9A-Fa-f]{2,4}(-[0-9A-Fa-f]{2,4})+$/.test(v);
+}
+
+/** Leitet die Geräte-ID aus dem öffentlichen Schlüssel ab (96-Bit-SHA-256-Fingerabdruck) */
+export async function deriveDeviceId(publicKey: CryptoKey): Promise<string> {
   const raw = await crypto.subtle.exportKey("raw", publicKey);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
-  return formatAregolandId(hash);
+  return formatDeviceId(hash);
 }
 
 /** Leitet die Arego-ID direkt aus einem ECDSA-P-256 JWK ab (Convenience-Wrapper). */
-export async function deriveAregolandIdFromJwk(publicKeyJwk: JsonWebKey): Promise<string> {
+export async function deriveDeviceIdFromJwk(publicKeyJwk: JsonWebKey): Promise<string> {
   const key = await crypto.subtle.importKey("jwk", publicKeyJwk, KEY_ALGO, true, ["verify"]);
-  return deriveAregolandId(key);
+  return deriveDeviceId(key);
 }
 
 export async function exportKeyPairAsJWK(

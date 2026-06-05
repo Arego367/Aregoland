@@ -22,7 +22,7 @@ export interface ChildDecisionNotice {
   /** Aregoland-ID des entscheidenden Kindes. */
   childId: string;
   /** Aregoland-ID der anfragenden Person. */
-  fromAregolandId: string;
+  fromDeviceId: string;
   /** Anzeigename der anfragenden Person (kann unverifiziert sein). */
   fromDisplayName: string;
   /** Was das Kind entschieden hat. */
@@ -56,13 +56,13 @@ export function addChildDecisionNotice(
   notice: Omit<ChildDecisionNotice, "id" | "decidedAt"> & { id?: string; decidedAt?: number },
 ): ChildDecisionNotice {
   const list = loadChildDecisionLog().filter(
-    (n) => !(n.childId === notice.childId && n.fromAregolandId === notice.fromAregolandId),
+    (n) => !(n.childId === notice.childId && n.fromDeviceId === notice.fromDeviceId),
   );
   const entry: ChildDecisionNotice = {
     id: notice.id ?? `dec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     decidedAt: notice.decidedAt ?? Date.now(),
     childId: notice.childId,
-    fromAregolandId: notice.fromAregolandId,
+    fromDeviceId: notice.fromDeviceId,
     fromDisplayName: notice.fromDisplayName,
     decision: notice.decision,
   };
