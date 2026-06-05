@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey } from "@/app/auth/identity";
+import { getSigningKey, saveAlId } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { loadFsk, applyAccountFsk } from "@/app/auth/fsk";
@@ -238,6 +238,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (typeof msg.session_token === 'string' && msg.session_token) {
             setSessionToken(msg.session_token);
           }
+          // Aufgabe 376q: öffentliche AL-ID aus dem auth_ok lokal spiegeln. Deckt
+          // den Erst-Start eines frischen Kontos ab, bei dem der Boot-`/whoami`
+          // noch vor der Server-Registrierung feuerte (404) und die AL-ID daher
+          // nicht früh genug lokal lag — der Nutzer sah seine Geräte-ID. saveAlId
+          // feuert `aregoland-al-id-updated`, ein offenes Profil zieht live nach.
+          saveAlId(msg.al_id);
           // 371c: Beim (Re-)Auth einmal die Kontakt-Sender-Outbox abarbeiten
           // (Drain). Nur Software-Schlüssel-Konten — Touch-Konten warten auf den
           // bewussten Karten-Tap. Online-Ziele kommen ohnehin über die

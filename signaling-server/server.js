@@ -22830,11 +22830,20 @@ wss.on('connection', (ws, req) => {
       // Signatur keine sensiblen Felder; die unsensiblen Felder (FSK,
       // nickname_self_edit, statuses) bleiben offen, der Sync bleibt funktionsfähig.
 
+      // Aufgabe 376q: öffentliche AL-ID schon im auth_ok mitliefern. Bei einem
+      // FRISCH erzeugten Konto fehlt sie beim Boot-`/whoami` noch (das Gerät steht
+      // erst seit dem user_auth-INSERT oben in der DB) — der Nutzer sähe sonst bis
+      // zum nächsten Neustart seine Geräte-ID als „seine AL-ID". Hier ist das Konto
+      // nachweislich registriert; die Lazy-Vergabe greift, der Client spiegelt sie
+      // sofort (use-inbox-listener → saveAlId). Unsensibel (öffentliche Profil-ID).
+      const al_id = assignAlIdIfAbsent(deviceId, 'person');
+
       // Auth bestätigen. Unsensible Konto-Felder immer; sensible Felder nur an den
       // nachgewiesenen Eigentümer.
       ws.send(JSON.stringify({
         type: 'auth_ok',
         device_id: deviceId,
+        al_id,
         fsk_stufe: fskStufe,
         nickname_self_edit: nickSelfEdit,
         statuses,
