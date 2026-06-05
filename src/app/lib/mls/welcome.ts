@@ -27,8 +27,8 @@ export interface MlsWelcomeInner {
 }
 
 export interface MlsWelcomeEnvelope {
-  sender_aregoland_id: string;
-  target_aregoland_id: string;
+  sender_device_id: string;
+  target_device_id: string;
   space_id: string;
   /** libsignal-Ciphertext über JSON.stringify(MlsWelcomeInner). */
   signal_message: { type: number; body: string };
@@ -78,8 +78,8 @@ export async function deliverWelcomeToDevice(args: {
     return 'failed';
   }
   const envelope: MlsWelcomeEnvelope = {
-    sender_aregoland_id: args.myDeviceId,
-    target_aregoland_id: args.targetDeviceId,
+    sender_device_id: args.myDeviceId,
+    target_device_id: args.targetDeviceId,
     space_id: args.spaceId,
     signal_message: signalMessage,
   };
@@ -104,14 +104,14 @@ export async function handleIncomingWelcome(
   envelope: MlsWelcomeEnvelope,
   myDeviceId: string,
 ): Promise<MlsWelcomeInner | null> {
-  if (envelope.target_aregoland_id !== myDeviceId) return null;
+  if (envelope.target_device_id !== myDeviceId) return null;
   if (!envelope.signal_message) return null;
   try {
     const signal = await loadSignal();
     const identity = await signal.initializeSignal();
     // registrationId 1: libsignal-Transport ist pro Nutzer single-device (siehe
     // deliverWelcomeToDevice) — alle 1:1-Sessions adressieren den Peer auf 1.
-    const session = signal.getSessionCipher(identity.store, envelope.sender_aregoland_id, 1);
+    const session = signal.getSessionCipher(identity.store, envelope.sender_device_id, 1);
     const json = await signal.signalDecrypt(session, envelope.signal_message);
     const inner = JSON.parse(json) as MlsWelcomeInner;
     if (inner?.v !== 1 || typeof inner.welcome !== 'string') return null;

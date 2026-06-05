@@ -100,7 +100,7 @@ async function signWithDaemonKey(privateKey, data) {
 }
 
 // Audit 248b: GET /space-nodes ist signatur-gegatet (x-aregoland-id +
-// `list-nodes|<space_id>|<aregoland_id>|<ts>`).
+// `list-nodes|<space_id>|<device_id>|<ts>`).
 async function listNodes(spaceId, identity, deviceId) {
   const ts = Date.now();
   const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${deviceId}|${ts}`);

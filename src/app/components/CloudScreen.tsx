@@ -675,7 +675,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           const onlineCacheHosts = replicas.filter(r => r.status === 'cached' && r.online);
           const offlineCacheHosts = replicas.filter(r => r.status === 'cached' && !r.online);
           if (onlineCacheHosts.length === 0 && offlineCacheHosts.length > 0) {
-            const names = offlineCacheHosts.map(r => r.device_name || r.aregoland_id.slice(-8)).join(', ');
+            const names = offlineCacheHosts.map(r => r.device_name || r.device_id.slice(-8)).join(', ');
             detail = t('cloud.replicasOffline', { devices: names });
           } else if (onlineCacheHosts.length === 0 && offlineCacheHosts.length === 0) {
             detail = t('cloud.noReachableSource');
@@ -752,7 +752,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // 1248a: Anzeigenamen für noch nicht gecachte Signierer parallel
       // nachladen. Eigene ID wird übersprungen — die kennt die Nutzer-Wolke
       // immer und braucht keinen Round-Trip.
-      const unique = Array.from(new Set(sigs.map((s) => s.signer_aregoland_id)));
+      const unique = Array.from(new Set(sigs.map((s) => s.signer_device_id)));
       const missing = unique.filter((id) => verifySignerNames[id] === undefined && id !== owner);
       if (missing.length > 0) {
         const pairs = await Promise.all(missing.map(async (id) => [id, await lookupSignerDisplayName(id)] as const));
@@ -2158,9 +2158,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   // 1248a: Anzeigename = bei eigener Signatur aus der Identity,
                   // sonst aus dem /directory/public-key-Lookup. Leer wenn keine
                   // Quelle einen Namen kennt — dann erscheint die Hinweis-Zeile.
-                  const signerName = sig.signer_aregoland_id === owner
+                  const signerName = sig.signer_device_id === owner
                     ? (identity?.displayName ?? '')
-                    : (verifySignerNames[sig.signer_aregoland_id] ?? '');
+                    : (verifySignerNames[sig.signer_device_id] ?? '');
                   return (
                   <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
                     {signerName ? (
@@ -2169,7 +2169,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       <div className="text-gray-500 text-xs italic">{t('cloud.sign.displayNameUnknown')}</div>
                     )}
                     <div className="text-gray-400 text-xs mt-1 break-all">
-                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_aregoland_id })}
+                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_device_id })}
                     </div>
                     <div className="text-gray-400 text-xs mt-1">
                       {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}

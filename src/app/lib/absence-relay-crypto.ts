@@ -11,7 +11,7 @@
 // Verfahren 1:1 wie der Buchungs-Relay (booking-relay-crypto.ts): pro Empfänger
 // wird die komplette `AbsenceRelayMessage` über die 1:1-libsignal-Session zum
 // Ziel verschlüsselt; der Server relayt/puffert nur den opaken Envelope
-// (`{ sender_aregoland_id, signal_message }`) und sieht den Inhalt nie.
+// (`{ sender_device_id, signal_message }`) und sieht den Inhalt nie.
 // `target_user_id` bleibt Klartext (Routing). Der Empfänger entschlüsselt mit
 // seiner libsignal-Session und reicht die Klartext-Nachricht an
 // `handleAbsenceRelay` — VOR der gründer-seitigen Berechtigungs-/Rollen-Filterung
@@ -23,7 +23,7 @@ export interface AbsenceRelayEnvelope {
   /** Schema-Marker (Erweiterungs-Reserve). */
   v: 1;
   /** Klartext-Routing-Hilfe: wer hat verschlüsselt — der Empfänger wählt damit die Session. */
-  sender_aregoland_id: string;
+  sender_device_id: string;
   /** libsignal-Ciphertext über `JSON.stringify(AbsenceRelayMessage)`. */
   signal_message: { type: number; body: string };
 }
@@ -62,7 +62,7 @@ export async function encryptAbsenceRelay(
       session = built;
     }
     const signalMessage = await signal.signalEncrypt(session, JSON.stringify(message));
-    return { v: 1, sender_aregoland_id: myDeviceId, signal_message: signalMessage };
+    return { v: 1, sender_device_id: myDeviceId, signal_message: signalMessage };
   } catch (err) {
     console.warn("[absence-relay] Verschlüsselung fehlgeschlagen für", targetUserId, err);
     return null;
@@ -75,10 +75,10 @@ export async function encryptAbsenceRelay(
  * zurück, wenn der Envelope fehlt, vom eigenen Konto stammt oder beschädigt ist.
  */
 export async function decryptAbsenceRelay(
-  raw: { sender_aregoland_id?: unknown; signal_message?: unknown },
+  raw: { sender_device_id?: unknown; signal_message?: unknown },
   myDeviceId: string,
 ): Promise<AbsenceRelayMessage | null> {
-  const senderId = raw?.sender_aregoland_id;
+  const senderId = raw?.sender_device_id;
   const signalMessage = raw?.signal_message as { type?: unknown; body?: unknown } | undefined;
   if (typeof senderId !== "string" || senderId === myDeviceId) return null;
   if (

@@ -38,7 +38,7 @@ interface WireShareInner {
 }
 
 interface WireShareEnvelope {
-  sender_aregoland_id: string;
+  sender_device_id: string;
   channel_id: string;
   space_id: string;
   /** libsignal-Ciphertext für `inner` (JSON-Stringify(WireShareInner)). */
@@ -135,7 +135,7 @@ export async function distributeOwnSenderKey(args: {
       }
       const signalMessage = await signal.signalEncrypt(session, innerJson);
       const envelope: WireShareEnvelope = {
-        sender_aregoland_id: args.myDeviceId,
+        sender_device_id: args.myDeviceId,
         channel_id: args.channelId,
         space_id: args.spaceId,
         signal_message: signalMessage,
@@ -338,17 +338,17 @@ export async function handleIncomingSenderKeyShare(
   envelope: WireShareEnvelope,
   myDeviceId: string,
 ): Promise<boolean> {
-  if (envelope.sender_aregoland_id === myDeviceId) return false;
+  if (envelope.sender_device_id === myDeviceId) return false;
   if (!envelope.signal_message) return false;
   try {
     const signal = await loadSignal();
     const identity = await signal.initializeSignal();
-    const session = signal.getSessionCipher(identity.store, envelope.sender_aregoland_id, 1);
+    const session = signal.getSessionCipher(identity.store, envelope.sender_device_id, 1);
     const innerJson = await signal.signalDecrypt(session, envelope.signal_message);
     const inner = JSON.parse(innerJson) as WireShareInner;
     if (inner?.v !== 1 || typeof inner.keyBase64 !== 'string' || !inner.channelId) return false;
     saveReceivedSenderKey({
-      senderDeviceId: envelope.sender_aregoland_id,
+      senderDeviceId: envelope.sender_device_id,
       channelId: inner.channelId,
       keyBase64: inner.keyBase64,
       receivedAt: new Date().toISOString(),

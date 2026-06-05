@@ -73,7 +73,7 @@ function openSeedDb() {
   return sdb;
 }
 function readAnchor(sdb, id) {
-  const row = sdb.prepare(`SELECT public_key_jwk FROM identity_key_anchors WHERE aregoland_id = ?`).get(id);
+  const row = sdb.prepare(`SELECT public_key_jwk FROM identity_key_anchors WHERE device_id = ?`).get(id);
   return row ? JSON.parse(row.public_key_jwk) : null;
 }
 

@@ -73,7 +73,7 @@ async function registerSubscription(
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ aregoland_id: deviceId, token, provider: 'webpush', signature, timestamp }),
+    body: JSON.stringify({ device_id: deviceId, token, provider: 'webpush', signature, timestamp }),
   });
   return resp.ok;
 }
@@ -131,7 +131,7 @@ export async function disableWebPushSubscription(
     await fetch(`${SIGNALING_BASE_URL}/push/register`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ aregoland_id: deviceId, token, signature, timestamp }),
+      body: JSON.stringify({ device_id: deviceId, token, signature, timestamp }),
     }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
   } catch {

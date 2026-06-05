@@ -4,7 +4,7 @@
 // Identität (Doku 2.7.3/2.7.4) und gehört nicht zur Steuer-Domain des Verbunds.
 //
 // Angriff (vorher live, Status 200): Das Caller-Gate `isLinkedUnderEudi` prüfte
-// nur, ob eine Zeile (eudi_hash, aregoland_id) existiert — ohne is_separated zu
+// nur, ob eine Zeile (eudi_hash, device_id) existiert — ohne is_separated zu
 // beachten. So passierte ein separierter Aufrufer das Gate und konnte Geräte
 // ablösen, Primär-/Hauptgerät umstellen, den Wolke-Modus setzen und weitere
 // Profile abspalten. Die Ziel-Checks lehnten separierte ZIELE bereits ab, nur die
@@ -79,8 +79,8 @@ try {
   // Abgespaltenes Profil S anlegen (Aufrufer A, non-separated → erlaubt).
   const S = await makeIdentity();
   const rSep = await post('/identity/separate', {
-    eudi_hash: HASH, aregoland_id: A.id, action: 'create',
-    new_aregoland_id: S.id, device_name: 'Abgespalten S',
+    eudi_hash: HASH, device_id: A.id, action: 'create',
+    new_device_id: S.id, device_name: 'Abgespalten S',
   });
   assertEq(rSep.status, 200, 'setup: abgespaltenes Profil S angelegt');
 
@@ -88,35 +88,35 @@ try {
 
   // 1) Hauptgerät umstellen.
   const r1 = await post('/identity/main-device', {
-    eudi_hash: HASH, aregoland_id: S.id, target_aregoland_id: B.id,
+    eudi_hash: HASH, device_id: S.id, target_device_id: B.id,
   });
   assertEq(r1.status, 403, '1 main-device durch S Status');
   assertEq(r1.json?.error, 'caller_not_linked_under_eudi', '1 main-device durch S Fehler');
 
   // 2) Primäre ID umstellen.
   const r2 = await post('/identity/set-primary', {
-    eudi_hash: HASH, aregoland_id: S.id, target_aregoland_id: B.id,
+    eudi_hash: HASH, device_id: S.id, target_device_id: B.id,
   });
   assertEq(r2.status, 403, '2 set-primary durch S Status');
   assertEq(r2.json?.error, 'caller_not_linked_under_eudi', '2 set-primary durch S Fehler');
 
   // 3) Gerät ablösen.
   const r3 = await post('/identity/unlink', {
-    eudi_hash: HASH, aregoland_id: S.id, target_aregoland_id: B.id,
+    eudi_hash: HASH, device_id: S.id, target_device_id: B.id,
   });
   assertEq(r3.status, 403, '3 unlink durch S Status');
   assertEq(r3.json?.error, 'caller_not_linked_under_eudi', '3 unlink durch S Fehler');
 
   // 4) Wolke-Modus eines anderen Geräts setzen.
   const r4 = await post('/identity/cloud-device-mode', {
-    eudi_hash: HASH, aregoland_id: S.id, target_aregoland_id: B.id, mode: 'mirror',
+    eudi_hash: HASH, device_id: S.id, target_device_id: B.id, mode: 'mirror',
   });
   assertEq(r4.status, 403, '4 cloud-device-mode durch S Status');
   assertEq(r4.json?.error, 'caller_not_linked_under_eudi', '4 cloud-device-mode durch S Fehler');
 
   // 5) Weiteres Gerät abspalten.
   const r5 = await post('/identity/separate', {
-    eudi_hash: HASH, aregoland_id: S.id, action: 'mark', target_aregoland_id: B.id,
+    eudi_hash: HASH, device_id: S.id, action: 'mark', target_device_id: B.id,
   });
   assertEq(r5.status, 403, '5 separate(mark) durch S Status');
   assertEq(r5.json?.error, 'caller_not_linked_under_eudi', '5 separate(mark) durch S Fehler');
@@ -125,7 +125,7 @@ try {
 
   // 6) A (primär, non-separated) darf das Hauptgerät weiter setzen → 200.
   const r6 = await post('/identity/main-device', {
-    eudi_hash: HASH, aregoland_id: A.id, target_aregoland_id: B.id,
+    eudi_hash: HASH, device_id: A.id, target_device_id: B.id,
   });
   assertEq(r6.status, 200, '6 main-device durch A Status');
   assertEq(r6.json?.ok, true, '6 main-device durch A ok');

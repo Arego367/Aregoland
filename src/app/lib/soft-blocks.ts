@@ -31,7 +31,7 @@ export type SoftBlockScope = 'space-post' | 'space-call';
 
 export interface SoftBlock {
   id: string;
-  aregoland_id: string;
+  device_id: string;
   scope: SoftBlockScope;
   scope_target: string;
   reason: string;
@@ -51,7 +51,7 @@ export interface SoftBlockSuggestion {
 }
 
 export interface SetSoftBlockInput {
-  aregoland_id: string;
+  device_id: string;
   scope: SoftBlockScope;
   scope_target: string;
   reason?: string;
@@ -66,7 +66,7 @@ export interface SetSoftBlockInput {
 export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth): Promise<SoftBlock | null> {
   try {
     const timestamp = Date.now();
-    const canonical = `soft-block-set|${auth.callerId}|${input.aregoland_id}|${input.scope}|${input.scope_target}|${timestamp}`;
+    const canonical = `soft-block-set|${auth.callerId}|${input.device_id}|${input.scope}|${input.scope_target}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/soft-block`, {
       method: 'POST',
@@ -92,7 +92,7 @@ export async function listSoftBlocks(
 ): Promise<{ blocks: SoftBlock[]; suggestion: SoftBlockSuggestion }> {
   const empty = { blocks: [], suggestion: { stage: 1 as const, days: 1, count30: 0, count90: 0 } };
   const url = new URL(`${BASE}/soft-blocks`, window.location.origin);
-  url.searchParams.set('aregoland_id', deviceId);
+  url.searchParams.set('device_id', deviceId);
   if (opts.includeInactive) url.searchParams.set('include_inactive', '1');
   try {
     // Auth (240b/B2): Aufrufer signiert die Abfrage; volle Datensätze (inkl.

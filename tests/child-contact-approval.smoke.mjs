@@ -6,7 +6,7 @@
 // direkt an das Kind-Gerät schicken. Das Kind darf einen Kontakt darum nur dann
 // als genehmigt übernehmen, wenn die Freigabe ECDSA-signiert ist von einem
 // tatsächlichen Verwalter des Kindes — über den kanonischen Sign-String
-// `child_id + 'approve_contact' + contact_aregoland_id + timestamp` (identisch zu
+// `child_id + 'approve_contact' + contact_device_id + timestamp` (identisch zu
 // FamilyTab/call-permits beim Signieren und zum Server bei approve-contact).
 //
 // Dieser Test spiegelt die Verifikations-Kette aus
@@ -61,7 +61,7 @@ async function verifyAnyIdentitySignature(publicKeyJwk, signature, data) {
 // Spiegel von applyApprovedContact: gibt true zurück, wenn der Kontakt am
 // Kind-Gerät übernommen würde. childGuardians = bekannte Verwalter des Kindes.
 async function childAcceptsApproval(childId, childGuardians, guardianPublicKeys, payload) {
-  const contactId = typeof payload.contact_aregoland_id === 'string' ? payload.contact_aregoland_id : null;
+  const contactId = typeof payload.contact_device_id === 'string' ? payload.contact_device_id : null;
   if (!contactId || contactId === childId) return false;
   const parentId = typeof payload.parent_id === 'string' ? payload.parent_id : null;
   const signature = typeof payload.signature === 'string' ? payload.signature : null;
@@ -90,7 +90,7 @@ const canonical = CHILD + 'approve_contact' + CONTACT + ts;
 {
   const sig = await signData(guardian.privateKey, canonical);
   const accepted = await childAcceptsApproval(CHILD, childGuardians, guardianPublicKeys, {
-    contact_aregoland_id: CONTACT, parent_id: 'guardian-aregoland-id',
+    contact_device_id: CONTACT, parent_id: 'guardian-aregoland-id',
     child_id: CHILD, signature: sig, timestamp: ts,
   });
   expect('Echte Verwalter-Freigabe wird akzeptiert', accepted, true);
@@ -100,7 +100,7 @@ const canonical = CHILD + 'approve_contact' + CONTACT + ts;
 {
   const sig = await signData(attacker.privateKey, canonical);
   const accepted = await childAcceptsApproval(CHILD, childGuardians, guardianPublicKeys, {
-    contact_aregoland_id: CONTACT, parent_id: 'guardian-aregoland-id',
+    contact_device_id: CONTACT, parent_id: 'guardian-aregoland-id',
     child_id: CHILD, signature: sig, timestamp: ts,
   });
   expect('Fremd-signierte Freigabe wird verworfen', accepted, false);
@@ -109,7 +109,7 @@ const canonical = CHILD + 'approve_contact' + CONTACT + ts;
 // 3) Unsignierte Freigabe (so wie ein roher Inbox-Spoof aussähe) → verworfen
 {
   const accepted = await childAcceptsApproval(CHILD, childGuardians, guardianPublicKeys, {
-    contact_aregoland_id: CONTACT, parent_id: 'guardian-aregoland-id', child_id: CHILD,
+    contact_device_id: CONTACT, parent_id: 'guardian-aregoland-id', child_id: CHILD,
   });
   expect('Unsignierte Freigabe wird verworfen', accepted, false);
 }
@@ -118,7 +118,7 @@ const canonical = CHILD + 'approve_contact' + CONTACT + ts;
 {
   const sig = await signData(guardian.privateKey, canonical);
   const accepted = await childAcceptsApproval(CHILD, childGuardians, guardianPublicKeys, {
-    contact_aregoland_id: 'other-contact-id', parent_id: 'guardian-aregoland-id',
+    contact_device_id: 'other-contact-id', parent_id: 'guardian-aregoland-id',
     child_id: CHILD, signature: sig, timestamp: ts,
   });
   expect('Freigabe mit manipuliertem Kontakt-Feld wird verworfen', accepted, false);

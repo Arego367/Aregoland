@@ -15,7 +15,7 @@
  *  3b) prüft die Bindung ID↔Schlüssel: leitet den 96-Bit-Fingerabdruck aus
  *     `signer_public_key_jwk` ab (gleiche Ableitung wie crypto.ts:74 /
  *     server.js `deriveDeviceIdFromJwk`) und weist ab, wenn er nicht zur
- *     behaupteten `signer_aregoland_id` passt. Ohne diese Prüfung könnte eine
+ *     behaupteten `signer_device_id` passt. Ohne diese Prüfung könnte eine
  *     gültige Signatur mit einem fremden, frei erfundenen ID-Label gezeigt
  *     werden (die Aregoland-ID IST der Schlüssel-Fingerabdruck). Akzeptiert
  *     wie der Server auch alte 6-Byte-IDs als Präfix des vollen Abdrucks,
@@ -80,7 +80,7 @@ type SigBlob = {
   file_id: string;
   owner_type: 'user' | 'space';
   owner_id: string;
-  signer_aregoland_id: string;
+  signer_device_id: string;
   signer_public_key_jwk: JsonWebKey | null;
   signature_format: 'pades' | 'detached';
   file_hash: string;
@@ -129,7 +129,7 @@ function parseSigBlob(text: string): SigBlob {
     'file_id',
     'owner_type',
     'owner_id',
-    'signer_aregoland_id',
+    'signer_device_id',
     'signature_format',
     'file_hash',
     'signature_blob',
@@ -204,7 +204,7 @@ async function verifySignature(blob: SigBlob): Promise<boolean> {
   }
   const timestamp = Date.parse(blob.signed_at);
   if (!Number.isFinite(timestamp)) throw new Error(T.errorVerifyFailed);
-  const canonical = `file-sign|${blob.owner_type}|${blob.owner_id}|${blob.file_id}|${blob.signer_aregoland_id}|${blob.file_hash}|${blob.signature_format}|${timestamp}`;
+  const canonical = `file-sign|${blob.owner_type}|${blob.owner_id}|${blob.file_id}|${blob.signer_device_id}|${blob.file_hash}|${blob.signature_format}|${timestamp}`;
   const key = await crypto.subtle.importKey(
     'jwk',
     blob.signer_public_key_jwk as JsonWebKey,
@@ -272,13 +272,13 @@ export default function SignatureVerifierPage() {
       if (!ok) {
         throw new Error(T.errorSignatureInvalid);
       }
-      // Bindung ID↔Schlüssel: die behauptete signer_aregoland_id muss der
+      // Bindung ID↔Schlüssel: die behauptete signer_device_id muss der
       // Fingerabdruck des eingebetteten Schlüssels sein, sonst ließe sich eine
       // gültige Signatur mit fremdem ID-Label zeigen.
       const derivedId = await deriveDeviceIdFromJwk(
         blob.signer_public_key_jwk as JsonWebKey,
       );
-      if (!deviceIdSelfCertifies(derivedId, blob.signer_aregoland_id)) {
+      if (!deviceIdSelfCertifies(derivedId, blob.signer_device_id)) {
         throw new Error(T.errorIdMismatch);
       }
       setResult({ ok: true, blob });
@@ -359,7 +359,7 @@ export default function SignatureVerifierPage() {
             </h2>
             <p className="text-sm text-teal-200 mb-4">{T.hashMatch}</p>
             <dl className="space-y-2 text-sm">
-              <Row label={T.deviceIdLabel} value={result.blob.signer_aregoland_id} mono />
+              <Row label={T.deviceIdLabel} value={result.blob.signer_device_id} mono />
               <Row label={T.signedAt} value={formatDateDe(result.blob.signed_at)} />
               <Row
                 label={T.format}

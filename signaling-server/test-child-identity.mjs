@@ -134,7 +134,7 @@ export async function signEudiUpgrade(identity, verifiedAge) {
   const data = identity.id + 'eudi_upgrade' + verifiedAge + timestamp;
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   return {
-    aregoland_id: identity.id,
+    device_id: identity.id,
     verified_age: verifiedAge,
     public_key_jwk: identity.jwk,
     signature: Buffer.from(sig).toString('base64'),
@@ -150,7 +150,7 @@ export async function signEudiRegister(identity, eudiHash, extra = {}) {
   const data = identity.id + 'eudi_register' + eudiHash + timestamp;
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   return {
-    aregoland_id: identity.id,
+    device_id: identity.id,
     eudi_hash: eudiHash,
     public_key_jwk: identity.jwk,
     signature: Buffer.from(sig).toString('base64'),
@@ -169,7 +169,7 @@ export async function signIdentityLink(identity, eudiHash, extra = {}) {
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   return {
     eudi_hash: eudiHash,
-    aregoland_id: identity.id,
+    device_id: identity.id,
     public_key_jwk: identity.jwk,
     signature: Buffer.from(sig).toString('base64'),
     timestamp,

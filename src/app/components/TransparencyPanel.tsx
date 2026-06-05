@@ -33,11 +33,11 @@ const SECTIONS: SectionDef[] = [
     gradient: "from-violet-600 to-purple-500",
     title: "Geräte-IDs",
     rows: [
-      { key: "aregoland_ids_total_created", label: "Total erstellt" },
-      { key: "aregoland_ids_active", label: "Aktiv" },
-      { key: "aregoland_ids_deleted_auto", label: "Auto-Cleanup-gelöscht" },
-      { key: "aregoland_ids_deleted_manual", label: "Manuell zurückgesetzt" },
-      { key: "aregoland_ids_deleted_unpaid", label: "Wegen Nichtzahlung gelöscht" },
+      { key: "device_ids_total_created", label: "Total erstellt" },
+      { key: "device_ids_active", label: "Aktiv" },
+      { key: "device_ids_deleted_auto", label: "Auto-Cleanup-gelöscht" },
+      { key: "device_ids_deleted_manual", label: "Manuell zurückgesetzt" },
+      { key: "device_ids_deleted_unpaid", label: "Wegen Nichtzahlung gelöscht" },
     ],
   },
   {

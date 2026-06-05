@@ -70,7 +70,7 @@ async function callPush(caller, targetId, room, permit, tamper = false) {
   const timestamp = new Date().toISOString();
   let signature = await sign(caller, caller.id + targetId + room + timestamp);
   if (tamper) signature = signature.slice(0, -4) + 'AAAA';
-  return post('/push/call', { aregoland_id: caller.id, target_aregoland_id: targetId, room, permit: permit ?? null, signature, timestamp });
+  return post('/push/call', { device_id: caller.id, target_device_id: targetId, room, permit: permit ?? null, signature, timestamp });
 }
 
 let failed = false;

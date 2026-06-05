@@ -299,15 +299,40 @@ let vapidKeys = null;
 
 async function initDb() {
   db = openDb(DB_PATH);
-  // ── Speicher-Vertrag: `aregoland_id` = Geräte-ID (Aufgabe 376) ──────────────
-  // Im Client-Code wurde `aregolandId` → `deviceId` umbenannt (Geräte-ID, das
-  // technische Pro-Gerät-Routing-/Krypto-Anker). Die DB-Spalten und die Felder
-  // in bereits signierten Blobs (`signer_aregoland_id` u.a.) heißen bewusst
-  // WEITER `aregoland_id`/`al_id` — sie sind ein stabiler interner Speicher-
-  // Vertrag: ein Rename bräuchte eine riskante Migration über PRIMARY-KEY-Spalten
-  // und würde bereits signierte Daten ungültig machen. Diese Namen sieht nie ein
-  // Nutzer. Lies also: Spalte `aregoland_id` = Geräte-ID, Spalte `al_id` =
-  // öffentliche Profil-ID.
+  // ── Speicher-Namen: `device_id` = Geräte-ID, `al_id` = Profil-ID (Aufgabe 376m) ──
+  // Der technische Pro-Gerät-Routing-/Krypto-Anker heißt jetzt DURCHGÄNGIG
+  // `device_id` (Geräte-ID) — im Client, in den DB-Spalten (auch PRIMARY KEYs),
+  // in den Feldern signierter Blobs (`signer_device_id` u.a.) und in den Zählern.
+  // Früher hieß die Spalte `aregoland_id`; mit 376m ist sie wirklich umbenannt
+  // (die alte „Speicher-Vertrag, bewusst nicht umbenannt"-Notiz aus 376f entfällt).
+  // Die öffentliche Profil-ID bleibt `al_id`. Lies also: Spalte `device_id` =
+  // Geräte-ID, Spalte `al_id` = öffentliche Profil-ID.
+  //
+  // Schema-Generation (376m): der Rename ändert Spaltennamen über ~10 Tabellen
+  // (inkl. PRIMARY KEYs). Bestehende DBs tragen noch die Alt-Namen — da es keine
+  // Nutzer gibt und Daten brechen dürfen, wird die DB bei einem Generations-Sprung
+  // EINMALIG komplett verworfen und unten frisch mit dem neuen Schema aufgebaut.
+  // `PRAGMA user_version` ist der eingebaute SQLite-Zähler dafür (keine eigene
+  // Tabelle). Foreign-Keys sind beim Drop kurz aus, damit die Reihenfolge egal ist.
+  const SCHEMA_GENERATION = 2; // erhöhen, wenn erneut ein Voll-Reset gewollt ist
+  try {
+    const uv = db.exec('PRAGMA user_version');
+    const gen = uv.length && uv[0].values.length ? Number(uv[0].values[0][0]) : 0;
+    if (gen < SCHEMA_GENERATION) {
+      db.run('PRAGMA foreign_keys = OFF');
+      const tbls = db.exec(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`);
+      if (tbls.length && tbls[0].values.length) {
+        for (const row of tbls[0].values) {
+          try { db.run(`DROP TABLE IF EXISTS "${row[0]}"`); } catch {}
+        }
+      }
+      db.run('PRAGMA foreign_keys = ON');
+      db.run(`PRAGMA user_version = ${SCHEMA_GENERATION}`);
+      console.log(`[376m] Schema-Generation ${SCHEMA_GENERATION}: Alt-Tabellen verworfen, Neuaufbau (aregoland_id -> device_id).`);
+    }
+  } catch (e) {
+    console.error('[376m] Schema-Generations-Reset fehlgeschlagen:', e.message);
+  }
   // Migration (Aufgabe 1066): deutsche → englische Identifier in DB-Schema
   // Tabellen umbenennen, dann Spalten umbenennen — vor CREATE TABLE IF NOT EXISTS,
   // sonst kollidiert die neue Definition mit der alten Tabelle.
@@ -329,11 +354,11 @@ async function initDb() {
   try { db.run(`ALTER TABLE public_spaces DROP COLUMN inaktivitaets_regel`); } catch {}
 
   // Migration (Aufgabe 1068): Spitzname „Arego" → voller Markenname „Aregoland"
-  // Spalten arego_id → aregoland_id in allen betroffenen Tabellen — vor CREATE TABLE IF NOT EXISTS.
-  try { db.run(`ALTER TABLE user_auth RENAME COLUMN arego_id TO aregoland_id`); } catch {}
-  try { db.run(`ALTER TABLE user_directory RENAME COLUMN arego_id TO aregoland_id`); } catch {}
-  try { db.run(`ALTER TABLE push_tokens RENAME COLUMN arego_id TO aregoland_id`); } catch {}
-  try { db.run(`ALTER TABLE pre_key_bundles RENAME COLUMN arego_id TO aregoland_id`); } catch {}
+  // Spalten arego_id → device_id in allen betroffenen Tabellen — vor CREATE TABLE IF NOT EXISTS.
+  try { db.run(`ALTER TABLE user_auth RENAME COLUMN arego_id TO device_id`); } catch {}
+  try { db.run(`ALTER TABLE user_directory RENAME COLUMN arego_id TO device_id`); } catch {}
+  try { db.run(`ALTER TABLE push_tokens RENAME COLUMN arego_id TO device_id`); } catch {}
+  try { db.run(`ALTER TABLE pre_key_bundles RENAME COLUMN arego_id TO device_id`); } catch {}
   // Aufgabe 1213: registration_id für libsignal X3DH (Multi-Device-Adressierung).
   // Bestandszeilen bekommen Default 0 — kein Re-Upload nötig, das Feld ist
   // für aktuellen Single-Device-Pfad unkritisch und wird beim nächsten
@@ -419,7 +444,7 @@ async function initDb() {
   try { db.run(`ALTER TABLE join_requests ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS user_directory (
-      aregoland_id          TEXT PRIMARY KEY,
+      device_id          TEXT PRIMARY KEY,
       display_name      TEXT DEFAULT '',
       first_name        TEXT DEFAULT '',
       last_name         TEXT DEFAULT '',
@@ -451,8 +476,8 @@ async function initDb() {
   try {
     db.run(`
       UPDATE user_directory SET first_name = '', last_name = '', nickname = '', display_name = ''
-      WHERE aregoland_id IN (
-        SELECT aregoland_id FROM user_auth WHERE guardian_1 IS NOT NULL OR guardian_2 IS NOT NULL
+      WHERE device_id IN (
+        SELECT device_id FROM user_auth WHERE guardian_1 IS NOT NULL OR guardian_2 IS NOT NULL
       )
     `);
   } catch {}
@@ -470,7 +495,7 @@ async function initDb() {
   // Identität nie aussperren.
   db.run(`
     CREATE TABLE IF NOT EXISTS identity_key_anchors (
-      aregoland_id    TEXT PRIMARY KEY,
+      device_id    TEXT PRIMARY KEY,
       public_key_jwk  TEXT NOT NULL,
       created_at      TEXT NOT NULL
     )
@@ -489,7 +514,7 @@ async function initDb() {
   // (ohne I/L/O/U), damit man die ID fehlerfrei vorlesen kann.
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_registry (
-      aregoland_id  TEXT PRIMARY KEY,
+      device_id  TEXT PRIMARY KEY,
       al_id         TEXT NOT NULL,
       kind          TEXT NOT NULL,
       seq           INTEGER NOT NULL,
@@ -581,7 +606,7 @@ async function initDb() {
   // child_links Tabelle entfernt — Verwalter-Info jetzt direkt in user_auth
   db.run(`
     CREATE TABLE IF NOT EXISTS user_auth (
-      aregoland_id          TEXT PRIMARY KEY,
+      device_id          TEXT PRIMARY KEY,
       fsk_stufe         INTEGER NOT NULL DEFAULT 0,
       guardian_1       TEXT DEFAULT NULL,
       guardian_2       TEXT DEFAULT NULL,
@@ -635,8 +660,8 @@ async function initDb() {
       aktion TEXT NOT NULL,
       kategorie TEXT NOT NULL,
       zeitstempel TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (guardian_id) REFERENCES user_auth(aregoland_id),
-      FOREIGN KEY (child_id) REFERENCES user_auth(aregoland_id)
+      FOREIGN KEY (guardian_id) REFERENCES user_auth(device_id),
+      FOREIGN KEY (child_id) REFERENCES user_auth(device_id)
     )
   `);
 
@@ -649,7 +674,7 @@ async function initDb() {
       settings_kategorie TEXT NOT NULL,
       payload_encrypted TEXT NOT NULL,
       erstellt_am TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (child_id) REFERENCES user_auth(aregoland_id)
+      FOREIGN KEY (child_id) REFERENCES user_auth(device_id)
     )
   `);
   // Pending child_profile_sync — SQLite-Buffer bis ACK (max 48h TTL)
@@ -683,12 +708,12 @@ async function initDb() {
     if (links.length) {
       for (const row of links[0].values) {
         const [childId, parentId] = row;
-        const existing = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [childId]);
+        const existing = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [childId]);
         if (existing.length) {
           const v1 = existing[0].values[0][0];
           const v2 = existing[0].values[0][1];
-          if (!v1) db.run(`UPDATE user_auth SET guardian_1 = ? WHERE aregoland_id = ?`, [parentId, childId]);
-          else if (!v2 && v1 !== parentId) db.run(`UPDATE user_auth SET guardian_2 = ? WHERE aregoland_id = ?`, [parentId, childId]);
+          if (!v1) db.run(`UPDATE user_auth SET guardian_1 = ? WHERE device_id = ?`, [parentId, childId]);
+          else if (!v2 && v1 !== parentId) db.run(`UPDATE user_auth SET guardian_2 = ? WHERE device_id = ?`, [parentId, childId]);
         }
       }
     }
@@ -701,11 +726,11 @@ async function initDb() {
   // 'webpush' (VAPID-Web-Push für Browser/PWA) neben 'fcm' (native Android-Hülle).
   db.run(`
     CREATE TABLE IF NOT EXISTS push_tokens (
-      aregoland_id TEXT NOT NULL,
+      device_id TEXT NOT NULL,
       token        TEXT NOT NULL,
       provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush')),
       updated_at   INTEGER NOT NULL,
-      PRIMARY KEY (aregoland_id, token)
+      PRIMARY KEY (device_id, token)
     )
   `);
   // Migration (350a): Bestands-DBs haben die alte fcm-only-CHECK-Constraint.
@@ -717,13 +742,13 @@ async function initDb() {
     if (ptSql && !/webpush/.test(ptSql)) {
       db.run(`
         CREATE TABLE push_tokens_mig (
-          aregoland_id TEXT NOT NULL,
+          device_id TEXT NOT NULL,
           token        TEXT NOT NULL,
           provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush')),
           updated_at   INTEGER NOT NULL,
-          PRIMARY KEY (aregoland_id, token)
+          PRIMARY KEY (device_id, token)
         );
-        INSERT INTO push_tokens_mig SELECT aregoland_id, token, provider, updated_at FROM push_tokens;
+        INSERT INTO push_tokens_mig SELECT device_id, token, provider, updated_at FROM push_tokens;
         DROP TABLE push_tokens;
         ALTER TABLE push_tokens_mig RENAME TO push_tokens;
       `);
@@ -734,14 +759,14 @@ async function initDb() {
   // der Reminder-Ticker schickt zur fälligen Zeit ein inhaltsfreies Wecksignal,
   // worauf der Service Worker die Notification aus seinem lokalen Speicher
   // rendert (Titel/Body verlassen das Gerät nie). INHALTSFREI — gespeichert wird
-  // nur (aregoland_id, reminder_id = undurchsichtiger Hash der SW-eventId,
+  // nur (device_id, reminder_id = undurchsichtiger Hash der SW-eventId,
   // fire_at). Kein Termin-Inhalt, keine Klartext-Info.
   db.run(`
     CREATE TABLE IF NOT EXISTS reminder_schedule (
-      aregoland_id TEXT NOT NULL,
+      device_id TEXT NOT NULL,
       reminder_id  TEXT NOT NULL,
       fire_at      INTEGER NOT NULL,
-      PRIMARY KEY (aregoland_id, reminder_id)
+      PRIMARY KEY (device_id, reminder_id)
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_reminder_schedule_fire_at ON reminder_schedule(fire_at)`);
@@ -750,7 +775,7 @@ async function initDb() {
   // Pre-Key Bundles für Signal Protocol (ARE-341)
   db.run(`
     CREATE TABLE IF NOT EXISTS pre_key_bundles (
-      aregoland_id              TEXT PRIMARY KEY,
+      device_id              TEXT PRIMARY KEY,
       identity_key              TEXT NOT NULL,
       registration_id           INTEGER NOT NULL DEFAULT 0,
       signed_pre_key_id         INTEGER NOT NULL,
@@ -763,54 +788,40 @@ async function initDb() {
 
 
   // MLS-KeyPackages pro Konto (Aufgabe 340b).
-  // Primärschlüssel (aregoland_id) — in Aregoland ist eine deviceId genau EIN
-  // Gerät; weitere Geräte einer Person sind getrennte deviceIds unter
-  // demselben eudi_hash (eudi_identity_link), nicht ein device_id unter einer
-  // deviceId. Darum eine Zeile je deviceId. `device_id` bleibt als Spalte
-  // erhalten — es ist die libsignal-registrationId des publizierenden (= einzigen)
-  // Geräts und geht in das Signaturschema ein, ist aber keine Fanout-Dimension.
-  // Aufgabe 340b: alte Composite-PK (aregoland_id, device_id) wird verworfen. SQLite
-  // kann keine PK per ALTER ändern, also die throwaway-Tabelle EINMALIG neu anlegen,
-  // wenn noch die alte Composite-PK aktiv ist (KeyPackages werden beim nächsten Switch
-  // ohnehin neu publiziert). Die Erkennung über sqlite_master sorgt dafür, dass der
-  // DROP nur bei der Alt-Form greift und nicht bei jedem Server-Start die Pools leert.
-  try {
-    const schemaRows = db.exec(
-      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mls_key_packages'`
-    );
-    const tableSql = schemaRows.length && schemaRows[0].values.length
-      ? String(schemaRows[0].values[0][0] || '')
-      : '';
-    if (/PRIMARY\s+KEY\s*\(\s*aregoland_id\s*,\s*device_id\s*\)/i.test(tableSql)) {
-      db.run(`DROP TABLE IF EXISTS mls_key_packages`);
-    }
-  } catch {}
+  // Primärschlüssel (device_id = Geräte-ID) — in Aregoland ist eine Geräte-ID
+  // genau EIN Gerät; weitere Geräte einer Person sind getrennte Geräte-IDs unter
+  // demselben eudi_hash (eudi_identity_link). Darum eine Zeile je Geräte-ID.
+  // `registration_id` ist die libsignal-registrationId des publizierenden Geräts
+  // und geht ins Signaturschema ein, ist aber keine Fanout-Dimension (376m: früher
+  // hieß diese Wertspalte `device_id` — umbenannt, weil `device_id` jetzt die
+  // Geräte-ID-PK ist). Die 340b-Composite-PK-Migration entfällt: der Schema-
+  // Generations-Reset oben legt die Tabelle ohnehin neu an.
   db.run(`
     CREATE TABLE IF NOT EXISTS mls_key_packages (
-      aregoland_id  TEXT NOT NULL,
-      device_id     INTEGER NOT NULL,
+      device_id  TEXT NOT NULL,
+      registration_id     INTEGER NOT NULL,
       identity_key  TEXT NOT NULL,
       key_packages  TEXT DEFAULT '[]',
       updated_at    INTEGER NOT NULL,
-      PRIMARY KEY (aregoland_id)
+      PRIMARY KEY (device_id)
     )
   `);
   // EUDI Identity Link Table (Aufgabe 1070, Sub a)
-  // Mapping eudi_hash → aregoland_id mit Flags is_primary / is_separated.
+  // Mapping eudi_hash → device_id mit Flags is_primary / is_separated.
   // Constraints werden in Application-Logik durchgesetzt:
   //   – pro eudi_hash genau eine is_primary=1 Zeile unter is_separated=0
   //   – is_separated=1 darf parallel mehrfach existieren
   db.run(`
     CREATE TABLE IF NOT EXISTS eudi_identity_link (
       eudi_hash      TEXT NOT NULL,
-      aregoland_id   TEXT NOT NULL,
+      device_id   TEXT NOT NULL,
       is_primary     INTEGER NOT NULL DEFAULT 0,
       is_separated   INTEGER NOT NULL DEFAULT 0,
       device_name    TEXT DEFAULT NULL,
       created_at     TEXT NOT NULL,
       last_seen_at   TEXT NOT NULL,
       attestation    TEXT DEFAULT NULL,
-      PRIMARY KEY (eudi_hash, aregoland_id)
+      PRIMARY KEY (eudi_hash, device_id)
     )
   `);
   // Sub e Phase 1: attestation-Spalte für hardware-bound-Schlüssel-Attestation (optional, persistiert wenn vom Client geliefert)
@@ -827,17 +838,17 @@ async function initDb() {
   // NULL = ungesetzt — Client-Resolver behandelt das wie 'mirror' für Nicht-
   // Hauptgeräte und 'storage' für das Hauptgerät.
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN cloud_device_mode TEXT DEFAULT NULL`); } catch {}
-  db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(aregoland_id)`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(device_id)`);
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
   // (jeder als is_primary=1, is_separated=0 — Single-Device-Default).
   try {
     const legacyRows = db.exec(
-      `SELECT ua.aregoland_id, ua.eudi_hash, ua.letzter_heartbeat
+      `SELECT ua.device_id, ua.eudi_hash, ua.letzter_heartbeat
        FROM user_auth ua
        LEFT JOIN eudi_identity_link eil
-         ON eil.aregoland_id = ua.aregoland_id AND eil.eudi_hash = ua.eudi_hash
-       WHERE ua.eudi_hash IS NOT NULL AND eil.aregoland_id IS NULL`
+         ON eil.device_id = ua.device_id AND eil.eudi_hash = ua.eudi_hash
+       WHERE ua.eudi_hash IS NOT NULL AND eil.device_id IS NULL`
     );
     if (legacyRows.length && legacyRows[0].values.length) {
       const now = new Date().toISOString();
@@ -845,7 +856,7 @@ async function initDb() {
         const created = lastHeartbeat || now;
         db.run(
           `INSERT OR IGNORE INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
+             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at)
            VALUES (?, ?, 1, 0, NULL, ?, ?)`,
           [eudiHash, deviceId, created, lastHeartbeat || now]
         );
@@ -868,13 +879,13 @@ async function initDb() {
       db.run('BEGIN IMMEDIATE');
       try {
         db.run(`CREATE TABLE al_id_registry_new (
-          aregoland_id  TEXT PRIMARY KEY,
+          device_id  TEXT PRIMARY KEY,
           al_id         TEXT NOT NULL,
           kind          TEXT NOT NULL,
           seq           INTEGER NOT NULL,
           created_at    TEXT NOT NULL
         )`);
-        db.run(`INSERT INTO al_id_registry_new SELECT aregoland_id, al_id, kind, seq, created_at FROM al_id_registry`);
+        db.run(`INSERT INTO al_id_registry_new SELECT device_id, al_id, kind, seq, created_at FROM al_id_registry`);
         db.run(`DROP TABLE al_id_registry`);
         db.run(`ALTER TABLE al_id_registry_new RENAME TO al_id_registry`);
         db.run('COMMIT');
@@ -885,7 +896,7 @@ async function initDb() {
     const groups = db.exec(
       `SELECT eil.eudi_hash
          FROM eudi_identity_link eil
-         JOIN al_id_registry reg ON reg.aregoland_id = eil.aregoland_id AND reg.kind = 'person'
+         JOIN al_id_registry reg ON reg.device_id = eil.device_id AND reg.kind = 'person'
         WHERE eil.is_separated = 0
         GROUP BY eil.eudi_hash
        HAVING COUNT(DISTINCT reg.al_id) > 1`
@@ -894,7 +905,7 @@ async function initDb() {
       for (const [eudiHash] of groups[0].values) {
         const canon = db.exec(
           `SELECT reg.al_id, reg.seq FROM al_id_registry reg
-             JOIN eudi_identity_link eil ON eil.aregoland_id = reg.aregoland_id
+             JOIN eudi_identity_link eil ON eil.device_id = reg.device_id
             WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND reg.kind = 'person'
             ORDER BY reg.seq ASC LIMIT 1`,
           [eudiHash]
@@ -902,12 +913,12 @@ async function initDb() {
         if (!canon.length || !canon[0].values.length) continue;
         const [canonAlId, canonSeq] = canon[0].values[0];
         const ids = db.exec(
-          `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+          `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
           [eudiHash]
         );
         if (ids.length) for (const [id] of ids[0].values) {
           db.run(
-            `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE aregoland_id = ? AND kind = 'person'`,
+            `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE device_id = ? AND kind = 'person'`,
             [canonAlId, canonSeq, id]
           );
         }
@@ -921,7 +932,7 @@ async function initDb() {
   // EUDI). Trägt die Sender-Keys-Erzeugung in 1175c.
   db.run(`
     CREATE TABLE IF NOT EXISTS aregoland_main_device (
-      aregoland_id  TEXT PRIMARY KEY,
+      device_id  TEXT PRIMARY KEY,
       device_pubkey TEXT NOT NULL,
       updated_at    TEXT NOT NULL
     )
@@ -929,7 +940,7 @@ async function initDb() {
 
   // Aufgabe 1082: Community-Kalender-Abos (Privacy-Preserving)
   // Server speichert pro Raum eine Liste anonymer opaker Sub-Tokens.
-  // Token → space_id, NIE Token → aregoland_id (sonst Privacy-Bruch).
+  // Token → space_id, NIE Token → device_id (sonst Privacy-Bruch).
   db.run(`
     CREATE TABLE IF NOT EXISTS calendar_subscriptions (
       sub_token   TEXT PRIMARY KEY,
@@ -970,15 +981,15 @@ async function initDb() {
   // Tombstone kann verschwinden, ein neuer Nutzer könnte die ID rein
   // theoretisch wieder belegen (kryptographisch unmöglich ohne den Schlüssel).
   db.run(`
-    CREATE TABLE IF NOT EXISTS deleted_aregoland_ids (
-      aregoland_id TEXT PRIMARY KEY,
+    CREATE TABLE IF NOT EXISTS deleted_device_ids (
+      device_id TEXT PRIMARY KEY,
       deleted_at   TEXT NOT NULL
     )
   `);
   // Aufgabe 1138: deletion_reason ('manual' | 'auto_cleanup' | 'unpaid') auf der
   // Tombstone-Zeile. Wird im computeStatsSnapshot nicht direkt ausgewertet
   // (Counter sitzen in lifetime_counters), erleichtert aber forensische Checks.
-  try { db.run(`ALTER TABLE deleted_aregoland_ids ADD COLUMN deletion_reason TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE deleted_device_ids ADD COLUMN deletion_reason TEXT DEFAULT NULL`); } catch {}
 
   // Aufgabe 1212: Hash-Spur für EUDI-Wiederbelebung. Wenn der Auto-Cleanup eine
   // EUDI-verknüpfte Gruppe komplett löscht, bleibt nur der Hash hier als Marker
@@ -1018,11 +1029,11 @@ async function initDb() {
   // permanenten EUDI-Hash-Bann — eine spezifische Aktion ist für 1–N Tage
   // gesperrt, App selbst bleibt nutzbar. Status-Maschine: 'active' → 'expired'
   // (durch Maintenance-Tick) oder 'revoked' (durch Admin). Counter pro
-  // aregoland_id liefert die 3-Stufen-Eskalation (30d/90d-Fenster).
+  // device_id liefert die 3-Stufen-Eskalation (30d/90d-Fenster).
   db.run(`
     CREATE TABLE IF NOT EXISTS aregoland_soft_blocks (
       id            TEXT PRIMARY KEY,
-      aregoland_id  TEXT NOT NULL,
+      device_id  TEXT NOT NULL,
       scope         TEXT NOT NULL,
       scope_target  TEXT NOT NULL,
       reason        TEXT NOT NULL DEFAULT '',
@@ -1034,8 +1045,8 @@ async function initDb() {
       revoked_by    TEXT
     )
   `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_aregoland ON aregoland_soft_blocks(aregoland_id, status)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_scope ON aregoland_soft_blocks(aregoland_id, scope, scope_target, status)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_aregoland ON aregoland_soft_blocks(device_id, status)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_scope ON aregoland_soft_blocks(device_id, scope, scope_target, status)`); } catch {}
 
   // Aufgabe 1208: Permanenter Haus-Bann (Stufe darüber). Eine Aregoland-ID wird
   // dauerhaft aus einem konkreten Space ausgesperrt. Server löst den EUDI-Hash
@@ -1048,7 +1059,7 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS aregoland_space_bans (
       id            TEXT PRIMARY KEY,
       space_id      TEXT NOT NULL,
-      aregoland_id  TEXT NOT NULL,
+      device_id  TEXT NOT NULL,
       eudi_hash     TEXT,
       reason        TEXT NOT NULL DEFAULT '',
       set_by        TEXT NOT NULL,
@@ -1059,7 +1070,7 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_space ON aregoland_space_bans(space_id, status)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_aid ON aregoland_space_bans(aregoland_id, status)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_aid ON aregoland_space_bans(device_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_eudi ON aregoland_space_bans(eudi_hash, space_id, status)`); } catch {}
 
   // Aufgabe 182k (Weg C, Teil 1): Server-seitige Zustell-Trennung pro Kanal.
@@ -1221,7 +1232,7 @@ async function initDb() {
   db.run(`
     CREATE TABLE IF NOT EXISTS user_cloud_folders (
       id                   TEXT PRIMARY KEY,
-      owner_aregoland_id   TEXT NOT NULL,
+      owner_device_id   TEXT NOT NULL,
       parent_folder_id     TEXT,
       name                 TEXT NOT NULL,
       storage_provider     TEXT NOT NULL DEFAULT 'aregoland-hetzner',
@@ -1230,7 +1241,7 @@ async function initDb() {
       updated_at           TEXT NOT NULL
     )
   `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_folders_owner_parent ON user_cloud_folders(owner_aregoland_id, parent_folder_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_folders_owner_parent ON user_cloud_folders(owner_device_id, parent_folder_id)`); } catch {}
 
   // Datei-Metadaten. Inhalt liegt clientseitig verschlüsselt im Storage unter
   // `storage_key`; der Server sieht nie den Plaintext. `name` und `mime_type`
@@ -1240,7 +1251,7 @@ async function initDb() {
   db.run(`
     CREATE TABLE IF NOT EXISTS user_cloud_files (
       id                   TEXT PRIMARY KEY,
-      owner_aregoland_id   TEXT NOT NULL,
+      owner_device_id   TEXT NOT NULL,
       folder_id            TEXT NOT NULL,
       name                 TEXT NOT NULL,
       mime_type            TEXT NOT NULL DEFAULT 'application/octet-stream',
@@ -1251,7 +1262,7 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_folder ON user_cloud_files(folder_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_owner ON user_cloud_files(owner_aregoland_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_owner ON user_cloud_files(owner_device_id)`); } catch {}
 
   // ── Aufgabe 1226a: Replika-Bookkeeping pro Datei (Card 10.12) ──────────────
   //
@@ -1265,14 +1276,14 @@ async function initDb() {
   db.run(`
     CREATE TABLE IF NOT EXISTS user_cloud_file_replicas (
       file_id      TEXT NOT NULL,
-      aregoland_id TEXT NOT NULL,
+      device_id TEXT NOT NULL,
       status       TEXT NOT NULL DEFAULT 'cached',
       updated_at   TEXT NOT NULL,
-      PRIMARY KEY (file_id, aregoland_id)
+      PRIMARY KEY (file_id, device_id)
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_file ON user_cloud_file_replicas(file_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_device ON user_cloud_file_replicas(aregoland_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_device ON user_cloud_file_replicas(device_id)`); } catch {}
 
   // ── Aufgabe 1253a: freie Schlagwort-Markierungen pro Nutzer-Wolke-Datei ───
   //
@@ -1310,7 +1321,7 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS user_cloud_share_tokens (
       token                       TEXT PRIMARY KEY,
       file_id                     TEXT NOT NULL,
-      sender_aregoland_id         TEXT NOT NULL,
+      sender_device_id         TEXT NOT NULL,
       sender_pubkey_fingerprint   TEXT,
       created_at                  TEXT NOT NULL,
       expires_at                  TEXT NOT NULL,
@@ -1318,7 +1329,7 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_share_tokens_file ON user_cloud_share_tokens(file_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_share_tokens_sender ON user_cloud_share_tokens(sender_aregoland_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_share_tokens_sender ON user_cloud_share_tokens(sender_device_id)`); } catch {}
 
   // Aufgabe 1222d: Haus-Wolke — Ordner-Hierarchie und Datei-Metadaten pro
   // Haus (Card 6.74 / 10.7). Parallele Tabellen zur Nutzer-Wolke statt
@@ -1327,7 +1338,7 @@ async function initDb() {
   // gemeinsame Schicht hätte fast keinen Code-Wiederverwendungs-Vorteil
   // gebracht. Storage-Adapter-Auflösung läuft über `resolveSpaceAdapter`
   // aus Card 6.73 Sub e (Haus-Binding, optional Raum-Override).
-  // `created_by_aregoland_id` ist Audit-Spur — wer hat den Ordner / die
+  // `created_by_device_id` ist Audit-Spur — wer hat den Ordner / die
   // Datei angelegt. Für Filter-Zwecke ist `owner_space_id` der Schlüssel.
   db.run(`
     CREATE TABLE IF NOT EXISTS space_cloud_folders (
@@ -1335,7 +1346,7 @@ async function initDb() {
       owner_space_id           TEXT NOT NULL,
       parent_folder_id         TEXT,
       name                     TEXT NOT NULL,
-      created_by_aregoland_id  TEXT NOT NULL,
+      created_by_device_id  TEXT NOT NULL,
       created_at               TEXT NOT NULL,
       updated_at               TEXT NOT NULL
     )
@@ -1352,7 +1363,7 @@ async function initDb() {
       size_bytes               INTEGER NOT NULL DEFAULT 0,
       storage_provider         TEXT NOT NULL DEFAULT 'aregoland-hetzner',
       storage_key              TEXT NOT NULL,
-      created_by_aregoland_id  TEXT NOT NULL,
+      created_by_device_id  TEXT NOT NULL,
       created_at               TEXT NOT NULL,
       mls_epoch                INTEGER DEFAULT NULL
     )
@@ -1438,7 +1449,7 @@ async function initDb() {
   db.run(`
     CREATE TABLE IF NOT EXISTS user_cloud_provider_accounts (
       id                  TEXT PRIMARY KEY,
-      owner_aregoland_id  TEXT NOT NULL,
+      owner_device_id  TEXT NOT NULL,
       provider            TEXT NOT NULL,
       label               TEXT NOT NULL DEFAULT '',
       config              TEXT NOT NULL DEFAULT '{}',
@@ -1448,8 +1459,8 @@ async function initDb() {
       last_test_ok        INTEGER NOT NULL DEFAULT 0
     )
   `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_provider_accounts_owner ON user_cloud_provider_accounts(owner_aregoland_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_provider_accounts_owner_provider ON user_cloud_provider_accounts(owner_aregoland_id, provider)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_provider_accounts_owner ON user_cloud_provider_accounts(owner_device_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_provider_accounts_owner_provider ON user_cloud_provider_accounts(owner_device_id, provider)`); } catch {}
 
   // ── Aufgabe 1224c: OAuth-State-Cache (Cross-Site-Schutz) ─────────────────
   //
@@ -1462,13 +1473,13 @@ async function initDb() {
   db.run(`
     CREATE TABLE IF NOT EXISTS user_cloud_oauth_states (
       state               TEXT PRIMARY KEY,
-      owner_aregoland_id  TEXT NOT NULL,
+      owner_device_id  TEXT NOT NULL,
       provider            TEXT NOT NULL,
       label               TEXT NOT NULL DEFAULT '',
       expires_at          INTEGER NOT NULL
     )
   `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_oauth_states_owner ON user_cloud_oauth_states(owner_aregoland_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_oauth_states_owner ON user_cloud_oauth_states(owner_device_id)`); } catch {}
 
   // ── Aufgabe 1224c: Lesezeichen-Modus pro Top-Ordner (Card 10.1 Modell b) ─
   //
@@ -1508,7 +1519,7 @@ async function initDb() {
   //     Haus-Eintrag merkt sich, an wen die Cross-Owner-Kopie ging (Audit).
   //     `recipient_user_file_id` ist die Patient-seitige user_cloud_files.id
   //     — bei kaskadierender Löschung räumt der Server beide Reihen auf.
-  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN recipient_aregoland_id TEXT`); } catch {}
+  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN recipient_device_id TEXT`); } catch {}
   try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN recipient_user_file_id TEXT`); } catch {}
   try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN recipient_received_at TEXT`); } catch {}
   //
@@ -1520,10 +1531,10 @@ async function initDb() {
       id                         TEXT PRIMARY KEY,
       space_file_id              TEXT NOT NULL,
       owner_space_id             TEXT NOT NULL,
-      requested_by_aregoland_id  TEXT NOT NULL,
+      requested_by_device_id  TEXT NOT NULL,
       reason                     TEXT NOT NULL DEFAULT '',
       status                     TEXT NOT NULL DEFAULT 'pending',
-      decided_by_aregoland_id    TEXT NOT NULL DEFAULT '',
+      decided_by_device_id    TEXT NOT NULL DEFAULT '',
       decided_at                 TEXT NOT NULL DEFAULT '',
       decided_reason             TEXT NOT NULL DEFAULT '',
       created_at                 TEXT NOT NULL
@@ -1559,7 +1570,7 @@ async function initDb() {
       file_id              TEXT NOT NULL,
       owner_type           TEXT NOT NULL,
       owner_id             TEXT NOT NULL,
-      signer_aregoland_id  TEXT NOT NULL,
+      signer_device_id  TEXT NOT NULL,
       signature_format     TEXT NOT NULL DEFAULT 'detached',
       file_hash            TEXT NOT NULL,
       signature_blob       TEXT NOT NULL,
@@ -1570,7 +1581,7 @@ async function initDb() {
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_file ON file_signatures(file_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_owner ON file_signatures(owner_type, owner_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_signer ON file_signatures(signer_aregoland_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_signer ON file_signatures(signer_device_id)`); } catch {}
 
   // ── Aufgabe 1242: Papierkorb pro Wolke (Card 10.16) ──────────────────────
   //
@@ -1583,7 +1594,7 @@ async function initDb() {
   // DB-Eintrag-Wegfall (Aregoland hat ohnehin nur den Link gespeichert).
   try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN deleted_at TEXT`); } catch {}
   try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN deleted_at TEXT`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_deleted ON user_cloud_files(owner_aregoland_id, deleted_at)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_deleted ON user_cloud_files(owner_device_id, deleted_at)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_files_deleted ON space_cloud_files(owner_space_id, deleted_at)`); } catch {}
 
   // ── Aufgabe 1243: Versionierung pro Wolke-Datei (Card 10.17) ─────────────
@@ -1609,7 +1620,7 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS user_cloud_file_versions (
       id                   TEXT PRIMARY KEY,
       file_id              TEXT NOT NULL,
-      owner_aregoland_id   TEXT NOT NULL,
+      owner_device_id   TEXT NOT NULL,
       storage_provider     TEXT NOT NULL,
       storage_key          TEXT NOT NULL,
       mime_type            TEXT NOT NULL DEFAULT 'application/octet-stream',
@@ -1619,7 +1630,7 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_versions_file ON user_cloud_file_versions(file_id, archived_at)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_versions_owner ON user_cloud_file_versions(owner_aregoland_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_versions_owner ON user_cloud_file_versions(owner_device_id)`); } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS space_cloud_file_versions (
@@ -1631,7 +1642,7 @@ async function initDb() {
       mime_type                 TEXT NOT NULL DEFAULT 'application/octet-stream',
       size_bytes                INTEGER NOT NULL DEFAULT 0,
       mls_epoch                 INTEGER DEFAULT NULL,
-      created_by_aregoland_id   TEXT NOT NULL,
+      created_by_device_id   TEXT NOT NULL,
       created_at                TEXT NOT NULL,
       archived_at               TEXT NOT NULL
     )
@@ -1648,7 +1659,7 @@ async function initDb() {
   // Default-Retention pro Nutzer und pro Haus.
   db.run(`
     CREATE TABLE IF NOT EXISTS user_cloud_settings (
-      owner_aregoland_id        TEXT PRIMARY KEY,
+      owner_device_id        TEXT PRIMARY KEY,
       default_retention_mode    TEXT NOT NULL DEFAULT 'all',
       default_retention_value   INTEGER,
       updated_at                TEXT NOT NULL
@@ -1659,7 +1670,7 @@ async function initDb() {
       owner_space_id            TEXT PRIMARY KEY,
       default_retention_mode    TEXT NOT NULL DEFAULT 'all',
       default_retention_value   INTEGER,
-      updated_by_aregoland_id   TEXT NOT NULL DEFAULT '',
+      updated_by_device_id   TEXT NOT NULL DEFAULT '',
       updated_at                TEXT NOT NULL
     )
   `);
@@ -1728,7 +1739,7 @@ async function initDb() {
 function isDeviceIdTombstoned(deviceId) {
   try {
     const rows = db.exec(
-      `SELECT 1 FROM deleted_aregoland_ids WHERE aregoland_id = ? LIMIT 1`,
+      `SELECT 1 FROM deleted_device_ids WHERE device_id = ? LIMIT 1`,
       [deviceId]
     );
     return !!(rows.length && rows[0].values.length);
@@ -1742,14 +1753,14 @@ function isDeviceIdTombstoned(deviceId) {
 function findEudiHashForCleanup(deviceId) {
   try {
     const linkRows = db.exec(
-      `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? LIMIT 1`,
+      `SELECT eudi_hash FROM eudi_identity_link WHERE device_id = ? LIMIT 1`,
       [deviceId]
     );
     if (linkRows.length && linkRows[0].values.length) {
       return linkRows[0].values[0][0];
     }
     const authRows = db.exec(
-      `SELECT eudi_hash FROM user_auth WHERE aregoland_id = ? LIMIT 1`,
+      `SELECT eudi_hash FROM user_auth WHERE device_id = ? LIMIT 1`,
       [deviceId]
     );
     if (authRows.length && authRows[0].values.length && authRows[0].values[0][0]) {
@@ -1767,7 +1778,7 @@ function collectDeviceIdsForDeletion(initiatorDeviceId) {
   if (eudiHash) {
     try {
       const linkRows = db.exec(
-        `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ?`,
+        `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ?`,
         [eudiHash]
       );
       if (linkRows.length) {
@@ -1776,7 +1787,7 @@ function collectDeviceIdsForDeletion(initiatorDeviceId) {
         }
       }
       const legacyRows = db.exec(
-        `SELECT aregoland_id FROM user_auth WHERE eudi_hash = ?`,
+        `SELECT device_id FROM user_auth WHERE eudi_hash = ?`,
         [eudiHash]
       );
       if (legacyRows.length) {
@@ -1797,7 +1808,7 @@ function pushAccountDeletedAndClose(deviceId) {
   if (!sockets || !sockets.size) return;
   const payload = JSON.stringify({
     type: 'account_deleted',
-    aregoland_id: deviceId,
+    device_id: deviceId,
     timestamp: new Date().toISOString(),
   });
   for (const ws of Array.from(sockets)) {
@@ -1811,7 +1822,7 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
   try {
     const rows = db.exec(
-      `SELECT backup_s3_key FROM user_auth WHERE aregoland_id = ? AND backup_s3_key IS NOT NULL`,
+      `SELECT backup_s3_key FROM user_auth WHERE device_id = ? AND backup_s3_key IS NOT NULL`,
       [deviceId]
     );
     if (rows.length && rows[0].values.length && rows[0].values[0][0]) {
@@ -1822,20 +1833,20 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
     }
   } catch {}
 
-  // DB-Cleanup — alle Tabellen mit aregoland_id-Bezug
-  try { db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  // DB-Cleanup — alle Tabellen mit device_id-Bezug
+  try { db.run(`DELETE FROM user_directory WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 283: Voll-starken Schlüssel-Anker mit-entfernen (DSGVO Art. 17). Der
   // Tombstone verhindert Resurrection; eine neue Identität bekommt zwangsläufig
   // eine neue ID (= neuer Schlüssel-Fingerabdruck), daher gibt es keinen Konflikt.
-  try { db.run(`DELETE FROM identity_key_anchors WHERE aregoland_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM push_tokens WHERE aregoland_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM eudi_identity_link WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM identity_key_anchors WHERE device_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM pre_key_bundles WHERE device_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
-  try { db.run(`DELETE FROM aregoland_main_device WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM aregoland_main_device WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1226a: Replica-Bookkeeping des Geräts mit weg.
-  try { db.run(`DELETE FROM user_cloud_file_replicas WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM user_cloud_file_replicas WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
   try { db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
   try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [deviceId, deviceId, deviceId]); } catch {}
@@ -1922,15 +1933,15 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // die Blobs selbst räumt der Haus-/Storage-Lösch-Pfad).
   try { db.run(`DELETE FROM room_task_attachment_owners WHERE uploader_id = ?`, [deviceId]); } catch {}
   // Eigentlicher user_auth-Eintrag zuletzt
-  try { db.run(`DELETE FROM user_auth WHERE aregoland_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM user_auth WHERE device_id = ?`, [deviceId]); } catch {}
 
   // Tombstone setzen — verhindert Resurrection durch offline-Gerät.
   // Aufgabe 1138: deletion_reason für Forensik + Lifetime-Counter.
   const now = new Date().toISOString();
   try {
     db.run(
-      `INSERT INTO deleted_aregoland_ids (aregoland_id, deleted_at, deletion_reason) VALUES (?, ?, ?)
-       ON CONFLICT(aregoland_id) DO UPDATE SET
+      `INSERT INTO deleted_device_ids (device_id, deleted_at, deletion_reason) VALUES (?, ?, ?)
+       ON CONFLICT(device_id) DO UPDATE SET
          deleted_at = excluded.deleted_at,
          deletion_reason = excluded.deletion_reason`,
       [deviceId, now, reason]
@@ -1941,11 +1952,11 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // 'unpaid' (Aufgabe 1168 Sub b) bekommt einen eigenen Bucket, damit die 1138-Karte
   // sauber zwischen Inaktivitäts- und Zahlungs-Lösch unterscheiden kann.
   if (reason === 'auto_cleanup') {
-    bumpLifetimeCounter('aregoland_ids_deleted_auto', 1);
+    bumpLifetimeCounter('device_ids_deleted_auto', 1);
   } else if (reason === 'unpaid') {
-    bumpLifetimeCounter('aregoland_ids_deleted_unpaid', 1);
+    bumpLifetimeCounter('device_ids_deleted_unpaid', 1);
   } else if (reason === 'manual') {
-    bumpLifetimeCounter('aregoland_ids_deleted_manual', 1);
+    bumpLifetimeCounter('device_ids_deleted_manual', 1);
   }
 
   // Online-Geräte aufräumen
@@ -2027,9 +2038,9 @@ function computeStatsSnapshot() {
   const now = new Date().toISOString();
 
   const idsActive = singleScalar(`SELECT COUNT(*) FROM user_auth`);
-  const idsDeletedAuto = readLifetimeCounter('aregoland_ids_deleted_auto');
-  const idsDeletedManual = readLifetimeCounter('aregoland_ids_deleted_manual');
-  const idsDeletedUnpaid = readLifetimeCounter('aregoland_ids_deleted_unpaid');
+  const idsDeletedAuto = readLifetimeCounter('device_ids_deleted_auto');
+  const idsDeletedManual = readLifetimeCounter('device_ids_deleted_manual');
+  const idsDeletedUnpaid = readLifetimeCounter('device_ids_deleted_unpaid');
   const idsTotalCreated = idsActive + idsDeletedAuto + idsDeletedManual + idsDeletedUnpaid;
 
   // EUDI-Hashes — Aktiv = COUNT(DISTINCT) in eudi_identity_link. Lifetime =
@@ -2048,11 +2059,11 @@ function computeStatsSnapshot() {
   );
   const monthlyRevenueEstimate = subscriptionsActive;
 
-  writeSnapshotValue('aregoland_ids_total_created', idsTotalCreated, now);
-  writeSnapshotValue('aregoland_ids_active', idsActive, now);
-  writeSnapshotValue('aregoland_ids_deleted_auto', idsDeletedAuto, now);
-  writeSnapshotValue('aregoland_ids_deleted_manual', idsDeletedManual, now);
-  writeSnapshotValue('aregoland_ids_deleted_unpaid', idsDeletedUnpaid, now);
+  writeSnapshotValue('device_ids_total_created', idsTotalCreated, now);
+  writeSnapshotValue('device_ids_active', idsActive, now);
+  writeSnapshotValue('device_ids_deleted_auto', idsDeletedAuto, now);
+  writeSnapshotValue('device_ids_deleted_manual', idsDeletedManual, now);
+  writeSnapshotValue('device_ids_deleted_unpaid', idsDeletedUnpaid, now);
 
   writeSnapshotValue('eudi_hashes_total_linked', eudiLifetime, now);
   writeSnapshotValue('eudi_hashes_active', eudiActive, now);
@@ -2090,7 +2101,7 @@ export async function runAutoCleanup1137c() {
   let authRows;
   try {
     const res = db.exec(
-      `SELECT aregoland_id, letzter_heartbeat, eudi_hash FROM user_auth`
+      `SELECT device_id, letzter_heartbeat, eudi_hash FROM user_auth`
     );
     authRows = res.length ? res[0].values : [];
   } catch (err) {
@@ -2102,12 +2113,12 @@ export async function runAutoCleanup1137c() {
   // eudi_identity_link einlesen — neues Multi-Device-Mapping bevorzugt.
   let linkRows;
   try {
-    const res = db.exec(`SELECT aregoland_id, eudi_hash FROM eudi_identity_link`);
+    const res = db.exec(`SELECT device_id, eudi_hash FROM eudi_identity_link`);
     linkRows = res.length ? res[0].values : [];
   } catch {
     linkRows = [];
   }
-  const eudiByDeviceId = new Map(); // aregoland_id → eudi_hash
+  const eudiByDeviceId = new Map(); // device_id → eudi_hash
   for (const [id, hash] of linkRows) if (id && hash) eudiByDeviceId.set(id, hash);
 
   // Gruppen-MAX im Application-Code: pro EUDI-Hash das jüngste letzter_heartbeat.
@@ -2620,7 +2631,7 @@ function broadcastToAllOnline(msg) {
 function softBlockRowToObject(row) {
   return {
     id: row[0],
-    aregoland_id: row[1],
+    device_id: row[1],
     scope: row[2],
     scope_target: row[3],
     reason: row[4] ?? '',
@@ -2636,10 +2647,10 @@ function softBlockRowToObject(row) {
 function listSoftBlocksForUser(deviceId, { includeInactive = false } = {}) {
   if (!db || !deviceId) return [];
   const sql = includeInactive
-    ? `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
-       FROM aregoland_soft_blocks WHERE aregoland_id = ? ORDER BY set_at DESC`
-    : `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
-       FROM aregoland_soft_blocks WHERE aregoland_id = ? AND status = 'active' ORDER BY set_at DESC`;
+    ? `SELECT id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
+       FROM aregoland_soft_blocks WHERE device_id = ? ORDER BY set_at DESC`
+    : `SELECT id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
+       FROM aregoland_soft_blocks WHERE device_id = ? AND status = 'active' ORDER BY set_at DESC`;
   const res = db.exec(sql, [deviceId]);
   if (!res.length) return [];
   return res[0].values.map(softBlockRowToObject);
@@ -2651,9 +2662,9 @@ function findActiveSoftBlock(deviceId, scope, scopeTarget) {
   if (!db || !deviceId || !scope) return null;
   const nowIso = new Date().toISOString();
   const res = db.exec(
-    `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
+    `SELECT id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
      FROM aregoland_soft_blocks
-     WHERE aregoland_id = ? AND scope = ? AND scope_target = ? AND status = 'active' AND expires_at > ?
+     WHERE device_id = ? AND scope = ? AND scope_target = ? AND status = 'active' AND expires_at > ?
      ORDER BY expires_at DESC LIMIT 1`,
     [deviceId, scope, scopeTarget, nowIso]
   );
@@ -2668,7 +2679,7 @@ function countSoftBlocksSince(deviceId, sinceIso) {
   if (!db || !deviceId) return 0;
   const res = db.exec(
     `SELECT COUNT(*) FROM aregoland_soft_blocks
-     WHERE aregoland_id = ? AND status != 'revoked' AND set_at >= ?`,
+     WHERE device_id = ? AND status != 'revoked' AND set_at >= ?`,
     [deviceId, sinceIso]
   );
   if (!res.length || !res[0].values.length) return 0;
@@ -2873,7 +2884,7 @@ function normalizeRetention(modeRaw, valueRaw) {
 
 function loadUserCloudSettings(ownerId) {
   const rows = db.exec(
-    `SELECT default_retention_mode, default_retention_value FROM user_cloud_settings WHERE owner_aregoland_id = ?`,
+    `SELECT default_retention_mode, default_retention_value FROM user_cloud_settings WHERE owner_device_id = ?`,
     [String(ownerId)],
   );
   if (rows.length && rows[0].values.length) {
@@ -2891,13 +2902,13 @@ function saveUserCloudSettings(ownerId, mode, value) {
   // SQLite-UPSERT: zuerst INSERT OR IGNORE, dann UPDATE — funktioniert ohne
   // ON CONFLICT (sql.js folgt SQLite 3.x; ON CONFLICT wäre auch möglich).
   db.run(
-    `INSERT OR IGNORE INTO user_cloud_settings (owner_aregoland_id, default_retention_mode, default_retention_value, updated_at)
+    `INSERT OR IGNORE INTO user_cloud_settings (owner_device_id, default_retention_mode, default_retention_value, updated_at)
        VALUES (?, ?, ?, ?)`,
     [String(ownerId), String(mode), value === null ? null : Number(value), nowIso],
   );
   db.run(
     `UPDATE user_cloud_settings SET default_retention_mode = ?, default_retention_value = ?, updated_at = ?
-       WHERE owner_aregoland_id = ?`,
+       WHERE owner_device_id = ?`,
     [String(mode), value === null ? null : Number(value), nowIso, String(ownerId)],
   );
 }
@@ -2920,12 +2931,12 @@ function loadSpaceCloudSettings(spaceId) {
 function saveSpaceCloudSettings(spaceId, updatedBy, mode, value) {
   const nowIso = new Date().toISOString();
   db.run(
-    `INSERT OR IGNORE INTO space_cloud_settings (owner_space_id, default_retention_mode, default_retention_value, updated_by_aregoland_id, updated_at)
+    `INSERT OR IGNORE INTO space_cloud_settings (owner_space_id, default_retention_mode, default_retention_value, updated_by_device_id, updated_at)
        VALUES (?, ?, ?, ?, ?)`,
     [String(spaceId), String(mode), value === null ? null : Number(value), String(updatedBy || ''), nowIso],
   );
   db.run(
-    `UPDATE space_cloud_settings SET default_retention_mode = ?, default_retention_value = ?, updated_by_aregoland_id = ?, updated_at = ?
+    `UPDATE space_cloud_settings SET default_retention_mode = ?, default_retention_value = ?, updated_by_device_id = ?, updated_at = ?
        WHERE owner_space_id = ?`,
     [String(mode), value === null ? null : Number(value), String(updatedBy || ''), nowIso, String(spaceId)],
   );
@@ -2965,7 +2976,7 @@ async function bestEffortDeleteStorage(adapter, storageKey, logTag) {
 async function applyVersionRetention(kind, fileId, ownerOrSpaceId, folderId, mode, value, adapterResolver) {
   if (!mode || mode === 'all') return { purged: 0 };
   const table = kind === 'space' ? 'space_cloud_file_versions' : 'user_cloud_file_versions';
-  const ownerCol = kind === 'space' ? 'owner_space_id' : 'owner_aregoland_id';
+  const ownerCol = kind === 'space' ? 'owner_space_id' : 'owner_device_id';
   const rowsRaw = db.exec(
     `SELECT id, storage_provider, storage_key, archived_at FROM ${table}
        WHERE file_id = ? AND ${ownerCol} = ?
@@ -3012,10 +3023,10 @@ async function runVersionRetentionSweep() {
   // User-Wolke
   try {
     const rowsRaw = db.exec(
-      `SELECT DISTINCT v.file_id, v.owner_aregoland_id, f.folder_id, f.retention_mode, f.retention_value
+      `SELECT DISTINCT v.file_id, v.owner_device_id, f.folder_id, f.retention_mode, f.retention_value
          FROM user_cloud_file_versions v
          JOIN user_cloud_files f
-           ON f.id = v.file_id AND f.owner_aregoland_id = v.owner_aregoland_id`,
+           ON f.id = v.file_id AND f.owner_device_id = v.owner_device_id`,
     );
     const rows = rowsRaw.length && rowsRaw[0].values.length ? rowsRaw[0].values : [];
     for (const [fileId, owner, folderId, rMode, rValue] of rows) {
@@ -3064,7 +3075,7 @@ function cloudFolderRowToPublic(row) {
   try { config = configJson ? JSON.parse(configJson) : {}; } catch { config = {}; }
   return {
     id: String(id),
-    owner_aregoland_id: String(ownerId),
+    owner_device_id: String(ownerId),
     parent_folder_id: parentId === null || parentId === undefined ? null : String(parentId),
     name: String(name),
     storage_provider: String(provider),
@@ -3084,7 +3095,7 @@ function cloudFileRowToPublic(row) {
   ] = row;
   return {
     id: String(id),
-    owner_aregoland_id: String(ownerId),
+    owner_device_id: String(ownerId),
     folder_id: String(folderId),
     name: String(name),
     mime_type: String(mime),
@@ -3133,7 +3144,7 @@ const CROSS_OWNER_INBOX_NAME = 'Eingang';
 function ensureUserCloudInboxFolder(ownerId) {
   const existing = db.exec(
     `SELECT id FROM user_cloud_folders
-       WHERE owner_aregoland_id = ?
+       WHERE owner_device_id = ?
          AND parent_folder_id IS NULL
          AND name = ?`,
     [String(ownerId), CROSS_OWNER_INBOX_NAME],
@@ -3145,7 +3156,7 @@ function ensureUserCloudInboxFolder(ownerId) {
   const nowIso = new Date().toISOString();
   db.run(
     `INSERT INTO user_cloud_folders
-       (id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at)
+       (id, owner_device_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at)
        VALUES (?, ?, NULL, ?, ?, '{}', ?, ?)`,
     [folderId, String(ownerId), CROSS_OWNER_INBOX_NAME, DEFAULT_STORAGE_PROVIDER, nowIso, nowIso],
   );
@@ -3175,7 +3186,7 @@ function normalizeDeletableAfter(value) {
 // cloudFileRowToPublic. Konstant gehalten, damit Updates an der Spalten-Liste
 // an einer einzigen Stelle nachziehen.
 const USER_CLOUD_FILE_COLUMNS = `
-  id, owner_aregoland_id, folder_id, name, mime_type, size_bytes,
+  id, owner_device_id, folder_id, name, mime_type, size_bytes,
   storage_provider, storage_key, created_at, external_url,
   deletable_after, source_space_id, source_space_file_id, source_space_name, received_at,
   deleted_at,
@@ -3186,13 +3197,13 @@ const USER_CLOUD_FILE_COLUMNS = `
 function findCloudFolder(folderId, ownerId) {
   if (!folderId) return null;
   const rows = db.exec(
-    `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
+    `SELECT id, owner_device_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
        FROM user_cloud_folders WHERE id = ?`,
     [String(folderId)],
   );
   if (!rows.length || !rows[0].values.length) return null;
   const folder = cloudFolderRowToPublic(rows[0].values[0]);
-  if (ownerId && folder.owner_aregoland_id !== String(ownerId)) return null;
+  if (ownerId && folder.owner_device_id !== String(ownerId)) return null;
   return folder;
 }
 
@@ -3243,7 +3254,7 @@ function cloudSubtreeHeight(rootFolderId, ownerId) {
     const { id, depth } = queue.shift();
     if (depth > maxDepth) maxDepth = depth;
     const childRows = db.exec(
-      `SELECT id FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id = ?`,
+      `SELECT id FROM user_cloud_folders WHERE owner_device_id = ? AND parent_folder_id = ?`,
       [String(ownerId), String(id)],
     );
     if (childRows.length) {
@@ -3304,15 +3315,15 @@ async function collectCloudFolderSubtree(rootFolderId, ownerId) {
     if (!folder) continue;
     folders.push(folder);
     const childFolderRows = db.exec(
-      `SELECT id FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id = ?`,
+      `SELECT id FROM user_cloud_folders WHERE owner_device_id = ? AND parent_folder_id = ?`,
       [String(ownerId), String(id)],
     );
     if (childFolderRows.length) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-         FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?`,
+      `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+         FROM user_cloud_files WHERE owner_device_id = ? AND folder_id = ?`,
       [String(ownerId), String(id)],
     );
     if (fileRows.length) {
@@ -3324,7 +3335,7 @@ async function collectCloudFolderSubtree(rootFolderId, ownerId) {
 
 // ── Aufgabe 1222d: Haus-Wolke Helpers ────────────────────────────────────────
 // Parallel zu den user_cloud-Helfern weiter oben. Filter geht hier strikt
-// nach `owner_space_id` statt `owner_aregoland_id`. Die Identitäts-Auth des
+// nach `owner_space_id` statt `owner_device_id`. Die Identitäts-Auth des
 // Aufrufers (`x-aregoland-id`-Header + Signatur) bleibt gleich; die
 // Rollen-/Mitgliederprüfung läuft client-seitig in `SpacesScreen.tsx`,
 // weil der Server kein space-membership-Roster führt (Card 6.73/6.74).
@@ -3349,7 +3360,7 @@ function spaceCloudFolderRowToPublic(row) {
     owner_space_id: String(spaceId),
     parent_folder_id: parentId === null || parentId === undefined ? null : String(parentId),
     name: String(name),
-    created_by_aregoland_id: String(createdBy),
+    created_by_device_id: String(createdBy),
     created_at: String(createdAt),
     updated_at: String(updatedAt),
   };
@@ -3370,17 +3381,17 @@ function spaceCloudFileRowToPublic(row) {
     size_bytes: Number(size) || 0,
     storage_provider: String(provider),
     storage_key: String(key),
-    created_by_aregoland_id: String(createdBy),
+    created_by_device_id: String(createdBy),
     created_at: String(createdAt),
     mls_epoch: mlsEpoch === null || mlsEpoch === undefined ? null : Number(mlsEpoch),
     // 1226b: Lösch-Kennzeichen.
     deletable_after: deletableAfter === null || deletableAfter === undefined || deletableAfter === ''
       ? null : String(deletableAfter),
-    // 1226b: Cross-Owner-Audit. Wenn recipient_aregoland_id gesetzt ist,
+    // 1226b: Cross-Owner-Audit. Wenn recipient_device_id gesetzt ist,
     // wurde eine PWCv1-Kopie an genau diesen Patient ausgeliefert.
     // recipient_user_file_id ist die zugehörige user_cloud_files.id;
     // bei kaskadierender Löschung räumt der Server beide Reihen auf.
-    recipient_aregoland_id: recipientId === null || recipientId === undefined || recipientId === ''
+    recipient_device_id: recipientId === null || recipientId === undefined || recipientId === ''
       ? null : String(recipientId),
     recipient_user_file_id: recipientUserFileId === null || recipientUserFileId === undefined || recipientUserFileId === ''
       ? null : String(recipientUserFileId),
@@ -3401,8 +3412,8 @@ function spaceCloudFileRowToPublic(row) {
 // USER_CLOUD_FILE_COLUMNS — Single-Source-of-Truth für die Spalten-Folge.
 const SPACE_CLOUD_FILE_COLUMNS = `
   id, owner_space_id, folder_id, name, mime_type, size_bytes,
-  storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch,
-  deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at,
+  storage_provider, storage_key, created_by_device_id, created_at, mls_epoch,
+  deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at,
   deleted_at,
   retention_mode, retention_value
 `;
@@ -3480,7 +3491,7 @@ async function checkSpaceFounderSignedGet(spaceId, actorId, url, canonicalParts)
 function findSpaceCloudFolder(folderId, spaceId) {
   if (!folderId) return null;
   const rows = db.exec(
-    `SELECT id, owner_space_id, parent_folder_id, name, created_by_aregoland_id, created_at, updated_at
+    `SELECT id, owner_space_id, parent_folder_id, name, created_by_device_id, created_at, updated_at
        FROM space_cloud_folders WHERE id = ?`,
     [String(folderId)],
   );
@@ -3591,7 +3602,7 @@ async function collectSpaceCloudFolderSubtree(rootFolderId, spaceId) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
          FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?`,
       [String(spaceId), String(id)],
     );
@@ -3610,11 +3621,11 @@ function cleanupOrphanCloudEntries() {
   try {
     db.run(`
       DELETE FROM user_cloud_files
-       WHERE owner_aregoland_id NOT IN (SELECT aregoland_id FROM user_auth)
+       WHERE owner_device_id NOT IN (SELECT device_id FROM user_auth)
     `);
     db.run(`
       DELETE FROM user_cloud_folders
-       WHERE owner_aregoland_id NOT IN (SELECT aregoland_id FROM user_auth)
+       WHERE owner_device_id NOT IN (SELECT device_id FROM user_auth)
     `);
     // Aufgabe 1226a: Replica-Reste die zu nicht mehr existierenden Dateien gehören.
     db.run(`
@@ -3642,7 +3653,7 @@ function cleanupOrphanCloudEntries() {
     // 1243: Settings-Reste zu gelöschten Accounts/Spaces.
     db.run(`
       DELETE FROM user_cloud_settings
-       WHERE owner_aregoland_id NOT IN (SELECT aregoland_id FROM user_auth)
+       WHERE owner_device_id NOT IN (SELECT device_id FROM user_auth)
     `);
     return 1;
   } catch (err) {
@@ -3714,7 +3725,7 @@ function spaceBanRowToPublic(row) {
   return {
     id: row[0],
     space_id: row[1],
-    aregoland_id: row[2],
+    device_id: row[2],
     reason: row[4] ?? '',
     set_by: row[5],
     set_at: row[6],
@@ -3728,9 +3739,9 @@ function spaceBanRowToPublic(row) {
 function listSpaceBansForSpace(spaceId, { includeRevoked = false } = {}) {
   if (!db || !spaceId) return [];
   const sql = includeRevoked
-    ? `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+    ? `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
        FROM aregoland_space_bans WHERE space_id = ? ORDER BY set_at DESC`
-    : `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+    : `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
        FROM aregoland_space_bans WHERE space_id = ? AND status = 'active' ORDER BY set_at DESC`;
   const res = db.exec(sql, [spaceId]);
   if (!res.length) return [];
@@ -3744,8 +3755,8 @@ function listSpaceBansForUser(deviceId) {
   const collected = new Map();
   try {
     const direct = db.exec(
-      `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-       FROM aregoland_space_bans WHERE aregoland_id = ? AND status = 'active'`,
+      `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+       FROM aregoland_space_bans WHERE device_id = ? AND status = 'active'`,
       [deviceId]
     );
     if (direct.length) for (const r of direct[0].values) collected.set(r[0], r);
@@ -3754,7 +3765,7 @@ function listSpaceBansForUser(deviceId) {
   if (eudiHash) {
     try {
       const viaHash = db.exec(
-        `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+        `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
          FROM aregoland_space_bans WHERE eudi_hash = ? AND status = 'active'`,
         [eudiHash]
       );
@@ -3774,8 +3785,8 @@ function findActiveSpaceBan(spaceId, deviceId) {
   if (!db || !spaceId || !deviceId) return null;
   try {
     const direct = db.exec(
-      `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-       FROM aregoland_space_bans WHERE space_id = ? AND aregoland_id = ? AND status = 'active' LIMIT 1`,
+      `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+       FROM aregoland_space_bans WHERE space_id = ? AND device_id = ? AND status = 'active' LIMIT 1`,
       [spaceId, deviceId]
     );
     if (direct.length && direct[0].values.length) return spaceBanRowToPublic(direct[0].values[0]);
@@ -3784,7 +3795,7 @@ function findActiveSpaceBan(spaceId, deviceId) {
   if (!eudiHash) return null;
   try {
     const viaHash = db.exec(
-      `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+      `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
        FROM aregoland_space_bans WHERE space_id = ? AND eudi_hash = ? AND status = 'active' LIMIT 1`,
       [spaceId, eudiHash]
     );
@@ -3888,7 +3899,7 @@ function callModeratorIds(spaceId, call) {
 // scope-weite Kopien. Damit ein z.B. Moderatoren-Kanal NICHT auf dem Gerät
 // eines Gasts landet (keine Rolle → keine Daten, weniger Verkehr), gated der
 // Server die Weiterleitung gegen die Lese-Allowlist des Kanals — gebunden an
-// die OWNER-Identität des Geräts (Helfer: helper.aregoland_id; Knoten:
+// die OWNER-Identität des Geräts (Helfer: helper.device_id; Knoten:
 // claimed_by). Liefert das Leser-Set des Kanals einer space-chat-roomId — oder
 // null, wenn nicht zu gaten ist (kein space-chat / kein channelId / keine ACL,
 // d.h. global/öffentlich oder unpubliziert → fail-open wie für Mitglieder).
@@ -4009,7 +4020,7 @@ function runMaintenanceTick() {
   // Aufgabe 1137a: Tombstones nach 30 Tagen löschen — danach sind alle bekannten
   // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
   const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM deleted_aregoland_ids WHERE deleted_at < ?`, [tombstoneCutoff]);
+  db.run(`DELETE FROM deleted_device_ids WHERE deleted_at < ?`, [tombstoneCutoff]);
 
   // Aufgabe 1138: Stats-Snapshot für /api/public-stats aktualisieren. Stündlich
   // ist deutlich häufiger als die geforderten „1x täglich" — kein Overhead, da
@@ -4037,12 +4048,12 @@ async function runReminderTick() {
   reminderTickRunning = true;
   try {
     const now = Date.now();
-    const dueRows = db.exec(`SELECT DISTINCT aregoland_id FROM reminder_schedule WHERE fire_at <= ?`, [now]);
+    const dueRows = db.exec(`SELECT DISTINCT device_id FROM reminder_schedule WHERE fire_at <= ?`, [now]);
     if (!dueRows.length || !dueRows[0].values.length) return;
     for (const [deviceId] of dueRows[0].values) {
       let tokens = [];
       try {
-        const r = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [deviceId]);
+        const r = db.exec(`SELECT token, provider FROM push_tokens WHERE device_id = ?`, [deviceId]);
         if (r.length && r[0].values.length) tokens = r[0].values;
       } catch { /* weiter — Zeilen trotzdem abräumen */ }
       for (const [token, provider] of tokens) {
@@ -4059,7 +4070,7 @@ async function runReminderTick() {
       // Gefeuerte (fällige) Reminder dieses Nutzers entfernen — verhindert
       // Re-Fire beim nächsten Tick. Nur <= now: in der Zwischenzeit fällig
       // gewordene Einträge feuern erst im nächsten Tick.
-      try { db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ? AND fire_at <= ?`, [deviceId, now]); } catch {}
+      try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ? AND fire_at <= ?`, [deviceId, now]); } catch {}
     }
   } catch (err) {
     console.error('[Reminder-350b] Tick fehlgeschlagen:', err.message);
@@ -4080,7 +4091,7 @@ const inboxPending = new Map(); // 'inbox:<deviceId>' → [{ text, expires }]
 const supportRateLimit = new Map(); // deviceId → [timestamp, timestamp, ...]
 
 // Primäre Support-Bremse pro Client-IP (Audit 188b): die mitgeschickte
-// aregoland_id ist frei wählbar und damit als alleiniger Schlüssel wertlos —
+// device_id ist frei wählbar und damit als alleiniger Schlüssel wertlos —
 // wer pro Anfrage eine neue Zufalls-ID schickt, umgeht supportRateLimit komplett
 // und die Map wächst dabei unbegrenzt. Die IP lässt sich nicht pro Request
 // rotieren, begrenzt die Forgejo-Issue-Flut und hält die Map klein.
@@ -4090,7 +4101,7 @@ const supportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 const urlRequestRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Pro-IP-Bremse für URL-Anträge (241b): gruender_id im Body ist — wie die
-// aregoland_id beim Support — frei wählbar und als alleiniger Schlüssel
+// device_id beim Support — frei wählbar und als alleiniger Schlüssel
 // umgehbar. Wer sie pro Anfrage rotiert, hebelt das Tages-Limit aus und könnte
 // beliebig viele Slugs belegen und Forgejo-Issues erzeugen. Die IP deckelt
 // diese Flut (analog supportIpRateLimit, Audit 188b).
@@ -4145,8 +4156,8 @@ const presenceWatchers = new Map(); // deviceId → Set<WebSocket>  (wer beobach
 const hiddenPresenceUsers = new Set(); // deviceIds die ihren Status verbergen
 
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
-const wsSessions       = new Map(); // WebSocket → { aregoland_id, fsk_stufe }
-const sessionsByDeviceId = new Map(); // deviceId → { aregoland_id, fsk_stufe }
+const wsSessions       = new Map(); // WebSocket → { device_id, fsk_stufe }
+const sessionsByDeviceId = new Map(); // deviceId → { device_id, fsk_stufe }
 
 // ── Session-Token (Aufgabe 240e, Audit 6.65 Befund B4) ───────────────────────
 // Träger-Nachweis der beim signierten WS-Auth-Handshake (authOwner) bereits
@@ -4189,7 +4200,7 @@ function resolveSessionToken(token) {
 }
 
 // Aufgabe 1217 Sub b: Knoten-Sessions — eigene Identitäts-Schicht ohne
-// aregoland_id. Eine WS-Verbindung ist entweder eine User-Session ODER eine
+// device_id. Eine WS-Verbindung ist entweder eine User-Session ODER eine
 // Knoten-Session — beides parallel ist nicht vorgesehen (Knoten sind reine
 // Infrastruktur). Sub d nutzt diese Map zur Routing-Selektion.
 const wsNodeSessions   = new Map(); // WebSocket → { node_id, space_id, scoped_rooms: string[] }
@@ -4208,7 +4219,7 @@ const nodeSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
 // zwischen Always-On-Knoten und Inbox-Relay. Routing-Reihenfolge
 // Knoten → Helfer → Inbox-Relay: ein Helfer springt nur ein, wenn kein Knoten
 // den Verkehr genommen hat.
-const wsHelperSessions     = new Map(); // WebSocket → { aregoland_id, space_ids: Set<string> }
+const wsHelperSessions     = new Map(); // WebSocket → { device_id, space_ids: Set<string> }
 const helperSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
 
 // Aufgabe 1217 Sub d (Card 6.73): Routing-Helper für Knoten-Fan-Out.
@@ -4397,7 +4408,7 @@ function replayPendingToHelper(ws, spaceId) {
   const now = Date.now();
   // Aufgabe 182l (Weg C, Teil 2): Owner-Identität des Helfers für das
   // Kanal-Lese-Gate beim Replay (analog Live-Fan-Out).
-  const helperOwnerId = wsHelperSessions.get(ws)?.aregoland_id ?? null;
+  const helperOwnerId = wsHelperSessions.get(ws)?.device_id ?? null;
   for (const [pendingRoomId, items] of inboxPending) {
     let pSpaceId = null;
     let pChannelId = null;
@@ -4786,7 +4797,7 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
   let assigned = null;
   db.run('BEGIN IMMEDIATE');
   try {
-    const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE aregoland_id = ?`, [deviceId]);
+    const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ?`, [deviceId]);
     if (existing.length && existing[0].values.length) {
       assigned = existing[0].values[0][0];
     } else {
@@ -4799,7 +4810,7 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
         if (eudiHash) {
           const sib = db.exec(
             `SELECT reg.al_id, reg.seq FROM al_id_registry reg
-               JOIN eudi_identity_link eil ON eil.aregoland_id = reg.aregoland_id
+               JOIN eudi_identity_link eil ON eil.device_id = reg.device_id
               WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND reg.kind = 'person'
               ORDER BY reg.seq ASC LIMIT 1`,
             [eudiHash]
@@ -4812,7 +4823,7 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
       }
       if (sibAlId !== null) {
         db.run(
-          `INSERT INTO al_id_registry (aregoland_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
+          `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
           [deviceId, sibAlId, normKind, sibSeq, new Date().toISOString()]
         );
         assigned = sibAlId;
@@ -4828,7 +4839,7 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
           [normKind, seq + 1]
         );
         db.run(
-          `INSERT INTO al_id_registry (aregoland_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
+          `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
           [deviceId, alId, normKind, seq, new Date().toISOString()]
         );
         assigned = alId;
@@ -4839,7 +4850,7 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
     try { db.run('ROLLBACK'); } catch {}
     // Race/Unique-Kollision: die bereits geschriebene Zeile gewinnt (first-wins).
     try {
-      const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE aregoland_id = ?`, [deviceId]);
+      const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ?`, [deviceId]);
       if (existing.length && existing[0].values.length) assigned = existing[0].values[0][0];
     } catch {}
   }
@@ -4940,7 +4951,7 @@ function wakeupTargetDevices(targetDeviceId) {
   lastWakeupByTarget.set(targetDeviceId, now);
   let rows;
   try {
-    rows = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [targetDeviceId]);
+    rows = db.exec(`SELECT token, provider FROM push_tokens WHERE device_id = ?`, [targetDeviceId]);
   } catch { return; }
   if (!rows.length || !rows[0].values.length) return;
   for (const [token, provider] of rows[0].values) {
@@ -4951,7 +4962,7 @@ function wakeupTargetDevices(targetDeviceId) {
         } else if (provider === 'webpush' && vapidKeys) {
           const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
           // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
-          if (r.gone) db.run(`DELETE FROM push_tokens WHERE aregoland_id = ? AND token = ?`, [targetDeviceId, token]);
+          if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         }
       } catch { /* best-effort — Token evtl. ungültig, Cleanup erledigt das */ }
     })();
@@ -5243,7 +5254,7 @@ function jwkPublicKeyEquals(a, b) {
 //    authenticatorData || sha256(clientDataJSON) gegen den gespeicherten
 //    public_key_jwk.
 async function verifyEcdsaSignature(deviceId, signature, dataToVerify) {
-  const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [deviceId]);
+  const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [deviceId]);
   if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return false;
   try {
     return await verifyEcdsaSignatureWithJwk(JSON.parse(rows[0].values[0][0]), signature, dataToVerify);
@@ -5324,7 +5335,7 @@ function deviceIdSelfCertifies(derivedFullId, claimedId) {
 // kein Anker gesetzt ist (allererster Kontakt).
 function getIdentityKeyAnchor(deviceId) {
   try {
-    const rows = db.exec(`SELECT public_key_jwk FROM identity_key_anchors WHERE aregoland_id = ?`, [deviceId]);
+    const rows = db.exec(`SELECT public_key_jwk FROM identity_key_anchors WHERE device_id = ?`, [deviceId]);
     if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return null;
     return JSON.parse(rows[0].values[0][0]);
   } catch {
@@ -5341,7 +5352,7 @@ function setIdentityKeyAnchorIfAbsent(deviceId, jwk) {
   if (!deviceId || !jwk) return;
   try {
     db.run(
-      `INSERT OR IGNORE INTO identity_key_anchors (aregoland_id, public_key_jwk, created_at) VALUES (?, ?, ?)`,
+      `INSERT OR IGNORE INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`,
       [deviceId, JSON.stringify(jwk), new Date().toISOString()]
     );
   } catch {}
@@ -5500,20 +5511,20 @@ function derToRawSignatureP256(der) {
 }
 
 // ── EUDI Identity Link Helper (Aufgabe 1070, Sub a) ──────────────────────────
-// Mapping eudi_hash → [aregoland_id, …]. Server tritt nur als Routing-Anchor auf,
+// Mapping eudi_hash → [device_id, …]. Server tritt nur als Routing-Anchor auf,
 // kennt keine Inhalte und keine Geräte-Topologie zwischen den verknüpften IDs.
 // EUDI-Bestätigung = Client legt eudi_hash bei (kennt = besitzt EUDI Wallet).
 
 function listLinkedIdentities(eudiHash) {
   if (!db || !eudiHash) return [];
   const rows = db.exec(
-    `SELECT eil.aregoland_id, eil.is_primary, eil.is_separated, eil.device_name,
+    `SELECT eil.device_id, eil.is_primary, eil.is_separated, eil.device_name,
             eil.created_at, eil.last_seen_at, eil.attestation, eil.key_material,
             eil.attestation_verified, eil.hardware_security_level,
             eil.cloud_device_mode,
-            CASE WHEN amd.aregoland_id IS NULL THEN 0 ELSE 1 END AS is_main_device
+            CASE WHEN amd.device_id IS NULL THEN 0 ELSE 1 END AS is_main_device
      FROM eudi_identity_link eil
-     LEFT JOIN aregoland_main_device amd ON amd.aregoland_id = eil.aregoland_id
+     LEFT JOIN aregoland_main_device amd ON amd.device_id = eil.device_id
      WHERE eil.eudi_hash = ?
      ORDER BY eil.is_separated ASC, eil.is_primary DESC, eil.created_at ASC`,
     [eudiHash]
@@ -5527,7 +5538,7 @@ function listLinkedIdentities(eudiHash) {
       ? cloudDeviceMode
       : (isMain ? 'storage' : 'mirror');
     return {
-      aregoland_id: id,
+      device_id: id,
       is_primary: !!primary,
       is_separated: !!separated,
       device_name: name,
@@ -5553,7 +5564,7 @@ function listLinkedIdentities(eudiHash) {
 function findEudiHashForDeviceId(deviceId) {
   if (!db || !deviceId) return null;
   const rows = db.exec(
-    `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? AND is_separated = 0 LIMIT 1`,
+    `SELECT eudi_hash FROM eudi_identity_link WHERE device_id = ? AND is_separated = 0 LIMIT 1`,
     [deviceId]
   );
   if (rows.length && rows[0].values.length) return rows[0].values[0][0];
@@ -5573,7 +5584,7 @@ function getAccountFsk(deviceId) {
   if (eudiHash) {
     const rows = db.exec(
       `SELECT MAX(ua.fsk_stufe) FROM eudi_identity_link eil
-       JOIN user_auth ua ON ua.aregoland_id = eil.aregoland_id
+       JOIN user_auth ua ON ua.device_id = eil.device_id
        WHERE eil.eudi_hash = ? AND eil.is_separated = 0`,
       [eudiHash]
     );
@@ -5581,7 +5592,7 @@ function getAccountFsk(deviceId) {
       maxFsk = rows[0].values[0][0];
     }
   }
-  const own = db.exec(`SELECT fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [deviceId]);
+  const own = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
   if (own.length && own[0].values.length && typeof own[0].values[0][0] === 'number') {
     maxFsk = Math.max(maxFsk, own[0].values[0][0]);
   }
@@ -5599,7 +5610,7 @@ function getAccountFsk(deviceId) {
 function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
   if (!db || !eudiHash || ![6, 12, 16, 18].includes(newFsk)) return;
   const linked = db.exec(
-    `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+    `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
     [eudiHash]
   );
   if (!linked.length || !linked[0].values.length) return;
@@ -5607,14 +5618,14 @@ function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
   for (const row of linked[0].values) {
     const id = row[0];
     db.run(
-      `UPDATE user_auth SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`,
+      `UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ? AND fsk_stufe < ?`,
       [newFsk, id, newFsk]
     );
     // Aufgabe 344d: Verzeichnis-FSK sofort mit-anheben (monoton), damit die
     // Band-Suche eine frisch hochgestufte Person nicht bis zum nächsten
     // Heartbeat noch auf der alten Seite der 18-Grenze zeigt.
     db.run(
-      `UPDATE user_directory SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`,
+      `UPDATE user_directory SET fsk_stufe = ? WHERE device_id = ? AND fsk_stufe < ?`,
       [newFsk, id, newFsk]
     );
     if (id === originDeviceId) continue;
@@ -5636,8 +5647,8 @@ function getOnlineLinkedFallbackSockets(targetDeviceId) {
   const eudiHash = findEudiHashForDeviceId(targetDeviceId);
   if (!eudiHash) return null;
   const linked = db.exec(
-    `SELECT aregoland_id FROM eudi_identity_link
-     WHERE eudi_hash = ? AND is_separated = 0 AND aregoland_id != ?`,
+    `SELECT device_id FROM eudi_identity_link
+     WHERE eudi_hash = ? AND is_separated = 0 AND device_id != ?`,
     [eudiHash, targetDeviceId]
   );
   if (!linked.length || !linked[0].values.length) return null;
@@ -5652,7 +5663,7 @@ function getOnlineLinkedFallbackSockets(targetDeviceId) {
 }
 
 /**
- * Prüft ob aregoland_id ein NICHT-abgespaltenes verknüpftes Gerät unter
+ * Prüft ob device_id ein NICHT-abgespaltenes verknüpftes Gerät unter
  * eudi_hash ist — Caller-Gate für die cluster-steuernden /identity/* Endpoints
  * (unlink, set-primary, main-device, cloud-device-mode, separate).
  *
@@ -5667,7 +5678,7 @@ function isLinkedUnderEudi(eudiHash, deviceId) {
   if (!db || !eudiHash || !deviceId) return false;
   const rows = db.exec(
     `SELECT 1 FROM eudi_identity_link
-     WHERE eudi_hash = ? AND aregoland_id = ? AND is_separated = 0 LIMIT 1`,
+     WHERE eudi_hash = ? AND device_id = ? AND is_separated = 0 LIMIT 1`,
     [eudiHash, deviceId]
   );
   return rows.length > 0 && rows[0].values.length > 0;
@@ -5676,7 +5687,7 @@ function isLinkedUnderEudi(eudiHash, deviceId) {
 function touchIdentityLastSeen(eudiHash, deviceId) {
   if (!db || !eudiHash || !deviceId) return;
   db.run(
-    `UPDATE eudi_identity_link SET last_seen_at = ? WHERE eudi_hash = ? AND aregoland_id = ?`,
+    `UPDATE eudi_identity_link SET last_seen_at = ? WHERE eudi_hash = ? AND device_id = ?`,
     [new Date().toISOString(), eudiHash, deviceId]
   );
 }
@@ -5695,7 +5706,7 @@ function getLinkedDeviceIds(deviceId) {
   const eudiHash = findEudiHashForDeviceId(deviceId);
   if (eudiHash) {
     const rows = db.exec(
-      `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+      `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
       [eudiHash]
     );
     if (rows.length) for (const [id] of rows[0].values) set.add(id);
@@ -5771,14 +5782,14 @@ function pushToGuardianDevicesLive(guardianDeviceId, payload) {
 function pushIntrusionAlert(eudiHash, targetDeviceId, sourceInfo, reason) {
   if (!eudiHash) return;
   const linked = db.exec(
-    `SELECT aregoland_id FROM eudi_identity_link
+    `SELECT device_id FROM eudi_identity_link
      WHERE eudi_hash = ? AND is_separated = 0`,
     [eudiHash]
   );
   if (!linked.length || !linked[0].values.length) return;
   const event = {
     type: 'intrusion_alert',
-    target_aregoland_id: targetDeviceId,
+    target_device_id: targetDeviceId,
     timestamp: new Date().toISOString(),
     reason,
     source: {
@@ -5802,14 +5813,14 @@ function pushIntrusionAlert(eudiHash, targetDeviceId, sourceInfo, reason) {
 
 /**
  * Aufgabe 1175b: aktuelles Hauptgerät unter einem EUDI-Hash finden.
- * Liefert die aregoland_id, oder null wenn kein Gerät markiert ist.
+ * Liefert die device_id, oder null wenn kein Gerät markiert ist.
  */
 function getMainDeviceForEudi(eudiHash) {
   if (!db || !eudiHash) return null;
   const rows = db.exec(
-    `SELECT amd.aregoland_id
+    `SELECT amd.device_id
      FROM aregoland_main_device amd
-     JOIN eudi_identity_link eil ON eil.aregoland_id = amd.aregoland_id
+     JOIN eudi_identity_link eil ON eil.device_id = amd.device_id
      WHERE eil.eudi_hash = ? AND eil.is_separated = 0
      LIMIT 1`,
     [eudiHash]
@@ -5819,7 +5830,7 @@ function getMainDeviceForEudi(eudiHash) {
 }
 
 /**
- * Aufgabe 1175b: aregoland_id als Hauptgerät unter eudiHash setzen.
+ * Aufgabe 1175b: device_id als Hauptgerät unter eudiHash setzen.
  * Idempotent — entfernt automatisch jede frühere Hauptgerät-Zeile unter derselben EUDI.
  */
 function setMainDeviceForEudi(eudiHash, mainDeviceId, devicePubkey) {
@@ -5827,13 +5838,13 @@ function setMainDeviceForEudi(eudiHash, mainDeviceId, devicePubkey) {
   // Alle bisherigen Hauptgerät-Markierungen unter diesem EUDI löschen.
   db.run(
     `DELETE FROM aregoland_main_device
-     WHERE aregoland_id IN (
-       SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ?
+     WHERE device_id IN (
+       SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ?
      )`,
     [eudiHash]
   );
   db.run(
-    `INSERT OR REPLACE INTO aregoland_main_device (aregoland_id, device_pubkey, updated_at)
+    `INSERT OR REPLACE INTO aregoland_main_device (device_id, device_pubkey, updated_at)
      VALUES (?, ?, ?)`,
     [mainDeviceId, devicePubkey ?? '', new Date().toISOString()]
   );
@@ -5848,14 +5859,14 @@ function setMainDeviceForEudi(eudiHash, mainDeviceId, devicePubkey) {
 function pushMainDeviceChanged(eudiHash, mainDeviceId) {
   if (!eudiHash || !mainDeviceId) return;
   const linked = db.exec(
-    `SELECT aregoland_id FROM eudi_identity_link
+    `SELECT device_id FROM eudi_identity_link
      WHERE eudi_hash = ? AND is_separated = 0`,
     [eudiHash]
   );
   if (!linked.length || !linked[0].values.length) return;
   const payload = JSON.stringify({
     type: 'main_device_changed',
-    main_aregoland_id: mainDeviceId,
+    main_device_id: mainDeviceId,
     timestamp: new Date().toISOString(),
   });
   for (const row of linked[0].values) {
@@ -5879,14 +5890,14 @@ function pushMainDeviceChanged(eudiHash, mainDeviceId) {
 function pushCloudDeviceModeChanged(eudiHash, targetDeviceId, mode) {
   if (!eudiHash || !targetDeviceId) return;
   const linked = db.exec(
-    `SELECT aregoland_id FROM eudi_identity_link
+    `SELECT device_id FROM eudi_identity_link
      WHERE eudi_hash = ? AND is_separated = 0`,
     [eudiHash]
   );
   if (!linked.length || !linked[0].values.length) return;
   const payload = JSON.stringify({
     type: 'cloud_device_mode_changed',
-    target_aregoland_id: targetDeviceId,
+    target_device_id: targetDeviceId,
     mode,
     timestamp: new Date().toISOString(),
   });
@@ -5904,15 +5915,15 @@ function pushCloudDeviceModeChanged(eudiHash, targetDeviceId, mode) {
 
 /**
  * Aufgabe 1226a: Replica-Bookkeeping pro Datei. Schreibt einen Eintrag
- * `cached` oder `dropped` für (file_id, aregoland_id). UPSERT.
+ * `cached` oder `dropped` für (file_id, device_id). UPSERT.
  */
 function upsertCloudFileReplica(fileId, deviceId, status) {
   if (!db || !fileId || !deviceId) return;
   if (status !== 'cached' && status !== 'dropped') return;
   db.run(
-    `INSERT INTO user_cloud_file_replicas (file_id, aregoland_id, status, updated_at)
+    `INSERT INTO user_cloud_file_replicas (file_id, device_id, status, updated_at)
      VALUES (?, ?, ?, ?)
-     ON CONFLICT(file_id, aregoland_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
+     ON CONFLICT(file_id, device_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
     [fileId, deviceId, status, new Date().toISOString()]
   );
 }
@@ -5924,9 +5935,9 @@ function upsertCloudFileReplica(fileId, deviceId, status) {
 function listCloudFileReplicas(fileId) {
   if (!db || !fileId) return [];
   const rows = db.exec(
-    `SELECT r.aregoland_id, r.status, r.updated_at, eil.device_name
+    `SELECT r.device_id, r.status, r.updated_at, eil.device_name
        FROM user_cloud_file_replicas r
-  LEFT JOIN eudi_identity_link eil ON eil.aregoland_id = r.aregoland_id
+  LEFT JOIN eudi_identity_link eil ON eil.device_id = r.device_id
       WHERE r.file_id = ?
    ORDER BY r.updated_at DESC`,
     [fileId]
@@ -5935,7 +5946,7 @@ function listCloudFileReplicas(fileId) {
   return rows[0].values.map(([id, status, updatedAt, deviceName]) => {
     const sockets = onlineUsers.get(id);
     return {
-      aregoland_id: id,
+      device_id: id,
       status,
       updated_at: updatedAt,
       device_name: deviceName || null,
@@ -6485,7 +6496,7 @@ const server = createServer(async (req, res) => {
       // Dunkeln zu tappen. Fehlt ein user_auth-Eintrag, gilt der Default
       // „annehmen". Kind-Konten bleiben unberührt (Default 1): ihre Anfragen
       // laufen über die FSK-Treppe/Verwalter-Bridge (4.9 / 343d), nicht hier.
-      const policyRows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE aregoland_id = ?`, [targetId]);
+      const policyRows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [targetId]);
       if (policyRows.length && policyRows[0].values.length && policyRows[0].values[0][0] === 0) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'requests_disabled' }));
@@ -6552,7 +6563,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const rows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE aregoland_id = ?`, [id]);
+      const rows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [id]);
       const accept = !(rows.length && rows[0].values.length && rows[0].values[0][0] === 0);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ accept }));
@@ -6595,9 +6606,9 @@ const server = createServer(async (req, res) => {
       // Upsert: ein Erwachsener ohne user_auth-Eintrag (noch nie per WS
       // authentifiziert) bekommt hier seinen Eintrag, damit das Flag haftet.
       db.run(`
-        INSERT INTO user_auth (aregoland_id, accept_unknown_requests, letzter_heartbeat)
+        INSERT INTO user_auth (device_id, accept_unknown_requests, letzter_heartbeat)
         VALUES (?, ?, ?)
-        ON CONFLICT(aregoland_id) DO UPDATE SET accept_unknown_requests = excluded.accept_unknown_requests
+        ON CONFLICT(device_id) DO UPDATE SET accept_unknown_requests = excluded.accept_unknown_requests
       `, [id, accept, now]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, accept: accept === 1 }));
@@ -7436,10 +7447,10 @@ const server = createServer(async (req, res) => {
   //   übergebene space_id den aktuellen Übergabe-Stand (awaiting_heir). Wird
   //   vom Client beim Reconnect oder beim ersten Öffnen genutzt, um den WS-
   //   Push nachzuholen, der ggf. verpasst wurde.
-  // POST /spaces/:id/heir-accept body { aregoland_id } → Heir akzeptiert.
+  // POST /spaces/:id/heir-accept body { device_id } → Heir akzeptiert.
   //   Server schwenkt gruender_id in public_spaces + space_subscriptions auf
   //   den neuen Founder, markiert status='heir_accepted', broadcastet.
-  // POST /spaces/:id/heir-decline body { aregoland_id } → Heir lehnt ab.
+  // POST /spaces/:id/heir-decline body { device_id } → Heir lehnt ab.
   //   Server stuft current_heir_index hoch, frisches 14-Tage-Fenster
   //   (Restzeit-Cap bei grace_ends_at), broadcastet.
   if (req.method === 'GET' && req.url?.startsWith('/spaces/founder-deletion-status')) {
@@ -7475,14 +7486,14 @@ const server = createServer(async (req, res) => {
     const spaceId = decodeURIComponent(heirAcceptMatch[1]);
     try {
       const body = await readBody(req);
-      const { aregoland_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
-      if (!aregoland_id) {
+      const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
+      if (!device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
         return;
       }
       // Aufgabe 247b (Audit 6.72): Der Annehmende muss den Besitz der
-      // aregoland_id per Signatur nachweisen — sonst kann jeder, der die
+      // device_id per Signatur nachweisen — sonst kann jeder, der die
       // space_id kennt, eine fremde ID server-seitig zum Gründer schwenken
       // (gruender_id in public_spaces/space_subscriptions = Abo-Kontrolle).
       // Die Erbfolge-Reihenfolge prüfen die Clients lokal (P2P, Server kennt
@@ -7497,21 +7508,21 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const acceptCanonical = `space-heir-accept|${spaceId}|${aregoland_id}|${timestamp}`;
+      const acceptCanonical = `space-heir-accept|${spaceId}|${device_id}|${timestamp}`;
       const acceptJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(aregoland_id, signature, acceptCanonical, acceptJwk))) {
+      if (!(await verifyIdentityOwnership(device_id, signature, acceptCanonical, acceptJwk))) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const result = acceptHeirOnServer(spaceId, aregoland_id);
+      const result = acceptHeirOnServer(spaceId, device_id);
       if (!result.ok) {
         res.writeHead(result.error === 'not_found' ? 404 : 409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: result.error }));
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, space_id: spaceId, new_founder_id: aregoland_id }));
+      res.end(JSON.stringify({ ok: true, space_id: spaceId, new_founder_id: device_id }));
     } catch (err) {
       console.error('[Heir-1209] accept error:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -7525,16 +7536,16 @@ const server = createServer(async (req, res) => {
     const spaceId = decodeURIComponent(heirDeclineMatch[1]);
     try {
       const body = await readBody(req);
-      const { aregoland_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
-      if (!aregoland_id) {
+      const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
+      if (!device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
         return;
       }
       // Aufgabe 247b (Audit 6.72): Ablehnen stuft den heir-Index hoch und
       // überspringt damit einen Erben. Ohne Signatur konnte ein Außenstehender
       // per decline-Spam die ganze Erbfolge leeren (Enterben/DoS). Der
-      // Ablehnende weist daher den Besitz seiner aregoland_id nach.
+      // Ablehnende weist daher den Besitz seiner device_id nach.
       if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
@@ -7545,14 +7556,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const declineCanonical = `space-heir-decline|${spaceId}|${aregoland_id}|${timestamp}`;
+      const declineCanonical = `space-heir-decline|${spaceId}|${device_id}|${timestamp}`;
       const declineJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(aregoland_id, signature, declineCanonical, declineJwk))) {
+      if (!(await verifyIdentityOwnership(device_id, signature, declineCanonical, declineJwk))) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const result = declineHeirOnServer(spaceId, aregoland_id);
+      const result = declineHeirOnServer(spaceId, device_id);
       if (!result.ok) {
         res.writeHead(result.error === 'not_found' ? 404 : 409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: result.error }));
@@ -7744,10 +7755,10 @@ const server = createServer(async (req, res) => {
 
       // Aufgabe 359 (Schritt P): AL-H-ID je Haus per LEFT JOIN mitliefern (reiner
       // Leser; die ID-Vergabe macht POST /spaces). Spalten mit ps. qualifiziert,
-      // da al_id_registry ebenfalls eine aregoland_id-Spalte hat.
+      // da al_id_registry ebenfalls eine device_id-Spalte hat.
       // Aufgabe 193d (Audit 6.15): ps.fsk mitliefern, damit der Client die
       // Alters-Schranke anzeigen und gegen die Konto-FSK prüfen kann.
-      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.aregoland_id = ps.space_id WHERE ps.oeffentlich = 1';
+      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.device_id = ps.space_id WHERE ps.oeffentlich = 1';
       const params = [];
 
       // Aufgabe 193d: Alters-Obergrenze. Räume über der gewünschten FSK-Stufe
@@ -8097,8 +8108,8 @@ const server = createServer(async (req, res) => {
           try {
             const placeholders = memberIds.map(() => '?').join(',');
             const rows = db.exec(
-              `SELECT aregoland_id, fsk_stufe, guardian_1, guardian_2
-               FROM user_auth WHERE aregoland_id IN (${placeholders})`,
+              `SELECT device_id, fsk_stufe, guardian_1, guardian_2
+               FROM user_auth WHERE device_id IN (${placeholders})`,
               memberIds
             );
             const childSet = new Set();
@@ -8192,7 +8203,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const body = await readBody(req);
@@ -8239,8 +8250,8 @@ const server = createServer(async (req, res) => {
       if (cleanIds.length > 0) {
         const placeholders = cleanIds.map(() => '?').join(',');
         const rows = db.exec(
-          `SELECT aregoland_id, fsk_stufe, guardian_1, guardian_2
-           FROM user_auth WHERE aregoland_id IN (${placeholders})`,
+          `SELECT device_id, fsk_stufe, guardian_1, guardian_2
+           FROM user_auth WHERE device_id IN (${placeholders})`,
           cleanIds
         );
         if (rows.length && rows[0].values.length) {
@@ -8287,15 +8298,15 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { aregoland_id, scope, scope_target, reason, duration_days, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
-      if (!aregoland_id || !scope || !scope_target || !set_by) {
+      const { device_id, scope, scope_target, reason, duration_days, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
+      if (!device_id || !scope || !scope_target || !set_by) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id, scope, scope_target, set_by erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_id, scope, scope_target, set_by erforderlich' }));
         return;
       }
       if (String(set_by) !== String(callerId)) {
@@ -8313,7 +8324,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `soft-block-set|${callerId}|${aregoland_id}|${scope}|${scope_target}|${timestamp}`;
+      const canonical = `soft-block-set|${callerId}|${device_id}|${scope}|${scope_target}|${timestamp}`;
       const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -8335,13 +8346,13 @@ const server = createServer(async (req, res) => {
       const now = new Date();
       const expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
       db.run(
-        `INSERT INTO aregoland_soft_blocks (id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status)
+        `INSERT INTO aregoland_soft_blocks (id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
-        [id, String(aregoland_id), String(scope), String(scope_target), String(reason ?? ''), String(set_by), now.toISOString(), expiresAt.toISOString()]
+        [id, String(device_id), String(scope), String(scope_target), String(reason ?? ''), String(set_by), now.toISOString(), expiresAt.toISOString()]
       );
       // Online-Empfang: dem Betroffenen Bescheid geben, damit seine UI live
       // den neuen Block anzeigt (und ggf. laufende Aktionen zurückzieht).
-      const userSockets = onlineUsers.get(String(aregoland_id));
+      const userSockets = onlineUsers.get(String(device_id));
       if (userSockets) {
         const msg = JSON.stringify({ type: 'soft_block_set', id, scope, scope_target, expires_at: expiresAt.toISOString(), reason: reason ?? '' });
         for (const ws of userSockets) {
@@ -8352,7 +8363,7 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({
         ok: true,
         block: {
-          id, aregoland_id, scope, scope_target,
+          id, device_id, scope, scope_target,
           reason: String(reason ?? ''),
           set_by, set_at: now.toISOString(), expires_at: expiresAt.toISOString(),
           status: 'active',
@@ -8366,7 +8377,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // GET /soft-blocks?aregoland_id=...&ts=...&sig=...[&caller_pubkey=...]
+  // GET /soft-blocks?device_id=...&ts=...&sig=...[&caller_pubkey=...]
   // include_inactive=1 fügt expired/revoked hinzu (für Audit/History-Sicht).
   //
   // Auth (240b/B2): vorher offen — JEDER konnte zu jeder ID die Sperren samt
@@ -8383,14 +8394,14 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
-      const deviceId = url.searchParams.get('aregoland_id');
+      const deviceId = url.searchParams.get('device_id');
       if (!deviceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
         return;
       }
       const ts = Number(url.searchParams.get('ts'));
@@ -8438,7 +8449,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const id = req.url.split('/')[2];
@@ -8474,7 +8485,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT aregoland_id, scope, scope_target, status FROM aregoland_soft_blocks WHERE id = ?`,
+        `SELECT device_id, scope, scope_target, status FROM aregoland_soft_blocks WHERE id = ?`,
         [id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -8533,22 +8544,22 @@ const server = createServer(async (req, res) => {
   // bindet den Eintrag aber unfälschbar an eine echte Identität (belastbarer
   // set_by-Audit-Trail, kein anonymer Massen-Missbrauch); die Founder/Admin-Gate
   // bleibt im Client (canSetSpaceBan). Die volle Bann-Liste samt reason bekommt
-  // bei /space-bans-for-user nur der Betroffene selbst (callerId == aregoland_id).
+  // bei /space-bans-for-user nur der Betroffene selbst (callerId == device_id).
 
   if (req.method === 'POST' && req.url === '/space-ban') {
     try {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { space_id, aregoland_id, reason, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
-      if (!space_id || !aregoland_id || !set_by) {
+      const { space_id, device_id, reason, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
+      if (!space_id || !device_id || !set_by) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id, aregoland_id, set_by erforderlich' }));
+        res.end(JSON.stringify({ error: 'space_id, device_id, set_by erforderlich' }));
         return;
       }
       if (String(set_by) !== String(callerId)) {
@@ -8566,7 +8577,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `space-ban-set|${callerId}|${space_id}|${aregoland_id}|${timestamp}`;
+      const canonical = `space-ban-set|${callerId}|${space_id}|${device_id}|${timestamp}`;
       const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -8575,7 +8586,7 @@ const server = createServer(async (req, res) => {
       }
       // Doppel-Bann verhindern — gibt es schon einen aktiven Bann für diese
       // ID in diesem Space, einfach den vorhandenen zurückgeben.
-      const existing = findActiveSpaceBan(String(space_id), String(aregoland_id));
+      const existing = findActiveSpaceBan(String(space_id), String(device_id));
       if (existing) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, ban: existing, already_active: true }));
@@ -8585,17 +8596,17 @@ const server = createServer(async (req, res) => {
       // abgespaltene Profile (is_separated=1) ihren Hash mitgeben — sonst
       // würde der Bann ein abgespaltenes Zweit-Profil nicht erfassen, was
       // genau der Zweck der Aufgabe verfehlen würde.
-      const eudiHash = findEudiHashForCleanup(String(aregoland_id));
+      const eudiHash = findEudiHashForCleanup(String(device_id));
       const id = `sban-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const now = new Date().toISOString();
       db.run(
-        `INSERT INTO aregoland_space_bans (id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status)
+        `INSERT INTO aregoland_space_bans (id, space_id, device_id, eudi_hash, reason, set_by, set_at, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
-        [id, String(space_id), String(aregoland_id), eudiHash ?? null, String(reason ?? ''), String(set_by), now]
+        [id, String(space_id), String(device_id), eudiHash ?? null, String(reason ?? ''), String(set_by), now]
       );
       // Push an den Betroffenen — UI kann die „Aktive Sperren"-Sektion
       // live aktualisieren und laufende Aktionen zurückziehen.
-      const userSockets = onlineUsers.get(String(aregoland_id));
+      const userSockets = onlineUsers.get(String(device_id));
       if (userSockets) {
         const msg = JSON.stringify({ type: 'space_ban_set', id, space_id: String(space_id), reason: String(reason ?? '') });
         for (const ws of userSockets) {
@@ -8608,7 +8619,7 @@ const server = createServer(async (req, res) => {
         ban: {
           id,
           space_id: String(space_id),
-          aregoland_id: String(aregoland_id),
+          device_id: String(device_id),
           reason: String(reason ?? ''),
           set_by: String(set_by),
           set_at: now,
@@ -8633,14 +8644,14 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
-      const deviceId = url.searchParams.get('aregoland_id');
+      const deviceId = url.searchParams.get('device_id');
       if (!deviceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
         return;
       }
       const ts = Number(url.searchParams.get('ts'));
@@ -8682,7 +8693,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -8736,7 +8747,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const id = req.url.split('/')[2];
@@ -8772,7 +8783,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT space_id, aregoland_id, status FROM aregoland_space_bans WHERE id = ?`,
+        `SELECT space_id, device_id, status FROM aregoland_space_bans WHERE id = ?`,
         [id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -8823,11 +8834,11 @@ const server = createServer(async (req, res) => {
   //     gegen den im Body mitgelieferten public_key (Daemon ist noch nicht in
   //     der DB).
   //   * /space-node/claim: x-aregoland-id-Header + Signatur vom Setzer über
-  //     `claim|<token>|<space_id>|<aregoland_id>|<ts>`. `claimed_by` muss ==
+  //     `claim|<token>|<space_id>|<device_id>|<ts>`. `claimed_by` muss ==
   //     x-aregoland-id sein. Verhindert, dass jemand mit dem Pairing-Token den
   //     Daemon an einen fremden Space bindet.
   //   * DELETE /space-node/:id: x-aregoland-id-Header + Signatur über
-  //     `revoke|<node_id>|<aregoland_id>|<ts>`. `revoked_by` muss == Header.
+  //     `revoke|<node_id>|<device_id>|<ts>`. `revoked_by` muss == Header.
   // Skew-Check für alle drei Pfade: ±60 s (analog node_auth-WS).
 
   // POST /space-node/announce — Daemon meldet sich mit Token + Public-Key
@@ -8979,7 +8990,7 @@ const server = createServer(async (req, res) => {
   // Node-Objekt; die UI refresht ihre Knoten-Liste sofort.
   //
   // Auth (1220b): Header `x-aregoland-id` muss == `claimed_by` sein, plus
-  // ECDSA-Signatur über `claim|<token>|<space_id>|<aregoland_id>|<timestamp>`
+  // ECDSA-Signatur über `claim|<token>|<space_id>|<device_id>|<timestamp>`
   // mit dem User-Identity-Key. Skew ±60 s. Verhindert, dass ein Hausmitglied
   // mit Sicht auf die `space_id` und den Pairing-Token den Daemon an einen
   // fremden Space oder unter fremder Identität bindet (Audit 1218 Befund B).
@@ -8988,7 +8999,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const body = await readBody(req);
@@ -9120,7 +9131,7 @@ const server = createServer(async (req, res) => {
   // online ist — Routing-Vorrang in der Reihenfolge Knoten/Helfer/Inbox.
   //
   // Auth (Audit 248b): Header `x-aregoland-id` + ECDSA-Signatur über
-  // `list-nodes|<space_id>|<aregoland_id>|<timestamp>`, Skew ±60 s, verifiziert
+  // `list-nodes|<space_id>|<device_id>|<timestamp>`, Skew ±60 s, verifiziert
   // via verifyEcdsaSignature gegen user_directory. Vorher war der Endpoint
   // völlig offen — wer eine `space_id` kannte (steckt in Einladungs-Links),
   // bekam die komplette Knoten-Liste (IDs, Schlüssel, Label, scoped_rooms,
@@ -9143,7 +9154,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const sigParam = url.searchParams.get('signature');
@@ -9188,7 +9199,7 @@ const server = createServer(async (req, res) => {
   // { revoked_by, signature, timestamp }.
   //
   // Auth (1220b): Header `x-aregoland-id` muss == `revoked_by` sein, plus
-  // ECDSA-Signatur über `revoke|<node_id>|<aregoland_id>|<timestamp>` mit dem
+  // ECDSA-Signatur über `revoke|<node_id>|<device_id>|<timestamp>` mit dem
   // User-Identity-Key. Skew ±60 s. Die Signatur beweist nur die Identität des
   // Aufrufers — NICHT seine Berechtigung am Haus.
   //
@@ -9204,7 +9215,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const nodeId = req.url.split('/')[2];
@@ -9362,7 +9373,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const body = await readBody(req);
@@ -9458,7 +9469,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const body = await readBody(req);
@@ -9554,13 +9565,13 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const rows = db.exec(
         `SELECT id, provider, label, created_at, updated_at, last_test_at, last_test_ok
            FROM user_cloud_provider_accounts
-          WHERE owner_aregoland_id = ?
+          WHERE owner_device_id = ?
           ORDER BY created_at ASC`,
         [String(callerId)],
       );
@@ -9602,7 +9613,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -9669,7 +9680,7 @@ const server = createServer(async (req, res) => {
       const encrypted = encryptConfigJson(JSON.stringify(cleanCfg));
       db.run(
         `INSERT INTO user_cloud_provider_accounts
-           (id, owner_aregoland_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
+           (id, owner_device_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
         [accountId, owner, provider, label, encrypted, nowIso, nowIso, ''],
       );
@@ -9704,7 +9715,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -9765,7 +9776,7 @@ const server = createServer(async (req, res) => {
       const state = randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '');
       const expiresAt = Date.now() + 10 * 60 * 1000;
       db.run(
-        `INSERT INTO user_cloud_oauth_states (state, owner_aregoland_id, provider, label, expires_at)
+        `INSERT INTO user_cloud_oauth_states (state, owner_device_id, provider, label, expires_at)
          VALUES (?, ?, ?, ?, ?)`,
         [state, owner, provider, label, expiresAt],
       );
@@ -9815,7 +9826,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -9854,7 +9865,7 @@ const server = createServer(async (req, res) => {
       }
       // State konsumieren (Single-Use, TTL-Check)
       const stRows = db.exec(
-        `SELECT owner_aregoland_id, provider, label, expires_at
+        `SELECT owner_device_id, provider, label, expires_at
            FROM user_cloud_oauth_states WHERE state = ?`,
         [state],
       );
@@ -9935,7 +9946,7 @@ const server = createServer(async (req, res) => {
       const encrypted = encryptConfigJson(JSON.stringify(cleanCfg));
       db.run(
         `INSERT INTO user_cloud_provider_accounts
-           (id, owner_aregoland_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
+           (id, owner_device_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         [accountId, owner, provider, label, encrypted, nowIso, nowIso, nowIso],
       );
@@ -9968,7 +9979,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const accountId = req.url.split('/')[2];
@@ -9999,7 +10010,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const accRows = db.exec(
-        `SELECT provider FROM user_cloud_provider_accounts WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT provider FROM user_cloud_provider_accounts WHERE id = ? AND owner_device_id = ?`,
         [String(accountId), owner],
       );
       if (!accRows.length || !accRows[0].values.length) {
@@ -10047,7 +10058,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const accountId = req.url.split('/')[2];
@@ -10078,7 +10089,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const accRows = db.exec(
-        `SELECT id FROM user_cloud_provider_accounts WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT id FROM user_cloud_provider_accounts WHERE id = ? AND owner_device_id = ?`,
         [String(accountId), owner],
       );
       if (!accRows.length || !accRows[0].values.length) {
@@ -10087,7 +10098,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       db.run(
-        `DELETE FROM user_cloud_provider_accounts WHERE id = ? AND owner_aregoland_id = ?`,
+        `DELETE FROM user_cloud_provider_accounts WHERE id = ? AND owner_device_id = ?`,
         [String(accountId), owner],
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -10120,7 +10131,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -10131,15 +10142,15 @@ const server = createServer(async (req, res) => {
       let rows;
       if (isTop) {
         rows = db.exec(
-          `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
-             FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id IS NULL
+          `SELECT id, owner_device_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
+             FROM user_cloud_folders WHERE owner_device_id = ? AND parent_folder_id IS NULL
              ORDER BY name ASC`,
           [String(callerId)],
         );
       } else {
         rows = db.exec(
-          `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
-             FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id = ?
+          `SELECT id, owner_device_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
+             FROM user_cloud_folders WHERE owner_device_id = ? AND parent_folder_id = ?
              ORDER BY name ASC`,
           [String(callerId), String(parentRaw)],
         );
@@ -10166,7 +10177,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -10255,7 +10266,7 @@ const server = createServer(async (req, res) => {
       const id = generateCloudFolderId();
       const nowIso = new Date().toISOString();
       db.run(
-        `INSERT INTO user_cloud_folders (id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at)
+        `INSERT INTO user_cloud_folders (id, owner_device_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, owner, parentFolderId, name, storageProvider, storageConfig, nowIso, nowIso],
       );
@@ -10283,7 +10294,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const folderId = req.url.split('/')[2];
@@ -10323,7 +10334,7 @@ const server = createServer(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `UPDATE user_cloud_folders SET bookmark_mode = ?, updated_at = ? WHERE id = ? AND owner_aregoland_id = ?`,
+        `UPDATE user_cloud_folders SET bookmark_mode = ?, updated_at = ? WHERE id = ? AND owner_device_id = ?`,
         [enabled ? 1 : 0, nowIso, top.id, owner],
       );
       const refreshed = findCloudFolder(top.id, owner);
@@ -10349,7 +10360,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -10407,13 +10418,13 @@ const server = createServer(async (req, res) => {
       const nowIso = new Date().toISOString();
       db.run(
         `INSERT INTO user_cloud_files
-           (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes,
+           (id, owner_device_id, folder_id, name, mime_type, size_bytes,
             storage_provider, storage_key, created_at, external_url)
          VALUES (?, ?, ?, ?, ?, 0, 'bookmark', '', ?, ?)`,
         [fileId, owner, folderId, name, mimeType, nowIso, externalUrl],
       );
       const created = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
            FROM user_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -10437,7 +10448,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const folderId = req.url.split('/')[2];
@@ -10514,7 +10525,7 @@ const server = createServer(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `UPDATE user_cloud_folders SET name = ?, parent_folder_id = ?, updated_at = ? WHERE id = ? AND owner_aregoland_id = ?`,
+        `UPDATE user_cloud_folders SET name = ?, parent_folder_id = ?, updated_at = ? WHERE id = ? AND owner_device_id = ?`,
         [newName, newParent, nowIso, folderId, owner],
       );
       const folder = findCloudFolder(folderId, owner);
@@ -10535,7 +10546,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const folderId = req.url.split('/')[2];
@@ -10610,7 +10621,7 @@ const server = createServer(async (req, res) => {
       }
       // Dann DB — Reihenfolge egal, da keine FK-Constraints aktiv sind.
       for (const file of files) {
-        db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [file.id, owner]);
+        db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`, [file.id, owner]);
         // Aufgabe 1226a: Replica-Bookkeeping mit weg.
         try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [file.id]); } catch {}
         // 1243: Versions-Reihen mit weg.
@@ -10619,7 +10630,7 @@ const server = createServer(async (req, res) => {
         try { db.run(`DELETE FROM user_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
       }
       for (const f of folders) {
-        db.run(`DELETE FROM user_cloud_folders WHERE id = ? AND owner_aregoland_id = ?`, [f.id, owner]);
+        db.run(`DELETE FROM user_cloud_folders WHERE id = ? AND owner_device_id = ?`, [f.id, owner]);
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -10646,7 +10657,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const folderId = req.url.split('/')[2];
@@ -10692,7 +10703,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const folderId = req.url.split('/')[2];
@@ -10786,7 +10797,7 @@ const server = createServer(async (req, res) => {
             return;
           }
           const accRows = db.exec(
-            `SELECT provider FROM user_cloud_provider_accounts WHERE id = ? AND owner_aregoland_id = ?`,
+            `SELECT provider FROM user_cloud_provider_accounts WHERE id = ? AND owner_device_id = ?`,
             [accountId, owner],
           );
           if (!accRows.length || !accRows[0].values.length) {
@@ -10879,7 +10890,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -11471,7 +11482,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -11494,8 +11505,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_not_found' }));
         return;
       }
-      const sqlBase = `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-           FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?
+      const sqlBase = `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+           FROM user_cloud_files WHERE owner_device_id = ? AND folder_id = ?
              AND deleted_at IS NULL`;
       const rows = tagFilter
         ? db.exec(
@@ -11533,7 +11544,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -11675,7 +11686,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -11764,7 +11775,7 @@ const server = createServer(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `INSERT INTO user_cloud_files (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, deletable_after)
+        `INSERT INTO user_cloud_files (id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, deletable_after)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [fileId, owner, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, nowIso, deletableAfter || null],
       );
@@ -11776,7 +11787,7 @@ const server = createServer(async (req, res) => {
       // kann beim Quota-Fehler nachträglich einen 'dropped'-Eintrag senden.
       upsertCloudFileReplica(fileId, owner, 'cached');
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
            FROM user_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -11799,7 +11810,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -11810,7 +11821,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
         [String(fileId), String(callerId)],
       );
       if (!ownerCheck.length || !ownerCheck[0].values.length) {
@@ -11840,7 +11851,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -11864,7 +11875,7 @@ const server = createServer(async (req, res) => {
       }
       // Datei muss dem Caller gehören — kein Bookkeeping für fremde Dateien.
       const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
         [fileId, owner],
       );
       if (!ownerCheck.length || !ownerCheck[0].values.length) {
@@ -11891,7 +11902,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -11924,7 +11935,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
         [String(fileId), owner],
       );
       if (!ownerCheck.length || !ownerCheck[0].values.length) {
@@ -11952,7 +11963,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const segments = req.url.split('/');
@@ -11987,7 +11998,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
         [String(fileId), owner],
       );
       if (!ownerCheck.length || !ownerCheck[0].values.length) {
@@ -12018,7 +12029,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -12054,7 +12065,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
         [String(fileId), owner],
       );
       if (!ownerCheck.length || !ownerCheck[0].values.length) {
@@ -12070,7 +12081,7 @@ const server = createServer(async (req, res) => {
       const expiresAt = new Date(nowMs + ttlMs).toISOString();
       db.run(
         `INSERT INTO user_cloud_share_tokens
-           (token, file_id, sender_aregoland_id, sender_pubkey_fingerprint, created_at, expires_at, revoked_at)
+           (token, file_id, sender_device_id, sender_pubkey_fingerprint, created_at, expires_at, revoked_at)
          VALUES (?, ?, ?, ?, ?, ?, NULL)`,
         [token, String(fileId), owner, fingerprint, createdAt, expiresAt],
       );
@@ -12078,7 +12089,7 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({
         token,
         file_id: String(fileId),
-        sender_aregoland_id: owner,
+        sender_device_id: owner,
         sender_pubkey_fingerprint: fingerprint,
         created_at: createdAt,
         expires_at: expiresAt,
@@ -12101,12 +12112,12 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
       const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
         [String(fileId), String(callerId)],
       );
       if (!ownerCheck.length || !ownerCheck[0].values.length) {
@@ -12115,7 +12126,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT token, file_id, sender_aregoland_id, sender_pubkey_fingerprint,
+        `SELECT token, file_id, sender_device_id, sender_pubkey_fingerprint,
                 created_at, expires_at, revoked_at
            FROM user_cloud_share_tokens
           WHERE file_id = ?
@@ -12128,7 +12139,7 @@ const server = createServer(async (req, res) => {
           tokens.push({
             token: v[0],
             file_id: v[1],
-            sender_aregoland_id: v[2],
+            sender_device_id: v[2],
             sender_pubkey_fingerprint: v[3],
             created_at: v[4],
             expires_at: v[5],
@@ -12156,7 +12167,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const tokenStr = decodeURIComponent(req.url.split('/')[2] || '');
@@ -12183,7 +12194,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT file_id, sender_aregoland_id, revoked_at FROM user_cloud_share_tokens WHERE token = ? LIMIT 1`,
+        `SELECT file_id, sender_device_id, revoked_at FROM user_cloud_share_tokens WHERE token = ? LIMIT 1`,
         [tokenStr],
       );
       if (!rows.length || !rows[0].values.length) {
@@ -12221,7 +12232,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -12232,8 +12243,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), String(callerId)],
       );
       if (!rows.length || !rows[0].values.length) {
@@ -12330,7 +12341,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -12363,7 +12374,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const before = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), owner],
       );
       if (!before.length || !before[0].values.length) {
@@ -12372,11 +12383,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       db.run(
-        `UPDATE user_cloud_files SET deletable_after = ? WHERE id = ? AND owner_aregoland_id = ?`,
+        `UPDATE user_cloud_files SET deletable_after = ? WHERE id = ? AND owner_device_id = ?`,
         [deletableAfter || null, String(fileId), owner],
       );
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
            FROM user_cloud_files WHERE id = ?`,
         [String(fileId)],
       );
@@ -12398,7 +12409,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -12429,8 +12440,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), String(owner)],
       );
       if (!rows.length || !rows[0].values.length) {
@@ -12449,7 +12460,7 @@ const server = createServer(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `UPDATE user_cloud_files SET deleted_at = ? WHERE id = ? AND owner_aregoland_id = ?`,
+        `UPDATE user_cloud_files SET deleted_at = ? WHERE id = ? AND owner_device_id = ?`,
         [nowIso, String(fileId), owner],
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -12482,12 +12493,12 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-           FROM user_cloud_files WHERE owner_aregoland_id = ? AND deleted_at IS NOT NULL
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+           FROM user_cloud_files WHERE owner_device_id = ? AND deleted_at IS NOT NULL
            ORDER BY deleted_at DESC`,
         [String(callerId)],
       );
@@ -12512,7 +12523,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -12543,8 +12554,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), String(owner)],
       );
       if (!rows.length || !rows[0].values.length) {
@@ -12566,7 +12577,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       db.run(
-        `UPDATE user_cloud_files SET deleted_at = NULL WHERE id = ? AND owner_aregoland_id = ?`,
+        `UPDATE user_cloud_files SET deleted_at = NULL WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), owner],
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -12587,7 +12598,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -12618,8 +12629,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), String(owner)],
       );
       if (!rows.length || !rows[0].values.length) {
@@ -12664,7 +12675,7 @@ const server = createServer(async (req, res) => {
           }
         } catch {}
       }
-      db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [String(fileId), owner]);
+      db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`, [String(fileId), owner]);
       try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [String(fileId)]); } catch {}
       // 1243: Versions-Reihen mit weg.
       try { db.run(`DELETE FROM user_cloud_file_versions WHERE file_id = ?`, [String(fileId)]); } catch {}
@@ -12690,7 +12701,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -12720,8 +12731,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-           FROM user_cloud_files WHERE owner_aregoland_id = ? AND deleted_at IS NOT NULL`,
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+           FROM user_cloud_files WHERE owner_device_id = ? AND deleted_at IS NOT NULL`,
         [String(owner)],
       );
       const files = rows.length && rows[0].values.length
@@ -12758,7 +12769,7 @@ const server = createServer(async (req, res) => {
             }
           } catch {}
         }
-        db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [file.id, owner]);
+        db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`, [file.id, owner]);
         try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [file.id]); } catch {}
         try { db.run(`DELETE FROM user_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
         // Aufgabe 1253a: Tag-Reihen mit weg.
@@ -12794,7 +12805,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const settings = loadUserCloudSettings(String(callerId));
@@ -12816,7 +12827,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -12879,13 +12890,13 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
       const rows = db.exec(
         `SELECT ${USER_CLOUD_FILE_COLUMNS}
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), String(callerId)],
       );
       if (!rows.length || !rows[0].values.length) {
@@ -12897,7 +12908,7 @@ const server = createServer(async (req, res) => {
       const versionRows = db.exec(
         `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, created_at, archived_at
            FROM user_cloud_file_versions
-           WHERE file_id = ? AND owner_aregoland_id = ?
+           WHERE file_id = ? AND owner_device_id = ?
            ORDER BY archived_at DESC`,
         [String(fileId), String(callerId)],
       );
@@ -12940,7 +12951,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -12973,7 +12984,7 @@ const server = createServer(async (req, res) => {
       }
       const fileRows = db.exec(
         `SELECT ${USER_CLOUD_FILE_COLUMNS}
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), owner],
       );
       if (!fileRows.length || !fileRows[0].values.length) {
@@ -13077,7 +13088,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -13129,7 +13140,7 @@ const server = createServer(async (req, res) => {
       }
       const fileRows = db.exec(
         `SELECT ${USER_CLOUD_FILE_COLUMNS}
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), owner],
       );
       if (!fileRows.length || !fileRows[0].values.length) {
@@ -13162,7 +13173,7 @@ const server = createServer(async (req, res) => {
       // Schritt 1: bisherige aktuelle Version in die Versions-Tabelle.
       db.run(
         `INSERT INTO user_cloud_file_versions
-           (id, file_id, owner_aregoland_id, storage_provider, storage_key, mime_type, size_bytes, created_at, archived_at)
+           (id, file_id, owner_device_id, storage_provider, storage_key, mime_type, size_bytes, created_at, archived_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           generateCloudFileVersionId(),
@@ -13180,7 +13191,7 @@ const server = createServer(async (req, res) => {
       db.run(
         `UPDATE user_cloud_files
            SET storage_provider = ?, storage_key = ?, mime_type = ?, size_bytes = ?, created_at = ?
-         WHERE id = ? AND owner_aregoland_id = ?`,
+         WHERE id = ? AND owner_device_id = ?`,
         [storageProvider, storageKey, mimeType, sizeBytes, nowIso, String(fileId), owner],
       );
       // Schritt 3: Retention-Cleanup.
@@ -13222,7 +13233,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parts = req.url.split('/');
@@ -13256,7 +13267,7 @@ const server = createServer(async (req, res) => {
       }
       const fileRows = db.exec(
         `SELECT ${USER_CLOUD_FILE_COLUMNS}
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), owner],
       );
       if (!fileRows.length || !fileRows[0].values.length) {
@@ -13273,7 +13284,7 @@ const server = createServer(async (req, res) => {
       const vRows = db.exec(
         `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, created_at, archived_at
            FROM user_cloud_file_versions
-           WHERE id = ? AND file_id = ? AND owner_aregoland_id = ?`,
+           WHERE id = ? AND file_id = ? AND owner_device_id = ?`,
         [String(versionId), String(fileId), owner],
       );
       if (!vRows.length || !vRows[0].values.length) {
@@ -13291,7 +13302,7 @@ const server = createServer(async (req, res) => {
       // Aktuelle Werte in die Versions-Tabelle.
       db.run(
         `INSERT INTO user_cloud_file_versions
-           (id, file_id, owner_aregoland_id, storage_provider, storage_key, mime_type, size_bytes, created_at, archived_at)
+           (id, file_id, owner_device_id, storage_provider, storage_key, mime_type, size_bytes, created_at, archived_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           generateCloudFileVersionId(),
@@ -13309,12 +13320,12 @@ const server = createServer(async (req, res) => {
       db.run(
         `UPDATE user_cloud_files
            SET storage_provider = ?, storage_key = ?, mime_type = ?, size_bytes = ?, created_at = ?
-         WHERE id = ? AND owner_aregoland_id = ?`,
+         WHERE id = ? AND owner_device_id = ?`,
         [vProvider, vKey, vMime, vSize, vCreatedAt, String(fileId), owner],
       );
       // Versions-Eintrag der wiederhergestellten löschen (sie ist jetzt die aktuelle).
       db.run(
-        `DELETE FROM user_cloud_file_versions WHERE id = ? AND file_id = ? AND owner_aregoland_id = ?`,
+        `DELETE FROM user_cloud_file_versions WHERE id = ? AND file_id = ? AND owner_device_id = ?`,
         [String(versionId), String(fileId), owner],
       );
       // Retention-Cleanup (Restore zählt als „neue Version") — die alte aktuelle
@@ -13351,7 +13362,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parts = req.url.split('/');
@@ -13386,7 +13397,7 @@ const server = createServer(async (req, res) => {
       const vRows = db.exec(
         `SELECT id, file_id, storage_provider, storage_key
            FROM user_cloud_file_versions
-           WHERE id = ? AND file_id = ? AND owner_aregoland_id = ?`,
+           WHERE id = ? AND file_id = ? AND owner_device_id = ?`,
         [String(versionId), String(fileId), owner],
       );
       if (!vRows.length || !vRows[0].values.length) {
@@ -13399,7 +13410,7 @@ const server = createServer(async (req, res) => {
       const vKey = String(v[3]);
       // Datei-Eltern-Ordner für Adapter-Auflösung.
       const fileRows = db.exec(
-        `SELECT folder_id FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT folder_id FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), owner],
       );
       const folderId = fileRows.length && fileRows[0].values.length
@@ -13407,7 +13418,7 @@ const server = createServer(async (req, res) => {
       const adapter = folderId ? resolveCloudFolderAdapterByProvider(folderId, owner, vProvider) : null;
       await bestEffortDeleteStorage(adapter, vKey, 'Version-Delete');
       db.run(
-        `DELETE FROM user_cloud_file_versions WHERE id = ? AND file_id = ? AND owner_aregoland_id = ?`,
+        `DELETE FROM user_cloud_file_versions WHERE id = ? AND file_id = ? AND owner_device_id = ?`,
         [String(versionId), String(fileId), owner],
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -13429,7 +13440,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -13467,7 +13478,7 @@ const server = createServer(async (req, res) => {
       }
       const fileRows = db.exec(
         `SELECT ${USER_CLOUD_FILE_COLUMNS}
-           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+           FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), owner],
       );
       if (!fileRows.length || !fileRows[0].values.length) {
@@ -13478,7 +13489,7 @@ const server = createServer(async (req, res) => {
       const file = cloudFileRowToPublic(fileRows[0].values[0]);
       db.run(
         `UPDATE user_cloud_files SET retention_mode = ?, retention_value = ?
-           WHERE id = ? AND owner_aregoland_id = ?`,
+           WHERE id = ? AND owner_device_id = ?`,
         [retention.mode, retention.value === null ? null : Number(retention.value), String(fileId), owner],
       );
       // Sofort-Cleanup mit der neuen effektiven Policy.
@@ -13551,7 +13562,7 @@ const server = createServer(async (req, res) => {
       file_id: row[1],
       owner_type: row[2],
       owner_id: row[3],
-      signer_aregoland_id: row[4],
+      signer_device_id: row[4],
       signature_format: row[5],
       file_hash: row[6],
       signature_blob: row[7],
@@ -13564,7 +13575,7 @@ const server = createServer(async (req, res) => {
   function findOwnedFileForSignature(ownerType, ownerId, fileId) {
     if (ownerType === 'user') {
       const rows = db.exec(
-        `SELECT id FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        `SELECT id FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), String(ownerId)],
       );
       return rows.length && rows[0].values.length ? { id: rows[0].values[0][0] } : null;
@@ -13580,23 +13591,23 @@ const server = createServer(async (req, res) => {
   }
 
   // POST /file-signature — neue Signatur registrieren.
-  // Body: { owner_type, owner_id, file_id, signer_aregoland_id,
+  // Body: { owner_type, owner_id, file_id, signer_device_id,
   //         signature_format ('pades'|'detached'), file_hash, signature, timestamp }
-  // Auth: Header `x-aregoland-id` == signer_aregoland_id. ECDSA-Signatur über
+  // Auth: Header `x-aregoland-id` == signer_device_id. ECDSA-Signatur über
   //       `file-sign|<owner_type>|<owner_id>|<file_id>|<signer>|<file_hash>|<signature_format>|<timestamp>`.
   if (req.method === 'POST' && req.url === '/file-signature') {
     try {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
       const ownerType = String(parsed.owner_type || '');
       const ownerId = String(parsed.owner_id || '');
       const fileId = String(parsed.file_id || '');
-      const signerId = String(parsed.signer_aregoland_id || '');
+      const signerId = String(parsed.signer_device_id || '');
       const signatureFormat = String(parsed.signature_format || 'detached');
       const fileHash = String(parsed.file_hash || '');
       const signature = parsed.signature;
@@ -13659,7 +13670,7 @@ const server = createServer(async (req, res) => {
       const eudiHashStatus = 'aregoland_stub';
       db.run(
         `INSERT INTO file_signatures
-          (id, file_id, owner_type, owner_id, signer_aregoland_id,
+          (id, file_id, owner_type, owner_id, signer_device_id,
            signature_format, file_hash, signature_blob, eudi_hash,
            eudi_hash_status, signed_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -13668,7 +13679,7 @@ const server = createServer(async (req, res) => {
          eudiHashStatus, signedAtIso],
       );
       const rows = db.exec(
-        `SELECT id, file_id, owner_type, owner_id, signer_aregoland_id,
+        `SELECT id, file_id, owner_type, owner_id, signer_device_id,
                 signature_format, file_hash, signature_blob, eudi_hash,
                 eudi_hash_status, signed_at
            FROM file_signatures WHERE id = ?`,
@@ -13694,7 +13705,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -13707,7 +13718,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, file_id, owner_type, owner_id, signer_aregoland_id,
+        `SELECT id, file_id, owner_type, owner_id, signer_device_id,
                 signature_format, file_hash, signature_blob, eudi_hash,
                 eudi_hash_status, signed_at
            FROM file_signatures
@@ -13731,19 +13742,19 @@ const server = createServer(async (req, res) => {
   // DELETE /file-signature/:id — Signatur entfernen.
   // Nur der ursprüngliche Signierer darf löschen — Eigentümer einer Datei
   // kann nicht stillschweigend fremde Signaturen tilgen.
-  // Body: { signer_aregoland_id, signature, timestamp }
+  // Body: { signer_device_id, signature, timestamp }
   // Canonical: `file-signature-delete|<id>|<signer>|<ts>`
   if (req.method === 'DELETE' && req.url.startsWith('/file-signature/')) {
     try {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const id = req.url.split('/')[2];
       const parsed = JSON.parse((await readBody(req)) || '{}');
-      const signerId = String(parsed.signer_aregoland_id || '');
+      const signerId = String(parsed.signer_device_id || '');
       const signature = parsed.signature;
       const timestamp = parsed.timestamp;
       if (!signerId || signerId !== String(callerId)) {
@@ -13769,7 +13780,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT signer_aregoland_id FROM file_signatures WHERE id = ?`,
+        `SELECT signer_device_id FROM file_signatures WHERE id = ?`,
         [String(id)],
       );
       if (!rows.length || !rows[0].values.length) {
@@ -13802,12 +13813,12 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const id = req.url.split('/')[2];
       const rows = db.exec(
-        `SELECT id, file_id, owner_type, owner_id, signer_aregoland_id,
+        `SELECT id, file_id, owner_type, owner_id, signer_device_id,
                 signature_format, file_hash, signature_blob, eudi_hash,
                 eudi_hash_status, signed_at
            FROM file_signatures WHERE id = ?`,
@@ -13827,8 +13838,8 @@ const server = createServer(async (req, res) => {
       let signerPublicKeyJwk = null;
       try {
         const keyRows = db.exec(
-          `SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`,
-          [String(sig.signer_aregoland_id)],
+          `SELECT public_key_jwk FROM user_directory WHERE device_id = ?`,
+          [String(sig.signer_device_id)],
         );
         if (keyRows.length && keyRows[0].values.length && keyRows[0].values[0][0]) {
           signerPublicKeyJwk = JSON.parse(keyRows[0].values[0][0]);
@@ -13845,7 +13856,7 @@ const server = createServer(async (req, res) => {
         file_id: sig.file_id,
         owner_type: sig.owner_type,
         owner_id: sig.owner_id,
-        signer_aregoland_id: sig.signer_aregoland_id,
+        signer_device_id: sig.signer_device_id,
         signer_public_key_jwk: signerPublicKeyJwk,
         signature_format: sig.signature_format,
         file_hash: sig.file_hash,
@@ -13883,7 +13894,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -13898,14 +13909,14 @@ const server = createServer(async (req, res) => {
       let rows;
       if (isTop) {
         rows = db.exec(
-          `SELECT id, owner_space_id, parent_folder_id, name, created_by_aregoland_id, created_at, updated_at
+          `SELECT id, owner_space_id, parent_folder_id, name, created_by_device_id, created_at, updated_at
              FROM space_cloud_folders WHERE owner_space_id = ? AND parent_folder_id IS NULL
              ORDER BY name ASC`,
           [String(spaceId)],
         );
       } else {
         rows = db.exec(
-          `SELECT id, owner_space_id, parent_folder_id, name, created_by_aregoland_id, created_at, updated_at
+          `SELECT id, owner_space_id, parent_folder_id, name, created_by_device_id, created_at, updated_at
              FROM space_cloud_folders WHERE owner_space_id = ? AND parent_folder_id = ?
              ORDER BY name ASC`,
           [String(spaceId), String(parentRaw)],
@@ -13931,7 +13942,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -13985,7 +13996,7 @@ const server = createServer(async (req, res) => {
       const id = generateSpaceCloudFolderId();
       const nowIso = new Date().toISOString();
       db.run(
-        `INSERT INTO space_cloud_folders (id, owner_space_id, parent_folder_id, name, created_by_aregoland_id, created_at, updated_at)
+        `INSERT INTO space_cloud_folders (id, owner_space_id, parent_folder_id, name, created_by_device_id, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [id, spaceId, parentFolderId, name, createdBy, nowIso, nowIso],
       );
@@ -14007,7 +14018,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const folderId = req.url.split('/')[2];
@@ -14110,7 +14121,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const folderId = req.url.split('/')[2];
@@ -14229,7 +14240,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -14279,7 +14290,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const folderId = req.url.split('/')[2];
@@ -14405,7 +14416,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -14437,7 +14448,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_not_found' }));
         return;
       }
-      const sqlBase = `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+      const sqlBase = `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?
              AND deleted_at IS NULL`;
       const rows = tagFilter
@@ -14552,7 +14563,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -14636,14 +14647,14 @@ const server = createServer(async (req, res) => {
           } else {
             url = await entry.adapter.getUploadUrl(storageKey, mimeType);
             // 1227c: Cross-Device-Bridge-Token für die Haus-Wolke.
-            // `config.owner_aregoland_id` zeigt auf den Storage-Eigentümer
+            // `config.owner_device_id` zeigt auf den Storage-Eigentümer
             // (typisch der Verwalter, der die Chain gesetzt hat). Wenn er
             // im Eintrag fehlt, fallen wir auf den Aufrufer zurück — sodass
             // der Self-Hosting-Fall (Verwalter ruft selbst auf) ohne extra
             // Setup funktioniert.
             if (entry.provider === 'aregoland-desktop') {
               const cfg = entry.config || {};
-              const ownerId = String(cfg.owner_aregoland_id || callerId);
+              const ownerId = String(cfg.owner_device_id || callerId);
               bridgeToken = mintProxyToken({
                 scope: 'aregoland-desktop-bridge',
                 op: 'upload',
@@ -14697,7 +14708,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -14790,12 +14801,12 @@ const server = createServer(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after)
+        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso, mlsEpoch, deletableAfter || null],
       );
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -14818,7 +14829,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -14891,7 +14902,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const segments = req.url.split('/');
@@ -14970,7 +14981,7 @@ const server = createServer(async (req, res) => {
   // reserviert die zwei File-IDs + Storage-Keys atomar.
   //
   // POST /space-cloud-file/cross-owner/upload-urls — Body:
-  //   { space_id, folder_id, requested_by, recipient_aregoland_id,
+  //   { space_id, folder_id, requested_by, recipient_device_id,
   //     mime_type?, signature, timestamp }
   //
   // Canonical:
@@ -14981,20 +14992,20 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
       const spaceId = String(parsed.space_id || '');
       const folderId = String(parsed.folder_id || '');
       const requestedBy = String(parsed.requested_by || '');
-      const recipient = String(parsed.recipient_aregoland_id || '');
+      const recipient = String(parsed.recipient_device_id || '');
       const mimeType = String(parsed.mime_type || 'application/octet-stream');
       const signature = parsed.signature;
       const timestamp = parsed.timestamp;
       if (!spaceId || !folderId || !recipient) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id, folder_id und recipient_aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'space_id, folder_id und recipient_device_id erforderlich' }));
         return;
       }
       if (!requestedBy || requestedBy !== String(callerId)) {
@@ -15031,7 +15042,7 @@ const server = createServer(async (req, res) => {
       // Adressat muss im user_directory bekannt sein (sonst hat er keinen
       // Public-Key, mit dem der Sender verschlüsseln könnte).
       const recipRows = db.exec(
-        `SELECT aregoland_id FROM user_directory WHERE aregoland_id = ?`,
+        `SELECT device_id FROM user_directory WHERE device_id = ?`,
         [recipient],
       );
       if (!recipRows.length || !recipRows[0].values.length) {
@@ -15117,7 +15128,7 @@ const server = createServer(async (req, res) => {
   // dem Doppel-Upload. Server legt die Haus-Wolke-Reihe + die Patient-Wolke-
   // Reihe an und verlinkt sie über recipient_user_file_id ↔ source_space_file_id.
   //
-  // Body: { space_id, space_name, committed_by, recipient_aregoland_id,
+  // Body: { space_id, space_name, committed_by, recipient_device_id,
   //         space_file_id, space_storage_key,
   //         patient_file_id, patient_storage_key,
   //         name, mime_type, size_bytes,
@@ -15133,14 +15144,14 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
       const spaceId = String(parsed.space_id || '');
       const spaceName = String(parsed.space_name || '').trim();
       const committedBy = String(parsed.committed_by || '');
-      const recipient = String(parsed.recipient_aregoland_id || '');
+      const recipient = String(parsed.recipient_device_id || '');
       const spaceFileId = String(parsed.space_file_id || '');
       const spaceStorageKey = String(parsed.space_storage_key || '');
       const patientFileId = String(parsed.patient_file_id || '');
@@ -15238,8 +15249,8 @@ const server = createServer(async (req, res) => {
       db.run(
         `INSERT INTO space_cloud_files
            (id, owner_space_id, folder_id, name, mime_type, size_bytes,
-            storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch,
-            deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at)
+            storage_provider, storage_key, created_by_device_id, created_at, mls_epoch,
+            deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [spaceFileId, spaceId, folderId, name, mimeType, sizeBytes,
          spaceProvider, spaceStorageKey, committedBy, nowIso, mlsEpoch,
@@ -15247,7 +15258,7 @@ const server = createServer(async (req, res) => {
       );
       db.run(
         `INSERT INTO user_cloud_files
-           (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes,
+           (id, owner_device_id, folder_id, name, mime_type, size_bytes,
             storage_provider, storage_key, created_at,
             deletable_after, source_space_id, source_space_file_id, source_space_name, received_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -15256,12 +15267,12 @@ const server = createServer(async (req, res) => {
          deletableAfter || null, spaceId, spaceFileId, spaceName || null, nowIso],
       );
       const spaceRows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ?`,
         [spaceFileId],
       );
       const patientRows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
            FROM user_cloud_files WHERE id = ?`,
         [patientFileId],
       );
@@ -15273,7 +15284,7 @@ const server = createServer(async (req, res) => {
       // authentifizierten Sync-Pfad und zeigt selbst den Banner.
       try {
         const tokenRows = db.exec(
-          `SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`,
+          `SELECT token, provider FROM push_tokens WHERE device_id = ?`,
           [recipient],
         );
         if (tokenRows.length && tokenRows[0].values.length) {
@@ -15303,7 +15314,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -15323,7 +15334,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -15363,10 +15374,10 @@ const server = createServer(async (req, res) => {
         downloadUrl = await adapter.getFileUrl(file.storage_key);
         // 1227c: Bridge-Token für Haus-Wolke-Downloads aus einem anderen
         // Mitglied-Gerät. Owner = Verwalter, der den Eintrag gesetzt hat
-        // (`config.owner_aregoland_id`), Fallback: Aufrufer (Self-Hosting).
+        // (`config.owner_device_id`), Fallback: Aufrufer (Self-Hosting).
         if (adapter.provider === 'aregoland-desktop') {
           const chainEntry = resolveSpaceCloudChain(spaceId, file.folder_id)?.find(c => c.provider === 'aregoland-desktop');
-          const ownerId = String(chainEntry?.config?.owner_aregoland_id || callerId);
+          const ownerId = String(chainEntry?.config?.owner_device_id || callerId);
           downloadBridgeToken = mintProxyToken({
             scope: 'aregoland-desktop-bridge',
             op: 'download',
@@ -15404,7 +15415,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -15462,7 +15473,7 @@ const server = createServer(async (req, res) => {
         [deletableAfter || null, String(fileId), String(spaceId)],
       );
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ?`,
         [String(fileId)],
       );
@@ -15484,7 +15495,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -15528,7 +15539,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -15572,7 +15583,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -15591,7 +15602,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE owner_space_id = ? AND deleted_at IS NOT NULL
            ORDER BY deleted_at DESC`,
         [String(spaceId)],
@@ -15617,7 +15628,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -15660,7 +15671,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -15703,7 +15714,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -15746,7 +15757,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -15817,7 +15828,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -15859,7 +15870,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE owner_space_id = ? AND deleted_at IS NOT NULL`,
         [String(spaceId)],
       );
@@ -15928,7 +15939,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -15957,7 +15968,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parsed = JSON.parse((await readBody(req)) || '{}');
@@ -16022,7 +16033,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -16053,7 +16064,7 @@ const server = createServer(async (req, res) => {
       }
       const current = spaceCloudFileRowToPublic(rows[0].values[0]);
       const versionRows = db.exec(
-        `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_aregoland_id, created_at, archived_at
+        `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at
            FROM space_cloud_file_versions
            WHERE file_id = ? AND owner_space_id = ?
            ORDER BY archived_at DESC`,
@@ -16068,7 +16079,7 @@ const server = createServer(async (req, res) => {
             mime_type: String(v[4]),
             size_bytes: Number(v[5]) || 0,
             mls_epoch: v[6] === null || v[6] === undefined ? null : Number(v[6]),
-            created_by_aregoland_id: String(v[7]),
+            created_by_device_id: String(v[7]),
             created_at: String(v[8]),
             archived_at: String(v[9]),
           }))
@@ -16100,7 +16111,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -16195,7 +16206,7 @@ const server = createServer(async (req, res) => {
             url = await entry.adapter.getUploadUrl(storageKey, mimeType);
             if (entry.provider === 'aregoland-desktop') {
               const cfg = entry.config || {};
-              const ownerId = String(cfg.owner_aregoland_id || callerId);
+              const ownerId = String(cfg.owner_device_id || callerId);
               bridgeToken = mintProxyToken({
                 scope: 'aregoland-desktop-bridge',
                 op: 'upload',
@@ -16251,7 +16262,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -16342,7 +16353,7 @@ const server = createServer(async (req, res) => {
       // Schritt 1: alte aktuelle Version in Versions-Tabelle.
       db.run(
         `INSERT INTO space_cloud_file_versions
-           (id, file_id, owner_space_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_aregoland_id, created_at, archived_at)
+           (id, file_id, owner_space_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           generateCloudFileVersionId(),
@@ -16353,7 +16364,7 @@ const server = createServer(async (req, res) => {
           file.mime_type,
           file.size_bytes,
           file.mls_epoch === null ? null : Number(file.mls_epoch),
-          file.created_by_aregoland_id,
+          file.created_by_device_id,
           file.created_at,
           nowIso,
         ],
@@ -16362,7 +16373,7 @@ const server = createServer(async (req, res) => {
       db.run(
         `UPDATE space_cloud_files
            SET storage_provider = ?, storage_key = ?, mime_type = ?, size_bytes = ?,
-               mls_epoch = ?, created_by_aregoland_id = ?, created_at = ?
+               mls_epoch = ?, created_by_device_id = ?, created_at = ?
          WHERE id = ? AND owner_space_id = ?`,
         [storageProvider, storageKey, mimeType, sizeBytes, mlsEpoch, committedBy, nowIso, String(fileId), spaceId],
       );
@@ -16398,7 +16409,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parts = req.url.split('/');
@@ -16459,7 +16470,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const vRows = db.exec(
-        `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_aregoland_id, created_at, archived_at
+        `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at
            FROM space_cloud_file_versions
            WHERE id = ? AND file_id = ? AND owner_space_id = ?`,
         [String(versionId), String(fileId), spaceId],
@@ -16480,7 +16491,7 @@ const server = createServer(async (req, res) => {
       const nowIso = new Date().toISOString();
       db.run(
         `INSERT INTO space_cloud_file_versions
-           (id, file_id, owner_space_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_aregoland_id, created_at, archived_at)
+           (id, file_id, owner_space_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           generateCloudFileVersionId(),
@@ -16491,7 +16502,7 @@ const server = createServer(async (req, res) => {
           file.mime_type,
           file.size_bytes,
           file.mls_epoch === null ? null : Number(file.mls_epoch),
-          file.created_by_aregoland_id,
+          file.created_by_device_id,
           file.created_at,
           nowIso,
         ],
@@ -16499,7 +16510,7 @@ const server = createServer(async (req, res) => {
       db.run(
         `UPDATE space_cloud_files
            SET storage_provider = ?, storage_key = ?, mime_type = ?, size_bytes = ?,
-               mls_epoch = ?, created_by_aregoland_id = ?, created_at = ?
+               mls_epoch = ?, created_by_device_id = ?, created_at = ?
          WHERE id = ? AND owner_space_id = ?`,
         [vProvider, vKey, vMime, vSize, vMlsEpoch, vCreatedBy, vCreatedAt, String(fileId), spaceId],
       );
@@ -16538,7 +16549,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const parts = req.url.split('/');
@@ -16627,7 +16638,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -16731,7 +16742,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const fileId = req.url.split('/')[2];
@@ -16760,7 +16771,7 @@ const server = createServer(async (req, res) => {
       }
       const fileRows = db.exec(
         `SELECT source_space_id, source_space_file_id FROM user_cloud_files
-           WHERE id = ? AND owner_aregoland_id = ?`,
+           WHERE id = ? AND owner_device_id = ?`,
         [String(fileId), owner],
       );
       if (!fileRows.length || !fileRows[0].values.length) {
@@ -16778,7 +16789,7 @@ const server = createServer(async (req, res) => {
       // statt eine zweite anzulegen (Doppel-Klick-Schutz).
       const existing = db.exec(
         `SELECT id FROM space_cloud_file_delete_requests
-           WHERE space_file_id = ? AND requested_by_aregoland_id = ? AND status = 'pending'`,
+           WHERE space_file_id = ? AND requested_by_device_id = ? AND status = 'pending'`,
         [String(sourceSpaceFileId), owner],
       );
       let requestId;
@@ -16789,7 +16800,7 @@ const server = createServer(async (req, res) => {
         const nowIso = new Date().toISOString();
         db.run(
           `INSERT INTO space_cloud_file_delete_requests
-             (id, space_file_id, owner_space_id, requested_by_aregoland_id, reason, status, created_at)
+             (id, space_file_id, owner_space_id, requested_by_device_id, reason, status, created_at)
              VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
           [requestId, String(sourceSpaceFileId), String(sourceSpaceId), owner, reason, nowIso],
         );
@@ -16804,7 +16815,7 @@ const server = createServer(async (req, res) => {
           );
           if (founderRows.length && founderRows[0].values.length) {
             const founder = String(founderRows[0].values[0][0]);
-            const tokRows = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [founder]);
+            const tokRows = db.exec(`SELECT token, provider FROM push_tokens WHERE device_id = ?`, [founder]);
             if (tokRows.length && tokRows[0].values.length) {
               for (const [token, provider] of tokRows[0].values) {
                 try {
@@ -16836,7 +16847,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const url = new URL(req.url, 'http://x');
@@ -16857,8 +16868,8 @@ const server = createServer(async (req, res) => {
       }
       const sqlStatus = status === 'all' ? '%' : status;
       const rows = db.exec(
-        `SELECT id, space_file_id, owner_space_id, requested_by_aregoland_id, reason, status,
-                decided_by_aregoland_id, decided_at, decided_reason, created_at
+        `SELECT id, space_file_id, owner_space_id, requested_by_device_id, reason, status,
+                decided_by_device_id, decided_at, decided_reason, created_at
            FROM space_cloud_file_delete_requests
           WHERE owner_space_id = ? AND status LIKE ?
           ORDER BY created_at DESC`,
@@ -16871,10 +16882,10 @@ const server = createServer(async (req, res) => {
             id: String(r[0]),
             space_file_id: String(r[1]),
             owner_space_id: String(r[2]),
-            requested_by_aregoland_id: String(r[3]),
+            requested_by_device_id: String(r[3]),
             reason: r[4] ? String(r[4]) : '',
             status: String(r[5]),
-            decided_by_aregoland_id: r[6] ? String(r[6]) : '',
+            decided_by_device_id: r[6] ? String(r[6]) : '',
             decided_at: r[7] ? String(r[7]) : '',
             decided_reason: r[8] ? String(r[8]) : '',
             created_at: String(r[9]),
@@ -16902,7 +16913,7 @@ const server = createServer(async (req, res) => {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
       const requestId = req.url.split('/')[3];
@@ -16969,14 +16980,14 @@ const server = createServer(async (req, res) => {
       const newStatus = decision === 'accept' ? 'accepted' : 'rejected';
       db.run(
         `UPDATE space_cloud_file_delete_requests
-            SET status = ?, decided_by_aregoland_id = ?, decided_at = ?, decided_reason = ?
+            SET status = ?, decided_by_device_id = ?, decided_at = ?, decided_reason = ?
           WHERE id = ?`,
         [newStatus, decidedBy, nowIso, reason, String(requestId)],
       );
       if (decision === 'accept') {
         // Kaskaden-Löschung: Haus-Reihe + Patient-Reihe + beide Storage-Blobs.
         const spaceFileRow = db.exec(
-          `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+          `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
              FROM space_cloud_files WHERE id = ?`,
           [String(spaceFileId)],
         );
@@ -16999,7 +17010,7 @@ const server = createServer(async (req, res) => {
           } catch {}
           if (spaceFile.recipient_user_file_id) {
             const patientRows = db.exec(
-              `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+              `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
                  FROM user_cloud_files WHERE id = ?`,
               [spaceFile.recipient_user_file_id],
             );
@@ -17008,7 +17019,7 @@ const server = createServer(async (req, res) => {
               if (!patientFile.external_url) {
                 try {
                   const adapter = resolveCloudFolderAdapterByProvider(
-                    patientFile.folder_id, patientFile.owner_aregoland_id, patientFile.storage_provider,
+                    patientFile.folder_id, patientFile.owner_device_id, patientFile.storage_provider,
                   );
                   if (adapter) await adapter.deleteFile(patientFile.storage_key);
                 } catch (storageErr) {
@@ -17020,7 +17031,7 @@ const server = createServer(async (req, res) => {
               // Aufgabe 1229a: Signaturen zur Patient-Datei mit weg.
               try {
                 db.run(`DELETE FROM file_signatures WHERE owner_type = 'user' AND file_id = ? AND owner_id = ?`,
-                       [patientFile.id, patientFile.owner_aregoland_id]);
+                       [patientFile.id, patientFile.owner_device_id]);
               } catch {}
             }
           }
@@ -17289,7 +17300,7 @@ const server = createServer(async (req, res) => {
       // 344a: zusätzlich jedes Konto unter FSK 16 — nicht nur verwaltete Kind-Konten,
       // auch unverifizierte/niedrig eingestufte Konten. Spiegelt die Client-Sperre
       // im PrivacyTab (Schalter „Öffentlich auffindbar" ist dort gesperrt).
-      const guardianRows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [deviceId]);
+      const guardianRows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
       if (guardianRows.length && guardianRows[0].values.length) {
         const [g1, g2, fskStufe] = guardianRows[0].values[0];
         if (g1 || g2) {
@@ -17334,7 +17345,7 @@ const server = createServer(async (req, res) => {
         }
       }
       const dirDataToVerify = deviceId + 'directory' + timestamp;
-      const existingDirKey = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [deviceId]);
+      const existingDirKey = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [deviceId]);
       const hasDirKey = existingDirKey.length && existingDirKey[0].values.length && existingDirKey[0].values[0][0];
       let dirValid = false;
       if (publicKeyJwk) {
@@ -17352,9 +17363,9 @@ const server = createServer(async (req, res) => {
       // gelieferten Wert übernehmen. Die Suche trennt darüber nach FSK-Band.
       const dirFsk = getAccountFsk(deviceId);
       db.run(
-        `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, fsk_stufe, show_al_id, updated_at)
+        `INSERT INTO user_directory (device_id, display_name, first_name, last_name, nickname, public_key_jwk, fsk_stufe, show_al_id, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(aregoland_id) DO UPDATE SET
+         ON CONFLICT(device_id) DO UPDATE SET
            display_name = excluded.display_name,
            first_name = excluded.first_name,
            last_name = excluded.last_name,
@@ -17410,7 +17421,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Löschung nicht vom Inhaber autorisiert' }));
         return;
       }
-      db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [deviceId]);
+      db.run(`DELETE FROM user_directory WHERE device_id = ?`, [deviceId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -17419,7 +17430,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── 1226b: GET /directory/public-key?aregoland_id=… — Public-Key für
+  // ── 1226b: GET /directory/public-key?device_id=… — Public-Key für
   // Cross-Owner-Verschlüsselung. Sender braucht den ECDH-fähigen P-256-
   // Public-Key des Adressaten, um die PWCv1-Patient-Kopie zu wrappen.
   // Antwort enthält den JWK (als ECDSA registriert; Client re-importiert ihn
@@ -17427,14 +17438,14 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url?.startsWith('/directory/public-key')) {
     try {
       const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
-      const id = (params.get('aregoland_id') ?? '').trim();
+      const id = (params.get('device_id') ?? '').trim();
       if (!id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_required' }));
+        res.end(JSON.stringify({ error: 'device_id_required' }));
         return;
       }
       const rows = db.exec(
-        `SELECT public_key_jwk, display_name FROM user_directory WHERE aregoland_id = ?`,
+        `SELECT public_key_jwk, display_name FROM user_directory WHERE device_id = ?`,
         [id],
       );
       if (!rows.length || !rows[0].values.length) {
@@ -17458,7 +17469,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
-        aregoland_id: id,
+        device_id: id,
         display_name: displayName ? String(displayName) : '',
         public_key_jwk: publicKeyJwk,
       }));
@@ -17557,22 +17568,22 @@ const server = createServer(async (req, res) => {
       let nameFilter = '';
       if (hasQuery) {
         const like = `%${q}%`;
-        nameFilter = '(ud.aregoland_id LIKE ? OR ud.display_name LIKE ? OR ud.first_name LIKE ? OR ud.last_name LIKE ? OR ud.nickname LIKE ?) AND ';
+        nameFilter = '(ud.device_id LIKE ? OR ud.display_name LIKE ? OR ud.first_name LIKE ? OR ud.last_name LIKE ? OR ud.nickname LIKE ?) AND ';
         sqlParams.push(like, like, like, like, like);
       }
       sqlParams.push(searcherIsAdult ? 1 : 0, searcherId);
       const limit = hasQuery ? 20 : 100;
       // Aufgabe 359: AL-ID je Treffer per LEFT JOIN mitliefern (reiner Leser, die
       // Suche vergibt keine ID — das tun POST /directory und /whoami). Spalten
-      // mit ud. qualifiziert, da al_id_registry ebenfalls eine aregoland_id hat.
+      // mit ud. qualifiziert, da al_id_registry ebenfalls eine device_id hat.
       const rows = db.exec(
-        `SELECT ud.aregoland_id, ud.display_name, ud.first_name, ud.last_name, ud.nickname, reg.al_id, ud.show_al_id
+        `SELECT ud.device_id, ud.display_name, ud.first_name, ud.last_name, ud.nickname, reg.al_id, ud.show_al_id
          FROM user_directory ud
-         LEFT JOIN al_id_registry reg ON reg.aregoland_id = ud.aregoland_id
+         LEFT JOIN al_id_registry reg ON reg.device_id = ud.device_id
          WHERE ${nameFilter}((ud.fsk_stufe >= 18) = ?)
-           AND ud.aregoland_id != ?
-           AND ud.aregoland_id NOT IN (
-             SELECT aregoland_id FROM user_auth
+           AND ud.device_id != ?
+           AND ud.device_id NOT IN (
+             SELECT device_id FROM user_auth
              WHERE (guardian_1 IS NOT NULL AND guardian_1 != '')
                 OR (guardian_2 IS NOT NULL AND guardian_2 != '')
            )
@@ -17703,7 +17714,7 @@ const server = createServer(async (req, res) => {
   // ── POST /support — Support-Nachricht als Forgejo-Issue/Kommentar ───────────
   // Body (JSON):
   //   message         — Pflicht, Chat-Text
-  //   aregoland_id    — Pflicht (sekundärer Rate-Limit-Schlüssel, frei wählbar,
+  //   device_id    — Pflicht (sekundärer Rate-Limit-Schlüssel, frei wählbar,
   //                     landet nicht im Issue; primäre Bremse ist die Client-IP)
   //   issue_number    — optional: wenn gesetzt, wird ein Kommentar am bestehenden
   //                     Issue angehängt (15-Min-Aggregation, Entscheidung Client-seitig)
@@ -17738,23 +17749,23 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_json' }));
         return;
       }
-      const { message, aregoland_id, issue_number, version, platform, locale, labels, screenshots } = payload;
-      if (!message || !aregoland_id) {
+      const { message, device_id, issue_number, version, platform, locale, labels, screenshots } = payload;
+      if (!message || !device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'message und aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'message und device_id erforderlich' }));
         return;
       }
 
       // Rate-Limiting: max 5 Nachrichten pro 10 Sekunden pro Aregoland-ID
       const now = Date.now();
-      const timestamps = (supportRateLimit.get(aregoland_id) ?? []).filter(t => t > now - 10_000);
+      const timestamps = (supportRateLimit.get(device_id) ?? []).filter(t => t > now - 10_000);
       if (timestamps.length >= 5) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limited' }));
         return;
       }
       timestamps.push(now);
-      supportRateLimit.set(aregoland_id, timestamps);
+      supportRateLimit.set(device_id, timestamps);
 
       if (!FORGEJO_SUPPORT_BOT_TOKEN) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
@@ -18537,12 +18548,12 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /whoami/:aregoland_id — Server als einzige Wahrheitsquelle ──────────────
+  // ── GET /whoami/:device_id — Server als einzige Wahrheitsquelle ──────────────
   // Aufgabe 280: Sensible Felder (guardian_1/2, is_child, linked_children inkl.
   // Kind-Klarnamen/Spitznamen) gibt der Endpoint NUR gegen einen Eigentümer-
   // Nachweis heraus. Ohne gültige Signatur liefert er ausschließlich unsensible
   // Konto-Felder (FSK, Anruf-Einstellungen). Der Nachweis ist eine ECDSA-Signatur
-  // über `<aregoland_id>whoami<ts>` (gleiche Bauart wie die anderen signierten
+  // über `<device_id>whoami<ts>` (gleiche Bauart wie die anderen signierten
   // Endpoints): geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht
   // im Verzeichnis stehen (Kinder, 1186d) — gegen einen mitgelieferten Public-Key,
   // dessen Fingerabdruck die ID ergibt (deriveDeviceIdFromJwk, selbst-zertifizierend).
@@ -18556,7 +18567,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`, [deviceId]);
+      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [deviceId]);
       if (!rows.length || !rows[0].values.length) {
         // Konto nie existent (z.B. WS-Auth-Insert wurde verpasst) — 404 für normalen Fall.
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -18611,7 +18622,7 @@ const server = createServer(async (req, res) => {
       // kann höchstens die Lebensdauer der ID verlängern — das ist kein Leck.
       try {
         db.run(
-          `UPDATE user_auth SET letzter_heartbeat = ? WHERE aregoland_id = ?`,
+          `UPDATE user_auth SET letzter_heartbeat = ? WHERE device_id = ?`,
           [new Date().toISOString(), deviceId]
         );
       } catch {}
@@ -18624,7 +18635,7 @@ const server = createServer(async (req, res) => {
 
       // Unsensible Basis-Antwort — immer (FSK + Konto-Einstellungen, keine PII).
       const payload = {
-        aregoland_id: deviceId,
+        device_id: deviceId,
         al_id,
         fsk_stufe,
         nickname_self_edit: !!nickname_self_edit,
@@ -18651,11 +18662,11 @@ const server = createServer(async (req, res) => {
         // der Anker ist die einzige Quelle. Nur an den signierten Verwalter (der
         // Pfad hier ist bereits die sensible, signaturgeprüfte Verzweigung).
         const childRows = db.exec(
-          `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
+          `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit,
                   ua.calls_enabled, ua.max_call_participants,
                   ika.public_key_jwk AS public_key_jwk
            FROM user_auth ua
-           LEFT JOIN identity_key_anchors ika ON ika.aregoland_id = ua.aregoland_id
+           LEFT JOIN identity_key_anchors ika ON ika.device_id = ua.device_id
            WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
           [...guardianIds, ...guardianIds]
         );
@@ -18709,7 +18720,7 @@ const server = createServer(async (req, res) => {
       // Stärke). Kinder stehen aber NIE im Verzeichnis (1186d) — dort dient die
       // selbst-zertifizierende Aregoland-ID als Anker: Der mitgelieferte Public-
       // Key muss zur child_id hashen, sonst zählt die Signatur nicht.
-      const dirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [child_id]);
+      const dirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [child_id]);
       const dirKey = (dirRows.length && dirRows[0].values.length) ? dirRows[0].values[0][0] : null;
       let valid = false;
       if (dirKey) {
@@ -18746,11 +18757,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Aktuellen Verwalter-Status prüfen
-      const existing = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [child_id]);
+      const existing = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!existing.length || !existing[0].values.length) {
         // Kind hat noch keinen user_auth Eintrag — anlegen
         const now = new Date().toISOString();
-        db.run(`INSERT INTO user_auth (aregoland_id, guardian_1, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 0, ?)`, [child_id, parent_id, now]);
+        db.run(`INSERT INTO user_auth (device_id, guardian_1, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 0, ?)`, [child_id, parent_id, now]);
       } else {
         const [v1, v2] = existing[0].values[0];
         if (v1 === parent_id || v2 === parent_id) {
@@ -18765,9 +18776,9 @@ const server = createServer(async (req, res) => {
           return;
         }
         if (!v1) {
-          db.run(`UPDATE user_auth SET guardian_1 = ?, fsk_stufe = 0 WHERE aregoland_id = ?`, [parent_id, child_id]);
+          db.run(`UPDATE user_auth SET guardian_1 = ?, fsk_stufe = 0 WHERE device_id = ?`, [parent_id, child_id]);
         } else {
-          db.run(`UPDATE user_auth SET guardian_2 = ?, fsk_stufe = 0 WHERE aregoland_id = ?`, [parent_id, child_id]);
+          db.run(`UPDATE user_auth SET guardian_2 = ?, fsk_stufe = 0 WHERE device_id = ?`, [parent_id, child_id]);
         }
       }
 
@@ -18805,7 +18816,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Prüfen ob parent_id tatsächlich Verwalter ist
-      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [child_id]);
+      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
@@ -18877,7 +18888,7 @@ const server = createServer(async (req, res) => {
       }
       // Verwalter-Berechtigung prüfen
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2, fsk_stufe, guardian_settings_allowed FROM user_auth WHERE aregoland_id = ?`,
+        `SELECT guardian_1, guardian_2, fsk_stufe, guardian_settings_allowed FROM user_auth WHERE device_id = ?`,
         [child_id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -18971,10 +18982,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-contact') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, contact_aregoland_id, contact_display_name, display_name_encrypted, contact_public_key_jwk, call_permit, signature, timestamp } = JSON.parse(body);
-      if (!parent_id || !child_id || !contact_aregoland_id || !signature || !timestamp) {
+      const { parent_id, child_id, contact_device_id, contact_display_name, display_name_encrypted, contact_public_key_jwk, call_permit, signature, timestamp } = JSON.parse(body);
+      if (!parent_id || !child_id || !contact_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'parent_id, child_id, contact_aregoland_id, signature, timestamp erforderlich' }));
+        res.end(JSON.stringify({ error: 'parent_id, child_id, contact_device_id, signature, timestamp erforderlich' }));
         return;
       }
       // Timestamp-Validierung (max 5 Min alt)
@@ -18985,7 +18996,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       // ECDSA-Signaturverifikation des Verwalters
-      const dataToVerify = child_id + 'approve_contact' + contact_aregoland_id + timestamp;
+      const dataToVerify = child_id + 'approve_contact' + contact_device_id + timestamp;
       const valid = await verifyEcdsaSignature(parent_id, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -18994,7 +19005,7 @@ const server = createServer(async (req, res) => {
       }
       // Verwalter-Berechtigung prüfen — parent_id muss guardian_1 oder guardian_2 des Kindes sein
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`,
+        `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
         [child_id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -19016,7 +19027,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Audit-Log — 368g (Weg A): nur ART + DATUM, KEIN welcher-Kontakt. Die
-      // contact_aregoland_id darf nicht in den Server-Verlauf, sonst hielte der
+      // contact_device_id darf nicht in den Server-Verlauf, sonst hielte der
       // Server die Verknüpfung Kind<->konkreter-Kontakt. Der ausführliche
       // Verlauf ("Kontakt Lena freigegeben") lebt lokal beim Verwalter-Gerät.
       const now = new Date().toISOString();
@@ -19031,19 +19042,19 @@ const server = createServer(async (req, res) => {
       // Verwalters, bevor es den Kontakt als genehmigt markiert — der offene
       // Inbox-WS-Relay authentifiziert den Absender nicht, also ist die
       // Signatur die einzige Echtheitsgarantie am Kind-Gerät. dataToVerify am
-      // Kind = child_id + 'approve_contact' + contact_aregoland_id + timestamp.
+      // Kind = child_id + 'approve_contact' + contact_device_id + timestamp.
       //
       // 368c: Der Anzeigename des Kontakts ist Klartext-Inhalt, der den Server
       // nichts angeht — er läuft jetzt nur noch als PWCv1-Ciphertext
       // (`display_name_encrypted`, vom Verwalter gegen den Identitäts-Key des
       // Kindes verschlüsselt). Der Server speichert/leitet nur den Ciphertext.
       // `contact_display_name` wird für in-flight Alt-Clients noch durchgereicht
-      // (Übergang); neue Clients senden es nicht mehr. contact_aregoland_id und
+      // (Übergang); neue Clients senden es nicht mehr. contact_device_id und
       // der Public-Key bleiben Klartext — reine Metadaten fürs Funktionieren
-      // (Signatur deckt die contact_aregoland_id ab, der Server kennt den Key
+      // (Signatur deckt die contact_device_id ab, der Server kennt den Key
       // ohnehin aus dem Verzeichnis).
       const contactPayload = JSON.stringify({
-        contact_aregoland_id,
+        contact_device_id,
         display_name_encrypted: display_name_encrypted ?? '',
         ...(contact_display_name ? { contact_display_name } : {}),
         contact_public_key_jwk: contact_public_key_jwk ?? null,
@@ -19056,7 +19067,7 @@ const server = createServer(async (req, res) => {
         type: 'child_contact_approved',
         parent_id,
         child_id,
-        contact_aregoland_id,
+        contact_device_id,
         display_name_encrypted: display_name_encrypted ?? '',
         ...(contact_display_name ? { contact_display_name } : {}),
         contact_public_key_jwk: contact_public_key_jwk ?? null,
@@ -19091,16 +19102,16 @@ const server = createServer(async (req, res) => {
       // Schein muss zu genau diesem Kind+Kontakt gehören und vom Verwalter stammen.
       if (call_permit && typeof call_permit === 'object'
           && call_permit.child === child_id
-          && call_permit.contact === contact_aregoland_id
+          && call_permit.contact === contact_device_id
           && call_permit.guardian === parent_id) {
         const permitNotify = JSON.stringify({
           type: 'call_permit_granted',
           child_id,
-          contact_aregoland_id,
+          contact_device_id,
           permit: call_permit,
         });
         let permitDelivered = false;
-        for (const cid of getLinkedDeviceIds(contact_aregoland_id)) {
+        for (const cid of getLinkedDeviceIds(contact_device_id)) {
           const socks = onlineUsers.get(cid);
           if (socks) {
             for (const ws2 of socks) {
@@ -19111,12 +19122,12 @@ const server = createServer(async (req, res) => {
         if (!permitDelivered) {
           db.run(
             `INSERT INTO pending_call_permits (contact_id, payload, created_at) VALUES (?, ?, ?)`,
-            [contact_aregoland_id, permitNotify, Date.now()]
+            [contact_device_id, permitNotify, Date.now()]
           );
           // FIFO max 20 unzugestellte Scheine pro Kontakt
           db.run(
             `DELETE FROM pending_call_permits WHERE contact_id = ? AND id NOT IN (SELECT id FROM pending_call_permits WHERE contact_id = ? ORDER BY id DESC LIMIT 20)`,
-            [contact_aregoland_id, contact_aregoland_id]
+            [contact_device_id, contact_device_id]
           );
         }
       }
@@ -19161,7 +19172,7 @@ const server = createServer(async (req, res) => {
       }
       // Verwalter-Berechtigung prüfen — parent_id muss guardian_1 oder guardian_2 des Kindes sein
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`,
+        `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
         [child_id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -19272,7 +19283,7 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE aregoland_id = ?`,
+        `SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -19322,7 +19333,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       // FSK prüfen: >= 16
-      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [child_id]);
+      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
@@ -19335,7 +19346,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const erlaubt = guardian_settings_allowed ? 1 : 0;
-      db.run(`UPDATE user_auth SET guardian_settings_allowed = ? WHERE aregoland_id = ?`, [erlaubt, child_id]);
+      db.run(`UPDATE user_auth SET guardian_settings_allowed = ? WHERE device_id = ?`, [erlaubt, child_id]);
       // Audit-Log
       const now = new Date().toISOString();
       const auditAktion = erlaubt ? 'activated' : 'deactivated';
@@ -19436,7 +19447,7 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT fsk_stufe, guardian_1, guardian_2, guardian_settings_allowed FROM user_auth WHERE aregoland_id = ?`,
+        `SELECT fsk_stufe, guardian_1, guardian_2, guardian_settings_allowed FROM user_auth WHERE device_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -19518,7 +19529,7 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`,
+        `SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -19574,7 +19585,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, guardian_1, guardian_2, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`, [childId]);
+      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, guardian_1, guardian_2, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
@@ -19588,7 +19599,7 @@ const server = createServer(async (req, res) => {
       const isVerwalter = isGuardianMatch(requesterId, v1, v2);
       let isTargetMyVerwalter = false;
       if (!isSelf && !isVerwalter) {
-        const reqRows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [requesterId]);
+        const reqRows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [requesterId]);
         if (reqRows.length && reqRows[0].values.length) {
           const [rg1, rg2] = reqRows[0].values[0];
           isTargetMyVerwalter = isGuardianMatch(childId, rg1, rg2);
@@ -19608,7 +19619,7 @@ const server = createServer(async (req, res) => {
       const targetIsChild = !!(v1 || v2);
       let dir = ['', '', '', ''];
       if (!targetIsChild) {
-        const dirRows = db.exec(`SELECT first_name, last_name, nickname, display_name FROM user_directory WHERE aregoland_id = ?`, [childId]);
+        const dirRows = db.exec(`SELECT first_name, last_name, nickname, display_name FROM user_directory WHERE device_id = ?`, [childId]);
         dir = dirRows.length && dirRows[0].values.length ? dirRows[0].values[0] : ['', '', '', ''];
       }
       // Datensparsamkeit (285): Fall (c) — der Anfragende ist ein Kind, das nur
@@ -19651,7 +19662,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Verwalter-Check
-      const rows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [child_id]);
+      const rows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
@@ -19670,17 +19681,17 @@ const server = createServer(async (req, res) => {
         return;
       }
       if (nickname_self_edit !== undefined) {
-        db.run(`UPDATE user_auth SET nickname_self_edit = ? WHERE aregoland_id = ?`, [nickname_self_edit ? 1 : 0, child_id]);
+        db.run(`UPDATE user_auth SET nickname_self_edit = ? WHERE device_id = ?`, [nickname_self_edit ? 1 : 0, child_id]);
       }
       if (calls_enabled !== undefined) {
-        db.run(`UPDATE user_auth SET calls_enabled = ? WHERE aregoland_id = ?`, [calls_enabled ? 1 : 0, child_id]);
+        db.run(`UPDATE user_auth SET calls_enabled = ? WHERE device_id = ?`, [calls_enabled ? 1 : 0, child_id]);
       }
       if (max_call_participants !== undefined) {
         // Verwalter-Cap kann zwischen 2 und dem globalen Mesh-Cap (Aufgabe 25)
         // liegen — größer wäre wirkungslos, weil der Server beim Join ohnehin
         // mit dem globalen Cap gated.
         const val = Math.max(2, Math.min(MAX_SPACE_CALL_PARTICIPANTS, parseInt(max_call_participants) || 2));
-        db.run(`UPDATE user_auth SET max_call_participants = ? WHERE aregoland_id = ?`, [val, child_id]);
+        db.run(`UPDATE user_auth SET max_call_participants = ? WHERE device_id = ?`, [val, child_id]);
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -19694,10 +19705,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/fsk/eudi-upgrade') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, verified_age, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!aregoland_id || !verified_age || typeof verified_age !== 'number') {
+      const { device_id, verified_age, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !verified_age || typeof verified_age !== 'number') {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id und verified_age (Zahl) erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_id und verified_age (Zahl) erforderlich' }));
         return;
       }
       // Kryptografischer Nachweis, dass der KONTOINHABER selbst hochstuft.
@@ -19718,12 +19729,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const dataToVerify = aregoland_id + 'eudi_upgrade' + verified_age + timestamp;
-      const dirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregoland_id]);
+      const dataToVerify = device_id + 'eudi_upgrade' + verified_age + timestamp;
+      const dirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [device_id]);
       const dirKey = (dirRows.length && dirRows[0].values.length) ? dirRows[0].values[0][0] : null;
       let sigValid = false;
       if (dirKey) {
-        sigValid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+        sigValid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
       } else {
         if (!public_key_jwk) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -19732,7 +19743,7 @@ const server = createServer(async (req, res) => {
         }
         let derivedId = null;
         try { derivedId = await deriveDeviceIdFromJwk(public_key_jwk); } catch { derivedId = null; }
-        if (!deviceIdSelfCertifies(derivedId, aregoland_id)) {
+        if (!deviceIdSelfCertifies(derivedId, device_id)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -19751,7 +19762,7 @@ const server = createServer(async (req, res) => {
       else if (verified_age >= 12) newFsk = 12;
 
       // Nur hochstufen, nicht runterstufen
-      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [aregoland_id]);
+      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [device_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
@@ -19765,18 +19776,18 @@ const server = createServer(async (req, res) => {
       }
 
       // FSK hochstufen
-      db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE aregoland_id = ?`, [newFsk, aregoland_id]);
+      db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, device_id]);
       // Aufgabe 344d: Verzeichnis-FSK sofort mit-anheben (deckt den Single-Device-
       // Fall ohne EUDI-Verknüpfung ab; der Mehrgeräte-Fall läuft über
       // propagateFskToAccount unten, das dasselbe für alle Geräte tut).
-      db.run(`UPDATE user_directory SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`, [newFsk, aregoland_id, newFsk]);
+      db.run(`UPDATE user_directory SET fsk_stufe = ? WHERE device_id = ? AND fsk_stufe < ?`, [newFsk, device_id, newFsk]);
       // Aufgabe 36: FSK ist kontoweit — Hochstufung auf alle verknüpften Geräte
       // verteilen (DB-Zeilen anheben + Live-Push an gerade online Geräte).
-      const eudiHashForFskSync = findEudiHashForDeviceId(aregoland_id);
-      if (eudiHashForFskSync) propagateFskToAccount(eudiHashForFskSync, newFsk, aregoland_id);
+      const eudiHashForFskSync = findEudiHashForDeviceId(device_id);
+      if (eudiHashForFskSync) propagateFskToAccount(eudiHashForFskSync, newFsk, device_id);
       // Ab FSK 16: nickname_self_edit wird irrelevant, aber setzen wir auf 1
       if (newFsk >= 16) {
-        db.run(`UPDATE user_auth SET nickname_self_edit = 1 WHERE aregoland_id = ?`, [aregoland_id]);
+        db.run(`UPDATE user_auth SET nickname_self_edit = 1 WHERE device_id = ?`, [device_id]);
       }
 
       const guardians = [v1, v2].filter(Boolean);
@@ -19791,7 +19802,7 @@ const server = createServer(async (req, res) => {
       // Verwalter-Verknüpfung bleibt unangetastet. Verwalter werden nur über
       // die Hochstufung informiert (bei FSK 18: Volljährigkeit erreicht).
       for (const parentId of guardians) {
-        const notify = JSON.stringify({ type: 'child_fsk_upgraded', child_id: aregoland_id, new_fsk: newFsk });
+        const notify = JSON.stringify({ type: 'child_fsk_upgraded', child_id: device_id, new_fsk: newFsk });
         const parentSockets = onlineUsers.get(parentId);
         let delivered = false;
         if (parentSockets) {
@@ -19816,14 +19827,14 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/eudi/register') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, eudi_hash, attestation, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!aregoland_id || !eudi_hash) {
+      const { device_id, eudi_hash, attestation, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !eudi_hash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id und eudi_hash erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_id und eudi_hash erforderlich' }));
         return;
       }
       // 1137a: getombstonete IDs nicht resurrecten — Client soll Auto-Reset machen.
-      if (isDeviceIdTombstoned(aregoland_id)) {
+      if (isDeviceIdTombstoned(device_id)) {
         res.writeHead(410, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
@@ -19849,12 +19860,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const regDataToVerify = aregoland_id + 'eudi_register' + normalized + timestamp;
-      const regDirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregoland_id]);
+      const regDataToVerify = device_id + 'eudi_register' + normalized + timestamp;
+      const regDirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [device_id]);
       const regDirKey = (regDirRows.length && regDirRows[0].values.length) ? regDirRows[0].values[0][0] : null;
       let regValid = false;
       if (regDirKey) {
-        regValid = await verifyEcdsaSignature(aregoland_id, signature, regDataToVerify);
+        regValid = await verifyEcdsaSignature(device_id, signature, regDataToVerify);
       } else {
         if (!public_key_jwk) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -19863,7 +19874,7 @@ const server = createServer(async (req, res) => {
         }
         let regDerivedId = null;
         try { regDerivedId = await deriveDeviceIdFromJwk(public_key_jwk); } catch { regDerivedId = null; }
-        if (!deviceIdSelfCertifies(regDerivedId, aregoland_id)) {
+        if (!deviceIdSelfCertifies(regDerivedId, device_id)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -19878,26 +19889,26 @@ const server = createServer(async (req, res) => {
 
       // Prüfen ob dieser Hash bereits einem anderen Nutzer zugeordnet ist
       const existing = db.exec(
-        `SELECT aregoland_id FROM user_auth WHERE eudi_hash = ? AND aregoland_id != ?`,
-        [normalized, aregoland_id]
+        `SELECT device_id FROM user_auth WHERE eudi_hash = ? AND device_id != ?`,
+        [normalized, device_id]
       );
       if (existing.length && existing[0].values.length) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash_conflict', existing_aregoland_id: existing[0].values[0][0] }));
+        res.end(JSON.stringify({ error: 'eudi_hash_conflict', existing_device_id: existing[0].values[0][0] }));
         return;
       }
 
       // Hash speichern (user_auth Eintrag muss existieren)
       const now = new Date().toISOString();
-      const rows = db.exec(`SELECT aregoland_id FROM user_auth WHERE aregoland_id = ?`, [aregoland_id]);
+      const rows = db.exec(`SELECT device_id FROM user_auth WHERE device_id = ?`, [device_id]);
       if (!rows.length || !rows[0].values.length) {
         // Nutzer hat noch keinen user_auth Eintrag — anlegen
         db.run(
-          `INSERT INTO user_auth (aregoland_id, eudi_hash, letzter_heartbeat) VALUES (?, ?, ?)`,
-          [aregoland_id, normalized, now]
+          `INSERT INTO user_auth (device_id, eudi_hash, letzter_heartbeat) VALUES (?, ?, ?)`,
+          [device_id, normalized, now]
         );
       } else {
-        db.run(`UPDATE user_auth SET eudi_hash = ? WHERE aregoland_id = ?`, [normalized, aregoland_id]);
+        db.run(`UPDATE user_auth SET eudi_hash = ? WHERE device_id = ?`, [normalized, device_id]);
       }
       // Spiegeln in eudi_identity_link — Erst-Registrierung ist primär, nicht abgespalten
       const attestationValue = typeof attestation === 'string' && attestation.length > 0
@@ -19909,8 +19920,8 @@ const server = createServer(async (req, res) => {
         ? validateAttestationFormat(keyMaterialValue, attestationValue) ? 1 : 0
         : 0;
       const linkExists = db.exec(
-        `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
-        [normalized, aregoland_id]
+        `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
+        [normalized, device_id]
       );
       if (!linkExists.length || !linkExists[0].values.length) {
         const existingPrimary = db.exec(
@@ -19923,9 +19934,9 @@ const server = createServer(async (req, res) => {
         if (isPrimary === 1) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
+             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
            VALUES (?, ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?)`,
-          [normalized, aregoland_id, isPrimary, now, now, attestationValue, keyMaterialValue, attestationVerified, securityLevelValue]
+          [normalized, device_id, isPrimary, now, now, attestationValue, keyMaterialValue, attestationVerified, securityLevelValue]
         );
       } else if (attestationValue || keyMaterialValue || securityLevelValue) {
         // Existierende Zeile updaten falls jetzt erstmals Attestation/Material/Level vorliegt
@@ -19936,11 +19947,11 @@ const server = createServer(async (req, res) => {
              attestation_verified = CASE WHEN ? IS NOT NULL THEN ? ELSE attestation_verified END,
              hardware_security_level = COALESCE(?, hardware_security_level),
              last_seen_at = ?
-           WHERE eudi_hash = ? AND aregoland_id = ?`,
-          [attestationValue, keyMaterialValue, attestationValue, attestationVerified, securityLevelValue, now, normalized, aregoland_id]
+           WHERE eudi_hash = ? AND device_id = ?`,
+          [attestationValue, keyMaterialValue, attestationValue, attestationVerified, securityLevelValue, now, normalized, device_id]
         );
       } else {
-        touchIdentityLastSeen(normalized, aregoland_id);
+        touchIdentityLastSeen(normalized, device_id);
       }
 
       // Aufgabe 1212: Hash-Spur löschen — User ist mit neuer ID zurück, der
@@ -19977,11 +19988,11 @@ const server = createServer(async (req, res) => {
       // Fallback: legacy user_auth.eudi_hash (für Pre-Migration-Konten).
       let primaryRow = linked.find(l => l.is_primary && !l.is_separated)
         ?? linked.find(l => !l.is_separated);
-      let deviceId = primaryRow?.aregoland_id;
+      let deviceId = primaryRow?.device_id;
 
       if (!deviceId) {
         const legacy = db.exec(
-          `SELECT aregoland_id FROM user_auth WHERE eudi_hash = ?`,
+          `SELECT device_id FROM user_auth WHERE eudi_hash = ?`,
           [normalized]
         );
         if (legacy.length && legacy[0].values.length) {
@@ -20011,7 +20022,7 @@ const server = createServer(async (req, res) => {
       const rows = db.exec(
         `SELECT fsk_stufe, guardian_1, guardian_2,
                 calls_enabled, max_call_participants
-         FROM user_auth WHERE aregoland_id = ?`,
+         FROM user_auth WHERE device_id = ?`,
         [deviceId]
       );
       const [fskStufe, v1, v2, callsEnabled, maxCallParticipants] =
@@ -20025,7 +20036,7 @@ const server = createServer(async (req, res) => {
       const recoverIsChild = !!(v1 || v2);
       const dirRows = db.exec(
         `SELECT display_name, first_name, last_name, nickname, public_key_jwk
-         FROM user_directory WHERE aregoland_id = ?`,
+         FROM user_directory WHERE device_id = ?`,
         [deviceId]
       );
       const profile = dirRows.length && dirRows[0].values.length
@@ -20039,17 +20050,17 @@ const server = createServer(async (req, res) => {
       // Online-Status pro verknüpfter ID — Client nutzt das für UI-Status
       const linkedWithOnline = linked.map(l => ({
         ...l,
-        online: onlineUsers.has(l.aregoland_id) && onlineUsers.get(l.aregoland_id).size > 0,
+        online: onlineUsers.has(l.device_id) && onlineUsers.get(l.device_id).size > 0,
       }));
 
       // Heartbeat aktualisieren
-      db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE aregoland_id = ?`,
+      db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE device_id = ?`,
         [new Date().toISOString(), deviceId]);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         found: true,
-        aregoland_id: deviceId,
+        device_id: deviceId,
         fsk_level: fskStufe,
         profile,
         is_child: !!(v1 || v2),
@@ -20065,7 +20076,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── Aufgabe 316e: GET /identity/id-taken?aregoland_id=… ──────────────────
+  // ── Aufgabe 316e: GET /identity/id-taken?device_id=… ──────────────────
   // Kollisionsprüfung bei der Konto-Erstellung. Die Aregoland-ID ist nur ein
   // 48-Bit-Fingerabdruck des Public-Keys (Audit 98/3.1, Geburtstagsparadoxon):
   // bei vielen Nutzern können zwei verschieden erzeugte Schlüsselpaare denselben
@@ -20080,10 +20091,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url?.startsWith('/identity/id-taken')) {
     try {
       const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
-      const id = (params.get('aregoland_id') ?? '').trim();
+      const id = (params.get('device_id') ?? '').trim();
       if (!id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_required' }));
+        res.end(JSON.stringify({ error: 'device_id_required' }));
         return;
       }
       const hits = (sql) => {
@@ -20091,9 +20102,9 @@ const server = createServer(async (req, res) => {
         return !!(rows.length && rows[0].values.length);
       };
       const taken =
-        hits(`SELECT 1 FROM identity_key_anchors WHERE aregoland_id = ? LIMIT 1`) ||
-        hits(`SELECT 1 FROM user_auth WHERE aregoland_id = ? LIMIT 1`) ||
-        hits(`SELECT 1 FROM user_directory WHERE aregoland_id = ? LIMIT 1`) ||
+        hits(`SELECT 1 FROM identity_key_anchors WHERE device_id = ? LIMIT 1`) ||
+        hits(`SELECT 1 FROM user_auth WHERE device_id = ? LIMIT 1`) ||
+        hits(`SELECT 1 FROM user_directory WHERE device_id = ? LIMIT 1`) ||
         isDeviceIdTombstoned(id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ taken }));
@@ -20120,7 +20131,7 @@ const server = createServer(async (req, res) => {
       const normalized = eudi_hash.trim();
       const linked = listLinkedIdentities(normalized).map(l => ({
         ...l,
-        online: onlineUsers.has(l.aregoland_id) && onlineUsers.get(l.aregoland_id).size > 0,
+        online: onlineUsers.has(l.device_id) && onlineUsers.get(l.device_id).size > 0,
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ linked_identities: linked }));
@@ -20131,7 +20142,7 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /mls/account-devices — Konto→Geräte-Auflösung für MLS-Fanout (340a) ──
-  // Body: { aregoland_ids: [...] }. Antwort: { accounts: { <input-id>: [<geräte-id>, …] } }.
+  // Body: { device_ids: [...] }. Antwort: { accounts: { <input-id>: [<geräte-id>, …] } }.
   //
   // Warum: In Aregoland ist eine deviceId genau EIN Gerät; mehrere Geräte
   // einer Person sind getrennte deviceIds unter demselben eudi_hash
@@ -20150,15 +20161,15 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/mls/account-devices') {
     try {
       const body = await readBody(req);
-      const { aregoland_ids } = JSON.parse(body);
-      if (!Array.isArray(aregoland_ids)) {
+      const { device_ids } = JSON.parse(body);
+      if (!Array.isArray(device_ids)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_ids erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_ids erforderlich' }));
         return;
       }
       const accounts = {};
       const seenInput = new Set();
-      for (const raw of aregoland_ids.slice(0, 500)) {
+      for (const raw of device_ids.slice(0, 500)) {
         const id = sanitizeId(raw);
         if (!id || seenInput.has(id)) continue;
         seenInput.add(id);
@@ -20171,7 +20182,7 @@ const server = createServer(async (req, res) => {
         }
         const devices = listLinkedIdentities(eudiHash)
           .filter(l => !l.is_separated)
-          .map(l => l.aregoland_id);
+          .map(l => l.device_id);
         accounts[id] = devices.length ? devices : [id];
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -20183,23 +20194,23 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/link — neues Gerät am EUDI-Hash registrieren ───────────
-  // Body: { eudi_hash, aregoland_id, device_name?, attestation?, key_material? }. Erstes Gerät wird primär.
+  // Body: { eudi_hash, device_id, device_name?, attestation?, key_material? }. Erstes Gerät wird primär.
   // attestation (Sub e Phase 1) ist ein optionaler String — Aregoland persistiert ihn wenn vorhanden.
   // Sub e Phase 2 (1074a): key_material zeigt das Schlüssel-Backend an, attestation_verified
   // wird format-only gegen das jeweilige Schema geprüft (Voll-Chain-Verifikation = Sub-c).
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, device_name, attestation, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!eudi_hash || !aregoland_id) {
+      const { eudi_hash, device_id, device_name, attestation, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!eudi_hash || !device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash und aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'eudi_hash und device_id erforderlich' }));
         return;
       }
       const normalized = eudi_hash.trim();
-      const id = sanitizeId(aregoland_id);
+      const id = sanitizeId(device_id);
       if (!id) {
-        res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_aregoland_id' })); return;
+        res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_device_id' })); return;
       }
       const attestationValue = typeof attestation === 'string' && attestation.length > 0
         ? attestation.slice(0, 4096)
@@ -20213,18 +20224,18 @@ const server = createServer(async (req, res) => {
         : 0;
       // Prüfen ob diese Aregoland-ID schon unter einem anderen EUDI verknüpft ist
       const conflict = db.exec(
-        `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? AND eudi_hash != ?`,
+        `SELECT eudi_hash FROM eudi_identity_link WHERE device_id = ? AND eudi_hash != ?`,
         [id, normalized]
       );
       if (conflict.length && conflict[0].values.length) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_already_linked_to_other_eudi' }));
+        res.end(JSON.stringify({ error: 'device_id_already_linked_to_other_eudi' }));
         return;
       }
 
       // Bereits unter dieses EUDI verknüpft? — dann nur device_name + last_seen + attestation aktualisieren
       const existing = db.exec(
-        `SELECT is_primary FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
+        `SELECT is_primary FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, id]
       );
       const now = new Date().toISOString();
@@ -20237,7 +20248,7 @@ const server = createServer(async (req, res) => {
                                           key_material = COALESCE(?, key_material),
                                           attestation_verified = ?,
                                           hardware_security_level = COALESCE(?, hardware_security_level)
-             WHERE eudi_hash = ? AND aregoland_id = ?`,
+             WHERE eudi_hash = ? AND device_id = ?`,
             [typeof device_name === 'string' ? device_name.slice(0, 80) : null, attestationValue, now, keyMaterialValue, attestationVerified, securityLevelValue, normalized, id]
           );
         } else if (typeof device_name === 'string' || keyMaterialValue || securityLevelValue) {
@@ -20246,7 +20257,7 @@ const server = createServer(async (req, res) => {
                                           last_seen_at = ?,
                                           key_material = COALESCE(?, key_material),
                                           hardware_security_level = COALESCE(?, hardware_security_level)
-             WHERE eudi_hash = ? AND aregoland_id = ?`,
+             WHERE eudi_hash = ? AND device_id = ?`,
             [typeof device_name === 'string' ? device_name.slice(0, 80) : null, now, keyMaterialValue, securityLevelValue, normalized, id]
           );
         } else {
@@ -20282,7 +20293,7 @@ const server = createServer(async (req, res) => {
           return;
         }
         const linkDataToVerify = id + 'identity_link' + normalized + timestamp;
-        const linkDirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [id]);
+        const linkDirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [id]);
         const linkDirKey = (linkDirRows.length && linkDirRows[0].values.length) ? linkDirRows[0].values[0][0] : null;
         let linkValid = false;
         if (linkDirKey) {
@@ -20319,17 +20330,17 @@ const server = createServer(async (req, res) => {
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
+             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
            VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
           [normalized, id, isPrimary, name, now, now, attestationValue, keyMaterialValue, attestationVerified, securityLevelValue]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
-        const userExists = db.exec(`SELECT 1 FROM user_auth WHERE aregoland_id = ?`, [id]);
+        const userExists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
         if (userExists.length && userExists[0].values.length) {
-          db.run(`UPDATE user_auth SET eudi_hash = ? WHERE aregoland_id = ?`, [normalized, id]);
+          db.run(`UPDATE user_auth SET eudi_hash = ? WHERE device_id = ?`, [normalized, id]);
         } else {
           db.run(
-            `INSERT INTO user_auth (aregoland_id, eudi_hash, letzter_heartbeat) VALUES (?, ?, ?)`,
+            `INSERT INTO user_auth (device_id, eudi_hash, letzter_heartbeat) VALUES (?, ?, ?)`,
             [id, normalized, now]
           );
         }
@@ -20344,18 +20355,18 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/unlink — Gerät vom EUDI-Hash entfernen ─────────────────
-  // Body: { eudi_hash, aregoland_id (Caller, EUDI-Bestätigung), target_aregoland_id }
+  // Body: { eudi_hash, device_id (Caller, EUDI-Bestätigung), target_device_id }
   if (req.method === 'POST' && req.url === '/identity/unlink') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, target_aregoland_id } = JSON.parse(body);
-      if (!eudi_hash || !aregoland_id || !target_aregoland_id) {
+      const { eudi_hash, device_id, target_device_id } = JSON.parse(body);
+      if (!eudi_hash || !device_id || !target_device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id und target_aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'eudi_hash, device_id und target_device_id erforderlich' }));
         return;
       }
       const normalized = eudi_hash.trim();
-      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+      if (!isLinkedUnderEudi(normalized, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
         return;
@@ -20363,8 +20374,8 @@ const server = createServer(async (req, res) => {
       // War das Ziel primär? → ggf. anderen non-separated als primär promoten
       const targetRow = db.exec(
         `SELECT is_primary, is_separated FROM eudi_identity_link
-         WHERE eudi_hash = ? AND aregoland_id = ?`,
-        [normalized, target_aregoland_id]
+         WHERE eudi_hash = ? AND device_id = ?`,
+        [normalized, target_device_id]
       );
       if (!targetRow.length || !targetRow[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -20373,24 +20384,24 @@ const server = createServer(async (req, res) => {
       }
       const [wasPrimary, wasSeparated] = targetRow[0].values[0];
       db.run(
-        `DELETE FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
-        [normalized, target_aregoland_id]
+        `DELETE FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
+        [normalized, target_device_id]
       );
       // Aufgabe 1175b: war das entfernte Gerät das Hauptgerät, Marker mitnehmen.
       // Die Lücke füllen die verbleibenden Geräte beim nächsten Bestand-Init oder
       // manuellen Wechsel — kein Auto-Promote nötig (ein „leeres" Hauptgerät ist
       // ein gültiger Zustand, Sub c hält dann mit dem Sender-Key-Erzeugen ein).
       try {
-        db.run(`DELETE FROM aregoland_main_device WHERE aregoland_id = ?`, [target_aregoland_id]);
+        db.run(`DELETE FROM aregoland_main_device WHERE device_id = ?`, [target_device_id]);
       } catch {}
       // Aufgabe 1226a: Replica-Einträge des entfernten Geräts mit weg — die Datei
       // wandert auf dem Gerät weg, der Bookkeeping-Eintrag wäre tot.
       try {
-        db.run(`DELETE FROM user_cloud_file_replicas WHERE aregoland_id = ?`, [target_aregoland_id]);
+        db.run(`DELETE FROM user_cloud_file_replicas WHERE device_id = ?`, [target_device_id]);
       } catch {}
       if (wasPrimary && !wasSeparated) {
         const candidates = db.exec(
-          `SELECT aregoland_id FROM eudi_identity_link
+          `SELECT device_id FROM eudi_identity_link
            WHERE eudi_hash = ? AND is_separated = 0
            ORDER BY last_seen_at DESC, created_at ASC LIMIT 1`,
           [normalized]
@@ -20398,18 +20409,18 @@ const server = createServer(async (req, res) => {
         if (candidates.length && candidates[0].values.length) {
           db.run(
             `UPDATE eudi_identity_link SET is_primary = 1
-             WHERE eudi_hash = ? AND aregoland_id = ?`,
+             WHERE eudi_hash = ? AND device_id = ?`,
             [normalized, candidates[0].values[0][0]]
           );
         }
       }
       // Legacy-Spalte aufräumen wenn die letzte Verknüpfung entfernt wurde
       const remaining = db.exec(
-        `SELECT 1 FROM eudi_identity_link WHERE aregoland_id = ? LIMIT 1`,
-        [target_aregoland_id]
+        `SELECT 1 FROM eudi_identity_link WHERE device_id = ? LIMIT 1`,
+        [target_device_id]
       );
       if (!remaining.length || !remaining[0].values.length) {
-        db.run(`UPDATE user_auth SET eudi_hash = NULL WHERE aregoland_id = ?`, [target_aregoland_id]);
+        db.run(`UPDATE user_auth SET eudi_hash = NULL WHERE device_id = ?`, [target_device_id]);
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
@@ -20420,25 +20431,25 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/set-primary — primäre verknüpfte ID umstellen ──────────
-  // Body: { eudi_hash, aregoland_id (Caller), target_aregoland_id }
+  // Body: { eudi_hash, device_id (Caller), target_device_id }
   if (req.method === 'POST' && req.url === '/identity/set-primary') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, target_aregoland_id } = JSON.parse(body);
-      if (!eudi_hash || !aregoland_id || !target_aregoland_id) {
+      const { eudi_hash, device_id, target_device_id } = JSON.parse(body);
+      if (!eudi_hash || !device_id || !target_device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id und target_aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'eudi_hash, device_id und target_device_id erforderlich' }));
         return;
       }
       const normalized = eudi_hash.trim();
-      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+      if (!isLinkedUnderEudi(normalized, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
         return;
       }
       const targetRow = db.exec(
-        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
-        [normalized, target_aregoland_id]
+        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
+        [normalized, target_device_id]
       );
       if (!targetRow.length || !targetRow[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -20458,8 +20469,8 @@ const server = createServer(async (req, res) => {
       );
       db.run(
         `UPDATE eudi_identity_link SET is_primary = 1, last_seen_at = ?
-         WHERE eudi_hash = ? AND aregoland_id = ?`,
-        [new Date().toISOString(), normalized, target_aregoland_id]
+         WHERE eudi_hash = ? AND device_id = ?`,
+        [new Date().toISOString(), normalized, target_device_id]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
@@ -20470,7 +20481,7 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/main-device — Hauptgerät unter EUDI markieren (Aufgabe 1175b) ──
-  // Body: { eudi_hash, aregoland_id (Caller), target_aregoland_id, device_pubkey? }.
+  // Body: { eudi_hash, device_id (Caller), target_device_id, device_pubkey? }.
   // Wird Träger der Sender-Keys-Erzeugung in 1175c. Server speichert die Markierung
   // und broadcastet `main_device_changed` an alle online verknüpften Geräte unter
   // demselben EUDI-Hash. Auth analog zu /identity/set-primary: EUDI-Mitgliedschaft
@@ -20478,21 +20489,21 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/main-device') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, target_aregoland_id, device_pubkey } = JSON.parse(body);
-      if (!eudi_hash || !aregoland_id || !target_aregoland_id) {
+      const { eudi_hash, device_id, target_device_id, device_pubkey } = JSON.parse(body);
+      if (!eudi_hash || !device_id || !target_device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id und target_aregoland_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'eudi_hash, device_id und target_device_id erforderlich' }));
         return;
       }
       const normalized = eudi_hash.trim();
-      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+      if (!isLinkedUnderEudi(normalized, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
         return;
       }
       const targetRow = db.exec(
-        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
-        [normalized, target_aregoland_id]
+        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
+        [normalized, target_device_id]
       );
       if (!targetRow.length || !targetRow[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -20505,8 +20516,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const pubkey = typeof device_pubkey === 'string' ? device_pubkey.slice(0, 4096) : '';
-      setMainDeviceForEudi(normalized, target_aregoland_id, pubkey);
-      pushMainDeviceChanged(normalized, target_aregoland_id);
+      setMainDeviceForEudi(normalized, target_device_id, pubkey);
+      pushMainDeviceChanged(normalized, target_device_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
@@ -20516,17 +20527,17 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/cloud-device-mode — Wolke-Modus pro Gerät (Aufgabe 1226a) ──
-  // Body: { eudi_hash, aregoland_id (Caller), target_aregoland_id, mode: 'storage'|'mirror' }
+  // Body: { eudi_hash, device_id (Caller), target_device_id, mode: 'storage'|'mirror' }
   // Auth wie /identity/main-device: EUDI-Mitgliedschaft des Callers reicht (nicht
   // destruktiv; jedes verknüpfte Gerät darf den Modus für jedes andere setzen,
   // weil unter einem EUDI-Hash sowieso alle dieselbe Trust-Domain sind).
   if (req.method === 'POST' && req.url === '/identity/cloud-device-mode') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, target_aregoland_id, mode } = JSON.parse(body);
-      if (!eudi_hash || !aregoland_id || !target_aregoland_id || !mode) {
+      const { eudi_hash, device_id, target_device_id, mode } = JSON.parse(body);
+      if (!eudi_hash || !device_id || !target_device_id || !mode) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id, target_aregoland_id und mode erforderlich' }));
+        res.end(JSON.stringify({ error: 'eudi_hash, device_id, target_device_id und mode erforderlich' }));
         return;
       }
       if (mode !== 'storage' && mode !== 'mirror') {
@@ -20535,14 +20546,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const normalized = eudi_hash.trim();
-      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+      if (!isLinkedUnderEudi(normalized, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
         return;
       }
       const targetRow = db.exec(
-        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
-        [normalized, target_aregoland_id]
+        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
+        [normalized, target_device_id]
       );
       if (!targetRow.length || !targetRow[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -20556,8 +20567,8 @@ const server = createServer(async (req, res) => {
       }
       db.run(
         `UPDATE eudi_identity_link SET cloud_device_mode = ?
-         WHERE eudi_hash = ? AND aregoland_id = ?`,
-        [mode, normalized, target_aregoland_id]
+         WHERE eudi_hash = ? AND device_id = ?`,
+        [mode, normalized, target_device_id]
       );
       // Aufgabe 275b: Wechsel auf 'mirror' → das Gerät hält keine Wolke-Bytes
       // mehr (Cache wird geräumt). Alle 'cached'-Replica-Einträge dieses Geräts
@@ -20569,14 +20580,14 @@ const server = createServer(async (req, res) => {
         try {
           db.run(
             `UPDATE user_cloud_file_replicas SET status = 'dropped', updated_at = ?
-             WHERE aregoland_id = ? AND status = 'cached'`,
-            [new Date().toISOString(), target_aregoland_id]
+             WHERE device_id = ? AND status = 'cached'`,
+            [new Date().toISOString(), target_device_id]
           );
         } catch {}
       }
       // Live-Broadcast an alle online verknüpften Geräte, damit lokales UI
       // sich sofort spiegelt (analog zu main_device_changed).
-      pushCloudDeviceModeChanged(normalized, target_aregoland_id, mode);
+      pushCloudDeviceModeChanged(normalized, target_device_id, mode);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
@@ -20586,21 +20597,21 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/separate — abgespaltene ID markieren oder anlegen ─────
-  // Body Variante 1 (mark):   { eudi_hash, aregoland_id (Caller), target_aregoland_id, action: 'mark' }
-  // Body Variante 2 (create): { eudi_hash, aregoland_id (Caller), action: 'create',
-  //                             new_aregoland_id, device_name? }
+  // Body Variante 1 (mark):   { eudi_hash, device_id (Caller), target_device_id, action: 'mark' }
+  // Body Variante 2 (create): { eudi_hash, device_id (Caller), action: 'create',
+  //                             new_device_id, device_name? }
   if (req.method === 'POST' && req.url === '/identity/separate') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, action, target_aregoland_id, new_aregoland_id, device_name } =
+      const { eudi_hash, device_id, action, target_device_id, new_device_id, device_name } =
         JSON.parse(body);
-      if (!eudi_hash || !aregoland_id || !action) {
+      if (!eudi_hash || !device_id || !action) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id und action erforderlich' }));
+        res.end(JSON.stringify({ error: 'eudi_hash, device_id und action erforderlich' }));
         return;
       }
       const normalized = eudi_hash.trim();
-      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+      if (!isLinkedUnderEudi(normalized, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
         return;
@@ -20608,13 +20619,13 @@ const server = createServer(async (req, res) => {
       const now = new Date().toISOString();
 
       if (action === 'mark') {
-        if (!target_aregoland_id) {
-          res.writeHead(400); res.end(JSON.stringify({ error: 'target_aregoland_id erforderlich' })); return;
+        if (!target_device_id) {
+          res.writeHead(400); res.end(JSON.stringify({ error: 'target_device_id erforderlich' })); return;
         }
         const row = db.exec(
           `SELECT is_primary, is_separated FROM eudi_identity_link
-           WHERE eudi_hash = ? AND aregoland_id = ?`,
-          [normalized, target_aregoland_id]
+           WHERE eudi_hash = ? AND device_id = ?`,
+          [normalized, target_device_id]
         );
         if (!row.length || !row[0].values.length) {
           res.writeHead(404); res.end(JSON.stringify({ error: 'target_not_linked' })); return;
@@ -20622,12 +20633,12 @@ const server = createServer(async (req, res) => {
         const [wasPrimary] = row[0].values[0];
         db.run(
           `UPDATE eudi_identity_link SET is_separated = 1, is_primary = 0, last_seen_at = ?
-           WHERE eudi_hash = ? AND aregoland_id = ?`,
-          [now, normalized, target_aregoland_id]
+           WHERE eudi_hash = ? AND device_id = ?`,
+          [now, normalized, target_device_id]
         );
         if (wasPrimary) {
           const candidates = db.exec(
-            `SELECT aregoland_id FROM eudi_identity_link
+            `SELECT device_id FROM eudi_identity_link
              WHERE eudi_hash = ? AND is_separated = 0
              ORDER BY last_seen_at DESC, created_at ASC LIMIT 1`,
             [normalized]
@@ -20635,7 +20646,7 @@ const server = createServer(async (req, res) => {
           if (candidates.length && candidates[0].values.length) {
             db.run(
               `UPDATE eudi_identity_link SET is_primary = 1
-               WHERE eudi_hash = ? AND aregoland_id = ?`,
+               WHERE eudi_hash = ? AND device_id = ?`,
               [normalized, candidates[0].values[0][0]]
             );
           }
@@ -20645,28 +20656,28 @@ const server = createServer(async (req, res) => {
         // außen nicht anonym. Bisherige al_id löschen und frisch vergeben; da das
         // Gerät jetzt is_separated=1 ist, zieht assignAlIdIfAbsent eine eigene.
         try {
-          db.run(`DELETE FROM al_id_registry WHERE aregoland_id = ?`, [target_aregoland_id]);
-          assignAlIdIfAbsent(target_aregoland_id, 'person');
+          db.run(`DELETE FROM al_id_registry WHERE device_id = ?`, [target_device_id]);
+          assignAlIdIfAbsent(target_device_id, 'person');
         } catch {}
       } else if (action === 'create') {
-        if (!new_aregoland_id) {
-          res.writeHead(400); res.end(JSON.stringify({ error: 'new_aregoland_id erforderlich' })); return;
+        if (!new_device_id) {
+          res.writeHead(400); res.end(JSON.stringify({ error: 'new_device_id erforderlich' })); return;
         }
-        const newId = sanitizeId(new_aregoland_id);
+        const newId = sanitizeId(new_device_id);
         if (!newId) {
-          res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_aregoland_id' })); return;
+          res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_device_id' })); return;
         }
         const exists = db.exec(
-          `SELECT 1 FROM eudi_identity_link WHERE aregoland_id = ? LIMIT 1`,
+          `SELECT 1 FROM eudi_identity_link WHERE device_id = ? LIMIT 1`,
           [newId]
         );
         if (exists.length && exists[0].values.length) {
-          res.writeHead(409); res.end(JSON.stringify({ error: 'aregoland_id_already_used' })); return;
+          res.writeHead(409); res.end(JSON.stringify({ error: 'device_id_already_used' })); return;
         }
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
+             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at)
            VALUES (?, ?, 0, 1, ?, ?, ?)`,
           [normalized, newId, name, now, now]
         );
@@ -20688,10 +20699,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/account/delete') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, signature, timestamp } = JSON.parse(body);
-      if (!aregoland_id || !signature || !timestamp) {
+      const { device_id, signature, timestamp } = JSON.parse(body);
+      if (!device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id, signature, timestamp erforderlich' }));
+        res.end(JSON.stringify({ error: 'device_id, signature, timestamp erforderlich' }));
         return;
       }
       // Timestamp-Frische: 5 Minuten — Replay-Schutz
@@ -20702,14 +20713,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const valid = await verifyEcdsaSignature(
-        aregoland_id, signature, aregoland_id + 'delete-account' + timestamp
+        device_id, signature, device_id + 'delete-account' + timestamp
       );
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const result = await deleteAccountForUser(aregoland_id, { reason: 'manual' });
+      const result = await deleteAccountForUser(device_id, { reason: 'manual' });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, deleted_count: result.deleted_count }));
     } catch (err) {
@@ -20747,12 +20758,12 @@ const server = createServer(async (req, res) => {
         return;
       }
       const authRows = db.exec(
-        `SELECT 1 FROM user_auth WHERE aregoland_id = ?`,
+        `SELECT 1 FROM user_auth WHERE device_id = ?`,
         [deviceId]
       );
       if (!authRows.length || !authRows[0].values.length) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id_not_found' }));
+        res.end(JSON.stringify({ error: 'device_id_not_found' }));
         return;
       }
 
@@ -21235,8 +21246,8 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/register') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, token, provider, signature, timestamp } = JSON.parse(body);
-      if (!aregoland_id || !token || !provider || !signature || !timestamp) {
+      const { device_id, token, provider, signature, timestamp } = JSON.parse(body);
+      if (!device_id || !token || !provider || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
@@ -21262,8 +21273,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const dataToVerify = aregoland_id + token + timestamp;
-      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      const dataToVerify = device_id + token + timestamp;
+      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -21271,8 +21282,8 @@ const server = createServer(async (req, res) => {
       }
       const now = Date.now();
       db.run(
-        `INSERT OR REPLACE INTO push_tokens (aregoland_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
-        [aregoland_id, token, provider, now]
+        `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
+        [device_id, token, provider, now]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -21286,8 +21297,8 @@ const server = createServer(async (req, res) => {
   if (req.method === 'DELETE' && req.url === '/push/register') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, token, signature, timestamp } = JSON.parse(body);
-      if (!aregoland_id || !token || !signature || !timestamp) {
+      const { device_id, token, signature, timestamp } = JSON.parse(body);
+      if (!device_id || !token || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
@@ -21298,14 +21309,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const dataToVerify = aregoland_id + 'deregister' + timestamp;
-      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      const dataToVerify = device_id + 'deregister' + timestamp;
+      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      db.run(`DELETE FROM push_tokens WHERE aregoland_id = ? AND token = ?`, [aregoland_id, token]);
+      db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [device_id, token]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -21318,8 +21329,8 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/wakeup') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, target_aregoland_id, signature, timestamp } = JSON.parse(body);
-      if (!aregoland_id || !target_aregoland_id || !signature || !timestamp) {
+      const { device_id, target_device_id, signature, timestamp } = JSON.parse(body);
+      if (!device_id || !target_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
@@ -21333,15 +21344,15 @@ const server = createServer(async (req, res) => {
       // Rate Limiting: max 5 Wakeups/min
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!pushWakeupRateLimit.has(aregoland_id)) pushWakeupRateLimit.set(aregoland_id, []);
-      const timestamps = pushWakeupRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (!pushWakeupRateLimit.has(device_id)) pushWakeupRateLimit.set(device_id, []);
+      const timestamps = pushWakeupRateLimit.get(device_id).filter(t => t > minuteAgo);
       if (timestamps.length >= 5) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
-      const dataToVerify = aregoland_id + target_aregoland_id + timestamp;
-      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      const dataToVerify = device_id + target_device_id + timestamp;
+      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -21349,14 +21360,14 @@ const server = createServer(async (req, res) => {
       }
       // Push-Tokens des Ziels laden
       const rows = db.exec(
-        `SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`,
-        [target_aregoland_id]
+        `SELECT token, provider FROM push_tokens WHERE device_id = ?`,
+        [target_device_id]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
         timestamps.push(now);
-        pushWakeupRateLimit.set(aregoland_id, timestamps);
+        pushWakeupRateLimit.set(device_id, timestamps);
         return;
       }
       // Leere Wakeup-Pushes versenden (kein Nachrichteninhalt — P2P-Prinzip)
@@ -21370,14 +21381,14 @@ const server = createServer(async (req, res) => {
             const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
             if (r.ok) pushed++;
             // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
-            else if (r.gone) db.run(`DELETE FROM push_tokens WHERE aregoland_id = ? AND token = ?`, [target_aregoland_id, token]);
+            else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
           }
         } catch {
           // Token/Abo möglicherweise ungültig — nicht löschen, Cleanup erledigt das
         }
       }
       timestamps.push(now);
-      pushWakeupRateLimit.set(aregoland_id, timestamps);
+      pushWakeupRateLimit.set(device_id, timestamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, pushed }));
     } catch {
@@ -21394,8 +21405,8 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/call') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, target_aregoland_id, room, permit, signature, timestamp } = JSON.parse(body);
-      if (!aregoland_id || !target_aregoland_id || !room || !signature || !timestamp) {
+      const { device_id, target_device_id, room, permit, signature, timestamp } = JSON.parse(body);
+      if (!device_id || !target_device_id || !room || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
@@ -21409,16 +21420,16 @@ const server = createServer(async (req, res) => {
       // Rate Limiting: max 5 Anruf-Pushes/min pro Anrufer
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!pushCallRateLimit.has(aregoland_id)) pushCallRateLimit.set(aregoland_id, []);
-      const timestamps = pushCallRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (!pushCallRateLimit.has(device_id)) pushCallRateLimit.set(device_id, []);
+      const timestamps = pushCallRateLimit.get(device_id).filter(t => t > minuteAgo);
       if (timestamps.length >= 5) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
       // Anrufer-Signatur prüfen
-      const dataToVerify = aregoland_id + target_aregoland_id + room + timestamp;
-      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      const dataToVerify = device_id + target_device_id + room + timestamp;
+      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -21428,8 +21439,8 @@ const server = createServer(async (req, res) => {
       // Ist das Ziel ein Kind (hat einen Verwalter)? Dann darf NUR ein Verwalter
       // oder ein per Erlaubnis-Schein freigegebener Kontakt anklingeln.
       const authRows = db.exec(
-        `SELECT guardian_1, guardian_2, calls_enabled FROM user_auth WHERE aregoland_id = ?`,
-        [target_aregoland_id]
+        `SELECT guardian_1, guardian_2, calls_enabled FROM user_auth WHERE device_id = ?`,
+        [target_device_id]
       );
       const arow = authRows.length && authRows[0].values.length ? authRows[0].values[0] : null;
       const v1 = arow ? arow[0] : null;
@@ -21443,9 +21454,9 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'calls_disabled' }));
           return;
         }
-        const callerIsGuardian = isGuardianMatch(aregoland_id, v1, v2);
+        const callerIsGuardian = isGuardianMatch(device_id, v1, v2);
         if (!callerIsGuardian) {
-          const permitOk = await verifyCallPermit(permit, aregoland_id, target_aregoland_id, v1, v2);
+          const permitOk = await verifyCallPermit(permit, device_id, target_device_id, v1, v2);
           if (!permitOk) {
             // Fremder/Nicht-freigegebener → NIE anklingeln. Kein Push.
             res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -21455,14 +21466,14 @@ const server = createServer(async (req, res) => {
         }
       }
       // Push-Tokens ALLER Geräte des Angerufenen laden (Multi-Device via EUDI-Link).
-      const targetIds = [...getLinkedDeviceIds(target_aregoland_id)];
+      const targetIds = [...getLinkedDeviceIds(target_device_id)];
       const placeholders = targetIds.map(() => '?').join(',');
       const rows = db.exec(
-        `SELECT token, provider FROM push_tokens WHERE aregoland_id IN (${placeholders})`,
+        `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
         targetIds
       );
       timestamps.push(now);
-      pushCallRateLimit.set(aregoland_id, timestamps);
+      pushCallRateLimit.set(device_id, timestamps);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
@@ -21501,8 +21512,8 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/reminders') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, reminders, signature, timestamp } = JSON.parse(body);
-      if (!aregoland_id || typeof reminders !== 'string' || !signature || !timestamp) {
+      const { device_id, reminders, signature, timestamp } = JSON.parse(body);
+      if (!device_id || typeof reminders !== 'string' || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
@@ -21516,15 +21527,15 @@ const server = createServer(async (req, res) => {
       // Rate Limiting: max 30 Syncs/min (Client debounced ohnehin)
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!pushReminderRateLimit.has(aregoland_id)) pushReminderRateLimit.set(aregoland_id, []);
-      const stamps = pushReminderRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (!pushReminderRateLimit.has(device_id)) pushReminderRateLimit.set(device_id, []);
+      const stamps = pushReminderRateLimit.get(device_id).filter(t => t > minuteAgo);
       if (stamps.length >= 30) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
       // Signatur über die exakt empfangene reminders-Zeichenkette (wie /push/register über token).
-      const valid = await verifyEcdsaSignature(aregoland_id, signature, aregoland_id + reminders + timestamp);
+      const valid = await verifyEcdsaSignature(device_id, signature, device_id + reminders + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -21548,15 +21559,15 @@ const server = createServer(async (req, res) => {
         clean.push({ id, fireAt });
       }
       // Voll-Ersatz der Reminder dieses Nutzers (idempotenter Sync).
-      db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ?`, [aregoland_id]);
+      db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [device_id]);
       for (const c of clean) {
         db.run(
-          `INSERT OR REPLACE INTO reminder_schedule (aregoland_id, reminder_id, fire_at) VALUES (?, ?, ?)`,
-          [aregoland_id, c.id, c.fireAt]
+          `INSERT OR REPLACE INTO reminder_schedule (device_id, reminder_id, fire_at) VALUES (?, ?, ?)`,
+          [device_id, c.id, c.fireAt]
         );
       }
       stamps.push(now);
-      pushReminderRateLimit.set(aregoland_id, stamps);
+      pushReminderRateLimit.set(device_id, stamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, count: clean.length }));
     } catch {
@@ -21569,9 +21580,9 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/prekeys') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key,
+      const { device_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key,
               signed_pre_key_signature, one_time_pre_keys, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!aregoland_id || !identity_key || signed_pre_key_id == null || !signed_pre_key ||
+      if (!device_id || !identity_key || signed_pre_key_id == null || !signed_pre_key ||
           !signed_pre_key_signature || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -21587,8 +21598,8 @@ const server = createServer(async (req, res) => {
       // Rate Limiting: max 10 Uploads/Minute
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!preKeyRateLimit.has(aregoland_id)) preKeyRateLimit.set(aregoland_id, []);
-      const timestamps = preKeyRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (!preKeyRateLimit.has(device_id)) preKeyRateLimit.set(device_id, []);
+      const timestamps = preKeyRateLimit.get(device_id).filter(t => t > minuteAgo);
       if (timestamps.length >= 10) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -21601,8 +21612,8 @@ const server = createServer(async (req, res) => {
       // mitgelieferten public_key_jwk (Fingerabdruck muss die ID ergeben) gegen den
       // vollen Schlüssel-Anker (Aufgabe 283). Erwachsene mit Verzeichnis-Schlüssel
       // laufen weiter über den Verzeichnis-Pfad — abwärtskompatibel.
-      const dataToVerify = aregoland_id + identity_key + timestamp;
-      const valid = await verifyIdentityOwnership(aregoland_id, signature, dataToVerify, public_key_jwk);
+      const dataToVerify = device_id + identity_key + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -21614,12 +21625,12 @@ const server = createServer(async (req, res) => {
       // libsignal generiert eine echte regId per KeyHelper.generateRegistrationId.
       const regId = Number.isInteger(registration_id) ? registration_id : 0;
       db.run(
-        `INSERT OR REPLACE INTO pre_key_bundles (aregoland_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys, updated_at)
+        `INSERT OR REPLACE INTO pre_key_bundles (device_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [aregoland_id, identity_key, regId, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, JSON.stringify(otpks), now]
+        [device_id, identity_key, regId, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, JSON.stringify(otpks), now]
       );
       timestamps.push(now);
-      preKeyRateLimit.set(aregoland_id, timestamps);
+      preKeyRateLimit.set(device_id, timestamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, one_time_pre_key_count: otpks.length }));
     } catch {
@@ -21632,8 +21643,8 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/prekeys/replenish') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, one_time_pre_keys, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!aregoland_id || !one_time_pre_keys || !signature || !timestamp) {
+      const { device_id, one_time_pre_keys, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !one_time_pre_keys || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
@@ -21647,8 +21658,8 @@ const server = createServer(async (req, res) => {
       // Rate Limiting
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!preKeyRateLimit.has(aregoland_id)) preKeyRateLimit.set(aregoland_id, []);
-      const timestamps = preKeyRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (!preKeyRateLimit.has(device_id)) preKeyRateLimit.set(device_id, []);
+      const timestamps = preKeyRateLimit.get(device_id).filter(t => t > minuteAgo);
       if (timestamps.length >= 10) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -21657,15 +21668,15 @@ const server = createServer(async (req, res) => {
       // Audit 135 (B5): verifyIdentityOwnership statt verifyEcdsaSignature — siehe
       // POST /prekeys. Lässt Kinder (kein Verzeichnis-Schlüssel) selbst-zertifiziert
       // nachfüllen; ohne diesen Pfad liefe ihr OTP-Pool nach Aufbrauch leer.
-      const dataToVerify = aregoland_id + 'replenish' + timestamp;
-      const valid = await verifyIdentityOwnership(aregoland_id, signature, dataToVerify, public_key_jwk);
+      const dataToVerify = device_id + 'replenish' + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       // Existierendes Bundle laden
-      const rows = db.exec(`SELECT one_time_pre_keys FROM pre_key_bundles WHERE aregoland_id = ?`, [aregoland_id]);
+      const rows = db.exec(`SELECT one_time_pre_keys FROM pre_key_bundles WHERE device_id = ?`, [device_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'no_bundle' }));
@@ -21675,11 +21686,11 @@ const server = createServer(async (req, res) => {
       const newKeys = Array.isArray(one_time_pre_keys) ? one_time_pre_keys : [];
       const merged = [...existing, ...newKeys].slice(0, 50);
       db.run(
-        `UPDATE pre_key_bundles SET one_time_pre_keys = ?, updated_at = ? WHERE aregoland_id = ?`,
-        [JSON.stringify(merged), now, aregoland_id]
+        `UPDATE pre_key_bundles SET one_time_pre_keys = ?, updated_at = ? WHERE device_id = ?`,
+        [JSON.stringify(merged), now, device_id]
       );
       timestamps.push(now);
-      preKeyRateLimit.set(aregoland_id, timestamps);
+      preKeyRateLimit.set(device_id, timestamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, one_time_pre_key_count: merged.length }));
     } catch {
@@ -21696,7 +21707,7 @@ const server = createServer(async (req, res) => {
     try {
       const deviceId = preKeyStatusMatch[1];
       const rows = db.exec(
-        `SELECT one_time_pre_keys FROM pre_key_bundles WHERE aregoland_id = ?`,
+        `SELECT one_time_pre_keys FROM pre_key_bundles WHERE device_id = ?`,
         [deviceId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -21748,7 +21759,7 @@ const server = createServer(async (req, res) => {
       preKeyGetIpLimit.set(clientIp, ipHits);
       const rows = db.exec(
         `SELECT identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys
-         FROM pre_key_bundles WHERE aregoland_id = ?`,
+         FROM pre_key_bundles WHERE device_id = ?`,
         [deviceId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -21768,12 +21779,12 @@ const server = createServer(async (req, res) => {
       if (otpAllowed && otpks.length > 0) {
         consumedPreKey = otpks.shift();
         db.run(
-          `UPDATE pre_key_bundles SET one_time_pre_keys = ? WHERE aregoland_id = ?`,
+          `UPDATE pre_key_bundles SET one_time_pre_keys = ? WHERE device_id = ?`,
           [JSON.stringify(otpks), deviceId]
         );
       }
       const bundle = {
-        aregoland_id: deviceId,
+        device_id: deviceId,
         identity_key: identityKey,
         registration_id: registrationId || 0,
         signed_pre_key: { keyId: signedPreKeyId, publicKey: signedPreKey, signature: signedPreKeySig },
@@ -21816,7 +21827,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [deviceId]);
+      db.run(`DELETE FROM pre_key_bundles WHERE device_id = ?`, [deviceId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -21825,15 +21836,15 @@ const server = createServer(async (req, res) => {
     return;
   }
   // ── POST /mls/keypackages — KeyPackage-Batch hochladen (ECDSA-signiert) (1216) ─
-  // Eine Zeile pro aregoland_id (= ein Gerät, Aufgabe 340b). KeyPackages werden
+  // Eine Zeile pro device_id (= ein Gerät, Aufgabe 340b). KeyPackages werden
   // als JSON-Array gespeichert; beim Fetch konsumiert der Server einen (FIFO).
-  // Signaturschema analog /prekeys: aregoland_id + ':mls:' + device_id + ':' +
-  // timestamp — device_id ist die registrationId des publizierenden Geräts.
+  // Signaturschema analog /prekeys: device_id + ':mls:' + registration_id + ':' +
+  // timestamp — registration_id ist die registrationId des publizierenden Geräts.
   if (req.method === 'POST' && req.url === '/mls/keypackages') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, device_id, identity_key, key_packages, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!aregoland_id || typeof device_id !== 'number' || !identity_key || !Array.isArray(key_packages) || !signature || !timestamp) {
+      const { device_id, registration_id, identity_key, key_packages, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || typeof registration_id !== 'number' || !identity_key || !Array.isArray(key_packages) || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
@@ -21846,8 +21857,8 @@ const server = createServer(async (req, res) => {
       }
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!mlsKeyPackageRateLimit.has(aregoland_id)) mlsKeyPackageRateLimit.set(aregoland_id, []);
-      const timestamps = mlsKeyPackageRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (!mlsKeyPackageRateLimit.has(device_id)) mlsKeyPackageRateLimit.set(device_id, []);
+      const timestamps = mlsKeyPackageRateLimit.get(device_id).filter(t => t > minuteAgo);
       if (timestamps.length >= 10) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -21860,17 +21871,17 @@ const server = createServer(async (req, res) => {
       // Pfad prüft den mitgelieferten public_key_jwk (Fingerabdruck muss die ID
       // ergeben) gegen den Schlüssel-Anker (Aufgabe 283). Erwachsene mit
       // Verzeichnis-Eintrag laufen weiter über den Verzeichnis-Pfad — abwärtskompatibel.
-      const dataToVerify = aregoland_id + ':mls:' + device_id + ':' + timestamp;
-      const valid = await verifyIdentityOwnership(aregoland_id, signature, dataToVerify, public_key_jwk);
+      const dataToVerify = device_id + ':mls:' + registration_id + ':' + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Bestehende KPs für aregoland_id laden und neue anhängen (max 50 Gesamt).
+      // Bestehende KPs für device_id laden und neue anhängen (max 50 Gesamt).
       const existingRows = db.exec(
-        `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
-        [aregoland_id]
+        `SELECT key_packages FROM mls_key_packages WHERE device_id = ?`,
+        [device_id]
       );
       let existing = [];
       if (existingRows.length && existingRows[0].values.length) {
@@ -21878,12 +21889,12 @@ const server = createServer(async (req, res) => {
       }
       const merged = existing.concat(key_packages.filter(k => typeof k === 'string')).slice(0, 50);
       db.run(
-        `INSERT OR REPLACE INTO mls_key_packages (aregoland_id, device_id, identity_key, key_packages, updated_at)
+        `INSERT OR REPLACE INTO mls_key_packages (device_id, registration_id, identity_key, key_packages, updated_at)
          VALUES (?, ?, ?, ?, ?)`,
-        [aregoland_id, device_id, identity_key, JSON.stringify(merged), now]
+        [device_id, registration_id, identity_key, JSON.stringify(merged), now]
       );
       timestamps.push(now);
-      mlsKeyPackageRateLimit.set(aregoland_id, timestamps);
+      mlsKeyPackageRateLimit.set(device_id, timestamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, remaining: merged.length }));
     } catch (err) {
@@ -21902,7 +21913,7 @@ const server = createServer(async (req, res) => {
     try {
       const deviceId = mlsStatusMatch[1];
       const rows = db.exec(
-        `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
+        `SELECT key_packages FROM mls_key_packages WHERE device_id = ?`,
         [deviceId]
       );
       let remaining = 0;
@@ -21931,7 +21942,7 @@ const server = createServer(async (req, res) => {
     try {
       const deviceId = mlsGetMatch[1];
       const rows = db.exec(
-        `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
+        `SELECT key_packages FROM mls_key_packages WHERE device_id = ?`,
         [deviceId]
       );
       let arr = [];
@@ -21945,11 +21956,11 @@ const server = createServer(async (req, res) => {
       }
       const consumed = arr.shift();
       db.run(
-        `UPDATE mls_key_packages SET key_packages = ? WHERE aregoland_id = ?`,
+        `UPDATE mls_key_packages SET key_packages = ? WHERE device_id = ?`,
         [JSON.stringify(arr), deviceId]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ aregoland_id: deviceId, key_package: consumed }));
+      res.end(JSON.stringify({ device_id: deviceId, key_package: consumed }));
     } catch (err) {
       console.error('[mls/1216] GET /mls/keypackages/... fehlgeschlagen:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -21963,7 +21974,7 @@ const server = createServer(async (req, res) => {
   if (mlsDeleteMatch) {
     try {
       const deviceId = mlsDeleteMatch[1];
-      const deviceId = Number(mlsDeleteMatch[2]);
+      const registrationId = Number(mlsDeleteMatch[2]);
       const body = await readBody(req);
       const { signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
       if (!signature || !timestamp) {
@@ -21980,16 +21991,16 @@ const server = createServer(async (req, res) => {
       // Audit 135 (B5) / Aufgabe 325: verifyIdentityOwnership statt
       // verifyEcdsaSignature — siehe POST /mls/keypackages. So kann auch ein Kind
       // (kein Verzeichnis-Schlüssel) seine eigenen KeyPackages löschen.
-      const dataToVerify = deviceId + ':mls-delete:' + deviceId + ':' + timestamp;
+      const dataToVerify = deviceId + ':mls-delete:' + registrationId + ':' + timestamp;
       const valid = await verifyIdentityOwnership(deviceId, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Aufgabe 340b: eine Zeile je deviceId — device_id bleibt nur Teil des
+      // Aufgabe 340b: eine Zeile je deviceId — registration_id bleibt nur Teil des
       // Signaturschemas (registrationId des löschenden Geräts), nicht der WHERE-Klausel.
-      db.run(`DELETE FROM mls_key_packages WHERE aregoland_id = ?`, [deviceId]);
+      db.run(`DELETE FROM mls_key_packages WHERE device_id = ?`, [deviceId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
@@ -22095,7 +22106,7 @@ const P2P_SIGNAL_MAX_FRAME = 65_536;
 
 function p2pSignalLookupToken(tokenStr) {
   const rows = db.exec(
-    `SELECT file_id, sender_aregoland_id, sender_pubkey_fingerprint,
+    `SELECT file_id, sender_device_id, sender_pubkey_fingerprint,
             expires_at, revoked_at
        FROM user_cloud_share_tokens
       WHERE token = ?
@@ -22145,7 +22156,7 @@ function handleP2pSignalConnection(ws, req) {
     ws.send(JSON.stringify({
       type: 'p2p_signal_ready',
       file_id: meta.fileId,
-      sender_aregoland_id: meta.senderId,
+      sender_device_id: meta.senderId,
       sender_pubkey_fingerprint: meta.fingerprint,
       expires_at: meta.expiresAt,
       peer_count: room.size,
@@ -22263,7 +22274,7 @@ wss.on('connection', (ws, req) => {
 
         // Aufgabe 1208: Permanent-Bann — gebannte ID (oder EUDI-Hash-Match)
         // darf gar nicht erst in den Call-Raum.
-        const callBan = findActiveSpaceBan(spaceId, session.aregoland_id);
+        const callBan = findActiveSpaceBan(spaceId, session.device_id);
         if (callBan) {
           ws.send(JSON.stringify({
             type: 'space_call_error',
@@ -22277,7 +22288,7 @@ wss.on('connection', (ws, req) => {
         // Aufgabe 1176: Soft-Block — Mitglied darf in diesem Raum keine Anrufe
         // beitreten. Konto/App selbst bleiben nutzbar, nur diese spezifische
         // Aktion (space-call in genau diesem Raum) ist gesperrt.
-        const callBlock = findActiveSoftBlock(session.aregoland_id, 'space-call', spaceId);
+        const callBlock = findActiveSoftBlock(session.device_id, 'space-call', spaceId);
         if (callBlock) {
           ws.send(JSON.stringify({
             type: 'space_call_error',
@@ -22316,7 +22327,7 @@ wss.on('connection', (ws, req) => {
             }));
             return;
           }
-          if (!callJoinerIsMember(callReaders, session.aregoland_id)) {
+          if (!callJoinerIsMember(callReaders, session.device_id)) {
             ws.send(JSON.stringify({
               type: 'space_call_error',
               error: 'not_a_member',
@@ -22332,8 +22343,8 @@ wss.on('connection', (ws, req) => {
         // aus globalem 8er-Limit (Aufgabe 25) und Kinderschutz-Setting (24d).
         let effectiveCap = MAX_SPACE_CALL_PARTICIPANTS;
         const authRows = db.exec(
-          `SELECT calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`,
-          [session.aregoland_id]
+          `SELECT calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`,
+          [session.device_id]
         );
         if (authRows.length && authRows[0].values.length) {
           const [callsEnabled, maxParticipants] = authRows[0].values[0];
@@ -22360,7 +22371,7 @@ wss.on('connection', (ws, req) => {
         if (!spaceCalls.has(spaceId)) {
           spaceCalls.set(spaceId, {
             participants: new Map(), // deviceId → WebSocket
-            moderatorId: session.aregoland_id,
+            moderatorId: session.device_id,
             startTime: Date.now(),
           });
         }
@@ -22372,7 +22383,7 @@ wss.on('connection', (ws, req) => {
         // persistentes Roster vor, baut es aber aus den Re-Joins korrekt wieder
         // auf. Die alte (meist halb-offene) WS wird gekappt; ihr verspäteter
         // close darf den Teilnehmer NICHT entfernen (Guard im close-Handler).
-        const prevWs = call.participants.get(session.aregoland_id);
+        const prevWs = call.participants.get(session.device_id);
         if (prevWs === ws) {
           // Exakt dieselbe WS joint doppelt — echter Doppel-Join, abweisen.
           ws.send(JSON.stringify({ type: 'space_call_error', error: 'already_joined', message: 'Bereits im Call' }));
@@ -22382,7 +22393,7 @@ wss.on('connection', (ws, req) => {
 
         // Auch in normales Room-System eintragen (für Relay)
         room.add(ws);
-        call.participants.set(session.aregoland_id, ws);
+        call.participants.set(session.device_id, ws);
 
         // Alte WS erst nach dem Platz-Wechsel kappen, damit deren close-Handler
         // den (jetzt der neuen WS gehörenden) Teilnehmer nicht mehr entfernt.
@@ -22420,13 +22431,13 @@ wss.on('connection', (ws, req) => {
           const joinMsg = JSON.stringify({
             type: 'space_call_participant_joined',
             spaceId,
-            deviceId: session.aregoland_id,
+            deviceId: session.device_id,
             participantCount: call.participants.size,
             moderatorIds: callModeratorIds(spaceId, call),
             mode: 'mesh',
           });
           for (const [id, peer] of call.participants) {
-            if (id !== session.aregoland_id && peer.readyState === 1) peer.send(joinMsg);
+            if (id !== session.device_id && peer.readyState === 1) peer.send(joinMsg);
           }
           fanOutSpaceCallToInfra(spaceId, joinMsg, ws);
         }
@@ -22446,7 +22457,7 @@ wss.on('connection', (ws, req) => {
           ? roomId.slice('space-chat:'.length).split(':')[0]
           : roomId.slice('space-meta:'.length).split(':')[0];
         if (bannedSpaceId) {
-          const joinBan = findActiveSpaceBan(bannedSpaceId, joinSession.aregoland_id);
+          const joinBan = findActiveSpaceBan(bannedSpaceId, joinSession.device_id);
           if (joinBan) {
             try {
               ws.send(JSON.stringify({ type: 'space_ban_blocked', space_id: joinBan.space_id, set_at: joinBan.set_at }));
@@ -22467,7 +22478,7 @@ wss.on('connection', (ws, req) => {
         const gateSpaceId = gateParts[0];
         const gateChannelId = gateParts[1] || '';
         if (gateSpaceId && gateChannelId
-            && !memberMayReadChannel(gateSpaceId, gateChannelId, gateSession.aregoland_id)) {
+            && !memberMayReadChannel(gateSpaceId, gateChannelId, gateSession.device_id)) {
           try {
             ws.send(JSON.stringify({ type: 'channel_access_denied', space_id: gateSpaceId, channel_id: gateChannelId }));
           } catch {}
@@ -22550,9 +22561,9 @@ wss.on('connection', (ws, req) => {
       const now = new Date().toISOString();
 
       db.run(`
-        INSERT INTO user_auth (aregoland_id, fsk_stufe, letzter_heartbeat)
+        INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat)
         VALUES (?, ?, ?)
-        ON CONFLICT(aregoland_id) DO UPDATE SET
+        ON CONFLICT(device_id) DO UPDATE SET
           fsk_stufe = MAX(user_auth.fsk_stufe, excluded.fsk_stufe),
           letzter_heartbeat = excluded.letzter_heartbeat
       `, [deviceId, fskStufe, now]);
@@ -22600,7 +22611,7 @@ wss.on('connection', (ws, req) => {
       // → Auth ablehnen. Sub f hängt hier den intrusion_alert-Push an.
       if (msg.publicKeyJwk) {
         const existingKey = db.exec(
-          `SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [deviceId]
+          `SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [deviceId]
         );
         if (existingKey.length && existingKey[0].values.length && existingKey[0].values[0][0]) {
           let stored = null;
@@ -22643,16 +22654,16 @@ wss.on('connection', (ws, req) => {
           // Eintrag) doch wieder im Server-Klartext speichern. Der Public-Key und
           // die Klon-Erkennung bleiben unverändert; nur der Name wird geleert.
           const childCheck = db.exec(
-            `SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`,
+            `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
             [deviceId]
           );
           const isChildAccount = !!(childCheck.length && childCheck[0].values.length
             && (childCheck[0].values[0][0] || childCheck[0].values[0][1]));
           const dirDisplayName = isChildAccount ? '' : (msg.displayName ?? '');
           db.run(
-            `INSERT INTO user_directory (aregoland_id, display_name, public_key_jwk, updated_at)
+            `INSERT INTO user_directory (device_id, display_name, public_key_jwk, updated_at)
              VALUES (?, ?, ?, ?)
-             ON CONFLICT(aregoland_id) DO UPDATE SET
+             ON CONFLICT(device_id) DO UPDATE SET
                display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
                public_key_jwk = excluded.public_key_jwk,
                updated_at = excluded.updated_at`,
@@ -22671,7 +22682,7 @@ wss.on('connection', (ws, req) => {
       // Session speichern. `auth_owner` (288: Eigentums-Nachweis erbracht) wird
       // mitgeführt, damit gated Pfade (z.B. 202g Call-Mitgliedschaft) eine
       // bewiesene ID von einer bloß behaupteten unterscheiden können.
-      const session = { aregoland_id: deviceId, fsk_stufe: fskStufe, auth_owner: authOwner };
+      const session = { device_id: deviceId, fsk_stufe: fskStufe, auth_owner: authOwner };
       // 1227c: Aregoland-Desktop-Sessions zusätzlich in desktopSessions
       // registrieren, damit Cross-Device-Bridge-Anfragen die richtige WS
       // finden. Anfragen-Backlog wird im selben Schritt an die Anfrager-Inboxen
@@ -22741,7 +22752,7 @@ wss.on('connection', (ws, req) => {
       }
 
       // Kind-Status aus user_auth ermitteln (guardian_1/guardian_2 + nickname_self_edit)
-      const authRows = db.exec(`SELECT guardian_1, guardian_2, nickname_self_edit FROM user_auth WHERE aregoland_id = ?`, [deviceId]);
+      const authRows = db.exec(`SELECT guardian_1, guardian_2, nickname_self_edit FROM user_auth WHERE device_id = ?`, [deviceId]);
       const v1 = authRows.length ? authRows[0].values[0][0] : null;
       const v2 = authRows.length ? authRows[0].values[0][1] : null;
       const nickSelfEdit = authRows.length ? !!authRows[0].values[0][2] : false;
@@ -22762,10 +22773,10 @@ wss.on('connection', (ws, req) => {
       // Ende-zu-Ende fürs Kind zu verschlüsseln, auch über den Offline-Cache
       // (guardian-children) ohne separaten /whoami-Aufruf.
       const linkedRows = db.exec(
-        `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
+        `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit,
                 ika.public_key_jwk AS public_key_jwk
          FROM user_auth ua
-         LEFT JOIN identity_key_anchors ika ON ika.aregoland_id = ua.aregoland_id
+         LEFT JOIN identity_key_anchors ika ON ika.device_id = ua.device_id
          WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
         [...guardianIds, ...guardianIds]
       );
@@ -22787,8 +22798,8 @@ wss.on('connection', (ws, req) => {
       if (familyIds.length > 0) {
         const placeholders = familyIds.map(() => '?').join(',');
         const famRows = db.exec(
-          `SELECT aregoland_id, display_name, first_name, last_name, public_key_jwk
-           FROM user_directory WHERE aregoland_id IN (${placeholders})`,
+          `SELECT device_id, display_name, first_name, last_name, public_key_jwk
+           FROM user_directory WHERE device_id IN (${placeholders})`,
           familyIds
         );
         if (famRows.length && famRows[0].values.length) {
@@ -22823,7 +22834,7 @@ wss.on('connection', (ws, req) => {
       // nachgewiesenen Eigentümer.
       ws.send(JSON.stringify({
         type: 'auth_ok',
-        aregoland_id: deviceId,
+        device_id: deviceId,
         fsk_stufe: fskStufe,
         nickname_self_edit: nickSelfEdit,
         statuses,
@@ -22939,7 +22950,7 @@ wss.on('connection', (ws, req) => {
     // opportunistischer Helfer für ein Haus an. Anders als Knoten brauchen
     // Helfer keine eigene Identitäts-Schicht — die WS ist bereits eine
     // User-Session. Zur Absicherung gegen fremde IDs signiert das Gerät
-    // `helper-sub|<space_id>|<aregoland_id>|<timestamp>` mit dem User-Identity-
+    // `helper-sub|<space_id>|<device_id>|<timestamp>` mit dem User-Identity-
     // Key (Skew ±60 s, identisches Muster wie /space-node/claim). Die
     // Founder/Admin-Gate ist clientseitig (Toggle nur dort sichtbar) — analog
     // zum Knoten-Claim, der serverseitig ebenfalls nur die ID-Kontrolle prüft.
@@ -22961,15 +22972,15 @@ wss.on('connection', (ws, req) => {
         ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'timestamp_skew', space_id: spaceId }));
         return;
       }
-      const dataToVerify = `helper-sub|${spaceId}|${session.aregoland_id}|${ts}`;
-      verifyEcdsaSignature(session.aregoland_id, String(sig), dataToVerify).then((valid) => {
+      const dataToVerify = `helper-sub|${spaceId}|${session.device_id}|${ts}`;
+      verifyEcdsaSignature(session.device_id, String(sig), dataToVerify).then((valid) => {
         if (!valid) {
           ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'invalid_signature', space_id: spaceId }));
           return;
         }
         let helper = wsHelperSessions.get(ws);
         if (!helper) {
-          helper = { aregoland_id: session.aregoland_id, space_ids: new Set() };
+          helper = { device_id: session.device_id, space_ids: new Set() };
           wsHelperSessions.set(ws, helper);
         }
         helper.space_ids.add(spaceId);
@@ -23075,7 +23086,7 @@ wss.on('connection', (ws, req) => {
       const notify = JSON.stringify({
         type: 'child_action_request',
         request_id: requestId,
-        child_id: session.aregoland_id,
+        child_id: session.device_id,
         action: String(msg.action ?? '').slice(0, 50),
         details: String(msg.details ?? '').slice(0, 200),
       });
@@ -23115,15 +23126,15 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'stranger_request') {
       const session = wsSessions.get(ws);
       if (!session?.is_child || !session.guardians?.length) return;
-      const fromId = String(msg.from_aregoland_id ?? '').slice(0, 64);
+      const fromId = String(msg.from_device_id ?? '').slice(0, 64);
       if (!fromId) return;
       const kind = msg.kind === 'call' ? 'call' : 'message';
       const fromKey = (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
         ? msg.from_public_key_jwk : null;
       const notify = JSON.stringify({
         type: 'child_stranger_request',
-        child_id: session.aregoland_id,
-        from_aregoland_id: fromId,
+        child_id: session.device_id,
+        from_device_id: fromId,
         from_display_name: String(msg.from_display_name ?? '').slice(0, 80),
         from_public_key_jwk: fromKey,
         kind,
@@ -23147,13 +23158,13 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'child_request_decision') {
       const session = wsSessions.get(ws);
       if (!session?.is_child || !session.guardians?.length) return;
-      const fromId = String(msg.from_aregoland_id ?? '').slice(0, 64);
+      const fromId = String(msg.from_device_id ?? '').slice(0, 64);
       const decision = ['accepted', 'rejected', 'blocked'].includes(msg.decision) ? msg.decision : null;
       if (!fromId || !decision) return;
       const notify = JSON.stringify({
         type: 'child_request_decision',
-        child_id: session.aregoland_id,
-        from_aregoland_id: fromId,
+        child_id: session.device_id,
+        from_device_id: fromId,
         from_display_name: String(msg.from_display_name ?? '').slice(0, 80),
         decision,
         decided_at: Date.now(),
@@ -23179,7 +23190,7 @@ wss.on('connection', (ws, req) => {
       if (!action || !spaceId) return;
       const notify = JSON.stringify({
         type: 'child_calendar_subscription',
-        child_id: session.aregoland_id,
+        child_id: session.device_id,
         action,
         space_id: spaceId,
         space_name: String(msg.space_name ?? '').slice(0, 80),
@@ -23206,7 +23217,7 @@ wss.on('connection', (ws, req) => {
       if (!spaceId) return;
       const notify = JSON.stringify({
         type: 'child_calendar_subscription_request',
-        child_id: session.aregoland_id,
+        child_id: session.device_id,
         space_id: spaceId,
         space_name: String(msg.space_name ?? '').slice(0, 80),
         requested_at: Date.now(),
@@ -23252,10 +23263,10 @@ wss.on('connection', (ws, req) => {
       if (!childId) return;
 
       // Prüfen ob Sender tatsächlich Verwalter ist
-      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [childId]);
+      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) return;
       const [v1, v2] = rows[0].values[0];
-      if (!isGuardianMatch(session.aregoland_id, v1, v2)) return;
+      if (!isGuardianMatch(session.device_id, v1, v2)) return;
 
       // 368h: Das Kind-Profil läuft Ende-zu-Ende (PWCv1) — der Server sieht und
       // speichert keinen Klartext-Namen mehr. Der Sender (Verwalter) liefert pro
@@ -23272,27 +23283,27 @@ wss.on('connection', (ws, req) => {
       // Kind + der zweite Verwalter — jeweils die kanonische ID, an die der
       // Blob gebunden ist. Die weiteren eigenen Geräte eines Empfängers holen
       // das Profil über Device-Sync (368i), nicht über diesen Kanal.
-      const senderLinked = getLinkedDeviceIds(session.aregoland_id);
-      const senderIsV1 = v1 && (v1 === session.aregoland_id || senderLinked.has(v1));
+      const senderLinked = getLinkedDeviceIds(session.device_id);
+      const senderIsV1 = v1 && (v1 === session.device_id || senderLinked.has(v1));
       const otherGuardian = senderIsV1 ? v2 : v1;
 
       const recipients = [childId, otherGuardian].filter(Boolean);
       const seen = new Set();
       for (const recipientId of recipients) {
-        if (recipientId === session.aregoland_id || seen.has(recipientId)) continue;
+        if (recipientId === session.device_id || seen.has(recipientId)) continue;
         seen.add(recipientId);
         const cipher = encProfiles[recipientId];
         if (typeof cipher !== 'string' || !cipher) continue;
         const payload = JSON.stringify({
           type: 'child_profile_sync',
           child_id: childId,
-          from: session.aregoland_id,
+          from: session.device_id,
           encrypted_profile: cipher,
         });
         // Persist to SQLite for reliable delivery
         db.run(
           `INSERT INTO pending_child_sync (target_id, child_id, from_id, payload, created_at) VALUES (?, ?, ?, ?, datetime('now'))`,
-          [recipientId, childId, session.aregoland_id, payload]
+          [recipientId, childId, session.device_id, payload]
         );
         // Try immediate delivery
         const sockets = onlineUsers.get(recipientId);
@@ -23311,7 +23322,7 @@ wss.on('connection', (ws, req) => {
       if (!session) return;
       const childId = String(msg.child_id ?? '');
       if (!childId) return;
-      db.run(`DELETE FROM pending_child_sync WHERE target_id = ? AND child_id = ?`, [session.aregoland_id, childId]);
+      db.run(`DELETE FROM pending_child_sync WHERE target_id = ? AND child_id = ?`, [session.device_id, childId]);
       return;
     }
 
@@ -23321,7 +23332,7 @@ wss.on('connection', (ws, req) => {
       if (!session?.is_child || !session.guardians?.length) return;
 
       // FSK prüfen für Berechtigungen
-      const fskRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [session.aregoland_id]);
+      const fskRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [session.device_id]);
       const fskLevel = fskRows.length && fskRows[0].values.length ? fskRows[0].values[0][0] : 6;
 
       // Nur erlaubte Felder durchlassen
@@ -23333,7 +23344,7 @@ wss.on('connection', (ws, req) => {
 
       const payload = JSON.stringify({
         type: 'child_profile_self_edit',
-        child_id: session.aregoland_id,
+        child_id: session.device_id,
         profile: allowed,
         fsk_stufe: fskLevel,
       });
@@ -23353,11 +23364,11 @@ wss.on('connection', (ws, req) => {
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
-      if (!call || !call.participants.has(session.aregoland_id)) return;
+      if (!call || !call.participants.has(session.device_id)) return;
       const payload = JSON.stringify({
         type: 'space_call_sdp',
         spaceId,
-        fromId: session.aregoland_id,
+        fromId: session.device_id,
         targetId,
         sdp: msg.sdp,
         sdpType: msg.sdpType, // 'offer' | 'answer'
@@ -23376,11 +23387,11 @@ wss.on('connection', (ws, req) => {
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
-      if (!call || !call.participants.has(session.aregoland_id)) return;
+      if (!call || !call.participants.has(session.device_id)) return;
       const payload = JSON.stringify({
         type: 'space_call_ice',
         spaceId,
-        fromId: session.aregoland_id,
+        fromId: session.device_id,
         targetId,
         candidate: msg.candidate,
       });
@@ -23396,9 +23407,9 @@ wss.on('connection', (ws, req) => {
       if (!session) return;
       const spaceId = String(msg.spaceId ?? '');
       const call = spaceCalls.get(spaceId);
-      if (!call || !call.participants.has(session.aregoland_id)) return;
+      if (!call || !call.participants.has(session.device_id)) return;
 
-      const leavingId = session.aregoland_id;
+      const leavingId = session.device_id;
       call.participants.delete(leavingId);
 
       // Moderator-Übergabe wenn Moderator verlässt
@@ -23448,12 +23459,12 @@ wss.on('connection', (ws, req) => {
       // 202k: rollengebundene Moderation — wer das Recht `moderateCalls` hat
       // (Founder/Admin oder Custom-Rolle), darf muten; sonst Alt-Pfad „erster
       // Joiner = Moderator" (fail-open, solange keine Mod-Allowlist publiziert).
-      if (!call || !isCallModerator(spaceId, call, session.aregoland_id)) return;
+      if (!call || !isCallModerator(spaceId, call, session.device_id)) return;
       const payload = JSON.stringify({
         type: 'space_call_muted_by_moderator',
         spaceId,
         targetId,
-        moderatorId: session.aregoland_id,
+        moderatorId: session.device_id,
         track: msg.track ?? 'audio', // 'audio' | 'video'
       });
       const targetWs = call.participants.get(targetId);
@@ -23480,7 +23491,7 @@ wss.on('connection', (ws, req) => {
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
       // 202k: rollengebundene Moderation (siehe mute_remote).
-      if (!call || !isCallModerator(spaceId, call, session.aregoland_id)) return;
+      if (!call || !isCallModerator(spaceId, call, session.device_id)) return;
       const targetWs = call.participants.get(targetId);
 
       // Gekickten Teilnehmer informieren und entfernen
@@ -23488,7 +23499,7 @@ wss.on('connection', (ws, req) => {
         type: 'space_call_kicked',
         spaceId,
         targetId,
-        moderatorId: session.aregoland_id,
+        moderatorId: session.device_id,
       });
       if (targetWs?.readyState === 1) targetWs.send(kickedPayload);
       call.participants.delete(targetId);
@@ -23553,7 +23564,7 @@ wss.on('connection', (ws, req) => {
         blockSpaceId = roomId.slice('space-call:'.length).split(':')[0];
       }
       if (blockSpaceId) {
-        const ban = findActiveSpaceBan(blockSpaceId, senderSession.aregoland_id);
+        const ban = findActiveSpaceBan(blockSpaceId, senderSession.device_id);
         if (ban) {
           try {
             ws.send(JSON.stringify({
@@ -23566,7 +23577,7 @@ wss.on('connection', (ws, req) => {
         }
       }
       if (blockScope && blockSpaceId) {
-        const block = findActiveSoftBlock(senderSession.aregoland_id, blockScope, blockSpaceId);
+        const block = findActiveSoftBlock(senderSession.device_id, blockScope, blockSpaceId);
         if (block) {
           try {
             ws.send(JSON.stringify({
@@ -23611,12 +23622,12 @@ wss.on('connection', (ws, req) => {
         const helperSockets = getHelperSocketsForSpace(spaceId, ws);
         // Aufgabe 182l (Weg C, Teil 2): Helfer gegen die Kanal-Lese-Allowlist
         // gaten — ein beschränkter Kanal wird nur an Helfer weitergeleitet,
-        // deren Owner (helper.aregoland_id) ihn lesen darf. `null` = offen.
+        // deren Owner (helper.device_id) ihn lesen darf. `null` = offen.
         const readers = channelReaderSetForWsRoom(roomId);
         for (const peer of helperSockets) {
           if (readers !== null) {
             const hs = wsHelperSessions.get(peer);
-            if (!hs || !forwardOwnerMayRead(readers, hs.aregoland_id)) continue;
+            if (!hs || !forwardOwnerMayRead(readers, hs.device_id)) continue;
           }
           try { peer.send(text); } catch {}
         }
@@ -23680,8 +23691,8 @@ wss.on('connection', (ws, req) => {
     // Wenn diese WS zur Tauri-PC-Wolke gehörte, sind alle gerade laufenden
     // HTTP-Pipes (Upload-Empfänger / Download-Sender) tot.
     const closingSession = wsSessions.get(ws);
-    if (closingSession?.client_type === 'aregoland-desktop' && closingSession.aregoland_id) {
-      unregisterDesktopSession(closingSession.aregoland_id, ws);
+    if (closingSession?.client_type === 'aregoland-desktop' && closingSession.device_id) {
+      unregisterDesktopSession(closingSession.device_id, ws);
     }
 
     // ── Room Cleanup ─────────────────────────────────────────────────────────
@@ -23702,7 +23713,7 @@ wss.on('connection', (ws, req) => {
       const call = spaceCalls.get(spaceId);
       if (call) {
         const session = wsSessions.get(ws);
-        const leavingId = session?.aregoland_id;
+        const leavingId = session?.device_id;
         // Nur entfernen, wenn DIESE WS aktuell den Teilnehmer hält. Eine alte,
         // durch Reconnect ersetzte WS (4002) schließt verspätet — ihr close darf
         // den inzwischen der neuen WS gehörenden Teilnehmer nicht entfernen.
@@ -23772,9 +23783,9 @@ wss.on('connection', (ws, req) => {
     const session = wsSessions.get(ws);
     if (session) {
       // Nur aus sessionsByDeviceId entfernen wenn kein anderer Socket mehr existiert
-      const otherSockets = onlineUsers.get(session.aregoland_id);
+      const otherSockets = onlineUsers.get(session.device_id);
       if (!otherSockets || otherSockets.size === 0) {
-        sessionsByDeviceId.delete(session.aregoland_id);
+        sessionsByDeviceId.delete(session.device_id);
       }
       wsSessions.delete(ws);
     }

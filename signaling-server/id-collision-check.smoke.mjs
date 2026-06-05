@@ -3,7 +3,7 @@
 // Die Aregoland-ID ist nur ein 48-Bit-Fingerabdruck des Public-Keys
 // (Geburtstagsparadoxon, Befund Audit 98/3.1). Ohne Prüfung beim Anlegen
 // könnten zwei Nutzer dieselbe ID tragen. Der Client würfelt lokal eine ID und
-// fragt `GET /identity/id-taken?aregoland_id=…`; bei `{taken:true}` erzeugt er
+// fragt `GET /identity/id-taken?device_id=…`; bei `{taken:true}` erzeugt er
 // ein neues Schlüsselpaar. Diese Smoke prüft die Server-Seite des Endpoints.
 //
 // Geprüft:
@@ -11,8 +11,8 @@
 //   2. ID mit Anker (identity_key_anchors) → { taken: true }.
 //   3. ID mit Konto (user_auth) → { taken: true }.
 //   4. ID im Verzeichnis (user_directory) → { taken: true }.
-//   5. Tombstonete/gelöschte ID (deleted_aregoland_ids) → { taken: true }.
-//   6. Fehlender aregoland_id-Parameter → 400.
+//   5. Tombstonete/gelöschte ID (deleted_device_ids) → { taken: true }.
+//   6. Fehlender device_id-Parameter → 400.
 //
 // Lauf: node signaling-server/id-collision-check.smoke.mjs
 
@@ -52,7 +52,7 @@ function assertEq(a, e, label) {
   console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
 }
 async function idTaken(id) {
-  const r = await fetch(`${BASE}/identity/id-taken?aregoland_id=${encodeURIComponent(id)}`);
+  const r = await fetch(`${BASE}/identity/id-taken?device_id=${encodeURIComponent(id)}`);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 function openSeedDb() {
@@ -76,34 +76,34 @@ try {
   // ── 2) Anker → vergeben. ─────────────────────────────────────────────────────
   const anchored = 'AC-AAAA-11111111';
   sdb.prepare(
-    `INSERT INTO identity_key_anchors (aregoland_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
+    `INSERT INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
   ).run(anchored, JSON.stringify({ kty: 'EC', crv: 'P-256', x: 'a', y: 'b' }), now);
   assertEq((await idTaken(anchored)).json?.taken, true, '2 verankerte ID vergeben');
 
   // ── 3) Konto (user_auth) → vergeben. ─────────────────────────────────────────
   const account = 'AC-BBBB-22222222';
   sdb.prepare(
-    `INSERT INTO user_auth (aregoland_id, fsk_stufe, letzter_heartbeat) VALUES (?, 0, ?)`
+    `INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat) VALUES (?, 0, ?)`
   ).run(account, now);
   assertEq((await idTaken(account)).json?.taken, true, '3 Konto-ID vergeben');
 
   // ── 4) Verzeichnis (user_directory) → vergeben. ──────────────────────────────
   const directory = 'AC-CCCC-33333333';
   sdb.prepare(
-    `INSERT INTO user_directory (aregoland_id, updated_at) VALUES (?, ?)`
+    `INSERT INTO user_directory (device_id, updated_at) VALUES (?, ?)`
   ).run(directory, now);
   assertEq((await idTaken(directory)).json?.taken, true, '4 Verzeichnis-ID vergeben');
 
   // ── 5) Tombstonete ID → vergeben. ────────────────────────────────────────────
   const tombstoned = 'AC-DDDD-44444444';
   sdb.prepare(
-    `INSERT INTO deleted_aregoland_ids (aregoland_id, deleted_at) VALUES (?, ?)`
+    `INSERT INTO deleted_device_ids (device_id, deleted_at) VALUES (?, ?)`
   ).run(tombstoned, now);
   assertEq((await idTaken(tombstoned)).json?.taken, true, '5 tombstonete ID vergeben');
 
   // ── 6) Fehlender Parameter → 400. ────────────────────────────────────────────
   const bad = await fetch(`${BASE}/identity/id-taken`);
-  assertEq(bad.status, 400, '6 fehlender aregoland_id → 400');
+  assertEq(bad.status, 400, '6 fehlender device_id → 400');
 
   sdb.close();
   console.log('\nALL PASS');

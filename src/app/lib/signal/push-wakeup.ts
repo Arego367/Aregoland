@@ -57,8 +57,8 @@ export async function sendCallPush(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        aregoland_id: deviceId,
-        target_aregoland_id: targetDeviceId,
+        device_id: deviceId,
+        target_device_id: targetDeviceId,
         room,
         permit: permit ?? null,
         signature,
@@ -105,8 +105,8 @@ export async function sendMessageWakeup(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        aregoland_id: deviceId,
-        target_aregoland_id: targetDeviceId,
+        device_id: deviceId,
+        target_device_id: targetDeviceId,
         signature,
         timestamp,
       }),

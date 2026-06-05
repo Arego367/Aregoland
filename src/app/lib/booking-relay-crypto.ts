@@ -12,7 +12,7 @@
 // (sender-key-distribution.ts). Pro Empfänger wird die komplette
 // `BookingRelayMessage` über die X3DH-/Double-Ratchet-Session zum Ziel
 // verschlüsselt; der Server relayt/puffert nur den opaken Envelope
-// (`{ sender_aregoland_id, signal_message }`) und sieht den Inhalt nie.
+// (`{ sender_device_id, signal_message }`) und sieht den Inhalt nie.
 // `target_user_id` bleibt Klartext (Routing). Der Empfänger entschlüsselt mit
 // seiner libsignal-Session und reicht die Klartext-Nachricht an
 // `handleBookingRelay` — VOR der sender-seitigen Sicht-Filterung (die lebt im
@@ -24,7 +24,7 @@ export interface BookingRelayEnvelope {
   /** Schema-Marker (Erweiterungs-Reserve). */
   v: 1;
   /** Klartext-Routing-Hilfe: wer hat verschlüsselt — der Empfänger wählt damit die Session. */
-  sender_aregoland_id: string;
+  sender_device_id: string;
   /** libsignal-Ciphertext über `JSON.stringify(BookingRelayMessage)`. */
   signal_message: { type: number; body: string };
 }
@@ -63,7 +63,7 @@ export async function encryptBookingRelay(
       session = built;
     }
     const signalMessage = await signal.signalEncrypt(session, JSON.stringify(message));
-    return { v: 1, sender_aregoland_id: myDeviceId, signal_message: signalMessage };
+    return { v: 1, sender_device_id: myDeviceId, signal_message: signalMessage };
   } catch (err) {
     console.warn("[booking-relay] Verschlüsselung fehlgeschlagen für", targetUserId, err);
     return null;
@@ -76,10 +76,10 @@ export async function encryptBookingRelay(
  * zurück, wenn der Envelope fehlt, vom eigenen Konto stammt oder beschädigt ist.
  */
 export async function decryptBookingRelay(
-  raw: { sender_aregoland_id?: unknown; signal_message?: unknown },
+  raw: { sender_device_id?: unknown; signal_message?: unknown },
   myDeviceId: string,
 ): Promise<BookingRelayMessage | null> {
-  const senderId = raw?.sender_aregoland_id;
+  const senderId = raw?.sender_device_id;
   const signalMessage = raw?.signal_message as { type?: unknown; body?: unknown } | undefined;
   if (typeof senderId !== "string" || senderId === myDeviceId) return null;
   if (

@@ -162,8 +162,8 @@ export async function publishKeyPackages(args: {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify({
-      aregoland_id: args.deviceId,
-      device_id: args.registrationId,
+      device_id: args.deviceId,
+      registration_id: args.registrationId,
       identity_key: args.identityKey,
       key_packages: encodedList,
       public_key_jwk: args.publicKeyJwk,

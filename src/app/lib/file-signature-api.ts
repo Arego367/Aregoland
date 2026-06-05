@@ -22,7 +22,7 @@ export interface FileSignature {
   file_id: string;
   owner_type: FileSignatureOwnerType;
   owner_id: string;
-  signer_aregoland_id: string;
+  signer_device_id: string;
   signature_format: FileSignatureFormat;
   file_hash: string;
   signature_blob: string;
@@ -80,7 +80,7 @@ export async function signFile(
       owner_type: args.ownerType,
       owner_id: args.ownerId,
       file_id: args.fileId,
-      signer_aregoland_id: args.signerDeviceId,
+      signer_device_id: args.signerDeviceId,
       signature_format: signatureFormat,
       file_hash: fileHash,
       signature,
@@ -117,7 +117,7 @@ export async function deleteFileSignature(
     method: 'DELETE',
     headers: { ...JSON_HEADERS, 'x-aregoland-id': signerDeviceId },
     body: JSON.stringify({
-      signer_aregoland_id: signerDeviceId,
+      signer_device_id: signerDeviceId,
       signature,
       timestamp,
     }),
@@ -149,7 +149,7 @@ export async function downloadSignatureBlobUrl(
 export async function lookupSignerDisplayName(deviceId: string): Promise<string> {
   try {
     const res = await fetch(
-      `${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(deviceId)}`,
+      `${BASE}/directory/public-key?device_id=${encodeURIComponent(deviceId)}`,
     );
     if (!res.ok) return '';
     const data = (await res.json()) as { display_name?: string };

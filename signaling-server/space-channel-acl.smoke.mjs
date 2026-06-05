@@ -94,7 +94,7 @@ function senderKeyShare(targetId, spaceId, channelId) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       target_user_id: targetId,
-      payload: { sender_aregoland_id: 'AC-FFFF-FFFFFFFF', channel_id: channelId, space_id: spaceId, signal_message: { type: 3, body: 'x' } },
+      payload: { sender_device_id: 'AC-FFFF-FFFFFFFF', channel_id: channelId, space_id: spaceId, signal_message: { type: 3, body: 'x' } },
     }),
   });
 }

@@ -74,8 +74,8 @@ async function run() {
     const ALICE = 'AC-A1-AAAA'; // Hochlader
     const BOB = 'AC-B2-BBBB';   // anderes Raum-Mitglied (kennt den s3Key)
     const SPACE = 'space208c';
-    seedDb.run(`INSERT INTO user_auth (aregoland_id, fsk_stufe, letzter_heartbeat) VALUES (?, 18, ?)`, [ALICE, now]);
-    seedDb.run(`INSERT INTO user_auth (aregoland_id, fsk_stufe, letzter_heartbeat) VALUES (?, 18, ?)`, [BOB, now]);
+    seedDb.run(`INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat) VALUES (?, 18, ?)`, [ALICE, now]);
+    seedDb.run(`INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat) VALUES (?, 18, ?)`, [BOB, now]);
     // desktop-bridge: getUploadUrl mintet einen Marker, deleteFile ist ein No-Op —
     // beides ohne Netz/echtes S3, ideal für den Auth-Pfad-Test.
     seedDb.run(

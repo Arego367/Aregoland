@@ -91,7 +91,7 @@ try {
 
   // ── Abspaltung: Gerät 2 abspalten → eigene, andere AL-ID ──────────────────
   const sep = await post('/identity/separate', {
-    eudi_hash: HASH_A, aregoland_id: a1.id, action: 'mark', target_aregoland_id: a2.id,
+    eudi_hash: HASH_A, device_id: a1.id, action: 'mark', target_device_id: a2.id,
   });
   assert(sep.status === 200, '3 /identity/separate mark → 200');
   const a2SepAlId = await whoamiAlId(a2);

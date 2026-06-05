@@ -75,7 +75,7 @@ async function makeUploadBody(identity, { withPubkey = true, otpCount = 5 } = {}
   const identity_key = Buffer.from('dummy-curve25519-pub').toString('base64');
   const signature = await sign(identity.priv, identity.id + identity_key + timestamp);
   return {
-    aregoland_id: identity.id,
+    device_id: identity.id,
     identity_key,
     registration_id: 1234,
     signed_pre_key_id: 1,
@@ -113,7 +113,7 @@ try {
   const ts3 = new Date().toISOString();
   const ik3 = Buffer.from('x').toString('base64');
   const forged = {
-    aregoland_id: kid2.id,            // fremde ID beansprucht
+    device_id: kid2.id,            // fremde ID beansprucht
     identity_key: ik3,
     registration_id: 1,
     signed_pre_key_id: 1,
@@ -133,7 +133,7 @@ try {
   const ts5 = new Date().toISOString();
   const ik5 = Buffer.from('y').toString('base64');
   const r5 = await req('POST', '/prekeys', {
-    aregoland_id: kid.id,             // verankerte Kind-ID
+    device_id: kid.id,             // verankerte Kind-ID
     identity_key: ik5,
     registration_id: 1,
     signed_pre_key_id: 1,
@@ -150,7 +150,7 @@ try {
   const tsR = new Date().toISOString();
   const newOtps = Array.from({ length: 10 }, (_, i) => ({ id: 200 + i, key: Buffer.from('n' + i).toString('base64') }));
   const replenish = {
-    aregoland_id: kid.id,
+    device_id: kid.id,
     one_time_pre_keys: newOtps,
     public_key_jwk: kid.jwk,
     signature: await sign(kid.priv, kid.id + 'replenish' + tsR),

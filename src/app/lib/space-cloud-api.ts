@@ -40,7 +40,7 @@ export interface SpaceCloudFolder {
   owner_space_id: string;
   parent_folder_id: string | null;
   name: string;
-  created_by_aregoland_id: string;
+  created_by_device_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -54,7 +54,7 @@ export interface SpaceCloudFile {
   size_bytes: number;
   storage_provider: string;
   storage_key: string;
-  created_by_aregoland_id: string;
+  created_by_device_id: string;
   created_at: string;
   /** 1224a: MLS-Epoch der Verschlüsselung. `null` = Klartext (Pre-MLS oder
    *  Sub-MLS-Schwelle-Raum); Zahl = mit MLS-Exporter-Schlüssel dieser Epoche
@@ -64,7 +64,7 @@ export interface SpaceCloudFile {
   deletable_after?: string | null;
   /** 1226b: Wenn gesetzt, ist dieser Eintrag eine Cross-Owner-Audit-Spur:
    *  Datei wurde an dieses Mitglied als Patient-Kopie ausgeliefert. */
-  recipient_aregoland_id?: string | null;
+  recipient_device_id?: string | null;
   recipient_user_file_id?: string | null;
   recipient_received_at?: string | null;
   /** 1242: ISO-Timestamp wenn die Datei im Papierkorb liegt, sonst null. */
@@ -88,7 +88,7 @@ export interface SpaceCloudFileVersion {
   mime_type: string;
   size_bytes: number;
   mls_epoch: number | null;
-  created_by_aregoland_id: string;
+  created_by_device_id: string;
   created_at: string;
   archived_at: string;
 }
@@ -121,10 +121,10 @@ export interface SpaceCloudFileDeleteRequest {
   id: string;
   space_file_id: string;
   owner_space_id: string;
-  requested_by_aregoland_id: string;
+  requested_by_device_id: string;
   reason: string;
   status: 'pending' | 'accepted' | 'rejected' | string;
-  decided_by_aregoland_id: string;
+  decided_by_device_id: string;
   decided_at: string;
   decided_reason: string;
   created_at: string;
@@ -561,7 +561,7 @@ export async function getCrossOwnerUploadUrls(
       space_id: spaceId,
       folder_id: folderId,
       requested_by: actor,
-      recipient_aregoland_id: recipientDeviceId,
+      recipient_device_id: recipientDeviceId,
       mime_type: mimeType,
       signature, timestamp,
     }),
@@ -575,7 +575,7 @@ export async function commitCrossOwnerFile(
   args: {
     space_id: string;
     space_name: string;
-    recipient_aregoland_id: string;
+    recipient_device_id: string;
     /** 366e: Public-Key des Empfängers (aus `lookupRecipientPublicKey`) — für
      *  die PWCv1-Verschlüsselung von Patient-Namen + Herkunfts-Haus-Namen. */
     recipient_public_key_jwk: JsonWebKey;
@@ -600,14 +600,14 @@ export async function commitCrossOwnerFile(
   // unabhängig von der MLS-Mitgliedschaft).
   const spaceName = await encryptSpaceCloudName(args.space_id, args.name);
   const patientName = await encryptStringForRecipient(
-    args.recipient_aregoland_id, args.recipient_public_key_jwk, args.name,
+    args.recipient_device_id, args.recipient_public_key_jwk, args.name,
   );
   const sourceSpaceName = args.space_name
     ? await encryptStringForRecipient(
-        args.recipient_aregoland_id, args.recipient_public_key_jwk, args.space_name,
+        args.recipient_device_id, args.recipient_public_key_jwk, args.space_name,
       )
     : '';
-  const canonical = `space-cloud-file-cross-owner-commit|${args.space_id}|${actor}|${args.recipient_aregoland_id}|${args.space_file_id}|${args.space_storage_key}|${args.patient_file_id}|${args.patient_storage_key}|${args.folder_id}|${epochCanon}|${deletableAfter}|${timestamp}`;
+  const canonical = `space-cloud-file-cross-owner-commit|${args.space_id}|${actor}|${args.recipient_device_id}|${args.space_file_id}|${args.space_storage_key}|${args.patient_file_id}|${args.patient_storage_key}|${args.folder_id}|${epochCanon}|${deletableAfter}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/cross-owner/commit`, {
     method: 'POST',

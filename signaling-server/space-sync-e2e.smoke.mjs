@@ -129,7 +129,7 @@ async function run() {
   // — 1. Verschlüsselter Pfad: enc-Envelope wird opak relayt —
   const enc = {
     v: 1,
-    sender_aregoland_id: SENDER,
+    sender_device_id: SENDER,
     signal_message: { type: 3, body: 'QkFTRTY0LUNJUEhFUlRFWFQtT1BBUVVF' },
   };
   let received = collectMessages(targetWs, 600);

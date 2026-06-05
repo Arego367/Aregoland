@@ -149,7 +149,7 @@ export function forwardStrangerRequestToGuardians(req: {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     ws.send(JSON.stringify({
       type: "stranger_request",
-      from_aregoland_id: req.fromDeviceId,
+      from_device_id: req.fromDeviceId,
       from_display_name: req.fromDisplayName,
       from_public_key_jwk: req.fromPublicKeyJwk ?? null,
       kind: req.kind,
@@ -186,7 +186,7 @@ export function notifyGuardiansOfChildDecision(d: {
     ws.send(JSON.stringify({
       type: "child_request_decision",
       decision: d.decision,
-      from_aregoland_id: d.fromDeviceId,
+      from_device_id: d.fromDeviceId,
       from_display_name: d.fromDisplayName,
     }));
   } catch {

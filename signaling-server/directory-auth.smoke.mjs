@@ -59,7 +59,7 @@ async function post(body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function getPublicKey(id) {
-  const r = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(id)}`);
+  const r = await fetch(`${BASE}/directory/public-key?device_id=${encodeURIComponent(id)}`);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function del(body) {

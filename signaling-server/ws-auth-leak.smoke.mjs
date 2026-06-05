@@ -145,7 +145,7 @@ try {
   // Liefert den im Verzeichnis hinterlegten Anker-Schlüssel (oder null, wenn
   // keiner gesetzt ist).
   async function getDirKey(id) {
-    const r = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(id)}`);
+    const r = await fetch(`${BASE}/directory/public-key?device_id=${encodeURIComponent(id)}`);
     if (r.status !== 200) return null;
     const j = await r.json().catch(() => null);
     return j?.public_key_jwk ?? null;

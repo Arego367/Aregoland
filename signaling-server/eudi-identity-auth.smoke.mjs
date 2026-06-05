@@ -86,7 +86,7 @@ try {
   const HASH = 'eudi-hash-289-victim';
 
   // 1) Roher Angriff: nur ID + Hash, kein Nachweis → 401.
-  const r1 = await post('/eudi/register', { aregoland_id: victim.id, eudi_hash: HASH });
+  const r1 = await post('/eudi/register', { device_id: victim.id, eudi_hash: HASH });
   assertEq(r1.status, 401, '1 unsignierte Registrierung abgelehnt');
   assertEq(r1.json?.error, 'auth_required', '1 Fehler auth_required');
 
@@ -95,7 +95,7 @@ try {
   const sig2 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
     enc(victim.id + 'eudi_register' + HASH + ts2));
   const r2 = await post('/eudi/register', {
-    aregoland_id: victim.id, eudi_hash: HASH,
+    device_id: victim.id, eudi_hash: HASH,
     public_key_jwk: attackerJwk, signature: b64(sig2), timestamp: ts2,
   });
   assertEq(r2.status, 403, '2 fremder Public-Key Status');
@@ -106,7 +106,7 @@ try {
   const sig3 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
     enc(victim.id + 'eudi_register' + HASH + ts3));
   const r3 = await post('/eudi/register', {
-    aregoland_id: victim.id, eudi_hash: HASH,
+    device_id: victim.id, eudi_hash: HASH,
     public_key_jwk: victim.jwk, signature: b64(sig3), timestamp: ts3,
   });
   assertEq(r3.status, 403, '3 fremde Signatur Status');
@@ -117,7 +117,7 @@ try {
   const staleSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
     enc(victim.id + 'eudi_register' + HASH + staleTs));
   const r4 = await post('/eudi/register', {
-    aregoland_id: victim.id, eudi_hash: HASH,
+    device_id: victim.id, eudi_hash: HASH,
     public_key_jwk: victim.jwk, signature: b64(staleSig), timestamp: staleTs,
   });
   assertEq(r4.status, 400, '4 abgelaufener Timestamp Status');
@@ -140,7 +140,7 @@ try {
   const LINK_HASH = 'eudi-hash-289-link';
 
   // 7) Neue Verknüpfung ohne Signatur → 401.
-  const r7 = await post('/identity/link', { eudi_hash: LINK_HASH, aregoland_id: device.id, device_name: 'Gerät' });
+  const r7 = await post('/identity/link', { eudi_hash: LINK_HASH, device_id: device.id, device_name: 'Gerät' });
   assertEq(r7.status, 401, '7 unsignierte Verknüpfung abgelehnt');
   assertEq(r7.json?.error, 'auth_required', '7 Fehler auth_required');
 
@@ -149,7 +149,7 @@ try {
   const sig8 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
     enc(device.id + 'identity_link' + LINK_HASH + ts8));
   const r8 = await post('/identity/link', {
-    eudi_hash: LINK_HASH, aregoland_id: device.id,
+    eudi_hash: LINK_HASH, device_id: device.id,
     public_key_jwk: attackerJwk, signature: b64(sig8), timestamp: ts8,
   });
   assertEq(r8.status, 403, '8 fremder Public-Key Status');
@@ -161,7 +161,7 @@ try {
   const sig9 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
     enc(device.id + 'identity_link' + LINK_HASH + ts9));
   const r9 = await post('/identity/link', {
-    eudi_hash: LINK_HASH, aregoland_id: device.id,
+    eudi_hash: LINK_HASH, device_id: device.id,
     public_key_jwk: device.jwk, signature: b64(sig9), timestamp: ts9,
   });
   assertEq(r9.status, 403, '9 fremdes Gerät anhängen Status');
@@ -172,7 +172,7 @@ try {
   const staleSig2 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, device.priv,
     enc(device.id + 'identity_link' + LINK_HASH + staleTs2));
   const r10 = await post('/identity/link', {
-    eudi_hash: LINK_HASH, aregoland_id: device.id,
+    eudi_hash: LINK_HASH, device_id: device.id,
     public_key_jwk: device.jwk, signature: b64(staleSig2), timestamp: staleTs2,
   });
   assertEq(r10.status, 400, '10 abgelaufener Timestamp Status');
@@ -185,7 +185,7 @@ try {
 
   // 12) Idempotenter Umbenenn-Pfad: die Zeile existiert jetzt → reine device_name-
   //     Aktualisierung darf OHNE Signatur durch (kein neues Gerät wird angehängt).
-  const r12 = await post('/identity/link', { eudi_hash: LINK_HASH, aregoland_id: device.id, device_name: 'Neuer Name' });
+  const r12 = await post('/identity/link', { eudi_hash: LINK_HASH, device_id: device.id, device_name: 'Neuer Name' });
   assertEq(r12.status, 200, '12 Umbenenn-Pfad ohne Signatur Status');
   assertEq(r12.json?.ok, true, '12 Umbenenn-Pfad ok');
 

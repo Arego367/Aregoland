@@ -68,7 +68,7 @@ export async function resolveAccountDevices(deviceIds: string[]): Promise<string
     const res = await fetch(`${SIGNALING_BASE_URL}/mls/account-devices`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ aregoland_ids: unique }),
+      body: JSON.stringify({ device_ids: unique }),
     });
     if (!res.ok) return unique;
     const json = await res.json();
@@ -161,7 +161,7 @@ export async function runMlsBootstrap(args: {
   //    Geräte-deviceIds (inkl. eigener Zweitgeräte des Gründers) auflösen,
   //    dann je deviceId das eine veröffentlichte KeyPackage holen — wer nichts
   //    hat, wird beim nächsten Switch-Tick nachgezogen (nicht beim ersten Versuch).
-  //    Aufgabe 340b: ein KeyPackage je deviceId, keine device_id-Fanout-Schleife.
+  //    Aufgabe 340b: ein KeyPackage je deviceId, keine registration_id-Fanout-Schleife.
   const allRegistrationIds = await resolveAccountDevices(args.memberDeviceIds);
   const otherMembers = allRegistrationIds.filter(id => id !== args.myDeviceId);
   const adds: Array<{ deviceId: string; encodedPublic: string }> = [];

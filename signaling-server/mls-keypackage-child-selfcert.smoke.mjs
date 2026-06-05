@@ -77,8 +77,8 @@ async function makeUploadBody(identity, { withPubkey = true, count = 3, deviceId
   const identity_key = Buffer.from('dummy-curve25519-pub').toString('base64');
   const signature = await sign(identity.priv, identity.id + ':mls:' + deviceId + ':' + timestamp);
   return {
-    aregoland_id: identity.id,
-    device_id: deviceId,
+    device_id: identity.id,
+    registration_id: deviceId,
     identity_key,
     key_packages: Array.from({ length: count }, (_, i) => Buffer.from('kp' + i).toString('base64')),
     ...(withPubkey ? { public_key_jwk: identity.jwk } : {}),
@@ -109,8 +109,8 @@ try {
   const attacker = await makeChildIdentity();
   const ts3 = new Date().toISOString();
   const forged = {
-    aregoland_id: kid2.id,            // fremde ID beansprucht
-    device_id: DEVICE_ID,
+    device_id: kid2.id,            // fremde ID beansprucht
+    registration_id: DEVICE_ID,
     identity_key: Buffer.from('x').toString('base64'),
     key_packages: [Buffer.from('kp').toString('base64')],
     public_key_jwk: attacker.jwk,      // hasht NICHT zu kid2.id
@@ -124,8 +124,8 @@ try {
   //    Kind-ID nicht schreiben — die ID-Ableitung passt nicht.
   const ts4 = new Date().toISOString();
   const r4 = await req('POST', '/mls/keypackages', {
-    aregoland_id: kid.id,             // verankerte Kind-ID
-    device_id: DEVICE_ID,
+    device_id: kid.id,             // verankerte Kind-ID
+    registration_id: DEVICE_ID,
     identity_key: Buffer.from('y').toString('base64'),
     key_packages: [Buffer.from('kp').toString('base64')],
     public_key_jwk: attacker.jwk,
@@ -138,9 +138,11 @@ try {
   //    zieht ein KeyPackage des Kindes. Konsumiert genau eines pro Gerät.
   const r5 = await req('GET', `/mls/keypackages/${encodeURIComponent(kid.id)}`);
   assertEq(r5.status, 200, '5 Fetch eines Kind-KeyPackages');
-  assertEq(Array.isArray(r5.json?.devices) && r5.json.devices.length, 1, '5 ein Gerät geliefert');
+  // 340b: eine Zeile je Geräte-ID → Single-Device-Antwort { device_id, key_package }.
+  assertEq(r5.json?.device_id, kid.id, '5 Antwort trägt die Geräte-ID');
+  assertEq(typeof r5.json?.key_package === 'string', true, '5 genau ein KeyPackage geliefert');
   const statusAfterFetch = await req('GET', `/mls/keypackages/${encodeURIComponent(kid.id)}/status`);
-  assertEq(statusAfterFetch.json?.devices?.[String(DEVICE_ID)], 2, '5 Pool nach Konsum 3-1=2');
+  assertEq(statusAfterFetch.json?.remaining, 2, '5 Pool nach Konsum 3-1=2');
 
   // 6) Self-cert-DELETE löscht die eigenen KeyPackages → danach Pool leer.
   const tsD = new Date().toISOString();
@@ -152,7 +154,7 @@ try {
   const r6 = await req('DELETE', `/mls/keypackages/${encodeURIComponent(kid.id)}/${DEVICE_ID}`, del);
   assertEq(r6.status, 200, '6 Self-cert-DELETE');
   const statusAfterDelete = await req('GET', `/mls/keypackages/${encodeURIComponent(kid.id)}/status`);
-  assertEq(statusAfterDelete.json?.devices?.[String(DEVICE_ID)] ?? undefined, undefined, '6 Pool nach DELETE weg');
+  assertEq(statusAfterDelete.json?.remaining, 0, '6 Pool nach DELETE weg');
 
   console.log('\nALL PASS');
 } catch (e) {

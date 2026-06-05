@@ -192,7 +192,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
-                            aregoland_id: identity.deviceId,
+                            device_id: identity.deviceId,
                             verified_age: level,
                             signature: sig,
                             timestamp: ts,

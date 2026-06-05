@@ -171,9 +171,9 @@ export async function createSeparatedProfile(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       eudi_hash: eudiHash,
-      aregoland_id: callerDeviceId,
+      device_id: callerDeviceId,
       action: "create",
-      new_aregoland_id: newDeviceId,
+      new_device_id: newDeviceId,
       device_name: deviceName ?? trimmed,
     }),
   });
@@ -246,8 +246,8 @@ export async function deleteProfile(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       eudi_hash: eudiHash,
-      aregoland_id: callerDeviceId,
-      target_aregoland_id: target.deviceId,
+      device_id: callerDeviceId,
+      target_device_id: target.deviceId,
     }),
   }).catch(() => {});
 

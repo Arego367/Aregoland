@@ -24,7 +24,7 @@ async function resolveGuardianPublicKey(guardianId: string): Promise<JsonWebKey 
   const local = loadContacts().find((c) => c.deviceId === guardianId);
   if (local?.publicKeyJwk) return local.publicKeyJwk;
   try {
-    const res = await fetch(`/directory/public-key?aregoland_id=${encodeURIComponent(guardianId)}`);
+    const res = await fetch(`/directory/public-key?device_id=${encodeURIComponent(guardianId)}`);
     if (!res.ok) return null;
     const data = await res.json();
     return data?.public_key_jwk && typeof data.public_key_jwk === "object"
@@ -68,7 +68,7 @@ export interface ChildActionsContext {
 
 export interface ChildActionHandlers {
   applyApprovedContact: (payload: {
-    contact_aregoland_id?: unknown;
+    contact_device_id?: unknown;
     contact_display_name?: unknown;
     /** 368c: PWCv1-Ciphertext des Kontakt-Anzeigenamens (E2E vom Verwalter). */
     display_name_encrypted?: unknown;
@@ -116,11 +116,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Ein Kontakt gilt darum NUR dann als genehmigt, wenn die Freigabe
   // kryptografisch von einem tatsächlichen Verwalter des Kindes signiert ist
   // (dieselbe ECDSA-Signatur, die der Server bei /child-settings/approve-contact
-  // prüft: child_id + 'approve_contact' + contact_aregoland_id + timestamp).
+  // prüft: child_id + 'approve_contact' + contact_device_id + timestamp).
   // Gibt true zurück, wenn der Kontakt akzeptiert wurde, sonst false.
   const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
     if (!identity) return false;
-    const contactId = typeof payload.contact_aregoland_id === 'string' ? payload.contact_aregoland_id : null;
+    const contactId = typeof payload.contact_device_id === 'string' ? payload.contact_device_id : null;
     if (!contactId || contactId === identity.deviceId) return false;
 
     // ── Echtheitsprüfung der Verwalter-Freigabe ──
@@ -458,7 +458,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 368c: Name für den Toast aus dem PWCv1-Ciphertext entschlüsseln (E2E);
       // fällt auf Alt-Klartext bzw. Kontakt-ID zurück.
       let name = typeof msg.contact_display_name === 'string' && msg.contact_display_name
-        ? msg.contact_display_name : msg.contact_aregoland_id;
+        ? msg.contact_display_name : msg.contact_device_id;
       const encName = typeof msg.display_name_encrypted === 'string' ? msg.display_name_encrypted : '';
       if (encName && identity.privateKeyJwk) {
         try {
@@ -502,7 +502,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // kommt erst über den separat signierten Freigabe-Pfad (4.9/297) beim Kind an.
   const handleStrangerRequest: ChildActionHandlers['handleStrangerRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
-    const fromId = typeof msg.from_aregoland_id === 'string' ? msg.from_aregoland_id : '';
+    const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
     if (!childId || !fromId || !isMyChild(childId)) return;
     const kind = msg.kind === 'call' ? 'call' : 'message';
     addPendingChildRequest({
@@ -532,7 +532,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // einen ausblendbaren Log-Eintrag und löst keinerlei Kontakt-Änderung aus.
   const handleChildRequestDecision: ChildActionHandlers['handleChildRequestDecision'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
-    const fromId = typeof msg.from_aregoland_id === 'string' ? msg.from_aregoland_id : '';
+    const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
     if (!childId || !fromId || !isMyChild(childId)) return;
     const decision: ChildDecisionNotice['decision'] | null =
       ['accepted', 'rejected', 'blocked'].includes(msg.decision) ? msg.decision : null;

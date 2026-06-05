@@ -31,7 +31,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 export interface CloudFolder {
   id: string;
-  owner_aregoland_id: string;
+  owner_device_id: string;
   parent_folder_id: string | null;
   name: string;
   storage_provider: string;
@@ -44,7 +44,7 @@ export interface CloudFolder {
 
 export interface CloudFile {
   id: string;
-  owner_aregoland_id: string;
+  owner_device_id: string;
   folder_id: string;
   name: string;
   mime_type: string;
@@ -508,7 +508,7 @@ export async function lookupRecipientPublicKey(
   deviceId: string,
 ): Promise<{ public_key_jwk: JsonWebKey; display_name: string }> {
   const res = await fetch(
-    `${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(deviceId)}`,
+    `${BASE}/directory/public-key?device_id=${encodeURIComponent(deviceId)}`,
   );
   const data = await jsonOrThrow(res, 'lookupRecipientPublicKey') as {
     public_key_jwk: JsonWebKey; display_name?: string;
@@ -855,7 +855,7 @@ export async function createFileBookmark(
 // ── 1226a: Replica-Bookkeeping (Card 10.12) ────────────────────────────────
 
 export interface CloudFileReplica {
-  aregoland_id: string;
+  device_id: string;
   status: 'cached' | 'dropped';
   updated_at: string;
   device_name: string | null;
@@ -1075,7 +1075,7 @@ export async function setFileRetention(
 export interface CloudShareToken {
   token: string;
   file_id: string;
-  sender_aregoland_id: string;
+  sender_device_id: string;
   sender_pubkey_fingerprint: string | null;
   created_at: string;
   expires_at: string;

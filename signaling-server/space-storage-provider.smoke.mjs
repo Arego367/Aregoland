@@ -301,7 +301,7 @@ async function run() {
       body: JSON.stringify({ space_id: SPACE, provider: 'custom-s3', config: {}, updated_by: ADMIN }),
     });
     assertEq(res.status, 401, 'PUT no header status');
-    assertEq((await res.json()).error, 'aregoland_id_header_required', 'PUT no header error');
+    assertEq((await res.json()).error, 'device_id_header_required', 'PUT no header error');
   }
   // 9b) PUT ohne Signatur → 401
   {

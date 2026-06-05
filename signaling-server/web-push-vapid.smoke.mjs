@@ -101,12 +101,12 @@ async function registerWebPush(ident, subscription) {
   const token = JSON.stringify(subscription);
   const timestamp = new Date().toISOString();
   const signature = await sign(ident, ident.id + token + timestamp);
-  return post('/push/register', { aregoland_id: ident.id, token, provider: 'webpush', signature, timestamp });
+  return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp });
 }
 async function wakeup(caller, targetId) {
   const timestamp = new Date().toISOString();
   const signature = await sign(caller, caller.id + targetId + timestamp);
-  return post('/push/wakeup', { aregoland_id: caller.id, target_aregoland_id: targetId, signature, timestamp });
+  return post('/push/wakeup', { device_id: caller.id, target_device_id: targetId, signature, timestamp });
 }
 
 let failed = false;
@@ -141,7 +141,7 @@ try {
     const token = JSON.stringify({ endpoint: 'http://x', keys: {} });
     const timestamp = new Date().toISOString();
     const signature = await sign(bob, bob.id + token + timestamp);
-    const r = await post('/push/register', { aregoland_id: bob.id, token, provider: 'webpush', signature, timestamp });
+    const r = await post('/push/register', { device_id: bob.id, token, provider: 'webpush', signature, timestamp });
     assertEq(r.status, 400, '3 broken sub status');
     assertEq(r.json?.error, 'invalid_subscription', '3 broken sub error');
   }
@@ -151,7 +151,7 @@ try {
     const token = 'whatever';
     const timestamp = new Date().toISOString();
     const signature = await sign(bob, bob.id + token + timestamp);
-    const r = await post('/push/register', { aregoland_id: bob.id, token, provider: 'apns', signature, timestamp });
+    const r = await post('/push/register', { device_id: bob.id, token, provider: 'apns', signature, timestamp });
     assertEq(r.status, 400, '4 bad provider status');
     assertEq(r.json?.error, 'invalid_provider', '4 bad provider error');
   }

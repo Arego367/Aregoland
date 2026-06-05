@@ -3,7 +3,7 @@
 // preis.
 //
 // Audit 247a (Modul 6.72), Signaling-Server: Vor dem Fix verlangten
-// POST /spaces/:id/heir-accept und /heir-decline nur {aregoland_id} im Body —
+// POST /spaces/:id/heir-accept und /heir-decline nur {device_id} im Body —
 // keine Signatur, keine Mitgliedschaft, kein Erbe-Rang. Folgen:
 //   (a) jeder, der die space_id kennt, konnte eine fremde ID server-seitig zum
 //       Gründer schwenken (gruender_id in public_spaces/space_subscriptions =
@@ -12,7 +12,7 @@
 //       Übergabe inkl. old_founder_id ungefiltert aus → Enumeration.
 // Fix: accept/decline verlangen jetzt einen Besitz-Nachweis (ECDSA-Signatur,
 // ±5 min, verifyIdentityOwnership), kanonische Strings
-// space-heir-accept / space-heir-decline | <space_id> | <aregoland_id> | <ts>.
+// space-heir-accept / space-heir-decline | <space_id> | <device_id> | <ts>.
 // Die Erbfolge-Reihenfolge prüfen die Clients lokal (P2P) — siehe
 // empfängerseitige Validierung in src/app/hooks/use-inbox-listener.ts.
 // founder-deletion-status antwortet nur noch für explizit abgefragte space_ids.
@@ -109,10 +109,10 @@ async function run() {
 
     // ── POST /spaces/:id/heir-accept ──────────────────────────────────────────
 
-    await check('accept: nur {aregoland_id} (alter Exploit) → 401 signature_required', async () => {
+    await check('accept: nur {device_id} (alter Exploit) → 401 signature_required', async () => {
       const res = await fetch(acceptUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ aregoland_id: heir.deviceId }),
+        body: JSON.stringify({ device_id: heir.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -125,7 +125,7 @@ async function run() {
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(acceptUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ aregoland_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
+        body: JSON.stringify({ device_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -137,7 +137,7 @@ async function run() {
       const signature = await signCanonical(heir.privateKey, canonical);
       const res = await fetch(acceptUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ aregoland_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
+        body: JSON.stringify({ device_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
@@ -152,7 +152,7 @@ async function run() {
       const signature = await signCanonical(heir.privateKey, canonical);
       const res = await fetch(acceptUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ aregoland_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
+        body: JSON.stringify({ device_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
       });
       assertTrue(res.status !== 401, `kein 401 (war ${res.status})`);
       assertEq(res.status, 404, 'status');
@@ -164,7 +164,7 @@ async function run() {
     await check('decline: unsigniert (DoS-Spam) → 401 signature_required', async () => {
       const res = await fetch(declineUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ aregoland_id: heir.deviceId }),
+        body: JSON.stringify({ device_id: heir.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -176,7 +176,7 @@ async function run() {
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(declineUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ aregoland_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
+        body: JSON.stringify({ device_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
@@ -188,7 +188,7 @@ async function run() {
       const signature = await signCanonical(heir.privateKey, canonical);
       const res = await fetch(declineUrl, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ aregoland_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
+        body: JSON.stringify({ device_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
       });
       assertTrue(res.status !== 401, `kein 401 (war ${res.status})`);
       assertEq(res.status, 404, 'status');

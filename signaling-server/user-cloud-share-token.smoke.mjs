@@ -213,7 +213,7 @@ async function run() {
   const tokenA = await res.json();
   assertTrue(typeof tokenA.token === 'string' && tokenA.token.length >= 40, 'token format');
   assertEq(tokenA.file_id, FILE_ID, 'token file_id');
-  assertEq(tokenA.sender_aregoland_id, OWNER, 'token sender');
+  assertEq(tokenA.sender_device_id, OWNER, 'token sender');
   assertEq(tokenA.revoked_at, null, 'token not revoked');
   const expA = Date.parse(tokenA.expires_at);
   assertTrue(Math.abs(expA - (Date.now() + ttlMs)) < 5000, 'expires_at ~now+1d');
@@ -360,7 +360,7 @@ async function run() {
   const helloA = JSON.parse(wsAMsgs[0]);
   assertEq(helloA.type, 'p2p_signal_ready', 'hello type');
   assertEq(helloA.file_id, FILE_ID, 'hello file_id');
-  assertEq(helloA.sender_aregoland_id, OWNER, 'hello sender');
+  assertEq(helloA.sender_device_id, OWNER, 'hello sender');
   assertEq(helloA.sender_pubkey_fingerprint, 'fp:abc123', 'hello fingerprint');
   assertEq(helloA.peer_count, 1, 'hello peer_count');
 

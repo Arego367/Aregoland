@@ -53,7 +53,7 @@ export const SHARE_URL_HASH_KEY = 'key';   // `#key=<base64url>`
 export interface SignalReadyMessage {
   type: 'p2p_signal_ready';
   file_id: string;
-  sender_aregoland_id: string;
+  sender_device_id: string;
   sender_pubkey_fingerprint: string | null;
   expires_at: string;
   peer_count: number;

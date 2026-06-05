@@ -22,7 +22,7 @@ const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
  */
 async function fetchDirectoryPublicKey(deviceId: string): Promise<JsonWebKey | null> {
   try {
-    const res = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(deviceId)}`);
+    const res = await fetch(`${BASE}/directory/public-key?device_id=${encodeURIComponent(deviceId)}`);
     if (!res.ok) return null;
     const j = await res.json();
     return j && typeof j === 'object' && j.public_key_jwk ? (j.public_key_jwk as JsonWebKey) : null;
@@ -235,7 +235,7 @@ export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<Re
 }
 
 // Aufgabe 247b (Audit 6.72): Heir-Accept/Decline verlangen jetzt einen Besitz-
-// Nachweis der aregoland_id (kanonische Zeichenkette + ECDSA-Signatur, wie bei
+// Nachweis der device_id (kanonische Zeichenkette + ECDSA-Signatur, wie bei
 // auto-renew/pay). Sonst kann jeder, der die space_id kennt, eine fremde ID zum
 // Gründer schwenken oder per Decline-Spam die Erbfolge leeren.
 
@@ -248,7 +248,7 @@ export async function acceptHeir(spaceId: string, deviceId: string, auth: SpaceO
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-accept`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ aregoland_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
+      body: JSON.stringify({ device_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
     });
     return res.ok;
   } catch {
@@ -265,7 +265,7 @@ export async function declineHeir(spaceId: string, deviceId: string, auth: Space
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-decline`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ aregoland_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
+      body: JSON.stringify({ device_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return { ok: false };
     const data = await res.json();

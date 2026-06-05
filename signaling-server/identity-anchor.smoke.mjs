@@ -78,7 +78,7 @@ function openSeedDb() {
   return sdb;
 }
 function readAnchor(sdb, id) {
-  const row = sdb.prepare(`SELECT public_key_jwk FROM identity_key_anchors WHERE aregoland_id = ?`).get(id);
+  const row = sdb.prepare(`SELECT public_key_jwk FROM identity_key_anchors WHERE device_id = ?`).get(id);
   return row ? JSON.parse(row.public_key_jwk) : null;
 }
 
@@ -117,7 +117,7 @@ try {
   const victim2 = await makeChildIdentity();
   const foreign = await makeChildIdentity();
   sdb.prepare(
-    `INSERT INTO identity_key_anchors (aregoland_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
+    `INSERT INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
   ).run(victim2.id, JSON.stringify(foreign.jwk), new Date().toISOString());
 
   const r3 = await post('/child-link', await signChildLink(victim2, 'are-attacker-283'));
@@ -128,11 +128,11 @@ try {
   const victim3 = await makeChildIdentity();
   const foreign3 = await makeChildIdentity();
   sdb.prepare(
-    `INSERT INTO identity_key_anchors (aregoland_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
+    `INSERT INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
   ).run(victim3.id, JSON.stringify(foreign3.jwk), new Date().toISOString());
   // Damit /whoami überhaupt eine Zeile findet, einen user_auth-Eintrag anlegen.
   sdb.prepare(
-    `INSERT OR IGNORE INTO user_auth (aregoland_id, fsk_stufe, letzter_heartbeat) VALUES (?, 0, ?)`
+    `INSERT OR IGNORE INTO user_auth (device_id, fsk_stufe, letzter_heartbeat) VALUES (?, 0, ?)`
   ).run(victim3.id, new Date().toISOString());
   // victim3 signiert mit seinem ECHTEN Schlüssel (hasht zur ID) — Anker hält aber
   // foreign3 → kein Eigentümer-Nachweis, sensible Felder fehlen.
@@ -144,9 +144,9 @@ try {
   // ── 5) Kein Nebeneffekt: das Kollisions-Opfer aus (3) hat KEINEN Verwalter. ─
   // Anker auf den echten Schlüssel umstellen, damit /whoami als Eigentümer
   // antwortet und wir die Verwalter-Felder lesen können.
-  sdb.prepare(`DELETE FROM identity_key_anchors WHERE aregoland_id = ?`).run(victim2.id);
+  sdb.prepare(`DELETE FROM identity_key_anchors WHERE device_id = ?`).run(victim2.id);
   sdb.prepare(
-    `INSERT INTO identity_key_anchors (aregoland_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
+    `INSERT INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
   ).run(victim2.id, JSON.stringify(victim2.jwk), new Date().toISOString());
   const w5 = await whoami(victim2.id, victim2);
   assertEq(w5.json?.guardian_1 ?? null, null, '5 abgewiesener Kollisions-Link hat keinen Verwalter gesetzt');

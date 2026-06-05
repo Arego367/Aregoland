@@ -143,7 +143,7 @@ async function registerUserPubkey(deviceId, identity) {
 }
 
 // Audit 248b: GET /space-nodes ist signatur-gegatet. Signatur über
-// `list-nodes|<space_id>|<aregoland_id>|<ts>` mit dem User-Identity-Key.
+// `list-nodes|<space_id>|<device_id>|<ts>` mit dem User-Identity-Key.
 async function listNodes(spaceId, identity, deviceId, { includeRevoked = false } = {}) {
   const ts = Date.now();
   const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${deviceId}|${ts}`);
@@ -198,7 +198,7 @@ async function run() {
 
   // 4. UI-Simulation ruft /space-node/claim — bindet pending-Claim an Space.
   //    x-aregoland-id-Header + Signatur über
-  //    `claim|<token>|<space_id>|<aregoland_id>|<ts>` (1220b).
+  //    `claim|<token>|<space_id>|<device_id>|<ts>` (1220b).
   let claimTs = Date.now();
   let claimSig = await signWithDaemonKey(
     founderIdentity.privateKey,
@@ -340,7 +340,7 @@ async function run() {
   assertEq(listAfterStranger.nodes[0].status, 'active', 'node still active status');
 
   // 10. Widerruf — x-aregoland-id-Header + Signatur über
-  //     `revoke|<node_id>|<aregoland_id>|<ts>` (1220b). Nur der Claimer (FOUNDER).
+  //     `revoke|<node_id>|<device_id>|<ts>` (1220b). Nur der Claimer (FOUNDER).
   let revokeTs = Date.now();
   let revokeSig = await signWithDaemonKey(
     founderIdentity.privateKey,

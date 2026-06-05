@@ -1210,7 +1210,7 @@ export function hydrateAccountConfig(db, provider, accountId, walletOwner) {
   if (!db || !accountId) return null;
   try {
     const r = db.exec(
-      `SELECT owner_aregoland_id, config FROM user_cloud_provider_accounts
+      `SELECT owner_device_id, config FROM user_cloud_provider_accounts
         WHERE id = ? AND provider = ?`,
       [String(accountId), String(provider)],
     );
@@ -1304,7 +1304,7 @@ export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackConte
   if (!walletOwner && kind === 'user' && db && folderId) {
     try {
       const r = db.exec(
-        `SELECT owner_aregoland_id FROM user_cloud_folders WHERE id = ?`,
+        `SELECT owner_device_id FROM user_cloud_folders WHERE id = ?`,
         [String(folderId)],
       );
       if (r.length && r[0].values.length) walletOwner = String(r[0].values[0][0]);

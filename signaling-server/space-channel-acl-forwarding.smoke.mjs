@@ -6,7 +6,7 @@
 // Moderatoren-Board) NICHT auf dem Gerät eines Gasts landet (keine Rolle →
 // keine Daten, weniger Verkehr), gated der Server die Weiterleitung an
 // Knoten/Helfer gegen die Lese-Allowlist des Kanals — gebunden an die
-// OWNER-Identität des Geräts (Helfer: aregoland_id, Knoten: claimed_by).
+// OWNER-Identität des Geräts (Helfer: device_id, Knoten: claimed_by).
 //
 // Geprüft:
 //  * Helfer live: berechtigter Owner bekommt beschränkten Kanal, Gast NICHT.

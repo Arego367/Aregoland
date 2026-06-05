@@ -107,7 +107,7 @@ async function postReminders(
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/reminders`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ aregoland_id: deviceId, reminders: remindersJson, signature, timestamp }),
+    body: JSON.stringify({ device_id: deviceId, reminders: remindersJson, signature, timestamp }),
   });
   return resp.ok;
 }

@@ -213,7 +213,7 @@ export async function approveContactForChild(args: {
     body: JSON.stringify({
       parent_id: guardianId,
       child_id: childId,
-      contact_aregoland_id: contactDeviceId,
+      contact_device_id: contactDeviceId,
       display_name_encrypted: displayNameEncrypted,
       contact_public_key_jwk: contactPublicKeyJwk ?? null,
       call_permit: callPermit,

@@ -34,7 +34,7 @@ export interface SpaceBanAuth {
 export interface SpaceBan {
   id: string;
   space_id: string;
-  aregoland_id: string;
+  device_id: string;
   reason: string;
   set_by: string;
   set_at: string;
@@ -45,7 +45,7 @@ export interface SpaceBan {
 
 export interface SetSpaceBanInput {
   space_id: string;
-  aregoland_id: string;
+  device_id: string;
   reason?: string;
   set_by: string;
 }
@@ -57,7 +57,7 @@ export interface SetSpaceBanInput {
 export async function setSpaceBan(input: SetSpaceBanInput, auth: SpaceBanAuth): Promise<SpaceBan | null> {
   try {
     const timestamp = Date.now();
-    const canonical = `space-ban-set|${auth.callerId}|${input.space_id}|${input.aregoland_id}|${timestamp}`;
+    const canonical = `space-ban-set|${auth.callerId}|${input.space_id}|${input.device_id}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/space-ban`, {
       method: 'POST',
@@ -109,7 +109,7 @@ export async function listSpaceBansForSpace(
  */
 export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth): Promise<SpaceBan[]> {
   const url = new URL(`${BASE}/space-bans-for-user`, window.location.origin);
-  url.searchParams.set('aregoland_id', deviceId);
+  url.searchParams.set('device_id', deviceId);
   try {
     const timestamp = Date.now();
     const canonical = `space-bans-for-user|${auth.callerId}|${deviceId}|${timestamp}`;
@@ -155,7 +155,7 @@ export function findActiveSpaceBan(
   for (const b of bans) {
     if (b.status !== 'active') continue;
     if (b.space_id !== spaceId) continue;
-    if (b.aregoland_id !== deviceId) continue;
+    if (b.device_id !== deviceId) continue;
     return b;
   }
   return null;

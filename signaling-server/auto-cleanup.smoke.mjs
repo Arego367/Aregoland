@@ -27,7 +27,7 @@ const D = 24 * 60 * 60 * 1000;
 
 const seedRow = (id, hb, eudiHash = null) => {
   db.run(
-    `INSERT INTO user_auth (aregoland_id, fsk_stufe, letzter_heartbeat, eudi_hash)
+    `INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat, eudi_hash)
      VALUES (?, 18, ?, ?)`,
     [id, hb, eudiHash]
   );
@@ -61,20 +61,20 @@ seedRow('AC-EUDI-T400-B', iso(380 * D), eudiF);
 
 console.log('--- Vor dem Cron-Run ---');
 const before = db.exec(
-  `SELECT aregoland_id, eudi_hash, letzter_heartbeat
-   FROM user_auth ORDER BY aregoland_id`
+  `SELECT device_id, eudi_hash, letzter_heartbeat
+   FROM user_auth ORDER BY device_id`
 );
 console.table(before[0]?.values || []);
 
 const result = await runAutoCleanup1137c();
 console.log('--- runAutoCleanup1137c result ---', result);
 
-const after = db.exec(`SELECT aregoland_id FROM user_auth ORDER BY aregoland_id`);
+const after = db.exec(`SELECT device_id FROM user_auth ORDER BY device_id`);
 const survivors = new Set((after[0]?.values || []).map(([id]) => id));
 console.log('--- Nach dem Cron-Run ---');
 console.table(Array.from(survivors));
 
-const tombs = db.exec(`SELECT aregoland_id FROM deleted_aregoland_ids ORDER BY aregoland_id`);
+const tombs = db.exec(`SELECT device_id FROM deleted_device_ids ORDER BY device_id`);
 const tombSet = new Set((tombs[0]?.values || []).map((r) => r[0]));
 
 const traces = db.exec(`SELECT eudi_hash FROM deleted_eudi_traces ORDER BY eudi_hash`);

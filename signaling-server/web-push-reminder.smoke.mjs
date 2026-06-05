@@ -101,13 +101,13 @@ async function registerWebPush(ident, subscription) {
   const token = JSON.stringify(subscription);
   const timestamp = new Date().toISOString();
   const signature = await sign(ident, ident.id + token + timestamp);
-  return post('/push/register', { aregoland_id: ident.id, token, provider: 'webpush', signature, timestamp });
+  return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp });
 }
 async function syncReminders(ident, list) {
   const reminders = JSON.stringify(list);
   const timestamp = new Date().toISOString();
   const signature = await sign(ident, ident.id + reminders + timestamp);
-  return post('/push/reminders', { aregoland_id: ident.id, reminders, signature, timestamp });
+  return post('/push/reminders', { device_id: ident.id, reminders, signature, timestamp });
 }
 
 let failed = false;
@@ -134,7 +134,7 @@ try {
   {
     const reminders = JSON.stringify([{ id: dueId, fireAt: now - 1000 }]);
     const timestamp = new Date().toISOString();
-    const r = await post('/push/reminders', { aregoland_id: bob.id, reminders, signature: 'AAAA', timestamp });
+    const r = await post('/push/reminders', { device_id: bob.id, reminders, signature: 'AAAA', timestamp });
     assertEq(r.status, 403, '1 bad signature → 403');
     assertEq(r.json?.error, 'invalid_signature', '1 bad signature error');
   }

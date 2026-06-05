@@ -3,7 +3,7 @@
 // die Verwalter-Verknüpfung bei FSK 18 NICHT mehr automatisch.
 //
 // Angriff (vorher live ausnutzbar): Wer eine fremde Kind-ID kennt, schickte
-// { aregoland_id: CHILD, verified_age: 18 } und der Server setzte FSK 18 UND
+// { device_id: CHILD, verified_age: 18 } und der Server setzte FSK 18 UND
 // löschte beide Verwalter (guardian_1/2 = NULL) — das Kind/der Fremde war die
 // komplette Eltern-Aufsicht per Knopfdruck los. Jetzt blockiert/geändert:
 //   1. Ohne Signatur/Timestamp                          → 400.
@@ -79,7 +79,7 @@ try {
   assertEq(linked.json?.guardian_1, PARENT, '0 Verwalter gesetzt');
 
   // 1) Roher Angriff von früher: nur ID + verified_age, kein Nachweis → 400.
-  const r1 = await post('/fsk/eudi-upgrade', { aregoland_id: victim.id, verified_age: 18 });
+  const r1 = await post('/fsk/eudi-upgrade', { device_id: victim.id, verified_age: 18 });
   assertEq(r1.status, 400, '1 unsignierter Angriff abgelehnt');
 
   // 2) Angreifer legt eigenen Schlüssel bei (passt nicht zur Opfer-ID) → 403.
@@ -89,7 +89,7 @@ try {
   const sig2Raw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
     new TextEncoder().encode(victim.id + 'eudi_upgrade' + 18 + ts2));
   const r2 = await post('/fsk/eudi-upgrade', {
-    aregoland_id: victim.id, verified_age: 18,
+    device_id: victim.id, verified_age: 18,
     public_key_jwk: attackerJwk,
     signature: Buffer.from(sig2Raw).toString('base64'), timestamp: ts2,
   });
@@ -102,7 +102,7 @@ try {
   const sig3Raw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
     new TextEncoder().encode(victim.id + 'eudi_upgrade' + 18 + ts3));
   const r3 = await post('/fsk/eudi-upgrade', {
-    aregoland_id: victim.id, verified_age: 18,
+    device_id: victim.id, verified_age: 18,
     public_key_jwk: victim.jwk,
     signature: Buffer.from(sig3Raw).toString('base64'), timestamp: ts3,
   });
@@ -114,7 +114,7 @@ try {
   const staleSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
     new TextEncoder().encode(victim.id + 'eudi_upgrade' + 18 + staleTs));
   const r4 = await post('/fsk/eudi-upgrade', {
-    aregoland_id: victim.id, verified_age: 18,
+    device_id: victim.id, verified_age: 18,
     public_key_jwk: victim.jwk,
     signature: Buffer.from(staleSig).toString('base64'), timestamp: staleTs,
   });

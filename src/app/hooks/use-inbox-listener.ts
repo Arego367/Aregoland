@@ -464,7 +464,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // anpassen, damit `getMyMainDevice()` korrekt antwortet, und ein Event
         // dispatchen, damit die DevicesTab-UI live reagieren kann.
         if (msg.type === 'main_device_changed') {
-          const mainId = typeof msg.main_aregoland_id === 'string' ? msg.main_aregoland_id : null;
+          const mainId = typeof msg.main_device_id === 'string' ? msg.main_device_id : null;
           applyMainDeviceFlag(mainId);
           window.dispatchEvent(new CustomEvent('aregoland-main-device-changed', {
             detail: {
@@ -480,7 +480,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'cloud_device_mode_changed') {
           window.dispatchEvent(new CustomEvent('aregoland-cloud-device-mode-changed', {
             detail: {
-              targetDeviceId: msg.target_aregoland_id,
+              targetDeviceId: msg.target_device_id,
               mode: msg.mode,
               timestamp: msg.timestamp ?? new Date().toISOString(),
             },
@@ -503,7 +503,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'intrusion_alert') {
           window.dispatchEvent(new CustomEvent('aregoland-intrusion-alert', {
             detail: {
-              targetDeviceId: msg.target_aregoland_id ?? null,
+              targetDeviceId: msg.target_device_id ?? null,
               timestamp: msg.timestamp ?? new Date().toISOString(),
               reason: msg.reason ?? 'unknown',
               ip: msg.source?.ip ?? null,
@@ -798,7 +798,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         // Kind: Verwalter hat fremden Kontakt genehmigt (1186e — Verwalter-Inbox-Approve-Flow)
-        if (msg.type === 'child_contact_approved' && typeof msg.contact_aregoland_id === 'string') {
+        if (msg.type === 'child_contact_approved' && typeof msg.contact_device_id === 'string') {
           child.handleChildContactApproved(msg);
           return;
         }

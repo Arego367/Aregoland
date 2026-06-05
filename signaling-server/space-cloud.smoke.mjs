@@ -192,7 +192,7 @@ async function run() {
   assertTrue(top && top.id.startsWith('scfolder-'), 'folder.id format');
   assertEq(top.owner_space_id, SPACE_ID, 'folder owner_space_id');
   assertEq(top.parent_folder_id, null, 'top folder parent null');
-  assertEq(top.created_by_aregoland_id, FOUNDER, 'folder created_by');
+  assertEq(top.created_by_device_id, FOUNDER, 'folder created_by');
   console.log('  ✓ Top-Ordner anlegen');
 
   // ── 1b) GET listet Top-Ebene ────────────────────────────────────────────
@@ -298,7 +298,7 @@ async function run() {
   const committed = (await res.json()).file;
   assertEq(committed.id, fileId, 'commit file_id');
   assertEq(committed.size_bytes, 4096, 'commit size');
-  assertEq(committed.created_by_aregoland_id, FOUNDER, 'commit created_by');
+  assertEq(committed.created_by_device_id, FOUNDER, 'commit created_by');
   assertEq(committed.mls_epoch, null, 'commit mls_epoch null (Klartext-Pfad)');
   console.log('  ✓ Datei-Commit (Klartext-Pfad, mls_epoch=null)');
 
@@ -538,7 +538,7 @@ async function run() {
   });
   assertJsonContentType(res, 'POST no header');
   assertEq(res.status, 401, 'POST no header status');
-  assertEq((await res.json()).error, 'aregoland_id_header_required', 'no header error');
+  assertEq((await res.json()).error, 'device_id_header_required', 'no header error');
   console.log('  ✓ Negativ: kein Header → 401');
 
   // 7b) created_by ≠ Header → 401

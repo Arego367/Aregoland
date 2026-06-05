@@ -40,7 +40,7 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        aregoland_id: identity.deviceId,
+        device_id: identity.deviceId,
         signature,
         timestamp,
       }),

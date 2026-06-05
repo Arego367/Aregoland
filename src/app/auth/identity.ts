@@ -265,7 +265,7 @@ const ID_COLLISION_MAX_ATTEMPTS = 5;
  */
 async function isDeviceIdTaken(deviceId: string): Promise<boolean> {
   try {
-    const resp = await fetch(`/identity/id-taken?aregoland_id=${encodeURIComponent(deviceId)}`);
+    const resp = await fetch(`/identity/id-taken?device_id=${encodeURIComponent(deviceId)}`);
     if (!resp.ok) return false;
     const data = await resp.json();
     return data?.taken === true;
@@ -558,7 +558,7 @@ export async function registerEudiHash(hash: string): Promise<void> {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          aregoland_id: identity.deviceId,
+          device_id: identity.deviceId,
           eudi_hash: normalized,
           key_material: identity.keyMaterial ?? 'software',
           public_key_jwk: identity.publicKeyJwk,
@@ -626,7 +626,7 @@ export interface LinkedDevice {
 }
 
 interface ServerLinkedRow {
-  aregoland_id: string;
+  device_id: string;
   is_primary: boolean;
   is_separated: boolean;
   device_name: string | null;
@@ -644,7 +644,7 @@ interface ServerLinkedRow {
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
   if (!Array.isArray(rows)) return [];
   return rows.map(r => ({
-    deviceId: r.aregoland_id,
+    deviceId: r.device_id,
     isPrimary: !!r.is_primary,
     isSeparated: !!r.is_separated,
     deviceName: r.device_name ?? null,
@@ -698,11 +698,11 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
       body: JSON.stringify({ eudi_hash: normalized }),
     });
     const data = await resp.json();
-    if (!data.found || !data.aregoland_id) return { found: false };
+    if (!data.found || !data.device_id) return { found: false };
     return {
       found: true,
       existing: {
-        deviceId: data.aregoland_id,
+        deviceId: data.device_id,
         fskLevel: data.fsk_level ?? 0,
         profile: data.profile ?? null,
         isChild: !!data.is_child,
@@ -861,7 +861,7 @@ export async function addThisDeviceToEudi(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: normalized,
-      aregoland_id: identity.deviceId,
+      device_id: identity.deviceId,
       device_name: deviceName ?? defaultDeviceName(),
       key_material: identity.keyMaterial ?? 'software',
       public_key_jwk: identity.publicKeyJwk,
@@ -907,8 +907,8 @@ export async function replaceDeviceOnEudi(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         eudi_hash: hash.trim(),
-        aregoland_id: identity.deviceId,
-        target_aregoland_id: targetDeviceIdToUnlink,
+        device_id: identity.deviceId,
+        target_device_id: targetDeviceIdToUnlink,
       }),
     });
   } catch {
@@ -944,8 +944,8 @@ export async function setPrimaryDevice(targetDeviceId: string): Promise<LinkedDe
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: eudi,
-      aregoland_id: identity.deviceId,
-      target_aregoland_id: targetDeviceId,
+      device_id: identity.deviceId,
+      target_device_id: targetDeviceId,
     }),
   });
   if (!resp.ok) throw new Error('set_primary_failed');
@@ -962,8 +962,8 @@ export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: eudi,
-      aregoland_id: identity.deviceId,
-      target_aregoland_id: targetDeviceId,
+      device_id: identity.deviceId,
+      target_device_id: targetDeviceId,
     }),
   });
   if (!resp.ok) throw new Error('unlink_failed');
@@ -979,7 +979,7 @@ export async function setLinkedDeviceName(targetDeviceId: string, name: string):
   await fetch('/identity/link', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ eudi_hash: eudi, aregoland_id: targetDeviceId, device_name: name }),
+    body: JSON.stringify({ eudi_hash: eudi, device_id: targetDeviceId, device_name: name }),
   });
 }
 
@@ -1028,8 +1028,8 @@ export async function setMainDevice(targetDeviceId: string): Promise<LinkedDevic
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: eudi,
-      aregoland_id: identity.deviceId,
-      target_aregoland_id: targetDeviceId,
+      device_id: identity.deviceId,
+      target_device_id: targetDeviceId,
       device_pubkey: devicePubkey,
     }),
   });
@@ -1073,8 +1073,8 @@ export async function setCloudDeviceMode(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: eudi,
-      aregoland_id: identity.deviceId,
-      target_aregoland_id: targetDeviceId,
+      device_id: identity.deviceId,
+      target_device_id: targetDeviceId,
       mode,
     }),
   });

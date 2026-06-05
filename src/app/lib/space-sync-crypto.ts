@@ -13,7 +13,7 @@
 // `sendSpaceSync` richtet sich immer an EINEN `target_user_id`; pro Empfänger wird
 // die komplette `SpaceSyncPayload` über die 1:1-libsignal-Session zum Ziel
 // verschlüsselt; der Server relayt/puffert nur den opaken `SpaceSyncEnvelope`
-// (`{ v, sender_aregoland_id, signal_message }`) und sieht den Inhalt nie. `space_id`
+// (`{ v, sender_device_id, signal_message }`) und sieht den Inhalt nie. `space_id`
 // + `target_user_id` bleiben Klartext — sie sind die unvermeidbare Schublade-1-
 // Metadaten-Grenze: Raum-Sperre, Bann und Soft-Block hängen server-seitig an der
 // Space-/Absender-ID (Payment-/Moderations-Enforcement), Routing an der Ziel-ID.
@@ -34,7 +34,7 @@ export interface SpaceSyncEnvelope {
   /** Schema-Marker (Erweiterungs-Reserve). */
   v: 1;
   /** Klartext-Routing-Hilfe: wer hat verschlüsselt — der Empfänger wählt damit die Session. */
-  sender_aregoland_id: string;
+  sender_device_id: string;
   /** libsignal-Ciphertext über `JSON.stringify(SpaceSyncPayload)`. */
   signal_message: { type: number; body: string };
 }
@@ -73,7 +73,7 @@ export async function encryptSpaceSync(
       session = built;
     }
     const signalMessage = await signal.signalEncrypt(session, JSON.stringify(payload));
-    return { v: 1, sender_aregoland_id: myDeviceId, signal_message: signalMessage };
+    return { v: 1, sender_device_id: myDeviceId, signal_message: signalMessage };
   } catch (err) {
     console.warn("[space-sync] Verschlüsselung fehlgeschlagen für", targetUserId, err);
     return null;
@@ -86,10 +86,10 @@ export async function encryptSpaceSync(
  * der Envelope fehlt, vom eigenen Konto stammt oder beschädigt ist.
  */
 export async function decryptSpaceSync(
-  raw: { sender_aregoland_id?: unknown; signal_message?: unknown } | null | undefined,
+  raw: { sender_device_id?: unknown; signal_message?: unknown } | null | undefined,
   myDeviceId: string,
 ): Promise<SpaceSyncPayload | null> {
-  const senderId = raw?.sender_aregoland_id;
+  const senderId = raw?.sender_device_id;
   const signalMessage = raw?.signal_message as { type?: unknown; body?: unknown } | undefined;
   if (typeof senderId !== "string" || senderId === myDeviceId) return null;
   if (

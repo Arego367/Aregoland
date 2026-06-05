@@ -250,7 +250,7 @@ export class ReceiverSession {
       case 'p2p_signal_ready':
         this.update({
           fileId: frame.file_id,
-          senderId: frame.sender_aregoland_id,
+          senderId: frame.sender_device_id,
           senderFingerprint: frame.sender_pubkey_fingerprint,
           expiresAt: frame.expires_at,
         });

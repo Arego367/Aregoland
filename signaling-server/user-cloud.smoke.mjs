@@ -327,7 +327,7 @@ async function run() {
       headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
       body: JSON.stringify({
         owner_type: 'user', owner_id: OWNER, file_id: fileId,
-        signer_aregoland_id: OWNER, signature_format: signatureFormat,
+        signer_device_id: OWNER, signature_format: signatureFormat,
         file_hash: fileHash, signature: signSig, timestamp: signTs,
       }),
     });
@@ -349,7 +349,7 @@ async function run() {
       headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
       body: JSON.stringify({
         owner_type: 'user', owner_id: OWNER, file_id: fileId,
-        signer_aregoland_id: OWNER, signature_format: signatureFormat,
+        signer_device_id: OWNER, signature_format: signatureFormat,
         file_hash: fileHash, signature: 'AAAA', timestamp: Date.now(),
       }),
     });
@@ -365,7 +365,7 @@ async function run() {
       headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
       body: JSON.stringify({
         owner_type: 'user', owner_id: OWNER, file_id: fileId,
-        signer_aregoland_id: OWNER, signature_format: signatureFormat,
+        signer_device_id: OWNER, signature_format: signatureFormat,
         file_hash: fileHash, signature: signerMismatchSig, timestamp: signerMismatchTs,
       }),
     });
@@ -381,7 +381,7 @@ async function run() {
       headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
       body: JSON.stringify({
         owner_type: 'user', owner_id: OWNER, file_id: fileId,
-        signer_aregoland_id: STRANGER, signature_format: signatureFormat,
+        signer_device_id: STRANGER, signature_format: signatureFormat,
         file_hash: fileHash, signature: strangerSignSig, timestamp: strangerSignTs,
       }),
     });
@@ -396,7 +396,7 @@ async function run() {
     assertJsonContentType(listRes, 'GET file-signature (after sign)');
     const listAfter = await listRes.json();
     assertEq(listAfter.signatures.length, 1, 'one signature listed');
-    assertEq(listAfter.signatures[0].signer_aregoland_id, OWNER, 'signer in list');
+    assertEq(listAfter.signatures[0].signer_device_id, OWNER, 'signer in list');
     console.log('  ✓ Signaturen listen');
 
     // GET .sig-Blob.
@@ -424,7 +424,7 @@ async function run() {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
       body: JSON.stringify({
-        signer_aregoland_id: OWNER, signature: delSig, timestamp: delTs,
+        signer_device_id: OWNER, signature: delSig, timestamp: delTs,
       }),
     });
     assertJsonContentType(delRes, 'DELETE file-signature');
@@ -449,7 +449,7 @@ async function run() {
       headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
       body: JSON.stringify({
         owner_type: 'user', owner_id: OWNER, file_id: fileId,
-        signer_aregoland_id: OWNER, signature_format: signatureFormat,
+        signer_device_id: OWNER, signature_format: signatureFormat,
         file_hash: fileHash, signature: cleanupSig, timestamp: cleanupTs,
       }),
     });
@@ -560,7 +560,7 @@ async function run() {
   });
   assertJsonContentType(res, 'POST no header');
   assertEq(res.status, 401, 'POST no header status');
-  assertEq((await res.json()).error, 'aregoland_id_header_required', 'no header error');
+  assertEq((await res.json()).error, 'device_id_header_required', 'no header error');
   console.log('  ✓ Negativ: kein Header → 401');
 
   // 7b) Owner ≠ Header → 401
@@ -984,13 +984,13 @@ async function run() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      eudi_hash: EUDI, aregoland_id: DEV_A, target_aregoland_id: DEV_A, device_pubkey: '',
+      eudi_hash: EUDI, device_id: DEV_A, target_device_id: DEV_A, device_pubkey: '',
     }),
   });
   assertEq(res.status, 200, 'set DEV_A as main device');
   let linked = (await res.json()).linked_identities;
-  const devARow = linked.find((d) => d.aregoland_id === DEV_A);
-  const devBRow = linked.find((d) => d.aregoland_id === DEV_B);
+  const devARow = linked.find((d) => d.device_id === DEV_A);
+  const devBRow = linked.find((d) => d.device_id === DEV_B);
   assertEq(devARow.cloud_device_mode, 'storage', 'DEV_A default mode storage (main)');
   assertEq(devBRow.cloud_device_mode, 'mirror', 'DEV_B default mode mirror (non-main)');
   console.log('  ✓ 1226a: Default-Modus pro Gerät (Hauptgerät=storage, Rest=mirror)');
@@ -1000,13 +1000,13 @@ async function run() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      eudi_hash: EUDI, aregoland_id: DEV_A, target_aregoland_id: DEV_B, mode: 'storage',
+      eudi_hash: EUDI, device_id: DEV_A, target_device_id: DEV_B, mode: 'storage',
     }),
   });
   assertJsonContentType(res, 'cloud-device-mode set');
   assertEq(res.status, 200, 'set cloud-device-mode status');
   linked = (await res.json()).linked_identities;
-  const devBNow = linked.find((d) => d.aregoland_id === DEV_B);
+  const devBNow = linked.find((d) => d.device_id === DEV_B);
   assertEq(devBNow.cloud_device_mode, 'storage', 'DEV_B now storage');
   console.log('  ✓ 1226a: Modus-Wechsel via POST persistiert + Antwort spiegelt');
 
@@ -1015,7 +1015,7 @@ async function run() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      eudi_hash: EUDI, aregoland_id: DEV_A, target_aregoland_id: DEV_B, mode: 'beides',
+      eudi_hash: EUDI, device_id: DEV_A, target_device_id: DEV_B, mode: 'beides',
     }),
   });
   assertEq(res.status, 400, 'invalid mode → 400');
@@ -1027,7 +1027,7 @@ async function run() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      eudi_hash: EUDI, aregoland_id: 'aid-foreign', target_aregoland_id: DEV_B, mode: 'mirror',
+      eudi_hash: EUDI, device_id: 'aid-foreign', target_device_id: DEV_B, mode: 'mirror',
     }),
   });
   assertEq(res.status, 403, 'caller not linked → 403');
@@ -1058,7 +1058,7 @@ async function run() {
   assertEq(res.status, 200, 'GET replicas status');
   let repBody = await res.json();
   assertEq(repBody.replicas.length, 1, 'one replica after commit');
-  assertEq(repBody.replicas[0].aregoland_id, OWNER, 'replica is commit-caller');
+  assertEq(repBody.replicas[0].device_id, OWNER, 'replica is commit-caller');
   assertEq(repBody.replicas[0].status, 'cached', 'replica status cached');
   console.log('  ✓ 1226a: Commit erzeugt Replica-Eintrag für Caller');
 
@@ -1122,7 +1122,7 @@ async function run() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      eudi_hash: EUDI, aregoland_id: DEV_A, target_aregoland_id: OWNER, mode: 'mirror',
+      eudi_hash: EUDI, device_id: DEV_A, target_device_id: OWNER, mode: 'mirror',
     }),
   });
   assertEq(res.status, 200, '275b: set OWNER mode mirror');
@@ -1130,7 +1130,7 @@ async function run() {
     headers: { 'x-aregoland-id': OWNER },
   });
   repBody = await res.json();
-  const ownerReplica = repBody.replicas.find((r) => r.aregoland_id === OWNER);
+  const ownerReplica = repBody.replicas.find((r) => r.device_id === OWNER);
   assertEq(ownerReplica && ownerReplica.status, 'dropped', '275b: replica dropped after mode→mirror');
   console.log('  ✓ 275b: Modus-Wechsel auf mirror droppt Replica-Einträge des Geräts');
 

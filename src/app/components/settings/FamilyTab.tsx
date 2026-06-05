@@ -240,7 +240,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             body: JSON.stringify({
               parent_id: identity.deviceId,
               child_id: g.childId,
-              contact_aregoland_id: g.contactId,
+              contact_device_id: g.contactId,
               display_name_encrypted: displayNameEncrypted,
               contact_public_key_jwk: g.contactPublicKeyJwk ?? null,
               call_permit: callPermit,

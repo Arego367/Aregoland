@@ -138,7 +138,7 @@ async function run() {
       });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
-      assertEq(data.error, 'aregoland_id_header_required', 'error');
+      assertEq(data.error, 'device_id_header_required', 'error');
       assertTrue(!Object.prototype.hasOwnProperty.call(data, targets[0]), 'kein Status in Antwort');
     });
 

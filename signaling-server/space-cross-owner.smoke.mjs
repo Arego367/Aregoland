@@ -8,7 +8,7 @@
 //         testet die Devs gegen dev manuell)
 //     A3) cross-owner/commit → Haus-Reihe + Patient-Reihe + Verlinkung
 //     A4) Patient listet seine user_cloud_files → Eingang-Ordner + Datei sichtbar
-//     A5) Haus-Reihe enthält recipient_aregoland_id + recipient_user_file_id
+//     A5) Haus-Reihe enthält recipient_device_id + recipient_user_file_id
 //
 //   Block B  deletable_after
 //     B1) /space-cloud-file/commit nimmt deletable_after entgegen
@@ -32,7 +32,7 @@
 //     D6) Lösch-Anfrage auf Nicht-Cross-Owner-Datei → 400
 //
 //   Block E  Directory-Public-Key-Lookup
-//     E1) GET /directory/public-key?aregoland_id=bob liefert JWK
+//     E1) GET /directory/public-key?device_id=bob liefert JWK
 //     E2) /directory/public-key für unbekannte ID → 404
 //
 // Lauf: `node signaling-server/space-cross-owner.smoke.mjs`.
@@ -227,7 +227,7 @@ async function run() {
   // ── Block E (vor A, weil A den Lookup braucht — der Sender muss den
   // Pubkey des Empfängers holen können) ─────────────────────────────────
   {
-    const res = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(bobId)}`);
+    const res = await fetch(`${BASE}/directory/public-key?device_id=${encodeURIComponent(bobId)}`);
     assertEq(res.status, 200, 'E1 status');
     assertJsonContentType(res, 'E1 content-type');
     const data = await res.json();
@@ -235,7 +235,7 @@ async function run() {
     await pass('E1 directory public-key lookup liefert JWK');
   }
   {
-    const res = await fetch(`${BASE}/directory/public-key?aregoland_id=does-not-exist`);
+    const res = await fetch(`${BASE}/directory/public-key?device_id=does-not-exist`);
     assertEq(res.status, 404, 'E2 status');
     assertJsonContentType(res, 'E2 content-type');
     await pass('E2 directory public-key unknown → 404');
@@ -272,7 +272,7 @@ async function run() {
       space_id: spaceId,
       folder_id: topFolder.id,
       requested_by: aliceId,
-      recipient_aregoland_id: bobId,
+      recipient_device_id: bobId,
       mime_type: 'application/octet-stream',
       signature: upUrlsSig,
       timestamp: upUrlsTs,
@@ -310,7 +310,7 @@ async function run() {
     space_id: spaceId,
     space_name: spaceName,
     committed_by: aliceId,
-    recipient_aregoland_id: bobId,
+    recipient_device_id: bobId,
     space_file_id: upUrls.space_file_id,
     space_storage_key: upUrls.space_storage_key,
     patient_file_id: upUrls.patient_file_id,
@@ -353,7 +353,7 @@ async function run() {
     ['space-cloud-file-list', spaceId, topFolder.id], alice, aliceId);
   const spaceFiles = (await spaceFileList.json()).files;
   const spaceFile = spaceFiles.find((f) => f.id === upUrls.space_file_id);
-  assertEq(spaceFile.recipient_aregoland_id, bobId, 'A5 recipient_aregoland_id');
+  assertEq(spaceFile.recipient_device_id, bobId, 'A5 recipient_device_id');
   assertEq(spaceFile.recipient_user_file_id, upUrls.patient_file_id, 'A5 recipient_user_file_id');
   assertTrue(spaceFile.recipient_received_at, 'A5 recipient_received_at gesetzt');
   await pass('A5 Haus-Reihe trägt die Cross-Owner-Audit-Spur');
@@ -439,7 +439,7 @@ async function run() {
   assertEq(listReqData.length, 1, 'C2 eine Anfrage in der Liste');
   assertEq(listReqData[0].id, requestId, 'C2 request id matches');
   assertEq(listReqData[0].space_file_id, upUrls.space_file_id, 'C2 space_file_id korrekt');
-  assertEq(listReqData[0].requested_by_aregoland_id, bobId, 'C2 requested_by korrekt');
+  assertEq(listReqData[0].requested_by_device_id, bobId, 'C2 requested_by korrekt');
   await pass('C2 Admin sieht eine offene Lösch-Anfrage');
 
   // C3 — Idempotenz: zweite Anfrage gibt dieselbe ID.
@@ -491,7 +491,7 @@ async function run() {
     const sig = await signCanonical(alice.privateKey, can);
     const res = await authPost('/space-cloud-file/cross-owner/upload-urls', {
       space_id: spaceId, folder_id: topFolder.id, requested_by: aliceId,
-      recipient_aregoland_id: '',
+      recipient_device_id: '',
       mime_type: 'application/octet-stream', signature: sig, timestamp: ts,
     }, alice, aliceId);
     assertEq(res.status, 400, 'D1 ohne recipient → 400');
@@ -504,7 +504,7 @@ async function run() {
     const sig = await signCanonical(alice.privateKey, can);
     const res = await authPost('/space-cloud-file/cross-owner/upload-urls', {
       space_id: spaceId, folder_id: topFolder.id, requested_by: aliceId,
-      recipient_aregoland_id: aliceId,
+      recipient_device_id: aliceId,
       mime_type: 'application/octet-stream', signature: sig, timestamp: ts,
     }, alice, aliceId);
     assertEq(res.status, 400, 'D2 recipient == sender → 400');
@@ -517,7 +517,7 @@ async function run() {
     const sig = await signCanonical(bob.privateKey, can); // signiert von Bob, nicht Alice!
     const res = await authPost('/space-cloud-file/cross-owner/upload-urls', {
       space_id: spaceId, folder_id: topFolder.id, requested_by: aliceId,
-      recipient_aregoland_id: bobId,
+      recipient_device_id: bobId,
       mime_type: 'application/octet-stream', signature: sig, timestamp: ts,
     }, alice, aliceId);
     assertEq(res.status, 401, 'D3 falsche Signatur → 401');
@@ -531,7 +531,7 @@ async function run() {
     const sig = await signCanonical(alice.privateKey, can);
     const res = await authPost('/space-cloud-file/cross-owner/commit', {
       space_id: spaceId, space_name: spaceName, committed_by: aliceId,
-      recipient_aregoland_id: bobId,
+      recipient_device_id: bobId,
       space_file_id: 'fake-space', space_storage_key: `space-cloud/${spaceId}/fake-space`,
       patient_file_id: 'fake-patient', patient_storage_key: fakePatientKey,
       name: 'X.pdf', mime_type: 'application/pdf', size_bytes: 1,

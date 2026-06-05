@@ -1572,7 +1572,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: text,
-          aregoland_id: identity.deviceId,
+          device_id: identity.deviceId,
           version: `${__APP_VERSION__} (${__GIT_HASH__})`,
           platform,
           locale,
@@ -2641,7 +2641,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
 
     const block = await setSoftBlock({
-      aregoland_id: targetUser,
+      device_id: targetUser,
       scope: softBlockScope,
       scope_target: selectedSpace.id,
       reason: softBlockReason.trim(),
@@ -2718,7 +2718,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const { report, targetId } = permanentBanSheet;
     const ban = await setSpaceBan({
       space_id: selectedSpace.id,
-      aregoland_id: targetId,
+      device_id: targetId,
       reason: permanentBanReason.trim(),
       set_by: identity.deviceId,
     }, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });

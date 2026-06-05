@@ -152,7 +152,7 @@ function strippedPayload(full: ContactSharePayload): ContactSharePayload {
  *  Verzeichnis steht (z.B. Kind/privates Konto) — dann Klartext-Fallback. */
 async function fetchDirectoryPublicKey(deviceId: string): Promise<JsonWebKey | null> {
   try {
-    const res = await fetch(`/directory/public-key?aregoland_id=${encodeURIComponent(deviceId)}`);
+    const res = await fetch(`/directory/public-key?device_id=${encodeURIComponent(deviceId)}`);
     if (!res.ok) return null;
     const j = await res.json();
     return j && typeof j === "object" && j.public_key_jwk ? (j.public_key_jwk as JsonWebKey) : null;

@@ -310,7 +310,7 @@ async function uploadPreKeyBundle(
   const signature = await signData(signingKey, dataToSign);
 
   const payload = {
-    aregoland_id: deviceId,
+    device_id: deviceId,
     identity_key: identityKeyB64,
     registration_id: registrationId,
     signed_pre_key_id: signedPreKey.keyId,
@@ -353,7 +353,7 @@ async function replenishPreKeys(
   const signature = await signData(signingKey, dataToSign);
 
   const payload = {
-    aregoland_id: deviceId,
+    device_id: deviceId,
     one_time_pre_keys: newPreKeys.map(pk => ({
       id: pk.keyId,
       key: arrayBufferToBase64(pk.keyPair.pubKey),

@@ -23,7 +23,7 @@ const SIGNALING_BASE_URL =
 
 /** Ergebnis eines Pre-Key-Bundle-Abrufs vom Server */
 interface ServerPreKeyBundle {
-  aregoland_id: string;
+  device_id: string;
   identity_key: string;         // Base64
   registration_id?: number;     // Server: 0 für Bundles vor Aufgabe 1213
   signed_pre_key: {

@@ -4,7 +4,7 @@
  * Eltern/Mitglieder können Kalender-Feeds öffentlicher Räume abonnieren —
  * ohne Mitgliedschaft im Raum, ohne Identitäts-Auflösung server-seitig.
  *
- * Server kennt nur Token → space_id, nie Token → aregoland_id.
+ * Server kennt nur Token → space_id, nie Token → device_id.
  * Abos sind read-only — Subscriber kann nichts in den Layer schreiben.
  */
 

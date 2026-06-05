@@ -48,7 +48,7 @@ export type ClaimError =
   | 'token_not_found'
   | 'token_already_claimed'
   | 'token_expired'
-  | 'aregoland_id_header_required'
+  | 'device_id_header_required'
   | 'claimed_by_mismatch'
   | 'signature_required'
   | 'timestamp_skew'
@@ -100,7 +100,7 @@ export async function listSpaceNodes(
   opts: { includeRevoked?: boolean } = {},
 ): Promise<SpaceNode[]> {
   // Audit 248b: Listen-Endpoint ist signatur-gegatet (vorher anonym offen). Die
-  // Signatur über `list-nodes|<space_id>|<aregoland_id>|<timestamp>` weist den
+  // Signatur über `list-nodes|<space_id>|<device_id>|<timestamp>` weist den
   // Aufrufer als registrierten Nutzer aus; der Server verifiziert gegen das
   // user_directory. Skew ±60 s.
   const timestamp = Date.now();

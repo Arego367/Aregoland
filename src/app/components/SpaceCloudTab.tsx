@@ -260,10 +260,10 @@ export default function SpaceCloudTab({
       // Server kennt nur die verschlüsselte Größe — bei MLS-Files den
       // Crypto-Header abziehen, sonst Roh-Größe (Klartext-Fallback).
       size: f.mls_epoch != null ? plaintextSizeFromEncrypted(f.size_bytes) : f.size_bytes,
-      mime: f.mime_type, createdBy: f.created_by_aregoland_id,
+      mime: f.mime_type, createdBy: f.created_by_device_id,
       createdAt: typeof f.created_at === 'string' ? f.created_at : undefined,
       deletableAfter: f.deletable_after ?? null,
-      recipientDeviceId: f.recipient_aregoland_id ?? null,
+      recipientDeviceId: f.recipient_device_id ?? null,
       recipientReceivedAt: f.recipient_received_at ?? null,
       pendingDeleteRequestId: pendingByFileId.get(f.id)?.id,
       tags: Array.isArray(f.tags) ? f.tags : [],
@@ -285,7 +285,7 @@ export default function SpaceCloudTab({
     return [
       ...(tagTerms.length === 0
         ? folders.map<ListEntry>((f) => ({
-            kind: 'folder', id: f.id, name: f.name, createdBy: f.created_by_aregoland_id,
+            kind: 'folder', id: f.id, name: f.name, createdBy: f.created_by_device_id,
           }))
         : []),
       ...tagFiltered,
@@ -505,7 +505,7 @@ export default function SpaceCloudTab({
       await commitCrossOwnerFile(signingKey, actorDeviceId, {
         space_id: spaceId,
         space_name: spaceName,
-        recipient_aregoland_id: recipient.deviceId,
+        recipient_device_id: recipient.deviceId,
         recipient_public_key_jwk: recipientInfo.public_key_jwk,
         space_file_id: urls.space_file_id,
         space_storage_key: urls.space_storage_key,
@@ -781,7 +781,7 @@ export default function SpaceCloudTab({
       // `spaceMembers`-Lookup auftauchen, fallback-weise aus dem öffentlichen
       // Directory nachladen. Mitglieder mit Treffer brauchen keinen Round-Trip.
       const memberIds = new Set(spaceMembers.map((m) => m.deviceId));
-      const unique = Array.from(new Set(sigs.map((s) => s.signer_aregoland_id)));
+      const unique = Array.from(new Set(sigs.map((s) => s.signer_device_id)));
       const missing = unique.filter((id) =>
         !memberIds.has(id) && verifySignerNames[id] === undefined,
       );
@@ -996,7 +996,7 @@ export default function SpaceCloudTab({
   // Rollen-Gating (canWrite/canDelete) bleibt identisch zur Liste.
   const fileMenuItems = useCallback((file: SpaceCloudFile): ReactNode => {
     const pendingId = pendingByFileId.get(file.id)?.id;
-    const allowedDelete = canDelete || (canWrite && file.created_by_aregoland_id === actorDeviceId);
+    const allowedDelete = canDelete || (canWrite && file.created_by_device_id === actorDeviceId);
     return (
       <>
         <DropdownMenu.Item
@@ -1062,7 +1062,7 @@ export default function SpaceCloudTab({
           <>
             <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
             <DropdownMenu.Item
-              onSelect={() => void handleDelete({ kind: 'file', id: file.id, name: file.name, createdBy: file.created_by_aregoland_id })}
+              onSelect={() => void handleDelete({ kind: 'file', id: file.id, name: file.name, createdBy: file.created_by_device_id })}
               className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
             >
               <Trash2 size={16} aria-hidden="true" />
@@ -1077,7 +1077,7 @@ export default function SpaceCloudTab({
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   // Sichtbar nur, wenn es überhaupt eine Aktion gibt (mirror der Listen-Logik).
   const renderFileMenu = useCallback((file: SpaceCloudFile): ReactNode => {
-    const allowedDelete = canDelete || (canWrite && file.created_by_aregoland_id === actorDeviceId);
+    const allowedDelete = canDelete || (canWrite && file.created_by_device_id === actorDeviceId);
     if (!canWrite && !allowedDelete) return null;
     return (
       <DropdownMenu.Root>
@@ -1898,8 +1898,8 @@ export default function SpaceCloudTab({
             {decideTarget && (
               <DialogDescription className="text-sm text-gray-300 mb-3 space-y-2">
                 <div>{t('spaceCloud.deleteRequestFromHint', {
-                  name: spaceMembers.find((m) => m.deviceId === decideTarget.requested_by_aregoland_id)?.displayName
-                    || decideTarget.requested_by_aregoland_id,
+                  name: spaceMembers.find((m) => m.deviceId === decideTarget.requested_by_device_id)?.displayName
+                    || decideTarget.requested_by_device_id,
                 })}</div>
                 <div className="text-xs text-gray-400">
                   {decideTarget.reason
@@ -1973,8 +1973,8 @@ export default function SpaceCloudTab({
                   // 1248a: Anzeigename = Mitglied (primär aus spaceMembers,
                   // damit aktuelle Haus-Namen Vorrang haben) → sonst aus dem
                   // /directory/public-key-Cache (Ex-Mitglieder, Fremd-Signierer).
-                  const signerName = spaceMembers.find((m) => m.deviceId === sig.signer_aregoland_id)?.displayName
-                    || verifySignerNames[sig.signer_aregoland_id]
+                  const signerName = spaceMembers.find((m) => m.deviceId === sig.signer_device_id)?.displayName
+                    || verifySignerNames[sig.signer_device_id]
                     || '';
                   return (
                   <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
@@ -1984,7 +1984,7 @@ export default function SpaceCloudTab({
                       <div className="text-gray-500 text-xs italic">{t('cloud.sign.displayNameUnknown')}</div>
                     )}
                     <div className="text-gray-400 text-xs mt-1 break-all">
-                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_aregoland_id })}
+                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_device_id })}
                     </div>
                     <div className="text-gray-400 text-xs mt-1">
                       {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}
