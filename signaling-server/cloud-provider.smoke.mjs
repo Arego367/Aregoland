@@ -772,23 +772,11 @@ async function run() {
       assertEq(data.storage_provider, 'bookmark', 'storage_provider bookmark');
     });
 
-    await check('Bookmark: scheme-Whitelist (file:// abgelehnt)', async () => {
-      const ts = Date.now();
-      const url = 'file:///etc/passwd';
-      const can = `cloud-file-bookmark|${aliceId}|${bookmarkFolderId}|Boese|${url}|${ts}`;
-      const sig = await signCanonical(alice.privateKey, can);
-      const res = await fetch(`${BASE}/user-cloud-file/bookmark`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
-        body: JSON.stringify({
-          owner: aliceId, folder_id: bookmarkFolderId, name: 'Boese',
-          external_url: url, signature: sig, timestamp: ts,
-        }),
-      });
-      assertEq(res.status, 400, 'rejects file://');
-      const data = await res.json();
-      assertEq(data.error, 'external_url_scheme_invalid', 'scheme error');
-    });
+    // 378c: Kein Server-Smoke-Test fuer die file://-Schema-Whitelist mehr.
+    // Seit 366o reist external_url verschluesselt (enc:wu1:) — der Server sieht
+    // nur Ciphertext und kann das Schema designbedingt nicht pruefen. Die
+    // Whitelist liegt jetzt client-seitig in cloud-api.ts createFileBookmark
+    // (/^https?:\/\//i, sonst Error 'cloud.bookmarkUrlSchemeInvalid').
 
     await check('Bookmark: Lesezeichen-Modus ausschalten → neue Bookmark-Datei → 409', async () => {
       // Modus aus
