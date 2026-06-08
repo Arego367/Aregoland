@@ -86,10 +86,13 @@ export interface InboxListenerArgs {
  * 1263b: Auto-Reconnect mit Exponential-Backoff. Wenn die Verbindung kappt
  * (Mobile-Background, Netz-Blip, Service-Worker-Interferenz), versucht der
  * Client 1s/2s/5s/15s/60s erneut (cap bei 60 s). Bei erfolgreichem Connect
- * joint `onopen` automatisch `inbox:<me>` neu — der Server-Inbox-Join holt
- * anschließend den 24-h-Puffer ab. Ein visibilitychange-Listener triggert
- * beim Foreground sofort einen Re-Check, ohne auf den nächsten Backoff-Tick
- * zu warten.
+ * joint `onopen` automatisch `inbox:<me>` neu. 379a: einen 24-h-Server-Puffer
+ * gibt es nicht mehr — der Inbox-Join macht den Client nur wieder live
+ * empfangsbereit (plus die separat in SQLite gehaltenen Sonderfälle wie
+ * child_profile_sync / Anruf-Erlaubnis-Scheine); verpasste Inhalte holt der
+ * Sender beim nächsten gemeinsamen Online-Fenster nach (Presence-Weckruf). Ein
+ * visibilitychange-Listener triggert beim Foreground sofort einen Re-Check,
+ * ohne auf den nächsten Backoff-Tick zu warten.
  */
 export function useInboxListener(args: InboxListenerArgs) {
   const {

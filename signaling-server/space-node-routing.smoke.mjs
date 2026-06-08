@@ -8,10 +8,10 @@
 //  3. WS-Relay an `space-meta:<spaceId>` fan-outed an Haus-weiten Knoten.
 //  4. POST /space-sync fan-outed an Haus-weiten Knoten, scoped nicht.
 //  5. is_online im GET /space-nodes wechselt mit der WS-Verbindung.
-//  6. 24h-Puffer (storePending) wird übersprungen, wenn ein Knoten geliefert hat —
-//     verifiziert über Reconnect eines User-Sockets ohne pending-Replay.
-//  7. Replay beim Knoten-Connect: gepufferte space-chat-Pakete aus inboxPending
-//     werden dem Knoten beim node_auth_ok nachgereicht (scoped_rooms-Filter).
+//  6. 379a: Kein Server-Puffer mehr — pumpt der Sender Raum-Verkehr, während kein
+//     Knoten/Helfer/Peer online ist, hält der Server NICHTS.
+//  7. Folge davon: beim (Re)Connect eines Knotens gibt es KEINEN Replay; er
+//     bekommt nur den danach live laufenden Verkehr.
 //
 // Lauf: `node signaling-server/space-node-routing.smoke.mjs`.
 
@@ -353,32 +353,26 @@ async function run() {
     assertEq(n.is_online, false, `is_online false after disconnect for ${n.label}`);
   }
 
-  // — 10. Offline-Pufferung: kein Knoten online, Sender pumpt eine Nachricht in
-  //       PUBLIC_ROOM, keine anderen Peers → wird gepuffert.
+  // — 10. 379a: KEIN Server-Puffer. Kein Knoten online, Sender pumpt eine
+  //       Nachricht in PUBLIC_ROOM, keine anderen Peers → wird verworfen.
   sender.send(JSON.stringify({ type: 'join', roomId: PUBLIC_ROOM }));
   await new Promise(r => setTimeout(r, 50));
-  // Sender ist die einzige Sitzung im Raum → delivered=0 → storePending.
-  const bufferedPayload = JSON.stringify({ type: 'space_chat_msg', id: 'm-buf-1', text: 'while-no-node', roomId: PUBLIC_ROOM });
-  sender.send(bufferedPayload);
+  // Sender ist die einzige Sitzung im Raum → delivered=0 → kein Puffer (379a).
+  const droppedPayload = JSON.stringify({ type: 'space_chat_msg', id: 'm-buf-1', text: 'while-no-node', roomId: PUBLIC_ROOM });
+  sender.send(droppedPayload);
   await new Promise(r => setTimeout(r, 200));
 
-  // — 11. Knoten kommt wieder online → node_auth_ok + Replay aus inboxPending —
+  // — 11. Knoten kommt wieder online → node_auth_ok, aber KEIN Replay (379a) —
   const disneyRejoin = await nodeAuthAndCapture(disney.identity, disney.node);
-  // Initial-Capture sollte den gepufferten Eintrag enthalten.
-  const replayed = disneyRejoin.initial.find(m => m.id === 'm-buf-1');
-  assertTrue(!!replayed, 'disney scoped node received pending replay on reconnect');
-  // Haus-weiter Knoten ebenfalls.
+  assertTrue(!disneyRejoin.initial.some(m => m.id === 'm-buf-1'),
+    'disney scoped node bekommt KEINEN Replay (kein Server-Puffer, 379a)');
+  // Haus-weiter Knoten ebenfalls nicht.
   const hausRejoin = await nodeAuthAndCapture(haus.identity, haus.node);
-  const replayedHaus = hausRejoin.initial.find(m => m.id === 'm-buf-1');
-  assertTrue(!!replayedHaus, 'haus-weit node received pending replay on reconnect');
+  assertTrue(!hausRejoin.initial.some(m => m.id === 'm-buf-1'),
+    'haus-weit node bekommt KEINEN Replay (kein Server-Puffer, 379a)');
 
-  // — 12. Knoten-Vorrang: Sender sendet erneut, beide Knoten zählen → kein
-  //       neuer Puffer. Verifizieren: dritter Knoten-Connect (gleicher Disney)
-  //       sieht m-replay-12 NICHT, weil bereits beim ersten Replay gelöscht?
-  //       Anmerkung: wir LÖSCHEN inboxPending NICHT beim Replay (siehe Code-
-  //       Kommentar) — verifizieren, dass Replay idempotent ist und ein neuer
-  //       Live-Eintrag NACH dem Reconnect direkt zugestellt, nicht gepuffert
-  //       wird.
+  // — 12. Live-Zustellung läuft nach Reconnect direkt weiter (kein Puffer): ein
+  //       neuer Eintrag NACH dem Reconnect kommt genau einmal beim Knoten an.
   let liveCount = 0;
   hausRejoin.ws.on('message', (raw) => {
     try { const m = JSON.parse(raw.toString()); if (m.id === 'm-live-12') liveCount++; } catch {}

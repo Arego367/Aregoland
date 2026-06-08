@@ -11,7 +11,8 @@
 // Geprüft:
 //  * Helfer live: berechtigter Owner bekommt beschränkten Kanal, Gast NICHT.
 //  * Helfer live: offener Kanal (keine ACL) geht an alle (fail-open).
-//  * Helfer Replay-on-Sub: gepufferter beschränkter Kanal nur an Berechtigte.
+//  * (379a: Replay-on-Sub-Gate entfällt — der Server puffert keinen Raum-Verkehr
+//     mehr, also gibt es beim Helfer-Sub nichts nachzureichen.)
 //  * Knoten live: berechtigter Claimer bekommt, Gast-Claimer NICHT.
 //  * Knoten live: offener Kanal geht an beide (fail-open).
 //
@@ -271,35 +272,13 @@ async function run() {
     'helper(reader) bekommt offenen Kanal');
   passed++;
 
-  // ── Helfer-Gate beim Replay-on-Sub ──────────────────────────────────────────
-  // Founder postet erneut in ch-mod; mangels Knoten/Raum-Peer wird gepuffert.
-  founderWs.send(JSON.stringify({ _t: 'msg', id: 'm-mod-buf', text: 'gepuffert' }));
-  await sleep(150);
-  // frischer berechtigter Helfer → bekommt Replay; frischer Gast-Helfer → nicht.
-  const readerH2 = await generateIdentity();
-  // readerH2 muss lese-berechtigt sein → ACL erweitern (v2).
-  await publishAcl(SPACE, founder, [
-    { channel_id: 'ch-mod', reader_ids: [founder.deviceId, readerH.deviceId, readerH2.deviceId] },
-  ], 2);
-  const readerH2Ws = await authUser(readerH2.deviceId, readerH2);
-  const readerH2Log = attachRecorder(readerH2Ws);
-  await helperSub(readerH2Ws, readerH2, readerH2.deviceId, SPACE);
-  await sleep(250);
-  assertTrue(readerH2Log.find((m) => m.id === 'm-mod-buf'),
-    'replay: berechtigter Helfer bekommt gepufferten beschränkten Kanal');
-  passed++;
-
-  const guestH2 = await generateIdentity();
-  const guestH2Ws = await authUser(guestH2.deviceId, guestH2);
-  const guestH2Log = attachRecorder(guestH2Ws);
-  await helperSub(guestH2Ws, guestH2, guestH2.deviceId, SPACE);
-  await sleep(250);
-  assertTrue(!guestH2Log.find((m) => m.id === 'm-mod-buf'),
-    'replay: Gast-Helfer bekommt gepufferten beschränkten Kanal NICHT (Gate)');
-  passed++;
+  // 379a: Der frühere „Helfer-Gate beim Replay-on-Sub"-Abschnitt ist entfallen —
+  // der Server puffert keinen Raum-Verkehr mehr, also gibt es beim Helfer-Sub
+  // keinen Replay zu gaten. Das ACL-Gate beim Live-Fan-Out bleibt geprüft (oben:
+  // m-open-live / m-mod-live) und beim Knoten-Fan-Out (unten).
 
   // Helfer abklemmen, damit der Knoten-Test (Knoten-Vorrang) sauber misst.
-  readerHelperWs.close(); guestHelperWs.close(); readerH2Ws.close(); guestH2Ws.close();
+  readerHelperWs.close(); guestHelperWs.close();
   await sleep(150);
 
   // ── Knoten-Gate live ────────────────────────────────────────────────────────

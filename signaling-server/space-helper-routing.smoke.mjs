@@ -9,16 +9,14 @@
 //  4. helper_sub gültig → helper_sub_ok.
 //  5. Chat-Fan-Out: Helfer (kein Knoten) erhält Kopie eines space-chat-Frames.
 //  6. Knoten-Vorrang: mit Haus-weitem Knoten online erhält der Helfer KEINE
-//     Chat-Kopie (Reihenfolge Knoten → Helfer → Inbox).
+//     Chat-Kopie (Reihenfolge Knoten → Helfer, danach kein Puffer mehr).
 //  7. Call-Fan-Out: Helfer (kein Knoten) erhält space_call_joined-Kopie.
 //  8. Call-Knoten-Vorrang: mit Knoten erhält der Helfer KEINE Call-Kopie.
 //  9. helper_unsub → helper_unsub_ok; danach keine Kopien mehr.
-// 10. Replay-on-Sub: gepufferter Chat-Verkehr wird an frischen Helfer
-//     nachgereicht.
-// 11. Helfer ersetzt die Inbox NICHT (Aufgabe 54): trotz aktivem Helfer wird
-//     weiter gepuffert (ein zweiter frischer Helfer bekommt die Nachricht per
-//     Replay nachgereicht).
-// 12. Helfer-Disconnect: nach Helfer-WS-Close puffert der Server unverändert.
+// 11. 379a: Kein Server-Puffer mehr — ein frisch dazukommender Helfer bekommt
+//     KEINEN Replay zuvor gesendeten Raum-Verkehrs (nur Live-Fan-Out).
+// 12. Helfer-Disconnect: weiterhin kein Puffer — auch nach Helfer-WS-Close
+//     wird ein frischer Helfer nichts Nachgereichtes bekommen.
 //
 // Lauf: `node signaling-server/space-helper-routing.smoke.mjs`.
 
@@ -272,19 +270,19 @@ async function run() {
   caller2.send(JSON.stringify({ type: 'space_call_leave', spaceId: SPACE }));
   await sleep(120);
 
-  // — 11. Helfer ersetzt die Inbox NICHT (Aufgabe 54): trotz aktivem Helfer
-  //  wird weiter gepuffert. Ein frischer Helfer fürs selbe Haus bekommt die
-  //  gepufferte Nachricht per Replay nachgereicht. —
-  sender.send(JSON.stringify({ _t: 'msg', id: 'm-suppress', text: 'gepuffert?' }));
+  // — 11. 379a: Kein Server-Puffer. Sendet der sender Raum-Verkehr, während kein
+  //  frischer Helfer da ist, bekommt ein DANACH dazukommender Helfer KEINEN
+  //  Replay — der Server hält nichts vor. —
+  sender.send(JSON.stringify({ _t: 'msg', id: 'm-suppress', text: 'kein-puffer' }));
   await sleep(150);
   const probe1Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
   const probe1 = await authUser(probe1Identity.deviceId, probe1Identity);
-  // frischer Helfer für dasselbe Haus → bekäme Replay NUR wenn gepuffert wurde
+  // frischer Helfer für dasselbe Haus → bekäme Replay NUR wenn gepuffert würde (tut es nicht)
   const probe1Log = attachRecorder(probe1);
   await helperSub(probe1, probe1Identity, probe1Identity.deviceId, SPACE);
   await sleep(200);
-  assertTrue(probe1Log.find((m) => m._t === 'msg' && m.id === 'm-suppress'),
-    'm-suppress buffered despite active helper (helper does not replace inbox)');
+  assertTrue(!probe1Log.find((m) => m._t === 'msg' && m.id === 'm-suppress'),
+    'm-suppress NICHT nachgereicht (kein Server-Puffer, 379a)');
   probe1.close();
 
   // — 9. helper_unsub → helper_unsub_ok; danach keine Kopien mehr —
@@ -296,16 +294,15 @@ async function run() {
   await sleep(180);
   assertTrue(!helperLog.find((m) => m._t === 'msg' && m.id === 'm-after-unsub'), 'no copy after unsub');
 
-  // — 12. Helfer-Disconnect: Puffern läuft unverändert weiter —
-  // (m-after-unsub wurde gepuffert → ein frischer Helfer bekommt es per Replay.
-  //  Das prüft zugleich Replay-on-Sub, Check 10.)
+  // — 12. 379a: weiterhin kein Puffer. m-after-unsub fand keinen Empfänger und
+  //  wurde NICHT gepuffert → ein frischer Helfer bekommt es NICHT per Replay.
   const helper2Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
   const helper2 = await authUser(helper2Identity.deviceId, helper2Identity);
   const helper2Log = attachRecorder(helper2);
   await helperSub(helper2, helper2Identity, helper2Identity.deviceId, SPACE);
   await sleep(220);
-  assertTrue(helper2Log.find((m) => m._t === 'msg' && m.id === 'm-after-unsub'),
-    'replay-on-sub: fresh helper got buffered m-after-unsub (buffering unaffected by helper)');
+  assertTrue(!helper2Log.find((m) => m._t === 'msg' && m.id === 'm-after-unsub'),
+    'm-after-unsub NICHT nachgereicht (kein Server-Puffer, 379a)');
 
   helperWs.close();
   helper2.close();

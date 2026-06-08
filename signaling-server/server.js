@@ -4162,7 +4162,10 @@ setInterval(runReminderTick, REMINDER_TICK_MS).unref();
 // ── In-Memory Stores ──────────────────────────────────────────────────────────
 const codes        = new Map(); // code → { payload, expires }
 const rooms        = new Map(); // roomId → Set<WebSocket>
-const inboxPending = new Map(); // 'inbox:<deviceId>' → [{ text, expires }]
+// 379a: Der 24-h-Offline-Puffer `inboxPending` ist ersatzlos raus (harte Regel,
+// Aregoland.md: Server ist Vermittler, nie Speicher). Ist der Empfänger aus,
+// hält der Server nichts mehr — er schickt nur einen inhaltsfreien Weck-Ruf
+// (wakeupTargetDevices); die Zustellung läuft live, sobald beide erreichbar sind.
 
 // Rate-Limiting für Support-Chat: max 5 Nachrichten pro 10 Sekunden pro Arego-ID
 const supportRateLimit = new Map(); // deviceId → [timestamp, timestamp, ...]
@@ -4393,48 +4396,11 @@ function getHausWeitNodeSocketsForSpace(spaceId) {
   return result;
 }
 
-// Beim Knoten-Connect: gepufferte `space-chat:<spaceId>:*` und
-// `space-meta:<spaceId>`-Einträge aus `inboxPending` nachreichen, gefiltert
-// nach scoped_rooms. NICHT löschen — andere offline Peers könnten die
-// Einträge ebenfalls brauchen; Idempotenz auf Daemon-Seite über `msg.id`
-// (Card 6.24/6.27).
-function replayPendingToNode(ws, spaceId, scopedRooms) {
-  const isHausWeit = !Array.isArray(scopedRooms) || scopedRooms.length === 0;
-  const now = Date.now();
-  for (const [pendingRoomId, items] of inboxPending) {
-    if (!pendingRoomId.startsWith('space-chat:') && !pendingRoomId.startsWith('space-meta:')) continue;
-    let pSpaceId = null;
-    let pChannelId = null;
-    if (pendingRoomId.startsWith('space-chat:')) {
-      const parts = pendingRoomId.slice('space-chat:'.length).split(':');
-      pSpaceId = parts[0];
-      pChannelId = parts[1] || null;
-    } else {
-      pSpaceId = pendingRoomId.slice('space-meta:'.length);
-    }
-    if (pSpaceId !== spaceId) continue;
-    if (!isHausWeit) {
-      const match = scopedRooms.includes(pendingRoomId)
-        || (pChannelId && scopedRooms.includes(pChannelId));
-      if (!match) continue;
-    }
-    // Aufgabe 182l (Weg C, Teil 2): auch der Replay an einen frisch verbundenen
-    // Knoten gated gegen die Kanal-Lese-Allowlist — sonst flösse ein
-    // beschränkter Kanal beim (Re)connect am Live-Gate vorbei. Owner = Claimer.
-    if (pChannelId) {
-      const readers = loadChannelReaderSet(pSpaceId, pChannelId);
-      if (readers !== null) {
-        const session = wsNodeSessions.get(ws);
-        if (!session || !forwardOwnerMayRead(readers, session.claimed_by)) continue;
-      }
-    }
-    for (const { text, expires } of items) {
-      if (expires > now && ws.readyState === 1) {
-        try { ws.send(text); } catch {}
-      }
-    }
-  }
-}
+// 379a: replayPendingToNode/replayPendingToHelper sind ersatzlos entfallen — der
+// Server puffert keine `space-chat:`/`space-meta:`-Pakete mehr, also gibt es beim
+// (Re)Connect eines Knotens/Helfers nichts nachzureichen. Live-Verkehr läuft
+// unverändert über den Fan-Out im WS-Relay; offline verpasste Pakete holt der
+// Knoten beim nächsten direkten Treffen über den P2P-Schnappschuss nach.
 
 // ── Aufgabe 50 (Card 2.4.22): Netzwerk-Helfer Fan-Out ───────────────────────
 //
@@ -4477,40 +4443,7 @@ function fanOutSpaceCallToInfra(spaceId, payloadText, sourceWs) {
   return nodeCount;
 }
 
-// Beim Helfer-Sub: gepufferte `space-chat:`/`space-meta:`-Einträge des Hauses
-// aus `inboxPending` nachreichen — der frisch verbundene Helfer übernimmt den
-// Replay-Puffer (analog replayPendingToNode, aber immer haus-weit).
-function replayPendingToHelper(ws, spaceId) {
-  if (!spaceId) return;
-  const now = Date.now();
-  // Aufgabe 182l (Weg C, Teil 2): Owner-Identität des Helfers für das
-  // Kanal-Lese-Gate beim Replay (analog Live-Fan-Out).
-  const helperOwnerId = wsHelperSessions.get(ws)?.device_id ?? null;
-  for (const [pendingRoomId, items] of inboxPending) {
-    let pSpaceId = null;
-    let pChannelId = null;
-    if (pendingRoomId.startsWith('space-chat:')) {
-      const parts = pendingRoomId.slice('space-chat:'.length).split(':');
-      pSpaceId = parts[0];
-      pChannelId = parts[1] || null;
-    } else if (pendingRoomId.startsWith('space-meta:')) {
-      pSpaceId = pendingRoomId.slice('space-meta:'.length);
-    } else {
-      continue;
-    }
-    if (pSpaceId !== spaceId) continue;
-    // Beschränkter Kanal nur an lese-berechtigte Helfer nachreichen.
-    if (pChannelId) {
-      const readers = loadChannelReaderSet(pSpaceId, pChannelId);
-      if (readers !== null && !forwardOwnerMayRead(readers, helperOwnerId)) continue;
-    }
-    for (const { text, expires } of items) {
-      if (expires > now && ws.readyState === 1) {
-        try { ws.send(text); } catch {}
-      }
-    }
-  }
-}
+// 379a: replayPendingToHelper entfällt — siehe Hinweis bei replayPendingToNode.
 
 // Parst die Space-ID aus einer WS-roomId der Formen space-chat:/space-meta:/
 // space-call: — für den Helfer-Fan-Out im Relay-Hook.
@@ -4539,11 +4472,7 @@ setInterval(() => {
   for (const [k, v] of codes)        if (v.expires < now) codes.delete(k);
   // 358n: abgelaufene persistierte Codes mit aufräumen.
   try { db.run(`DELETE FROM pairing_codes WHERE expires < ?`, [now]); } catch {}
-  for (const [k, items] of inboxPending) {
-    const fresh = items.filter(i => i.expires > now);
-    if (fresh.length === 0) inboxPending.delete(k);
-    else                    inboxPending.set(k, fresh);
-  }
+  // 379a: inboxPending-Aufräumschleife entfällt — es gibt keinen Puffer mehr.
   // 1227c: steckengebliebene Desktop-Relays abräumen (373: kein 24h-Queue mehr).
   for (const [requestId, relay] of desktopRelays) {
     if (relay.expires && relay.expires < now) {
@@ -4830,8 +4759,8 @@ function inspectBundleCommitHeader(req) {
 // Aregoland-ID-Format ist `AC-` + 6 Hex-Gruppen + 5 Bindestriche = 32 Zeichen
 // (12 Bytes, siehe deriveDeviceId in crypto.ts). Der frühere 20-Zeichen-Cap
 // stammt aus der Zeit kürzerer IDs (16 Zeichen) und schnitt jede neue 32-Zeichen-ID
-// ab — das ließ deliverToInbox in einen abgeschnittenen `inbox:<id>`-Raum puffern
-// (Empfänger sieht nichts) und brach die Eigentümer-Signatur (Kanonisch mit
+// ab — das ließ die Inbox-Zustellung in einen abgeschnittenen `inbox:<id>`-Raum
+// laufen (Empfänger sieht nichts) und brach die Eigentümer-Signatur (Kanonisch mit
 // abgeschnittener ID stimmte nicht). Cap auf 64 (gleich wie der Auth-Handler).
 function sanitizeId(s) {
   return String(s ?? '').slice(0, 64).replace(/[^a-zA-Z0-9\-]/g, '');
@@ -4934,52 +4863,17 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
   return assigned;
 }
 
-function storePending(roomId, raw) {
-  const items = inboxPending.get(roomId) ?? [];
-  items.push({ text: raw.toString(), expires: Date.now() + 24 * 60 * 60 * 1000 });
-  inboxPending.set(roomId, items.slice(-20));
-}
+// 379a: storePending und der (bereits ungenutzte) deliverToInbox sind entfallen.
+// Es gibt keinen Server-Puffer mehr — jede Inbox-Zustellung läuft live über
+// deliverLiveOnly; ist das Ziel offline, weckt der Aufrufer es per
+// wakeupTargetDevices und der Sender wiederholt beim nächsten Treffen.
 
-// 1263a: Einheitlicher Inbox-Liefer-Pfad. Live an alle Sockets der Ziel-ID →
-// sonst Multi-Device-Fallback (verknüpfte Geräte) → sonst 24-h-Puffer
-// (inboxPending). Gibt zurück, ob mindestens ein lebendiger Socket beliefert
-// wurde — der HTTP-Endpoint nutzt das für die Antwort, Calendar-/Task-Invite-
-// und contact_reverse-Pfade in Sub b/c teilen sich dieselbe Funktion.
-function deliverToInbox(targetDeviceId, raw) {
-  const text = typeof raw === 'string' ? raw : raw.toString();
-  let delivered = 0;
-  const direct = onlineUsers.get(targetDeviceId);
-  if (direct && direct.size > 0) {
-    for (const s of direct) {
-      if (s.readyState === 1) {
-        try { s.send(text); delivered++; } catch { /* ignore */ }
-      }
-    }
-  }
-  if (delivered > 0) {
-    return { delivered: true, buffered: false, viaFallback: false };
-  }
-  const fallback = getOnlineLinkedFallbackSockets(targetDeviceId);
-  if (fallback) {
-    for (const s of fallback.sockets) {
-      if (s.readyState === 1) {
-        try { s.send(text); delivered++; } catch { /* ignore */ }
-      }
-    }
-    if (delivered > 0) {
-      return { delivered: true, buffered: false, viaFallback: true };
-    }
-  }
-  storePending(`inbox:${targetDeviceId}`, text);
-  return { delivered: false, buffered: true, viaFallback: false };
-}
-
-// 371d: Live-only-Zustellung für Kontakt-Envelopes (sym_pairing, contact_request,
-// contact_share, contact_removed). Identisch zu deliverToInbox — erst direkte
-// Sockets der Ziel-ID, dann Multi-Device-Fallback — ABER OHNE den 24-h-Puffer
-// (storePending). Harte Regel (Aregoland.md): Server ist Vermittler, nie Speicher.
-// Bei offline-Empfänger wiederholt der Sender selbst (Client-Outbox + Presence-
-// Weckruf, siehe 371c). buffered ist immer false.
+// 371d / 379a: Live-only-Zustellung für Inbox-Envelopes (Kontakt-Envelopes wie
+// sym_pairing/contact_request/contact_share/contact_removed und seit 379a auch
+// alle übrigen Inbox-Inhalte) — erst direkte Sockets der Ziel-ID, dann
+// Multi-Device-Fallback, KEIN Puffer. Harte Regel (Aregoland.md): Server ist
+// Vermittler, nie Speicher. Bei offline-Empfänger wiederholt der Sender selbst
+// (Client-Outbox + Presence-Weckruf, siehe 371c). buffered ist immer false.
 function deliverLiveOnly(targetDeviceId, raw) {
   const text = typeof raw === 'string' ? raw : raw.toString();
   let delivered = 0;
@@ -5808,8 +5702,8 @@ function isGuardianMatch(requesterId, v1, v2) {
  * Aufgabe 79 (Sub b): Eine Kind-Änderung (Verknüpfung, Profil) an ALLE
  * verknüpften Geräte desselben Verwalter-Menschen pushen, nicht nur an das
  * auslösende Gerät — so sieht das zweite Gerät neue/geänderte Kinder sofort.
- * Online → WebSocket, offline → Inbox (storePending). `excludeId` lässt das
- * auslösende Gerät aus.
+ * Online → WebSocket, offline → inhaltsfreier Weck-Ruf (379a: kein Inbox-Puffer
+ * mehr). `excludeId` lässt das auslösende Gerät aus.
  */
 function pushToGuardianDevices(guardianDeviceId, payload, excludeId) {
   const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
@@ -5820,27 +5714,17 @@ function pushToGuardianDevices(guardianDeviceId, payload, excludeId) {
     if (sockets) {
       for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(data); delivered = true; } catch {} } }
     }
-    if (!delivered) storePending(`inbox:${id}`, Buffer.from(data));
+    // 379a: offline → kein 24-h-Puffer mehr, nur Weck-Ruf. Das auslösende Gerät
+    // reicht die Änderung beim nächsten direkten Treffen über den Geräte-Sync nach.
+    if (!delivered) wakeupTargetDevices(id);
   }
 }
 
-// 372: Live-only-Variante von pushToGuardianDevices für die Kind-Bridge
-// (stranger_request). Fächert an alle verknüpften Verwalter-Geräte auf, aber
-// OHNE 24-h-Puffer — ein offline Gerät bekommt stattdessen einen inhaltsfreien
-// Weck-Ruf. Das Kind-Gerät reicht die Fremd-Anfrage beim nächsten Versuch erneut
-// durch (best-effort, fail-closed — siehe parent-inbox.ts). Die übrigen
-// Verwalter-Hinweis-Pfade (child_request_decision, child_calendar_subscription,
-// 343d/154) nutzen weiter pushToGuardianDevices; nur die 366g-Bridge ist hier.
+// 372/379a: pushToGuardianDevices ist seit dem Puffer-Teardown selbst live-only —
+// die frühere Sonder-Variante pushToGuardianDevicesLive ist damit nur noch ein
+// Alias (ohne excludeId) und bleibt für die Kind-Bridge-Aufrufstelle erhalten.
 function pushToGuardianDevicesLive(guardianDeviceId, payload) {
-  const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  for (const id of getLinkedDeviceIds(guardianDeviceId)) {
-    const sockets = onlineUsers.get(id);
-    let delivered = false;
-    if (sockets) {
-      for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(data); delivered = true; } catch {} } }
-    }
-    if (!delivered) wakeupTargetDevices(id);
-  }
+  pushToGuardianDevices(guardianDeviceId, payload);
 }
 
 /**
@@ -8060,11 +7944,9 @@ const server = createServer(async (req, res) => {
           if (ws.readyState === 1) { ws.send(notify); delivered = true; }
         }
       }
-      // Offline → in Inbox puffern (24h TTL)
-      if (!delivered) {
-        const inboxRoom = `inbox:${user_id}`;
-        storePending(inboxRoom, notify);
-      }
+      // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Gründer
+      // beantwortet bei Bedarf erneut, sobald der Antragsteller wieder online ist.
+      if (!delivered) wakeupTargetDevices(user_id);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -8228,11 +8110,10 @@ const server = createServer(async (req, res) => {
           if (ws.readyState === 1) { ws.send(msg); delivered = true; }
         }
       }
-      // Offline → Inbox puffern (24h TTL)
-      if (!delivered) {
-        const inboxRoom = `inbox:${target_user_id}`;
-        storePending(inboxRoom, msg);
-      }
+      // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Den Voll-Sync holt
+      // sich der Empfänger beim nächsten direkten Treffen über den P2P-Schnappschuss
+      // (bzw. über einen haus-weiten Knoten, falls einer online ist, siehe unten).
+      if (!delivered) wakeupTargetDevices(target_user_id);
 
       // Aufgabe 1217 Sub d (Card 6.73): Haus-weite Knoten halten den Voll-
       // Snapshot des Spaces für Replay an offline Mitglieder. Scoped Knoten
@@ -17162,10 +17043,9 @@ const server = createServer(async (req, res) => {
           if (ws.readyState === 1) { ws.send(msg); delivered = true; }
         }
       }
-      if (!delivered) {
-        const inboxRoom = `inbox:${target_user_id}`;
-        storePending(inboxRoom, msg);
-      }
+      // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Sender teilt den
+      // Sender-Key beim nächsten gemeinsamen Online-Fenster erneut.
+      if (!delivered) wakeupTargetDevices(target_user_id);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, delivered }));
@@ -18345,7 +18225,7 @@ const server = createServer(async (req, res) => {
         if (ws.readyState === 1) { try { ws.send(msg); delivered = true; } catch {} }
       }
     }
-    if (!delivered) storePending(`inbox:${gruenderId}`, Buffer.from(msg));
+    if (!delivered) wakeupTargetDevices(gruenderId); // 379a: kein Puffer, nur Weck-Ruf
   }
 
   // ── POST /admin/space-url-activate ─────────────────────────────────────────
@@ -18872,7 +18752,7 @@ const server = createServer(async (req, res) => {
       if (childSockets) {
         for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(notifyChild); childDelivered = true; } }
       }
-      if (!childDelivered) storePending(`inbox:${child_id}`, Buffer.from(notifyChild));
+      if (!childDelivered) wakeupTargetDevices(child_id); // 379a: kein Puffer, nur Weck-Ruf
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -18919,7 +18799,7 @@ const server = createServer(async (req, res) => {
       if (childSockets) {
         for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
       }
-      if (!delivered) storePending(`inbox:${child_id}`, Buffer.from(notify));
+      if (!delivered) wakeupTargetDevices(child_id); // 379a: kein Puffer, nur Weck-Ruf
 
       // Aufgabe 79 (Sub b): Profiländerung an die ANDEREN Geräte des Verwalters
       // spiegeln (child_id inklusive, das auslösende Gerät ausgenommen) — so
@@ -19443,7 +19323,7 @@ const server = createServer(async (req, res) => {
         if (parentSockets) {
           for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
         }
-        if (!delivered) storePending(`inbox:${parentId}`, Buffer.from(notify));
+        if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -19885,7 +19765,7 @@ const server = createServer(async (req, res) => {
         if (parentSockets) {
           for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
         }
-        if (!delivered) storePending(`inbox:${parentId}`, Buffer.from(notify));
+        if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
       }
 
 
@@ -22004,8 +21884,9 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /mls/welcome-relay — MLS-Welcome an einen Empfänger relayen (1216) ──
-  // Analog zu /space-sender-key-share: Server sieht Ciphertext, online per
-  // WS, offline gepuffert im inbox-Channel des Empfängers (24h TTL).
+  // Analog zu /space-sender-key-share: Server sieht Ciphertext, online per WS,
+  // offline nur Weck-Ruf (379a: kein Inbox-Puffer mehr). Der Einladende schickt
+  // das Welcome beim nächsten gemeinsamen Online-Fenster erneut.
   if (req.method === 'POST' && req.url === '/mls/welcome-relay') {
     try {
       const body = await readBody(req);
@@ -22023,10 +21904,7 @@ const server = createServer(async (req, res) => {
           if (ws.readyState === 1) { ws.send(msg); delivered = true; }
         }
       }
-      if (!delivered) {
-        const inboxRoom = `inbox:${target_user_id}`;
-        storePending(inboxRoom, msg);
-      }
+      if (!delivered) wakeupTargetDevices(target_user_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, delivered }));
     } catch (err) {
@@ -22059,18 +21937,19 @@ const wss = new WebSocketServer({ server });
 // Halb-offene TCP-Sockets (Mobile-Background, Netz-Abriss ohne RST, NAT-Timeout
 // in Hotel-/Mobilfunk-Netzen) hinterlassen ein WebSocket-Objekt mit
 // `readyState === 1`, das in `rooms` / `onlineUsers` / `wsSessions` weiterhin
-// referenziert wird. `deliverToInbox` (≈ Z. 3702) feuert dann ins Leere,
-// ohne den 24-h-Puffer (`storePending`) als Fallback zu nutzen — Punkt (3)
-// der 1257-Diagnose und eine direkte Ursache für Aras' „Nachricht nie
-// angekommen"-Symptom.
+// referenziert wird. Die Live-Zustellung (`deliverLiveOnly` und die WS-Fan-Out-
+// Schleifen) feuert dann ins Leere — Punkt (3) der 1257-Diagnose und eine
+// direkte Ursache für Aras' „Nachricht nie angekommen"-Symptom (379a: einen
+// 24-h-Puffer als Auffangnetz gibt es nicht mehr, der Stale-Cleanup ist also
+// umso wichtiger).
 //
 // Pattern aus der `ws`-Doc: pro Tick `ws.ping()`; vor dem nächsten Tick
 // prüfen, ob ein Pong angekommen ist (`isAlive`-Flag). Wenn nicht,
 // `terminate()` — das emittiert lokal sofort `close`, und der bestehende
 // `ws.on('close', ...)`-Handler weiter unten räumt in genau der vom Task
-// geforderten Reihenfolge auf: erst `rooms`-Einträge (sonst feuert
-// `deliverToInbox` und andere Multi-Cast-Loops weiter in tote Sockets),
-// dann `onlineUsers` (deliverToInbox-Eintritts-Punkt), dann `wsSessions`.
+// geforderten Reihenfolge auf: erst `rooms`-Einträge (sonst feuern die
+// Multi-Cast-Loops weiter in tote Sockets), dann `onlineUsers`, dann
+// `wsSessions`.
 const WS_HEARTBEAT_INTERVAL_MS = 30_000;
 const wsHeartbeatTimer = setInterval(() => {
   for (const ws of wss.clients) {
@@ -22485,38 +22364,30 @@ wss.on('connection', (ws, req) => {
           peer.send(JSON.stringify({ type: 'peer_joined' }));
       }
 
-      // Inbox / Space-Chat / Space-Meta: gepufferte Nachrichten sofort ausliefern.
-      // Device-Sync ist hier bewusst NICHT dabei (370): der Server puffert keine
-      // Geräte-Abgleich-Inhalte mehr, er relayt sie nur live an online-Geräte.
-      if (isInbox || isSpaceChat || isSpaceMeta) {
-        const pending = inboxPending.get(roomId);
-        if (pending?.length) {
-          const now = Date.now();
-          for (const { text, expires } of pending) {
-            if (expires > now && ws.readyState === 1) ws.send(text);
+      // 379a: Kein RAM-Puffer-Replay mehr beim Inbox-/Space-Chat-/Space-Meta-Join
+      // (inboxPending ist weg). Geliefert wird nur noch der live laufende Verkehr
+      // sowie — rein für die Inbox — die separat in SQLite gehaltenen, delete-on-
+      // deliver-gepflegten Sonderfälle (child_profile_sync, Anruf-Erlaubnis-Scheine).
+      // Diese SQLite-Pfade sind NICHT Teil des Puffer-Teardowns (eigene Lösch-
+      // Semantik, keine 24-h-Hortung von WS-Inhalten).
+      if (isInbox) {
+        const targetId = roomId.replace('inbox:', '');
+        const rows = db.exec(`SELECT id, payload FROM pending_child_sync WHERE target_id = ? ORDER BY id ASC`, [targetId]);
+        if (rows.length && rows[0].values.length) {
+          for (const [id, payload] of rows[0].values) {
+            if (ws.readyState === 1) ws.send(payload);
           }
-          inboxPending.delete(roomId);
         }
-        // Persistierte child_profile_sync Messages aus SQLite ausliefern
-        if (isInbox) {
-          const targetId = roomId.replace('inbox:', '');
-          const rows = db.exec(`SELECT id, payload FROM pending_child_sync WHERE target_id = ? ORDER BY id ASC`, [targetId]);
-          if (rows.length && rows[0].values.length) {
-            for (const [id, payload] of rows[0].values) {
-              if (ws.readyState === 1) ws.send(payload);
-            }
+        // Anruf-Erlaubnis-Scheine (84a) ausliefern UND sofort löschen (delete-on-deliver).
+        const permitRows = db.exec(`SELECT id, payload FROM pending_call_permits WHERE contact_id = ? ORDER BY id ASC`, [targetId]);
+        if (permitRows.length && permitRows[0].values.length) {
+          const permitIds = [];
+          for (const [id, payload] of permitRows[0].values) {
+            if (ws.readyState === 1) ws.send(payload);
+            permitIds.push(id);
           }
-          // Anruf-Erlaubnis-Scheine (84a) ausliefern UND sofort löschen (delete-on-deliver).
-          const permitRows = db.exec(`SELECT id, payload FROM pending_call_permits WHERE contact_id = ? ORDER BY id ASC`, [targetId]);
-          if (permitRows.length && permitRows[0].values.length) {
-            const permitIds = [];
-            for (const [id, payload] of permitRows[0].values) {
-              if (ws.readyState === 1) ws.send(payload);
-              permitIds.push(id);
-            }
-            if (permitIds.length) {
-              db.run(`DELETE FROM pending_call_permits WHERE id IN (${permitIds.map(() => '?').join(',')})`, permitIds);
-            }
+          if (permitIds.length) {
+            db.run(`DELETE FROM pending_call_permits WHERE id IN (${permitIds.map(() => '?').join(',')})`, permitIds);
           }
         }
       }
@@ -22706,12 +22577,12 @@ wss.on('connection', (ws, req) => {
       }
 
       // 1332: `onlineUsers` ist die Routing-Tabelle für Inbox-Delivery
-      // (deliverToInbox, Familien-Pushes, etc.) — nicht die Sichtbarkeits-
+      // (deliverLiveOnly, Familien-Pushes, etc.) — nicht die Sichtbarkeits-
       // Tabelle für andere Nutzer. Diese Trennung ist neu: vorher hat
       // hideOnline auch das Eintragen in onlineUsers verhindert, mit dem
-      // Effekt dass deliverToInbox für jeden hidden-online-Empfänger auf den
-      // storePending-Puffer fiel — und der Empfänger den Sym-Pairing-Push
-      // erst beim nächsten Inbox-Rejoin (Reconnect, Foreground-Trigger) bekam.
+      // Effekt dass die Inbox-Zustellung für jeden hidden-online-Empfänger ins
+      // Leere fiel (379a: ohne Puffer als Auffangnetz wäre der Sym-Pairing-Push
+      // dann ganz verloren — der Eintrag in onlineUsers ist also Pflicht).
       // Sichtbarkeit für andere wird ausschließlich über hiddenPresenceUsers
       // gegated; Watcher-Pushes und die Status-Antworten respektieren das.
       if (!onlineUsers.has(presenceId)) onlineUsers.set(presenceId, new Set());
@@ -22930,11 +22801,10 @@ wss.on('connection', (ws, req) => {
           scoped_rooms: node.scoped_rooms,
           label: node.label,
         }));
-        // Aufgabe 1217 Sub d: gepufferte Raum-Pakete (24h-Inbox-Relay) sofort
-        // an den frisch verbundenen Knoten nachreichen, gefiltert nach
-        // scoped_rooms. Damit übernimmt der Knoten den Replay-Verkehr für
-        // offline Mitglieder, ohne dass diese am Inbox-Puffer hängen.
-        try { replayPendingToNode(ws, node.space_id, node.scoped_rooms); } catch {}
+        // 379a: kein Puffer-Replay beim Knoten-Connect mehr — der Server hält
+        // keine Raum-Pakete vor. Der Knoten bekommt ab jetzt nur den live
+        // laufenden Verkehr; offline verpasste Pakete holt er über den
+        // P2P-Schnappschuss beim nächsten direkten Treffen nach.
       }).catch((err) => {
         console.error('[Node-1217b] node_auth verify fehlgeschlagen:', err.message);
         try {
@@ -22988,9 +22858,8 @@ wss.on('connection', (ws, req) => {
         if (!helperSocketsBySpaceId.has(spaceId)) helperSocketsBySpaceId.set(spaceId, new Set());
         helperSocketsBySpaceId.get(spaceId).add(ws);
         ws.send(JSON.stringify({ type: 'helper_sub_ok', space_id: spaceId }));
-        // Gepufferten Haus-Verkehr nachreichen — der Helfer übernimmt damit
-        // sofort den Replay-Puffer für offline Mitglieder.
-        try { replayPendingToHelper(ws, spaceId); } catch {}
+        // 379a: kein Puffer-Replay beim Helfer-Sub mehr — der Helfer relayt nur
+        // noch den live laufenden Haus-Verkehr (kein Server-Puffer).
       }).catch((err) => {
         console.error('[Helper-50] helper_sub verify fehlgeschlagen:', err.message);
         try { ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'verify_failed', space_id: spaceId })); } catch {}
@@ -23021,7 +22890,7 @@ wss.on('connection', (ws, req) => {
 
       if (hide) {
         // Verstecken: nur als hidden markieren + Watcher-Abos auflösen.
-        // 1332: onlineUsers bleibt unverändert, damit deliverToInbox den
+        // 1332: onlineUsers bleibt unverändert, damit die Inbox-Zustellung den
         // Nutzer weiter live erreicht. Die Sichtbarkeit nach außen läuft
         // gesondert über hiddenPresenceUsers (siehe Auth-Branch oben).
         hiddenPresenceUsers.add(presenceId);
@@ -23647,16 +23516,15 @@ wss.on('connection', (ws, req) => {
             if (peer.readyState === 1) peer.send(text);
           }
         } else {
-          storePending(roomId, raw);
+          // 379a: kein 24-h-Puffer mehr — nur Weck-Ruf. Der Sender wiederholt,
+          // sobald das Ziel wieder online ist.
+          wakeupTargetDevices(targetId);
         }
         return;
       }
-      // Sub d / Aufgabe 50/54: kein Raum existiert. Nur ein persistenter Knoten
-      // ersetzt das 24h-Puffern — ein Helfer tut es NICHT. Also puffern, sobald
-      // kein Knoten den Verkehr genommen hat (Helfer-Live-Relay ist additiv).
-      if (nodeDelivered === 0 && (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
-        storePending(roomId, raw);
-      }
+      // 379a: kein Raum existiert und (für space-chat:/space-meta:) kein Knoten/
+      // Helfer hat live genommen → der Server puffert NICHTS mehr. Offline
+      // verpasste Raum-Pakete holt das Mitglied über den P2P-Schnappschuss nach.
       return;
     }
 
@@ -23668,22 +23536,21 @@ wss.on('connection', (ws, req) => {
       }
     }
 
-    // 370: device-sync ist hier bewusst NICHT mehr gelistet. Findet ein Geräte-
-    // Abgleich-Event gerade kein anderes online-Gerät, wird es NICHT gepuffert —
-    // der Abgleich holt es beim nächsten direkten Treffen über den Schnappschuss
-    // (inkl. Lösch-Notizen) nach. Server bleibt reines Relay.
-    if (delivered === 0 && nodeDelivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
-      if (roomId.startsWith('inbox:')) {
-        const targetId = roomId.slice('inbox:'.length);
-        const fallback = getOnlineLinkedFallbackSockets(targetId);
-        if (fallback) {
-          for (const peer of fallback.sockets) {
-            if (peer.readyState === 1) peer.send(text);
-          }
-          return;
+    // 370/379a: device-sync UND der Server-Puffer sind hier bewusst weg. Findet
+    // ein Inbox-/Raum-Paket gerade keinen online-Empfänger, wird es NICHT
+    // gepuffert — der Server bleibt reines Relay. Für die Inbox versucht er noch
+    // den Multi-Device-Fallback und weckt sonst das Ziel (inhaltsfrei); Raum-
+    // Pakete holt das Mitglied über den P2P-Schnappschuss beim nächsten Treffen.
+    if (delivered === 0 && nodeDelivered === 0 && roomId.startsWith('inbox:')) {
+      const targetId = roomId.slice('inbox:'.length);
+      const fallback = getOnlineLinkedFallbackSockets(targetId);
+      if (fallback) {
+        for (const peer of fallback.sockets) {
+          if (peer.readyState === 1) peer.send(text);
         }
+        return;
       }
-      storePending(roomId, raw);
+      wakeupTargetDevices(targetId);
     }
   });
 
