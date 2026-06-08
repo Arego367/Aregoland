@@ -20,15 +20,12 @@ export interface RoomFloatingSettings {
   notifications: RoomNotificationsMode;
   /** 1021i: Anruf+Video-Knöpfe in Mitglieder-Listen verbergen (nur Detail-Bildschirm). */
   hideCallButtons: boolean;
-  /** 1021i: Mein eigenes Kind ist Mitglied dieses Raums — aktiviert 1021l-Schutz-Logik. */
-  childMode: boolean;
 }
 
 export const DEFAULT_ROOM_FLOATING: RoomFloatingSettings = {
   showInMenschen: false,
   notifications: "all",
   hideCallButtons: false,
-  childMode: false,
 };
 
 interface MinimalChannel {
@@ -91,7 +88,6 @@ export function getRoomFloatingSettings(spaceId: string): RoomFloatingSettings {
     // Alte "mentions"-Werte (entfernter Modus) auf "all" normalisieren.
     notifications: stored.notifications === "muted" ? "muted" : "all",
     hideCallButtons: !!stored.hideCallButtons,
-    childMode: !!stored.childMode,
   };
 }
 
@@ -105,7 +101,6 @@ export function setRoomFloatingSettings(
     showInMenschen: patch.showInMenschen ?? current.showInMenschen ?? DEFAULT_ROOM_FLOATING.showInMenschen,
     notifications: (patch.notifications ?? current.notifications) === "muted" ? "muted" : "all",
     hideCallButtons: patch.hideCallButtons ?? current.hideCallButtons ?? DEFAULT_ROOM_FLOATING.hideCallButtons,
-    childMode: patch.childMode ?? current.childMode ?? DEFAULT_ROOM_FLOATING.childMode,
   };
   all[spaceId] = next;
   writeJson(ROOM_FLOATING_KEY, all);

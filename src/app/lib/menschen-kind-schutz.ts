@@ -7,11 +7,10 @@
  *   - für privaten Kontakt müssen sie den Verwalter ansprechen (Verwalter-Bridge)
  *
  * Aktivierung:
- *   - explizit über Raum-Setting Mein Kind hier mit drin (Sub i) — Eltern markiert
- *     das eigene Kind als geschützt in genau diesem Raum
- *   - implizit über das Konto selbst: ist die FSK 6/12 (Sub k bringt Hardlock-
- *     Konto-Erkennung) — derzeit nur lokal feststellbar (eigenes Konto), für
- *     andere Mitglieder wird auf die explizite Markierung zurückgegriffen
+ *   - automatisch über das Konto selbst: ist es FSK 6/12 bzw. hat einen Verwalter
+ *     verknüpft, propagiert der Server `is_child` in den Raum-Membership-Daten
+ *   - explizit über den Raum-Manager: markiert ein Mitglied von Hand als Kind
+ *     (Shield-Toggle in der Mitglieder-Liste) → registerKindInRoom
  */
 
 const STORAGE_KEY = 'aregoland_child_in_space';

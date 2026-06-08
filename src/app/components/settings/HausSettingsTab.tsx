@@ -268,21 +268,7 @@ function HouseEditor({
         />
       </div>
 
-      {/* 4. Mein Kind hier mit drin */}
-      <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-white">{t('spaces.menschenChildMode')}</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenChildModeDesc')}</p>
-        </div>
-        <Toggle
-          tone="pink"
-          checked={floating.childMode}
-          onChange={(next) => patchFloating({ childMode: next })}
-          aria-label={t('spaces.menschenChildMode')}
-        />
-      </div>
-
-      {/* 5. Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
+      {/* 4. Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
       {isFounderOrAdmin && (
         <>
           <div className="h-px bg-gray-700/40 my-1" />
