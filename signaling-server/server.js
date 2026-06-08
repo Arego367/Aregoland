@@ -26,10 +26,8 @@
  *  GET  /join-requests/:id     → Ausstehende Anfragen für Gründer
  *  POST /join-request/respond  → Anfrage genehmigen oder ablehnen
  *
- *  POST /fsk/generate           → Freischaltcode generieren (intern)
- *  POST /fsk/redeem             → Freischaltcode einlösen
- *  POST /fsk/heartbeat          → FSK-Heartbeat (30-Tage-Frist)
- *  GET  /fsk/status/:id         → FSK-Status eines Spaces prüfen
+ *  POST /fsk/heartbeat          → Lebenszeichen des Hauses (hält Hand-Freigabe aktiv, 30-Tage-Frist)
+ *  GET  /fsk/status/:id         → FSK-Status eines Spaces prüfen (Hand-Freigabe + Lebenszeichen)
  *
  *  POST /support               → Support-Nachricht als Forgejo-Issue/Kommentar
  *                                (anonym, optional Screenshots, 15-Min-Aggregation
@@ -130,6 +128,83 @@ const NATIVE_VERSION_PATH = `${VERSION_DATA_DIR}/native-version-${INSTANCE_ID}.j
 const KNOWN_COMMITS_PATH = `${VERSION_DATA_DIR}/known-commits-${INSTANCE_ID}.log`;
 const KNOWN_COMMITS_LIMIT = 20;
 const INACTIVITY_DAYS = 30;
+
+// ── FSK-Senkung eines Hauses: nur per Hand, kein Selbst-Freischalten (366ad) ──
+//
+// Aras-Entscheidung (366ab/366ac/366ad): Ein Haus kann seine Altersfreigabe
+// (FSK) NICHT mehr selbst herabsetzen. Es gibt keinen Freischaltcode, kein
+// Admin-Token-Tor, kein Selbst-Einlösen mehr (die früheren /fsk/generate +
+// /fsk/redeem sind raus). Ablauf:
+//   1. Der Gründer stellt einen Schutz-Antrag (Forgejo-Issue 'schutz-antrag',
+//      SpacesScreen) — das bleibt.
+//   2. CC/Aras prüft den Antrag von Hand.
+//   3. Sagt Aras Ja, trägt der Developer das Haus hier per Hand ein
+//      ('<space_id>': 6|12|16). Das ist die einzige Stelle, die eine Freigabe
+//      setzt — git-auditierbar, kein Laufzeit-Geheimnis.
+// Fehlt ein Haus hier, gilt FSK 18 (keine Senkung).
+//
+// LEBENSZEICHEN / AUTO-RÜCKSETZUNG (366ad, Aras): Die Freigabe bleibt nur
+// aktiv, solange das Haus ein Lebenszeichen sendet (POST /fsk/heartbeat, vom
+// Gründer-Gerät). 30 Tage ohne Lebenszeichen → Haus gilt als inaktiv →
+// GET /fsk/status liefert wieder FSK 18 (Freigabe fällt automatisch weg).
+// Die Lebenszeichen-Zeit lebt in fsk_approved_spaces.letzter_heartbeat; die
+// Zeile wird bei Inaktivität NICHT gelöscht (sonst würde ein Server-Neustart
+// sie über reconcileFskApprovals wiederbeleben) — stattdessen prüft der Status
+// die Frist live. Eine erneute Freigabe nach Ablauf: Eintrag aus der Liste
+// nehmen (Reconcile löscht die Zeile), dann wieder eintragen (frisches Fenster).
+// Bei tausenden Häusern später automatisieren (Aras, 366ab).
+const MANUAL_FSK_APPROVALS = {
+  // '<space_id>': 6,   // Beispiel — vom Developer nach geprüftem Schutz-Antrag gesetzt
+};
+
+// Server-seitiger Override (Operator-Hand, .env: AREGOLAND_FSK_APPROVALS als
+// JSON-Objekt {"<space_id>": 12}). Gleiche Vertrauensebene wie die Code-Liste
+// (nur wer Server-Zugriff hat), kein Client-Weg. Dient v.a. Tests/Ops; die
+// kanonische Pflege ist die Code-Liste oben.
+const FSK_APPROVALS = (() => {
+  const merged = { ...MANUAL_FSK_APPROVALS };
+  try {
+    const raw = process.env.AREGOLAND_FSK_APPROVALS;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      for (const [spaceId, stufe] of Object.entries(parsed)) {
+        if ([6, 12, 16].includes(stufe)) merged[spaceId] = stufe;
+      }
+    }
+  } catch { /* ungültiges JSON ignorieren */ }
+  return merged;
+})();
+
+// Beim Start: fsk_approved_spaces an FSK_APPROVALS angleichen.
+// - Neue Freigaben → Zeile mit frischem Lebenszeichen anlegen (INSERT OR IGNORE
+//   refresht eine vorhandene Zeile NICHT, damit ein abgelaufenes Lebenszeichen
+//   nicht durch einen Neustart wiederbelebt wird).
+// - Freigaben, die nicht mehr in der Liste stehen → Zeile löschen (= zurück auf
+//   FSK 18).
+function reconcileFskApprovals() {
+  if (!db) return;
+  const now = new Date().toISOString();
+  const ids = Object.keys(FSK_APPROVALS);
+  for (const spaceId of ids) {
+    const stufe = FSK_APPROVALS[spaceId];
+    // freischaltcode/code_* sind NOT NULL (Alt-Schema) — Platzhalter setzen.
+    db.run(
+      `INSERT OR IGNORE INTO fsk_approved_spaces
+         (space_id, fsk_stufe, freischaltcode, code_erstellt_am, code_gueltig_bis, code_eingeloest, letzter_heartbeat, gruender_id)
+       VALUES (?, ?, '', ?, ?, 1, ?, NULL)`,
+      [spaceId, stufe, now, now, now]
+    );
+    // Stufe nachziehen, falls der Developer den Wert in der Liste geändert hat.
+    db.run(`UPDATE fsk_approved_spaces SET fsk_stufe = ? WHERE space_id = ?`, [stufe, spaceId]);
+  }
+  // Nicht (mehr) freigegebene Häuser entfernen → FSK 18.
+  if (ids.length > 0) {
+    const placeholders = ids.map(() => '?').join(',');
+    db.run(`DELETE FROM fsk_approved_spaces WHERE space_id NOT IN (${placeholders})`, ids);
+  } else {
+    db.run(`DELETE FROM fsk_approved_spaces`);
+  }
+}
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
@@ -3949,11 +4024,13 @@ function runMaintenanceTick() {
   db.run(`DELETE FROM invite_registry WHERE last_heartbeat < ?`, [directoryCutoff]);
   const now = new Date().toISOString();
   db.run(`DELETE FROM invite_registry WHERE expires_at IS NOT NULL AND expires_at < ?`, [now]);
-  // FSK: Spaces mit Heartbeat > 30 Tage entziehen
-  const fskCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM fsk_approved_spaces WHERE letzter_heartbeat < ?`, [fskCutoff]);
-  // FSK: abgelaufene, nicht eingelöste Codes entfernen
-  db.run(`DELETE FROM fsk_approved_spaces WHERE code_eingeloest = 0 AND code_gueltig_bis < ?`, [now]);
+  // FSK (366ad): KEIN Löschen abgelaufener Freigaben mehr im Tick. Die
+  // Rückstufung auf FSK 18 nach 30 Tagen ohne Lebenszeichen rechnet GET
+  // /fsk/status live aus. Würden wir die Zeile hier löschen, legte
+  // reconcileFskApprovals sie beim nächsten Server-Neustart mit frischem
+  // Lebenszeichen wieder an (steht ja noch in der Hand-Liste) → Freigabe
+  // ungewollt wiederbelebt. Entfernen einer Freigabe geschieht ausschließlich
+  // über die Hand-Liste (Reconcile löscht dann die Zeile).
   // Auto-Cleanup 14d/180d/365d (Aufgabe 1212, abgelöst 1137c): Inaktivitäts-Fristen
   // durchsetzen. EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
@@ -20977,120 +21054,22 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /fsk/generate — Freischaltcode generieren (intern/CC) ──────────────
-  // Aufgabe 366l (Sicherheits-Nebenbefund aus 366a): nur die Kommandozentrale
-  // (CC/Aras) darf Codes erzeugen. Der Ablauf ist operator-autoritativ — der
-  // Gründer stellt einen Schutz-Antrag (Forgejo-Issue, SpacesScreen), die CC
-  // prüft ihn manuell und erzeugt erst dann den Freischaltcode; der Gründer löst
-  // ihn signaturgebunden ein (/fsk/redeem, 199d). Ohne Auth konnte JEDER für
-  // jede space_id Codes erzeugen und per INSERT OR REPLACE einen bestehenden
-  // Eintrag überschreiben (FSK-Freischaltung zurücksetzen). Darum Bearer-Token
-  // `AREGOLAND_ADMIN_TOKEN` — wie /admin/space-url-activate (1178b). Eine
-  // Gründer-Signatur wäre hier falsch: sie ließe Gründer ihre eigene
-  // FSK-Freigabe ohne CC-Prüfung erzeugen und höhlte den Kinderschutz-Gate aus.
-  if (req.method === 'POST' && req.url === '/fsk/generate') {
-    const fskGenAuth = checkAdminAuth(req);
-    if (!fskGenAuth.ok) {
-      res.writeHead(fskGenAuth.status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: fskGenAuth.error }));
-      return;
-    }
-    try {
-      const body = await readBody(req);
-      const { space_id, fsk_stufe } = JSON.parse(body);
-      if (!space_id || ![6, 12, 16].includes(fsk_stufe)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id und fsk_stufe (6/12/16) erforderlich' }));
-        return;
-      }
-      const code = `FSK${fsk_stufe}-${Array.from({ length: 4 }, () => CHARSET[Math.floor(Math.random() * CHARSET.length)]).join('')}-${Array.from({ length: 4 }, () => CHARSET[Math.floor(Math.random() * CHARSET.length)]).join('')}`;
-      const now = new Date().toISOString();
-      const gueltigBis = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      db.run(`INSERT OR REPLACE INTO fsk_approved_spaces (space_id, fsk_stufe, freischaltcode, code_erstellt_am, code_gueltig_bis, code_eingeloest, letzter_heartbeat) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-        [space_id, fsk_stufe, code, now, gueltigBis, now]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, code, gueltig_bis: gueltigBis }));
-    } catch {
-      res.writeHead(400, cors); res.end();
-    }
-    return;
-  }
+  // /fsk/generate + /fsk/redeem ENTFERNT (366ad). FSK-Senkung ist nicht mehr
+  // selbst-freischaltbar — kein Code, kein Token, kein Einlösen. Freigaben
+  // werden allein über die Hand-Liste MANUAL_FSK_APPROVALS gesetzt (siehe oben
+  // bei der Konstante). Der Schutz-Antrag (Forgejo) bleibt im Client.
 
-  // ── POST /fsk/redeem — Freischaltcode einlösen ─────────────────────────────
+  // ── POST /fsk/heartbeat — Lebenszeichen des Hauses (Frist 30 Tage) ─────────
   //
-  // Aufgabe 199d (Audit 6.22): Das Einlösen bindet die FSK-Freischaltung an den
-  // Gründer. Der Absender muss beweisen, dass er die `gruender_id` ist (ECDSA-
-  // Signatur über `fsk-redeem|<space_id>|<gruender_id>|<ts>`, ±5 min gegen
-  // Replay, geprüft via verifyIdentityOwnership — Verzeichnis-Schlüssel ODER
-  // selbst-zertifizierender Public-Key, deckt Kind-Gründer ohne Verzeichnis-
-  // Eintrag ab). Die gespeicherte `gruender_id` ist danach die Wahrheit, gegen
-  // die der Heartbeat prüft, damit kein Fremder die Freischaltung am Leben hält.
-  if (req.method === 'POST' && req.url === '/fsk/redeem') {
-    try {
-      const body = await readBody(req);
-      const { space_id, code, gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
-      if (!space_id || !code || !gruender_id) {
-        res.writeHead(400, cors);
-        res.end(JSON.stringify({ error: 'space_id, code und gruender_id erforderlich' }));
-        return;
-      }
-      // Eigentümer-Nachweis (199d): der Absender muss die gruender_id sein.
-      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const redeemCanonical = `fsk-redeem|${space_id}|${gruender_id}|${timestamp}`;
-      const redeemJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(gruender_id, signature, redeemCanonical, redeemJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const rows = db.exec(`SELECT fsk_stufe, code_gueltig_bis, code_eingeloest FROM fsk_approved_spaces WHERE space_id = ? AND freischaltcode = ?`, [space_id, code]);
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_code' }));
-        return;
-      }
-      const [fsk_stufe, gueltig_bis, eingeloest] = rows[0].values[0];
-      if (eingeloest) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'already_redeemed' }));
-        return;
-      }
-      if (new Date(gueltig_bis) < new Date()) {
-        res.writeHead(410, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'expired' }));
-        return;
-      }
-      const now = new Date().toISOString();
-      db.run(`UPDATE fsk_approved_spaces SET code_eingeloest = 1, letzter_heartbeat = ?, gruender_id = ? WHERE space_id = ? AND freischaltcode = ?`, [now, gruender_id, space_id, code]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, fsk_stufe }));
-    } catch {
-      res.writeHead(400, cors); res.end();
-    }
-    return;
-  }
-
-  // ── POST /fsk/heartbeat — FSK-Heartbeat (alle 30 Tage) ────────────────────
-  //
-  // Aufgabe 199d (Audit 6.22): Eigentümer-Nachweis. Vorher nahm der Endpoint
-  // jede bekannte space_id ungeprüft an — wer eine space_id kannte, konnte eine
-  // FSK-Freischaltung beliebig am Leben halten und so den Auto-Cleanup nach 30
-  // Tagen Inaktivität aushebeln (bei einem Kinderschutz-System sicherheits-
-  // relevant). Jetzt MUSS der Absender beweisen, dass er der eingetragene
-  // Gründer ist: ECDSA-Signatur über `fsk-heartbeat|<space_id>|<gruender_id>|<ts>`
-  // (±5 min gegen Replay, verifyIdentityOwnership), und die gruender_id muss mit
-  // der beim Einlösen gespeicherten übereinstimmen. Alt-Zeilen (vor 199d
-  // eingelöst, gruender_id NULL) werden vom ersten gültig signierten Heartbeat
-  // gebunden (Trust-on-first-use) — danach gilt der reguläre Abgleich.
+  // Hält eine per Hand gesetzte FSK-Freigabe (MANUAL_FSK_APPROVALS) am Leben.
+  // 366ad: Nur Häuser, die in der Freigabe-Liste stehen, haben überhaupt eine
+  // Zeile (von reconcileFskApprovals angelegt) — alle anderen → 404 not_approved.
+  // Eigentümer-Nachweis (199d): Der Absender MUSS der Gründer sein — ECDSA-
+  // Signatur über `fsk-heartbeat|<space_id>|<gruender_id>|<ts>` (±5 min gegen
+  // Replay, verifyIdentityOwnership). Die seedete Zeile hat gruender_id NULL →
+  // der erste gültig signierte Heartbeat bindet den Gründer (Trust-on-first-use),
+  // danach darf nur er das Lebenszeichen senden. So kann kein Fremder die
+  // Freigabe eines toten Hauses künstlich am Leben halten.
   if (req.method === 'POST' && req.url === '/fsk/heartbeat') {
     try {
       const body = await readBody(req);
@@ -21118,15 +21097,21 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const rows = db.exec(`SELECT code_eingeloest, gruender_id FROM fsk_approved_spaces WHERE space_id = ?`, [space_id]);
-      if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) {
+      // Nur freigegebene Häuser (Hand-Liste) haben eine Zeile.
+      if (!FSK_APPROVALS[space_id]) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_approved' }));
         return;
       }
-      // Nur der eingetragene Gründer darf heartbeaten. Alt-Zeilen ohne gruender_id
-      // (vor 199d eingelöst) werden hier einmalig gebunden.
-      const storedGruenderId = rows[0].values[0][1];
+      const rows = db.exec(`SELECT gruender_id FROM fsk_approved_spaces WHERE space_id = ?`, [space_id]);
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_approved' }));
+        return;
+      }
+      // Nur der eingetragene Gründer darf heartbeaten. Die seedete Zeile hat
+      // gruender_id NULL → der erste gültige Heartbeat bindet sie.
+      const storedGruenderId = rows[0].values[0][0];
       if (storedGruenderId && storedGruenderId !== gruender_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
@@ -21143,20 +21128,27 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /fsk/status/:id — FSK-Status eines Spaces prüfen ──────────────────
+  //
+  // 366ad: Freigegeben (FSK < 18) ist ein Haus nur, wenn es in der Hand-Liste
+  // MANUAL_FSK_APPROVALS steht UND sein Lebenszeichen jünger als 30 Tage ist.
+  // 30 Tage ohne Lebenszeichen → Haus inaktiv → Freigabe fällt live auf FSK 18
+  // zurück (die Zeile wird dabei NICHT gelöscht, sonst würde ein Neustart sie
+  // wiederbeleben — siehe reconcileFskApprovals).
   const fskStatusMatch = req.method === 'GET' && req.url?.match(/^\/fsk\/status\/(.+)$/);
   if (fskStatusMatch) {
     const spaceId = decodeURIComponent(fskStatusMatch[1]);
-    const rows = db.exec(`SELECT fsk_stufe, letzter_heartbeat, code_eingeloest FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
-    if (!rows.length || !rows[0].values.length || !rows[0].values[0][2]) {
+    const stufe = FSK_APPROVALS[spaceId];
+    if (!stufe) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ approved: false, fsk_stufe: 18 }));
       return;
     }
-    const [fsk_stufe, letzter_heartbeat] = rows[0].values[0];
-    const heartbeatAge = Date.now() - new Date(letzter_heartbeat).getTime();
+    const rows = db.exec(`SELECT letzter_heartbeat FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
+    const letzter_heartbeat = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+    const heartbeatAge = letzter_heartbeat ? Date.now() - new Date(letzter_heartbeat).getTime() : Infinity;
     const expired = heartbeatAge > 30 * 24 * 60 * 60 * 1000;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ approved: !expired, fsk_stufe: expired ? 18 : fsk_stufe, letzter_heartbeat }));
+    res.end(JSON.stringify({ approved: !expired, fsk_stufe: expired ? 18 : stufe, letzter_heartbeat }));
     return;
   }
 
@@ -23835,6 +23827,7 @@ wss.on('connection', (ws, req) => {
 
 // ── Server starten ───────────────────────────────────────────────────────────
 await initDb();
+reconcileFskApprovals(); // 366ad: FSK-Freigaben aus der Hand-Liste angleichen
 await testStorage();
 server.listen(PORT, () => {
   console.log(`[Arego Signaling v5] Port ${PORT} — Presence + Public Spaces Directory`);

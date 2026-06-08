@@ -949,30 +949,15 @@ export async function publishSpaceChannelAcl(
 
 // ── FSK-Freischaltung ───────────────────────────────────────────────────────
 
-// Aufgabe 199d (Audit 6.22): Einlösen und Heartbeat der FSK-Freischaltung
-// verlangen jetzt einen Gründer-Nachweis — sonst konnte jeder, der eine space_id
-// kennt, eine fremde FSK-Freischaltung beliebig am Leben halten und damit den
-// Auto-Cleanup nach 30 Tagen aushebeln. Der Gründer signiert eine kanonische
-// Zeichenkette; der Server bindet die gruender_id beim Einlösen und prüft sie
-// beim Heartbeat (gleiche Mechanik wie register-space, siehe SpaceOwnerAuth).
-
-/** Freischaltcode einlösen — gibt FSK-Stufe zurück oder null */
-export async function redeemFskCode(spaceId: string, code: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<{ fsk_stufe: number } | null> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `fsk-redeem|${spaceId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/fsk/redeem`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ space_id: spaceId, code, gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
+// 366ad: Die FSK-Senkung ist NICHT mehr selbst-freischaltbar (kein Code, kein
+// /fsk/redeem mehr). Eine Freigabe setzt allein die Kommandozentrale per Hand
+// (MANUAL_FSK_APPROVALS im Server). Der Client hält eine gesetzte Freigabe nur
+// noch per Lebenszeichen am Leben:
+//
+// Aufgabe 199d (Audit 6.22): Der Heartbeat verlangt einen Gründer-Nachweis —
+// sonst könnte jeder, der eine space_id kennt, eine fremde Freigabe beliebig am
+// Leben halten. Der Gründer signiert eine kanonische Zeichenkette; der Server
+// bindet die gruender_id beim ersten Heartbeat und prüft sie danach.
 
 /** FSK-Heartbeat senden (Client prüft alle 7 Tage; Server-Ablauffrist sind 30 Tage). */
 export async function sendFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {

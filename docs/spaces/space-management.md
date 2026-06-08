@@ -8,7 +8,7 @@ Erstellung und Verwaltung von Gruppen-Raeumen (Spaces) mit Mitgliederverwaltung,
 
 ## Code-Anker
 - **UI:** `src/app/components/SpacesScreen.tsx` — Space-Erstellung, Drag-to-Sort, Mitgliederverwaltung
-- **API:** `src/app/lib/spaces-api.ts` — Oeffentliche Space-Registry, Join-Requests, FSK-Codes
+- **API:** `src/app/lib/spaces-api.ts` — Oeffentliche Space-Registry, Join-Requests, FSK-Lebenszeichen
 - **Gossip:** `src/app/lib/gossip.ts` — Verteilte Zustandssynchronisation
 
 ## Datenfluss
@@ -20,7 +20,7 @@ Space erstellen → Mitglieder einladen → Gossip-Sync zwischen Mitgliedern →
 - `searchPublicSpaces()` / `fetchPublicTags()` — Suche und Tags
 - `sendJoinRequest()` / `fetchJoinRequests()` / `respondJoinRequest()` — Beitrittsprozess
 - `maybeHeartbeat()` — Periodischer Heartbeat fuer aktive Spaces
-- `redeemFskCode()` / `maybeFskHeartbeat()` — FSK-Verifikation fuer Spaces
+- `maybeFskHeartbeat()` — Lebenszeichen, das eine per Hand gesetzte FSK-Freigabe aktiv haelt (kein Selbst-Freischalten mehr, 366ad)
 
 ## Rollen
 - **Founder** — Ersteller, hoechste Rechte, kann nicht entfernt werden

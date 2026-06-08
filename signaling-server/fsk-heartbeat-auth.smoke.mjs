@@ -1,14 +1,17 @@
-// Smoke-Test für Aufgabe 199d — die FSK-Freischaltung ist gründer-pflichtig.
+// Smoke-Test für die FSK-Freigabe eines Hauses (366ad + Gründer-Nachweis 199d).
 //
-// Audit 6.22 (Modul FSK / Kinderschutz), Befund am Signaling-Server:
-//   POST /fsk/heartbeat nahm jede bekannte space_id ungeprüft an — wer eine
-//   space_id kannte, konnte eine FSK-Freischaltung beliebig am Leben halten und
-//   so den Auto-Cleanup nach 30 Tagen Inaktivität aushebeln (bei einem Kinder-
-//   schutz-System sicherheitsrelevant).
-// Fix: /fsk/redeem bindet die gruender_id signiert (`fsk-redeem|<space_id>|
-//   <gruender_id>|<ts>`), /fsk/heartbeat verlangt eine Gründer-Signatur
-//   (`fsk-heartbeat|<space_id>|<gruender_id>|<ts>`, ±5 min, verifyIdentityOwner-
-//   ship) und prüft sie gegen die beim Einlösen gespeicherte gruender_id.
+// 366ad (Aras): Eine FSK-Senkung ist NICHT mehr selbst-freischaltbar.
+//   - /fsk/generate und /fsk/redeem sind ENTFERNT (→ 404).
+//   - Freigaben setzt allein die Hand-Liste MANUAL_FSK_APPROVALS (hier per
+//     ENV AREGOLAND_FSK_APPROVALS injiziert) — reconcileFskApprovals legt beim
+//     Start die Lebenszeichen-Zeile an.
+//   - GET /fsk/status liefert die freigegebene Stufe nur, solange das Haus ein
+//     Lebenszeichen sendet; sonst FSK 18.
+//
+// 199d (Audit 6.22): Das Lebenszeichen (POST /fsk/heartbeat) ist gründer-
+//   pflichtig — wer nur die space_id kennt, darf eine fremde Freigabe NICHT am
+//   Leben halten. Die seedete Zeile hat gruender_id NULL → der erste gültig
+//   signierte Heartbeat bindet den Gründer (Trust-on-first-use).
 //
 // Lauf: `node signaling-server/fsk-heartbeat-auth.smoke.mjs`.
 
@@ -21,6 +24,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-heartbeat-smoke.db';
 const TEST_PORT = '33757';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const SPACE_ID = 'space-smoke-366ad';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -71,10 +75,13 @@ async function generateIdentity() {
 }
 
 async function run() {
-  // Aufgabe 366l: /fsk/generate ist jetzt CC-only (Bearer AREGOLAND_ADMIN_TOKEN).
-  const ADMIN_TOKEN = 'smoke-admin-token-366l';
+  // 366ad: Die Freigabe wird über die Hand-Liste gesetzt — im Test per ENV.
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '', AREGOLAND_ADMIN_TOKEN: ADMIN_TOKEN },
+    env: {
+      ...process.env,
+      DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      AREGOLAND_FSK_APPROVALS: JSON.stringify({ [SPACE_ID]: 12 }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const childOutput = [];
@@ -96,83 +103,32 @@ async function run() {
 
     const founder = await generateIdentity();
     const mallory = await generateIdentity();
-    const spaceId = 'space-smoke-199d';
     const JSON_H = { 'Content-Type': 'application/json' };
 
-    // Aufgabe 366l: /fsk/generate ist CC-only. Ohne Admin-Token → 401.
-    await check('generate: ohne Admin-Token → 401', async () => {
+    // ── 366ad: Selbst-Freischalten ist weg ────────────────────────────────────
+
+    await check('generate: Endpoint entfernt → 404', async () => {
       const res = await fetch(`${BASE}/fsk/generate`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, fsk_stufe: 12 }),
+        body: JSON.stringify({ space_id: SPACE_ID, fsk_stufe: 12 }),
       });
-      assertEq(res.status, 401, 'status');
+      assertEq(res.status, 404, 'status');
     });
 
-    // Aufgabe 366l: falscher Admin-Token → 403.
-    await check('generate: falscher Admin-Token → 403', async () => {
-      const res = await fetch(`${BASE}/fsk/generate`, {
-        method: 'POST', headers: { ...JSON_H, Authorization: 'Bearer wrong-token' },
-        body: JSON.stringify({ space_id: spaceId, fsk_stufe: 12 }),
-      });
-      assertEq(res.status, 403, 'status');
-    });
-
-    // Code als „CC" erzeugen — interner Generate-Endpoint mit Admin-Token.
-    let code = null;
-    await check('generate: Code wird erzeugt', async () => {
-      const res = await fetch(`${BASE}/fsk/generate`, {
-        method: 'POST', headers: { ...JSON_H, Authorization: `Bearer ${ADMIN_TOKEN}` },
-        body: JSON.stringify({ space_id: spaceId, fsk_stufe: 12 }),
-      });
-      assertEq(res.status, 200, 'status');
-      const data = await res.json();
-      assertTrue(typeof data.code === 'string' && data.code.length > 0, 'code vergeben');
-      code = data.code;
-    });
-
-    // ── POST /fsk/redeem ──────────────────────────────────────────────────────
-
-    await check('redeem: unsigniert → 401 signature_required', async () => {
+    await check('redeem: Endpoint entfernt → 404', async () => {
       const res = await fetch(`${BASE}/fsk/redeem`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.deviceId }),
+        body: JSON.stringify({ space_id: SPACE_ID, code: 'X', gruender_id: founder.deviceId }),
       });
-      assertEq(res.status, 401, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
+      assertEq(res.status, 404, 'status');
     });
 
-    await check('redeem: fremde Signatur → 401 invalid_signature', async () => {
-      const ts = Date.now();
-      const canonical = `fsk-redeem|${spaceId}|${founder.deviceId}|${ts}`;
-      const signature = await signCanonical(mallory.privateKey, canonical);
-      const res = await fetch(`${BASE}/fsk/redeem`, {
-        method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
-      });
-      assertEq(res.status, 401, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
-    });
-
-    await check('redeem: gültiger Nachweis → 200, bindet Gründer', async () => {
-      const ts = Date.now();
-      const canonical = `fsk-redeem|${spaceId}|${founder.deviceId}|${ts}`;
-      const signature = await signCanonical(founder.privateKey, canonical);
-      const res = await fetch(`${BASE}/fsk/redeem`, {
-        method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, code, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
-      });
-      assertEq(res.status, 200, 'status');
-      const data = await res.json();
-      assertEq(data.ok, true, 'ok');
-      assertEq(data.fsk_stufe, 12, 'fsk_stufe');
-    });
-
-    // ── POST /fsk/heartbeat ───────────────────────────────────────────────────
+    // ── POST /fsk/heartbeat — Lebenszeichen, gründer-pflichtig ─────────────────
 
     await check('heartbeat: unsigniert → 401 signature_required', async () => {
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.deviceId }),
+        body: JSON.stringify({ space_id: SPACE_ID, gruender_id: founder.deviceId }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
@@ -180,44 +136,44 @@ async function run() {
 
     await check('heartbeat: veralteter Zeitstempel → 401 timestamp_skew', async () => {
       const ts = Date.now() - 6 * 60 * 1000;
-      const canonical = `fsk-heartbeat|${spaceId}|${founder.deviceId}|${ts}`;
+      const canonical = `fsk-heartbeat|${SPACE_ID}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: SPACE_ID, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
     });
 
-    await check('heartbeat: Fremder mit eigener gültiger Signatur → 403 (nicht der Gründer)', async () => {
-      // Mallory kennt die space_id, signiert korrekt für SEINE ID — der Server
-      // lehnt ab, weil die gespeicherte gruender_id dem Gründer gehört.
+    await check('heartbeat: gültiger Gründer-Nachweis → 200 (bindet Gründer)', async () => {
       const ts = Date.now();
-      const canonical = `fsk-heartbeat|${spaceId}|${mallory.deviceId}|${ts}`;
-      const signature = await signCanonical(mallory.privateKey, canonical);
-      const res = await fetch(`${BASE}/fsk/heartbeat`, {
-        method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: mallory.deviceId, signature, timestamp: ts, gruender_public_key_jwk: mallory.publicKeyJwk }),
-      });
-      assertEq(res.status, 403, 'status');
-    });
-
-    await check('heartbeat: gültiger Gründer-Nachweis → 200 ok', async () => {
-      const ts = Date.now();
-      const canonical = `fsk-heartbeat|${spaceId}|${founder.deviceId}|${ts}`;
+      const canonical = `fsk-heartbeat|${SPACE_ID}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ space_id: spaceId, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+        body: JSON.stringify({ space_id: SPACE_ID, gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
       assertEq((await res.json()).ok, true, 'ok');
     });
 
-    await check('heartbeat: unbekannte space_id → 404 not_approved', async () => {
+    await check('heartbeat: Fremder mit eigener gültiger Signatur → 403 (nicht der Gründer)', async () => {
+      // Mallory kennt die space_id, signiert korrekt für SEINE ID — der Server
+      // lehnt ab, weil der Gründer bereits gebunden ist.
       const ts = Date.now();
-      const unknownId = 'space-does-not-exist';
+      const canonical = `fsk-heartbeat|${SPACE_ID}|${mallory.deviceId}|${ts}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/fsk/heartbeat`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ space_id: SPACE_ID, gruender_id: mallory.deviceId, signature, timestamp: ts, gruender_public_key_jwk: mallory.publicKeyJwk }),
+      });
+      assertEq(res.status, 403, 'status');
+    });
+
+    await check('heartbeat: nicht freigegebene space_id → 404 not_approved', async () => {
+      const ts = Date.now();
+      const unknownId = 'space-not-approved';
       const canonical = `fsk-heartbeat|${unknownId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
@@ -226,6 +182,24 @@ async function run() {
       });
       assertEq(res.status, 404, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'not_approved', 'error');
+    });
+
+    // ── GET /fsk/status ───────────────────────────────────────────────────────
+
+    await check('status: freigegebenes Haus mit Lebenszeichen → approved, FSK 12', async () => {
+      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(SPACE_ID)}`);
+      assertEq(res.status, 200, 'status');
+      const data = await res.json();
+      assertEq(data.approved, true, 'approved');
+      assertEq(data.fsk_stufe, 12, 'fsk_stufe');
+    });
+
+    await check('status: nicht freigegebenes Haus → not approved, FSK 18', async () => {
+      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent('space-not-approved')}`);
+      assertEq(res.status, 200, 'status');
+      const data = await res.json();
+      assertEq(data.approved, false, 'approved');
+      assertEq(data.fsk_stufe, 18, 'fsk_stufe');
     });
   } finally {
     child.kill('SIGTERM');

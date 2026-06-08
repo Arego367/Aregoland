@@ -46,7 +46,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
@@ -546,14 +546,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1266: Schutz-Schalter-Antrag (generisches Schema). Ersetzt den reinen FSK-
   // Antrag aus 1258d — selber Forgejo-Pfad, erweitert um den FSK-Modul-Toggle.
   // States `fskAntragInstitution`/`fskAntragWebsite`/`fskAntragEmail`/
-  // `fskAntragSent`/`fskFreischaltcode` bleiben — sie sind unabhängig vom
-  // konkreten Schalter und werden in jedem Antrag gebraucht.
+  // `fskAntragSent` bleiben — sie werden für den Schutz-Antrag gebraucht.
+  // (366ad: Freischaltcode-Eingabe entfernt — kein Selbst-Freischalten mehr.)
   const [fskAntragInstitution, setFskAntragInstitution] = useState("");
   const [fskAntragWebsite, setFskAntragWebsite] = useState("");
   const [fskAntragEmail, setFskAntragEmail] = useState("");
   const [fskAntragStufe, setFskAntragStufe] = useState<6 | 12 | 16>(6);
   const [fskAntragSent, setFskAntragSent] = useState(false);
-  const [fskFreischaltcode, setFskFreischaltcode] = useState("");
   type ProtectionField = "fsk" | "featureFsk";
   const [protectionField, setProtectionField] = useState<ProtectionField>("fsk");
   const [protectionJustification, setProtectionJustification] = useState("");
@@ -9956,52 +9955,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             )}
 
-                            {/* Freischaltcode eingeben */}
+                            {/* 366ad: Kein Selbst-Freischalten mehr (Code/Token raus).
+                                Nach geprüftem Antrag setzt die Kommandozentrale die
+                                Altersfreigabe zentral — der Gründer muss nichts eingeben. */}
                             <div className="space-y-2 pt-2 border-t border-gray-700/50">
-                              <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">{t('spaces.fskActivationTitle')}</p>
-                              <div className="flex gap-2">
-                                <input
-                                  type="text"
-                                  value={fskFreischaltcode}
-                                  onChange={e => setFskFreischaltcode(e.target.value.toUpperCase())}
-                                  placeholder={t('spaces.fskCodePlaceholder')}
-                                  className="flex-1 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-green-500 transition-all font-mono tracking-wider"
-                                />
-                                <button
-                                  disabled={!fskFreischaltcode.trim()}
-                                  onClick={async () => {
-                                    if (!identity) return;
-                                    const result = await redeemFskCode(selectedSpace.id, fskFreischaltcode.trim(), identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                                    if (result) {
-                                      const updated = { ...selectedSpace, fsk: result.fsk_stufe as FskLevel };
-                                      updateSpace(updated);
-                                      // Aufgabe 193d: bei öffentlichem Raum die neue FSK sofort ins
-                                      // Verzeichnis schreiben, statt bis zum 3-Tage-Heartbeat zu warten —
-                                      // sonst zeigt die Suche kurzzeitig die veraltete Alters-Schranke.
-                                      if ((updated.visibility ?? "private") === "public") {
-                                        registerPublicSpace({
-                                          space_id: updated.id,
-                                          name: updated.name,
-                                          beschreibung: updated.description,
-                                          sprache: localStorage.getItem('aregoland_language') ?? 'de',
-                                          tags: updated.tags ?? [],
-                                          mitgliederzahl: updated.members.length,
-                                          gruender_id: identity.deviceId,
-                                          fsk: updated.fsk,
-                                        }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).catch(() => {});
-                                      }
-                                      setFskFreischaltcode("");
-                                      onShowToast?.(t('spaces.fskActivated'));
-                                    } else {
-                                      onShowToast?.(t('spaces.fskInvalidCode'), 'warning');
-                                    }
-                                  }}
-                                  className="bg-green-600 hover:bg-green-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium px-4 py-2 rounded-xl transition-all text-sm"
-                                >
-                                  {t('spaces.fskActivate')}
-                                </button>
-                              </div>
-                              <p className="text-[10px] text-gray-600">{t('spaces.fskCodeHint')}</p>
+                              <p className="text-[11px] text-gray-500">{t('spaces.fskManualHint')}</p>
                             </div>
                           </div>
                         </SettingsSection>
