@@ -231,7 +231,7 @@ Beim nächsten App-Start blockiert Aregoland die Oberfläche, bis du dich bestä
 Wichtig:
 
 * **Nur dieses Gerät.** Die App-Sperre wirkt lokal — andere Geräte unter deinem Konto sind davon unberührt. Wenn du auch dort eine Sperre willst, schalte sie dort separat ein.
-* **Kein Reset über den Server.** Wenn du deine PIN vergisst und keine Biometrie eingerichtet hast, hilft nur der lokale Cache-Reset (Gefahrenzone → „Lokal löschen") und anschließende Wiederherstellung über EUDI-Hash oder Backup. Aregoland kann dir die PIN nicht zurücksetzen.
+* **Wenn du die PIN vergisst:** Unten auf dem Sperr-Bildschirm gibt es den Knopf „Ich komme nicht mehr rein". Dahinter gibst du deinen EUDI-Nachweis ein — denselben, mit dem du auch dein Konto wiederherstellst. Gehört er zu deinem Konto, wird die App-Sperre auf diesem Gerät entfernt und du kommst wieder rein; danach kannst du in den Einstellungen eine neue PIN setzen. Deine Daten bleiben dabei alle erhalten — nichts wird gelöscht. **Nur dein eigener Nachweis öffnet die Sperre, niemand sonst** — kein Mitarbeiter, kein Kontakt, keine Hintertür. Der Preis dafür: Verlierst du deinen EUDI-Nachweis, kann dich auch niemand mehr reinlassen.
 * **Kein Identitäts-Faktor.** Die App-Sperre ist eine Geräte-Hürde, kein Identitäts-Schutz. Wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem an dein Konto. Für den Identitäts-Schutz gibt es den Hardware-Schlüssel (siehe „Mehrere Geräte verwenden") und EUDI.
 
 ### Konto zurücksetzen oder lokal löschen

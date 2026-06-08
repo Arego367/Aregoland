@@ -11,11 +11,15 @@
  * Geräts. Heute ist das der EUDI-Hash (derselbe Nachweis wie bei der Konto-
  * Wiederherstellung in `BackupTab`/`recoverByEudiHash`).
  *
- * METHODE BEWUSST ISOLIERT: Die konkrete Nachweis-Art (EUDI-Hash heute; später
- * z.B. echtes EUDI-Wallet, Wiederherstellungs-Code oder Verwalter-Freigabe für
- * Kinder) ist eine Produktentscheidung (Aras). Der `LockScreen` ruft nur
- * `recoverAppLock*()` auf — wird die Methode getauscht, ändert sich allein diese
- * Datei, nicht die UI-Mechanik.
+ * EUDI-ONLY (bewusste Produktentscheidung, Aufgabe 316o): Der eigene EUDI-
+ * Nachweis ist der EINZIGE Weg zurück — bewusst keine Hintertür: kein Dritter,
+ * kein Kontakt-Code, keine Verwalter-Freigabe, keine E-Mail/SMS. Nur der eigene
+ * Nachweis öffnet die Sperre, niemand sonst kann reinlassen. Preis: Wer seinen
+ * EUDI-Nachweis verliert, hat keinen Umweg (auch wir nicht).
+ *
+ * METHODE ISOLIERT: Der `LockScreen` ruft nur `recoverAppLock*()` auf. Der
+ * einzige geplante Tausch ist das echte EUDI-Wallet, das den heutigen EUDI-Hash
+ * 1:1 ersetzt — dann ändert sich allein diese Datei, nicht die UI-Mechanik.
  */
 
 import { loadIdentity, recoverByEudiHash } from "./identity";
