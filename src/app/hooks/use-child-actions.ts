@@ -16,23 +16,16 @@ import { isMyChild, getChildDisplayName } from "@/app/lib/guardian-children";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 
 /**
- * 297: Holt den Public-Key eines Verwalters für die Signaturprüfung. Zuerst
- * lokal aus den Kontakten (Verwalter wird beim auth_ok als Familien-Kontakt
- * synchronisiert), sonst aus dem Server-Verzeichnis als Rückfall.
+ * 297 / 374c: Holt den Public-Key eines Verwalters für die Signaturprüfung —
+ * ausschließlich lokal aus den Kontakten. Der Verwalter wird beim auth_ok als
+ * Familien-Kontakt synchronisiert und liegt damit ohnehin lokal vor. Der frühere
+ * Server-Verzeichnis-Rückfall (`/directory/public-key`) entfällt mit 374
+ * (Verzeichnis hält Name + ID, keinen Krypto-Vorrat) — Eltern→Kind läuft über
+ * den lokalen Verwalter-Kontakt.
  */
 async function resolveGuardianPublicKey(guardianId: string): Promise<JsonWebKey | null> {
   const local = loadContacts().find((c) => c.deviceId === guardianId);
-  if (local?.publicKeyJwk) return local.publicKeyJwk;
-  try {
-    const res = await fetch(`/directory/public-key?device_id=${encodeURIComponent(guardianId)}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data?.public_key_jwk && typeof data.public_key_jwk === "object"
-      ? (data.public_key_jwk as JsonWebKey)
-      : null;
-  } catch {
-    return null;
-  }
+  return local?.publicKeyJwk ?? null;
 }
 
 /**

@@ -142,14 +142,16 @@ export async function downloadSignatureBlobUrl(
   };
 }
 
-/** 1248a: Anzeigenamen-Lookup für die Validator-Dialoge. Nutzt den bestehenden
- *  `/directory/public-key`-Endpoint (gibt Public-Key + display_name zurück) —
- *  fail-soft: leerer String bei unbekannter ID oder Netzfehler, damit der
- *  Dialog bei einem fehlenden Eintrag nicht ganz blank wird. */
+/** 1248a / 374c: Anzeigenamen-Lookup für die Validator-Dialoge. Nutzt den
+ *  reinen Namens-Endpunkt `/directory/name` (nur display_name, kein Schlüssel) —
+ *  der frühere `/directory/public-key` ist mit 374 ausgemustert (Verzeichnis
+ *  hält Name + ID, keinen Krypto-Vorrat). Fail-soft: leerer String bei
+ *  unbekannter ID oder Netzfehler, damit der Dialog bei einem fehlenden Eintrag
+ *  nicht ganz blank wird. */
 export async function lookupSignerDisplayName(deviceId: string): Promise<string> {
   try {
     const res = await fetch(
-      `${BASE}/directory/public-key?device_id=${encodeURIComponent(deviceId)}`,
+      `${BASE}/directory/name?device_id=${encodeURIComponent(deviceId)}`,
     );
     if (!res.ok) return '';
     const data = (await res.json()) as { display_name?: string };

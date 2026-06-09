@@ -17318,6 +17318,46 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── 374c: GET /directory/name?device_id=… — NUR den Anzeigenamen (kein
+  // Schlüssel) zu einer exakten Aregoland-ID. Ersetzt die Namens-Nutzung des
+  // ausgemusterten /directory/public-key (374: Verzeichnis hält Name + ID, keinen
+  // Krypto-Vorrat mehr). Exakt-ID-Pfad ohne FSK-Band-Filter — der Name ist ein
+  // freigegebenes öffentliches Feld (367); wer die volle ID kennt, darf den Namen
+  // sehen (z.B. Signatur-Validator-Dialoge für Ex-Mitglieder). Muss VOR der
+  // `/directory`-Such-Route stehen, sonst greift deren `startsWith`.
+  if (req.method === 'GET' && req.url?.startsWith('/directory/name')) {
+    try {
+      const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
+      const id = (params.get('device_id') ?? '').trim();
+      if (!id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_required' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT display_name FROM user_directory WHERE device_id = ?`,
+        [id],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      const [displayName] = rows[0].values[0];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        device_id: id,
+        display_name: displayName ? String(displayName) : '',
+      }));
+    } catch (err) {
+      console.error('[Directory-374c] /directory/name:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'failed' }));
+    }
+    return;
+  }
+
   // ── GET /directory?q=…&id=…&sig=…&ts=…[&pubkey=…] — Öffentliche Profile suchen
   // Aufgabe 344d: FSK-Band-Trennung der Personen-Sichtbarkeit, zwei Härtungen
   // gegenüber der früheren ANONYMEN Suche:
