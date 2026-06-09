@@ -28,6 +28,7 @@ import type {
   TaskStatus,
   RoomTask,
   RoomTaskComment,
+  BookingRelayMessage,
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
 import { shouldDropFromUnknown } from '@/app/lib/menschen-unknown';
@@ -375,6 +376,12 @@ export interface AbsenceUpdateMessage {
   visibility: 'full' | 'limited' | 'none';
 }
 
+// 379c: Buchungs-Sync (Modul 6.12) läuft seit dem Server-Teardown rein P2P über
+// den DataChannel — kein Server-Relay (`/booking-relay`) mehr. Der Inhalt ist
+// der bestehende moderator-autoritative `BookingRelayMessage`; der DataChannel
+// verschlüsselt ihn E2E (libsignal), eine zusätzliche Envelope-Schicht entfällt.
+export type BookingRelayP2PMessage = BookingRelayMessage & { _t: 'booking_relay' };
+
 // ── Room Task Messages (Räume-Aufgaben-Layer Foundation, 1158a) ─────────────
 
 /**
@@ -478,6 +485,7 @@ export class P2PManager {
   private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => void) | null = null;
   private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => void) | null = null;
   private absenceUpdateCb: ((roomId: string, update: AbsenceUpdateMessage) => void) | null = null;
+  private bookingRelayCb: ((roomId: string, msg: BookingRelayP2PMessage) => void) | null = null;
   private taskInviteCb: ((roomId: string, msg: TaskInviteMessage) => void) | null = null;
   private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => void) | null = null;
   private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => void) | null = null;
@@ -567,6 +575,7 @@ export class P2PManager {
   onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => void) { this.slotResponseCb = cb; }
   onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => void) { this.eventAlternativeProposalCb = cb; }
   onAbsenceUpdate(cb: (roomId: string, update: AbsenceUpdateMessage) => void) { this.absenceUpdateCb = cb; }
+  onBookingRelay(cb: (roomId: string, msg: BookingRelayP2PMessage) => void) { this.bookingRelayCb = cb; }
   onTaskInvite(cb: (roomId: string, msg: TaskInviteMessage) => void) { this.taskInviteCb = cb; }
   onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => void) { this.taskStatusUpdateCb = cb; }
   onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => void) { this.taskListInviteCb = cb; }
@@ -860,6 +869,21 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(update), 'absence_update');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * Sendet eine Buchungs-Sync/-Aktion verschlüsselt über den DataChannel (379c).
+   * Ersetzt den alten Server-Relay `/booking-relay`: Inhalt ist die bestehende
+   * `BookingRelayMessage`, der DataChannel verschlüsselt sie E2E.
+   */
+  async sendBookingRelay(roomId: string, msg: BookingRelayMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ _t: 'booking_relay', ...msg }), 'booking_relay');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -1559,6 +1583,11 @@ export class P2PManager {
           try {
             const update = JSON.parse(text) as AbsenceUpdateMessage;
             if (update._t === 'absence_update') this.absenceUpdateCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'booking_relay') {
+          try {
+            const relay = JSON.parse(text) as BookingRelayP2PMessage;
+            if (relay._t === 'booking_relay') this.bookingRelayCb?.(c.roomId, relay);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite') {
           try {

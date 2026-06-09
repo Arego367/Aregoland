@@ -734,32 +734,10 @@ export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayl
   }
 }
 
-// ── Booking-Relay (Aufgabe 190b/226g, Modul 6.12) ──────────────────────────
-// Moderator-autoritatives Buchungs-Sync (Variante C) über den Server-Relay.
-// 226g: `payload` ist ein opaker `BookingRelayEnvelope` (libsignal-Ciphertext,
-// siehe booking-relay-crypto.ts) — der eigentliche `BookingRelayMessage`-Inhalt
-// (inkl. der Frei-Text-Anfragen) ist E2E-verschlüsselt. Der Server hängt
-// `type: 'booking_relay'` davor und stellt den Envelope an `target_user_id` zu
-// (372: reine Live-Zustellung → verknüpfte Geräte, KEIN Server-Puffer; bei
-// offline Empfänger ein Weck-Ruf, Catch-up via request_sync beim Haus-Öffnen);
-// er sieht nur Ciphertext, nie den Klartext.
-// Verschlüsselt wird im Aufrufer (`relayBooking` in booking-sync.ts) vor dem
-// Post; die Privatsphäre-Sicht-Filterung passiert ebenfalls sender-seitig.
-export async function postBookingRelay(
-  targetUserId: string,
-  payload: import('@/app/lib/booking-relay-crypto').BookingRelayEnvelope,
-): Promise<boolean> {
-  try {
-    const res = await fetch(`${BASE}/booking-relay`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ target_user_id: targetUserId, message: payload }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
+// 379c: Der Buchungs-Sync (Modul 6.12) lief früher als verschlüsselter Server-
+// Bote über `POST /booking-relay`. Nach dem Server-Teardown ist dieser Pfad
+// entfernt — der Sync läuft rein P2P über den DataChannel (booking-sync.ts →
+// `aregoland-send-booking-relay` → use-calendar-sync-outbox.ts).
 
 // ── Absence-Relay (Aufgabe 189f/365a, Modul 6.11) ───────────────────────────
 // Gründer-autoritatives Abwesenheits-Sync über den Server-Relay.

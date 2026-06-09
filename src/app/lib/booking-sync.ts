@@ -1,6 +1,7 @@
 /**
  * Booking-Sync (Aufgabe 190b, Modul 6.12) — moderator-autoritatives Sync
- * (Variante C) über das Space-Relay (Server-Endpoint /booking-relay).
+ * (Variante C). 379c: läuft seit dem Server-Teardown rein P2P über den
+ * DataChannel (kein Server-Relay `/booking-relay` mehr).
  *
  * Modell:
  *  - Der Vorlagen-Ersteller (`BookingTemplate.createdBy`) ist der Moderator und
@@ -16,8 +17,6 @@
 
 import type { BookingTemplate, BookingRequest, BookingSlot, BookingRelayMessage } from "@/app/types";
 import { loadIdentity } from "@/app/auth/identity";
-import { postBookingRelay } from "@/app/lib/spaces-api";
-import { encryptBookingRelay } from "@/app/lib/booking-relay-crypto";
 import {
   loadTemplates,
   saveTemplates,
@@ -26,19 +25,22 @@ import {
   getTemplatesBySpace,
 } from "@/app/lib/booking";
 
-// ── E2E-Relay (226g) ──
-// Verschlüsselt die `BookingRelayMessage` für den Empfänger (1:1-libsignal, wie
-// der Messenger) und postet nur den opaken Ciphertext-Envelope an den Server.
-// `false`, wenn keine Session aufgebaut werden kann (Ziel ohne Pre-Key-Bundle)
-// — fire-and-forget wie zuvor; der nächste Sync-Tick holt die Zustellung nach.
-async function relayBooking(
-  myDeviceId: string,
+// ── P2P-Versand (379c) ──
+// Seit dem Server-Teardown läuft der Buchungs-Sync rein P2P über den DataChannel
+// (kein Server-Relay `/booking-relay` mehr). Wir feuern hier nur das
+// `aregoland-send-booking-relay`-Event; use-calendar-sync-outbox.ts baut die
+// 1:1-Verbindung zum Ziel auf, verschlüsselt E2E und reicht bei offline-Peer
+// über die Booking-Outbox nach. Fire-and-forget wie zuvor; der nächste
+// Sync-Tick (request_sync / distributeBookingState) holt verpasste Stände nach.
+function relayBooking(
+  _myDeviceId: string,
   targetUserId: string,
   message: BookingRelayMessage,
-): Promise<boolean> {
-  const envelope = await encryptBookingRelay(myDeviceId, targetUserId, message);
-  if (!envelope) return false;
-  return postBookingRelay(targetUserId, envelope);
+): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("aregoland-send-booking-relay", {
+    detail: { targetUserId, message },
+  }));
 }
 
 // ── Change-Event (UI-Refresh nach eingehendem Sync) ──
@@ -108,22 +110,20 @@ export async function distributeBookingState(spaceId: string, moderatorId: strin
   const tmplIds = new Set(myTemplates.map((t) => t.id));
   const allRequests = loadRequests();
   const memberIds = getSpaceMemberIds(spaceId).filter((id) => id !== moderatorId);
-  await Promise.all(
-    memberIds.map((memberId) => {
-      const templates = myTemplates.map((t) => filterTemplateForMember(t, memberId));
-      const requests = allRequests.filter(
-        (r) => tmplIds.has(r.templateId) && r.requestedBy === memberId,
-      );
-      const message: BookingRelayMessage = {
-        kind: "sync",
-        spaceId,
-        senderId: moderatorId,
-        templates,
-        requests,
-      };
-      return relayBooking(moderatorId, memberId, message).catch(() => false);
-    }),
-  );
+  for (const memberId of memberIds) {
+    const templates = myTemplates.map((t) => filterTemplateForMember(t, memberId));
+    const requests = allRequests.filter(
+      (r) => tmplIds.has(r.templateId) && r.requestedBy === memberId,
+    );
+    const message: BookingRelayMessage = {
+      kind: "sync",
+      spaceId,
+      senderId: moderatorId,
+      templates,
+      requests,
+    };
+    relayBooking(moderatorId, memberId, message);
+  }
 }
 
 // ── Pull (Mitglied bittet einen Moderator um den aktuellen Stand) ──
@@ -135,7 +135,7 @@ export async function requestBookingSyncFrom(
   requesterId: string,
 ): Promise<void> {
   if (!targetModeratorId || targetModeratorId === requesterId) return;
-  await relayBooking(requesterId, targetModeratorId, { kind: "request_sync", spaceId, requesterId }).catch(() => false);
+  relayBooking(requesterId, targetModeratorId, { kind: "request_sync", spaceId, requesterId });
 }
 
 // ── Autoritative Schreib-Operationen (laufen beim Moderator; beim Mitglied als
@@ -223,13 +223,13 @@ export async function bookSlotAsMember(
   }
   const r = applyBookSlot(template.id, slotId, memberId);
   if (r.ok) {
-    await relayBooking(memberId, template.createdBy, {
+    relayBooking(memberId, template.createdBy, {
       kind: "book_slot",
       spaceId,
       templateId: template.id,
       slotId,
       memberId,
-    }).catch(() => false);
+    });
   }
   return r;
 }
@@ -245,10 +245,11 @@ export async function submitRequestAsMember(
     await distributeBookingState(spaceId, memberId);
     return;
   }
-  await relayBooking(memberId, template.createdBy, { kind: "submit_request", spaceId, request }).catch(() => false);
+  relayBooking(memberId, template.createdBy, { kind: "submit_request", spaceId, request });
 }
 
-// ── Eingehende Relay-Nachricht verarbeiten (Inbox-Listener) ──
+// ── Eingehende Buchungs-Nachricht verarbeiten (P2P-Handler, 379c) ──
+// Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onBookingRelay) gerufen.
 export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void> {
   const identity = loadIdentity();
   if (!identity) return;
@@ -268,13 +269,13 @@ export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void
     const requests = loadRequests().filter(
       (r) => tmplIds.has(r.templateId) && r.requestedBy === msg.requesterId,
     );
-    await relayBooking(myId, msg.requesterId, {
+    relayBooking(myId, msg.requesterId, {
       kind: "sync",
       spaceId: msg.spaceId,
       senderId: myId,
       templates,
       requests,
-    }).catch(() => false);
+    });
     return;
   }
 

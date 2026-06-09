@@ -76,8 +76,9 @@ export interface BookingRequest {
 }
 
 // ── Booking-Sync Wire-Format (Aufgabe 190b, Modul 6.12) ──
-// Variante C: moderator-autoritativ über das Space-Relay (Server-Endpoint
-// /booking-relay). Der Vorlagen-Ersteller (`createdBy`) hält die Wahrheit.
+// Variante C: moderator-autoritativ. 379c: Transport ist rein P2P über den
+// DataChannel (`_t: 'booking_relay'`, p2p-manager.ts) — kein Server-Relay mehr.
+// Der Vorlagen-Ersteller (`createdBy`) hält die Wahrheit.
 // `sync` geht Moderator → Mitglied und trägt eine BEREITS pro Empfänger
 // gefilterte Sicht (fremde Buchungen anonymisiert, nur eigene Anfragen).
 // Die übrigen `kind`s sind Mitglied → Moderator (Aktionen) bzw. ein Pull.

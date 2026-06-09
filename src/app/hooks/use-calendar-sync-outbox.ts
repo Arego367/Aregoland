@@ -24,6 +24,13 @@ import {
   listRoomTaskPendingRooms,
   type PendingRoomTaskItem,
 } from "@/app/lib/room-task-pending";
+import {
+  addBookingPending,
+  loadBookingPending,
+  removeBookingPending,
+  listBookingPendingRooms,
+} from "@/app/lib/booking-pending";
+import type { BookingRelayMessage } from "@/app/types";
 import type {
   TaskInviteMessage,
   TaskStatusUpdateMessage,
@@ -404,6 +411,21 @@ export function useCalendarSyncOutbox(opts: {
       );
     };
 
+    // ── Buchungs-Sync Fan-Out (379c) ───────────────────────────────────────
+    // Moderator↔Mitglied-Buchungs-Sync (Modul 6.12) läuft seit dem Server-
+    // Teardown rein P2P. booking-sync.ts feuert pro Ziel-Peer dieses Event; wir
+    // bauen die 1:1-Verbindung auf, senden E2E über den DataChannel und puffern
+    // bei offline-Peer in der Booking-Outbox (flush beim `connected`-Status).
+    const onSendBookingRelay = async (e: Event) => {
+      const detail = (e as CustomEvent<{ targetUserId: string; message: BookingRelayMessage }>).detail;
+      if (!detail?.targetUserId || !detail?.message) return;
+      if (detail.targetUserId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
+      manager.connect(roomId);
+      const sent = await manager.sendBookingRelay(roomId, detail.message);
+      if (!sent) addBookingPending(roomId, detail.message);
+    };
+
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
     window.addEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
@@ -420,6 +442,7 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-room-task-upsert', onSendRoomTaskUpsert);
     window.addEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
     window.addEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
+    window.addEventListener('aregoland-send-booking-relay', onSendBookingRelay);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
@@ -491,6 +514,18 @@ export function useCalendarSyncOutbox(opts: {
       })();
     }
 
+    // Beim Mount: alle gepufferten Buchungs-Pakete nachreichen (379c)
+    for (const roomId of listBookingPendingRooms()) {
+      const items = loadBookingPending(roomId);
+      (async () => {
+        for (const item of items) {
+          const ok = await manager.sendBookingRelay(roomId, item.msg);
+          if (ok) removeBookingPending(roomId, item.key);
+          else break;
+        }
+      })();
+    }
+
     return () => {
       window.removeEventListener('aregoland-send-calendar-invite', onSendInvite);
       window.removeEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
@@ -508,6 +543,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-room-task-upsert', onSendRoomTaskUpsert);
       window.removeEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
       window.removeEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
+      window.removeEventListener('aregoland-send-booking-relay', onSendBookingRelay);
     };
   }, [identity, manager]);
 }

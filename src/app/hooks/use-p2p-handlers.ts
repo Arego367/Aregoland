@@ -54,6 +54,8 @@ import {
   loadRoomTaskPending, removeRoomTaskPending,
   type PendingRoomTaskItem,
 } from "@/app/lib/room-task-pending";
+import { handleBookingRelay } from "@/app/lib/booking-sync";
+import { loadBookingPending, removeBookingPending } from "@/app/lib/booking-pending";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { getActiveBlockDndForSender } from "@/app/lib/block-dnd";
@@ -258,6 +260,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         flushPendingCalendar(roomId);
         flushPendingTasks(roomId);
         flushPendingRoomTasks(roomId);
+        flushPendingBooking(roomId);
         flushProfileShare(roomId);
       }
     });
@@ -340,6 +343,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           key = `${item.spaceId}:${item.taskId}:${item.commentId}`;
         }
         if (ok) removeRoomTaskPending(roomId, item.kind, key);
+        else break;
+      }
+    }
+
+    // Buchungs-Outbox (379c) — pro Peer-Room nachreichen
+    async function flushPendingBooking(roomId: string) {
+      const items = loadBookingPending(roomId);
+      for (const item of items) {
+        const ok = await manager.sendBookingRelay(roomId, item.msg);
+        if (ok) removeBookingPending(roomId, item.key);
         else break;
       }
     }
@@ -635,6 +648,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.comment.roomTaskId, kind: 'comment' },
       }));
+    });
+
+    // 379c: Buchungs-Sync über P2P empfangen. Die moderator-autoritative Logik
+    // (anwenden / als Moderator neu verteilen) lebt in booking-sync.ts.
+    manager.onBookingRelay((_roomId, msg) => {
+      handleBookingRelay(msg).catch(() => {});
     });
 
     // 1188: Gruppen-Nachricht empfangen — schreibt in den lokalen Gruppen-Verlauf

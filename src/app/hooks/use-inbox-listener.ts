@@ -34,8 +34,6 @@ import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms } from "@/app/lib/spaces-domain";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
-import { handleBookingRelay } from "@/app/lib/booking-sync";
-import { decryptBookingRelay } from "@/app/lib/booking-relay-crypto";
 import { handleAbsenceRelay } from "@/app/lib/absence-sync";
 import { decryptAbsenceRelay } from "@/app/lib/absence-relay-crypto";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -1115,24 +1113,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         // (calendar-subscription-socket.ts) — diese angemeldete Verbindung
         // betritt keine cal-sub-Räume mehr und empfängt den Ping daher nicht.
 
-        // Buchungs-Relay empfangen (Aufgabe 190b, Modul 6.12): moderator-
-        // autoritatives Sync / Mitglieds-Aktion / Pull. Die gesamte Logik
-        // (Privatsphäre-Filter, autoritatives Fortschreiben, Neu-Verteilung)
-        // lebt in booking-sync.ts.
-        // 226g: Der Inhalt ist jetzt E2E-verschlüsselt (libsignal-Envelope,
-        // booking-relay-crypto.ts). Erst lokal entschlüsseln, dann an die
-        // Moderator-autoritative Logik geben. Alt-Format (Klartext mit `kind`,
-        // evtl. noch im 24-h-Puffer in-flight) wird übergangsweise toleriert.
-        if (msg.type === 'booking_relay' && identity) {
-          if (typeof msg.kind === 'string') {
-            handleBookingRelay(msg as any).catch(() => {});
-          } else {
-            decryptBookingRelay(msg, identity.deviceId)
-              .then((decrypted) => { if (decrypted) return handleBookingRelay(decrypted); })
-              .catch(() => {});
-          }
-          return;
-        }
+        // 379c: Buchungs-Sync (Modul 6.12) läuft nicht mehr über den Server-
+        // Relay, sondern rein P2P über den DataChannel (Empfang in
+        // use-p2p-handlers.ts → onBookingRelay). Hier kein `booking_relay`-Pfad
+        // mehr.
 
         // Abwesenheits-Relay empfangen (Aufgabe 189f, Modul 6.11): gründer-
         // autoritatives Status-Sync / Mitglieds-Meldung / Pull. Die gesamte

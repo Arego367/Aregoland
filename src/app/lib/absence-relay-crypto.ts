@@ -8,7 +8,7 @@
 // als Klartext-JSON; der Server pufferte sie 24 h offen lesbar in der Inbox
 // (gleicher Befund wie beim Buchungs-Relay 226a/226c/226d, bestätigt in 226h).
 //
-// Verfahren 1:1 wie der Buchungs-Relay (booking-relay-crypto.ts): pro Empfänger
+// Verfahren analog zum früheren Buchungs-Relay (in 379c auf P2P umgestellt): pro Empfänger
 // wird die komplette `AbsenceRelayMessage` über die 1:1-libsignal-Session zum
 // Ziel verschlüsselt; der Server relayt/puffert nur den opaken Envelope
 // (`{ sender_device_id, signal_message }`) und sieht den Inhalt nie.
@@ -30,7 +30,7 @@ export interface AbsenceRelayEnvelope {
 
 /**
  * Lazy-Import des Signal-Moduls — nur beim ersten Abwesenheits-Relay geladen,
- * damit der Plaintext-Pfad schlank bleibt (gleiches Muster wie booking-relay).
+ * damit der Plaintext-Pfad schlank bleibt.
  */
 async function loadSignal() {
   return import("@/app/lib/signal");
