@@ -9,7 +9,7 @@
 // sogar inhaltlich aus (FSK/is_child-Lookup) und pufferte ihn 24 h offen in der
 // Inbox (Audit-Befund Schublade 3, Aufgabe 366b/366c).
 //
-// Verfahren 1:1 wie Buchungs-/Abwesenheits-Relay (booking-/absence-relay-crypto.ts):
+// Verfahren wie die 1:1-Sender-Key-Verteilung (sender-key-distribution.ts):
 // `sendSpaceSync` richtet sich immer an EINEN `target_user_id`; pro Empfänger wird
 // die komplette `SpaceSyncPayload` über die 1:1-libsignal-Session zum Ziel
 // verschlüsselt; der Server relayt/puffert nur den opaken `SpaceSyncEnvelope`
@@ -41,7 +41,7 @@ export interface SpaceSyncEnvelope {
 
 /**
  * Lazy-Import des Signal-Moduls — nur beim ersten Voll-Sync geladen, damit der
- * restliche Pfad schlank bleibt (gleiches Muster wie booking-/absence-relay).
+ * restliche Pfad schlank bleibt (gleiches Muster wie sender-key-distribution).
  */
 async function loadSignal() {
   return import("@/app/lib/signal");

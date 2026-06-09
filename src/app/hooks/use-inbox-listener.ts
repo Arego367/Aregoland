@@ -34,8 +34,6 @@ import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms } from "@/app/lib/spaces-domain";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
-import { handleAbsenceRelay } from "@/app/lib/absence-sync";
-import { decryptAbsenceRelay } from "@/app/lib/absence-relay-crypto";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
@@ -1118,24 +1116,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         // use-p2p-handlers.ts → onBookingRelay). Hier kein `booking_relay`-Pfad
         // mehr.
 
-        // Abwesenheits-Relay empfangen (Aufgabe 189f, Modul 6.11): gründer-
-        // autoritatives Status-Sync / Mitglieds-Meldung / Pull. Die gesamte
-        // Logik (Berechtigung, autoritatives Fortschreiben, Rollen-gefilterte
-        // Neu-Verteilung) lebt in absence-sync.ts.
-        // 365a: Der Inhalt ist jetzt E2E-verschlüsselt (libsignal-Envelope,
-        // absence-relay-crypto.ts). Erst lokal entschlüsseln, dann an die
-        // gründer-autoritative Logik geben. Alt-Format (Klartext mit `kind`,
-        // evtl. noch im 24-h-Puffer in-flight) wird übergangsweise toleriert.
-        if (msg.type === 'absence_relay' && identity) {
-          if (typeof msg.kind === 'string') {
-            handleAbsenceRelay(msg as any).catch(() => {});
-          } else {
-            decryptAbsenceRelay(msg, identity.deviceId)
-              .then((decrypted) => { if (decrypted) return handleAbsenceRelay(decrypted); })
-              .catch(() => {});
-          }
-          return;
-        }
+        // 379d: Abwesenheits-Sync (Modul 6.11) läuft nicht mehr über den Server-
+        // Relay, sondern rein P2P über den DataChannel (Empfang in
+        // use-p2p-handlers.ts → onAbsenceRelay). Hier kein `absence_relay`-Pfad
+        // mehr.
 
         // Space-Sync empfangen (von jedem Mitglied, nicht nur Gründer)
         // 366c: E2E-verschlüsselter Voll-Sync. Der Server reicht nur den opaken

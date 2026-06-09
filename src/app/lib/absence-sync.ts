@@ -1,7 +1,7 @@
 /**
  * Absence-Sync (Aufgabe 189f, Modul 6.11) — gründer-autoritatives Sync der
- * Abwesenheits-/Status-Meldungen über das Space-Relay (Server-Endpoint
- * /absence-relay).
+ * Abwesenheits-/Status-Meldungen. 379d: läuft seit dem Server-Teardown rein P2P
+ * über den DataChannel (kein Server-Relay `/absence-relay` mehr).
  *
  * Modell (analog booking-sync.ts, Variante C):
  *  - Der GRÜNDER eines Hauses (`Space.founderId`) hält die Wahrheit: die volle
@@ -36,8 +36,6 @@ import type { MemberAbsenceStatus, AbsenceRelayMessage, AbsenceStatusType } from
 import type { Space, SpaceMember } from "@/app/lib/spaces-domain";
 import { loadIdentity } from "@/app/auth/identity";
 import { memberRoleList } from "@/app/lib/spaces-domain";
-import { sendAbsenceRelay } from "@/app/lib/spaces-api";
-import { encryptAbsenceRelay } from "@/app/lib/absence-relay-crypto";
 import {
   loadAbsenceStatuses,
   saveAbsenceStatuses,
@@ -52,19 +50,22 @@ export { subscribeAbsenceChanged, notifyAbsenceChanged } from "@/app/lib/member-
 
 const VALID_TYPES: readonly AbsenceStatusType[] = ["sick", "vacation", "homeoffice", "other"];
 
-// ── E2E-Relay (365a) ──
-// Verschlüsselt die `AbsenceRelayMessage` für den Empfänger (1:1-libsignal, wie
-// der Messenger) und postet nur den opaken Ciphertext-Envelope an den Server.
-// `false`, wenn keine Session aufgebaut werden kann (Ziel ohne Pre-Key-Bundle)
-// — fire-and-forget wie zuvor; der nächste Sync-Tick holt die Zustellung nach.
-async function relayAbsence(
-  myDeviceId: string,
+// ── P2P-Versand (379d) ──
+// Seit dem Server-Teardown läuft der Abwesenheits-Sync rein P2P über den
+// DataChannel (kein Server-Relay `/absence-relay` mehr). Wir feuern hier nur das
+// `aregoland-send-absence-relay`-Event; use-calendar-sync-outbox.ts baut die
+// 1:1-Verbindung zum Ziel auf, verschlüsselt E2E und reicht bei offline-Peer
+// über die Absence-Outbox nach. Fire-and-forget wie zuvor; der nächste
+// Sync-Tick (request_sync / distributeAbsenceState) holt verpasste Stände nach.
+function relayAbsence(
+  _myDeviceId: string,
   targetUserId: string,
   message: AbsenceRelayMessage,
-): Promise<boolean> {
-  const envelope = await encryptAbsenceRelay(myDeviceId, targetUserId, message);
-  if (!envelope) return false;
-  return sendAbsenceRelay(targetUserId, envelope);
+): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("aregoland-send-absence-relay", {
+    detail: { targetUserId, message },
+  }));
 }
 
 // ── Lokale Space-Helfer ──
@@ -126,16 +127,14 @@ export async function distributeAbsenceState(spaceId: string): Promise<void> {
   const recipients = (space.members ?? [])
     .map((m) => m.deviceId)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
-  await Promise.all(
-    recipients.map((memberId) =>
-      relayAbsence(identity.deviceId, memberId, {
-        kind: "sync",
-        spaceId,
-        senderId: identity.deviceId,
-        absences: viewForMember(space, all, memberId),
-      }).catch(() => false),
-    ),
-  );
+  for (const memberId of recipients) {
+    relayAbsence(identity.deviceId, memberId, {
+      kind: "sync",
+      spaceId,
+      senderId: identity.deviceId,
+      absences: viewForMember(space, all, memberId),
+    });
+  }
 }
 
 // ── Pull (Mitglied bittet den Gründer um den aktuellen Stand) ──
@@ -147,7 +146,7 @@ export async function requestAbsenceSyncFrom(
   requesterId: string,
 ): Promise<void> {
   if (!founderId || founderId === requesterId) return;
-  await relayAbsence(requesterId, founderId, { kind: "request_sync", spaceId, requesterId }).catch(() => false);
+  relayAbsence(requesterId, founderId, { kind: "request_sync", spaceId, requesterId });
 }
 
 // ── Mitglieds-Aktionen (aus der UI gerufen) ──
@@ -169,7 +168,7 @@ export async function reportAbsence(
   if (space.founderId === identity.deviceId) {
     await distributeAbsenceState(record.spaceId);
   } else {
-    await relayAbsence(identity.deviceId, space.founderId, { kind: "report", spaceId: record.spaceId, absence: full }).catch(() => false);
+    relayAbsence(identity.deviceId, space.founderId, { kind: "report", spaceId: record.spaceId, absence: full });
   }
   return full;
 }
@@ -183,12 +182,12 @@ export async function withdrawAbsence(spaceId: string, absenceId: string): Promi
   if (space.founderId === identity.deviceId) {
     await distributeAbsenceState(spaceId);
   } else if (existing) {
-    await relayAbsence(identity.deviceId, space.founderId, {
+    relayAbsence(identity.deviceId, space.founderId, {
       kind: "withdraw",
       spaceId,
       absenceId,
       reportedBy: existing.reportedBy,
-    }).catch(() => false);
+    });
   }
 }
 
@@ -205,7 +204,8 @@ function isAcceptableReport(space: Space, absence: MemberAbsenceStatus): boolean
   return selfReport || childReport;
 }
 
-// ── Eingehende Relay-Nachricht verarbeiten (Inbox-Listener) ──
+// ── Eingehende Abwesenheits-Nachricht verarbeiten (P2P-Handler, 379d) ──
+// Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onAbsenceRelay) gerufen.
 export async function handleAbsenceRelay(msg: AbsenceRelayMessage): Promise<void> {
   const identity = loadIdentity();
   if (!identity) return;
@@ -227,12 +227,12 @@ export async function handleAbsenceRelay(msg: AbsenceRelayMessage): Promise<void
 
   if (msg.kind === "request_sync") {
     if (!isMember(space, msg.requesterId)) return;
-    await relayAbsence(myId, msg.requesterId, {
+    relayAbsence(myId, msg.requesterId, {
       kind: "sync",
       spaceId: msg.spaceId,
       senderId: myId,
       absences: viewForMember(space, relevantAbsences(msg.spaceId), msg.requesterId),
-    }).catch(() => false);
+    });
     return;
   }
 

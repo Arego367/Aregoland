@@ -30,7 +30,13 @@ import {
   removeBookingPending,
   listBookingPendingRooms,
 } from "@/app/lib/booking-pending";
-import type { BookingRelayMessage } from "@/app/types";
+import {
+  addAbsencePending,
+  loadAbsencePending,
+  removeAbsencePending,
+  listAbsencePendingRooms,
+} from "@/app/lib/absence-pending";
+import type { BookingRelayMessage, AbsenceRelayMessage } from "@/app/types";
 import type {
   TaskInviteMessage,
   TaskStatusUpdateMessage,
@@ -426,6 +432,21 @@ export function useCalendarSyncOutbox(opts: {
       if (!sent) addBookingPending(roomId, detail.message);
     };
 
+    // ── Abwesenheits-Sync Fan-Out (379d) ───────────────────────────────────
+    // Gründer↔Mitglied-Abwesenheits-Sync (Modul 6.11) läuft seit dem Server-
+    // Teardown rein P2P. absence-sync.ts feuert pro Ziel-Peer dieses Event; wir
+    // bauen die 1:1-Verbindung auf, senden E2E über den DataChannel und puffern
+    // bei offline-Peer in der Absence-Outbox (flush beim `connected`-Status).
+    const onSendAbsenceRelay = async (e: Event) => {
+      const detail = (e as CustomEvent<{ targetUserId: string; message: AbsenceRelayMessage }>).detail;
+      if (!detail?.targetUserId || !detail?.message) return;
+      if (detail.targetUserId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
+      manager.connect(roomId);
+      const sent = await manager.sendAbsenceRelay(roomId, detail.message);
+      if (!sent) addAbsencePending(roomId, detail.message);
+    };
+
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
     window.addEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
@@ -443,6 +464,7 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
     window.addEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
     window.addEventListener('aregoland-send-booking-relay', onSendBookingRelay);
+    window.addEventListener('aregoland-send-absence-relay', onSendAbsenceRelay);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
@@ -526,6 +548,18 @@ export function useCalendarSyncOutbox(opts: {
       })();
     }
 
+    // Beim Mount: alle gepufferten Abwesenheits-Pakete nachreichen (379d)
+    for (const roomId of listAbsencePendingRooms()) {
+      const items = loadAbsencePending(roomId);
+      (async () => {
+        for (const item of items) {
+          const ok = await manager.sendAbsenceRelay(roomId, item.msg);
+          if (ok) removeAbsencePending(roomId, item.key);
+          else break;
+        }
+      })();
+    }
+
     return () => {
       window.removeEventListener('aregoland-send-calendar-invite', onSendInvite);
       window.removeEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
@@ -544,6 +578,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
       window.removeEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
       window.removeEventListener('aregoland-send-booking-relay', onSendBookingRelay);
+      window.removeEventListener('aregoland-send-absence-relay', onSendAbsenceRelay);
     };
   }, [identity, manager]);
 }

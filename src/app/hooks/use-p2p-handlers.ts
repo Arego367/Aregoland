@@ -56,6 +56,8 @@ import {
 } from "@/app/lib/room-task-pending";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { loadBookingPending, removeBookingPending } from "@/app/lib/booking-pending";
+import { handleAbsenceRelay } from "@/app/lib/absence-sync";
+import { loadAbsencePending, removeAbsencePending } from "@/app/lib/absence-pending";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { getActiveBlockDndForSender } from "@/app/lib/block-dnd";
@@ -261,6 +263,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         flushPendingTasks(roomId);
         flushPendingRoomTasks(roomId);
         flushPendingBooking(roomId);
+        flushPendingAbsence(roomId);
         flushProfileShare(roomId);
       }
     });
@@ -343,6 +346,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           key = `${item.spaceId}:${item.taskId}:${item.commentId}`;
         }
         if (ok) removeRoomTaskPending(roomId, item.kind, key);
+        else break;
+      }
+    }
+
+    // Abwesenheits-Outbox (379d) — pro Peer-Room nachreichen
+    async function flushPendingAbsence(roomId: string) {
+      const items = loadAbsencePending(roomId);
+      for (const item of items) {
+        const ok = await manager.sendAbsenceRelay(roomId, item.msg);
+        if (ok) removeAbsencePending(roomId, item.key);
         else break;
       }
     }
@@ -654,6 +667,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // (anwenden / als Moderator neu verteilen) lebt in booking-sync.ts.
     manager.onBookingRelay((_roomId, msg) => {
       handleBookingRelay(msg).catch(() => {});
+    });
+
+    // 379d: Abwesenheits-Sync über P2P empfangen. Die gründer-autoritative Logik
+    // (Berechtigung, anwenden / als Gründer neu verteilen) lebt in absence-sync.ts.
+    manager.onAbsenceRelay((_roomId, msg) => {
+      handleAbsenceRelay(msg).catch(() => {});
     });
 
     // 1188: Gruppen-Nachricht empfangen — schreibt in den lokalen Gruppen-Verlauf

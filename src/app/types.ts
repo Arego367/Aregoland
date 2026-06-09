@@ -18,7 +18,8 @@ export interface MemberAbsenceStatus {
 }
 
 // ── Absence-Sync Wire-Format (Aufgabe 189f, Modul 6.11) ──
-// Gründer-autoritativ über das Space-Relay (Server-Endpoint /absence-relay).
+// Gründer-autoritativ. 379d: Transport ist rein P2P über den DataChannel
+// (`_t: 'absence_relay'`, p2p-manager.ts) — kein Server-Relay mehr.
 // Der Gründer (`Space.founderId`) hält die Wahrheit über die Abwesenheits-Liste
 // eines Hauses. `sync` geht Gründer → Mitglied und trägt die für den Empfänger
 // gefilterte Sicht (Moderator: voll inkl. Notiz; Mitglied: nur eigene). Die

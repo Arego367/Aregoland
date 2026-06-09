@@ -739,32 +739,10 @@ export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayl
 // entfernt — der Sync läuft rein P2P über den DataChannel (booking-sync.ts →
 // `aregoland-send-booking-relay` → use-calendar-sync-outbox.ts).
 
-// ── Absence-Relay (Aufgabe 189f/365a, Modul 6.11) ───────────────────────────
-// Gründer-autoritatives Abwesenheits-Sync über den Server-Relay.
-// 365a: `payload` ist ein opaker `AbsenceRelayEnvelope` (libsignal-Ciphertext,
-// siehe absence-relay-crypto.ts) — der eigentliche `AbsenceRelayMessage`-Inhalt
-// (inkl. der Freitexte `label`/`note`) ist E2E-verschlüsselt. Der Server hängt
-// `type: 'absence_relay'` davor und stellt den Envelope an `target_user_id` zu
-// (372: reine Live-Zustellung → verknüpfte Geräte, KEIN Server-Puffer; bei
-// offline Empfänger ein Weck-Ruf, Catch-up via request_sync beim Haus-Öffnen);
-// er sieht nur Ciphertext, nie den Klartext. Verschlüsselt wird im Aufrufer (`relayAbsence` in
-// absence-sync.ts) vor dem Post; die Rollen-Sicht-Filterung passiert ebenfalls
-// sender-seitig (Gründer) vor dem Versand pro Empfänger.
-export async function sendAbsenceRelay(
-  targetUserId: string,
-  payload: import('@/app/lib/absence-relay-crypto').AbsenceRelayEnvelope,
-): Promise<boolean> {
-  try {
-    const res = await fetch(`${BASE}/absence-relay`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ target_user_id: targetUserId, message: payload }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
+// 379d: Der Abwesenheits-Sync (Modul 6.11) lief früher als verschlüsselter
+// Server-Bote über `POST /absence-relay`. Nach dem Server-Teardown ist dieser
+// Pfad entfernt — der Sync läuft rein P2P über den DataChannel (absence-sync.ts
+// → `aregoland-send-absence-relay` → use-calendar-sync-outbox.ts).
 
 export async function requestSpaceSync(founderId: string, requesterId: string, spaceId: string): Promise<boolean> {
   try {

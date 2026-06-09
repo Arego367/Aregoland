@@ -17176,37 +17176,10 @@ const server = createServer(async (req, res) => {
   // mehr weiter — auch nicht verschlüsselt. Der Buchungs-Sync läuft jetzt rein
   // P2P (DataChannel) zwischen Moderator und Mitglied.
 
-  // ── POST /absence-relay — Abwesenheits-Sync/-Meldung an einen User weiterleiten ──
-  // Aufgabe 189f (Modul 6.11): Gründer-autoritatives Abwesenheits-Sync.
-  // Mitglied → Gründer (kind: report/withdraw/request_sync) und Gründer →
-  // Mitglied (kind: sync, pro Empfänger nach Rolle gefilterte Sicht). Reiner
-  // Relay: Live-WS → verknüpfte Geräte, KEIN Server-Puffer (372). Der Server
-  // filtert NICHT und hält keinen Zustand — die Berechtigungs- und Rollen-
-  // Prüfung passiert beim autoritativen Gründer (Mitgliedschaft, nur-eigene-
-  // Meldung), die Rollen-Filterung sender-seitig.
-  // 372: Greift die Live-Zustellung nicht (Empfänger offline), wird der Envelope
-  // NICHT mehr 24 h gepuffert — stattdessen ein inhaltsfreier Weck-Ruf an das
-  // Ziel. Der Catch-up läuft über den Pull beim Haus-Öffnen (request_sync) +
-  // distributeAbsenceState bei der nächsten Gründer-Änderung.
-  if (req.method === 'POST' && req.url === '/absence-relay') {
-    try {
-      const body = await readBody(req);
-      const { target_user_id, message } = JSON.parse(body);
-      if (!target_user_id || !message || typeof message !== 'object') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_user_id und message erforderlich' }));
-        return;
-      }
-      const msg = JSON.stringify({ type: 'absence_relay', ...message });
-      const result = deliverLiveOnly(target_user_id, msg);
-      if (!result.delivered) wakeupTargetDevices(target_user_id);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, delivered: result.delivered }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
+  // 379d: Der Abwesenheits-Relay (`POST /absence-relay`, Modul 6.11) ist
+  // entfernt. Nach der harten Server-Teardown-Regel reicht der Server keine
+  // Nachrichten mehr weiter — auch nicht verschlüsselt. Der Abwesenheits-Sync
+  // läuft jetzt rein P2P (DataChannel) zwischen Gründer und Mitglied.
 
   // ── POST /directory — Nutzer im Verzeichnis registrieren / Heartbeat ────────
   if (req.method === 'POST' && req.url === '/directory') {
