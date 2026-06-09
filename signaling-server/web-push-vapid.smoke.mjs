@@ -19,7 +19,7 @@ import { dirname, resolve } from 'path';
 import { createServer } from 'http';
 import crypto from 'crypto';
 import { webcrypto } from 'crypto';
-import { makeIdentity, signDirectory } from './test-child-identity.mjs';
+import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -110,6 +110,7 @@ async function wakeup(caller, targetId) {
 }
 
 let failed = false;
+let sockets = [];
 try {
   await new Promise((r) => mock.listen(MOCK_PORT, r));
   await waitForReady();
@@ -120,6 +121,10 @@ try {
   for (const u of [alice, bob]) {
     assertEq((await post('/directory', await signDirectory(u, { displayName: u.id }))).status, 200, `directory ${u.id}`);
   }
+  // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login
+  // bewiesenen Identitäts-Schlüssel (kein Schlüssel-Vorrat mehr). Beide Identitäten
+  // online bringen + Verbindung offen halten, sonst kein Schlüssel zum Prüfen.
+  sockets = [await online(TEST_PORT, alice), await online(TEST_PORT, bob)];
 
   // 1) VAPID public key.
   const vapidResp = await fetch(`${BASE}/push/vapid-public-key`);
@@ -172,6 +177,7 @@ try {
   failed = true;
   console.error('\n' + (e?.message || e));
 } finally {
+  try { for (const s of sockets ?? []) s.close(); } catch {}
   child.kill('SIGTERM');
   mock.close();
   await new Promise((r) => setTimeout(r, 200));

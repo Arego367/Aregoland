@@ -1,24 +1,22 @@
-// Sicherheits-Regression Aufgabe 283 — voll-starker Schlüssel-Anker.
+// Sicherheits-Regression Aufgabe 374 — Server hält KEINEN Krypto-Schlüssel mehr.
 //
-// Die Aregoland-ID ist nur ein 48-Bit-Fingerabdruck des Public-Keys. Ohne
-// stärkeren Anker kostet eine gezielte Fälschung „nur" ~2^48 Schlüssel-
-// erzeugungen: ein Angreifer findet einen ANDEREN Schlüssel mit demselben
-// 48-Bit-Fingerabdruck und gibt sich damit als das Kind aus. Der Anker
-// (identity_key_anchors) pinnt beim ersten authentifizierten Kontakt den VOLLEN
-// Schlüssel und prüft danach exakt gegen ihn — die 48-Bit-Kollision wird trotz
-// passendem ID-Hash abgewiesen.
+// Vorgeschichte: Aufgabe 283 verankerte den vollen Public-Key jeder Identität
+// server-seitig (identity_key_anchors), um eine 48-Bit-Fingerabdruck-Kollision
+// abzuwehren. Mit 374 fällt dieser letzte Schlüssel-Vorrat weg — der Server
+// speichert null Schlüssel. Der Schutz gegen Identitäts-Fälschung trägt jetzt
+// allein die selbst-zertifizierende 96-Bit-ID: die Aregoland-ID IST der
+// SHA-256-Fingerabdruck (12 Byte) des Public-Keys. Ein fremder Schlüssel kann
+// eine ID nicht beanspruchen (Fingerabdruck weicht ab), und die kurzen 48-Bit-IDs
+// (die eine Kollision praktikabel machten) sind abgeschaltet.
 //
 // Geprüft:
-//   1. /child-link ohne Anker → 200 + Anker wird gesetzt (Vertrauen-beim-Erstkontakt).
-//   2. Anker ist erster-gewinnt/unveränderlich (zweiter Link mit echtem Schlüssel
-//      bleibt zulässig, Anker unverändert) — echte Identität wird nie ausgesperrt.
-//   3. 48-Bit-Kollision: Anker hält Schlüssel A, vorgelegt wird Schlüssel B, der
-//      zur SELBEN ID hasht (simuliert durch direktes Seeden eines abweichenden
-//      Ankers) → /child-link 403 key_anchor_mismatch trotz passendem ID-Hash.
-//   4. Gleiches für /whoami: abweichender Schlüssel bleibt unautorisiert (sensible
-//      Felder fehlen), obwohl der Fingerabdruck die ID ergibt.
-//   5. Kein Nebeneffekt: das Kollisions-Opfer bekommt durch den Fehlversuch keinen
-//      Verwalter-Eintrag.
+//   1. Die Tabelle identity_key_anchors existiert nicht mehr.
+//   2. /child-link mit voller 96-Bit-Identität + mitgeliefertem Public-Key → 200
+//      (selbst-zertifizierend, kein Anker, kein Server-Schlüssel nötig).
+//   3. /child-link mit einem Public-Key, der NICHT zur child_id hasht → 403
+//      key_id_mismatch (Fremd-Schlüssel kann die ID nicht beanspruchen).
+//   4. /child-link mit einer kurzen 48-Bit-ID → 403 key_id_mismatch
+//      (kurze IDs sind mit 374 abgeschaltet).
 //
 // Lauf: node signaling-server/identity-anchor.smoke.mjs
 
@@ -27,7 +25,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
-import { makeChildIdentity, signChildLink, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-identity-anchor-smoke.db';
@@ -64,94 +62,42 @@ async function post(path, body) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-async function whoami(id, signer) {
-  const q = signer ? await signWhoamiQuery(signer) : '';
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${q}`);
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
-
-// Liest/seedet die identity_key_anchors-Tabelle direkt — WAL erlaubt einen
-// zweiten Prozess auf derselben Datei (1 Writer mit OS-Locking).
-function openSeedDb() {
-  const sdb = new Database(TEST_DB);
-  sdb.pragma('journal_mode = WAL');
-  return sdb;
-}
-function readAnchor(sdb, id) {
-  const row = sdb.prepare(`SELECT public_key_jwk FROM identity_key_anchors WHERE device_id = ?`).get(id);
-  return row ? JSON.parse(row.public_key_jwk) : null;
-}
 
 let failed = false;
 try {
   await waitForReady();
   console.log('server ready');
-  const sdb = openSeedDb();
 
-  // ── 1) /child-link ohne Anker → 200, Anker wird gesetzt (TOFU). ─────────────
-  const victim = await makeChildIdentity();
-  const PARENT1 = 'are-parent-283-a';
-  const r1 = await post('/child-link', await signChildLink(victim, PARENT1));
-  assertEq(r1.status, 200, '1 erster Link ohne Anker akzeptiert');
-  assertEq(r1.json?.ok, true, '1 erster Link ok');
-  const anchor1 = readAnchor(sdb, victim.id);
-  assertEq(anchor1?.x, victim.jwk.x, '1 Anker auf echten Kind-Schlüssel gesetzt (x)');
-  assertEq(anchor1?.y, victim.jwk.y, '1 Anker auf echten Kind-Schlüssel gesetzt (y)');
-
-  // ── 2) Erster-gewinnt: zweiter Link mit echtem Schlüssel bleibt zulässig,
-  //       Anker unverändert (echte Identität wird nie ausgesperrt). ───────────
-  const PARENT2 = 'are-parent-283-b';
-  const r2 = await post('/child-link', await signChildLink(victim, PARENT2));
-  assertEq(r2.status, 200, '2 zweiter Link mit echtem Schlüssel zulässig (Anker passt)');
-  const anchor2 = readAnchor(sdb, victim.id);
-  assertEq(anchor2?.x, victim.jwk.x, '2 Anker unverändert (erster-gewinnt)');
-  const owned = await whoami(victim.id, victim);
-  assertEq(owned.json?.guardian_1, PARENT1, '2 Verwalter 1 gesetzt');
-  assertEq(owned.json?.guardian_2, PARENT2, '2 Verwalter 2 gesetzt');
-
-  // ── 3) 48-Bit-Kollision bei /child-link. Wir besetzen den Anker direkt mit
-  //       einem ANDEREN Schlüssel (foreign) — aus Server-Sicht ununterscheidbar
-  //       von zwei verschiedenen Schlüsseln mit gleichem 48-Bit-Fingerabdruck.
-  //       Der vorgelegte echte Schlüssel hasht korrekt zur ID (48-Bit-Prüfung
-  //       bestünde), wird aber abgewiesen, weil er nicht exakt dem Anker gleicht.
-  const victim2 = await makeChildIdentity();
-  const foreign = await makeChildIdentity();
-  sdb.prepare(
-    `INSERT INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
-  ).run(victim2.id, JSON.stringify(foreign.jwk), new Date().toISOString());
-
-  const r3 = await post('/child-link', await signChildLink(victim2, 'are-attacker-283'));
-  assertEq(r3.status, 403, '3 Kollisions-Schlüssel trotz passendem ID-Hash abgewiesen (Status)');
-  assertEq(r3.json?.error, 'key_anchor_mismatch', '3 Fehlercode key_anchor_mismatch');
-
-  // ── 4) Gleiches für /whoami: abweichender Schlüssel bleibt unautorisiert. ───
-  const victim3 = await makeChildIdentity();
-  const foreign3 = await makeChildIdentity();
-  sdb.prepare(
-    `INSERT INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
-  ).run(victim3.id, JSON.stringify(foreign3.jwk), new Date().toISOString());
-  // Damit /whoami überhaupt eine Zeile findet, einen user_auth-Eintrag anlegen.
-  sdb.prepare(
-    `INSERT OR IGNORE INTO user_auth (device_id, fsk_stufe, letzter_heartbeat) VALUES (?, 0, ?)`
-  ).run(victim3.id, new Date().toISOString());
-  // victim3 signiert mit seinem ECHTEN Schlüssel (hasht zur ID) — Anker hält aber
-  // foreign3 → kein Eigentümer-Nachweis, sensible Felder fehlen.
-  const w4 = await whoami(victim3.id, victim3);
-  assertEq(w4.status, 200, '4 /whoami liefert weiter Basis-Antwort');
-  assertEq(w4.json?.guardian_1, undefined, '4 abweichender Schlüssel → kein Eigentümer (guardian_1 fehlt)');
-  assertEq(w4.json?.linked_children, undefined, '4 abweichender Schlüssel → keine linked_children');
-
-  // ── 5) Kein Nebeneffekt: das Kollisions-Opfer aus (3) hat KEINEN Verwalter. ─
-  // Anker auf den echten Schlüssel umstellen, damit /whoami als Eigentümer
-  // antwortet und wir die Verwalter-Felder lesen können.
-  sdb.prepare(`DELETE FROM identity_key_anchors WHERE device_id = ?`).run(victim2.id);
-  sdb.prepare(
-    `INSERT INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
-  ).run(victim2.id, JSON.stringify(victim2.jwk), new Date().toISOString());
-  const w5 = await whoami(victim2.id, victim2);
-  assertEq(w5.json?.guardian_1 ?? null, null, '5 abgewiesener Kollisions-Link hat keinen Verwalter gesetzt');
-
+  // ── 1) Die Anker-Tabelle ist weg (Server hält keinen Schlüssel mehr). ────────
+  const sdb = new Database(TEST_DB);
+  sdb.pragma('journal_mode = WAL');
+  const tbl = sdb.prepare(
+    `SELECT name FROM sqlite_master WHERE type='table' AND name='identity_key_anchors'`
+  ).get();
+  assertEq(tbl, undefined, '1 identity_key_anchors-Tabelle existiert nicht mehr');
   sdb.close();
+
+  // ── 2) /child-link mit voller 96-Bit-Identität → 200 (self-zertifizierend). ──
+  const childFull = await makeIdentity(); // Default ist 96 Bit (Aufgabe 374)
+  const r2 = await post('/child-link', await signChildLink(childFull, 'are-parent-374-a'));
+  assertEq(r2.status, 200, '2 96-Bit child-link akzeptiert (Status)');
+  assertEq(r2.json?.ok, true, '2 96-Bit child-link ok');
+
+  // ── 3) Fremd-Schlüssel, der nicht zur child_id hasht → 403 key_id_mismatch. ──
+  const realChild = await makeIdentity();
+  const foreign = await makeIdentity();
+  const linkBody = await signChildLink(realChild, 'are-parent-374-b');
+  linkBody.child_public_key_jwk = foreign.jwk; // Schlüssel passt NICHT zur ID
+  const r3 = await post('/child-link', linkBody);
+  assertEq(r3.status, 403, '3 Fremd-Schlüssel abgewiesen (Status)');
+  assertEq(r3.json?.error, 'key_id_mismatch', '3 Fehlercode key_id_mismatch');
+
+  // ── 4) Kurze 48-Bit-ID → 403 key_id_mismatch (mit 374 abgeschaltet). ─────────
+  const shortChild = await makeChildIdentity({ idBytes: 6 });
+  const r4 = await post('/child-link', await signChildLink(shortChild, 'are-parent-374-c'));
+  assertEq(r4.status, 403, '4 48-Bit-ID abgewiesen (Status)');
+  assertEq(r4.json?.error, 'key_id_mismatch', '4 Fehlercode key_id_mismatch (kurze ID)');
+
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;

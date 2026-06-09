@@ -142,45 +142,21 @@ try {
   assertTrue(Array.isArray(childAuth.guardians) && childAuth.guardians.includes(B.id),
     'Kind signiert: B in guardians');
 
-  // ── 288: SCHREIB-Seite — Anker-Schlüssel nur mit Eigentümer-Nachweis ───────
-  // 374 (Punkt 2/3): Den verankerten Schlüssel (identity_key_anchors, 283) liefert
-  // KEIN Endpunkt mehr aus — das Verzeichnis hält nur Name + ID, der frühere
-  // /directory/public-key ist entfernt. Den Anker lesen wir daher direkt aus der
-  // Test-DB (oder null, wenn keiner gesetzt ist).
-  function getDirKey(id) {
-    const sdb = new Database(TEST_DB);
-    try {
-      const row = sdb.prepare(
-        `SELECT public_key_jwk FROM identity_key_anchors WHERE device_id = ?`,
-      ).get(id);
-      return row?.public_key_jwk ? JSON.parse(row.public_key_jwk) : null;
-    } catch {
-      return null;
-    } finally {
-      sdb.close();
-    }
-  }
-
-  // T = frische Ziel-ID, noch ohne Verzeichnis-Eintrag. Der Angreifer kennt nur
-  // die ID (öffentlich geteilt), nicht den privaten Schlüssel.
+  // ── 374: SCHREIB-Seite — der Server hält KEINEN Schlüssel-Vorrat mehr ───────
+  // Früher (283/288) setzte ein signierter Connect den persistenten Anker-
+  // Schlüssel (identity_key_anchors). Mit 374 ist dieser letzte Vorrat weg: der
+  // beim WS-Login bewiesene Schlüssel lebt NUR im Arbeitsspeicher, gebunden an die
+  // offene Verbindung. Wir prüfen, dass auch nach einem signierten Eigentümer-
+  // Connect KEINE Schlüssel-Tabelle existiert (Server speichert null Schlüssel).
   const T = await makeIdentity();
-  const attacker2 = await makeIdentity();
-
-  console.log('--- Angreifer planzt Anker-Key für FRISCHE ID, OHNE Signatur ---');
-  await wsAuth(T.id, { publicKeyJwk: attacker2.jwk }); // kein signature/timestamp
-  assertEq(await getDirKey(T.id), null, '288: unsigniert setzt KEINEN Anker-Key');
-
-  console.log('--- Angreifer planzt mit FREMDEM Key + FREMDER Signatur ---');
-  // attacker2 signiert korrekt — aber für die eigene ID; derived(Key)=attacker2.id≠T.
-  await wsAuth(T.id, { publicKeyJwk: attacker2.jwk, ...(await signWsAuth(attacker2)) });
-  assertEq(await getDirKey(T.id), null, '288: fremder Key+Signatur setzt KEINEN Anker-Key');
-
-  console.log('--- Echter Inhaber von T verbindet signiert (Erst-Registrierung) ---');
   const legit = await wsAuth(T.id, { publicKeyJwk: T.jwk, ...(await signWsAuth(T)) });
-  assertTrue(legit, '288: auth_ok für echten Inhaber');
-  const planted = await getDirKey(T.id);
-  assertTrue(planted && planted.x === T.jwk.x && planted.y === T.jwk.y,
-    '288: signierter Inhaber etabliert seinen eigenen Anker-Key');
+  assertTrue(legit, '374: auth_ok für echten Inhaber (signiert)');
+  const sdb = new Database(TEST_DB);
+  const anchorTbl = sdb.prepare(
+    `SELECT name FROM sqlite_master WHERE type='table' AND name='identity_key_anchors'`,
+  ).get();
+  sdb.close();
+  assertEq(anchorTbl, undefined, '374: keine identity_key_anchors-Tabelle (Server hält keinen Schlüssel)');
 
   console.log('\nALL PASS');
 } catch (err) {

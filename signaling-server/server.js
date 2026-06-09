@@ -512,12 +512,10 @@ async function initDb() {
   // Der Server speichert/reicht nur Ciphertext — `user_name` bleibt für Alt-
   // Clients als Klartext-Spalte, neue Clients lassen sie leer. NULL bei Alt-Zeilen.
   try { db.run(`ALTER TABLE join_requests ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
-  // 374 (Punkt 3): Das Verzeichnis hält nur noch Name + ID (freigegebene
-  // öffentliche Felder, 367) — KEINEN Krypto-Schlüssel mehr. Der frühere
-  // `public_key_jwk` ist mit 374 entfernt; die autoritative Schlüssel-Quelle des
-  // Servers ist allein der dauerhafte MITM-Anker (283, identity_key_anchors). Für
-  // Neu-Installationen wird die Spalte hier gar nicht mehr angelegt; Bestände
-  // lassen sie weiter unten (nach der Anker-Übernahme) fallen.
+  // 374: Das Verzeichnis hält nur noch Name + ID (freigegebene öffentliche Felder,
+  // 367) — KEINEN Krypto-Schlüssel mehr. Der frühere `public_key_jwk` ist entfernt;
+  // der Server hält überhaupt keinen Schlüssel-Vorrat mehr. Für Neu-Installationen
+  // wird die Spalte gar nicht mehr angelegt; Bestände lassen sie weiter unten fallen.
   db.run(`
     CREATE TABLE IF NOT EXISTS user_directory (
       device_id          TEXT PRIMARY KEY,
@@ -554,47 +552,20 @@ async function initDb() {
       )
     `);
   } catch {}
-  // Aufgabe 283: Voll-starker Schlüssel-Anker — das nicht-durchsuchbare Gegenstück
-  // zu user_directory. Die Aregoland-ID ist nur ein 48-Bit-Fingerabdruck; eine
-  // gezielte Fälschung kostet ohne Anker „nur" ~2^48 Schlüsselerzeugungen. Hier
-  // wird der VOLLE Public-Key jeder Identität beim ersten authentifizierten
-  // Kontakt fest verankert (erster-gewinnt, unveränderlich), gegen den danach
-  // exakt geprüft wird. Kinder stehen nie im Verzeichnis und der Verzeichnis-
-  // Eintrag wird nach 3 Tagen Inaktivität gelöscht (siehe directoryCutoff) — diese
-  // Tabelle ist daher bewusst getrennt, NICHT durchsuchbar und läuft NICHT ab. Sie
-  // wird nur beim endgültigen Konto-Löschen mit-entfernt (DSGVO Art. 17). Erster-
-  // gewinnt ist sicher: die ID IST der Fingerabdruck des Schlüssels, also kann es
-  // nie zwei legitime Schlüssel für dieselbe ID geben — der Anker kann eine echte
-  // Identität nie aussperren.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS identity_key_anchors (
-      device_id    TEXT PRIMARY KEY,
-      public_key_jwk  TEXT NOT NULL,
-      created_at      TEXT NOT NULL
-    )
-  `);
-  // Aufgabe 374-B1: Einmalige Übernahme. Ab 374 prüft der Server Signaturen
-  // gegen den Anker (283) statt gegen user_directory.public_key_jwk — letzteres
-  // entfällt. Damit Altkonten, die seit Einführung des Ankers (283) NICHT erneut
-  // eingeloggt/registriert waren, weiterhin verifizierbar sind, wird ihr im
-  // Verzeichnis hinterlegter Schlüssel einmalig in den Anker übernommen. INSERT
-  // OR IGNORE wahrt erster-gewinnt: ein bereits gesetzter Anker wird NIE
-  // überschrieben (eine 48-Bit-Kollision im Verzeichnis kann den echten Anker
-  // also nicht verdrängen). MUSS vor dem DROP COLUMN unten laufen (liest die
-  // Spalte noch). Idempotent — bei jedem Start gefahrlos wiederholbar; sobald die
-  // Spalte gefallen ist, schlägt der SELECT fehl und wird vom catch geschluckt.
-  try {
-    db.run(`
-      INSERT OR IGNORE INTO identity_key_anchors (device_id, public_key_jwk, created_at)
-      SELECT device_id, public_key_jwk, updated_at
-      FROM user_directory
-      WHERE public_key_jwk IS NOT NULL AND public_key_jwk != ''
-    `);
-  } catch {}
-  // Aufgabe 374 (Punkt 3): Nach der einmaligen Anker-Übernahme die Klartext-/
-  // Krypto-Spalte aus dem durchsuchbaren Verzeichnis entfernen — das Verzeichnis
-  // hält ab jetzt nur Name + ID. Der Schlüssel lebt allein im (nicht
-  // ablaufenden, nicht durchsuchbaren) Anker (283). try/catch: bereits gefallen
+  // Aufgabe 374: Der Server hält am Ende NULL Krypto-Schlüssel. Der frühere
+  // MITM-/Identitäts-Anker (283, identity_key_anchors) war der letzte Schlüssel-
+  // Vorrat und wird hier entfernt. Seine zwei Jobs sind regelkonform ersetzt:
+  //   1) Signaturprüfung läuft jetzt gegen den LIVE im WS-Login bewiesenen, nur im
+  //      Arbeitsspeicher gehaltenen Schlüssel (onlineIdentityKeys) bzw. einen in
+  //      der Anfrage mitgelieferten selbst-zertifizierenden Schlüssel.
+  //   2) Eltern→Kind- und Erstkontakt-Schlüssel reisen live im Anwesenheits-Signal
+  //      und werden client-seitig self-zertifizierend gelernt (learned-identity-keys).
+  // Die automatische Schlüssel-Wechsel-Erkennung des Ankers ist redundant: mit nur
+  // noch 96-Bit-IDs IST die ID der Fingerabdruck des Schlüssels (deviceIdSelf-
+  // Certifies), ein fremder Schlüssel kann eine ID nicht beanspruchen.
+  try { db.run(`DROP TABLE IF EXISTS identity_key_anchors`); } catch {}
+  // Aufgabe 374 (Punkt 3): Krypto-Spalte aus dem durchsuchbaren Verzeichnis
+  // entfernen — das Verzeichnis hält nur Name + ID. try/catch: bereits gefallen
   // oder Neu-Installation ohne die Spalte → no-op.
   try { db.run(`ALTER TABLE user_directory DROP COLUMN public_key_jwk`); } catch {}
   // Aufgabe 359 / 376a: Öffentliche, vom Server vergebene Profil-ID „AL-…"
@@ -1645,9 +1616,16 @@ async function initDb() {
       signature_blob       TEXT NOT NULL,
       eudi_hash            TEXT NOT NULL,
       eudi_hash_status     TEXT NOT NULL DEFAULT 'aregoland_stub',
-      signed_at            TEXT NOT NULL
+      signed_at            TEXT NOT NULL,
+      signer_public_key_jwk TEXT
     )
   `);
+  // 374: Der Server hält keinen Schlüssel-Vorrat mehr (kein Anker). Damit die
+  // öffentliche Signatur-Prüfseite den Signierer-Schlüssel weiter eingebettet im
+  // selbstbeschreibenden .sig-Blob bekommt, wird der (self-zertifizierende)
+  // Public-Key beim Signieren MIT der Signatur abgelegt — Teil des signierten
+  // Artefakts, wie bei jedem Detached-Signatur-Format, kein separater Vorrat.
+  try { db.run(`ALTER TABLE file_signatures ADD COLUMN signer_public_key_jwk TEXT`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_file ON file_signatures(file_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_owner ON file_signatures(owner_type, owner_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_signer ON file_signatures(signer_device_id)`); } catch {}
@@ -1904,10 +1882,10 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
 
   // DB-Cleanup — alle Tabellen mit device_id-Bezug
   try { db.run(`DELETE FROM user_directory WHERE device_id = ?`, [deviceId]); } catch {}
-  // Aufgabe 283: Voll-starken Schlüssel-Anker mit-entfernen (DSGVO Art. 17). Der
-  // Tombstone verhindert Resurrection; eine neue Identität bekommt zwangsläufig
-  // eine neue ID (= neuer Schlüssel-Fingerabdruck), daher gibt es keinen Konflikt.
-  try { db.run(`DELETE FROM identity_key_anchors WHERE device_id = ?`, [deviceId]); } catch {}
+  // 374: Den flüchtigen In-Speicher-Identitäts-Schlüssel mit-entfernen (der Server
+  // hält keinen dauerhaften Schlüssel mehr; der frühere identity_key_anchors-
+  // Eintrag entfällt). Der Tombstone verhindert Resurrection.
+  try { onlineIdentityKeys.delete(deviceId); } catch {}
   try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
   // 379e: pre_key_bundles entfernt — kein Cascade mehr nötig.
@@ -4219,6 +4197,25 @@ const hiddenPresenceUsers = new Set(); // deviceIds die ihren Status verbergen
 const wsSessions       = new Map(); // WebSocket → { device_id, fsk_stufe }
 const sessionsByDeviceId = new Map(); // deviceId → { device_id, fsk_stufe }
 
+// ── In-Speicher Identitäts-Schlüssel der ONLINE Geräte (Aufgabe 374) ─────────
+// Der Server hält KEINEN Krypto-Schlüssel mehr auf Vorrat (kein identity_key_
+// anchors, kein public_key_jwk im Verzeichnis). Stattdessen beweist jeder Client
+// beim WS-Login seinen selbst-zertifizierenden P-256-Identitäts-Schlüssel
+// (Fingerabdruck = Aregoland-ID, deviceIdSelfCertifies + gültige Signatur). Den
+// halten wir NUR im Arbeitsspeicher, gebunden an die offene Verbindung, solange
+// das Gerät online ist — exakt wie die Anwesenheits-Schlüssel (kein dauerhafter
+// Speicher). Quelle für: (a) Signaturprüfung jeder Anfrage des Geräts
+// (verifyEcdsaSignature), (b) Live-Auslieferung an beobachtende Kontakte
+// (presence keys, Erstkontakt-Namen). Wird beim WS-Close entfernt (letzter
+// Socket gewinnt). deviceId → JsonWebKey.
+const onlineIdentityKeys = new Map();
+function setOnlineIdentityKey(deviceId, jwk) {
+  if (deviceId && jwk) onlineIdentityKeys.set(deviceId, jwk);
+}
+function getOnlineIdentityKey(deviceId) {
+  return onlineIdentityKeys.get(deviceId) || null;
+}
+
 // ── Session-Token (Aufgabe 240e, Audit 6.65 Befund B4) ───────────────────────
 // Träger-Nachweis der beim signierten WS-Auth-Handshake (authOwner) bereits
 // kryptografisch belegten Identität. Nötig für zustandslose HTTP-Endpoints, die
@@ -5185,14 +5182,15 @@ function jwkPublicKeyEquals(a, b) {
 //    authenticatorData || sha256(clientDataJSON) gegen den gespeicherten
 //    public_key_jwk.
 async function verifyEcdsaSignature(deviceId, signature, dataToVerify) {
-  // 374-B1: Schlüssel-Quelle des Servers ist der dauerhafte MITM-Anker (283),
-  // NICHT mehr das Verzeichnis. Mit 374 hält das Verzeichnis nur noch Name + ID
-  // (kein public_key_jwk). Der Anker trägt denselben P-256-Schlüssel, wird bei
-  // Login (/whoami) und Registrierung (/directory) gesetzt und ist
-  // unveränderlich (erster-gewinnt) — exakt die Referenz, gegen die hier ohnehin
-  // geprüft werden soll. Altbestände, deren Anker noch nicht gesetzt war, wurden
-  // einmalig aus dem Verzeichnis übernommen (backfillIdentityAnchorsFromDirectory).
-  const jwk = getIdentityKeyAnchor(deviceId);
+  // 374: Schlüssel-Quelle ist der LIVE im WS-Login bewiesene, nur im
+  // Arbeitsspeicher gehaltene Identitäts-Schlüssel des Geräts (onlineIdentityKeys)
+  // — der Server speichert keinen Krypto-Schlüssel mehr dauerhaft (kein Anker,
+  // kein Verzeichnis-Schlüssel). Ein Gerät, das eine signierte Anfrage stellt, ist
+  // im Normalfall per WS online; dann liegt sein selbst-zertifizierender Schlüssel
+  // hier vor. Pfade, die OHNE offene WS-Verbindung signieren (Knoten/Daemon bzw.
+  // Bootstrap wie /child-link), liefern den Schlüssel explizit mit und werden über
+  // verifyIdentityOwnership(..., publicKeyJwk) self-zertifizierend geprüft.
+  const jwk = getOnlineIdentityKey(deviceId);
   if (!jwk) return false;
   try {
     return await verifyEcdsaSignatureWithJwk(jwk, signature, dataToVerify);
@@ -5253,91 +5251,53 @@ function deviceIdHex(id) {
   return hex.length > 0 && /^[0-9A-F]+$/.test(hex) ? hex : null;
 }
 
-// Aufgabe 329a: Prüft, ob die vom Client behauptete ID zum vollen 12-Byte-
-// Fingerabdruck `derivedFullId` (aus deriveDeviceIdFromJwk) passt. Akzeptiert
-// zwei Breiten: die neue 96-Bit-ID (24 Hex, exakte Gleichheit) und eine
-// bestehende 48-Bit-ID (12 Hex, Präfix desselben Fingerabdrucks) — so bleiben
-// alle vor 329a angelegten kurzen IDs ohne Migration gültig. Andere Längen
-// werden abgelehnt, damit niemand mit einer beliebig kurzen ID die nötige
-// Trefferbreite künstlich senkt.
+// Aufgabe 329a / 374: Prüft, ob die vom Client behauptete ID zum vollen 12-Byte-
+// Fingerabdruck `derivedFullId` (aus deriveDeviceIdFromJwk) passt. Ab 374 wird
+// NUR noch die volle 96-Bit-ID (24 Hex, exakte Gleichheit) akzeptiert. Der frühere
+// Schlüssel-Anker (283) war der einzige Schutz dagegen, dass jemand mit ~2^48
+// Schlüsselerzeugungen einen ANDEREN Schlüssel zum selben 48-Bit-Fingerabdruck
+// findet und sich als das Opfer ausgibt. Mit dem Wegfall des Ankers (374, Server
+// hält keine Schlüssel) müssen die kurzen 48-Bit-IDs weg, sonst klafft hier ein
+// Loch: bei 96 Bit ist ein zweiter Schlüssel zur selben ID praktisch unmöglich,
+// die Selbst-Zertifizierung allein trägt. Pre-Beta: ein etwaiges Alt-Konto mit
+// 48-Bit-ID meldet sich einmal neu an.
 function deviceIdSelfCertifies(derivedFullId, claimedId) {
   const derived = deviceIdHex(derivedFullId);
   const claimed = deviceIdHex(claimedId);
   if (!derived || !claimed) return false;
-  if (claimed.length !== 12 && claimed.length !== 24) return false;
-  return derived.startsWith(claimed);
+  if (claimed.length !== 24) return false;
+  return derived === claimed;
 }
 
-// ── Voll-starker Schlüssel-Anker (Aufgabe 283) ───────────────────────────────
-// Liefert den verankerten Public-Key-JWK einer Identität oder null, wenn noch
-// kein Anker gesetzt ist (allererster Kontakt).
-function getIdentityKeyAnchor(deviceId) {
-  try {
-    const rows = db.exec(`SELECT public_key_jwk FROM identity_key_anchors WHERE device_id = ?`, [deviceId]);
-    if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return null;
-    return JSON.parse(rows[0].values[0][0]);
-  } catch {
-    return null;
-  }
-}
-
-// Verankert den Public-Key einer Identität beim ERSTEN authentifizierten Kontakt.
-// Erster-gewinnt/unveränderlich: INSERT OR IGNORE — ein bestehender Anker wird
-// NIE überschrieben (verhindert späteres Umbiegen einer Identität). Nur nach
-// erfolgreichem Eigentümer-Nachweis aufrufen (gültige Signatur + Schlüssel hasht
-// zur ID).
-function setIdentityKeyAnchorIfAbsent(deviceId, jwk) {
-  if (!deviceId || !jwk) return;
-  try {
-    db.run(
-      `INSERT OR IGNORE INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`,
-      [deviceId, JSON.stringify(jwk), new Date().toISOString()]
-    );
-  } catch {}
-}
-
-// Voll-Prüfung gegen den Anker. Gibt true zurück, wenn der vorgelegte Schlüssel
-// zulässig ist: entweder existiert noch KEIN Anker (Vertrauen-beim-Erstkontakt)
-// ODER er gleicht dem verankerten Schlüssel EXAKT (nicht nur über die 48 Bit der
-// ID). false = Anker existiert und der vorgelegte Schlüssel weicht ab — also eine
-// 48-Bit-Kollisions-Fälschung, die trotz passendem ID-Hash abgewiesen wird.
-function keyAllowedByAnchor(deviceId, jwk) {
-  const anchor = getIdentityKeyAnchor(deviceId);
-  if (!anchor) return true;
-  return jwkPublicKeyEquals(anchor, jwk);
-}
-
-// 374-B1: Wird neben einem bereits existierenden Anker (283) ein Public-Key
-// mitgeliefert, prüfen wir ihn explizit — sonst verschwände ein falscher Schlüssel
-// im generischen invalid_signature der Anker-Signaturprüfung. Liefert den Fehler-
-// Code (key_id_mismatch: hasht nicht zur ID / key_anchor_mismatch: 48-Bit-Kollision,
-// weicht vom Anker ab) oder null, wenn der Schlüssel passt. Rein additive Diagnose:
-// rejectete Fälle blieben auch ohne diese Prüfung 403, nur unspezifischer.
+// ── Selbst-zertifizierender, mitgelieferter Schlüssel (Aufgabe 374) ──────────
+// Wird ein Public-Key in der Anfrage mitgeliefert (Bootstrap/Knoten/Daemon ohne
+// offene WS-Verbindung), prüfen wir ihn explizit. Liefert den Fehler-Code
+// (key_id_mismatch: Fingerabdruck ergibt nicht die ID) oder null, wenn der
+// Schlüssel zur ID passt. Da die ID der 96-Bit-Fingerabdruck des Schlüssels IST,
+// kann kein fremder Schlüssel untergeschoben werden — der frühere Anker-Abgleich
+// (283/374-B1) ist damit redundant und entfällt.
 async function suppliedKeyAnchorError(claimedId, jwk) {
   if (!jwk) return null;
   let derived = null;
   try { derived = await deriveDeviceIdFromJwk(jwk); } catch { derived = null; }
   if (!deviceIdSelfCertifies(derived, claimedId)) return 'key_id_mismatch';
-  if (!keyAllowedByAnchor(claimedId, jwk)) return 'key_anchor_mismatch';
   return null;
 }
-function suppliedKeyAnchorMessage(code) {
-  return code === 'key_id_mismatch'
-    ? 'Public-Key gehört nicht zu dieser Aregoland-ID'
-    : 'Public-Key weicht vom verankerten Schlüssel dieser Aregoland-ID ab';
+function suppliedKeyAnchorMessage(_code) {
+  return 'Public-Key gehört nicht zu dieser Aregoland-ID';
 }
 
-// ── Eigentümer-Nachweis (Aufgabe 306) ────────────────────────────────────────
-// Beweist, dass der Anfragende wirklich `claimedId` ist — gleiche Mechanik wie
-// /whoami (280) und /is-child/lookup (298). Zwei akzeptierte Pfade:
-//   1) Verzeichnis-Schlüssel: die ID steht im user_directory (Erwachsene/Geräte),
-//      Signatur via verifyEcdsaSignature geprüft. Kein publicKeyJwk nötig.
-//   2) Selbst-zertifizierender Schlüssel: der mitgelieferte publicKeyJwk muss zur
-//      claimedId hashen (deriveDeviceIdFromJwk) und — sobald ein Anker existiert
-//      — exakt dem verankerten Schlüssel gleichen (gegen 48-Bit-Kollision, 283).
-//      Bei Erfolg wird der Anker gesetzt (erster-gewinnt). Deckt IDs ab, die NIE
-//      im Verzeichnis stehen, und behandelt WA1-WebAuthn-Signaturen transparent.
-// Gibt true zurück, sobald einer der beiden Pfade greift.
+// ── Eigentümer-Nachweis (Aufgabe 306 / 374) ──────────────────────────────────
+// Beweist, dass der Anfragende wirklich `claimedId` ist. Zwei akzeptierte Pfade:
+//   1) Live-Schlüssel: das Gerät ist per WS online, sein selbst-zertifizierender
+//      Identitäts-Schlüssel liegt im Arbeitsspeicher (onlineIdentityKeys); die
+//      Signatur wird via verifyEcdsaSignature dagegen geprüft. Kein publicKeyJwk
+//      in der Anfrage nötig — der Normalfall für die App.
+//   2) Mitgelieferter selbst-zertifizierender Schlüssel: für Pfade OHNE offene
+//      WS-Verbindung (Knoten/Daemon, Bootstrap). Der publicKeyJwk muss zur
+//      claimedId hashen (deriveDeviceIdFromJwk == ID, 96 Bit) — dann beweist die
+//      Signatur den Besitz. Behandelt WA1-WebAuthn-Signaturen transparent.
+// Der Server speichert in KEINEM Pfad einen Schlüssel (Aufgabe 374).
 async function verifyIdentityOwnership(claimedId, signature, dataToVerify, publicKeyJwk) {
   if (!claimedId || !signature) return false;
   if (await verifyEcdsaSignature(claimedId, signature, dataToVerify)) return true;
@@ -5345,9 +5305,7 @@ async function verifyIdentityOwnership(claimedId, signature, dataToVerify, publi
   try {
     const derived = await deriveDeviceIdFromJwk(publicKeyJwk);
     if (deviceIdSelfCertifies(derived, claimedId)
-      && keyAllowedByAnchor(claimedId, publicKeyJwk)
       && await verifyEcdsaSignatureWithJwk(publicKeyJwk, signature, dataToVerify)) {
-      setIdentityKeyAnchorIfAbsent(claimedId, publicKeyJwk);
       return true;
     }
   } catch {}
@@ -13514,6 +13472,8 @@ const server = createServer(async (req, res) => {
       eudi_hash: row[8],
       eudi_hash_status: row[9],
       signed_at: row[10],
+      // 374: self-zertifizierender Signierer-Public-Key, beim Signieren mitgespeichert.
+      signer_public_key_jwk: row[11] ? JSON.parse(row[11]) : null,
     };
   }
 
@@ -13613,20 +13573,25 @@ const server = createServer(async (req, res) => {
       const signedAtIso = new Date(timestamp).toISOString();
       const eudiHash = await computeEudiHashStub(signerId, signedAtIso, fileHash);
       const eudiHashStatus = 'aregoland_stub';
+      // 374: Den live (WS-online) bewiesenen Signierer-Schlüssel mit der Signatur
+      // ablegen — Teil des selbstbeschreibenden Artefakts (Detached-Signatur), kein
+      // Server-Schlüssel-Vorrat. Ist der Signierer ausnahmsweise nicht online, bleibt
+      // das Feld null (die Prüfseite meldet dann „Public Key fehlt").
+      const signerKeyJwk = getOnlineIdentityKey(signerId);
       db.run(
         `INSERT INTO file_signatures
           (id, file_id, owner_type, owner_id, signer_device_id,
            signature_format, file_hash, signature_blob, eudi_hash,
-           eudi_hash_status, signed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           eudi_hash_status, signed_at, signer_public_key_jwk)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, fileId, ownerType, ownerId, signerId,
          signatureFormat, fileHash, String(signature), eudiHash,
-         eudiHashStatus, signedAtIso],
+         eudiHashStatus, signedAtIso, signerKeyJwk ? JSON.stringify(signerKeyJwk) : null],
       );
       const rows = db.exec(
         `SELECT id, file_id, owner_type, owner_id, signer_device_id,
                 signature_format, file_hash, signature_blob, eudi_hash,
-                eudi_hash_status, signed_at
+                eudi_hash_status, signed_at, signer_public_key_jwk
            FROM file_signatures WHERE id = ?`,
         [id],
       );
@@ -13665,7 +13630,7 @@ const server = createServer(async (req, res) => {
       const rows = db.exec(
         `SELECT id, file_id, owner_type, owner_id, signer_device_id,
                 signature_format, file_hash, signature_blob, eudi_hash,
-                eudi_hash_status, signed_at
+                eudi_hash_status, signed_at, signer_public_key_jwk
            FROM file_signatures
           WHERE owner_type = ? AND owner_id = ? AND file_id = ?
           ORDER BY signed_at DESC`,
@@ -13765,7 +13730,7 @@ const server = createServer(async (req, res) => {
       const rows = db.exec(
         `SELECT id, file_id, owner_type, owner_id, signer_device_id,
                 signature_format, file_hash, signature_blob, eudi_hash,
-                eudi_hash_status, signed_at
+                eudi_hash_status, signed_at, signer_public_key_jwk
            FROM file_signatures WHERE id = ?`,
         [String(id)],
       );
@@ -13776,18 +13741,14 @@ const server = createServer(async (req, res) => {
       }
       const sig = fileSignatureRowToPublic(rows[0].values[0]);
       // 1248b: Signierer-Public-Key (JWK) wird mit eingebettet, damit die
-      // öffentliche Verifier-Seite (aregoland.eu/signatur-pruefen) komplett
-      // ohne Aregoland-API-Zugriff prüfen kann. 374 (Punkt 3): Quelle ist jetzt
-      // der MITM-Anker (283) statt user_directory.public_key_jwk (entfällt) — der
-      // Anker trägt denselben self-zertifizierenden Signatur-Schlüssel und läuft
-      // nicht ab. Fehlt der Anker, ist das Feld `null` und der Verifier weist die
-      // Datei zurück mit „Public Key fehlt".
-      let signerPublicKeyJwk = null;
-      try {
-        signerPublicKeyJwk = getIdentityKeyAnchor(String(sig.signer_device_id));
-      } catch {
-        signerPublicKeyJwk = null;
-      }
+      // öffentliche Verifier-Seite (aregoland.eu/signatur-pruefen) komplett ohne
+      // Aregoland-API-Zugriff prüfen kann. 374: Der Server hält keinen Schlüssel-
+      // Vorrat mehr — der Schlüssel wurde beim Signieren MIT der Signatur abgelegt
+      // (Teil des Artefakts). Fehlt er (Signierer war beim Signieren nicht online),
+      // ist das Feld `null` und der Verifier weist die Datei zurück mit „Public Key
+      // fehlt". Der Fingerabdruck des Schlüssels ergibt die signer_device_id (96
+      // Bit, selbst-zertifizierend), die Prüfseite kann das nachrechnen.
+      const signerPublicKeyJwk = sig.signer_public_key_jwk ?? null;
       // Detached-.sig-Format (JSON, selbstbeschreibend). Format-Marker
       // `aregoland-detached-sig/v1` macht das Format für Validator und für
       // Empfänger ohne Aregoland-Account (Sub b, Verifier-Seite) erkennbar.
@@ -17232,27 +17193,16 @@ const server = createServer(async (req, res) => {
         }
       }
       const dirDataToVerify = deviceId + 'directory' + timestamp;
-      // 374 (Punkt 3): Der Verzeichnis-Eintrag trägt keinen Schlüssel mehr. Die
-      // Schlüssel-Existenz für den Verify-Pfad lesen wir am Anker (283), der
-      // einzigen Schlüssel-Quelle des Servers.
-      const hasAnchor = !!getIdentityKeyAnchor(deviceId);
-      let dirValid = false;
-      if (publicKeyJwk) {
-        dirValid = await verifyEcdsaSignatureWithJwk(publicKeyJwk, signature, dirDataToVerify);
-      } else if (hasAnchor) {
-        dirValid = await verifyEcdsaSignature(deviceId, signature, dirDataToVerify);
-      }
+      // 374: kein Server-Schlüssel mehr. Der Verzeichnis-Eintrag wird über den
+      // mitgelieferten selbst-zertifizierenden Public-Key (oben bereits zur ID
+      // geprüft) ODER — bei offener WS-Verbindung — den live bewiesenen Schlüssel
+      // autorisiert. Das Verzeichnis hält ohnehin nur noch Name + ID.
+      const dirValid = await verifyIdentityOwnership(deviceId, signature, dirDataToVerify, publicKeyJwk);
       if (!dirValid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Eintrag nicht vom Inhaber autorisiert' }));
         return;
       }
-      // 374 (Punkt 3): Bei gültiger Erst-Registrierung mit mitgeliefertem Public-
-      // Key den Anker setzen (erster-gewinnt) — der Schlüssel ist hier oben bereits
-      // self-zertifizierend zur ID geprüft. So bekommt jedes Konto seinen Anker
-      // auch dann, wenn es vor dem ersten WS-Login eine Verzeichnis-Registrierung
-      // schickt (die Schlüssel-Quelle wandert vollständig vom Verzeichnis zum Anker).
-      if (publicKeyJwk) setIdentityKeyAnchorIfAbsent(deviceId, publicKeyJwk);
       // Aufgabe 344d: FSK-Stufe autoritativ server-seitig bestimmen (kontoweit
       // über getAccountFsk) und mit-fortschreiben — NIE einen vom Client
       // gelieferten Wert übernehmen. Die Suche trennt darüber nach FSK-Band.
@@ -17432,10 +17382,8 @@ const server = createServer(async (req, res) => {
             const jwk = JSON.parse(pubkeyRaw);
             const derived = await deriveDeviceIdFromJwk(jwk);
             if (deviceIdSelfCertifies(derived, searcherId)
-              && keyAllowedByAnchor(searcherId, jwk)
               && await verifyEcdsaSignatureWithJwk(jwk, sig, searchData)) {
               searcherValid = true;
-              setIdentityKeyAnchorIfAbsent(searcherId, jwk);
             }
           } catch {}
         }
@@ -18489,15 +18437,12 @@ const server = createServer(async (req, res) => {
             try {
               const jwk = JSON.parse(pubkeyRaw);
               const derived = await deriveDeviceIdFromJwk(jwk);
-              // Aufgabe 283: Voll-Prüfung gegen den Anker, sobald er existiert —
-              // ein 48-Bit-Kollisions-Schlüssel mit passendem ID-Hash wird
-              // abgewiesen. Ohne Anker gilt Vertrauen-beim-Erstkontakt; nach
-              // erfolgreichem Nachweis wird der Anker gesetzt (erster-gewinnt).
+              // 374: selbst-zertifizierend — der Fingerabdruck (96 Bit) MUSS die ID
+              // ergeben, dann beweist die Signatur den Besitz. Kein Server-Schlüssel
+              // mehr, nichts wird gespeichert.
               if (deviceIdSelfCertifies(derived, deviceId)
-                && keyAllowedByAnchor(deviceId, jwk)
                 && await verifyEcdsaSignatureWithJwk(jwk, sig, dataToVerify)) {
                 isOwner = true;
-                setIdentityKeyAnchorIfAbsent(deviceId, jwk);
               }
             } catch {}
           }
@@ -18544,28 +18489,25 @@ const server = createServer(async (req, res) => {
         // (368i) bzw. der PWCv1-Erst-Zustellung (368h).
         const guardianIds = [...getLinkedDeviceIds(deviceId)];
         const guardianPlaceholders = guardianIds.map(() => '?').join(',');
-        // Aufgabe 154f: den verankerten P-256-Public-Key des Kindes
-        // (identity_key_anchors, Aufgabe 283) mitliefern. Der Verwalter braucht
-        // ihn, um die Einstellungs-/Profil-Payload Ende-zu-Ende fürs Kind zu
-        // verschlüsseln. Kinder stehen nicht im durchsuchbaren user_directory —
-        // der Anker ist die einzige Quelle. Nur an den signierten Verwalter (der
-        // Pfad hier ist bereits die sensible, signaturgeprüfte Verzweigung).
+        // 374: Der Server liefert KEINEN Kind-Schlüssel mehr (kein Anker, kein
+        // Schlüssel-Vorrat). Nur noch Verknüpfung (child_id), FSK und Konto-
+        // Einstellungen. Den P-256-Schlüssel des Kindes lernt der Verwalter live,
+        // sobald beide gleichzeitig online sind — der Verwalter beobachtet das Kind
+        // (Familien-Kontakt), der Schlüssel reist self-zertifizierend im
+        // Anwesenheits-Signal mit (learned-identity-keys, Client). War das Kind nie
+        // gemeinsam online, wartet die Eltern→Kind-Verschlüsselung — konsistent mit
+        // „irgendwann beide erreichbar".
         const childRows = db.exec(
           `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit,
-                  ua.calls_enabled, ua.max_call_participants,
-                  ika.public_key_jwk AS public_key_jwk
+                  ua.calls_enabled, ua.max_call_participants
            FROM user_auth ua
-           LEFT JOIN identity_key_anchors ika ON ika.device_id = ua.device_id
            WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
           [...guardianIds, ...guardianIds]
         );
         const linked_children = childRows.length ? childRows[0].values.map(r => {
-          let publicKeyJwk = null;
-          if (r[5]) { try { publicKeyJwk = JSON.parse(r[5]); } catch { publicKeyJwk = null; } }
           return {
             child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
             calls_enabled: !!r[3], max_call_participants: r[4] ?? 2,
-            public_key_jwk: publicKeyJwk,
           };
         }) : [];
 
@@ -18605,49 +18547,19 @@ const server = createServer(async (req, res) => {
         return;
       }
       const dataToVerify = child_id + 'child_link' + parent_id + timestamp;
-      // 374 (Punkt 3): Schlüssel-Quelle ist der Anker (283), nicht mehr das
-      // Verzeichnis (entfällt). Ist das Kind verankert (Normalfall: Anker beim
-      // ersten WS-Login gesetzt), prüfen wir voll gegen den Anker; sonst dient die
-      // selbst-zertifizierende Aregoland-ID als Anker — der mitgelieferte Public-
-      // Key muss zur child_id hashen, sonst zählt die Signatur nicht.
-      const childAnchor = getIdentityKeyAnchor(child_id);
-      let valid = false;
-      if (childAnchor) {
-        // Aufgabe 283 / 374-B1: gegen den Anker prüfen; ein mitgelieferter Public-
-        // Key wird explizit validiert (key_id_mismatch / key_anchor_mismatch).
-        const keyErr = await suppliedKeyAnchorError(child_id, child_public_key_jwk);
-        if (keyErr) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
-          return;
-        }
-        valid = await verifyEcdsaSignature(child_id, signature, dataToVerify);
-      } else {
-        if (!child_public_key_jwk) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'child_public_key_jwk erforderlich', message: 'Kein Verzeichnis-Eintrag — Public-Key des Kindes muss mitgeliefert werden' }));
-          return;
-        }
-        let derivedId = null;
-        try { derivedId = await deriveDeviceIdFromJwk(child_public_key_jwk); } catch { derivedId = null; }
-        if (!deviceIdSelfCertifies(derivedId, child_id)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
-          return;
-        }
-        // Aufgabe 283: Voll-Prüfung gegen den Anker. Im Normalfall hat das Kind
-        // beim ersten WS-Login (vor jeder Verknüpfung) bereits einen Anker gesetzt,
-        // der hier exakt geprüft wird — ein 48-Bit-Kollisions-Schlüssel mit
-        // passendem ID-Hash wird trotzdem abgewiesen. Existiert ausnahmsweise noch
-        // kein Anker, gilt Vertrauen-beim-Erstkontakt und der Anker wird gesetzt.
-        if (!keyAllowedByAnchor(child_id, child_public_key_jwk)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'key_anchor_mismatch', message: 'Public-Key weicht vom verankerten Schlüssel dieser Aregoland-ID ab' }));
-          return;
-        }
-        valid = await verifyEcdsaSignatureWithJwk(child_public_key_jwk, signature, dataToVerify);
-        if (valid) setIdentityKeyAnchorIfAbsent(child_id, child_public_key_jwk);
+      // 374: kein Server-Schlüssel mehr. Das Kind belegt die Verknüpfung über
+      // seinen selbst-zertifizierenden Public-Key (Fingerabdruck == child_id, 96
+      // Bit) oder — falls es gerade per WS online ist — über den live bewiesenen
+      // Schlüssel. Ein mitgelieferter Key, der nicht zur child_id hasht, wird
+      // gezielt mit key_id_mismatch abgewiesen. Beim QR-Scan-Flow (Kind scannt
+      // Verwalter) liefert das Kind seinen Public-Key ohnehin mit.
+      const childKeyErr = await suppliedKeyAnchorError(child_id, child_public_key_jwk);
+      if (childKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: childKeyErr, message: suppliedKeyAnchorMessage(childKeyErr) }));
+        return;
       }
+      const valid = await verifyIdentityOwnership(child_id, signature, dataToVerify, child_public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verknüpfung nicht vom Kind autorisiert' }));
@@ -19642,33 +19554,18 @@ const server = createServer(async (req, res) => {
         return;
       }
       const dataToVerify = device_id + 'eudi_upgrade' + verified_age + timestamp;
-      // 374 (Punkt 3): Schlüssel-Existenz am Anker (283) prüfen, nicht am
-      // Verzeichnis (entfällt) — beide trugen denselben Schlüssel.
-      const upgradeAnchor = getIdentityKeyAnchor(device_id);
-      let sigValid = false;
-      if (upgradeAnchor) {
-        const keyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
-        if (keyErr) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
-          return;
-        }
-        sigValid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
-      } else {
-        if (!public_key_jwk) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'public_key_jwk erforderlich', message: 'Kein Verzeichnis-Eintrag — Public-Key muss mitgeliefert werden' }));
-          return;
-        }
-        let derivedId = null;
-        try { derivedId = await deriveDeviceIdFromJwk(public_key_jwk); } catch { derivedId = null; }
-        if (!deviceIdSelfCertifies(derivedId, device_id)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
-          return;
-        }
-        sigValid = await verifyEcdsaSignatureWithJwk(public_key_jwk, signature, dataToVerify);
+      // 374: Der Server hält keinen Schlüssel mehr auf Vorrat. Geprüft wird gegen
+      // den live (WS-Login) bewiesenen Identitäts-Schlüssel ODER — ohne offene
+      // Verbindung — gegen den mitgelieferten selbst-zertifizierenden Public-Key
+      // (Fingerabdruck == ID, 96 Bit). Ein mitgelieferter Key, der nicht zur ID
+      // hasht, wird gezielt mit key_id_mismatch abgewiesen.
+      const upgradeKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (upgradeKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: upgradeKeyErr, message: suppliedKeyAnchorMessage(upgradeKeyErr) }));
+        return;
       }
+      const sigValid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!sigValid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Hochstufung nicht vom Kontoinhaber autorisiert' }));
@@ -19780,32 +19677,15 @@ const server = createServer(async (req, res) => {
         return;
       }
       const regDataToVerify = device_id + 'eudi_register' + normalized + timestamp;
-      // 374 (Punkt 3): Schlüssel-Existenz am Anker (283) statt am Verzeichnis.
-      const regAnchor = getIdentityKeyAnchor(device_id);
-      let regValid = false;
-      if (regAnchor) {
-        const keyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
-        if (keyErr) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
-          return;
-        }
-        regValid = await verifyEcdsaSignature(device_id, signature, regDataToVerify);
-      } else {
-        if (!public_key_jwk) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'public_key_jwk erforderlich', message: 'Kein Verzeichnis-Eintrag — Public-Key muss mitgeliefert werden' }));
-          return;
-        }
-        let regDerivedId = null;
-        try { regDerivedId = await deriveDeviceIdFromJwk(public_key_jwk); } catch { regDerivedId = null; }
-        if (!deviceIdSelfCertifies(regDerivedId, device_id)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
-          return;
-        }
-        regValid = await verifyEcdsaSignatureWithJwk(public_key_jwk, signature, regDataToVerify);
+      // 374: kein Server-Schlüssel mehr — gegen den live bewiesenen ODER den
+      // mitgelieferten selbst-zertifizierenden Public-Key prüfen.
+      const regKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (regKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: regKeyErr, message: suppliedKeyAnchorMessage(regKeyErr) }));
+        return;
       }
+      const regValid = await verifyIdentityOwnership(device_id, signature, regDataToVerify, public_key_jwk);
       if (!regValid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'EUDI-Registrierung nicht vom Inhaber autorisiert' }));
@@ -19959,13 +19839,13 @@ const server = createServer(async (req, res) => {
       // beim Wieder-Einrichten aus der PWCv1-Zustellung (368h) bzw. der Verwalter
       // aus Device-Sync (368i); akzeptierter Reinstall-Trade-off (Variante 1).
       const recoverIsChild = !!(v1 || v2);
-      // 374 (Punkt 3): public_key_jwk ist aus user_directory entfernt — die
-      // Schlüssel-Quelle ist der dauerhafte Anker (283, identity_key_anchors).
-      // Per LEFT JOIN mitliefern; Profilfelder kommen weiter aus dem Verzeichnis.
+      // 374: Der Server hält keinen Krypto-Schlüssel mehr (kein Anker, kein
+      // Verzeichnis-Schlüssel). Das Verzeichnis liefert nur noch die Profil-
+      // Namensfelder; publicKeyJwk bleibt null (das wiederherstellende Gerät erzeugt
+      // bzw. besitzt sein Schlüsselpaar lokal).
       const dirRows = db.exec(
-        `SELECT ud.display_name, ud.first_name, ud.last_name, ud.nickname, ika.public_key_jwk
+        `SELECT ud.display_name, ud.first_name, ud.last_name, ud.nickname
          FROM user_directory ud
-         LEFT JOIN identity_key_anchors ika ON ika.device_id = ud.device_id
          WHERE ud.device_id = ?`,
         [deviceId]
       );
@@ -19974,7 +19854,7 @@ const server = createServer(async (req, res) => {
             firstName: recoverIsChild ? '' : dirRows[0].values[0][1],
             lastName: recoverIsChild ? '' : dirRows[0].values[0][2],
             nickname: recoverIsChild ? '' : dirRows[0].values[0][3],
-            publicKeyJwk: dirRows[0].values[0][4] ? JSON.parse(dirRows[0].values[0][4]) : null }
+            publicKeyJwk: null }
         : null;
 
       // Online-Status pro verknüpfter ID — Client nutzt das für UI-Status
@@ -20013,11 +19893,11 @@ const server = createServer(async (req, res) => {
   // ID-Hash ergeben. Der Client würfelt eine frische ID lokal und fragt hier, ob
   // sie schon vergeben ist — bei `taken:true` erzeugt er ein neues Schlüsselpaar.
   // (Die größere Entropie-Erhöhung der ID selbst ist separat, verwandt mit 283.)
-  // „Vergeben" = die ID steckt in einer der autoritativen Quellen: verankerter
-  // Schlüssel (identity_key_anchors, permanent), Konto (user_auth), aktiver
-  // Verzeichnis-Eintrag (user_directory) oder gelöscht/tombstoned. Eine
-  // frisch erzeugte ID trifft auf keine dieser Quellen, außer es ist eine echte
-  // Kollision mit einer fremden Identität.
+  // „Vergeben" = die ID steckt in einer der autoritativen Quellen: Konto
+  // (user_auth), aktiver Verzeichnis-Eintrag (user_directory) oder gelöscht/
+  // tombstoned. 374: Der frühere Schlüssel-Anker (identity_key_anchors) entfällt;
+  // user_auth deckt jede je registrierte Identität ohnehin ab. Eine frisch erzeugte
+  // ID trifft auf keine dieser Quellen, außer es ist eine echte Kollision.
   if (req.method === 'GET' && req.url?.startsWith('/identity/id-taken')) {
     try {
       const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
@@ -20032,7 +19912,6 @@ const server = createServer(async (req, res) => {
         return !!(rows.length && rows[0].values.length);
       };
       const taken =
-        hits(`SELECT 1 FROM identity_key_anchors WHERE device_id = ? LIMIT 1`) ||
         hits(`SELECT 1 FROM user_auth WHERE device_id = ? LIMIT 1`) ||
         hits(`SELECT 1 FROM user_directory WHERE device_id = ? LIMIT 1`) ||
         isDeviceIdTombstoned(id);
@@ -20225,32 +20104,15 @@ const server = createServer(async (req, res) => {
           return;
         }
         const linkDataToVerify = id + 'identity_link' + normalized + timestamp;
-        // 374 (Punkt 3): Schlüssel-Existenz am Anker (283) statt am Verzeichnis.
-        const linkAnchor = getIdentityKeyAnchor(id);
-        let linkValid = false;
-        if (linkAnchor) {
-          const keyErr = await suppliedKeyAnchorError(id, public_key_jwk);
-          if (keyErr) {
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
-            return;
-          }
-          linkValid = await verifyEcdsaSignature(id, signature, linkDataToVerify);
-        } else {
-          if (!public_key_jwk) {
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'public_key_jwk erforderlich', message: 'Kein Verzeichnis-Eintrag — Public-Key muss mitgeliefert werden' }));
-            return;
-          }
-          let linkDerivedId = null;
-          try { linkDerivedId = await deriveDeviceIdFromJwk(public_key_jwk); } catch { linkDerivedId = null; }
-          if (!deviceIdSelfCertifies(linkDerivedId, id)) {
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
-            return;
-          }
-          linkValid = await verifyEcdsaSignatureWithJwk(public_key_jwk, signature, linkDataToVerify);
+        // 374: kein Server-Schlüssel mehr — gegen den live bewiesenen ODER den
+        // mitgelieferten selbst-zertifizierenden Public-Key prüfen.
+        const linkKeyErr = await suppliedKeyAnchorError(id, public_key_jwk);
+        if (linkKeyErr) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: linkKeyErr, message: suppliedKeyAnchorMessage(linkKeyErr) }));
+          return;
         }
+        const linkValid = await verifyIdentityOwnership(id, signature, linkDataToVerify, public_key_jwk);
         if (!linkValid) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'invalid_signature', message: 'Geräte-Verknüpfung nicht vom Geräte-Inhaber autorisiert' }));
@@ -21970,19 +21832,14 @@ wss.on('connection', (ws, req) => {
         const tsNum = ts != null ? Number(ts) : NaN;
         if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
           const dataToVerify = deviceId + 'auth' + ts;
-          if (await verifyEcdsaSignature(deviceId, sig, dataToVerify)) {
-            authOwner = true;
-          } else if (msg.publicKeyJwk) {
+          // 374: Beim Connect liegt noch kein Live-Schlüssel vor — der Eigentümer-
+          // Nachweis läuft selbst-zertifizierend über den mitgelieferten Public-Key
+          // (Fingerabdruck == ID, 96 Bit) + gültige Signatur. Der Schlüssel wird
+          // danach (authOwner) im Arbeitsspeicher an die Verbindung gebunden.
+          if (msg.publicKeyJwk) {
             try {
               const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
-              // Aufgabe 283: selbst-zertifizierender Pfad — der Fingerabdruck muss
-              // die ID ergeben UND, sobald ein Anker existiert, EXAKT dem
-              // verankerten Schlüssel gleichen. So wird eine 48-Bit-Kollisions-
-              // Fälschung trotz passendem ID-Hash abgewiesen. Ohne Anker (allerter
-              // Kontakt) gilt Vertrauen-beim-Erstkontakt; der Anker wird gleich
-              // unten gesetzt.
               if (deviceIdSelfCertifies(derived, deviceId)
-                && keyAllowedByAnchor(deviceId, msg.publicKeyJwk)
                 && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
                 authOwner = true;
               }
@@ -21991,79 +21848,35 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // Public Key verankern (für Familien-Kontaktaustausch + Signaturprüfung).
-      // Sub e Phase 1: Klon-Erkennung — sobald für eine Aregoland-ID ein Schlüssel
-      // verankert ist, ist dieser monoton (kein legitimer Wechsel ohne neue
-      // Aregoland-ID, siehe Multi-Device + EUDI-Recovery in Sub b). Eintreffender
-      // Mismatch = Klon-Versuch → Auth ablehnen. Sub f hängt hier den
-      // intrusion_alert-Push an. 374 (Punkt 3): Vergleichs-Quelle ist der Anker
-      // (283) statt user_directory.public_key_jwk (entfällt) — derselbe Schlüssel,
-      // aber dauerhaft (läuft nicht nach 3 Tagen Inaktivität ab).
-      if (msg.publicKeyJwk) {
-        const stored = getIdentityKeyAnchor(deviceId);
-        if (stored) {
-          if (!jwkPublicKeyEquals(stored, msg.publicKeyJwk)) {
-            // Sub f: intrusion_alert an alle online verknüpften Geräte des Eigentümers
-            try {
-              const ownerEudi = findEudiHashForDeviceId(deviceId);
-              if (ownerEudi) {
-                const ip =
-                  (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-                  req.socket?.remoteAddress ||
-                  null;
-                const userAgent = req.headers['user-agent']?.toString().slice(0, 200) || null;
-                pushIntrusionAlert(ownerEudi, deviceId, { ip, userAgent }, 'public_key_mismatch');
-              }
-            } catch {}
-            ws.send(JSON.stringify({
-              type: 'auth_error',
-              error: 'public_key_mismatch',
-              message: 'Sicherheitsprüfung fehlgeschlagen — diese Aregoland-ID gehört zu einem anderen Schlüsselpaar.',
-            }));
-            ws.close(4003, 'Public key mismatch');
-            return;
-          }
-        }
-        // Aufgabe 288: Den Verzeichnis-/Anker-Schlüssel NUR mit Eigentümer-Nachweis
-        // setzen. Bisher schrieb jeder Erst-Connect den Anker-Key ungeprüft (nur
-        // Klon-Monotonie) — wer eine fremde ID kannte, deren Verzeichnis-Eintrag
-        // noch keinen Key hatte, konnte so den Anker besetzen und sich als das
-        // Opfer ausgeben (Identitäts-Übernahme, gleiche Klasse wie 282 über den
-        // WS-Pfad). Ohne gültige Signatur (authOwner=false) wird kein Schlüssel
-        // angelegt/überschrieben; die Klon-Erkennung oben bleibt als zusätzlicher
-        // Riegel. Legitime Anmeldung/Erst-Registrierung schickt die Signatur mit.
-        if (authOwner) {
-          // Aufgabe 368j (A3): Für ein Kind-Konto (guardian_1/2 gesetzt) NIE den
-          // Anzeigenamen im user_directory ablegen. Das Kind übernimmt seinen
-          // Namen lokal aus der PWCv1-Zustellung (368h) und sendet ihn beim
-          // WS-Auth mit — dieser Pfad würde ihn sonst (über den Klon-/Schlüssel-
-          // Eintrag) doch wieder im Server-Klartext speichern. Der Public-Key und
-          // die Klon-Erkennung bleiben unverändert; nur der Name wird geleert.
-          const childCheck = db.exec(
-            `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
-            [deviceId]
-          );
-          const isChildAccount = !!(childCheck.length && childCheck[0].values.length
-            && (childCheck[0].values[0][0] || childCheck[0].values[0][1]));
-          const dirDisplayName = isChildAccount ? '' : (msg.displayName ?? '');
-          // 374 (Punkt 3): Das Verzeichnis hält nur noch Name + ID — der Schlüssel
-          // wandert allein in den Anker (unten). Darum hier KEIN public_key_jwk mehr.
-          db.run(
-            `INSERT INTO user_directory (device_id, display_name, updated_at)
-             VALUES (?, ?, ?)
-             ON CONFLICT(device_id) DO UPDATE SET
-               display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
-               updated_at = excluded.updated_at`,
-            [deviceId, dirDisplayName, now]
-          );
-          // Aufgabe 283: Voll-starken Anker beim ersten authentifizierten WS-Login
-          // setzen (Plan A — jede Identität, nicht nur Kinder). Das passiert direkt
-          // nach Identitäts-Erzeugung und VOR jeder Verwalter-Verknüpfung, schließt
-          // also das Erstkontakt-Fenster für Kinder komplett. Erster-gewinnt: ein
-          // bereits gesetzter Anker bleibt unangetastet. Im Gegensatz zum
-          // Verzeichnis-Eintrag oben läuft der Anker NICHT nach 3 Tagen ab.
-          setIdentityKeyAnchorIfAbsent(deviceId, msg.publicKeyJwk);
-        }
+      // 374: Kein Server-Schlüssel-Vorrat mehr. Mit nur noch 96-Bit-IDs IST die ID
+      // der Fingerabdruck des Schlüssels — ein fremder Schlüssel kann die ID nicht
+      // beanspruchen (deviceIdSelfCertifies oben schlägt fehl → authOwner=false).
+      // Die frühere Anker-Klon-Erkennung (vergleicht gegen einen gespeicherten
+      // Schlüssel) ist damit redundant und entfällt zusammen mit dem Anker. Bei
+      // authOwner wird der bewiesene Schlüssel NUR im Arbeitsspeicher an die offene
+      // Verbindung gebunden (onlineIdentityKeys) — Quelle für Signaturprüfung und
+      // Live-Auslieferung an beobachtende Kontakte, nichts dauerhaft gespeichert.
+      if (authOwner && msg.publicKeyJwk) {
+        setOnlineIdentityKey(deviceId, msg.publicKeyJwk);
+        // Aufgabe 368j (A3): Für ein Kind-Konto (guardian_1/2 gesetzt) NIE den
+        // Anzeigenamen im user_directory ablegen. Das Kind übernimmt seinen Namen
+        // lokal aus der PWCv1-Zustellung (368h). Das Verzeichnis hält nur noch
+        // Name + ID (kein Schlüssel).
+        const childCheck = db.exec(
+          `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
+          [deviceId]
+        );
+        const isChildAccount = !!(childCheck.length && childCheck[0].values.length
+          && (childCheck[0].values[0][0] || childCheck[0].values[0][1]));
+        const dirDisplayName = isChildAccount ? '' : (msg.displayName ?? '');
+        db.run(
+          `INSERT INTO user_directory (device_id, display_name, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(device_id) DO UPDATE SET
+             display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
+             updated_at = excluded.updated_at`,
+          [deviceId, dirDisplayName, now]
+        );
       }
 
       // Session speichern. `auth_owner` (288: Eigentums-Nachweis erbracht) wird
@@ -22147,7 +21960,7 @@ wss.on('connection', (ws, req) => {
           const online = !!(sockets && sockets.size > 0);
           statuses[id] = online;
           if (online) {
-            const k = getIdentityKeyAnchor(id);
+            const k = getOnlineIdentityKey(id);
             if (k) presenceKeys[id] = k;
           }
         }
@@ -22169,52 +21982,42 @@ wss.on('connection', (ws, req) => {
       // der PWCv1-Erst-Zustellung (368h).
       const guardianIds = [...getLinkedDeviceIds(deviceId)];
       const guardianPlaceholders = guardianIds.map(() => '?').join(',');
-      // 368c: den verankerten P-256-Public-Key des Kindes (identity_key_anchors,
-      // Aufgabe 283) mitliefern — analog /whoami. Der Verwalter braucht ihn, um
-      // Kontakt-/Kalender-Freigaben (Anzeigename, Raum-Name) und das Kind-Profil
-      // Ende-zu-Ende fürs Kind zu verschlüsseln, auch über den Offline-Cache
-      // (guardian-children) ohne separaten /whoami-Aufruf.
+      // 374: KEIN Kind-Schlüssel mehr vom Server — analog /whoami. Nur Verknüpfung
+      // + FSK; den P-256-Schlüssel des Kindes lernt der Verwalter live, wenn beide
+      // online sind (Anwesenheits-Signal, learned-identity-keys im Client).
       const linkedRows = db.exec(
-        `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit,
-                ika.public_key_jwk AS public_key_jwk
+        `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit
          FROM user_auth ua
-         LEFT JOIN identity_key_anchors ika ON ika.device_id = ua.device_id
          WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
         [...guardianIds, ...guardianIds]
       );
       const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => {
-        let publicKeyJwk = null;
-        if (r[3]) { try { publicKeyJwk = JSON.parse(r[3]); } catch { publicKeyJwk = null; } }
         return {
           child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
-          public_key_jwk: publicKeyJwk,
         };
       }) : [];
 
-      // Familien-Kontakte sammeln — mit Public Keys für automatische Kontakt-
-      // Verknüpfung. Aufgabe 368j (A3): Kinder stehen nie mit Name im
-      // user_directory, der `r[4]`-Filter lässt sie hier fallen — es kommen
-      // faktisch nur (Mit-)Verwalter durch. 374 (Punkt 3): der Public-Key kommt
-      // aus dem Anker (283, identity_key_anchors), nicht mehr aus der entfernten
-      // user_directory.public_key_jwk-Spalte — derselbe P-256-Schlüssel.
+      // Familien-Kontakte sammeln (Verwalter <-> Mit-Verwalter). Aufgabe 368j (A3):
+      // Kinder stehen nie mit Name im user_directory und fallen hier ohnehin raus —
+      // es kommen faktisch nur (Mit-)Verwalter durch. 374: Der Server liefert KEINEN
+      // Public-Key mehr mit (kein Anker, kein Verzeichnis-Schlüssel). Der Client
+      // legt den Familien-Kontakt schlüssellos an und lernt den Schlüssel live aus
+      // dem Anwesenheits-Signal, sobald die Gegenseite online ist.
       const familyIds = [...guardians, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
       let familyContacts = [];
       if (familyIds.length > 0) {
         const placeholders = familyIds.map(() => '?').join(',');
         const famRows = db.exec(
-          `SELECT ud.device_id, ud.display_name, ud.first_name, ud.last_name, ika.public_key_jwk
+          `SELECT ud.device_id, ud.display_name, ud.first_name, ud.last_name
            FROM user_directory ud
-           LEFT JOIN identity_key_anchors ika ON ika.device_id = ud.device_id
            WHERE ud.device_id IN (${placeholders})`,
           familyIds
         );
         if (famRows.length && famRows[0].values.length) {
           familyContacts = famRows[0].values
-            .filter(r => r[4]) // nur mit Public Key
             .map(r => ({
               deviceId: r[0],
               displayName: [r[2], r[3]].filter(Boolean).join(' ') || r[1] || r[0],
-              publicKeyJwk: JSON.parse(r[4]),
             }));
         }
       }
@@ -22275,7 +22078,7 @@ wss.on('connection', (ws, req) => {
           // 374: meinen selbst-zertifizierenden Identitäts-Schlüssel live mitschicken,
           // damit ein Erstkontakt-Absender, der mich gerade beobachtet, den Namen für
           // mich verschlüsseln kann (Anker = 283), sobald ich online gehe.
-          const myKey = getIdentityKeyAnchor(presenceId);
+          const myKey = getOnlineIdentityKey(presenceId);
           const update = JSON.stringify({
             type: 'presence_update',
             statuses: { [presenceId]: true },
@@ -22487,7 +22290,7 @@ wss.on('connection', (ws, req) => {
               const online = !!(s && s.size > 0);
               snapStatuses[id] = online;
               if (online) {
-                const k = getIdentityKeyAnchor(id);
+                const k = getOnlineIdentityKey(id);
                 if (k) snapKeys[id] = k;
               }
             }
@@ -22515,7 +22318,7 @@ wss.on('connection', (ws, req) => {
         const myWatchers = presenceWatchers.get(presenceId);
         if (myWatchers) {
           // 374: eigenen Identitäts-Schlüssel live mitschicken (siehe Auth-Branch).
-          const myKey = getIdentityKeyAnchor(presenceId);
+          const myKey = getOnlineIdentityKey(presenceId);
           const update = JSON.stringify({
             type: 'presence_update',
             statuses: { [presenceId]: true },
@@ -22540,7 +22343,7 @@ wss.on('connection', (ws, req) => {
             const online = !!(s && s.size > 0);
             statuses[id] = online;
             if (online) {
-              const k = getIdentityKeyAnchor(id);
+              const k = getOnlineIdentityKey(id);
               if (k) presenceKeys[id] = k;
             }
           }
@@ -23262,6 +23065,9 @@ wss.on('connection', (ws, req) => {
       const otherSockets = onlineUsers.get(session.device_id);
       if (!otherSockets || otherSockets.size === 0) {
         sessionsByDeviceId.delete(session.device_id);
+        // 374: Der live gehaltene Identitäts-Schlüssel ist an die offene Verbindung
+        // gebunden — mit dem letzten Socket des Geräts fällt er weg (kein Vorrat).
+        onlineIdentityKeys.delete(session.device_id);
       }
       wsSessions.delete(ws);
     }

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey, saveAlId } from "@/app/auth/identity";
+import { getSigningKey, saveAlId, getVerwalter } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { loadFsk, applyAccountFsk } from "@/app/auth/fsk";
@@ -8,7 +8,7 @@ import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
-import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
+import { saveLinkedChildrenFromServer, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { isChildLocked, loadFskLevel, markVerwalterApproved } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
@@ -43,7 +43,7 @@ import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
 import { onContactTargetOnline, flushContactOutbox } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
-import { learnIdentityKeyFromPresence } from "@/app/lib/learned-identity-keys";
+import { learnIdentityKeyFromPresence, getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { applyGuardianSettingEncrypted } from "@/app/lib/guardian-settings";
 
@@ -168,7 +168,19 @@ export function useInboxListener(args: InboxListenerArgs) {
         // 371c: zusätzlich die Sender-Outbox-Ziele beobachten, damit der Server
         // den Presence-Weckruf auch für offline Kontakt-Anfragen schickt, sobald
         // das Ziel online geht (Wiederhol-Auslöser, kein neuer Server-Push).
-        watchIds: [...new Set([...contacts.map((c) => c.deviceId), ...contactOutboxTargets()])],
+        // 374: zusätzlich die Familien-Mitglieder (verknüpfte Kinder + eigene
+        // Verwalter) beobachten — auch wenn sie nach Reinstall/Sync gerade noch
+        // KEIN voller Kontakt sind. So liefert der Server ihren live, self-
+        // zertifizierenden Identitäts-Schlüssel im Anwesenheits-Signal, der den
+        // entfallenen Server-Schlüssel (Anker) ersetzt: der Verwalter lernt den
+        // Kind-Schlüssel (Eltern→Kind-Verschlüsselung), das Kind den Verwalter-
+        // Schlüssel — sobald beide online sind.
+        watchIds: [...new Set([
+          ...contacts.map((c) => c.deviceId),
+          ...contactOutboxTargets(),
+          ...loadLinkedChildren().map((c) => c.childId),
+          ...getVerwalter(),
+        ])],
         hideOnlineStatus: hideOnline,
         ...(authProof ?? {}),
         // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
@@ -323,23 +335,30 @@ export function useInboxListener(args: InboxListenerArgs) {
             saveLinkedChildrenFromServer(msg.linked_children);
           }
 
-          // Familien-Kontakte automatisch anlegen (Verwalter <-> Kind)
-          console.log('[App] auth_ok family_contacts:', msg.family_contacts?.length ?? 0, msg.family_contacts);
+          // Familien-Kontakte automatisch anlegen (Verwalter <-> Kind).
+          // 374: Der Server liefert KEINEN Schlüssel mehr mit (kein Anker). Den
+          // self-zertifizierenden Identitäts-Schlüssel des Familien-Mitglieds lernt
+          // dieses Gerät live aus dem Anwesenheits-Signal (es beobachtet seine
+          // Familie, siehe watchIds oben) und legt ihn im learned-identity-keys-
+          // Speicher ab. Ist er hier schon bekannt, wird der Kontakt sofort angelegt;
+          // sonst übernimmt das die Presence-Lernroutine, sobald das Mitglied online
+          // geht. Beim Verknüpfen kommt der Schlüssel ohnehin direkt per
+          // contact_reverse — dieser Pfad ist die Reinstall-/Sync-Absicherung.
           if (Array.isArray(msg.family_contacts) && msg.family_contacts.length > 0 && identity) {
             const existingContacts = loadContacts();
             let changed = false;
             for (const fc of msg.family_contacts) {
-              console.log('[App] family_contact prüfe:', fc.deviceId, 'key?', !!fc.publicKeyJwk);
-              if (!fc.deviceId || !fc.publicKeyJwk || fc.deviceId === identity.deviceId) continue;
+              if (!fc.deviceId || fc.deviceId === identity.deviceId) continue;
               // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als guardians-genehmigt (Aufgabe 1021k).
               markVerwalterApproved(fc.deviceId);
+              const familyKey = fc.publicKeyJwk ?? getLearnedIdentityKey(fc.deviceId);
               const exists = existingContacts.some(c => c.deviceId === fc.deviceId);
-              if (!exists) {
+              if (!exists && familyKey) {
                 // Kontakt speichern
                 saveContact({
                   deviceId: fc.deviceId,
                   displayName: fc.displayName || fc.deviceId,
-                  publicKeyJwk: fc.publicKeyJwk,
+                  publicKeyJwk: familyKey,
                   addedAt: new Date().toISOString(),
                   // Aufgabe 359: AL-ID mitführen, falls der Server sie mitschickt.
                   ...(fc.al_id ? { alId: fc.al_id } : {}),

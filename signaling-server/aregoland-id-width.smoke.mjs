@@ -1,16 +1,15 @@
-// Regression Aufgabe 329a — breitere Aregoland-ID (96 Bit / 12 Bytes).
+// Regression Aufgabe 329a / 374 — Breite der Aregoland-ID (96 Bit / 12 Bytes).
 //
-// Die Aregoland-ID ist der SHA-256-Fingerabdruck des Public-Keys. Bisher 6 Bytes
-// (48 Bit), ab 329a 12 Bytes (96 Bit, AC-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX). Der
-// selbst-zertifizierende Pfad im Server (deriveDeviceIdFromJwk +
-// deviceIdSelfCertifies) leitet immer die volle 12-Byte-Form ab und akzeptiert
-// die behauptete ID, wenn sie die volle Form (neu) ODER ihr 6-Byte-Präfix (alt)
-// ist. So bleiben bestehende kurze IDs ohne Migration gültig.
+// Die Aregoland-ID ist der SHA-256-Fingerabdruck des Public-Keys. Mit Aufgabe 374
+// (Server hält keinen Schlüssel-Vorrat mehr) gilt NUR noch die volle 12-Byte-Form
+// (96 Bit, 24 Hex) als selbst-zertifizierend. Die kurzen 48-Bit-IDs waren nur mit
+// dem früheren Server-Anker (283) gegen eine Fingerabdruck-Kollision geschützt;
+// mit dem Wegfall des Ankers müssen sie abgeschaltet werden, sonst klafft ein Loch.
 //
 // Geprüft:
-//   1. Neue 12-Byte-ID zertifiziert sich selbst: /child-link 200 (Anker auf den
-//      vollen Schlüssel gesetzt) und /whoami liefert Eigentümer-Felder.
-//   2. Bestehende 6-Byte-ID bleibt gültig (Abwärtskompatibilität): /child-link 200.
+//   1. Volle 12-Byte-ID zertifiziert sich selbst: /child-link 200 und /whoami
+//      liefert Eigentümer-Felder (selbst-zertifizierend, kein Server-Schlüssel).
+//   2. Kurze 6-Byte-ID (48 Bit) wird ABGEWIESEN: /child-link 403 key_id_mismatch.
 //   3. Eine 12-Byte-ID, deren Schlüssel NICHT zur behaupteten ID hasht (ein Hex-
 //      Zeichen verdreht), wird abgewiesen: /child-link 403 key_id_mismatch.
 //
@@ -20,7 +19,6 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import Database from 'better-sqlite3';
 import { makeIdentity, makeIdentityWide, signChildLink, signWhoamiQuery } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -67,40 +65,27 @@ async function whoami(id, signer) {
   const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${q}`);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-function openSeedDb() {
-  const sdb = new Database(TEST_DB);
-  sdb.pragma('journal_mode = WAL');
-  return sdb;
-}
-function readAnchor(sdb, id) {
-  const row = sdb.prepare(`SELECT public_key_jwk FROM identity_key_anchors WHERE device_id = ?`).get(id);
-  return row ? JSON.parse(row.public_key_jwk) : null;
-}
-
 let failed = false;
 try {
   await waitForReady();
   console.log('server ready');
-  const sdb = openSeedDb();
 
-  // ── 1) Neue 12-Byte-ID zertifiziert sich selbst. ────────────────────────────
+  // ── 1) Volle 12-Byte-ID zertifiziert sich selbst. ───────────────────────────
   const wide = await makeIdentityWide();
   assert(wide.id.replace(/^AC-/, '').replace(/-/g, '').length === 24, '1 neue ID hat 24 Hex-Zeichen (96 Bit)');
   const PARENT = 'are-parent-329-a';
   const r1 = await post('/child-link', await signChildLink(wide, PARENT));
   assertEq(r1.status, 200, '1 /child-link mit 12-Byte-ID akzeptiert');
   assertEq(r1.json?.ok, true, '1 /child-link ok');
-  const anchor1 = readAnchor(sdb, wide.id);
-  assertEq(anchor1?.x, wide.jwk.x, '1 Anker auf vollen 12-Byte-Schlüssel gesetzt (x)');
   const w1 = await whoami(wide.id, wide);
   assertEq(w1.json?.guardian_1, PARENT, '1 /whoami als Eigentümer → guardian_1 sichtbar');
 
-  // ── 2) Bestehende 6-Byte-ID bleibt gültig (Abwärtskompatibilität). ──────────
-  const legacy = await makeIdentity(); // Standard = 6 Bytes
-  assert(legacy.id.replace(/^AC-/, '').replace(/-/g, '').length === 12, '2 Alt-ID hat 12 Hex-Zeichen (48 Bit)');
+  // ── 2) Kurze 6-Byte-ID (48 Bit) wird mit 374 abgewiesen. ────────────────────
+  const legacy = await makeIdentity({ idBytes: 6 });
+  assert(legacy.id.replace(/^AC-/, '').replace(/-/g, '').length === 12, '2 kurze ID hat 12 Hex-Zeichen (48 Bit)');
   const r2 = await post('/child-link', await signChildLink(legacy, 'are-parent-329-b'));
-  assertEq(r2.status, 200, '2 /child-link mit bestehender 6-Byte-ID weiter akzeptiert');
-  assertEq(r2.json?.ok, true, '2 /child-link ok (Abwärtskompatibilität)');
+  assertEq(r2.status, 403, '2 /child-link mit 48-Bit-ID abgewiesen (Status)');
+  assertEq(r2.json?.error, 'key_id_mismatch', '2 Fehlercode key_id_mismatch (48 Bit abgeschaltet)');
 
   // ── 3) 12-Byte-ID, deren Schlüssel NICHT zur ID hasht → abgewiesen. ─────────
   // Letztes Hex-Zeichen verdrehen (Länge bleibt 24, Format gültig) — der
@@ -113,7 +98,6 @@ try {
   assertEq(r3.status, 403, '3 nicht-passender Schlüssel abgewiesen (Status)');
   assertEq(r3.json?.error, 'key_id_mismatch', '3 Fehlercode key_id_mismatch');
 
-  sdb.close();
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;

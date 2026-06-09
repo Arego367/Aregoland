@@ -20,7 +20,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeIdentity, signDirectory, signDirectoryRemoval } from './test-child-identity.mjs';
+import { makeIdentity, signDirectory, signDirectoryRemoval, online } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -74,6 +74,7 @@ async function del(body) {
 }
 
 let failed = false;
+let sockets = [];
 try {
   await waitForReady();
   console.log('server ready');
@@ -132,7 +133,11 @@ try {
   assertEq(stored.status, 200, '5 Eintrag liegt im Verzeichnis');
   assertEq(stored.json?.display_name, 'Opfer', '5 gespeicherter Name ist der ECHTE Opfer-Name');
 
-  // 6) Folge-Update OHNE neuen Key, gegen den Verzeichnis-Key signiert → 200.
+  // 6) Folge-Update OHNE neuen Key → 200. 374: kein Server-Schlüssel mehr; das
+  //    Opfer muss dafür per WS online sein (Schlüssel live an die Verbindung
+  //    gebunden). Erst jetzt online bringen — vor Schritt 5 hätte der WS-Login
+  //    bereits einen (leeren) Verzeichnis-Eintrag angelegt und 4b verfälscht.
+  sockets = [await online(TEST_PORT, victim)];
   const ts6 = new Date().toISOString();
   const sig6 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
     new TextEncoder().encode(victim.id + 'directory' + ts6));
@@ -199,6 +204,7 @@ try {
   console.error('\n' + (e?.message || e));
   for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
+  try { for (const s of sockets) s.close(); } catch {}
   child.kill('SIGKILL');
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}

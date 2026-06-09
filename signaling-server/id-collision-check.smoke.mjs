@@ -8,11 +8,14 @@
 //
 // Geprüft:
 //   1. Unbekannte ID → { taken: false }.
-//   2. ID mit Anker (identity_key_anchors) → { taken: true }.
-//   3. ID mit Konto (user_auth) → { taken: true }.
-//   4. ID im Verzeichnis (user_directory) → { taken: true }.
-//   5. Tombstonete/gelöschte ID (deleted_device_ids) → { taken: true }.
-//   6. Fehlender device_id-Parameter → 400.
+//   2. ID mit Konto (user_auth) → { taken: true }.
+//   3. ID im Verzeichnis (user_directory) → { taken: true }.
+//   4. Tombstonete/gelöschte ID (deleted_device_ids) → { taken: true }.
+//   5. Fehlender device_id-Parameter → 400.
+//
+// Aufgabe 374: Der frühere Schlüssel-Anker (identity_key_anchors) ist als Quelle
+// entfallen — der Server hält keinen Krypto-Schlüssel mehr. user_auth deckt jede je
+// registrierte Identität ab, daher bleibt die Kollisionsprüfung vollständig.
 //
 // Lauf: node signaling-server/id-collision-check.smoke.mjs
 
@@ -73,37 +76,30 @@ try {
   assertEq(fresh.status, 200, '1 unbekannte ID Status 200');
   assertEq(fresh.json?.taken, false, '1 unbekannte ID nicht vergeben');
 
-  // ── 2) Anker → vergeben. ─────────────────────────────────────────────────────
-  const anchored = 'AC-AAAA-11111111';
-  sdb.prepare(
-    `INSERT INTO identity_key_anchors (device_id, public_key_jwk, created_at) VALUES (?, ?, ?)`
-  ).run(anchored, JSON.stringify({ kty: 'EC', crv: 'P-256', x: 'a', y: 'b' }), now);
-  assertEq((await idTaken(anchored)).json?.taken, true, '2 verankerte ID vergeben');
-
-  // ── 3) Konto (user_auth) → vergeben. ─────────────────────────────────────────
+  // ── 2) Konto (user_auth) → vergeben. ─────────────────────────────────────────
   const account = 'AC-BBBB-22222222';
   sdb.prepare(
     `INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat) VALUES (?, 0, ?)`
   ).run(account, now);
-  assertEq((await idTaken(account)).json?.taken, true, '3 Konto-ID vergeben');
+  assertEq((await idTaken(account)).json?.taken, true, '2 Konto-ID vergeben');
 
-  // ── 4) Verzeichnis (user_directory) → vergeben. ──────────────────────────────
+  // ── 3) Verzeichnis (user_directory) → vergeben. ──────────────────────────────
   const directory = 'AC-CCCC-33333333';
   sdb.prepare(
     `INSERT INTO user_directory (device_id, updated_at) VALUES (?, ?)`
   ).run(directory, now);
-  assertEq((await idTaken(directory)).json?.taken, true, '4 Verzeichnis-ID vergeben');
+  assertEq((await idTaken(directory)).json?.taken, true, '3 Verzeichnis-ID vergeben');
 
-  // ── 5) Tombstonete ID → vergeben. ────────────────────────────────────────────
+  // ── 4) Tombstonete ID → vergeben. ────────────────────────────────────────────
   const tombstoned = 'AC-DDDD-44444444';
   sdb.prepare(
     `INSERT INTO deleted_device_ids (device_id, deleted_at) VALUES (?, ?)`
   ).run(tombstoned, now);
-  assertEq((await idTaken(tombstoned)).json?.taken, true, '5 tombstonete ID vergeben');
+  assertEq((await idTaken(tombstoned)).json?.taken, true, '4 tombstonete ID vergeben');
 
-  // ── 6) Fehlender Parameter → 400. ────────────────────────────────────────────
+  // ── 5) Fehlender Parameter → 400. ────────────────────────────────────────────
   const bad = await fetch(`${BASE}/identity/id-taken`);
-  assertEq(bad.status, 400, '6 fehlender device_id → 400');
+  assertEq(bad.status, 400, '5 fehlender device_id → 400');
 
   sdb.close();
   console.log('\nALL PASS');

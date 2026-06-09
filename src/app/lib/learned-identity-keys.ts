@@ -112,9 +112,10 @@ export async function learnIdentityKeyFromPresence(
     const { deriveDeviceIdFromJwk } = await import('@/app/auth/crypto');
     const derived = deviceIdHex(await deriveDeviceIdFromJwk(jwk));
     const claimed = deviceIdHex(deviceId);
-    // Eine kurze (48-Bit-)Bestands-ID ist das Präfix derselben Hash-Bytes —
-    // darum startsWith statt Gleichheit (spiegelt server.js deviceIdSelfCertifies).
-    if (!derived || !claimed || !derived.startsWith(claimed)) return false;
+    // 374: Nur noch volle 96-Bit-IDs (24 Hex) gelten als selbst-zertifizierend —
+    // exakte Gleichheit (spiegelt server.js deviceIdSelfCertifies). Die früheren
+    // 48-Bit-IDs sind mit dem Wegfall des Server-Ankers abgeschaltet.
+    if (!derived || claimed.length !== 24 || derived !== claimed) return false;
     storeLearnedIdentityKey(deviceId, jwk, name);
     return true;
   } catch {

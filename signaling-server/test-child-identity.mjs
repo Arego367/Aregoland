@@ -2,10 +2,13 @@
 // und signiert eine /child-link-Anfrage genau wie der Client (QRCodeScreen /
 // FamilyTab). Die Aregoland-ID ist der SHA-256-Fingerabdruck des Public-Keys —
 // Spiegelbild von src/app/auth/crypto.ts und deriveDeviceIdFromJwk in
-// server.js. Aufgabe 329a: Standard-Breite ist die bestehende 6-Byte-Form
-// (AC-XXXX-XXXXXXXX) — so prüfen alle Bestandstests weiter die Abwärtskompati-
-// bilität. `makeIdentityWide()` erzeugt die neue 12-Byte-ID (96 Bit).
+// server.js. Aufgabe 374: Standard-Breite ist die volle 12-Byte-Form (96 Bit,
+// 24 Hex). Mit dem Wegfall des Server-Schlüssel-Ankers (374) sind die kurzen
+// 48-Bit-IDs abgeschaltet — nur noch 96 Bit zertifizieren sich selbst. Tests, die
+// die Ablehnung kurzer IDs prüfen, erzeugen die 6-Byte-Form explizit mit
+// `makeIdentity({ idBytes: 6 })`.
 import { webcrypto } from 'crypto';
+import { WebSocket } from 'ws';
 
 const { subtle } = webcrypto;
 const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
@@ -20,7 +23,7 @@ function formatDeviceId(hash, idBytes) {
   return `AC-${groups.join('-')}`;
 }
 
-export async function makeChildIdentity({ idBytes = 6 } = {}) {
+export async function makeChildIdentity({ idBytes = 12 } = {}) {
   const kp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const jwk = await subtle.exportKey('jwk', kp.publicKey);
   const raw = new Uint8Array(await subtle.exportKey('raw', kp.publicKey));
@@ -37,6 +40,38 @@ export const makeIdentity = makeChildIdentity;
 // Aufgabe 329a: neue 12-Byte-ID (96 Bit, 24 Hex) wie sie der Client ab 329a für
 // frische Konten erzeugt.
 export const makeIdentityWide = () => makeChildIdentity({ idBytes: 12 });
+
+// Aufgabe 374: Bringt eine Identität per WS-Login ONLINE und hält die Verbindung
+// offen. Der Server hält keinen Schlüssel-Vorrat mehr — er prüft jede signierte
+// (HTTP-)Anfrage gegen den LIVE im WS-Login bewiesenen, nur im Arbeitsspeicher an
+// die offene Verbindung gebundenen Identitäts-Schlüssel. In Produktion hält die
+// App diese WS-Verbindung dauerhaft offen; Tests, die signierte HTTP-Endpoints
+// gegen eine Identität aufrufen, müssen sie daher zuvor online bringen und den
+// zurückgegebenen Socket bis zum Test-Ende offen halten (am Ende `ws.close()`).
+// `port` ist der Test-Port; `identity` hat die Form aus makeIdentity ({id,jwk,priv}).
+// `fsk` ist die gemeldete FSK-Stufe (Default 18 = Erwachsener; für Kind-Tests
+// `{ fsk: 0 }` übergeben, sonst hebt der MAX-Server die Kontostufe an).
+export async function online(port, identity, { watchIds = [], hideOnlineStatus = false, fsk = 18 } = {}) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws-signal`);
+  await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
+  const ts = Date.now().toString();
+  const sig = await subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, identity.priv,
+    new TextEncoder().encode(identity.id + 'auth' + ts),
+  );
+  ws.send(JSON.stringify({
+    type: 'auth', deviceId: identity.id, publicKeyJwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'), timestamp: ts,
+    watchIds, hideOnlineStatus, fsk_stufe: fsk,
+  }));
+  await new Promise((res) => {
+    const t = setTimeout(res, 1500);
+    ws.on('message', (m) => {
+      try { if (JSON.parse(m.toString()).type === 'auth_ok') { clearTimeout(t); res(); } } catch {}
+    });
+  });
+  return ws;
+}
 
 // Aufgabe 280: signiert eine GET /whoami-Anfrage als Eigentümer der ID und
 // liefert den Query-String (?sig=&ts=&pubkey=). Spiegelbild von buildWhoamiUrl

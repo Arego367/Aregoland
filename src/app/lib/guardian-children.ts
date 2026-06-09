@@ -13,6 +13,9 @@
  * Lesepfad: read-only Helfer in Aggregator + UI-Komponenten.
  */
 
+import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
+import { loadContacts } from '@/app/auth/contacts';
+
 const STORAGE_KEY = 'aregoland_linked_children';
 
 /**
@@ -248,12 +251,27 @@ export function getChildDisplayName(childId: string): string {
 }
 
 /**
- * 368c: Verankerter Identitäts-Public-Key eines verknüpften Kindes aus dem Cache.
- * Quelle für die Ende-zu-Ende-Verschlüsselung von Verwalter-Freigaben. `null`,
- * wenn das Kind nicht im Cache ist oder der Cache noch keinen Schlüssel hält
- * (älterer Stand vor dem nächsten auth_ok-Refresh).
+ * Identitäts-Public-Key eines verknüpften Kindes — Quelle für die Ende-zu-Ende-
+ * Verschlüsselung von Verwalter-Freigaben (Kontakt-/Raum-Name, Kind-Profil,
+ * Einstellungen).
+ *
+ * 374: Der Server liefert KEINEN Kind-Schlüssel mehr mit (kein Anker, kein
+ * Schlüssel-Vorrat). Der Verwalter lernt den self-zertifizierenden P-256-Schlüssel
+ * des Kindes live, sobald beide gleichzeitig online sind: der Verwalter beobachtet
+ * das Kind (Familien-Kontakt), der Schlüssel reist im Anwesenheits-Signal mit und
+ * landet im learned-identity-keys-Speicher. Reihenfolge der Quellen:
+ *   1) alter linked_children-Cache (Bestand, falls ein Server ihn noch lieferte),
+ *   2) Kontakt-Eintrag des Kindes (beim Verknüpfen per contact_reverse mit echtem
+ *      Schlüssel angelegt — der Normalfall direkt nach dem Verknüpfen),
+ *   3) live gelernter Schlüssel aus dem Anwesenheits-Signal (374, Reinstall/Sync).
+ * `null`, wenn das Kind noch nie gemeinsam online war — dann wartet die Eltern→
+ * Kind-Verschlüsselung, bis das Kind einmal erreichbar ist (konsistent mit der
+ * P2P-Grundregel „irgendwann beide online").
  */
 export function getChildPublicKey(childId: string): JsonWebKey | null {
   const c = loadLinkedChildren().find((x) => x.childId === childId);
-  return c?.publicKeyJwk ?? null;
+  if (c?.publicKeyJwk) return c.publicKeyJwk;
+  const contact = loadContacts().find((x) => x.deviceId === childId);
+  if (contact?.publicKeyJwk) return contact.publicKeyJwk;
+  return getLearnedIdentityKey(childId);
 }
