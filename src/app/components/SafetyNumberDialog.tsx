@@ -263,7 +263,7 @@ export function SafetyNumberDialog({
                 />
               </div>
               <div
-                className="rounded-xl bg-gray-900/60 border border-gray-700 px-3 py-3 font-mono text-center text-base sm:text-lg tracking-wider text-white leading-relaxed break-words"
+                className="rounded-xl bg-gray-800/50 border border-gray-700 px-3 py-3 font-mono text-center text-base sm:text-lg tracking-wider text-white leading-relaxed break-words"
                 aria-label={t("safetyNumber.numberLabel")}
               >
                 {formatSafetyNumber(sn)}
