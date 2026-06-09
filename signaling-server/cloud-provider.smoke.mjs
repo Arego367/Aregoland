@@ -25,14 +25,13 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { WebSocket } from 'ws';
 import { createServer } from 'http';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-cloud-provider-smoke.db';
 const TEST_PORT = '33743';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -321,7 +320,12 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  // 374: nur noch die VOLLE 96-Bit-ID (12 Byte, 24 Hex) zertifiziert sich selbst —
+  // Spiegelbild von deriveDeviceIdFromJwk in server.js. Kurze 48-Bit-IDs werden
+  // beim WS-Login abgelehnt und könnten nicht online gehen.
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -342,21 +346,17 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-// Aufgabe 288: WS-Auth schreibt den Verzeichnis-Schlüssel nur mit Eigentümer-
-// Nachweis (Signatur über `<id>auth<ts>`). Ohne den landet die ID nicht im
-// user_directory und der Signatur-Check der Endpoints schlüge fehl.
-async function registerUserPubkey(id) {
-  const ws = new WebSocket(WS_URL);
-  await new Promise((r) => ws.once('open', r));
-  const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
-  ws.send(JSON.stringify({
-    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk,
-    signature, timestamp: ts,
+// 374: Der Server hält keinen Schlüssel-Vorrat mehr — er prüft jede signierte
+// HTTP-Anfrage gegen den LIVE im WS-Login bewiesenen, nur im Arbeitsspeicher an
+// die offene Verbindung gebundenen Identitäts-Schlüssel (onlineIdentityKeys).
+// Eine signierende Identität muss daher per `online()` online gebracht werden und
+// die WS-Verbindung bis zum Test-Ende offen halten. `online()` erwartet die
+// {id,jwk,priv}-Form; unsere lokale Identität nutzt {deviceId,publicKeyJwk,privateKey}.
+const sockets = [];
+async function bringOnline(id) {
+  sockets.push(await online(TEST_PORT, {
+    id: id.deviceId, jwk: id.publicKeyJwk, priv: id.privateKey,
   }));
-  await new Promise((r) => setTimeout(r, 300));
-  ws.close();
-  await new Promise((r) => setTimeout(r, 100));
 }
 
 async function run() {
@@ -427,7 +427,7 @@ async function run() {
     // Test-Identity anlegen
     const alice = await generateIdentity();
     const aliceId = alice.deviceId;
-    await registerUserPubkey(alice);
+    await bringOnline(alice);
 
     // ── Block A: Adapter-Roundtrip pro Provider ─────────────────────────────
     //
@@ -809,7 +809,7 @@ async function run() {
     // ── Block D: Account-Owner-Schutz ─────────────────────────────────────
     const bob = await generateIdentity();
     const bobId = bob.deviceId;
-    await registerUserPubkey(bob);
+    await bringOnline(bob);
 
     await check('Schutz: Bob kann Alice-Account nicht in seine Chain einsetzen → 403', async () => {
       // Bob legt Top-Ordner an
@@ -859,6 +859,7 @@ async function run() {
       assertTrue(listData.accounts.every((a) => a.id !== onedriveAccountId), 'account gone from list');
     });
   } finally {
+    try { for (const s of sockets) s.close(); } catch {}
     ncMock.close();
     odMock.close();
     gdMock.close();

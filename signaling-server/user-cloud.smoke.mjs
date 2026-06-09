@@ -24,14 +24,12 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { WebSocket } from 'ws';
-import { makeIdentity, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-user-cloud-smoke.db';
 const TEST_PORT = '33742';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -100,8 +98,13 @@ async function generateIdentity() {
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', keyPair.publicKey));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  // 374: Server zertifiziert nur noch die VOLLE 96-Bit-ID (12 Byte, 24 Hex) —
+  // Spiegelbild von deriveDeviceIdFromJwk in server.js. Kurze 48-Bit-IDs werden
+  // beim WS-Login abgelehnt, damit könnte die Identität nicht online gehen.
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  const id = `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  const id = `AC-${groups.join('-')}`;
   return {
     id,
     privateKey: keyPair.privateKey,
@@ -118,28 +121,18 @@ async function signCanonical(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
-// Server-Side `verifyEcdsaSignature` liest aus `user_directory`. Wir tragen
-// den Pubkey via WS-Auth ein (Pattern wie space-node smoke 1217b/1220b).
-// Aufgabe 288: Der Verzeichnis-/Anker-Schlüssel wird NUR mit Eigentümer-Nachweis
-// gesetzt — die `auth`-Nachricht muss eine ECDSA-Signatur über `<id>auth<ts>`
-// mitschicken (287-Handshake, identisch zu signWsAuth in test-child-identity.mjs).
-// Ohne sie bleibt authOwner=false und der Pubkey landet nie im Verzeichnis,
-// womit jede spätere Signaturprüfung 401 liefert.
-async function registerUserPubkey(identity) {
-  const ws = new WebSocket(WS_URL);
-  await new Promise((r) => ws.once('open', r));
-  const timestamp = Date.now();
-  const signature = await signCanonical(identity.privateKey, `${identity.id}auth${timestamp}`);
-  ws.send(JSON.stringify({
-    type: 'auth',
-    deviceId: identity.id,
-    publicKeyJwk: identity.publicKeyJwk,
-    signature,
-    timestamp,
+// 374: Der Server hält keinen Schlüssel-Vorrat mehr — er prüft jede signierte
+// HTTP-Anfrage gegen den LIVE im WS-Login bewiesenen, nur im Arbeitsspeicher an
+// die offene Verbindung gebundenen Identitäts-Schlüssel (onlineIdentityKeys).
+// Eine Identität, die signierte Endpoints aufruft, muss daher per `online()`
+// online gebracht werden und die WS-Verbindung bis zum Test-Ende offen halten.
+// `online()` erwartet die {id,jwk,priv}-Form; unsere lokale Identität nutzt
+// {id,publicKeyJwk,privateKey}.
+const sockets = [];
+async function bringOnline(identity) {
+  sockets.push(await online(TEST_PORT, {
+    id: identity.id, jwk: identity.publicKeyJwk, priv: identity.privateKey,
   }));
-  await new Promise((r) => setTimeout(r, 300));
-  ws.close();
-  await new Promise((r) => setTimeout(r, 100));
 }
 
 async function run() {
@@ -151,8 +144,8 @@ async function run() {
   // WS-auth-Handshake den Pubkey ins user_directory schreiben darf (288).
   const OWNER = ownerIdentity.id;
   const STRANGER = strangerIdentity.id;
-  await registerUserPubkey(ownerIdentity);
-  await registerUserPubkey(strangerIdentity);
+  await bringOnline(ownerIdentity);
+  await bringOnline(strangerIdentity);
 
   // ── 1) Top-Ordner anlegen ───────────────────────────────────────────────
   let ts = Date.now();
@@ -1950,6 +1943,7 @@ try {
     for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
   }
 } finally {
+  try { for (const s of sockets) s.close(); } catch {}
   try { child.kill('SIGTERM'); } catch {}
   await new Promise((r) => setTimeout(r, 200));
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

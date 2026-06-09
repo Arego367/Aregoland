@@ -76,7 +76,11 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  // 374: Voll-Breite 96-Bit-ID (12 Bytes, 2-Byte-Gruppen) — Spiegel von
+  // deriveDeviceIdFromJwk im Server; nur diese zertifiziert sich selbst.
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -225,15 +229,20 @@ async function run() {
   const guestH = await generateIdentity();    // Helfer-Owner, NICHT berechtigt
   const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer, NICHT berechtigt
 
+  // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login
+  // bewiesenen Schlüssel (kein Schlüssel-Vorrat mehr). Founder signiert
+  // subscription-init + ACL-Publish + Knoten-Claim, guestNodeClaimer signiert
+  // seinen Knoten-Claim — beide ZUERST online bringen (und WS offen halten),
+  // sonst scheitern die folgenden HTTP-Aufrufe mit 401/403. Die offene
+  // founderWs dient zugleich als Sender in den beschränkten Kanal.
+  const founderWs = await authUser(founder.deviceId, founder);
+  await authUser(guestNodeClaimer.deviceId, guestNodeClaimer);
+
   // Founder-Anker + Lese-Allowlist für ch-mod (ch-open bleibt ungelistet = offen).
   await initSubscription(SPACE, founder);
   await publishAcl(SPACE, founder, [
     { channel_id: 'ch-mod', reader_ids: [founder.deviceId, readerH.deviceId] },
   ], 1);
-
-  // pubkeys registrieren (verifyEcdsaSignature braucht user_directory-Eintrag).
-  const founderWs = await authUser(founder.deviceId, founder);
-  await authUser(guestNodeClaimer.deviceId, guestNodeClaimer);
 
   // Founder postet in den beschränkten Kanal (182k-Join-Gate lässt ihn rein).
   await joinRoom(founderWs, MOD_ROOM);

@@ -19,7 +19,7 @@ import { dirname, resolve } from 'path';
 import { createServer } from 'http';
 import crypto from 'crypto';
 import { webcrypto } from 'crypto';
-import { makeIdentity, signDirectory } from './test-child-identity.mjs';
+import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -111,6 +111,7 @@ async function syncReminders(ident, list) {
 }
 
 let failed = false;
+let sockets = [];
 try {
   await new Promise((r) => mock.listen(MOCK_PORT, r));
   await waitForReady();
@@ -118,6 +119,9 @@ try {
 
   const bob = await makeIdentity();
   assertEq((await post('/directory', await signDirectory(bob, { displayName: bob.id }))).status, 200, `directory ${bob.id}`);
+  // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen
+  // Schlüssel geprüft — bob online bringen und Verbindung offen halten.
+  sockets.push(await online(TEST_PORT, bob));
 
   // Web-Push-Abo registrieren (endpoint = lokaler Mock).
   const subscription = {
@@ -182,6 +186,7 @@ try {
   failed = true;
   console.error('\n' + (e?.message || e));
 } finally {
+  try { for (const s of sockets) s.close(); } catch {}
   child.kill('SIGTERM');
   mock.close();
   await new Promise((r) => setTimeout(r, 200));

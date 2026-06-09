@@ -25,6 +25,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-storage-provider-smoke.db';
@@ -95,7 +96,10 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  // 374: Server zertifiziert nur die volle 96-Bit-ID (12 Byte, 2-Byte-Gruppen).
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -112,17 +116,13 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
+// 374: Bringt eine Identität per WS-Login ONLINE und hält die Verbindung offen.
+// Der Server prüft signierte HTTP-Anfragen (PUT/DELETE) gegen den LIVE im
+// WS-Login bewiesenen, nur im Arbeitsspeicher an die offene Verbindung
+// gebundenen Schlüssel — der Socket muss bis zum Test-Ende offen bleiben.
+const sockets = [];
 async function registerUserPubkey(id) {
-  const ws = new WebSocket(WS_URL);
-  await new Promise((r) => ws.once('open', r));
-  const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
-  ws.send(JSON.stringify({
-    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk, signature, timestamp: ts,
-  }));
-  await new Promise((r) => setTimeout(r, 300));
-  ws.close();
-  await new Promise((r) => setTimeout(r, 100));
+  sockets.push(await online(TEST_PORT, { id: id.deviceId, jwk: id.publicKeyJwk, priv: id.privateKey }));
 }
 // Registriert `space_id` mit `founder` als Gründer (public_spaces) — die Quelle,
 // die getSpaceFounderId für die 266b-Gründer-Sperre liest.
@@ -340,6 +340,7 @@ try {
     for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
   }
 } finally {
+  try { for (const s of sockets) s.close(); } catch {}
   try { child.kill('SIGTERM'); } catch {}
   await new Promise((r) => setTimeout(r, 200));
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

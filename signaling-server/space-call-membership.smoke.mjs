@@ -21,6 +21,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-call-membership-smoke.db';
@@ -56,7 +57,11 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  // 374: Voll-Breite 96-Bit-ID (12 Bytes, 2-Byte-Gruppen) — Spiegel von
+  // deriveDeviceIdFromJwk im Server; nur diese zertifiziert sich selbst.
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -138,6 +143,7 @@ async function run() {
     }
   });
 
+  const sockets = [];
   try {
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
@@ -150,6 +156,11 @@ async function run() {
     const outsider = await generateIdentity();   // Nicht-Mitglied
     const spaceId = 'space-smoke-202g';
     const openSpaceId = 'space-smoke-202g-open'; // ohne publizierte Allowlist
+
+    // 374: Der Gründer signiert HTTP-Anfragen (subscription + ACL-Publish). Der
+    // Server prüft sie gegen den live im WS-Login bewiesenen Schlüssel — Gründer
+    // online bringen und Socket bis Test-Ende offen halten.
+    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18 }));
 
     // Founder-Anker (Trial-Abo) anlegen.
     await check('setup: subscription init (Founder-Anker) → 200', async () => {
@@ -202,6 +213,7 @@ async function run() {
     });
 
   } finally {
+    for (const s of sockets) { try { s.close(); } catch {} }
     child.kill('SIGKILL');
   }
 

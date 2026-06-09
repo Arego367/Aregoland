@@ -22,6 +22,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-call-routing-smoke.db';
@@ -136,7 +137,11 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  // 374: Voll-Breite 96-Bit-ID (12 Bytes, 2-Byte-Gruppen) — Spiegel von
+  // deriveDeviceIdFromJwk im Server; nur diese zertifiziert sich selbst.
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 
 // Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
@@ -199,6 +204,8 @@ async function joinCall(ws, spaceId) {
   await new Promise(r => setTimeout(r, 80));
 }
 
+const sockets = [];
+
 async function run() {
   await waitForReady();
 
@@ -215,7 +222,10 @@ async function run() {
 
   const founderIdentity = await generateDaemonIdentity();
   const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
-  await registerUserPubkey(FOUNDER, founderIdentity);
+  // 374: Der Gründer signiert die HTTP-/space-node/claim-Anfrage. Der Server
+  // prüft sie gegen den live im WS-Login bewiesenen Schlüssel — Gründer online
+  // bringen und Socket bis Test-Ende offen halten (statt nur kurz registrieren).
+  sockets.push(await online(TEST_PORT, { id: FOUNDER, jwk: founderIdentity.publicKeyJwk, priv: founderIdentity.privateKey }, { fsk: 18 }));
 
   // Haus-weiter Knoten + scoped Knoten.
   const haus = await pairAndAuth({
@@ -340,11 +350,13 @@ async function run() {
 
 try {
   await run();
+  for (const s of sockets) { try { s.close(); } catch {} }
   child.kill('SIGTERM');
   process.exit(0);
 } catch (err) {
   console.error('FAIL:', err.message);
   for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  for (const s of sockets) { try { s.close(); } catch {} }
   child.kill('SIGTERM');
   process.exit(1);
 }

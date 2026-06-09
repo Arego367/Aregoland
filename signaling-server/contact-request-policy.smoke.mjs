@@ -21,6 +21,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-contact-request-policy-smoke.db';
@@ -60,8 +61,11 @@ async function deriveDeviceId(publicKeyJwk) {
   );
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  // 374: Server zertifiziert nur noch die volle 96-Bit-ID (12 Byte, 24 Hex).
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -127,6 +131,7 @@ async function run() {
     }
   });
 
+  const sockets = [];
   try {
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
@@ -137,6 +142,14 @@ async function run() {
     const victim = await generateIdentity();  // Ziel, das das Flag setzt
     const alice = await generateIdentity();    // der Anfragende
     const mallory = await generateIdentity();  // fremder Signierer
+
+    // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen
+    // Schlüssel geprüft. Alice signiert /contact-request → sie muss online sein
+    // (Erwachsene, fsk 18). Victim signiert nur seine eigene Policy (GET/POST mit
+    // mitgeliefertem, selbst-zertifizierendem 96-Bit-Schlüssel) und MUSS offline
+    // bleiben: der letzte Check erwartet, dass die Anfrage ans offline-Ziel NICHT
+    // zugestellt wird (delivered=false). Mallory ist der fremde Signierer (offline).
+    sockets.push(await online(TEST_PORT, { id: alice.deviceId, jwk: alice.publicKeyJwk, priv: alice.privateKey }, { fsk: 18 }));
 
     await check('Default ohne Eintrag → GET accept=true', async () => {
       const { status, data } = await getPolicy(victim);
@@ -181,6 +194,7 @@ async function run() {
       assertEq(req.data.buffered, false, 'buffered (live-only)');
     });
   } finally {
+    try { for (const s of sockets) s.close(); } catch {}
     child.kill('SIGTERM');
     await new Promise((r) => setTimeout(r, 200));
   }

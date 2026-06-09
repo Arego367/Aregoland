@@ -17,7 +17,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, makeIdentity, signChildLink, signDirectory } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signDirectory, online } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -74,6 +74,7 @@ async function callPush(caller, targetId, room, permit, tamper = false) {
 }
 
 let failed = false;
+let sockets = [];
 try {
   await waitForReady();
   console.log('server ready');
@@ -89,6 +90,15 @@ try {
   for (const u of [guardian, friend, stranger, adult]) {
     assertEq((await post('/directory', await signDirectory(u, { displayName: u.id }))).status, 200, `directory ${u.id}`);
   }
+  // 374: /push/call prüft die Anrufer-Signatur gegen den live im WS-Login
+  // bewiesenen Schlüssel. Jeder Anrufer (guardian/friend/stranger) muss online
+  // sein — Erwachsene mit fsk 18. childIdent/adult sind reine Ziele und signieren
+  // hier nichts → bleiben offline.
+  sockets = [
+    await online(TEST_PORT, guardian, { fsk: 18 }),
+    await online(TEST_PORT, friend, { fsk: 18 }),
+    await online(TEST_PORT, stranger, { fsk: 18 }),
+  ];
   // Kind anlegen + Verwalter-Beziehung (guardian_1 = guardian) — Kind signiert.
   assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, 'child-link');
 
@@ -138,6 +148,7 @@ try {
   failed = true;
   console.error('\n' + (e?.message || e));
 } finally {
+  try { for (const s of sockets) s.close(); } catch {}
   child.kill('SIGTERM');
   await new Promise((r) => setTimeout(r, 200));
   process.exit(failed ? 1 : 0);

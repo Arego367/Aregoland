@@ -18,13 +18,12 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { WebSocket } from 'ws';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-is-child-lookup-smoke.db';
 const TEST_PORT = '33751';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -63,8 +62,11 @@ async function deriveDeviceId(publicKeyJwk) {
   );
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  // 374: Server zertifiziert nur noch die volle 96-Bit-ID (12 Byte, 24 Hex).
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -77,23 +79,6 @@ async function generateIdentity() {
   const deviceId = await deriveDeviceId(publicKeyJwk);
   return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
-// Aufgabe 288: WS-Auth schreibt den Verzeichnis-Schlüssel nur mit Eigentümer-
-// Nachweis (Signatur über `<id>auth<ts>`). Ohne den landet die ID nicht im
-// user_directory und der Lookup-Signaturcheck schlüge fehl.
-async function registerUserPubkey(id) {
-  const ws = new WebSocket(WS_URL);
-  await new Promise((r) => ws.once('open', r));
-  const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
-  ws.send(JSON.stringify({
-    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk,
-    signature, timestamp: ts,
-  }));
-  await new Promise((r) => setTimeout(r, 300));
-  ws.close();
-  await new Promise((r) => setTimeout(r, 100));
-}
-
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
@@ -115,6 +100,7 @@ async function run() {
     }
   });
 
+  const sockets = [];
   try {
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
@@ -127,7 +113,12 @@ async function run() {
 
     const alice = await generateIdentity();
     const aliceId = alice.deviceId;
-    await registerUserPubkey(alice);
+    // 374: /is-child/lookup prüft die Aufrufer-Signatur gegen den LIVE im WS-Login
+    // bewiesenen Schlüssel (onlineIdentityKeys) — kein mitgelieferter pubkey, kein
+    // Verzeichnis-Schlüssel mehr. Alice muss online sein UND die Verbindung bis
+    // Testende offen halten (früher reichte ein kurzer WS-Login, der den Schlüssel
+    // im user_directory ablegte). Erwachsene Aufruferin → fsk 18.
+    sockets.push(await online(TEST_PORT, { id: alice.deviceId, jwk: alice.publicKeyJwk, priv: alice.privateKey }, { fsk: 18 }));
     const targets = ['ARGSMK298-T1', 'ARGSMK298-T2'];
 
     await check('Ohne Header/Signatur → 401, kein Kind-Status', async () => {
@@ -214,6 +205,7 @@ async function run() {
       assertEq(data.error, 'rate_limit', 'error');
     });
   } finally {
+    try { for (const s of sockets) s.close(); } catch {}
     child.kill('SIGTERM');
     await new Promise((r) => setTimeout(r, 200));
   }

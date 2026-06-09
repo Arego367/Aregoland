@@ -24,6 +24,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-join-request-smoke.db';
@@ -66,7 +67,9 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -101,6 +104,7 @@ async function run() {
     }
   });
 
+  const sockets = [];
   try {
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
@@ -115,6 +119,11 @@ async function run() {
     const mallory = await generateIdentity();    // Angreifer ohne Gründer-Schlüssel
     const joiner = 'AC-SMOKE-JOINER';            // anfragender Nutzer (offline)
     const spaceId = 'space-smoke-185e';
+
+    // 374: signierte HTTP-Anfragen prüft der Server gegen den live im WS-Login
+    // bewiesenen Schlüssel. Der Gründer signiert list/respond → online bringen,
+    // Socket offen halten. Mallory bleibt offline (Negativfälle).
+    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }));
 
     // Eine echte Beitrittsanfrage anlegen (kein Auth nötig — das ist Phase 1).
     await check('setup: Beitrittsanfrage stellen → 200', async () => {
@@ -225,6 +234,7 @@ async function run() {
       assertEq(data.ok, true, 'ok');
     });
   } finally {
+    try { for (const s of sockets) s.close(); } catch {}
     child.kill('SIGTERM');
     await new Promise((r) => setTimeout(r, 200));
   }

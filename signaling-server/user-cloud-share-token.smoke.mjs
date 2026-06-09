@@ -24,6 +24,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-share-token-smoke.db';
@@ -93,7 +94,12 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  // 374: nur noch die VOLLE 96-Bit-ID (12 Byte, 24 Hex) zertifiziert sich selbst —
+  // Spiegelbild von deriveDeviceIdFromJwk in server.js. Kurze 48-Bit-IDs werden
+  // beim WS-Login abgelehnt und könnten nicht online gehen.
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 
 async function generateIdentity() {
@@ -117,20 +123,17 @@ async function signCanonical(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
-// Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
-// Nachweis (Signatur über `<id>auth<ts>`).
-async function registerUserPubkey(id) {
-  const ws = new WebSocket(WS_URL);
-  await new Promise((r) => ws.once('open', r));
-  const ts = Date.now();
-  const signature = await signCanonical(id.privateKey, `${id.deviceId}auth${ts}`);
-  ws.send(JSON.stringify({
-    type: 'auth', deviceId: id.deviceId, publicKeyJwk: id.publicKeyJwk,
-    signature, timestamp: ts,
+// 374: Der Server hält keinen Schlüssel-Vorrat mehr — er prüft jede signierte
+// HTTP-Anfrage gegen den LIVE im WS-Login bewiesenen, nur im Arbeitsspeicher an
+// die offene Verbindung gebundenen Identitäts-Schlüssel (onlineIdentityKeys).
+// Eine signierende Identität muss daher per `online()` online gebracht werden und
+// die WS-Verbindung bis zum Test-Ende offen halten. `online()` erwartet die
+// {id,jwk,priv}-Form; unsere lokale Identität nutzt {deviceId,publicKeyJwk,privateKey}.
+const sockets = [];
+async function bringOnline(id) {
+  sockets.push(await online(TEST_PORT, {
+    id: id.deviceId, jwk: id.publicKeyJwk, priv: id.privateKey,
   }));
-  await new Promise((r) => setTimeout(r, 300));
-  ws.close();
-  await new Promise((r) => setTimeout(r, 100));
 }
 
 // Test-Datei via Folder+Upload-URL+Commit anlegen — vollständiger Pfad statt
@@ -192,8 +195,8 @@ async function run() {
   const strangerIdentity = await generateIdentity();
   const OWNER = ownerIdentity.deviceId;
   const STRANGER = strangerIdentity.deviceId;
-  await registerUserPubkey(ownerIdentity);
-  await registerUserPubkey(strangerIdentity);
+  await bringOnline(ownerIdentity);
+  await bringOnline(strangerIdentity);
 
   const FILE_ID = await createTestFile(OWNER, ownerIdentity);
   console.log('  ✓ Vorbedingung: Testdatei angelegt');
@@ -439,10 +442,11 @@ async function run() {
 }
 
 run()
-  .then(() => { child.kill(); process.exit(0); })
+  .then(() => { try { for (const s of sockets) s.close(); } catch {} child.kill(); process.exit(0); })
   .catch((err) => {
     process.stderr.write(`\nSmoke-Test fehlgeschlagen: ${err.message}\n${err.stack}\n`);
     for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+    try { for (const s of sockets) s.close(); } catch {}
     child.kill();
     process.exit(1);
   });

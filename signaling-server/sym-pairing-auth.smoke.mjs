@@ -23,6 +23,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-sym-pairing-smoke.db';
@@ -65,7 +66,9 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -113,6 +116,7 @@ async function run() {
     }
   });
 
+  const sockets = [];
   try {
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
@@ -127,6 +131,11 @@ async function run() {
     const mallory = await generateIdentity();  // Angreifer ohne Alices Schlüssel
     const victim = 'AC-SMOKE-VICTIM';          // Opfer-Inbox (offline → buffered)
     const payload = encodeSharePayload(alice);
+
+    // 374: signierte HTTP-Anfragen prüft der Server gegen den live im WS-Login
+    // bewiesenen Schlüssel. Alice signiert /sym-pairing → online bringen, Socket
+    // offen halten. Mallory bleibt offline (Negativfälle).
+    sockets.push(await online(TEST_PORT, { id: alice.deviceId, jwk: alice.publicKeyJwk, priv: alice.privateKey }));
 
     // ── /sym-pairing ──────────────────────────────────────────────────────────
 
@@ -209,6 +218,8 @@ async function run() {
     // Eigener Sender (bob), damit das Rate-Limit unabhängig von Alice zählt.
     const bob = await generateIdentity();
     const victim2 = 'AC-SMOKE-VICTIM2';
+    // bob signiert /sym-removal → ebenfalls online bringen.
+    sockets.push(await online(TEST_PORT, { id: bob.deviceId, jwk: bob.publicKeyJwk, priv: bob.privateKey }));
 
     await check('sym-removal: unsigniert → 401 signature_required', async () => {
       const res = await fetch(`${BASE}/sym-removal/${encodeURIComponent(victim2)}`, {
@@ -252,6 +263,7 @@ async function run() {
       assertEq(data.buffered, false, 'buffered (live-only)');
     });
   } finally {
+    try { for (const s of sockets) s.close(); } catch {}
     child.kill('SIGTERM');
     await new Promise((r) => setTimeout(r, 200));
   }
