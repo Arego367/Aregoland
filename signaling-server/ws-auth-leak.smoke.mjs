@@ -30,6 +30,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import Database from 'better-sqlite3';
 import { makeChildIdentity, makeIdentity, signChildLink, signWsAuth } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -142,13 +143,22 @@ try {
     'Kind signiert: B in guardians');
 
   // ── 288: SCHREIB-Seite — Anker-Schlüssel nur mit Eigentümer-Nachweis ───────
-  // Liefert den im Verzeichnis hinterlegten Anker-Schlüssel (oder null, wenn
-  // keiner gesetzt ist).
-  async function getDirKey(id) {
-    const r = await fetch(`${BASE}/directory/public-key?device_id=${encodeURIComponent(id)}`);
-    if (r.status !== 200) return null;
-    const j = await r.json().catch(() => null);
-    return j?.public_key_jwk ?? null;
+  // 374 (Punkt 2/3): Den verankerten Schlüssel (identity_key_anchors, 283) liefert
+  // KEIN Endpunkt mehr aus — das Verzeichnis hält nur Name + ID, der frühere
+  // /directory/public-key ist entfernt. Den Anker lesen wir daher direkt aus der
+  // Test-DB (oder null, wenn keiner gesetzt ist).
+  function getDirKey(id) {
+    const sdb = new Database(TEST_DB);
+    try {
+      const row = sdb.prepare(
+        `SELECT public_key_jwk FROM identity_key_anchors WHERE device_id = ?`,
+      ).get(id);
+      return row?.public_key_jwk ? JSON.parse(row.public_key_jwk) : null;
+    } catch {
+      return null;
+    } finally {
+      sdb.close();
+    }
   }
 
   // T = frische Ziel-ID, noch ohne Verzeichnis-Eintrag. Der Angreifer kennt nur

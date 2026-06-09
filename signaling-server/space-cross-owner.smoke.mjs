@@ -224,21 +224,16 @@ async function run() {
     });
   }
 
-  // ── Block E (vor A, weil A den Lookup braucht — der Sender muss den
-  // Pubkey des Empfängers holen können) ─────────────────────────────────
+  // ── Block E — 374 (Punkt 1+2): Der Sender holt den Pubkey des Empfängers
+  // NICHT mehr vom Server, sondern live aus dem gelernten Identitäts-Speicher
+  // (P2P, learned-identity-keys). Das Verzeichnis hält nur Name + ID; der frühere
+  // /directory/public-key ist entfernt und darf KEINEN Schlüssel mehr liefern. ──
   {
     const res = await fetch(`${BASE}/directory/public-key?device_id=${encodeURIComponent(bobId)}`);
-    assertEq(res.status, 200, 'E1 status');
-    assertJsonContentType(res, 'E1 content-type');
-    const data = await res.json();
-    assertTrue(data.public_key_jwk && data.public_key_jwk.kty === 'EC', 'E1 jwk shape');
-    await pass('E1 directory public-key lookup liefert JWK');
-  }
-  {
-    const res = await fetch(`${BASE}/directory/public-key?device_id=does-not-exist`);
-    assertEq(res.status, 404, 'E2 status');
-    assertJsonContentType(res, 'E2 content-type');
-    await pass('E2 directory public-key unknown → 404');
+    const data = await res.json().catch(() => null);
+    assertTrue(res.status !== 200 || !data?.public_key_jwk,
+      'E1 /directory/public-key liefert KEINEN Schlüssel mehr (374)');
+    await pass('E1 /directory/public-key ist entfernt (374)');
   }
 
   // ── Block A — Cross-Owner-Roundtrip ────────────────────────────────────

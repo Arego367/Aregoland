@@ -58,8 +58,12 @@ async function post(body) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-async function getPublicKey(id) {
-  const r = await fetch(`${BASE}/directory/public-key?device_id=${encodeURIComponent(id)}`);
+// 374 (Punkt 2): /directory/public-key ist entfernt — das Verzeichnis hält nur
+// noch Name + ID (367), KEINEN Krypto-Schlüssel mehr. Existenz + Name des
+// Eintrags prüfen wir über den reinen Namens-Pfad /directory/name (404 = kein
+// Eintrag). Der Anti-Hijack-Schutz von POST/DELETE /directory bleibt unverändert.
+async function getDirEntry(id) {
+  const r = await fetch(`${BASE}/directory/name?device_id=${encodeURIComponent(id)}`);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function del(body) {
@@ -117,16 +121,16 @@ try {
   assertEq(r4.json?.error, 'timestamp_expired', '4 abgelaufener Timestamp Fehler');
 
   // 4b) Bis hier darf KEIN Eintrag fürs Opfer entstanden sein.
-  const before = await getPublicKey(victim.id);
+  const before = await getDirEntry(victim.id);
   assertEq(before.status, 404, '4b Opfer hat nach Angriffen KEINEN Eintrag');
 
-  // 5) Echte, vom Inhaber signierte Registrierung → 200, Key liegt im Verzeichnis.
+  // 5) Echte, vom Inhaber signierte Registrierung → 200, Eintrag liegt im Verzeichnis.
   const r5 = await post(await signDirectory(victim, { displayName: 'Opfer' }));
   assertEq(r5.status, 200, '5 gültige Registrierung Status');
   assertEq(r5.json?.ok, true, '5 gültige Registrierung ok');
-  const stored = await getPublicKey(victim.id);
-  assertEq(stored.status, 200, '5 Key liegt im Verzeichnis');
-  assertEq(stored.json?.public_key_jwk?.x, victim.jwk.x, '5 gespeicherter Key ist der ECHTE Opfer-Key');
+  const stored = await getDirEntry(victim.id);
+  assertEq(stored.status, 200, '5 Eintrag liegt im Verzeichnis');
+  assertEq(stored.json?.display_name, 'Opfer', '5 gespeicherter Name ist der ECHTE Opfer-Name');
 
   // 6) Folge-Update OHNE neuen Key, gegen den Verzeichnis-Key signiert → 200.
   const ts6 = new Date().toISOString();
@@ -149,15 +153,15 @@ try {
     signature: Buffer.from(sig7).toString('base64'), timestamp: ts7,
   });
   assertEq(r7.status, 403, '7 fremde Überschreibung abgelehnt');
-  const after = await getPublicKey(victim.id);
-  assertEq(after.json?.public_key_jwk?.x, victim.jwk.x, '7 Verzeichnis-Key bleibt der ECHTE Opfer-Key');
+  const after = await getDirEntry(victim.id);
+  assertEq(after.json?.display_name, 'Opfer neu', '7 Verzeichnis-Eintrag bleibt der ECHTE Opfer-Eintrag');
 
   // ── Aufgabe 366l: DELETE /directory verlangt denselben Eigentümer-Nachweis ──
   // 8) DELETE ohne Signatur (alter roher Angriff) → 401, Eintrag bleibt.
   const d1 = await del({ deviceId: victim.id });
   assertEq(d1.status, 401, '8 unsignierte Löschung abgelehnt');
   assertEq(d1.json?.error, 'auth_required', '8 Fehler');
-  assertEq((await getPublicKey(victim.id)).status, 200, '8 Eintrag bleibt nach unsigniertem DELETE');
+  assertEq((await getDirEntry(victim.id)).status, 200, '8 Eintrag bleibt nach unsigniertem DELETE');
 
   // 9) Angreifer signiert die Löschung mit eigenem Key → 403, Eintrag bleibt.
   const tsD9 = new Date().toISOString();
@@ -169,7 +173,7 @@ try {
   });
   assertEq(d2.status, 403, '9 fremde Löschung abgelehnt');
   assertEq(d2.json?.error, 'invalid_signature', '9 Fehler');
-  assertEq((await getPublicKey(victim.id)).status, 200, '9 Eintrag bleibt nach fremdem DELETE');
+  assertEq((await getDirEntry(victim.id)).status, 200, '9 Eintrag bleibt nach fremdem DELETE');
 
   // 10) Abgelaufener Timestamp, vom Inhaber signiert → 400, Eintrag bleibt.
   const staleD = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -181,13 +185,13 @@ try {
   });
   assertEq(d3.status, 400, '10 abgelaufene Löschung abgelehnt');
   assertEq(d3.json?.error, 'timestamp_expired', '10 Fehler');
-  assertEq((await getPublicKey(victim.id)).status, 200, '10 Eintrag bleibt nach abgelaufenem DELETE');
+  assertEq((await getDirEntry(victim.id)).status, 200, '10 Eintrag bleibt nach abgelaufenem DELETE');
 
   // 11) Echte, vom Inhaber signierte Löschung → 200, Eintrag ist weg.
   const d4 = await del(await signDirectoryRemoval(victim));
   assertEq(d4.status, 200, '11 gültige Löschung Status');
   assertEq(d4.json?.ok, true, '11 gültige Löschung ok');
-  assertEq((await getPublicKey(victim.id)).status, 404, '11 Eintrag ist nach gültigem DELETE weg');
+  assertEq((await getDirEntry(victim.id)).status, 404, '11 Eintrag ist nach gültigem DELETE weg');
 
   console.log('\nALL PASS');
 } catch (e) {

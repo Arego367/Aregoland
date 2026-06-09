@@ -5307,6 +5307,26 @@ function keyAllowedByAnchor(deviceId, jwk) {
   return jwkPublicKeyEquals(anchor, jwk);
 }
 
+// 374-B1: Wird neben einem bereits existierenden Anker (283) ein Public-Key
+// mitgeliefert, prüfen wir ihn explizit — sonst verschwände ein falscher Schlüssel
+// im generischen invalid_signature der Anker-Signaturprüfung. Liefert den Fehler-
+// Code (key_id_mismatch: hasht nicht zur ID / key_anchor_mismatch: 48-Bit-Kollision,
+// weicht vom Anker ab) oder null, wenn der Schlüssel passt. Rein additive Diagnose:
+// rejectete Fälle blieben auch ohne diese Prüfung 403, nur unspezifischer.
+async function suppliedKeyAnchorError(claimedId, jwk) {
+  if (!jwk) return null;
+  let derived = null;
+  try { derived = await deriveDeviceIdFromJwk(jwk); } catch { derived = null; }
+  if (!deviceIdSelfCertifies(derived, claimedId)) return 'key_id_mismatch';
+  if (!keyAllowedByAnchor(claimedId, jwk)) return 'key_anchor_mismatch';
+  return null;
+}
+function suppliedKeyAnchorMessage(code) {
+  return code === 'key_id_mismatch'
+    ? 'Public-Key gehört nicht zu dieser Aregoland-ID'
+    : 'Public-Key weicht vom verankerten Schlüssel dieser Aregoland-ID ab';
+}
+
 // ── Eigentümer-Nachweis (Aufgabe 306) ────────────────────────────────────────
 // Beweist, dass der Anfragende wirklich `claimedId` ist — gleiche Mechanik wie
 // /whoami (280) und /is-child/lookup (298). Zwei akzeptierte Pfade:
@@ -18593,6 +18613,14 @@ const server = createServer(async (req, res) => {
       const childAnchor = getIdentityKeyAnchor(child_id);
       let valid = false;
       if (childAnchor) {
+        // Aufgabe 283 / 374-B1: gegen den Anker prüfen; ein mitgelieferter Public-
+        // Key wird explizit validiert (key_id_mismatch / key_anchor_mismatch).
+        const keyErr = await suppliedKeyAnchorError(child_id, child_public_key_jwk);
+        if (keyErr) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
+          return;
+        }
         valid = await verifyEcdsaSignature(child_id, signature, dataToVerify);
       } else {
         if (!child_public_key_jwk) {
@@ -19619,6 +19647,12 @@ const server = createServer(async (req, res) => {
       const upgradeAnchor = getIdentityKeyAnchor(device_id);
       let sigValid = false;
       if (upgradeAnchor) {
+        const keyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+        if (keyErr) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
+          return;
+        }
         sigValid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
       } else {
         if (!public_key_jwk) {
@@ -19750,6 +19784,12 @@ const server = createServer(async (req, res) => {
       const regAnchor = getIdentityKeyAnchor(device_id);
       let regValid = false;
       if (regAnchor) {
+        const keyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+        if (keyErr) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
+          return;
+        }
         regValid = await verifyEcdsaSignature(device_id, signature, regDataToVerify);
       } else {
         if (!public_key_jwk) {
@@ -19919,9 +19959,14 @@ const server = createServer(async (req, res) => {
       // beim Wieder-Einrichten aus der PWCv1-Zustellung (368h) bzw. der Verwalter
       // aus Device-Sync (368i); akzeptierter Reinstall-Trade-off (Variante 1).
       const recoverIsChild = !!(v1 || v2);
+      // 374 (Punkt 3): public_key_jwk ist aus user_directory entfernt — die
+      // Schlüssel-Quelle ist der dauerhafte Anker (283, identity_key_anchors).
+      // Per LEFT JOIN mitliefern; Profilfelder kommen weiter aus dem Verzeichnis.
       const dirRows = db.exec(
-        `SELECT display_name, first_name, last_name, nickname, public_key_jwk
-         FROM user_directory WHERE device_id = ?`,
+        `SELECT ud.display_name, ud.first_name, ud.last_name, ud.nickname, ika.public_key_jwk
+         FROM user_directory ud
+         LEFT JOIN identity_key_anchors ika ON ika.device_id = ud.device_id
+         WHERE ud.device_id = ?`,
         [deviceId]
       );
       const profile = dirRows.length && dirRows[0].values.length
@@ -20184,6 +20229,12 @@ const server = createServer(async (req, res) => {
         const linkAnchor = getIdentityKeyAnchor(id);
         let linkValid = false;
         if (linkAnchor) {
+          const keyErr = await suppliedKeyAnchorError(id, public_key_jwk);
+          if (keyErr) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
+            return;
+          }
           linkValid = await verifyEcdsaSignature(id, signature, linkDataToVerify);
         } else {
           if (!public_key_jwk) {
@@ -22141,16 +22192,20 @@ wss.on('connection', (ws, req) => {
       }) : [];
 
       // Familien-Kontakte sammeln — mit Public Keys für automatische Kontakt-
-      // Verknüpfung. Aufgabe 368j (A3): Kinder stehen nie mit Name/Public-Key im
-      // user_directory (ihr Anker lebt in identity_key_anchors), der `r[4]`-Filter
-      // lässt sie hier fallen — es kommen faktisch nur (Mit-)Verwalter durch.
+      // Verknüpfung. Aufgabe 368j (A3): Kinder stehen nie mit Name im
+      // user_directory, der `r[4]`-Filter lässt sie hier fallen — es kommen
+      // faktisch nur (Mit-)Verwalter durch. 374 (Punkt 3): der Public-Key kommt
+      // aus dem Anker (283, identity_key_anchors), nicht mehr aus der entfernten
+      // user_directory.public_key_jwk-Spalte — derselbe P-256-Schlüssel.
       const familyIds = [...guardians, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
       let familyContacts = [];
       if (familyIds.length > 0) {
         const placeholders = familyIds.map(() => '?').join(',');
         const famRows = db.exec(
-          `SELECT device_id, display_name, first_name, last_name, public_key_jwk
-           FROM user_directory WHERE device_id IN (${placeholders})`,
+          `SELECT ud.device_id, ud.display_name, ud.first_name, ud.last_name, ika.public_key_jwk
+           FROM user_directory ud
+           LEFT JOIN identity_key_anchors ika ON ika.device_id = ud.device_id
+           WHERE ud.device_id IN (${placeholders})`,
           familyIds
         );
         if (famRows.length && famRows[0].values.length) {
