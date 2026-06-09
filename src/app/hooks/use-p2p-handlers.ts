@@ -14,7 +14,7 @@ import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { saveContact, loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import {
   buildMyProfileShare,
@@ -58,6 +58,10 @@ import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { loadBookingPending, removeBookingPending } from "@/app/lib/booking-pending";
 import { handleAbsenceRelay } from "@/app/lib/absence-sync";
 import { loadAbsencePending, removeAbsencePending } from "@/app/lib/absence-pending";
+import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
+import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
+import { deriveRoomId } from "@/app/auth/share";
+import { sendMessageWakeup } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { getActiveBlockDndForSender } from "@/app/lib/block-dnd";
@@ -264,9 +268,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         flushPendingRoomTasks(roomId);
         flushPendingBooking(roomId);
         flushPendingAbsence(roomId);
+        flushPendingWelcome(roomId);
         flushProfileShare(roomId);
       }
     });
+
+    // MLS-Welcome-Outbox (380a) — pro Peer-Room nachreichen. Ist das neue Gerät
+    // beim Bootstrap/Abgleich offline gewesen, holt der (Re-)Connect das Welcome
+    // direkt P2P nach; der Empfänger tritt der Gruppe bei (onMlsWelcome unten).
+    async function flushPendingWelcome(roomId: string) {
+      const items = loadWelcomePending(roomId);
+      for (const item of items) {
+        const ok = await manager.sendMlsWelcome(roomId, item.inner);
+        if (ok) removeWelcomePending(roomId, item.key);
+        else break;
+      }
+    }
 
     // 63a: Beim (Re-)Connect dem Kontakt das eigene aktuelle Profil schicken,
     // damit Name/Bild/Status auch nach Offline-Phasen nachgereicht werden.
@@ -849,6 +866,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       id: string; total: number; totalBytes: number; updatedAt: string;
       parts: (string | undefined)[]; received: number;
     }>();
+    // 380a: direkt P2P empfangenes MLS-Welcome → der Gruppe beitreten
+    // (handleIncomingWelcome ruft joinFromWelcome). Idempotent gegen
+    // Doppel-Zustellung; danach hält dieses Gerät den Group-State und kann
+    // Raum-Nachrichten ent-/verschlüsseln.
+    manager.onMlsWelcome((_roomId, inner) => {
+      const me = loadIdentity();
+      if (!me) return;
+      void handleIncomingWelcome(inner, me.deviceId).then((joined) => {
+        if (joined) console.info('[mls/380a] Gruppe beigetreten aus P2P-Welcome', inner.spaceId);
+      });
+    });
+
     manager.onProfileShare((_roomId, share) => {
       const senderId = share.senderDeviceId;
       if (!senderId) return;
@@ -1105,8 +1134,30 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
     swContainer?.addEventListener('message', onSwMessage);
 
+    // ── MLS-Welcome Fan-Out (380a) ─────────────────────────────────────────
+    // Der Gründer (auto-switch.ts, eine lib ohne Manager-Zugriff) feuert dieses
+    // Event pro neuem Gerät. Wir bauen die 1:1-Pair-Room auf, senden das Welcome
+    // E2E über den DataChannel und puffern bei offline-Gerät in der
+    // Welcome-Outbox (Flush beim `connected`-Status). Ist das Gerät offline,
+    // bringt ein inhaltsfreier Weck-Ruf es online — dann greift der Flush.
+    const onSendMlsWelcome = async (e: Event) => {
+      const detail = (e as CustomEvent<{ targetDeviceId: string; inner: MlsWelcomeInner }>).detail;
+      if (!detail?.targetDeviceId || !detail?.inner) return;
+      const me = loadIdentity();
+      if (!me || detail.targetDeviceId === me.deviceId) return;
+      const roomId = deriveRoomId(me.deviceId, detail.targetDeviceId);
+      manager.connect(roomId);
+      const sent = await manager.sendMlsWelcome(roomId, detail.inner);
+      if (!sent) {
+        addWelcomePending(roomId, detail.inner);
+        void sendMessageWakeup(me.deviceId, getSigningKey(me), detail.targetDeviceId);
+      }
+    };
+    window.addEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
+
     return () => {
       swContainer?.removeEventListener('message', onSwMessage);
+      window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
       manager.disconnectAll();
     };
   }, [manager]);

@@ -30,10 +30,7 @@ import {
   hasGroupForSpace,
   listGroupMemberIdentities,
 } from './group-manager';
-import {
-  deliverWelcomeToDevice,
-  type MlsWelcomeInner,
-} from './welcome';
+import type { MlsWelcomeInner } from './welcome';
 import {
   publishMlsBroadcast,
   encodeBroadcastMessage,
@@ -190,10 +187,10 @@ export async function runMlsBootstrap(args: {
 
 /** Gemeinsamer Add-Pfad für Bootstrap (340a) und Mitgliedschafts-Abgleich
  *  (340c): erzeugt EINEN Add-Commit über alle übergebenen Geräte-KeyPackages,
- *  fanout-et das Welcome an jedes neue Gerät (eigene libsignal-Session) und
- *  broadcastet den Commit an die bestehenden Mitglieder. `adds` darf nicht
- *  leer sein — sonst würde commitAddMembers einen reinen Update-Commit
- *  (Keyschedule-Rotation) ohne Welcome erzeugen. */
+ *  fanout-et das Welcome direkt P2P an jedes neue Gerät (380a) und broadcastet
+ *  den Commit an die bestehenden Mitglieder. `adds` darf nicht leer sein — sonst
+ *  würde commitAddMembers einen reinen Update-Commit (Keyschedule-Rotation) ohne
+ *  Welcome erzeugen. */
 async function commitAddsAndFanout(args: {
   myDeviceId: string;
   registrationId: number;
@@ -216,15 +213,17 @@ async function commitAddsAndFanout(args: {
         ownKeyPackage: add.encodedPublic,
         epoch: newEpoch,
       };
+      // 380a: Welcome direkt P2P statt über den entfernten Server-Relay. Die
+      // lib kennt den P2PManager nicht — der Outbox-Bridge-Listener (mit
+      // Manager-Zugriff, use-p2p-handlers.ts) baut die 1:1-Pair-Room auf, sendet
+      // E2E über den DataChannel und puffert bei offline-Gerät in der
+      // Welcome-Outbox (Flush beim `connected`-Status, Weck-Ruf bringt online).
       try {
-        await deliverWelcomeToDevice({
-          myDeviceId: args.myDeviceId,
-          targetDeviceId: add.deviceId,
-          spaceId: args.spaceId,
-          inner,
-        });
+        window.dispatchEvent(new CustomEvent('aregoland-send-mls-welcome', {
+          detail: { targetDeviceId: add.deviceId, inner },
+        }));
       } catch (err) {
-        console.warn('[mls/auto-switch] welcome an', add.deviceId, 'gescheitert', err);
+        console.warn('[mls/auto-switch] welcome-dispatch an', add.deviceId, 'gescheitert', err);
       }
     }
   }

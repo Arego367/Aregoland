@@ -21335,37 +21335,10 @@ const server = createServer(async (req, res) => {
   // Erstkontakt-Schlüssel tauschen die Geräte direkt P2P beim Verbinden aus
   // (kontosignierter id-Handshake, siehe src/app/lib/p2p-manager.ts + signal/).
 
-  // ── POST /mls/welcome-relay — MLS-Welcome an einen Empfänger relayen (1216) ──
-  // Analog zu /space-sender-key-share: Server sieht Ciphertext, online per WS,
-  // offline nur Weck-Ruf (379a: kein Inbox-Puffer mehr). Der Einladende schickt
-  // das Welcome beim nächsten gemeinsamen Online-Fenster erneut.
-  if (req.method === 'POST' && req.url === '/mls/welcome-relay') {
-    try {
-      const body = await readBody(req);
-      const { target_user_id, payload } = JSON.parse(body);
-      if (!target_user_id || !payload) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_user_id und payload erforderlich' }));
-        return;
-      }
-      const msg = JSON.stringify({ type: 'space_mls_welcome', payload });
-      const userSockets = onlineUsers.get(target_user_id);
-      let delivered = false;
-      if (userSockets) {
-        for (const ws of userSockets) {
-          if (ws.readyState === 1) { ws.send(msg); delivered = true; }
-        }
-      }
-      if (!delivered) wakeupTargetDevices(target_user_id);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, delivered }));
-    } catch (err) {
-      console.error('[mls/1216] POST /mls/welcome-relay fehlgeschlagen:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
+  // 380a: POST /mls/welcome-relay entfernt — das MLS-Welcome ist Inhalt
+  // (Group-Secrets), kein Adress-Handshake, und läuft darum (379-Regel) direkt
+  // P2P über den DataChannel des Einladenden zum neuen Gerät, nicht über den
+  // Server. Siehe src/app/lib/mls/welcome.ts + p2p-manager.sendMlsWelcome.
 
   // Aufgabe 24d: aktuelle Teilnehmer-Anzahl eines Space-Calls, damit der
   // Client vor dem WS-Join gegen child_settings.max_call_participants pruefen

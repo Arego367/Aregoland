@@ -1,8 +1,8 @@
 // 1215/1216: Lazy-Loader für ts-mls (RFC 9420 / MLS).
 //
 // Foundation 1215: Library eingebunden, Smoke-Test grün, Wire-Format-Slot
-// reserviert. Voll-Impl 1216: KeyPackage-Pool, Welcome-Verteilung über
-// libsignal-Sessions, Commit-Broadcast über WS-Relay, Group-State-Persistenz
+// reserviert. Voll-Impl 1216: KeyPackage-Pool, Welcome-Zustellung (380a: direkt
+// P2P), Commit-Broadcast über WS-Relay, Group-State-Persistenz
 // pro Gerät, Multi-Device-Sync (jedes Gerät führt eigenen MLS-State), UI-
 // Lock-Indikator, automatischer Switch ab Schwelle.
 
@@ -51,11 +51,17 @@ export {
 } from './key-package';
 
 export {
-  deliverWelcomeToDevice,
   handleIncomingWelcome,
+  isMlsWelcomeInner,
   type MlsWelcomeInner,
-  type MlsWelcomeEnvelope,
 } from './welcome';
+
+export {
+  loadWelcomePending,
+  addWelcomePending,
+  removeWelcomePending,
+  type PendingWelcomeItem,
+} from './welcome-pending';
 
 export {
   subscribeMlsBroadcast,

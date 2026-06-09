@@ -1,22 +1,18 @@
-// 1216: MLS-Welcome-Verteilung über bestehende 1:1-libsignal-Sessions.
+// 1216 / 380a: MLS-Welcome-Zustellung direkt P2P über den 1:1-DataChannel.
 //
-// Eine MLS-Welcome-Nachricht (RFC 9420 §12.4) wird genau an die neuen
-// Group-Mitglieder zugestellt — sie enthält die Group-Secrets, mit denen
-// das neue Mitglied seinen MLS-State initialisieren kann. Transport in
-// Aregoland: derselbe Pfad wie bei den Sender-Keys (1175c) — pro Empfänger
-// genau eine libsignal-Session, Server (`POST /mls/welcome-relay`) ist
-// Relay, Online-Push per WS, sonst Weck-Ruf (379a: kein Inbox-Puffer mehr).
-// Die libsignal-Session entsteht aus dem direkt P2P gelernten Pre-Key-Bundle
-// (379e: kein Server-Vorrat) — funktioniert für Gegenseiten, die live verbunden
-// waren; sonst `no_session` und der Einladende versucht es später erneut.
+// Eine MLS-Welcome-Nachricht (RFC 9420 §12.4) enthält die Group-Secrets, mit
+// denen ein neu hinzugefügtes Mitglied seinen MLS-State initialisiert. 380a:
+// das Welcome läuft NICHT mehr über einen Server-Relay (`/mls/welcome-relay`
+// entfernt) — es ist Inhalt, kein Adress-Handshake, und fällt damit unter die
+// 379-Regel „kein zentraler Server leitet Verkehr weiter". Stattdessen geht das
+// Welcome direkt P2P über die 1:1-Pair-Room des Einladenden zum neuen Gerät
+// (`sendMlsWelcome` im p2p-manager): der DataChannel verschlüsselt es E2E
+// (Signal-Session bevorzugt, sonst ECDH). Ist das Gerät offline, landet das
+// Welcome in der P2P-Outbox (`welcome-pending.ts`) und wird beim nächsten
+// gemeinsamen Online-Fenster nachgereicht (Flush beim `connected`-Status,
+// Weck-Ruf bringt den Empfänger online) — konsistent mit 379a/d.
 
-const SIGNALING_BASE_URL =
-  (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
-
-/** Inhalt des Welcome-Envelopes — wird per libsignal-Session verschlüsselt
- *  und über `/mls/welcome-relay` an den Empfänger transportiert. */
+/** Inhalt des Welcome — wird direkt über den E2E-DataChannel zugestellt. */
 export interface MlsWelcomeInner {
   v: 1;
   spaceId: string;
@@ -29,98 +25,45 @@ export interface MlsWelcomeInner {
   epoch: number;
 }
 
-export interface MlsWelcomeEnvelope {
-  sender_device_id: string;
-  target_device_id: string;
-  space_id: string;
-  /** libsignal-Ciphertext über JSON.stringify(MlsWelcomeInner). */
-  signal_message: { type: number; body: string };
+/** Plausibilitätsprüfung eines empfangenen Welcome-Inners (Wire-Struktur). */
+export function isMlsWelcomeInner(value: unknown): value is MlsWelcomeInner {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Partial<MlsWelcomeInner>;
+  return (
+    v.v === 1 &&
+    typeof v.spaceId === 'string' && !!v.spaceId &&
+    typeof v.welcome === 'string' && !!v.welcome &&
+    typeof v.ownKeyPackage === 'string' && !!v.ownKeyPackage
+  );
 }
 
-async function loadSignal() {
-  return import('@/app/lib/signal');
-}
-
-/** Verteilt ein Welcome an genau einen Empfänger-Gerät-Endpoint. Wenn keine
- *  libsignal-Session offen ist, wird sie via X3DH aufgebaut; gelingt das
- *  nicht (Empfänger hat noch kein Pre-Key-Bundle), gibt die Funktion
- *  `'no_session'` zurück und der Aufrufer kann später erneut versuchen. */
-export async function deliverWelcomeToDevice(args: {
-  myDeviceId: string;
-  targetDeviceId: string;
-  spaceId: string;
-  inner: MlsWelcomeInner;
-}): Promise<'delivered' | 'queued' | 'no_session' | 'failed'> {
-  let signal: Awaited<ReturnType<typeof loadSignal>>;
-  try {
-    signal = await loadSignal();
-  } catch {
-    return 'failed';
-  }
-  const identity = await signal.initializeSignal();
-  // libsignal-Transport ist pro Nutzer single-device: es gibt genau ein
-  // Pre-Key-Bundle je `deviceId` (379e: direkt P2P gelernt, kein Server-Vorrat),
-  // und alle 1:1-Sessions (P2P-Chat, Sender-Key-Verteilung) adressieren auf
-  // registrationId 1. Eine deviceId ist genau ein Gerät (Aufgabe 340b): weitere
-  // Geräte einer Person sind eigene deviceIds, jede mit eigenem Bundle. Darum
-  // adressiert der Welcome-Transport stabil registrationId 1; es gibt keine
-  // zweite Geräte-Dimension unter einer deviceId.
-  const SIGNAL_DEVICE_ID = 1;
-  const hasOpen = await signal.hasSignalSession(identity.store, args.targetDeviceId, SIGNAL_DEVICE_ID);
-  let session = signal.getSessionCipher(identity.store, args.targetDeviceId, SIGNAL_DEVICE_ID);
-  if (!hasOpen) {
-    const built = await signal.establishSession(identity.store, args.targetDeviceId, SIGNAL_DEVICE_ID);
-    if (!built) return 'no_session';
-    session = built;
-  }
-  const innerJson = JSON.stringify(args.inner);
-  let signalMessage: { type: number; body: string };
-  try {
-    signalMessage = await signal.signalEncrypt(session, innerJson);
-  } catch {
-    return 'failed';
-  }
-  const envelope: MlsWelcomeEnvelope = {
-    sender_device_id: args.myDeviceId,
-    target_device_id: args.targetDeviceId,
-    space_id: args.spaceId,
-    signal_message: signalMessage,
-  };
-  try {
-    const res = await fetch(`${SIGNALING_BASE_URL}/mls/welcome-relay`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ target_user_id: args.targetDeviceId, payload: envelope }),
-    });
-    if (!res.ok) return 'failed';
-    const json = await res.json();
-    return json?.delivered ? 'delivered' : 'queued';
-  } catch {
-    return 'failed';
-  }
-}
-
-/** Verarbeitet einen vom Server gepushten Welcome-Envelope. Liefert das
- *  dekodierte Inner zurück oder `null`, wenn nicht entschlüsselbar (Envelope
- *  für anderes Gerät / Session-Reset / korrupt). */
+/** Verarbeitet ein direkt P2P empfangenes Welcome: prüft die Wire-Struktur und
+ *  tritt der MLS-Gruppe bei (`joinFromWelcome`). Idempotent — ein doppelt
+ *  zugestelltes oder veraltetes Welcome (State existiert schon) wird übersprungen.
+ *  Liefert `true`, wenn dieses Gerät danach einen Group-State für den Raum hält. */
 export async function handleIncomingWelcome(
-  envelope: MlsWelcomeEnvelope,
+  inner: MlsWelcomeInner,
   myDeviceId: string,
-): Promise<MlsWelcomeInner | null> {
-  if (envelope.target_device_id !== myDeviceId) return null;
-  if (!envelope.signal_message) return null;
+): Promise<boolean> {
+  if (!isMlsWelcomeInner(inner)) return false;
   try {
-    const signal = await loadSignal();
-    const identity = await signal.initializeSignal();
-    // registrationId 1: libsignal-Transport ist pro Nutzer single-device (siehe
-    // deliverWelcomeToDevice) — alle 1:1-Sessions adressieren den Peer auf 1.
-    const session = signal.getSessionCipher(identity.store, envelope.sender_device_id, 1);
-    const json = await signal.signalDecrypt(session, envelope.signal_message);
-    const inner = JSON.parse(json) as MlsWelcomeInner;
-    if (inner?.v !== 1 || typeof inner.welcome !== 'string') return null;
-    return inner;
+    const signal = await import('@/app/lib/signal');
+    const { registrationId } = await signal.initializeSignal();
+    // Dynamischer Import bricht den statischen Zyklus index ↔ group-manager.
+    const { joinFromWelcome, hasGroupForSpace } = await import('./group-manager');
+    // Idempotent: schon Mitglied (Welcome doppelt zugestellt / veraltete Epoch)
+    // → kein zweiter Beitritt, kein zweiter PrivateKeyPackage-Konsum.
+    if (await hasGroupForSpace(inner.spaceId, registrationId)) return true;
+    await joinFromWelcome({
+      myDeviceId,
+      registrationId,
+      spaceId: inner.spaceId,
+      welcome: inner.welcome,
+      ownKeyPackage: inner.ownKeyPackage,
+    });
+    return true;
   } catch (err) {
-    console.warn('[mls/welcome] incoming envelope nicht entschluesselbar', err);
-    return null;
+    console.warn('[mls/welcome] Beitritt aus P2P-Welcome fehlgeschlagen', err);
+    return false;
   }
 }

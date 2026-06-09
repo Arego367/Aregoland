@@ -36,6 +36,7 @@ import { isBlocked } from '@/app/auth/contacts';
 import { shouldDropFromUnknown } from '@/app/lib/menschen-unknown';
 import { loadIdentity } from '@/app/auth/identity';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
+import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 
 export type P2PStatus =
   | 'connecting'
@@ -206,6 +207,8 @@ type ReadReceiptCb = (roomId: string, msgIds: string[]) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => void;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => void;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
+/** 380a: direkt P2P empfangenes MLS-Welcome (RFC 9420 §12.4). */
+type MlsWelcomeCb = (roomId: string, inner: MlsWelcomeInner) => void;
 
 // ── Calendar Invitation Messages ──────────────────────────────────────────────
 
@@ -516,6 +519,7 @@ export class P2PManager {
   private groupMessageCb: GroupMessageCb | null = null;
   private groupEventCb: GroupEventCb | null = null;
   private profileShareCb: ProfileShareCb | null = null;
+  private mlsWelcomeCb: MlsWelcomeCb | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
   private chatClearCb: ((roomId: string) => void) | null = null;
@@ -610,6 +614,7 @@ export class P2PManager {
   onGroupMessage(cb: GroupMessageCb) { this.groupMessageCb = cb; }
   onGroupEvent(cb: GroupEventCb) { this.groupEventCb = cb; }
   onProfileShare(cb: ProfileShareCb) { this.profileShareCb = cb; }
+  onMlsWelcome(cb: MlsWelcomeCb) { this.mlsWelcomeCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
   onChatClear(cb: (roomId: string) => void) { this.chatClearCb = cb; }
@@ -928,6 +933,22 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify({ _t: 'absence_relay', ...msg }), 'absence_relay');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * Sendet ein MLS-Welcome (RFC 9420 §12.4) verschlüsselt über den DataChannel
+   * (380a). Ersetzt den alten Server-Relay `/mls/welcome-relay`: das Welcome ist
+   * Inhalt (Group-Secrets), kein Adress-Handshake, und läuft darum direkt P2P
+   * über die 1:1-Pair-Room zum neuen Gerät. Der DataChannel verschlüsselt es E2E.
+   */
+  async sendMlsWelcome(roomId: string, inner: MlsWelcomeInner): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(inner), 'mls_welcome');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -1722,6 +1743,15 @@ export class P2PManager {
           try {
             const evt = JSON.parse(text) as P2PGroupEvent;
             if (evt._t === 'group_event' && evt.groupId) this.groupEventCb?.(c.roomId, evt);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'mls_welcome') {
+          // 380a: direkt P2P zugestelltes MLS-Welcome — Empfänger tritt der
+          // Gruppe bei (handleIncomingWelcome → joinFromWelcome via Callback).
+          try {
+            const inner = JSON.parse(text) as MlsWelcomeInner;
+            if (inner?.v === 1 && typeof inner.welcome === 'string' && inner.spaceId) {
+              this.mlsWelcomeCb?.(c.roomId, inner);
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'profile_share') {
           try {
