@@ -293,15 +293,16 @@ export default function App() {
       });
     });
 
-    // 380a: eigenes öffentliches MLS-KeyPackage einmal proaktiv erzeugen + cachen,
-    // damit JEDES Gerät es zuverlässig im id-Handshake anbietet (p2p-manager liest
-    // den gecachten String synchron). Ohne das offeriert ein nie selbst
-    // ge-bootstrapptes Gerät kein KeyPackage und könnte keiner MLS-Gruppe
-    // beitreten. Fire-and-forget: der WASM-Load läuft nur beim allerersten Start,
-    // danach ist es ein billiger localStorage-Treffer.
+    // 380a/381: eigenen MLS-Handshake-Pool proaktiv füllen, damit JEDES Gerät
+    // im id-Handshake frische KeyPackages anbietet (p2p-manager liest den
+    // gecachten Pool synchron). Ohne das offeriert ein nie selbst ge-bootstrapptes
+    // Gerät kein KeyPackage und könnte keiner MLS-Gruppe beitreten; mit nur einem
+    // KP scheiterte der zweite/dritte Beitritt (verbrauchte private Hälfte).
+    // Fire-and-forget: WASM läuft nur beim Nachlegen, sonst billiger
+    // localStorage-Treffer.
     import('@/app/lib/mls/key-package')
-      .then(({ getOrCreateHandshakeKeyPackage }) => getOrCreateHandshakeKeyPackage(identity.deviceId))
-      .catch((err) => console.warn('[App] MLS-Handshake-KeyPackage konnte nicht erzeugt werden:', err));
+      .then(({ replenishHandshakeKeyPackages }) => replenishHandshakeKeyPackages(identity.deviceId))
+      .catch((err) => console.warn('[App] MLS-Handshake-Pool konnte nicht gefüllt werden:', err));
 
     // Für jeden persistierten Chat eine Verbindung starten
     const chats = loadPersistedChats();

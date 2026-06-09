@@ -54,8 +54,13 @@ export interface P2PIdentityInfo {
   signalCapable?: boolean;
   /** 379e: signiertes Live-Pre-Key-Bundle der Gegenseite (id-Handshake). */
   signalBundle?: LocalSignalBundle;
-  /** 379e: öffentliches MLS-KeyPackage der Gegenseite (Wire-Form, Base64). */
+  /** 379e: öffentliches MLS-KeyPackage der Gegenseite (Wire-Form, Base64).
+   *  Vor 381: Einzelwert; ab 381 nur noch für Rückwärtskompat gesetzt. */
   mlsKeyPackage?: string;
+  /** 381: Pool öffentlicher MLS-KeyPackages der Gegenseite (Wire-Form, Base64).
+   *  Je MLS-Add wird eines konsumiert, damit ein Gerät mehreren Gruppen
+   *  nacheinander beitreten kann. */
+  mlsKeyPackages?: string[];
 }
 
 export interface P2PIncomingMessage {
@@ -1542,11 +1547,22 @@ export class P2PManager {
           const payload = JSON.parse(c.identityPayload);
           payload.signalCapable = !!this.signalStore;
           if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
-          // 379e: eigenes öffentliches MLS-KeyPackage mitschicken, falls schon
-          // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte String).
+          // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
+          // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
+          // konsumiert die Gegenseite eines, sodass dieses Gerät mehreren Gruppen
+          // nacheinander beitreten kann. `mlsKeyPackage` (Einzelwert) bleibt für
+          // alte Clients während des Rollouts gesetzt.
           try {
-            const mlsKp = localStorage.getItem('aregoland_mls_handshake_keypackage');
-            if (mlsKp) payload.mlsKeyPackage = mlsKp;
+            const rawPool = localStorage.getItem('aregoland_mls_handshake_pool');
+            const pool = rawPool ? (JSON.parse(rawPool) as unknown) : null;
+            if (Array.isArray(pool) && pool.length) {
+              payload.mlsKeyPackages = pool;
+              payload.mlsKeyPackage = pool[0];
+            } else {
+              // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
+              const legacy = localStorage.getItem('aregoland_mls_handshake_keypackage');
+              if (legacy) { payload.mlsKeyPackages = [legacy]; payload.mlsKeyPackage = legacy; }
+            }
           } catch { /* kein localStorage */ }
           const payloadStr = JSON.stringify(payload);
           const encrypted = await this.encryptForConn(c, payloadStr, 'id');
@@ -1609,15 +1625,22 @@ export class P2PManager {
                 } catch { /* ignorieren → ECDH-Fallback */ }
               }
             }
-            // 379e: öffentliches MLS-KeyPackage der Gegenseite lernen (für den
-            // MLS-Add beim Gruppen-Bootstrap, ersetzt den Server-Vorrat).
-            if (info.mlsKeyPackage && info.deviceId) {
-              const peerId = this.peerForRoom(c.roomId) || info.deviceId;
-              if (peerId === info.deviceId) {
-                try {
-                  const { storeLearnedKeyPackage } = await import('@/app/lib/mls/key-package');
-                  storeLearnedKeyPackage(info.deviceId, info.mlsKeyPackage);
-                } catch { /* ignorieren */ }
+            // 379e/381: öffentliche MLS-KeyPackages der Gegenseite lernen (Pool
+            // für den MLS-Add beim Gruppen-Bootstrap, ersetzt den Server-Vorrat).
+            // Ab 381 ein Pool (`mlsKeyPackages`); `mlsKeyPackage` (Einzelwert) wird
+            // für alte Clients weiter akzeptiert.
+            {
+              const learnedKps = Array.isArray(info.mlsKeyPackages)
+                ? info.mlsKeyPackages
+                : (info.mlsKeyPackage ? [info.mlsKeyPackage] : []);
+              if (learnedKps.length && info.deviceId) {
+                const peerId = this.peerForRoom(c.roomId) || info.deviceId;
+                if (peerId === info.deviceId) {
+                  try {
+                    const { storeLearnedKeyPackages } = await import('@/app/lib/mls/key-package');
+                    storeLearnedKeyPackages(info.deviceId, learnedKps);
+                  } catch { /* ignorieren */ }
+                }
               }
             }
           } catch { /* ignorieren */ }

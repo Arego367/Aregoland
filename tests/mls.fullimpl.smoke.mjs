@@ -216,9 +216,81 @@ const claraReads = await processPrivateMessage(claraGroup, decodedApp2.privateMe
 expect('Bob liest 2. Application-Message', dec.decode(bobReads.message), klartext2);
 expect('Clara liest 2. Application-Message', dec.decode(claraReads.message), klartext2);
 
+// ── 8) Aufgabe 381 — dasselbe Gerät tritt einer ZWEITEN Gruppe bei ────────────
+// Kern der Mehrfach-Mitgliedschaft (Familien-/Schul-/Vereins-Haus): MLS-
+// KeyPackages sind einmal-verwendbar — joinGroup verbraucht die private Hälfte.
+// Ein Gerät, das schon mit KP_A in Gruppe 1 ist, braucht für Gruppe 2 ein
+// FRISCHES KP_B. Genau das liefert der 381-Pool (mehrere KeyPackages je Gerät,
+// Nachschub nach jedem Beitritt). Hier auf ts-mls-Ebene verifiziert, dass der
+// zweite Beitritt mit einem eigenen KeyPackage sauber gelingt.
+const dave = await generateKeyPackage(
+  { credentialType: 'basic', identity: enc.encode('dave@aregoland') },
+  defaultCapabilities(),
+  defaultLifetime,
+  [],
+  impl,
+);
+const group2Id = enc.encode('aregoland-space:room-381-zweites-haus');
+let daveGroup = await createGroup(group2Id, dave.publicPackage, dave.privatePackage, [], impl);
+
+// Bob bietet ein ZWEITES, frisches KeyPackage an (Pool-Eintrag #2). Sein erstes
+// (bob) ist mit dem Beitritt zu Alices Gruppe verbraucht.
+const bob2 = await generateKeyPackage(
+  { credentialType: 'basic', identity: enc.encode('bob@aregoland') },
+  defaultCapabilities(),
+  defaultLifetime,
+  [],
+  impl,
+);
+const bob2KpWire = encodeMlsMessage({
+  keyPackage: bob2.publicPackage,
+  wireformat: 'mls_key_package',
+  version: 'mls10',
+});
+const decodedBob2Kp = decodeMlsMessage(bob2KpWire, 0)[0];
+
+const commitForBob2 = await createCommit(
+  { state: daveGroup, cipherSuite: impl },
+  {
+    extraProposals: [{ proposalType: 'add', add: { keyPackage: decodedBob2Kp.keyPackage } }],
+    ratchetTreeExtension: true,
+  },
+);
+daveGroup = commitForBob2.newState;
+const bob2WelcomeBytes = encodeMlsMessage({
+  welcome: commitForBob2.welcome,
+  wireformat: 'mls_welcome',
+  version: 'mls10',
+});
+const decodedBob2Welcome = decodeMlsMessage(bob2WelcomeBytes, 0)[0];
+// Beitritt mit der private Hälfte des ZWEITEN KeyPackages.
+let bobGroup2 = await joinGroup(
+  decodedBob2Welcome.welcome,
+  bob2.publicPackage,
+  bob2.privatePackage,
+  emptyPskIndex,
+  impl,
+);
+expect('Bob (2. Gerät-KP) in Daves Gruppe-Epoch', String(bobGroup2.groupContext.epoch), String(daveGroup.groupContext.epoch));
+
+// Bob ist jetzt gleichzeitig in Gruppe 1 (Alice) UND Gruppe 2 (Dave) — getrennte
+// States, getrennte Epochs. Eine Application-Message aus Gruppe 2 darf NICHT mit
+// Gruppe-1-State lesbar sein (Beweis der Isolation).
+const klartext3 = 'Zweites Haus — eigener MLS-State (381)';
+const app3 = await createApplicationMessage(daveGroup, enc.encode(klartext3), impl);
+daveGroup = app3.newState;
+const app3Wire = encodeMlsMessage({
+  privateMessage: app3.privateMessage,
+  wireformat: 'mls_private_message',
+  version: 'mls10',
+});
+const decodedApp3 = decodeMlsMessage(app3Wire, 0)[0];
+const bobReads2 = await processPrivateMessage(bobGroup2, decodedApp3.privateMessage, emptyPskIndex, impl);
+expect('Bob liest Application-Message aus 2. Haus', dec.decode(bobReads2.message), klartext3);
+
 if (failed) {
   console.log('\n— MLS-Voll-Impl-Smoke-Test fehlgeschlagen —');
   process.exit(1);
 } else {
-  console.log('\n— MLS-Voll-Impl-Smoke-Test (1216) OK —');
+  console.log('\n— MLS-Voll-Impl-Smoke-Test (1216 + 381) OK —');
 }

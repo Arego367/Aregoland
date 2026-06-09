@@ -42,10 +42,12 @@ export {
   storePrivatePackages,
   takePrivatePackage,
   peekPrivatePackage,
-  // 379e: Server-Vorrat raus — Live-P2P-Austausch:
+  // 379e: Server-Vorrat raus — Live-P2P-Austausch; 381: Pool/Nachschub:
   fetchKeyPackageForUser,
-  getOrCreateHandshakeKeyPackage,
+  getHandshakeKeyPackages,
+  replenishHandshakeKeyPackages,
   storeLearnedKeyPackage,
+  storeLearnedKeyPackages,
   KEY_PACKAGE_BATCH_SIZE,
   type GeneratedKeyPackage,
 } from './key-package';

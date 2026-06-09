@@ -1,12 +1,17 @@
-// 1216 / 379e: MLS-KeyPackage-Verwaltung pro Gerät.
+// 1216 / 379e / 381: MLS-KeyPackage-Verwaltung pro Gerät.
 //
 // Jedes Gerät erzeugt KeyPackages (RFC 9420 §10) und behält die privaten Hälften
 // lokal. 379e: Der Server hält KEINEN KeyPackage-Vorrat mehr (`/mls/keypackages*`
-// entfernt). Stattdessen schickt jedes Gerät EIN öffentliches KeyPackage direkt
-// P2P im id-Handshake mit; die Gegenseite legt es lokal ab (learned-Store) und
-// nutzt es beim MLS-Add. Ist für ein Gerät noch kein KeyPackage gelernt (nie live
-// verbunden), wird es beim Bootstrap übersprungen — wie früher ein Gerät ohne
-// veröffentlichtes KeyPackage.
+// entfernt). Stattdessen schickt jedes Gerät seine öffentlichen KeyPackages
+// direkt P2P im id-Handshake mit; die Gegenseite legt sie lokal ab
+// (learned-Store) und nutzt sie beim MLS-Add. Ist für ein Gerät noch kein
+// KeyPackage gelernt (nie live verbunden), wird es beim Bootstrap übersprungen.
+//
+// 381: KeyPackages sind einmal-verwendbar (jeder Beitritt verbraucht eine private
+// Hälfte). Damit ein Gerät MEHREREN Gruppen nacheinander beitreten kann
+// (Familien-, Schul-, Vereins-Haus), bietet es nicht eines, sondern einen POOL
+// frischer KeyPackages an und füllt ihn nach jedem Beitritt nach. Details unten
+// am Pool-Abschnitt.
 
 import { loadMls } from './index';
 import { bytesToBase64, base64ToBytes } from './group-store';
@@ -119,6 +124,11 @@ export function takePrivatePackage(encodedPublic: string): string | null {
   if (priv) {
     delete bag.byPublic[encodedPublic];
     writeBag(bag);
+    // 381: Die private Hälfte ist jetzt verbraucht (Gruppen-Beitritt/-Bootstrap).
+    // Das zugehörige öffentliche KeyPackage darf nicht weiter im Handshake-Pool
+    // angeboten werden — sonst adressierte ein zweiter Add dieselbe, schon
+    // verbrauchte Hälfte und der Beitritt schlüge fehl.
+    pruneFromHandshakePool(encodedPublic);
   }
   return priv;
 }
@@ -127,47 +137,142 @@ export function peekPrivatePackage(encodedPublic: string): string | null {
   return readBag().byPublic?.[encodedPublic] ?? null;
 }
 
-// ── Live-P2P-Austausch (379e) ────────────────────────────────────────────────
-// Statt Server-Vorrat: ein eigenes öffentliches KeyPackage geht im id-Handshake
-// raus (lazy erzeugt + gecacht), gelernte fremde KeyPackages liegen pro Geräte-ID
-// lokal. Beides in localStorage, weil klein und einzeln konsumierbar.
+// ── Live-P2P-Austausch (379e / 381-Pool) ─────────────────────────────────────
+// Statt Server-Vorrat: ein POOL eigener öffentlicher KeyPackages geht im
+// id-Handshake raus (lazy erzeugt + gecacht), gelernte fremde KeyPackages liegen
+// als Pool pro Geräte-ID lokal. Beides in localStorage, weil klein und einzeln
+// konsumierbar.
+//
+// 381 — warum ein Pool statt eines Einzel-KP: MLS-KeyPackages sind
+// einmal-verwendbar — der Gruppen-Beitritt verbraucht die private Hälfte
+// (`takePrivatePackage`). Aregoland ist auf Mehrfach-Mitgliedschaft ausgelegt
+// (ein Kind gleichzeitig im Familien-, Schul- und Vereins-Haus). Ein einzelnes
+// gecachtes KeyPackage trüge nur den ERSTEN Beitritt; jeder weitere scheiterte
+// an der schon verbrauchten privaten Hälfte. Darum:
+//   * Anbieter-Seite: HANDSHAKE_POOL_TARGET frische KeyPackages vorrätig, im
+//     Handshake als Array (`mlsKeyPackages`) angeboten, nach jedem Beitritt
+//     nachgefüllt (replenishHandshakeKeyPackages).
+//   * Add-Seite: fetchKeyPackageForUser KONSUMIERT je Add eines aus dem
+//     gelernten Pool, sodass zweiter/dritter Add ein noch unverbrauchtes
+//     KeyPackage nutzt.
+// Greifen zwei Gründer dasselbe gelernte KP (Welcome-Kollision), heilt das über
+// die reconcile-Schleife: das betroffene Gerät bleibt „fehlend" und wird im
+// nächsten Tick mit dem nächsten Pool-KP erneut ge-addet.
 
-const HANDSHAKE_KP_KEY = 'aregoland_mls_handshake_keypackage';
+/** Zielgröße des lokalen Handshake-Pools — so viele unverbrauchte eigene
+ *  KeyPackages bietet das Gerät gleichzeitig im id-Handshake an. */
+export const HANDSHAKE_POOL_TARGET = 8;
+
+/** Obergrenze gelernter KeyPackages pro fremder Geräte-ID (Speicher-Schutz). */
+const LEARNED_POOL_CAP = 32;
+
+const HANDSHAKE_POOL_KEY = 'aregoland_mls_handshake_pool';
+/** 379e-Einzel-Key — nur noch zur Migration in den Pool gelesen. */
+const LEGACY_HANDSHAKE_KP_KEY = 'aregoland_mls_handshake_keypackage';
 const LEARNED_KP_KEY = 'aregoland_mls_learned_keypackages';
 
-/** Erzeugt (einmalig, gecacht) das eigene öffentliche KeyPackage für den
- *  id-Handshake und behält die private Hälfte lokal. Liefert die Wire-Form
- *  (Base64). loadMls (WASM) läuft nur beim ersten Aufruf je Gerät. */
-export async function getOrCreateHandshakeKeyPackage(identity: string): Promise<string> {
+function readHandshakePool(): string[] {
   try {
-    const cached = localStorage.getItem(HANDSHAKE_KP_KEY);
-    if (cached) return cached;
+    const raw = localStorage.getItem(HANDSHAKE_POOL_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw) as unknown;
+      if (Array.isArray(arr)) return arr.filter((x): x is string => typeof x === 'string' && !!x);
+    }
+    // Migration vom Einzel-KP (379e → 381): vorhandenes gecachtes KeyPackage
+    // einmalig als Pool-Startwert übernehmen.
+    const legacy = localStorage.getItem(LEGACY_HANDSHAKE_KP_KEY);
+    if (legacy) return [legacy];
   } catch { /* quota/none */ }
-  const batch = await generateKeyPackageBatch(identity, 1);
-  storePrivatePackages(batch);
-  const encodedPublic = batch[0]?.encodedPublic ?? '';
-  try { if (encodedPublic) localStorage.setItem(HANDSHAKE_KP_KEY, encodedPublic); } catch { /* quota */ }
-  return encodedPublic;
+  return [];
 }
 
-function readLearned(): Record<string, string> {
-  try { return JSON.parse(localStorage.getItem(LEARNED_KP_KEY) ?? '{}') as Record<string, string>; }
-  catch { return {}; }
+function writeHandshakePool(pool: string[]): void {
+  try { localStorage.setItem(HANDSHAKE_POOL_KEY, JSON.stringify(pool)); } catch { /* quota */ }
 }
 
-/** Legt ein im id-Handshake empfangenes KeyPackage einer Geräte-ID ab. */
-export function storeLearnedKeyPackage(peerDeviceId: string, encodedPublic: string): void {
-  if (!peerDeviceId || !encodedPublic) return;
+function pruneFromHandshakePool(encodedPublic: string): void {
+  const pool = readHandshakePool();
+  const next = pool.filter(p => p !== encodedPublic);
+  if (next.length !== pool.length) writeHandshakePool(next);
+}
+
+/** Liefert den aktuell gecachten Handshake-Pool synchron (öffentliche
+ *  KeyPackages, Wire-Form Base64), gefiltert auf solche mit noch vorhandener
+ *  privater Hälfte — für den id-Handshake-Versand, ohne WASM. */
+export function getHandshakeKeyPackages(): string[] {
+  return readHandshakePool().filter(p => peekPrivatePackage(p) !== null);
+}
+
+/** Stellt sicher, dass der Handshake-Pool HANDSHAKE_POOL_TARGET unverbrauchte
+ *  eigene KeyPackages enthält: verbrauchte/verwaiste (private Hälfte weg) raus,
+ *  fehlende via frischem Batch auffüllen, private Hälften lokal ablegen. WASM
+ *  läuft nur beim tatsächlichen Nachlegen. Beim App-Start und nach jedem
+ *  Beitritt/Bootstrap aufrufen (fire-and-forget genügt). */
+export async function replenishHandshakeKeyPackages(identity: string): Promise<string[]> {
+  // Verbrauchte oder verwaiste Einträge entfernen — eine private Hälfte MUSS
+  // existieren, sonst kann das Gerät den Beitritt mit diesem KP nicht abschließen.
+  let pool = readHandshakePool().filter(p => peekPrivatePackage(p) !== null);
+  const missing = HANDSHAKE_POOL_TARGET - pool.length;
+  if (missing > 0) {
+    const batch = await generateKeyPackageBatch(identity, missing);
+    storePrivatePackages(batch);
+    pool = pool.concat(batch.map(b => b.encodedPublic));
+  }
+  writeHandshakePool(pool);
+  // Legacy-Einzel-Key aufräumen, falls noch vorhanden (einmalige Migration).
+  try { localStorage.removeItem(LEGACY_HANDSHAKE_KP_KEY); } catch { /* egal */ }
+  return pool;
+}
+
+function readLearned(): Record<string, string[]> {
   try {
-    const map = readLearned();
-    map[peerDeviceId] = encodedPublic;
-    localStorage.setItem(LEARNED_KP_KEY, JSON.stringify(map));
-  } catch { /* quota */ }
+    const raw = JSON.parse(localStorage.getItem(LEARNED_KP_KEY) ?? '{}') as Record<string, unknown>;
+    const out: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string' && !!x);
+      else if (typeof v === 'string' && v) out[k] = [v]; // Migration: Einzel-KP → Pool
+    }
+    return out;
+  } catch { return {}; }
 }
 
-/** Liefert das direkt P2P gelernte KeyPackage einer Geräte-ID (= ein Gerät,
- *  Aufgabe 340b) oder `null`, wenn noch keins gelernt wurde. Ersetzt den
- *  früheren Server-Abruf (379e). */
+function writeLearned(map: Record<string, string[]>): void {
+  try { localStorage.setItem(LEARNED_KP_KEY, JSON.stringify(map)); } catch { /* quota */ }
+}
+
+/** Legt im id-Handshake empfangene KeyPackages einer Geräte-ID als Pool ab
+ *  (Vereinigung mit schon Gelerntem, dedupliziert, auf LEARNED_POOL_CAP
+ *  gedeckelt — älteste fliegen bei Überlauf raus). */
+export function storeLearnedKeyPackages(peerDeviceId: string, encodedPublics: string[]): void {
+  if (!peerDeviceId || !encodedPublics?.length) return;
+  const map = readLearned();
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  for (const kp of (map[peerDeviceId] ?? []).concat(encodedPublics)) {
+    if (!kp || seen.has(kp)) continue;
+    seen.add(kp);
+    merged.push(kp);
+  }
+  map[peerDeviceId] = merged.slice(Math.max(0, merged.length - LEARNED_POOL_CAP));
+  writeLearned(map);
+}
+
+/** Rückwärtskompatibler Einzel-Eintrag (delegiert an den Pool-Pfad). */
+export function storeLearnedKeyPackage(peerDeviceId: string, encodedPublic: string): void {
+  if (encodedPublic) storeLearnedKeyPackages(peerDeviceId, [encodedPublic]);
+}
+
+/** Konsumiert (entnimmt) EIN gelerntes KeyPackage der Geräte-ID für einen
+ *  MLS-Add — je Add ein noch unverbrauchtes (381). FIFO. Liefert `null`, wenn
+ *  der Pool leer ist; das Gerät wird dann im nächsten reconcile-Tick (nach
+ *  frischem Handshake-Nachschub) nachgezogen. Ersetzt den früheren
+ *  Server-Abruf (379e) und das Einzel-KP (381). */
 export async function fetchKeyPackageForUser(deviceId: string): Promise<string | null> {
-  return readLearned()[deviceId] ?? null;
+  const map = readLearned();
+  const pool = map[deviceId];
+  if (!pool?.length) return null;
+  const kp = pool.shift()!;
+  if (pool.length) map[deviceId] = pool; else delete map[deviceId];
+  writeLearned(map);
+  return kp;
 }

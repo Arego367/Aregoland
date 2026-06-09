@@ -19,7 +19,7 @@ import {
   bytesToBase64,
   base64ToBytes,
 } from './group-store';
-import { takePrivatePackage, peekPrivatePackage } from './key-package';
+import { takePrivatePackage, peekPrivatePackage, replenishHandshakeKeyPackages } from './key-package';
 import { loadMls } from './index';
 import { DEFAULT_MLS_CIPHERSUITE_NAME } from './ciphersuite';
 import { cacheEpochSecret } from './cloud-exporter-cache';
@@ -146,6 +146,9 @@ export async function bootstrapGroup(args: {
     state,
     encodedKeyPackage: args.encodedKeyPackage,
   });
+  // 381: Falls das Bootstrap-KP aus dem Handshake-Pool stammte, ist seine private
+  // Hälfte nun verbraucht — Pool nachfüllen (idempotent, no-op wenn schon voll).
+  void replenishHandshakeKeyPackages(args.myDeviceId).catch(() => { /* best effort */ });
   return { state, encodedKeyPackage: args.encodedKeyPackage };
 }
 
@@ -194,6 +197,9 @@ export async function joinFromWelcome(args: {
     state,
     encodedKeyPackage: args.ownKeyPackage,
   });
+  // 381: Der Beitritt hat eine private Hälfte verbraucht — Handshake-Pool
+  // nachfüllen, damit dieses Gerät noch weiteren MLS-Gruppen beitreten kann.
+  void replenishHandshakeKeyPackages(args.myDeviceId).catch(() => { /* best effort */ });
   return { state, encodedKeyPackage: args.ownKeyPackage };
 }
 
