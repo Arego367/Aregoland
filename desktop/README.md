@@ -25,7 +25,14 @@ cargo tauri build                # nativer Build (.AppImage/.deb auf Linux, .exe
 ## CI-Builds
 
 Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut auf Tag `desktop-v*`
-Linux- und Windows-Binaries und hängt sie ans Release.
+(oder manuell via `workflow_dispatch`) die Installer und hängt sie samt
+`SHA256SUMS` ans Forgejo-Release. Der eigentliche Build läuft per SSH auf dem
+Aregoland-Server (`desktop/release.sh`).
+
+`DESKTOP_PLATFORMS` wählt die Plattformen (Komma-Liste aus `windows`, `linux`).
+**Default: `windows`** (Aufgabe 375c — Windows zuerst). Windows-Installer
+(`*-setup.exe`, NSIS) werden via `cargo-xwin` aus Linux cross-kompiliert;
+MSI/WiX (braucht Wine) und die Linux-Bundles folgen später.
 
 ## Cross-Device-Pfad
 

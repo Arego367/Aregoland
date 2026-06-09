@@ -2,19 +2,28 @@
 # Aregoland Desktop — Release-Build (Aufgabe 1227a, Card 10.4 PC-Wolke).
 #
 # Wird vom Forgejo-Workflow `desktop-release.yml` per SSH auf dem Aregoland-
-# Server aufgerufen. Erzeugt Linux- und Windows-Binaries, legt einen Forgejo-
-# Release an und hängt die Artefakte als Assets an. Pattern wie
-# `android/release-aab.sh`.
+# Server aufgerufen oder direkt dort ausgeführt. Erzeugt die Installer der
+# gewählten Plattformen, legt einen Forgejo-Release an und hängt die Artefakte
+# als Assets an. Pattern wie `android/release-aab.sh`.
 #
-# Usage:  ./release.sh <tag>        # z.B. ./release.sh desktop-v0.1.0
-#         ./release.sh --skip-build # Artefakte aus vorigem Lauf nochmal hochladen
+# Plattform-Auswahl (Aufgabe 375c — zunächst nur Windows):
+#   DESKTOP_PLATFORMS  Komma-Liste aus { windows, linux }. Default: windows.
+#                      Linux/Mac folgen später (Mac nur auf einem Mac baubar).
+#
+# Windows-Installer (`*-setup.exe`, NSIS) werden via cargo-xwin aus Linux
+# cross-kompiliert. MSI/WiX braucht zusätzlich Wine und ist hier bewusst
+# ausgelassen — der NSIS-Setup-Installer deckt den Windows-Download ab.
+#
+# Usage:  ./release.sh <tag>                       # z.B. ./release.sh desktop-v0.1.0
+#         DESKTOP_PLATFORMS=windows,linux ./release.sh desktop-v0.1.0
 #
 # Server-Voraussetzungen (einmaliges Setup):
 #   - rustup + stable-Toolchain
 #   - cargo-tauri@2              (`cargo install tauri-cli --version "^2.0"`)
-#   - cargo-xwin                 (`cargo install cargo-xwin`)
-#   - Windows-MSVC-Target        (`rustup target add x86_64-pc-windows-msvc`)
-#   - Linux-Build-Pakete         (libwebkit2gtk-4.1-dev libssl-dev libgtk-3-dev
+#   - Windows:  cargo-xwin       (`cargo install cargo-xwin`)
+#               Windows-MSVC-Target (`rustup target add x86_64-pc-windows-msvc`)
+#               clang + lld      (cargo-xwin-Linker)
+#   - Linux:    Build-Pakete     (libwebkit2gtk-4.1-dev libssl-dev libgtk-3-dev
 #                                  libayatana-appindicator3-dev librsvg2-dev
 #                                  patchelf file fakeroot)
 #   - pnpm 9+
@@ -32,28 +41,72 @@ TAG="${1:-}"
 log() { printf "[desktop-release] %s\n" "$*"; }
 fail() { printf "[desktop-release] FEHLER: %s\n" "$*" >&2; exit 1; }
 
-# Schritt 1 — Web-Bundle bauen (gemeinsam mit den anderen Build-Targets).
-log "Web-Bundle bauen…"
-cd "${REPO_ROOT}"
-pnpm install --frozen-lockfile
-pnpm build
+# rustup/cargo in den PATH holen (non-login-Shell aus SSH-Workflow).
+[[ -f "${HOME}/.cargo/env" ]] && . "${HOME}/.cargo/env"
 
-# Schritt 2 — Linux-Bundle nativ.
-log "Linux-Bundle (AppImage + deb)…"
-cd "${DESKTOP_DIR}"
-cargo tauri build --bundles deb,appimage
+# Plattform-Auswahl. Default windows (Aufgabe 375c).
+PLATFORMS="${DESKTOP_PLATFORMS:-windows}"
+build_linux=false; build_windows=false
+IFS=',' read -ra _plats <<< "${PLATFORMS}"
+for p in "${_plats[@]}"; do
+  case "$(echo "$p" | tr -d '[:space:]')" in
+    linux)   build_linux=true ;;
+    windows) build_windows=true ;;
+    "")      ;;
+    *) fail "Unbekannte Plattform '${p}' in DESKTOP_PLATFORMS (erlaubt: windows, linux)" ;;
+  esac
+done
+${build_linux} || ${build_windows} || fail "Keine Plattform gewählt (DESKTOP_PLATFORMS=${PLATFORMS})"
+log "Plattformen: linux=${build_linux} windows=${build_windows}"
 
-# Schritt 3 — Windows-Bundle via cargo-xwin (MSVC-Cross-Compile).
-log "Windows-Bundle (msi + nsis)…"
-cargo tauri build --bundles msi,nsis --runner cargo-xwin --target x86_64-pc-windows-msvc
+# Schritt 1 — Web-Bundle sicherstellen. Der Server hält dist-app über den
+# Auto-Deploy stets aktuell (es ist die Quelle von app.aregoland.eu), und
+# tauri.conf.json -> frontendDist zeigt genau darauf. Wir verwenden dieses
+# Bundle direkt, statt es neu zu bauen — ein In-Place-Neubau würde die Live-App
+# kurzzeitig stören (restart-frontend.sh macht dafür einen atomaren Swap).
+# Nur falls dist-app fehlt (frischer Server), bauen wir es einmalig.
+WEB_DIST="${REPO_ROOT}/dist-app"
+if [[ ! -d "${WEB_DIST}" || -z "$(ls -A "${WEB_DIST}" 2>/dev/null)" ]]; then
+  log "dist-app fehlt — Web-Bundle einmalig bauen…"
+  cd "${REPO_ROOT}"
+  pnpm install --frozen-lockfile
+  pnpm exec vite build --outDir dist-app --emptyOutDir
+else
+  log "dist-app vorhanden (Auto-Deploy-Stand) — wird verwendet."
+fi
 
-# Schritt 4 — Artefakte einsammeln.
+# Schritt 2 — Icon-Set sicherstellen. Der Windows-Build braucht icon.ico;
+# das Repo hält nur die Quell-PNG. `cargo tauri icon` erzeugt das vollständige
+# Set (icon.ico, icon.icns, *.png) aus der Quell-PNG.
+if [[ "${build_windows}" == true && ! -f "${DESKTOP_DIR}/icons/icon.ico" ]]; then
+  log "icon.ico fehlt — Icon-Set aus icon.png erzeugen…"
+  ( cd "${DESKTOP_DIR}" && cargo tauri icon icons/icon.png )
+fi
+
+# Schritt 3 — Linux-Bundle nativ (optional).
+if [[ "${build_linux}" == true ]]; then
+  log "Linux-Bundle (AppImage + deb)…"
+  cd "${DESKTOP_DIR}"
+  cargo tauri build --bundles deb,appimage
+fi
+
+# Schritt 4 — Windows-Bundle via cargo-xwin (MSVC-Cross-Compile, NSIS-Setup).
+if [[ "${build_windows}" == true ]]; then
+  log "Windows-Bundle (NSIS-Setup)…"
+  cd "${DESKTOP_DIR}"
+  cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc
+fi
+
+# Schritt 5 — Artefakte einsammeln.
 LINUX_BUNDLE_DIR="${DESKTOP_DIR}/target/release/bundle"
 WIN_BUNDLE_DIR="${DESKTOP_DIR}/target/x86_64-pc-windows-msvc/release/bundle"
 
-mapfile -t ARTIFACTS < <(find "${LINUX_BUNDLE_DIR}/deb" "${LINUX_BUNDLE_DIR}/appimage" \
-  "${WIN_BUNDLE_DIR}/msi" "${WIN_BUNDLE_DIR}/nsis" \
-  -maxdepth 1 -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*.msi" -o -name "*-setup.exe" \) 2>/dev/null)
+FIND_DIRS=()
+${build_linux}   && FIND_DIRS+=("${LINUX_BUNDLE_DIR}/deb" "${LINUX_BUNDLE_DIR}/appimage")
+${build_windows} && FIND_DIRS+=("${WIN_BUNDLE_DIR}/nsis")
+
+mapfile -t ARTIFACTS < <(find "${FIND_DIRS[@]}" \
+  -maxdepth 1 -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*-setup.exe" \) 2>/dev/null)
 
 [[ ${#ARTIFACTS[@]} -gt 0 ]] || fail "Keine Artefakte gefunden — Build-Output prüfen"
 log "Artefakte (${#ARTIFACTS[@]}):"
@@ -61,7 +114,7 @@ for f in "${ARTIFACTS[@]}"; do
   log "  $(basename "$f") — $(stat -c%s "$f") Bytes"
 done
 
-# Schritt 5 — Forgejo-Release anlegen + Artefakte als Assets anhängen.
+# Schritt 6 — Forgejo-Release anlegen + Artefakte als Assets anhängen.
 [[ -f "${FORGEJO_ENV}" ]] || fail "Forgejo-Env fehlt: ${FORGEJO_ENV}"
 set -a; . "${FORGEJO_ENV}"; set +a
 : "${FORGEJO_BASE:?FORGEJO_BASE muss gesetzt sein}"
@@ -95,8 +148,7 @@ $(for f in "${ARTIFACTS[@]}"; do
     case "$name" in
       *.AppImage) echo "| Linux (AppImage) | \`$name\` |" ;;
       *.deb) echo "| Linux (Debian/Ubuntu) | \`$name\` |" ;;
-      *.msi) echo "| Windows (MSI) | \`$name\` |" ;;
-      *-setup.exe) echo "| Windows (NSIS-Installer) | \`$name\` |" ;;
+      *-setup.exe) echo "| Windows (Installer) | \`$name\` |" ;;
     esac
   done)
 
@@ -118,7 +170,7 @@ NOTE
   log "Release angelegt (id=${RELEASE_ID})"
 fi
 
-# Schritt 6 — alle Artefakte einzeln hochladen.
+# Schritt 7 — alle Artefakte einzeln hochladen.
 for f in "${ARTIFACTS[@]}"; do
   name=$(basename "$f")
   log "Lade hoch: ${name}…"
@@ -130,7 +182,7 @@ for f in "${ARTIFACTS[@]}"; do
   log "  → ${URL}"
 done
 
-# Schritt 7 — SHA256SUMS-Asset (Standard-`sha256sum`-Format). Der Download-Tab
+# Schritt 8 — SHA256SUMS-Asset (Standard-`sha256sum`-Format). Der Download-Tab
 # (Aufgabe 375) liest diese Datei und zeigt pro Installer die Prüfsumme an.
 # Dateinamen = Basenames der Artefakte, identisch zu den Asset-Namen oben.
 log "Erzeuge + lade SHA256SUMS…"
