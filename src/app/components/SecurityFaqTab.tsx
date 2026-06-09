@@ -31,7 +31,7 @@ const securityFaqItems: { q: string; a: string }[] = [
   },
   {
     q: 'Was passiert mit meinen Daten beim Konto zurücksetzen?',
-    a: 'Alles, was dich auf dem Server identifiziert, wird gelöscht: dein Aregoland-Profil-Eintrag, deine Push-Tokens, deine Schlüssel-Bündel, dein Verzeichnis-Eintrag, dein Cloud-Backup auf Hetzner. Räume, in denen du Gründer warst, werden aufgelöst — Räume, in denen du nur Mitglied warst, bleiben (du fliegst nur raus). Lokal wird der ganze App-Speicher geleert. Übrig bleibt 30 Tage lang nur deine alte AL-ID als „Grabstein" (ohne Daten), damit Offline-Geräte die später online gehen erkennen „Konto existiert nicht mehr" und sich automatisch aufräumen. Nach 30 Tagen ist auch das weg.',
+    a: 'Alles, was dich auf dem Server identifiziert, wird gelöscht: dein Aregoland-Profil-Eintrag, deine Push-Tokens, dein Verzeichnis-Eintrag, dein Cloud-Backup auf Hetzner. Räume, in denen du Gründer warst, werden aufgelöst — Räume, in denen du nur Mitglied warst, bleiben (du fliegst nur raus). Lokal wird der ganze App-Speicher geleert. Übrig bleibt 30 Tage lang nur deine alte AL-ID als „Grabstein" (ohne Daten), damit Offline-Geräte die später online gehen erkennen „Konto existiert nicht mehr" und sich automatisch aufräumen. Nach 30 Tagen ist auch das weg.',
   },
   {
     q: 'Was bleibt erhalten, was ist endgültig weg?',
@@ -39,7 +39,7 @@ const securityFaqItems: { q: string; a: string }[] = [
   },
   {
     q: 'Wie lange werden Server-Daten aufbewahrt?',
-    a: 'Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich". Kategorien: Aregoland-Profil → bis zur Löschung. Profil-Cache (Verzeichnis-Suche) → 3 Tage. Schlüssel-Bündel → 30 Tage nach letztem Heartbeat. Push-Tokens → 90 Tage nach letztem Heartbeat. Räume-Mitgliedschaft → 30 Tage nach letztem Aktivitäts-Heartbeat des Raums. Einladungen (QR-Codes) → 3 Tage. Verwalter-Audit-Log → 90 Tage (DSGVO Art. 15). Cloud-Backup → bis du es ersetzt oder das Konto löschst. „Grabstein" gelöschter IDs → 30 Tage. Offline-Nachrichten → werden serverseitig gar nicht gespeichert (kein Store-and-Forward; sie warten lokal beim Absender). Nginx-Zugriffs-Logs → 28 Tage (Betriebs-Diagnostik, keine User-Profile). Keine Analytics, kein Tracking-Pixel.',
+    a: 'Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich". Kategorien: Aregoland-Profil → bis zur Löschung. Profil-Cache (Verzeichnis-Suche) → 3 Tage. Push-Tokens → 90 Tage nach letztem Heartbeat. Räume-Mitgliedschaft → 30 Tage nach letztem Aktivitäts-Heartbeat des Raums. Einladungen (QR-Codes) → 3 Tage. Verwalter-Audit-Log → 90 Tage (DSGVO Art. 15). Cloud-Backup → bis du es ersetzt oder das Konto löschst. „Grabstein" gelöschter IDs → 30 Tage. Offline-Nachrichten → werden serverseitig gar nicht gespeichert (kein Store-and-Forward; sie warten lokal beim Absender). Nginx-Zugriffs-Logs → 28 Tage (Betriebs-Diagnostik, keine User-Profile). Keine Analytics, kein Tracking-Pixel.',
   },
   {
     q: 'Was passiert bei Geräteverlust ohne EUDI?',

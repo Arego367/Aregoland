@@ -20,7 +20,7 @@ Privatsphäre ist eine der **fünf Säulen** von Aregoland. Hier erklären wir k
 * Deine **Verzeichnis-Sichtbarkeit** und Profil-Sichtbarkeits-Regeln
 * Deine **Räume-Mitgliedschaften** und Raum-Inhalte (Kanäle, News, Termine, Stundenplan)
 
-Aregoland-Server haben **keinen** dieser Inhalte als Klartext. Bei Räumen liegt eine kurzlebige Server-Kopie für Offline-Zustellung im Speicher (nicht in der Datenbank), die nach Zustellung gelöscht wird.
+Aregoland-Server haben **keinen** dieser Inhalte — weder als Klartext noch als verschlüsselte Kopie. Der Server hebt nichts auf (kein Store-and-Forward). Ist die Gegenseite gerade offline, wartet die Zustellung lokal beim Absender, bis beide mal gleichzeitig erreichbar sind (angestoßen über einen inhaltsfreien Weck-Ruf).
 
 ### Bei Aregoland-Servern (zentral)
 
@@ -29,12 +29,10 @@ Bewusst minimal:
 * **Aregoland-ID** + **öffentlicher Schlüssel** — als Anker, damit andere dich erreichen können
 * **EUDI-Hash** *(wenn hinterlegt)* — als Anker für Wiederherstellung und FSK-Stufe
 * **Verzeichnis-Eintrag** *(nur wenn aktiv)* — Anzeigename, Aregoland-ID, Public Key (TTL 7 Tage)
-* **Pre-Keys** für asynchrone Erstkontakte (Einweg-Pakete, nach Verbrauch gelöscht)
 * **Push-Tokens** für stille Wakeup-Pushes (keine Inhalte)
 * **Verwalter-Verknüpfung** für Kind-Konten (Verwalter-Aregoland-ID ↔ Kind-Aregoland-ID)
 * **Cloud-Backup-Datei** *(wenn aktiv, nur mit Abo)* — verschlüsselt
 * **Liste öffentlicher Räume** — nur wo der Gründer aktiv „öffentlich auffindbar" gemacht hat
-* **Kurzlebiger Offline-Puffer** für Raum-Nachrichten und persönliche Inbox-Pakete (verschlüsselt, im Speicher)
 
 ### Bei Hetzner Object Storage (Cloud-Speicher)
 
@@ -144,7 +142,7 @@ In der App: Einstellungen → Privatsphäre → **„Daten exportieren"** — li
 
 ### Konto löschen
 
-Aktuell über den **Support-Chat** (siehe `Bedienung/2.3 Hilfe.md`). Wir entfernen alle deine Server-Spuren (Aregoland-ID, EUDI-Hash, Verzeichnis-Eintrag, Push-Token, Pre-Keys, Verwalter-Verknüpfungen). Lokale Daten löschst du selbst durch Deinstallation der App. Mit EUDI (sobald produktiv) wird Self-Service-Löschung möglich.
+Aktuell über den **Support-Chat** (siehe `Bedienung/2.3 Hilfe.md`). Wir entfernen alle deine Server-Spuren (Aregoland-ID, EUDI-Hash, Verzeichnis-Eintrag, Push-Token, Verwalter-Verknüpfungen). Lokale Daten löschst du selbst durch Deinstallation der App. Mit EUDI (sobald produktiv) wird Self-Service-Löschung möglich.
 
 ## Privatsphäre-Defaults — was ist Standard?
 

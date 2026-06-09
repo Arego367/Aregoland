@@ -202,8 +202,8 @@ Räume-Liste → Tab **„Entdecken"**. Suchfeld + Sprachfilter + Sortierung (A�
 
 ## Wichtig zu wissen
 
-* **Raum-Inhalte: ein anderer Pfad als Post:** Nachrichten in Raum-Kanälen laufen über das Aregoland-Server-Relay (mit kurzem Puffer für Offline-Zustellung), nicht strikt P2P wie 1:1-Chats. Direkte Ende-zu-Ende-Verschlüsselung für Raum-Kanäle (Sender Keys) ist die größte offene Lücke der aktuellen Architektur — kommt als Schwerpunkt.
-* **Server-Speicherung minimal:** Bei privaten Räumen speichert der Aregoland-Server nichts persistent — nur kurzlebigen Puffer für Offline-Zustellung. Bei öffentlich gelisteten Räumen ist die Raum-Kennung und Gründer-Aregoland-ID gespeichert (für die Suche). Inhalte und Mitgliederlisten **immer nur lokal** auf den Geräten.
+* **Raum-Inhalte: ein anderer Pfad als Post:** Nachrichten in Raum-Kanälen laufen über das Aregoland-Server-Relay, das sie nur an die gerade erreichbaren Mitglieder weiterreicht und nichts davon aufhebt, nicht strikt P2P wie 1:1-Chats. Wer beim Senden offline war, holt die verpassten Nachrichten beim nächsten direkten Treffen über den P2P-Schnappschuss nach. Direkte Ende-zu-Ende-Verschlüsselung für Raum-Kanäle (Sender Keys) ist die größte offene Lücke der aktuellen Architektur — kommt als Schwerpunkt.
+* **Server-Speicherung minimal:** Bei privaten Räumen speichert der Aregoland-Server nichts — auch keinen Puffer für Offline-Zustellung. Bei öffentlich gelisteten Räumen ist die Raum-Kennung und Gründer-Aregoland-ID gespeichert (für die Suche). Inhalte und Mitgliederlisten **immer nur lokal** auf den Geräten.
 * **Mitglieder-Wartezimmer:** Wer einer Einladung folgt, ist erstmal **Gast** — sieht nichts. Erst wenn der Admin/Gründer eine echte Rolle vergibt, öffnet sich der Zugang. Schutz gegen Fehl-Einladungen.
 * **Gründer kann (noch) alles sehen:** Aktuell wird der Gründer beim Erstellen eines Kanals automatisch in die Lese-/Schreib-Rollen eingetragen. „Privacy by Design" (Gründer sieht nur was ausdrücklich freigegeben ist) ist Vision für später.
 * **Identitäts-Regel ist verbindlich:** In einem Raum mit „Realname immer" kannst du keinen Spitznamen erzwingen — der Anzeigename folgt der Regel. Pseudonymität nur in „Mixed", „Spitzname wenn vorhanden" oder „Nur Spitzname"-Räumen.
@@ -253,7 +253,7 @@ Kann ich einen Raum auf eigenem Server betreiben (Self-Hosted)?
 Ja, geplant. Aktuell nicht. Wird umgesetzt wenn die Plattform stabil läuft.
 
 Was bedeutet „Aregoland sieht nichts" wenn ich z.B. einen Krankheits-Status melde?
-Der Status-Eintrag liegt lokal und wird über das Server-Relay zwischen den Raum-Mitgliedern verteilt. Aregoland-Server sehen die verschlüsselten Pakete vorbei, speichern sie kurz (Offline-Zustellung) und vergessen sie. Inhalte werden nicht analysiert.
+Der Status-Eintrag liegt lokal und wird über das Server-Relay zwischen den gerade erreichbaren Raum-Mitgliedern verteilt. Aregoland-Server sehen die verschlüsselten Pakete nur im Vorbeifließen und speichern nichts davon. Inhalte werden nicht analysiert.
 
 Wie meldet ein Schüler einen problematischen Beitrag an den Lehrer?
 Geplant ist ein Melde-Button an jeder Nachricht, der direkt an den Klassenlehrer (und optional Eltern) geht. Aktuell nicht implementiert — kommt.

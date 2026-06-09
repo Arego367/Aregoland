@@ -33,7 +33,7 @@ Wenn du jemandem schreibst oder ihn anrufst:
 4. **Nach dem Gespräch** verfallen die kurzlebigen Schlüssel — wer den Datenstrom mitgeschnitten hätte, könnte ihn auch in Zukunft nicht entschlüsseln (Forward Secrecy).
 
 Zusätzlich nutzen wir das **Signal-Protokoll** (X3DH + Double Ratchet) — dasselbe das WhatsApp und Signal nutzen. Damit:
-* **funktionieren Erstkontakte auch wenn der Empfänger gerade offline ist** (asynchroner Schlüsselaustausch über vorab hinterlegte „Pre-Keys"),
+* **tauschen eure Geräte ihre Schlüssel direkt miteinander aus, sobald ihr verbunden seid** — der Server hebt dafür keine Schlüssel auf Vorrat auf. Ist die Gegenseite gerade aus, wartet die Nachricht bei dir, bis ihr mal gleichzeitig online seid;
 * **rotiert der Schlüssel pro Nachricht weiter** (selbst wenn ein Schlüssel mal kompromittiert wird, sind nur einzelne Nachrichten betroffen, nicht der ganze Verlauf).
 
 ### Räume (Spaces)
@@ -41,7 +41,7 @@ Zusätzlich nutzen wir das **Signal-Protokoll** (X3DH + Double Ratchet) — dass
 Räume sind komplexer. Aktuell:
 
 * **Verbindung zwischen Gerät und Server** ist verschlüsselt (TLS, wie bei Online-Banking)
-* **Server hält die Nachrichten kurz** im Arbeitsspeicher, um sie an Mitglieder zu verteilen, die gerade offline sind
+* **Server verteilt die Nachrichten nur live** an die gerade erreichbaren Mitglieder und hebt nichts davon auf; wer beim Senden offline war, holt die verpassten Nachrichten beim nächsten direkten Treffen über den P2P-Schnappschuss nach
 * **Direkte Ende-zu-Ende-Verschlüsselung pro Raum (Sender Keys)** — die zentrale offene Lücke. Wir bauen das gerade. Dann hat jedes Mitglied einen „Sender Key", den nur die Raum-Mitglieder kennen, und der Server sieht nur Ciphertext.
 
 Bis dahin: Aregoland-Server **könnten theoretisch** Raum-Inhalte lesen. Wir tun es nicht und werden es nicht tun, aber die kryptografische Garantie haben wir hier noch nicht. Wer kritisch sensible Inhalte in einem Raum tauschen will, sollte das wissen — bis wir Sender Keys ausgerollt haben, gilt: Räume sind „transport-verschlüsselt", aber nicht Ende-zu-Ende. Direkte 1:1-Chats sind voll Ende-zu-Ende.
@@ -80,12 +80,11 @@ Bewusst minimal:
 * **Aregoland-ID** + **öffentlicher Schlüssel** — damit dich andere finden und Nachrichten an dich senden können (und du dich verifizieren kannst)
 * **EUDI-Hash** *(wenn du ihn hinterlegt hast)* — als Anker für FSK-Stufe und Wiederherstellung
 * **Verzeichnis-Eintrag** *(wenn du „Im Verzeichnis auffindbar" angeschaltet hast)* — Anzeigename, Aregoland-ID, öffentlicher Schlüssel; mit 7-Tage-TTL (verfällt, wenn du nicht erneuerst)
-* **Pre-Keys** für asynchrone Erstkontakte (Einweg-Pakete, vom Server nach Verbrauch gelöscht)
 * **Push-Tokens** für stille Wakeup-Pushes — keine Inhalte
 * **Verwalter-Verknüpfung** für Kind-Konten — nur welche Eltern-Aregoland-ID welche Kind-Aregoland-ID verwaltet
 * **Cloud-Backup-Datei** *(wenn du es nutzt)* — verschlüsselt, Server kann nichts lesen
 * **Liste öffentlicher Räume** — nur Räume die der Gründer aktiv als „öffentlich auffindbar" markiert hat
-* **Kurzlebiger Offline-Puffer** für Raum-Nachrichten und persönliche Inbox-Nachrichten
+* **Kein Nachrichten-Speicher** — Raum-Nachrichten und persönliche Inbox-Nachrichten hält der Server gar nicht auf (kein Store-and-Forward). Ist die Gegenseite aus, wartet die Zustellung lokal beim Absender, bis beide mal gleichzeitig erreichbar sind.
 
 Bewusst **nicht** gespeichert:
 
@@ -108,7 +107,7 @@ Bewusst **nicht** gespeichert:
 | **Behörden-Anfrage** | Aregoland kann nur Metadaten und EUDI-Hash herausgeben — keine Klartextinhalte. Behörden müssten die EUDI-Authority selbst anfragen, um die Person zu kennen. |
 | **Phishing** | Aregoland nutzt kein Passwort — es gibt nichts zum Phishen. Anmeldung läuft über kryptografische Signatur, nicht über Eingabe. |
 | **Geräteverlust** | Mit Backup (lokal oder Cloud): wiederherstellbar. Ohne: Daten weg, aber niemand außer dir kann sie öffnen. |
-| **Man-in-the-Middle** | Pre-Keys sind ECDSA-signiert. Ein Angreifer könnte keine gefälschten Schlüssel einschleusen, ohne dass die Signatur kaputt geht. |
+| **Man-in-the-Middle** | Die beim Verbinden ausgetauschten Schlüssel sind mit dem Konto-Schlüssel signiert, und deine Aregoland-ID ist selbst der Fingerabdruck dieses Schlüssels. Ein Angreifer (auch der Server) kann keine gefälschten Schlüssel einschleusen, ohne dass Signatur und ID nicht mehr zusammenpassen. |
 | **Replay (alte Nachricht erneut senden)** | Sitzungs-Schlüssel rotieren pro Nachricht (Double Ratchet). Eine alte Nachricht wäre mit dem aktuellen Schlüssel nicht mehr gültig. |
 | **Beschlagnahme eines Nicht-Home-Geräts** | Geheim-Profile existieren ausschließlich auf dem Gerät, das sie erstellt hat. Auf jedem anderen Gerät — auch auf deinen eigenen verknüpften Geräten — gibt es weder Profil-Eintrag noch Daten. Forensische Auswertung findet schlicht nichts. |
 
@@ -146,7 +145,7 @@ Wenn du ein abgespaltenes Profil als „versteckt" markierst, behandelt Aregolan
 
 Reaktivierung („Sichtbar machen") des versteckten Profils erfordert die Eingabe deines EUDI-Hashes — der Vergleich passiert lokal auf dem Gerät, der Hash wird nicht ans Backend gesendet.
 
-Use Case Whistleblower / Journalist: Du legst auf einem Laptop in einem anderen Land ein Geheim-Profil an. Auf deinem Handy taucht es nie auf. Wird das Handy beschlagnahmt, finden Forensiker nichts; das Geheim-Profil ist auf dem Laptop, geschützt durch die Geräte-Hardware und deinen EUDI-Hash. Kommt eine Nachricht ans Geheim-Profil während der Laptop offline ist, hält der Aregoland-Server sie als Ciphertext kurz vor — er kann den Inhalt nicht lesen und kann auch nicht erkennen, ob es ein Geheim-Profil ist, weil er nur die Aregoland-ID sieht, nicht den `is_hidden`-Status.
+Use Case Whistleblower / Journalist: Du legst auf einem Laptop in einem anderen Land ein Geheim-Profil an. Auf deinem Handy taucht es nie auf. Wird das Handy beschlagnahmt, finden Forensiker nichts; das Geheim-Profil ist auf dem Laptop, geschützt durch die Geräte-Hardware und deinen EUDI-Hash. Kommt eine Nachricht ans Geheim-Profil während der Laptop offline ist, hält der Aregoland-Server nichts vor — die Zustellung wartet beim Absender, bis Laptop und Absender mal gleichzeitig erreichbar sind; der Server kann den Inhalt ohnehin nicht lesen und auch nicht erkennen, ob es ein Geheim-Profil ist, weil er nur die Aregoland-ID sieht, nicht den `is_hidden`-Status.
 
 ## Was Aregoland NICHT schützen kann
 

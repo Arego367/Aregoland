@@ -154,7 +154,7 @@ Kann ich in einer Gruppe @ jemanden erwähnen?
 In Spaces ja (`@Name` öffnet Auswahl, eingefügtes Mention erscheint blau-fett). In normalen P2P-Gruppen-Chats noch nicht — kommt später. Mehr zu Spaces in `Bedienung/8 Räume.md`.
 
 Was ist der Unterschied zwischen Post und Räume (Spaces)?
-Post = direkter, ausschließlich zwischen den Geräten verschlüsselter Austausch zwischen einzelnen Personen oder kleinen Gruppen. Räume = größere Bereiche für Familien, Schulklassen, Vereine, Firmen mit mehr Struktur (Tabs, Rollen, Events, Moderation). Räume nutzen einen anderen technischen Pfad (Server-Relay mit kurzem Puffer), Post bleibt strikt P2P.
+Post = direkter, ausschließlich zwischen den Geräten verschlüsselter Austausch zwischen einzelnen Personen oder kleinen Gruppen. Räume = größere Bereiche für Familien, Schulklassen, Vereine, Firmen mit mehr Struktur (Tabs, Rollen, Events, Moderation). Räume nutzen einen anderen technischen Pfad (Server-Relay, das nur an gerade erreichbare Mitglieder weiterreicht und nichts aufhebt), Post bleibt strikt P2P.
 
 Wer sieht meinen Online-Status?
 Wer deinen Status sehen kann, sind nur deine Kontakte — und nur wenn du das nicht versteckt hast. Versteckst du ihn, siehst auch du keine fremden Status (Gegenseitigkeit).
