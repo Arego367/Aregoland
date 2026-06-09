@@ -3379,18 +3379,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Schwelle erreicht (Foundation 1215 hat die Decision; Voll-Impl 1216
   // löst den Bootstrap aus). Läuft nur auf dem Gründer-Hauptgerät — andere
   // Geräte/Mitglieder kommen über Welcome bzw. Commit nach.
+  //
+  // 381e: Re-Entrancy-Schutz. Der Effekt hängt an `[identity, spaces]` und
+  // feuert bei JEDER spaces-Änderung erneut. Ohne Sperre liefen für denselben
+  // Raum zwei `runMlsBootstrapForSpace` parallel, BEVOR der erste fertig ist
+  // und `encryptionProtocol` auf 'mls' kippt — die `hasGroupForSpace`-Prüfung
+  // sitzt async INNEN, also passierten beide den false-Zweig. Der zweite Lauf
+  // fand dann den gelernten KeyPackage-Pool des Mitglieds schon vom ersten
+  // konsumiert (leer → fetchKeyPackageForUser null → adds=[] → bootstrap_only)
+  // und sein bootstrapGroup konnte den Group-State des ersten auf Founder-only
+  // zurücksetzen — das Mitglied bekam nie ein Welcome. Ein Set in-flight-er
+  // spaceIds verhindert das. Eintrag fällt im finally wieder weg; der Effekt
+  // re-rendert dann mit gesetztem 'mls' und überspringt den Raum.
+  const mlsBootstrapInFlightRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!identity?.isMainDevice) return;
     for (const space of spaces) {
       if (space.founderId !== identity.deviceId) continue;
       if (space.encryptionProtocol === 'mls') continue;
+      if (mlsBootstrapInFlightRef.current.has(space.id)) continue;
+      mlsBootstrapInFlightRef.current.add(space.id);
       runMlsBootstrapForSpace({ space, identity }).then(result => {
         if (!result.triggered) return;
-        const updated = { ...space, encryptionProtocol: 'mls' as const };
-        setSpaces(prev => prev.map(s => s.id === updated.id ? updated : s));
-        saveSpaces(spaces.map(s => s.id === updated.id ? updated : s));
+        // 381e: enc-Flip IM funktionalen Updater persistieren (Muster wie bei
+        // den Pay-Sync-Effekten oben). Vorher las `saveSpaces(spaces.map(...))`
+        // den `spaces`-Wert aus der Effekt-Closure — ein parallel laufender
+        // spaces-Write (frischer Stand) überschrieb das mls-Flag wieder, enc
+        // wurde nie 'mls', und der 3-Min-reconcile-Tick (verlangt enc==='mls')
+        // lief nie an, sodass das Mitglied auch später nicht nachgezogen wurde.
+        setSpaces(prev => {
+          const next = prev.map(s => s.id === space.id ? { ...s, encryptionProtocol: 'mls' as const } : s);
+          saveSpaces(next);
+          return next;
+        });
       }).catch(err => {
         console.warn('[mls/1216] runMlsBootstrapForSpace fehlgeschlagen', err);
+      }).finally(() => {
+        mlsBootstrapInFlightRef.current.delete(space.id);
       });
     }
   }, [identity, spaces]);
