@@ -78,6 +78,25 @@ async function persistState(args: {
   }
 }
 
+/** Re-konstruiert die ts-mls-`clientConfig`. `encodeGroupState` serialisiert
+ *  sie absichtlich NICHT (sie hält Laufzeit-Funktionen: authService,
+ *  keyPackageEqualityConfig, lifetimeConfig, keyRetentionConfig, paddingConfig).
+ *  `decodeGroupState` liefert den State darum OHNE `clientConfig` — und jede
+ *  Folge-Operation (createCommit/commitAddMembers, processPrivate/PublicMessage)
+ *  greift auf `state.clientConfig.*` zu und wirft sonst beim ersten Reload aus
+ *  IndexedDB (`Cannot read properties of undefined (reading
+ *  'keyPackageEqualityConfig')`). createGroup/joinGroup nutzen denselben
+ *  Default (kein clientConfig-Argument), also ist Re-Attach hier konsistent. */
+function defaultClientConfig(mls: Awaited<ReturnType<typeof loadMls>>) {
+  return {
+    keyRetentionConfig: mls.defaultKeyRetentionConfig,
+    lifetimeConfig: mls.defaultLifetimeConfig,
+    keyPackageEqualityConfig: mls.defaultKeyPackageEqualityConfig,
+    paddingConfig: mls.defaultPaddingConfig,
+    authService: mls.defaultAuthenticationService,
+  };
+}
+
 async function loadState(args: {
   spaceId: string;
   registrationId: number;
@@ -87,7 +106,10 @@ async function loadState(args: {
   const { mls } = await ciphersuite();
   const decoded = mls.decodeGroupState(base64ToBytes(rec.encodedState), 0);
   // ts-mls decodeGroupState liefert [state, bytesRead] — wir nehmen das erste.
-  const state = (Array.isArray(decoded) ? decoded[0] : decoded) as ClientState;
+  const raw = (Array.isArray(decoded) ? decoded[0] : decoded) as ClientState;
+  // clientConfig wird nicht mit-serialisiert (siehe defaultClientConfig) —
+  // re-attachen, sonst wirft die erste Group-Operation nach dem Reload.
+  const state = { ...raw, clientConfig: defaultClientConfig(mls) } as ClientState;
   return { state, encodedKeyPackage: rec.encodedKeyPackage };
 }
 
