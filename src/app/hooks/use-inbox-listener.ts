@@ -43,6 +43,7 @@ import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
 import { onContactTargetOnline, flushContactOutbox } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
+import { learnIdentityKeyFromPresence } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { applyGuardianSettingEncrypted } from "@/app/lib/guardian-settings";
 
@@ -293,6 +294,25 @@ export function useInboxListener(args: InboxListenerArgs) {
             });
           }
 
+          // 374 (Punkt 2): Identitäts-Schlüssel der sichtbar-online beobachteten
+          // Ziele live lernen (self-zertifizierend, deriveDeviceIdFromJwk == ID).
+          // Danach offene Erstkontakt-Outbox-Aufträge an bereits online Ziele
+          // erneut zustellen — der Name ist jetzt mit dem gelernten Schlüssel
+          // sealbar (ersetzt den entfallenden Verzeichnis-Schlüssel).
+          if (msg.keys && typeof msg.keys === 'object' && identity) {
+            const presenceKeys = msg.keys as Record<string, JsonWebKey>;
+            const onlineStatuses = msg.statuses ?? {};
+            void (async () => {
+              for (const [id, jwk] of Object.entries(presenceKeys)) {
+                await learnIdentityKeyFromPresence(id, jwk);
+              }
+              const outboxTargets = new Set(contactOutboxTargets());
+              for (const [id, online] of Object.entries(onlineStatuses)) {
+                if (online === true && outboxTargets.has(id)) onContactTargetOnline(identity, id);
+              }
+            })();
+          }
+
           // 1158f: Verknüpfte Kinder lokal cachen — Quelle für Eltern-Sicht auf
           // Kind-RoomTasks (Aggregator, Räume-Tab, Kalender-Bridge).
           // Aufgabe 287: nur wenn der Server die Liste mitgeschickt hat (Eigentümer-
@@ -526,16 +546,6 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             return next;
           });
-          // 371c: Ein beobachtetes Ziel ist online → offene Outbox-Aufträge an
-          // dieses Ziel erneut zustellen (Software-Schlüssel automatisch,
-          // Touch-Konten via Hinweis-Karte). Outbox-Ziele einmal vorab laden,
-          // damit normale Kontakt-Präsenz (leere Outbox) nichts kostet.
-          const outboxTargets = new Set(contactOutboxTargets());
-          if (outboxTargets.size > 0) {
-            for (const [id, online] of Object.entries(msg.statuses)) {
-              if (online === true && outboxTargets.has(id)) onContactTargetOnline(identity, id);
-            }
-          }
           setHiddenStatusContacts((prev) => {
             const next = new Set(prev);
             for (const [id, online] of Object.entries(msg.statuses)) {
@@ -543,6 +553,30 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             return next;
           });
+          // 374 + 371c: Ein beobachtetes Ziel ist online → ERST den live
+          // mitgeschickten Identitäts-Schlüssel lernen (self-zertifizierend),
+          // DANN offene Erstkontakt-Outbox-Aufträge an dieses Ziel erneut
+          // zustellen (Software-Schlüssel automatisch, Touch-Konten via Hinweis-
+          // Karte). Der Name ist beim Wiederholen mit dem frisch gelernten
+          // Schlüssel sealbar. Outbox-Ziele vorab laden, damit normale Kontakt-
+          // Präsenz (leere Outbox, kein Schlüssel) nichts kostet.
+          const outboxTargets = new Set(contactOutboxTargets());
+          const presenceKeys = (msg.keys && typeof msg.keys === 'object')
+            ? (msg.keys as Record<string, JsonWebKey>) : null;
+          if ((outboxTargets.size > 0 || presenceKeys) && identity) {
+            void (async () => {
+              if (presenceKeys) {
+                for (const [id, jwk] of Object.entries(presenceKeys)) {
+                  await learnIdentityKeyFromPresence(id, jwk);
+                }
+              }
+              if (outboxTargets.size > 0) {
+                for (const [id, online] of Object.entries(msg.statuses)) {
+                  if (online === true && outboxTargets.has(id)) onContactTargetOnline(identity, id);
+                }
+              }
+            })();
+          }
           return;
         }
 

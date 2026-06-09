@@ -22093,12 +22093,27 @@ wss.on('connection', (ws, req) => {
         ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
         : [];
       const statuses = {};
+      // 374 (Punkt 2): zu jedem SICHTBAR online beobachteten Ziel dessen selbst-
+      // zertifizierenden Identitäts-Schlüssel (= Anker, 283) live mitschicken.
+      // Damit kann ein Erstkontakt-Absender (A kennt B nur aus dem Verzeichnis)
+      // den Namen für B verschlüsseln, ohne dass der Server einen Schlüssel-
+      // Vorrat hält — der frühere `/directory/public-key` entfällt. A rechnet den
+      // Fingerabdruck nach (deriveDeviceIdFromJwk == Ziel-ID) und lehnt bei Nicht-
+      // Übereinstimmung ab; ein bösartiger Server kann keinen fremden Schlüssel
+      // unterschieben. Der Schlüssel reist nur LIVE, solange B online ist (kein
+      // Vorrat); versteckte/offline Ziele liefern keinen Schlüssel.
+      const presenceKeys = {};
       for (const id of requestedWatchIds) {
         if (hiddenPresenceUsers.has(id)) {
           statuses[id] = null; // Status versteckt → Indicator komplett ausblenden
         } else {
           const sockets = onlineUsers.get(id);
-          statuses[id] = !!(sockets && sockets.size > 0);
+          const online = !!(sockets && sockets.size > 0);
+          statuses[id] = online;
+          if (online) {
+            const k = getIdentityKeyAnchor(id);
+            if (k) presenceKeys[id] = k;
+          }
         }
       }
 
@@ -22198,6 +22213,9 @@ wss.on('connection', (ws, req) => {
         fsk_stufe: fskStufe,
         nickname_self_edit: nickSelfEdit,
         statuses,
+        // 374: Identitäts-Schlüssel der sichtbar-online beobachteten Ziele (live,
+        // selbst-zertifizierend) — nur senden, wenn welche vorliegen.
+        ...(Object.keys(presenceKeys).length ? { keys: presenceKeys } : {}),
         // 240e: Session-Token an den Client — er schickt ihn als
         // `x-session-token` bei HTTP-Aufrufen mit, die seine Identität
         // unfälschbar brauchen (z.B. /space-sync für Soft-Block-/Bann-Durchsetzung).
@@ -22214,7 +22232,15 @@ wss.on('connection', (ws, req) => {
       if (!hideOnline) {
         const myWatchers = presenceWatchers.get(presenceId);
         if (myWatchers) {
-          const update = JSON.stringify({ type: 'presence_update', statuses: { [presenceId]: true } });
+          // 374: meinen selbst-zertifizierenden Identitäts-Schlüssel live mitschicken,
+          // damit ein Erstkontakt-Absender, der mich gerade beobachtet, den Namen für
+          // mich verschlüsseln kann (Anker = 283), sobald ich online gehe.
+          const myKey = getIdentityKeyAnchor(presenceId);
+          const update = JSON.stringify({
+            type: 'presence_update',
+            statuses: { [presenceId]: true },
+            ...(myKey ? { keys: { [presenceId]: myKey } } : {}),
+          });
           for (const w of myWatchers) {
             if (w !== ws && w.readyState === 1) w.send(update);
           }
@@ -22399,6 +22425,39 @@ wss.on('connection', (ws, req) => {
           }
         }
         watchIds = [];
+        // 374 (Punkt 2): Auch ein VERSTECKTER Nutzer darf zu seinen ausdrücklich
+        // beobachteten Zielen (z.B. ein frisch eingereihter Erstkontakt-Outbox-
+        // Auftrag, der diese update_presence ausgelöst hat) einen Schnappschuss
+        // mit dem live Identitäts-Schlüssel (Anker) der ONLINE Ziele bekommen —
+        // sonst könnte der per Default versteckte Absender den Namen nie sealen.
+        // Reiner Schnappschuss: KEIN Abo, KEIN Live-Push, eigene Sichtbarkeit
+        // bleibt verborgen. Deckt sich mit dem statuses-Verhalten im auth_ok, das
+        // ebenfalls unabhängig vom Hide-State antwortet.
+        const snapIds = Array.isArray(msg.watchIds)
+          ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
+          : [];
+        if (snapIds.length) {
+          const snapStatuses = {};
+          const snapKeys = {};
+          for (const id of snapIds) {
+            if (hiddenPresenceUsers.has(id)) {
+              snapStatuses[id] = null;
+            } else {
+              const s = onlineUsers.get(id);
+              const online = !!(s && s.size > 0);
+              snapStatuses[id] = online;
+              if (online) {
+                const k = getIdentityKeyAnchor(id);
+                if (k) snapKeys[id] = k;
+              }
+            }
+          }
+          ws.send(JSON.stringify({
+            type: 'presence_update',
+            statuses: snapStatuses,
+            ...(Object.keys(snapKeys).length ? { keys: snapKeys } : {}),
+          }));
+        }
       } else {
         // Sichtbar machen: Hidden-Marker löschen + Watchers abonnieren.
         // 1332: onlineUsers war ohnehin gefüllt (Auth-Branch trägt unabhängig
@@ -22415,22 +22474,42 @@ wss.on('connection', (ws, req) => {
         // Watchers benachrichtigen: wieder online
         const myWatchers = presenceWatchers.get(presenceId);
         if (myWatchers) {
-          const update = JSON.stringify({ type: 'presence_update', statuses: { [presenceId]: true } });
+          // 374: eigenen Identitäts-Schlüssel live mitschicken (siehe Auth-Branch).
+          const myKey = getIdentityKeyAnchor(presenceId);
+          const update = JSON.stringify({
+            type: 'presence_update',
+            statuses: { [presenceId]: true },
+            ...(myKey ? { keys: { [presenceId]: myKey } } : {}),
+          });
           for (const w of myWatchers) {
             if (w !== ws && w.readyState === 1) w.send(update);
           }
         }
-        // Aktuelle Statuses an Client senden
+        // Aktuelle Statuses (+ 374: Identitäts-Schlüssel sichtbar-online beobachteter
+        // Ziele) an Client senden. Das ist der Pfad, über den ein Erstkontakt-
+        // Absender, der ein neues Ziel zu beobachten beginnt (update_presence mit
+        // erweiterter watchIds-Liste), dessen live Schlüssel bekommt, falls es
+        // bereits online ist.
         const statuses = {};
+        const presenceKeys = {};
         for (const id of watchIds) {
           if (hiddenPresenceUsers.has(id)) {
             statuses[id] = null;
           } else {
             const s = onlineUsers.get(id);
-            statuses[id] = !!(s && s.size > 0);
+            const online = !!(s && s.size > 0);
+            statuses[id] = online;
+            if (online) {
+              const k = getIdentityKeyAnchor(id);
+              if (k) presenceKeys[id] = k;
+            }
           }
         }
-        ws.send(JSON.stringify({ type: 'presence_update', statuses }));
+        ws.send(JSON.stringify({
+          type: 'presence_update',
+          statuses,
+          ...(Object.keys(presenceKeys).length ? { keys: presenceKeys } : {}),
+        }));
       }
       return;
     }

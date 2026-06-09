@@ -67,7 +67,10 @@ export function storeLearnedIdentityKey(
 ): void {
   if (!deviceId || !jwk) return;
   const map = loadMap();
-  map[deviceId] = { jwk, ...(name ? { name } : {}), ts: Date.now() };
+  // Vorhandenen Namens-Cache nicht verlieren, wenn beim Lernen kein Name mitkommt
+  // (z.B. der reine Schlüssel aus dem Anwesenheits-Signal, 374).
+  const keepName = name ?? map[deviceId]?.name;
+  map[deviceId] = { jwk, ...(keepName ? { name: keepName } : {}), ts: Date.now() };
   saveMap(map);
 }
 
@@ -82,4 +85,39 @@ export function getLearnedIdentityKey(deviceId: string): JsonWebKey | null {
 export function getLearnedIdentityName(deviceId: string): string | null {
   if (!deviceId) return null;
   return loadMap()[deviceId]?.name ?? null;
+}
+
+/** Normalisiert eine Geräte-ID auf reines Kleinbuchstaben-Hex (ohne `AC-`/Trenner),
+ *  damit alte (`AC-…`, 48-Bit) und neue (24-Hex, 96-Bit) IDs vergleichbar sind. */
+function deviceIdHex(id: string): string {
+  return (id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+}
+
+/**
+ * 374 (Punkt 2): Einen Identitäts-Schlüssel lernen, der LIVE im Anwesenheits-
+ * Signal mitkam (Server reicht den Anker-Schlüssel eines beobachteten, online
+ * Ziels durch). Self-zertifizierend geprüft: der Fingerabdruck des Schlüssels
+ * MUSS die behauptete Geräte-ID ergeben (`deriveDeviceIdFromJwk`), sonst wird er
+ * verworfen — so kann ein bösartiger Server keinen fremden Schlüssel
+ * unterschieben und damit den Erstkontakt-Namen mitlesen. Liefert true, wenn
+ * gelernt wurde.
+ */
+export async function learnIdentityKeyFromPresence(
+  deviceId: string,
+  jwk: JsonWebKey,
+  name?: string,
+): Promise<boolean> {
+  if (!deviceId || !jwk || typeof jwk !== 'object') return false;
+  try {
+    const { deriveDeviceIdFromJwk } = await import('@/app/auth/crypto');
+    const derived = deviceIdHex(await deriveDeviceIdFromJwk(jwk));
+    const claimed = deviceIdHex(deviceId);
+    // Eine kurze (48-Bit-)Bestands-ID ist das Präfix derselben Hash-Bytes —
+    // darum startsWith statt Gleichheit (spiegelt server.js deviceIdSelfCertifies).
+    if (!derived || !claimed || !derived.startsWith(claimed)) return false;
+    storeLearnedIdentityKey(deviceId, jwk, name);
+    return true;
+  } catch {
+    return false;
+  }
 }

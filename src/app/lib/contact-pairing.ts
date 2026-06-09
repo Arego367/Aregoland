@@ -32,6 +32,7 @@ import { createSharePayload, encodePayload, ContactSharePayload } from "@/app/au
 import { loadContacts } from "@/app/auth/contacts";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { loadDiscoverableFields } from "@/app/lib/directory";
+import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import {
   type ContactOutboxItem,
   addContactOutbox,
@@ -147,25 +148,17 @@ function strippedPayload(full: ContactSharePayload): ContactSharePayload {
   return p;
 }
 
-/** Holt den Public-Key des Ziels aus dem Verzeichnis (für das Sealen des
- *  eigenen Namens bei der Kontakt-Anfrage). null, wenn das Ziel nicht im
- *  Verzeichnis steht (z.B. Kind/privates Konto) — dann Klartext-Fallback. */
-async function fetchDirectoryPublicKey(deviceId: string): Promise<JsonWebKey | null> {
-  try {
-    const res = await fetch(`/directory/public-key?device_id=${encodeURIComponent(deviceId)}`);
-    if (!res.ok) return null;
-    const j = await res.json();
-    return j && typeof j === "object" && j.public_key_jwk ? (j.public_key_jwk as JsonWebKey) : null;
-  } catch {
-    return null;
-  }
-}
-
 async function deliverShare(
   kind: "sym-pairing" | "contact-request",
   identity: UserIdentity | null,
   targetDeviceId: string,
   recipientPublicKeyJwk?: JsonWebKey | null,
+  /** 374: Ist das Sealen Pflicht (Kontakt-Anfrage), wird bei fehlendem/
+   *  unbrauchbarem Schlüssel NICHT im Klartext gesendet — der Auftrag bleibt
+   *  offen (re-queue) und wird später mit dem live gelernten Schlüssel sealbar.
+   *  Beim Sym-Pairing (beidseitige Einwilligung via QR/Code) bleibt der alte
+   *  Klartext-Rückfall erlaubt, damit die Zustellung nicht still scheitert. */
+  sealRequired = false,
 ): Promise<PostResult> {
   if (!identity) return { ok: false, status: 0, error: null, delivered: null };
   const full = createSharePayload(identity, 24 * 60 * 60 * 1000);
@@ -174,9 +167,10 @@ async function deliverShare(
   if (!signature) return { ok: false, status: 0, error: null, delivered: null };
   const url = `${location.protocol}//${location.host}/${kind}/${encodeURIComponent(targetDeviceId)}`;
 
-  // 366x: Ist der Empfänger-Pubkey bekannt (Sym-Pairing: aus dem gescannten/
-  // eingelösten Code in der Hand; Kontakt-Anfrage: aus dem Verzeichnis-Lookup),
-  // sealen wir den eigenen Namen für das Ziel — der Server sieht nur Ciphertext.
+  // 366x/374: Ist der Empfänger-Pubkey bekannt (Sym-Pairing: aus dem gescannten/
+  // eingelösten Code in der Hand; Kontakt-Anfrage: live aus dem Anwesenheits-
+  // Signal gelernt, self-zertifizierend), sealen wir den eigenen Namen für das
+  // Ziel — der Server sieht nur Ciphertext.
   if (recipientPublicKeyJwk) {
     try {
       const sealed = await sealOwnName(full, targetDeviceId, recipientPublicKeyJwk);
@@ -188,13 +182,19 @@ async function deliverShare(
       });
       return await postWithRetry(url, body);
     } catch {
-      /* Verschlüsselung fehlgeschlagen → Klartext-Fallback unten. */
+      // Verschlüsselung fehlgeschlagen. Bei Seal-Pflicht (Kontakt-Anfrage) NICHT
+      // im Klartext senden — Auftrag offen lassen, später erneut versuchen.
+      if (sealRequired) return { ok: false, status: 0, error: null, delivered: null };
+      /* sonst Klartext-Fallback unten (Sym-Pairing). */
     }
+  } else if (sealRequired) {
+    // Seal-Pflicht, aber (noch) kein Schlüssel → kein Klartext, Auftrag bleibt offen.
+    return { ok: false, status: 0, error: null, delivered: null };
   }
 
-  // Fallback: kein Empfänger-Pubkey (z.B. Kontakt-Anfrage an jemanden, der nicht
-  // im Verzeichnis steht) → alter Klartext-Weg, damit die Zustellung nicht still
-  // scheitert. Der Anzeige-Name reist dann (wie bisher) im Payload-Klartext.
+  // Fallback (nur Sym-Pairing): alter Klartext-Weg, damit die beidseitig
+  // eingewilligte Zustellung nicht still scheitert. Der Anzeige-Name reist dann
+  // (wie bisher) im Payload-Klartext.
   const body = JSON.stringify({ payload: encodePayload(full), signature, timestamp });
   return postWithRetry(url, body);
 }
@@ -268,22 +268,36 @@ export async function sendContactRequest(
   identity: UserIdentity | null,
   targetDeviceId: string,
 ): Promise<ContactRequestResult> {
-  // 366x: Empfänger-Pubkey aus dem Verzeichnis holen, um den eigenen Namen für
-  // das Ziel zu sealen. Steht das Ziel nicht im Verzeichnis (Kind/privates
-  // Konto), gibt es keinen Pubkey → deliverShare fällt auf den Klartext-Weg
-  // zurück (eine Anfrage darf nicht still scheitern).
-  const recipientPublicKeyJwk = await fetchDirectoryPublicKey(targetDeviceId);
-  const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk);
-  if (identity) {
-    // 371c: KEIN Pubkey speichern — beim Wiederholen wird der Verzeichnis-Pubkey
-    // frisch geholt (er kann sich geändert haben / nachträglich da sein).
-    reconcileOutbox(r, {
+  if (!identity) return { ok: false, reason: "failed" };
+  // 374 (Punkt 2): Empfänger-Schlüssel kommt jetzt aus dem live gelernten
+  // Identitäts-Schlüssel-Speicher (Anwesenheits-Signal, self-zertifizierend) —
+  // NICHT mehr aus dem Server-Verzeichnis (`/directory/public-key` entfällt).
+  // Ist er noch nicht gelernt (Ziel war nie gleichzeitig online), reihen wir den
+  // Auftrag ein und beobachten das Ziel ab sofort (CONTACT_OUTBOX_CHANGED →
+  // update_presence). Sobald es online geht, liefert das Anwesenheits-Signal
+  // seinen Schlüssel; die Outbox-Wiederholung sealt dann den Namen. KEIN
+  // Klartext-Name über den Server (374-Vorgabe).
+  const recipientPublicKeyJwk = getLearnedIdentityKey(targetDeviceId);
+  if (!recipientPublicKeyJwk) {
+    addContactOutbox({
       kind: "contact-request",
       targetDeviceId,
       targetDisplayName: resolveTargetName(targetDeviceId),
       queuedAt: Date.now(),
     });
+    // Auftrag angenommen + eingereiht (Zustellung folgt, sobald das Ziel online
+    // ist und sein Schlüssel gelernt wurde) — für den Nutzer „Anfrage gesendet".
+    return { ok: true };
   }
+  const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true);
+  // 371c: KEIN Pubkey in der Outbox speichern — beim Wiederholen wird der live
+  // gelernte Schlüssel frisch gelesen (er kann inzwischen da sein).
+  reconcileOutbox(r, {
+    kind: "contact-request",
+    targetDeviceId,
+    targetDisplayName: resolveTargetName(targetDeviceId),
+    queuedAt: Date.now(),
+  });
   if (r.ok) return { ok: true };
   if (r.status === 403 && r.error === "requests_disabled") {
     return { ok: false, reason: "requests_disabled" };
