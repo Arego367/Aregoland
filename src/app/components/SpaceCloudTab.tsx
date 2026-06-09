@@ -519,7 +519,15 @@ export default function SpaceCloudTab({
       });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'upload_failed');
+      // 374-A: Schlüssel des Mitglieds noch nicht gelernt — beide waren nie
+      // gleichzeitig online. Klare Ansage statt Roh-Fehlercode.
+      if (err instanceof Error && err.message === 'cross_owner_recipient_key_not_learned') {
+        setError(
+          'Der Schlüssel dieses Mitglieds ist noch nicht bekannt. Das Mitglied muss einmal gleichzeitig mit dir online gewesen sein, dann kannst du die Datei für es ablegen.',
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'upload_failed');
+      }
     } finally {
       setBusy(null);
     }

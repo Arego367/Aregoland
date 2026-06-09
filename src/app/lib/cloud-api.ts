@@ -504,16 +504,25 @@ export async function requestCrossOwnerDeletion(
 // ── 1226b: Patient holt seinen eigenen Private-Key für Decrypt — Helper liegt
 // bei der Identity-Schicht. Hier nur ein dünner Lookup-Helper für den Sender
 // (Haus-Admin), der den Public-Key des Adressaten braucht.
+//
+// 374-A: Die Schlüssel-Quelle wandert vom Server-Verzeichnis
+// (`/directory/public-key`, entfällt) auf den lokal aus dem id-Handshake
+// gelernten Identitäts-Schlüssel (rein P2P). Verwalter und Mitglied sind im
+// selben Haus — ihr P-256-Schlüssel wird beim gleichzeitigen Online-Sein
+// gelernt. Ist er noch nicht gelernt (nie zusammen online gewesen), wirft der
+// Lookup `cross_owner_recipient_key_not_learned`; der Aufrufer hält die
+// Freigabe zurück, bis das Mitglied einmal online war.
 export async function lookupRecipientPublicKey(
   deviceId: string,
 ): Promise<{ public_key_jwk: JsonWebKey; display_name: string }> {
-  const res = await fetch(
-    `${BASE}/directory/public-key?device_id=${encodeURIComponent(deviceId)}`,
+  const { getLearnedIdentityKey, getLearnedIdentityName } = await import(
+    '@/app/lib/learned-identity-keys'
   );
-  const data = await jsonOrThrow(res, 'lookupRecipientPublicKey') as {
-    public_key_jwk: JsonWebKey; display_name?: string;
-  };
-  return { public_key_jwk: data.public_key_jwk, display_name: data.display_name || '' };
+  const jwk = getLearnedIdentityKey(deviceId);
+  if (!jwk) {
+    throw new Error('cross_owner_recipient_key_not_learned');
+  }
+  return { public_key_jwk: jwk, display_name: getLearnedIdentityName(deviceId) || '' };
 }
 
 // ── 1224b: Provider-Chain pro Top-Ordner ───────────────────────────────────

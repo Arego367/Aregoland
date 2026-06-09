@@ -1603,6 +1603,21 @@ export class P2PManager {
             const info = JSON.parse(text) as P2PIdentityInfo;
             if (info.deviceId && info.displayName && info.publicKeyJwk)
               this.contactCb?.(info);
+            // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
+            // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
+            // Cloud braucht ihn, um eine Datei verschlüsselt für ein Haus-
+            // Mitglied abzulegen, ohne ihn aus dem Server-Verzeichnis zu ziehen.
+            // Nur lernen, wenn die behauptete ID die erwartete Pair-Room-
+            // Gegenseite ist; der Schlüssel self-zertifiziert ohnehin an die ID.
+            if (info.deviceId && info.publicKeyJwk) {
+              const peerId = this.peerForRoom(c.roomId) || info.deviceId;
+              if (peerId === info.deviceId) {
+                try {
+                  const { storeLearnedIdentityKey } = await import('@/app/lib/learned-identity-keys');
+                  storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName);
+                } catch { /* ignorieren */ }
+              }
+            }
             // 379e: Live-Pre-Key-Bundle der Gegenseite prüfen + lernen. Nur, wenn
             // die behauptete Geräte-ID auch die erwartete Pair-Room-Gegenseite ist;
             // die Prüfung selbst bindet das Bundle self-zertifizierend an die ID.

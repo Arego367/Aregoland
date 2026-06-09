@@ -570,6 +570,22 @@ async function initDb() {
       created_at      TEXT NOT NULL
     )
   `);
+  // Aufgabe 374-B1: Einmalige Übernahme. Ab 374 prüft der Server Signaturen
+  // gegen den Anker (283) statt gegen user_directory.public_key_jwk — letzteres
+  // entfällt. Damit Altkonten, die seit Einführung des Ankers (283) NICHT erneut
+  // eingeloggt/registriert waren, weiterhin verifizierbar sind, wird ihr im
+  // Verzeichnis hinterlegter Schlüssel einmalig in den Anker übernommen. INSERT
+  // OR IGNORE wahrt erster-gewinnt: ein bereits gesetzter Anker wird NIE
+  // überschrieben (eine 48-Bit-Kollision im Verzeichnis kann den echten Anker
+  // also nicht verdrängen). Idempotent — bei jedem Start gefahrlos wiederholbar.
+  try {
+    db.run(`
+      INSERT OR IGNORE INTO identity_key_anchors (device_id, public_key_jwk, created_at)
+      SELECT device_id, public_key_jwk, updated_at
+      FROM user_directory
+      WHERE public_key_jwk IS NOT NULL AND public_key_jwk != ''
+    `);
+  } catch {}
   // Aufgabe 359 / 376a: Öffentliche, vom Server vergebene Profil-ID „AL-…"
   // (Häuser „AL-H-…") als Schicht ÜBER dem Krypto-Fingerabdruck (deriveDeviceId).
   // Der Fingerabdruck bleibt der Sicherheits-Kern (beweist Schlüssel-Besitz,
@@ -5158,10 +5174,17 @@ function jwkPublicKeyEquals(a, b) {
 //    authenticatorData || sha256(clientDataJSON) gegen den gespeicherten
 //    public_key_jwk.
 async function verifyEcdsaSignature(deviceId, signature, dataToVerify) {
-  const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [deviceId]);
-  if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return false;
+  // 374-B1: Schlüssel-Quelle des Servers ist der dauerhafte MITM-Anker (283),
+  // NICHT mehr das Verzeichnis. Mit 374 hält das Verzeichnis nur noch Name + ID
+  // (kein public_key_jwk). Der Anker trägt denselben P-256-Schlüssel, wird bei
+  // Login (/whoami) und Registrierung (/directory) gesetzt und ist
+  // unveränderlich (erster-gewinnt) — exakt die Referenz, gegen die hier ohnehin
+  // geprüft werden soll. Altbestände, deren Anker noch nicht gesetzt war, wurden
+  // einmalig aus dem Verzeichnis übernommen (backfillIdentityAnchorsFromDirectory).
+  const jwk = getIdentityKeyAnchor(deviceId);
+  if (!jwk) return false;
   try {
-    return await verifyEcdsaSignatureWithJwk(JSON.parse(rows[0].values[0][0]), signature, dataToVerify);
+    return await verifyEcdsaSignatureWithJwk(jwk, signature, dataToVerify);
   } catch {
     return false;
   }
