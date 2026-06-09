@@ -23,6 +23,11 @@
 #   - Windows:  cargo-xwin       (`cargo install cargo-xwin`)
 #               Windows-MSVC-Target (`rustup target add x86_64-pc-windows-msvc`)
 #               clang + lld      (cargo-xwin-Linker)
+#               llvm-rc          (Windows-Ressourcen-Compiler für tauri-winres;
+#                                  Ubuntu liefert nur versioniert, daher Symlink
+#                                  `/usr/local/bin/llvm-rc -> /usr/bin/llvm-rc-NN`)
+#               nsis             (`makensis`, baut den NSIS-Setup-Installer;
+#                                  apt-Paket `nsis`)
 #   - Linux:    Build-Pakete     (libwebkit2gtk-4.1-dev libssl-dev libgtk-3-dev
 #                                  libayatana-appindicator3-dev librsvg2-dev
 #                                  patchelf file fakeroot)

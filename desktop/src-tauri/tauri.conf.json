@@ -33,7 +33,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "category": "Network",
+    "category": "SocialNetworking",
     "shortDescription": "Aregoland Desktop — deine Wolke auf dem eigenen PC",
     "longDescription": "Aregoland Desktop wandelt deinen PC in deine eigene Cloud um. Beim ersten Start wählst du einen Ordner als Wolke-Wurzel; die Aregoland-App schreibt verschlüsselte Datei-Pakete direkt dorthin, ohne Umweg über einen externen Speicher-Anbieter."
   }
