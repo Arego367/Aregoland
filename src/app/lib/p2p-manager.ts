@@ -21,6 +21,7 @@ import {
 } from '@/app/lib/p2p-crypto';
 import type { SignalStore } from '@/app/lib/signal/signal-store';
 import type { SignalSession } from '@/app/lib/signal/session-manager';
+import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 import type {
   Task,
   TaskList,
@@ -48,6 +49,12 @@ export interface P2PIdentityInfo {
   deviceId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
+  /** Signal-Fähigkeit der Gegenseite (379e: Capability, nicht Session-Zustand). */
+  signalCapable?: boolean;
+  /** 379e: signiertes Live-Pre-Key-Bundle der Gegenseite (id-Handshake). */
+  signalBundle?: LocalSignalBundle;
+  /** 379e: öffentliches MLS-KeyPackage der Gegenseite (Wire-Form, Base64). */
+  mlsKeyPackage?: string;
 }
 
 export interface P2PIncomingMessage {
@@ -174,6 +181,9 @@ interface Conn {
   handshakeAt?: number;
   /** Ephemeres ECDH-Schluesselpaar — transient, lebt nur bis answer eintrifft. */
   _ephKP?: CryptoKeyPair | null;
+  /** WebRTC-Rolle dieses Handshakes — der Initiator baut die X3DH-Session aus
+   *  dem live empfangenen Peer-Bundle auf (379e). */
+  isInitiator?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -512,6 +522,9 @@ export class P2PManager {
   private globalIdentityPayload: string | undefined;
   /** Signal Store für X3DH Sessions (lazy-loaded) */
   private signalStore: SignalStore | null = null;
+  /** Eigenes signiertes Live-Bundle (379e) — geht im id-Handshake direkt P2P
+   *  an die Gegenseite. `null`, wenn (noch) keins signiert werden konnte. */
+  private localSignalBundle: LocalSignalBundle | null = null;
   /** Mapping roomId → Peer Arego-ID (für Signal Session-Lookup) */
   private roomPeerMap = new Map<string, string>();
 
@@ -609,6 +622,11 @@ export class P2PManager {
   /** Setzt den Signal Store für X3DH-fähige Verbindungen */
   setSignalStore(store: SignalStore) {
     this.signalStore = store;
+  }
+
+  /** Setzt das eigene signierte Live-Bundle (379e) für den id-Handshake. */
+  setSignalBundle(bundle: LocalSignalBundle | null) {
+    this.localSignalBundle = bundle;
   }
 
   /** Verbindung starten mit Peer-Arego-ID für Signal-Session-Lookup */
@@ -1400,24 +1418,26 @@ export class P2PManager {
     c.handshakeAt = performance.now();
     this.setStatus(c, 'handshake');
 
-    // X3DH Session-Aufbau versuchen (nur als Initiator). Peer-Arego-ID kommt aus
+    // 379e: X3DH-Session-Aufbau (nur als Initiator). Peer-Arego-ID kommt aus
     // roomPeerMap oder wird aus der Pair-Room-ID abgeleitet (peerForRoom).
+    // - Etablierte Double-Ratchet-Session weiterverwenden (Reconnect), ODER
+    // - X3DH aus dem bereits GELERNTEN Peer-Bundle (peer-bundle-store) aufbauen.
+    // Ist für den Peer noch kein Bundle gelernt (allererster Kontakt), bleibt die
+    // Session null und wird gebaut, sobald das Bundle im id-Handshake eintrifft.
+    c.isInitiator = isInitiator;
     const peerDeviceId = this.peerForRoom(c.roomId);
     if (isInitiator && this.signalStore && peerDeviceId) {
       try {
         const { hasSignalSession, getSessionCipher, establishSession } =
           await import('@/app/lib/signal/session-manager');
         if (await hasSignalSession(this.signalStore, peerDeviceId)) {
-          // Etablierte Double-Ratchet-Session weiterverwenden — kein erneuter
-          // Bundle-Abruf, kein One-Time-Pre-Key-Verbrauch beim Reconnect.
           c.signalSession = getSessionCipher(this.signalStore, peerDeviceId);
         } else {
-          // Erst-Kontakt: X3DH gegen das Server-Bundle des Peers.
           const session = await establishSession(this.signalStore, peerDeviceId);
           if (session) c.signalSession = session;
         }
       } catch {
-        // X3DH fehlgeschlagen → Fallback auf ECDH
+        // X3DH fehlgeschlagen → Fallback auf ECDH (bzw. später via Handshake-Bundle)
       }
     }
 
@@ -1459,18 +1479,17 @@ export class P2PManager {
         type: 'offer',
         sdp: offer.sdp,
         ek: myPubJwk,
-        signalCapable: !!c.signalSession,
+        // 379e: signalCapable = „ich kann Signal" (Store da), nicht „Session steht".
+        // Die Session baut der Initiator aus dem im id-Handshake empfangenen Bundle.
+        signalCapable: !!this.signalStore,
       }));
     } else if (offerMsg) {
-      // Responder: wenn Initiator signalCapable ist und wir Signal Store haben
-      if (offerMsg.signalCapable && this.signalStore && peerDeviceId) {
-        try {
-          const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
-          c.signalSession = getSessionCipher(this.signalStore, peerDeviceId);
-        } catch {
-          // Fallback: ECDH
-        }
-      }
+      // 379e: Responder baut die Session NICHT vorab — sonst würde encryptForConn
+      // den id-Handshake über eine leere Signal-Session zu verschlüsseln versuchen
+      // (und scheitern), bevor das Bundle des Initiators da ist. Der Responder
+      // leitet seine Session lazy aus der eingehenden PreKeyWhisperMessage ab
+      // (decryptForConn-Race-Handler); sein id-Handshake (mit eigenem Bundle) geht
+      // über die ECDH-Schicht raus.
       const peerPub = await importECDHPublicKey(offerMsg.ek);
       c.sessionKey = await deriveSessionKey(ephKP.privateKey, peerPub);
       await pc.setRemoteDescription({ type: 'offer', sdp: offerMsg.sdp });
@@ -1480,7 +1499,8 @@ export class P2PManager {
         type: 'answer',
         sdp: answer.sdp,
         ek: myPubJwk,
-        signalCapable: !!c.signalSession,
+        // 379e: Capability (Store da), nicht Session-Zustand — siehe offer.
+        signalCapable: !!this.signalStore,
       }));
     }
   }
@@ -1494,9 +1514,19 @@ export class P2PManager {
       const sendIdHandshake = async () => {
         if ((!c.sessionKey && !c.signalSession) || !c.identityPayload || ch.readyState !== 'open') return;
         try {
-          // signalCapable Flag in den Identity-Payload einbetten
+          // signalCapable + eigenes signiertes Live-Bundle (379e) in den
+          // Identity-Payload einbetten. Das Bundle geht über die ECDH-Schicht
+          // (oder eine bestehende Signal-Session) verschlüsselt raus; die
+          // Gegenseite prüft es self-zertifizierend gegen die Geräte-ID.
           const payload = JSON.parse(c.identityPayload);
-          payload.signalCapable = !!c.signalSession;
+          payload.signalCapable = !!this.signalStore;
+          if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
+          // 379e: eigenes öffentliches MLS-KeyPackage mitschicken, falls schon
+          // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte String).
+          try {
+            const mlsKp = localStorage.getItem('aregoland_mls_handshake_keypackage');
+            if (mlsKp) payload.mlsKeyPackage = mlsKp;
+          } catch { /* kein localStorage */ }
           const payloadStr = JSON.stringify(payload);
           const encrypted = await this.encryptForConn(c, payloadStr, 'id');
           ch.send(encrypted);
@@ -1536,6 +1566,39 @@ export class P2PManager {
             const info = JSON.parse(text) as P2PIdentityInfo;
             if (info.deviceId && info.displayName && info.publicKeyJwk)
               this.contactCb?.(info);
+            // 379e: Live-Pre-Key-Bundle der Gegenseite prüfen + lernen. Nur, wenn
+            // die behauptete Geräte-ID auch die erwartete Pair-Room-Gegenseite ist;
+            // die Prüfung selbst bindet das Bundle self-zertifizierend an die ID.
+            if (info.signalBundle && info.deviceId && info.publicKeyJwk && this.signalStore) {
+              const peerId = this.peerForRoom(c.roomId) || info.deviceId;
+              if (peerId === info.deviceId) {
+                try {
+                  const { verifyAndStoreLearnedBundle } = await import('@/app/lib/signal/peer-bundle-store');
+                  const verified = await verifyAndStoreLearnedBundle(
+                    info.deviceId, info.publicKeyJwk, info.signalBundle,
+                  );
+                  // Nur der WebRTC-Initiator baut die X3DH-Session aus dem Bundle
+                  // (processPreKey → PreKeyWhisperMessage). Der Responder leitet
+                  // seine Session lazy aus genau dieser Nachricht ab.
+                  if (verified && c.isInitiator && !c.signalSession) {
+                    const { establishSessionFromBundle } = await import('@/app/lib/signal/session-manager');
+                    const session = await establishSessionFromBundle(this.signalStore, info.deviceId, verified);
+                    if (session) c.signalSession = session;
+                  }
+                } catch { /* ignorieren → ECDH-Fallback */ }
+              }
+            }
+            // 379e: öffentliches MLS-KeyPackage der Gegenseite lernen (für den
+            // MLS-Add beim Gruppen-Bootstrap, ersetzt den Server-Vorrat).
+            if (info.mlsKeyPackage && info.deviceId) {
+              const peerId = this.peerForRoom(c.roomId) || info.deviceId;
+              if (peerId === info.deviceId) {
+                try {
+                  const { storeLearnedKeyPackage } = await import('@/app/lib/mls/key-package');
+                  storeLearnedKeyPackage(info.deviceId, info.mlsKeyPackage);
+                } catch { /* ignorieren */ }
+              }
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'call') {
           try {

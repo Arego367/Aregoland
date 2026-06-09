@@ -5,7 +5,10 @@
 // das neue Mitglied seinen MLS-State initialisieren kann. Transport in
 // Aregoland: derselbe Pfad wie bei den Sender-Keys (1175c) — pro Empfänger
 // genau eine libsignal-Session, Server (`POST /mls/welcome-relay`) ist
-// Relay, Online-Push per WS, Offline-Buffer im Inbox-Channel.
+// Relay, Online-Push per WS, sonst Weck-Ruf (379a: kein Inbox-Puffer mehr).
+// Die libsignal-Session entsteht aus dem direkt P2P gelernten Pre-Key-Bundle
+// (379e: kein Server-Vorrat) — funktioniert für Gegenseiten, die live verbunden
+// waren; sonst `no_session` und der Einladende versucht es später erneut.
 
 const SIGNALING_BASE_URL =
   (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -56,12 +59,12 @@ export async function deliverWelcomeToDevice(args: {
   }
   const identity = await signal.initializeSignal();
   // libsignal-Transport ist pro Nutzer single-device: es gibt genau ein
-  // Pre-Key-Bundle je `deviceId` (`/prekeys/{id}`, ohne Device-Dimension),
+  // Pre-Key-Bundle je `deviceId` (379e: direkt P2P gelernt, kein Server-Vorrat),
   // und alle 1:1-Sessions (P2P-Chat, Sender-Key-Verteilung) adressieren auf
   // registrationId 1. Eine deviceId ist genau ein Gerät (Aufgabe 340b): weitere
-  // Geräte einer Person sind eigene deviceIds, jede mit eigenem `/prekeys`-
-  // Bundle. Darum adressiert der Welcome-Transport stabil registrationId 1; es gibt
-  // keine zweite Geräte-Dimension unter einer deviceId.
+  // Geräte einer Person sind eigene deviceIds, jede mit eigenem Bundle. Darum
+  // adressiert der Welcome-Transport stabil registrationId 1; es gibt keine
+  // zweite Geräte-Dimension unter einer deviceId.
   const SIGNAL_DEVICE_ID = 1;
   const hasOpen = await signal.hasSignalSession(identity.store, args.targetDeviceId, SIGNAL_DEVICE_ID);
   let session = signal.getSessionCipher(identity.store, args.targetDeviceId, SIGNAL_DEVICE_ID);

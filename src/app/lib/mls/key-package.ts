@@ -1,25 +1,18 @@
-// 1216: MLS-KeyPackage-Verwaltung pro Gerät.
+// 1216 / 379e: MLS-KeyPackage-Verwaltung pro Gerät.
 //
-// Jedes Gerät erzeugt einen Vorrat an KeyPackages (RFC 9420 §10), legt sie
-// auf dem Server unter `(deviceId, registrationId)` ab und konsumiert genau
-// einen pro neuem Beitritt. Analog zu den 1175a/1213-PreKey-Bundles, nur
-// dass MLS-KeyPackages eine eigene Wire-Form haben (`encodeMlsMessage` mit
-// Wireformat `mls_key_package`).
+// Jedes Gerät erzeugt KeyPackages (RFC 9420 §10) und behält die privaten Hälften
+// lokal. 379e: Der Server hält KEINEN KeyPackage-Vorrat mehr (`/mls/keypackages*`
+// entfernt). Stattdessen schickt jedes Gerät EIN öffentliches KeyPackage direkt
+// P2P im id-Handshake mit; die Gegenseite legt es lokal ab (learned-Store) und
+// nutzt es beim MLS-Add. Ist für ein Gerät noch kein KeyPackage gelernt (nie live
+// verbunden), wird es beim Bootstrap übersprungen — wie früher ein Gerät ohne
+// veröffentlichtes KeyPackage.
 
 import { loadMls } from './index';
 import { bytesToBase64, base64ToBytes } from './group-store';
-import { signData, type SigningKey } from '@/app/auth/crypto';
 
-const SIGNALING_BASE_URL =
-  (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
-
-/** Wie viele KeyPackages das Gerät beim Erst-Upload bereitstellt. */
+/** Wie viele KeyPackages das Gerät auf einmal erzeugt (lokaler Vorrat). */
 export const KEY_PACKAGE_BATCH_SIZE = 20;
-
-/** Server-Restmenge, unter der der Pool nachgefüllt wird. */
-export const KEY_PACKAGE_REPLENISH_THRESHOLD = 5;
 
 export interface GeneratedKeyPackage {
   /** Wire-Form (Base64 von encodeMlsMessage({wireformat:'mls_key_package',...})). */
@@ -134,101 +127,47 @@ export function peekPrivatePackage(encodedPublic: string): string | null {
   return readBag().byPublic?.[encodedPublic] ?? null;
 }
 
-// ── Server-API: Publish + Fetch + Status ────────────────────────────────────
+// ── Live-P2P-Austausch (379e) ────────────────────────────────────────────────
+// Statt Server-Vorrat: ein eigenes öffentliches KeyPackage geht im id-Handshake
+// raus (lazy erzeugt + gecacht), gelernte fremde KeyPackages liegen pro Geräte-ID
+// lokal. Beides in localStorage, weil klein und einzeln konsumierbar.
 
-export interface MlsKeyPackagePublishResult {
-  delivered: number;
-  remaining: number;
-}
+const HANDSHAKE_KP_KEY = 'aregoland_mls_handshake_keypackage';
+const LEARNED_KP_KEY = 'aregoland_mls_learned_keypackages';
 
-export async function publishKeyPackages(args: {
-  deviceId: string;
-  registrationId: number;
-  identityKey: string;
-  signingKey: SigningKey;
-  packages: GeneratedKeyPackage[];
-  /** ECDSA-P-256-Public-Key des Nutzers. Wird mitgeschickt, damit der Server
-   *  Konten OHNE Verzeichnis-Eintrag (Kinder, Audit 135 B5 / Aufgabe 325)
-   *  selbst-zertifizierend prüfen kann (Mechanik wie /prekeys, Aufgabe 283).
-   *  Ohne diesen Key fällt die Prüfung auf den Verzeichnis-Schlüssel zurück —
-   *  der bei Kindern fehlt → 403 → kein MLS-Gruppen-Chat. */
-  publicKeyJwk?: JsonWebKey;
-}): Promise<MlsKeyPackagePublishResult> {
-  const timestamp = new Date().toISOString();
-  const encodedList = args.packages.map(p => p.encodedPublic);
-  const dataToSign = args.deviceId + ':mls:' + args.registrationId + ':' + timestamp;
-  const signature = await signData(args.signingKey, dataToSign);
-  const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({
-      device_id: args.deviceId,
-      registration_id: args.registrationId,
-      identity_key: args.identityKey,
-      key_packages: encodedList,
-      public_key_jwk: args.publicKeyJwk,
-      signature,
-      timestamp,
-    }),
-  });
-  if (!res.ok) {
-    let err = '';
-    try { err = (await res.json())?.error ?? ''; } catch { /* ignore */ }
-    throw new Error(`mls/keypackages publish failed: ${res.status} ${err}`);
-  }
-  const json = await res.json();
-  return {
-    delivered: encodedList.length,
-    remaining: Number(json?.remaining ?? encodedList.length),
-  };
-}
-
-/** Holt ein konsumierbares KeyPackage für genau eine deviceId (= ein Gerät,
- *  Aufgabe 340b). Weitere Geräte einer Person sind eigene deviceIds und werden
- *  vom Aufrufer (Konto→Geräte-Fanout, `resolveAccountDevices`) separat aufgelöst.
- *  Liefert die Wire-Form (Base64) oder `null`, wenn der Server keinen Vorrat hat. */
-export async function fetchKeyPackageForUser(deviceId: string): Promise<string | null> {
-  const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(deviceId)}`);
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`mls/keypackages fetch failed: ${res.status}`);
-  const json = await res.json();
-  return typeof json?.key_package === 'string' ? json.key_package : null;
-}
-
-export interface KeyPackageStatus {
-  /** Restmenge des Kontos auf dem Server (für Refill-Trigger). */
-  totalForUser: number;
-}
-
-export async function getKeyPackageStatus(deviceId: string): Promise<KeyPackageStatus> {
-  const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(deviceId)}/status`);
-  if (!res.ok) return { totalForUser: 0 };
-  const json = await res.json();
-  return { totalForUser: Number(json?.remaining) || 0 };
-}
-
-export async function deleteOwnKeyPackages(args: {
-  deviceId: string;
-  registrationId: number;
-  signingKey: SigningKey;
-  /** Selbst-zertifizierender Public-Key, siehe publishKeyPackages (Aufgabe 325). */
-  publicKeyJwk?: JsonWebKey;
-}): Promise<boolean> {
-  const timestamp = new Date().toISOString();
-  const dataToSign = args.deviceId + ':mls-delete:' + args.registrationId + ':' + timestamp;
-  let signature: string;
-  try { signature = await signData(args.signingKey, dataToSign); } catch { return false; }
+/** Erzeugt (einmalig, gecacht) das eigene öffentliche KeyPackage für den
+ *  id-Handshake und behält die private Hälfte lokal. Liefert die Wire-Form
+ *  (Base64). loadMls (WASM) läuft nur beim ersten Aufruf je Gerät. */
+export async function getOrCreateHandshakeKeyPackage(identity: string): Promise<string> {
   try {
-    const res = await fetch(
-      `${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(args.deviceId)}/${args.registrationId}`,
-      {
-        method: 'DELETE',
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ signature, timestamp, public_key_jwk: args.publicKeyJwk }),
-      },
-    );
-    return res.ok;
-  } catch {
-    return false;
-  }
+    const cached = localStorage.getItem(HANDSHAKE_KP_KEY);
+    if (cached) return cached;
+  } catch { /* quota/none */ }
+  const batch = await generateKeyPackageBatch(identity, 1);
+  storePrivatePackages(batch);
+  const encodedPublic = batch[0]?.encodedPublic ?? '';
+  try { if (encodedPublic) localStorage.setItem(HANDSHAKE_KP_KEY, encodedPublic); } catch { /* quota */ }
+  return encodedPublic;
+}
+
+function readLearned(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(LEARNED_KP_KEY) ?? '{}') as Record<string, string>; }
+  catch { return {}; }
+}
+
+/** Legt ein im id-Handshake empfangenes KeyPackage einer Geräte-ID ab. */
+export function storeLearnedKeyPackage(peerDeviceId: string, encodedPublic: string): void {
+  if (!peerDeviceId || !encodedPublic) return;
+  try {
+    const map = readLearned();
+    map[peerDeviceId] = encodedPublic;
+    localStorage.setItem(LEARNED_KP_KEY, JSON.stringify(map));
+  } catch { /* quota */ }
+}
+
+/** Liefert das direkt P2P gelernte KeyPackage einer Geräte-ID (= ein Gerät,
+ *  Aufgabe 340b) oder `null`, wenn noch keins gelernt wurde. Ersetzt den
+ *  früheren Server-Abruf (379e). */
+export async function fetchKeyPackageForUser(deviceId: string): Promise<string | null> {
+  return readLearned()[deviceId] ?? null;
 }

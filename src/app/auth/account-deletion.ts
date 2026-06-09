@@ -27,14 +27,9 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
   } catch (err) {
     return { ok: false, error: `sign_failed:${(err as Error).message}` };
   }
-  // Aufgabe 1213: Pre-Key-Bundle deterministisch vor /account/delete löschen.
-  // Best-Effort — Fehler hier kippen den Account-Reset nicht; der Server-
-  // /account/delete-Cascade räumt das Bundle ohnehin mit weg.
-  try {
-    const { deletePreKeyBundleFromServer } = await import('@/app/lib/signal/key-manager');
-    const baseUrl = (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ?? '';
-    await deletePreKeyBundleFromServer(identity.deviceId, getSigningKey(identity), baseUrl, identity.publicKeyJwk);
-  } catch {}
+  // 379e: Kein Pre-Key-Bundle mehr auf dem Server (der Server hält keinen
+  // Schlüssel-Vorrat) — nichts vorab zu löschen. Der lokale Wipe entfernt das
+  // gelernte Bundle und die eigene Signal-Identität ohnehin.
   try {
     const resp = await fetch('/account/delete', {
       method: 'POST',

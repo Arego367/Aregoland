@@ -279,13 +279,14 @@ export default function App() {
       }),
     );
 
-    // Signal Key-Manager initialisieren (ARE-342)
-    const serverBase = `${window.location.protocol}//${window.location.host}`;
+    // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
+    // signierte Live-Bundle geht im id-Handshake direkt P2P raus).
     import('@/app/auth/identity').then(({ getSigningKey }) => {
       import('@/app/lib/signal/key-manager').then(({ initializeKeyManager }) => {
-        initializeKeyManager(identity.deviceId, getSigningKey(identity), serverBase, identity.publicKeyJwk)
+        initializeKeyManager(identity.deviceId, getSigningKey(identity))
           .then((result) => {
             manager.setSignalStore(result.store);
+            manager.setSignalBundle(result.bundle);
             console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
           })
           .catch((err) => console.warn('[App] Signal Key-Manager Fehler:', err));

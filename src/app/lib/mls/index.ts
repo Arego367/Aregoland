@@ -42,15 +42,12 @@ export {
   storePrivatePackages,
   takePrivatePackage,
   peekPrivatePackage,
-  publishKeyPackages,
+  // 379e: Server-Vorrat raus — Live-P2P-Austausch:
   fetchKeyPackageForUser,
-  getKeyPackageStatus,
-  deleteOwnKeyPackages,
+  getOrCreateHandshakeKeyPackage,
+  storeLearnedKeyPackage,
   KEY_PACKAGE_BATCH_SIZE,
-  KEY_PACKAGE_REPLENISH_THRESHOLD,
   type GeneratedKeyPackage,
-  type KeyPackageStatus,
-  type MlsKeyPackagePublishResult,
 } from './key-package';
 
 export {

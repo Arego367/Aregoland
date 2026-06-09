@@ -25,10 +25,17 @@ import type {
 import { SignalStore } from './signal-store';
 
 export { SignalStore } from './signal-store';
-export { initializeKeyManager, replenishIfNeeded, checkAndReplenishIfNeeded, deletePreKeyBundleFromServer } from './key-manager';
-export type { KeyManagerResult } from './key-manager';
+export { initializeKeyManager, canonicalBundleString } from './key-manager';
+export type { KeyManagerResult, LocalSignalBundle } from './key-manager';
+export {
+  storeLearnedBundle,
+  getLearnedBundle,
+  verifyPeerBundle,
+  verifyAndStoreLearnedBundle,
+} from './peer-bundle-store';
 export {
   establishSession,
+  establishSessionFromBundle,
   getSessionCipher,
   signalEncrypt,
   signalDecrypt,

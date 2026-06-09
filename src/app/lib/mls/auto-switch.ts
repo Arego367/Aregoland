@@ -19,8 +19,8 @@ import {
 import {
   generateKeyPackageBatch,
   storePrivatePackages,
-  publishKeyPackages,
   fetchKeyPackageForUser,
+  getOrCreateHandshakeKeyPackage,
   KEY_PACKAGE_BATCH_SIZE,
   type GeneratedKeyPackage,
 } from './key-package';
@@ -128,24 +128,17 @@ export async function runMlsBootstrap(args: {
     return { triggered: false, reason: 'already_bootstrapped' };
   }
 
-  // 1) Eigene KeyPackages erzeugen und auf Server publizieren — der Switch
-  //    selbst nutzt eines lokal, der Rest steht für künftige Joiner bereit.
+  // 1) Eigene KeyPackages erzeugen (lokaler Vorrat, private Hälften lokal). Der
+  //    Switch nutzt eines lokal für die eigene Group; 379e: kein Server-Upload
+  //    mehr — das eigene öffentliche KeyPackage geht im id-Handshake direkt P2P
+  //    an die Gegenseiten (getOrCreateHandshakeKeyPackage).
   const ownBatch = await generateKeyPackageBatch(args.myDeviceId, KEY_PACKAGE_BATCH_SIZE);
   storePrivatePackages(ownBatch);
   const ownPublic = ownBatch[0]?.encodedPublic;
   if (!ownPublic) return { triggered: false, reason: 'no_keypackage' };
-  try {
-    await publishKeyPackages({
-      deviceId: args.myDeviceId,
-      registrationId: args.registrationId,
-      identityKey: args.identityKey,
-      signingKey: args.signingKey,
-      packages: ownBatch.slice(1), // KP[0] wird gleich lokal verbraucht
-      publicKeyJwk: args.publicKeyJwk,
-    });
-  } catch (err) {
-    console.warn('[mls/auto-switch] publishKeyPackages fehlgeschlagen', err);
-  }
+  // 379e: eigenes öffentliches KeyPackage für den id-Handshake cachen, damit
+  // Gegenseiten dieses Gerät künftig direkt P2P (ohne Server-Vorrat) adden können.
+  try { await getOrCreateHandshakeKeyPackage(args.myDeviceId); } catch { /* best effort */ }
 
   // 2) Lokale Group starten (Founder = einziges Leaf).
   await bootstrapGroup({

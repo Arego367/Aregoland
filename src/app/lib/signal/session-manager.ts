@@ -2,11 +2,14 @@
  * Signal Session Manager — X3DH Session-Aufbau für P2P
  *
  * Kapselt den X3DH Handshake und SessionCipher-Nutzung:
- *  1. Initiator holt Pre-Key-Bundle vom Server
+ *  1. Initiator nimmt das (direkt P2P gelernte) Pre-Key-Bundle der Gegenseite
  *  2. Führt X3DH via libsignal SessionBuilder durch
  *  3. Verschlüsselt/Entschlüsselt via SessionCipher (Double Ratchet)
  *
- * Fallback auf ECDH wenn Peer kein Pre-Key-Bundle hat.
+ * 379e: Es gibt keinen Server-Schlüssel-Vorrat mehr. Das Pre-Key-Bundle der
+ * Gegenseite wird beim Verbinden direkt P2P im id-Handshake ausgetauscht und im
+ * `peer-bundle-store` gecacht (Signed-Pre-Key-only-X3DH, kein One-Time-Pre-Key).
+ * Fallback auf ECDH, wenn für die Gegenseite kein Bundle gelernt wurde.
  */
 
 import {
@@ -16,24 +19,8 @@ import {
 } from '@privacyresearch/libsignal-protocol-typescript';
 import type { MessageType, DeviceType } from '@privacyresearch/libsignal-protocol-typescript';
 import { SignalStore } from './signal-store';
-
-const SIGNALING_BASE_URL =
-  (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
-  `${window.location.protocol}//${window.location.host}`;
-
-/** Ergebnis eines Pre-Key-Bundle-Abrufs vom Server */
-interface ServerPreKeyBundle {
-  device_id: string;
-  identity_key: string;         // Base64
-  registration_id?: number;     // Server: 0 für Bundles vor Aufgabe 1213
-  signed_pre_key: {
-    keyId: number;
-    publicKey: string;           // Base64
-    signature: string;           // Base64
-  };
-  pre_key: { id: number; key: string } | null;  // One-Time-Pre-Key (kann null sein)
-  remaining_one_time_pre_keys: number;
-}
+import type { LocalSignalBundle } from './key-manager';
+import { getLearnedBundle } from './peer-bundle-store';
 
 function base64ToArrayBuffer(b64: string): ArrayBuffer {
   const binary = atob(b64);
@@ -62,44 +49,49 @@ export interface SignalSession {
 }
 
 /**
- * Versucht eine X3DH Session mit einem Peer aufzubauen.
- * Gibt null zurück wenn der Peer kein Pre-Key-Bundle hat (→ Fallback).
+ * Baut eine X3DH-Session direkt aus einem (bereits geprüften) Live-Bundle auf.
+ * 379e: kein Server-Abruf — das Bundle kommt aus dem id-Handshake. Signed-Pre-
+ * Key-only-X3DH (kein One-Time-Pre-Key); die laufende Forward Secrecy liefert
+ * der Double Ratchet.
  */
-export async function establishSession(
+export async function establishSessionFromBundle(
   store: SignalStore,
   peerDeviceId: string,
+  bundle: LocalSignalBundle,
   deviceId: number = 1,
 ): Promise<SignalSession | null> {
-  // 1. Pre-Key-Bundle vom Server holen
-  const bundle = await fetchPreKeyBundle(peerDeviceId);
-  if (!bundle) return null;
-
-  // 2. DeviceType für libsignal bauen
+  if (!bundle || bundle.v !== 1) return null;
   const device: DeviceType = {
-    identityKey: base64ToArrayBuffer(bundle.identity_key),
-    // Aufgabe 1213: regId aus Server-Bundle (für Multi-Device-Adressierung).
-    // Fallback 0 wenn Peer noch ein Alt-Bundle ohne regId-Feld auf dem Server hat.
-    registrationId: bundle.registration_id ?? 0,
+    identityKey: base64ToArrayBuffer(bundle.signalIdentityKey),
+    registrationId: bundle.registrationId ?? 0,
     signedPreKey: {
-      keyId: bundle.signed_pre_key.keyId,
-      publicKey: base64ToArrayBuffer(bundle.signed_pre_key.publicKey),
-      signature: base64ToArrayBuffer(bundle.signed_pre_key.signature),
+      keyId: bundle.signedPreKeyId,
+      publicKey: base64ToArrayBuffer(bundle.signedPreKey),
+      signature: base64ToArrayBuffer(bundle.signedPreKeySignature),
     },
   };
-  if (bundle.pre_key) {
-    device.preKey = {
-      keyId: bundle.pre_key.id,
-      publicKey: base64ToArrayBuffer(bundle.pre_key.key),
-    };
-  }
 
-  // 3. X3DH Session aufbauen
   const address = new SignalProtocolAddress(peerDeviceId, deviceId);
   const builder = new SessionBuilder(store, address);
   await builder.processPreKey(device);
 
   const cipher = new SessionCipher(store, address);
   return { cipher, address, isSignalSession: true };
+}
+
+/**
+ * Versucht eine X3DH Session mit einem Peer aufzubauen — aus dem direkt P2P
+ * gelernten Bundle (peer-bundle-store, 379e). Gibt null zurück, wenn für den
+ * Peer noch kein Bundle gelernt wurde (→ ECDH-Fallback / Zustellung wartet).
+ */
+export async function establishSession(
+  store: SignalStore,
+  peerDeviceId: string,
+  deviceId: number = 1,
+): Promise<SignalSession | null> {
+  const bundle = await getLearnedBundle(peerDeviceId);
+  if (!bundle) return null;
+  return establishSessionFromBundle(store, peerDeviceId, bundle, deviceId);
 }
 
 /**
@@ -172,23 +164,6 @@ export function serializeSignalMessage(msg: { type: number; body: string }): str
  */
 export function isSignalMessage(msg: any): msg is { t: 'sig'; type: number; body: string } {
   return msg?.t === 'sig' && typeof msg.type === 'number' && typeof msg.body === 'string';
-}
-
-// ── Server-Kommunikation ─────────────────────────────────────────────────────
-
-async function fetchPreKeyBundle(deviceId: string): Promise<ServerPreKeyBundle | null> {
-  try {
-    const resp = await fetch(`${SIGNALING_BASE_URL}/prekeys/${encodeURIComponent(deviceId)}`);
-    if (resp.status === 404) return null;
-    if (!resp.ok) {
-      console.warn('[Signal] Pre-Key-Bundle Abruf fehlgeschlagen:', resp.status);
-      return null;
-    }
-    return await resp.json();
-  } catch (err) {
-    console.warn('[Signal] Pre-Key-Bundle Abruf Fehler:', err);
-    return null;
-  }
 }
 
 /**

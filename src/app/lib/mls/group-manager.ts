@@ -111,10 +111,9 @@ export interface BootstrapResult {
 }
 
 /** Erstellt eine frische MLS-Gruppe für den Raum mit genau einem Leaf (dem
- *  bootstrappenden Gerät). Konsumiert ein KeyPackage aus dem lokalen Bag —
- *  KeyPackages wurden vorher per `publishKeyPackages` auch auf dem Server
- *  abgelegt, aber der Bootstrap selbst braucht das Server-Pool-KeyPackage
- *  nicht (das Bootstrap-Gerät kennt sein eigenes PrivateKeyPackage lokal). */
+ *  bootstrappenden Gerät). Konsumiert ein KeyPackage aus dem lokalen Bag (das
+ *  Bootstrap-Gerät kennt sein eigenes PrivateKeyPackage lokal). 379e: es gibt
+ *  keinen Server-KeyPackage-Vorrat mehr — fremde KeyPackages kommen direkt P2P. */
 export async function bootstrapGroup(args: {
   myDeviceId: string;
   registrationId: number;

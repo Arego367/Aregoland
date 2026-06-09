@@ -41,10 +41,8 @@
  *  POST /push/reminders         → Reminder-Feuerzeiten synchronisieren (350b, inhaltsfrei)
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
- *  POST /prekeys               → Pre-Key-Bundle hochladen (ECDSA-signiert)
- *  GET  /prekeys/:deviceId      → Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key)
- *  DELETE /prekeys/:deviceId    → Alle Pre-Keys löschen (ECDSA-signiert)
- *  POST /prekeys/replenish     → One-Time-Pre-Keys nachliefern
+ *  (379e: /prekeys* und /mls/keypackages* entfernt — kein Server-Schlüssel-Vorrat
+ *   mehr; Erstkontakt-Schlüssel werden direkt P2P beim Verbinden ausgetauscht.)
  *
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
  *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
@@ -433,12 +431,9 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN arego_id TO device_id`); } catch {}
   try { db.run(`ALTER TABLE user_directory RENAME COLUMN arego_id TO device_id`); } catch {}
   try { db.run(`ALTER TABLE push_tokens RENAME COLUMN arego_id TO device_id`); } catch {}
-  try { db.run(`ALTER TABLE pre_key_bundles RENAME COLUMN arego_id TO device_id`); } catch {}
-  // Aufgabe 1213: registration_id für libsignal X3DH (Multi-Device-Adressierung).
-  // Bestandszeilen bekommen Default 0 — kein Re-Upload nötig, das Feld ist
-  // für aktuellen Single-Device-Pfad unkritisch und wird beim nächsten
-  // Bundle-Refresh (Signed-Pre-Key-Rotation alle 7 Tage) korrekt befüllt.
-  try { db.run(`ALTER TABLE pre_key_bundles ADD COLUMN registration_id INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 379e: pre_key_bundles entfernt (Server-Schlüssel-Vorrat raus) — zugehörige
+  // Migrationen mit weg. Bestandstabelle wird durch den Generations-Reset ohnehin
+  // nicht weitergeführt.
   db.run(`
     CREATE TABLE IF NOT EXISTS public_spaces (
       space_id           TEXT PRIMARY KEY,
@@ -847,40 +842,12 @@ async function initDb() {
   db.run(`CREATE INDEX IF NOT EXISTS idx_reminder_schedule_fire_at ON reminder_schedule(fire_at)`);
   // VAPID-Schlüsselpaar laden/erzeugen (350a) — braucht die DB.
   try { vapidKeys = loadOrCreateVapidKeys(db); } catch (e) { console.error('[web-push] VAPID-Init fehlgeschlagen:', e.message); }
-  // Pre-Key Bundles für Signal Protocol (ARE-341)
-  db.run(`
-    CREATE TABLE IF NOT EXISTS pre_key_bundles (
-      device_id              TEXT PRIMARY KEY,
-      identity_key              TEXT NOT NULL,
-      registration_id           INTEGER NOT NULL DEFAULT 0,
-      signed_pre_key_id         INTEGER NOT NULL,
-      signed_pre_key            TEXT NOT NULL,
-      signed_pre_key_signature  TEXT NOT NULL,
-      one_time_pre_keys         TEXT DEFAULT '[]',
-      updated_at                INTEGER NOT NULL
-    )
-  `);
+  // 379e: pre_key_bundles + mls_key_packages entfernt. Der Server hält keinen
+  // öffentlichen Schlüssel-Vorrat mehr (weder Signal-Pre-Key-Bundles noch
+  // MLS-KeyPackages). Erstkontakt-Schlüssel tauschen die Geräte direkt P2P beim
+  // Verbinden aus (kontosignierter id-Handshake). Ist die Gegenseite aus, wartet
+  // die Zustellung lokal beim Absender, bis beide gleichzeitig erreichbar sind.
 
-
-  // MLS-KeyPackages pro Konto (Aufgabe 340b).
-  // Primärschlüssel (device_id = Geräte-ID) — in Aregoland ist eine Geräte-ID
-  // genau EIN Gerät; weitere Geräte einer Person sind getrennte Geräte-IDs unter
-  // demselben eudi_hash (eudi_identity_link). Darum eine Zeile je Geräte-ID.
-  // `registration_id` ist die libsignal-registrationId des publizierenden Geräts
-  // und geht ins Signaturschema ein, ist aber keine Fanout-Dimension (376m: früher
-  // hieß diese Wertspalte `device_id` — umbenannt, weil `device_id` jetzt die
-  // Geräte-ID-PK ist). Die 340b-Composite-PK-Migration entfällt: der Schema-
-  // Generations-Reset oben legt die Tabelle ohnehin neu an.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS mls_key_packages (
-      device_id  TEXT NOT NULL,
-      registration_id     INTEGER NOT NULL,
-      identity_key  TEXT NOT NULL,
-      key_packages  TEXT DEFAULT '[]',
-      updated_at    INTEGER NOT NULL,
-      PRIMARY KEY (device_id)
-    )
-  `);
   // EUDI Identity Link Table (Aufgabe 1070, Sub a)
   // Mapping eudi_hash → device_id mit Flags is_primary / is_separated.
   // Constraints werden in Application-Logik durchgesetzt:
@@ -1916,7 +1883,7 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   try { db.run(`DELETE FROM identity_key_anchors WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM pre_key_bundles WHERE device_id = ?`, [deviceId]); } catch {}
+  // 379e: pre_key_bundles entfernt — kein Cascade mehr nötig.
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
   try { db.run(`DELETE FROM aregoland_main_device WHERE device_id = ?`, [deviceId]); } catch {}
@@ -4082,11 +4049,7 @@ function runMaintenanceTick() {
   // Zeilen ohnehin sofort ab; das hier fängt Konten ohne Push-Token (nie
   // getickt) und über einen Tag überfällige Reste.
   db.run(`DELETE FROM reminder_schedule WHERE fire_at < ?`, [Date.now() - 24 * 60 * 60 * 1000]);
-  // Pre-Key Bundles: älter als 30 Tage ohne Update löschen (ARE-341)
-  const preKeyCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-  db.run(`DELETE FROM pre_key_bundles WHERE updated_at < ?`, [preKeyCutoff]);
-  // MLS-KeyPackages: älter als 30 Tage ohne Update löschen (Aufgabe 1216)
-  db.run(`DELETE FROM mls_key_packages WHERE updated_at < ?`, [preKeyCutoff]);
+  // 379e: pre_key_bundles + mls_key_packages entfernt — kein Vorrat-Cleanup mehr.
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
   db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
@@ -4190,25 +4153,15 @@ const urlRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 // Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
 const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
 
-// Rate-Limiting für Pre-Key Uploads: max 10/min pro Arego-ID (ARE-341)
-const preKeyRateLimit = new Map(); // deviceId → [timestamp, ...]
-
-// Schutz für GET /prekeys/:id gegen OTP-Pool-Leerräumen (Audit 134/135 B1, Aufgabe 312a).
-// Zwei Bremsen ohne Client-Umbau:
-//  - Pro-Opfer: bei zu vielen Bundle-Abrufen je Ziel-ID werden keine One-Time-Pre-Keys
-//    mehr herausgegeben (nur noch der langlebige signed_pre_key), damit der Pool nicht
-//    leergeräumt werden kann.
-//  - Pro-IP: zu viele Abrufe von einer Quelle in kurzer Zeit → 429.
-const preKeyGetVictimLimit = new Map(); // deviceId (Ziel) → [timestamp, ...]
-const preKeyGetIpLimit = new Map();     // client-IP → [timestamp, ...]
+// 379e: preKeyRateLimit / preKeyGetVictimLimit / preKeyGetIpLimit entfernt —
+// die /prekeys-Endpoints existieren nicht mehr (kein Server-Schlüssel-Vorrat).
 
 // Aufgabe 155d: Bremse für POST /spaces/:id/subscribe gegen unbegrenztes Anwachsen
 // von calendar_subscriptions (verwaiste Token, milder DoS-Punkt). Pro-IP, da der
 // Server die Identität bewusst nicht kennt. Max 20 neue Abos pro Minute pro Quelle.
 const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
 
-// Rate-Limiting für MLS-KeyPackage-Uploads (Aufgabe 1216): max 10/min pro Arego-ID
-const mlsKeyPackageRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 379e: mlsKeyPackageRateLimit entfernt — /mls/keypackages existiert nicht mehr.
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -4525,16 +4478,6 @@ setInterval(() => {
       guardianRateLimit.delete(k);
     }
   }
-  for (const [k, stamps] of preKeyRateLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) preKeyRateLimit.delete(k);
-    else                    preKeyRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of mlsKeyPackageRateLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) mlsKeyPackageRateLimit.delete(k);
-    else                    mlsKeyPackageRateLimit.set(k, fresh);
-  }
   for (const [k, stamps] of pushWakeupRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) pushWakeupRateLimit.delete(k);
@@ -4569,16 +4512,6 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) contactShareRateLimit.delete(k);
     else                    contactShareRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of preKeyGetVictimLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) preKeyGetVictimLimit.delete(k);
-    else                    preKeyGetVictimLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of preKeyGetIpLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) preKeyGetIpLimit.delete(k);
-    else                    preKeyGetIpLimit.set(k, fresh);
   }
   for (const [k, stamps] of subscribeIpLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -20061,7 +19994,9 @@ const server = createServer(async (req, res) => {
   // ohnehin erfahren (das KeyPackage-Credential trägt die Geräte-deviceId);
   // die Verknüpfung ist dem client-seitigen MLS-Leaf-Aufbau inhärent. Abgespaltene
   // (`is_separated`) Geräte sind eigene Konten und werden NICHT mit zurückgegeben.
-  // Mechanik analog zur ungesicherten Routing-Fläche von /prekeys u. GET /mls/keypackages.
+  // Verzeichnis-Anker (bleibt nach 379e): liefert nur die Konto→Geräte-Auflösung,
+  // hält aber keine Schlüssel — der Schlüssel-Vorrat (/prekeys, /mls/keypackages)
+  // ist mit 379e entfallen.
   if (req.method === 'POST' && req.url === '/mls/account-devices') {
     try {
       const body = await readBody(req);
@@ -21395,440 +21330,10 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /prekeys — Pre-Key-Bundle hochladen (ECDSA-signiert) (ARE-341) ─────
-  if (req.method === 'POST' && req.url === '/prekeys') {
-    try {
-      const body = await readBody(req);
-      const { device_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key,
-              signed_pre_key_signature, one_time_pre_keys, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!device_id || !identity_key || signed_pre_key_id == null || !signed_pre_key ||
-          !signed_pre_key_signature || !signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'missing_fields' }));
-        return;
-      }
-      // Timestamp-Validierung (max 5 Minuten alt)
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      // Rate Limiting: max 10 Uploads/Minute
-      const now = Date.now();
-      const minuteAgo = now - 60_000;
-      if (!preKeyRateLimit.has(device_id)) preKeyRateLimit.set(device_id, []);
-      const timestamps = preKeyRateLimit.get(device_id).filter(t => t > minuteAgo);
-      if (timestamps.length >= 10) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limit' }));
-        return;
-      }
-      // ECDSA-Signaturverifikation. Audit 135 (B5): verifyIdentityOwnership statt
-      // verifyEcdsaSignature, damit Konten OHNE Verzeichnis-Eintrag (Kinder stehen
-      // nie im user_directory, und der Eintrag läuft ohnehin per TTL ab) ihr
-      // Pre-Key-Bundle hochladen können. Der selbst-zertifizierende Pfad prüft den
-      // mitgelieferten public_key_jwk (Fingerabdruck muss die ID ergeben) gegen den
-      // vollen Schlüssel-Anker (Aufgabe 283). Erwachsene mit Verzeichnis-Schlüssel
-      // laufen weiter über den Verzeichnis-Pfad — abwärtskompatibel.
-      const dataToVerify = device_id + identity_key + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // One-Time-Pre-Keys: max 50
-      const otpks = Array.isArray(one_time_pre_keys) ? one_time_pre_keys.slice(0, 50) : [];
-      // Aufgabe 1213: registration_id optional vom Client — Default 0 für Altclients,
-      // libsignal generiert eine echte regId per KeyHelper.generateRegistrationId.
-      const regId = Number.isInteger(registration_id) ? registration_id : 0;
-      db.run(
-        `INSERT OR REPLACE INTO pre_key_bundles (device_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [device_id, identity_key, regId, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, JSON.stringify(otpks), now]
-      );
-      timestamps.push(now);
-      preKeyRateLimit.set(device_id, timestamps);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, one_time_pre_key_count: otpks.length }));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
-
-  // ── POST /prekeys/replenish — One-Time-Pre-Keys nachliefern (ECDSA-signiert) (ARE-341) ──
-  if (req.method === 'POST' && req.url === '/prekeys/replenish') {
-    try {
-      const body = await readBody(req);
-      const { device_id, one_time_pre_keys, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!device_id || !one_time_pre_keys || !signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'missing_fields' }));
-        return;
-      }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      // Rate Limiting
-      const now = Date.now();
-      const minuteAgo = now - 60_000;
-      if (!preKeyRateLimit.has(device_id)) preKeyRateLimit.set(device_id, []);
-      const timestamps = preKeyRateLimit.get(device_id).filter(t => t > minuteAgo);
-      if (timestamps.length >= 10) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limit' }));
-        return;
-      }
-      // Audit 135 (B5): verifyIdentityOwnership statt verifyEcdsaSignature — siehe
-      // POST /prekeys. Lässt Kinder (kein Verzeichnis-Schlüssel) selbst-zertifiziert
-      // nachfüllen; ohne diesen Pfad liefe ihr OTP-Pool nach Aufbrauch leer.
-      const dataToVerify = device_id + 'replenish' + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Existierendes Bundle laden
-      const rows = db.exec(`SELECT one_time_pre_keys FROM pre_key_bundles WHERE device_id = ?`, [device_id]);
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_bundle' }));
-        return;
-      }
-      const existing = JSON.parse(rows[0].values[0][0] || '[]');
-      const newKeys = Array.isArray(one_time_pre_keys) ? one_time_pre_keys : [];
-      const merged = [...existing, ...newKeys].slice(0, 50);
-      db.run(
-        `UPDATE pre_key_bundles SET one_time_pre_keys = ?, updated_at = ? WHERE device_id = ?`,
-        [JSON.stringify(merged), now, device_id]
-      );
-      timestamps.push(now);
-      preKeyRateLimit.set(device_id, timestamps);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, one_time_pre_key_count: merged.length }));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
-
-  // ── GET /prekeys/:deviceId/status — Restmenge ohne OTP-Konsum (Aufgabe 1213) ──
-  // Wird vom Client zum Replenish-Check genutzt: "wie viele OTPs liegen noch für mich?".
-  // Muss VOR /prekeys/:id stehen, sonst matched die generische Route zuerst und konsumiert.
-  const preKeyStatusMatch = req.method === 'GET' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)\/status$/);
-  if (preKeyStatusMatch) {
-    try {
-      const deviceId = preKeyStatusMatch[1];
-      const rows = db.exec(
-        `SELECT one_time_pre_keys FROM pre_key_bundles WHERE device_id = ?`,
-        [deviceId]
-      );
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_bundle' }));
-        return;
-      }
-      const otpks = JSON.parse(rows[0].values[0][0] || '[]');
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ remaining_one_time_pre_keys: otpks.length }));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
-
-  // ── GET /prekeys/:deviceId — Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key) (ARE-341) ──
-  //
-  // Bewusst OHNE Signatur-Pflicht des Anfragenden (Audit 134/135 B1, Aufgabe 312a):
-  // Der Bundle-Abruf läuft AUTOMATISCH beim allerersten Kontakt, ohne Nutzer-Aktion.
-  // Passkey/WebAuthn-Konten können technisch nicht still im Hintergrund signieren (jede
-  // Signatur braucht einen Finger-Tipp), deshalb fährt der Chat-Pfad ohne Anfrage-Signatur
-  // (siehe crypto.ts). Eine Signatur-Pflicht würde genau beim ersten Chat eines Passkey-
-  // Kontos brechen — inakzeptabel für unsere Kind-Nutzer. Statt Auth schützen daher zwei
-  // Bremsen gegen das im Audit gemeldete OTP-Pool-Leerräumen (→ schwächere Forward Secrecy):
-  //   1) Pro-Opfer: über dem Limit werden keine One-Time-Pre-Keys mehr herausgegeben,
-  //      nur noch der langlebige signed_pre_key (verbraucht keinen OTP). Der Pool kann so
-  //      nicht leergeräumt werden; legitime Erstkontakte funktionieren weiter (Fallback,
-  //      kein harter Block).
-  //   2) Pro-IP: zu viele Abrufe von einer Quelle in kurzer Zeit → 429.
-  const preKeyGetMatch = req.method === 'GET' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)$/);
-  if (preKeyGetMatch) {
-    try {
-      const deviceId = preKeyGetMatch[1];
-      const now = Date.now();
-      const minuteAgo = now - 60_000;
-      // Pro-IP-Bremse: harte Grenze pro Quelle/Minute → 429.
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
-      const ipHits = (preKeyGetIpLimit.get(clientIp) || []).filter(t => t > minuteAgo);
-      if (ipHits.length >= 60) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limit' }));
-        return;
-      }
-      ipHits.push(now);
-      preKeyGetIpLimit.set(clientIp, ipHits);
-      const rows = db.exec(
-        `SELECT identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys
-         FROM pre_key_bundles WHERE device_id = ?`,
-        [deviceId]
-      );
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_bundle' }));
-        return;
-      }
-      const [identityKey, registrationId, signedPreKeyId, signedPreKey, signedPreKeySig, otpksJson] = rows[0].values[0];
-      const otpks = JSON.parse(otpksJson || '[]');
-      // Pro-Opfer-Bremse: über dem Limit/Minute keinen OTP mehr konsumieren — nur signed_pre_key.
-      const victimHits = (preKeyGetVictimLimit.get(deviceId) || []).filter(t => t > minuteAgo);
-      const otpAllowed = victimHits.length < 10;
-      victimHits.push(now);
-      preKeyGetVictimLimit.set(deviceId, victimHits);
-      // Einen One-Time-Pre-Key konsumieren (FIFO) — nur solange die Pro-Opfer-Bremse offen ist.
-      let consumedPreKey = null;
-      if (otpAllowed && otpks.length > 0) {
-        consumedPreKey = otpks.shift();
-        db.run(
-          `UPDATE pre_key_bundles SET one_time_pre_keys = ? WHERE device_id = ?`,
-          [JSON.stringify(otpks), deviceId]
-        );
-      }
-      const bundle = {
-        device_id: deviceId,
-        identity_key: identityKey,
-        registration_id: registrationId || 0,
-        signed_pre_key: { keyId: signedPreKeyId, publicKey: signedPreKey, signature: signedPreKeySig },
-        pre_key: consumedPreKey,
-        remaining_one_time_pre_keys: otpks.length,
-      };
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(bundle));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
-
-  // ── DELETE /prekeys/:deviceId — Alle Pre-Keys löschen (ECDSA-signiert) (ARE-341) ──
-  const preKeyDeleteMatch = req.method === 'DELETE' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)$/);
-  if (preKeyDeleteMatch) {
-    try {
-      const deviceId = preKeyDeleteMatch[1];
-      const body = await readBody(req);
-      const { signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'missing_fields' }));
-        return;
-      }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      // Audit 135 (B5): verifyIdentityOwnership statt verifyEcdsaSignature — siehe
-      // POST /prekeys. So kann auch ein Kind (kein Verzeichnis-Schlüssel) sein
-      // eigenes Bundle beim Konto-Reset löschen.
-      const dataToVerify = deviceId + 'delete' + timestamp;
-      const valid = await verifyIdentityOwnership(deviceId, signature, dataToVerify, public_key_jwk);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      db.run(`DELETE FROM pre_key_bundles WHERE device_id = ?`, [deviceId]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
-  // ── POST /mls/keypackages — KeyPackage-Batch hochladen (ECDSA-signiert) (1216) ─
-  // Eine Zeile pro device_id (= ein Gerät, Aufgabe 340b). KeyPackages werden
-  // als JSON-Array gespeichert; beim Fetch konsumiert der Server einen (FIFO).
-  // Signaturschema analog /prekeys: device_id + ':mls:' + registration_id + ':' +
-  // timestamp — registration_id ist die registrationId des publizierenden Geräts.
-  if (req.method === 'POST' && req.url === '/mls/keypackages') {
-    try {
-      const body = await readBody(req);
-      const { device_id, registration_id, identity_key, key_packages, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!device_id || typeof registration_id !== 'number' || !identity_key || !Array.isArray(key_packages) || !signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'missing_fields' }));
-        return;
-      }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      const now = Date.now();
-      const minuteAgo = now - 60_000;
-      if (!mlsKeyPackageRateLimit.has(device_id)) mlsKeyPackageRateLimit.set(device_id, []);
-      const timestamps = mlsKeyPackageRateLimit.get(device_id).filter(t => t > minuteAgo);
-      if (timestamps.length >= 10) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limit' }));
-        return;
-      }
-      // Audit 135 (B5) / Aufgabe 325: verifyIdentityOwnership statt
-      // verifyEcdsaSignature — analog zu POST /prekeys. Kinder stehen nie im
-      // user_directory; ohne diesen Pfad fiele ihr KeyPackage-Upload auf 403 und
-      // sie könnten an keiner MLS-Gruppe teilnehmen. Der selbst-zertifizierende
-      // Pfad prüft den mitgelieferten public_key_jwk (Fingerabdruck muss die ID
-      // ergeben) gegen den Schlüssel-Anker (Aufgabe 283). Erwachsene mit
-      // Verzeichnis-Eintrag laufen weiter über den Verzeichnis-Pfad — abwärtskompatibel.
-      const dataToVerify = device_id + ':mls:' + registration_id + ':' + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Bestehende KPs für device_id laden und neue anhängen (max 50 Gesamt).
-      const existingRows = db.exec(
-        `SELECT key_packages FROM mls_key_packages WHERE device_id = ?`,
-        [device_id]
-      );
-      let existing = [];
-      if (existingRows.length && existingRows[0].values.length) {
-        try { existing = JSON.parse(existingRows[0].values[0][0] || '[]'); } catch { existing = []; }
-      }
-      const merged = existing.concat(key_packages.filter(k => typeof k === 'string')).slice(0, 50);
-      db.run(
-        `INSERT OR REPLACE INTO mls_key_packages (device_id, registration_id, identity_key, key_packages, updated_at)
-         VALUES (?, ?, ?, ?, ?)`,
-        [device_id, registration_id, identity_key, JSON.stringify(merged), now]
-      );
-      timestamps.push(now);
-      mlsKeyPackageRateLimit.set(device_id, timestamps);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, remaining: merged.length }));
-    } catch (err) {
-      console.error('[mls/1216] POST /mls/keypackages fehlgeschlagen:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // ── GET /mls/keypackages/:deviceId/status — Restmenge des Kontos (1216) ──
-  // Muss VOR /mls/keypackages/:id stehen, sonst matched die generische Route zuerst.
-  // Eine deviceId = ein Gerät (Aufgabe 340b): genau ein Restwert.
-  const mlsStatusMatch = req.method === 'GET' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)\/status$/);
-  if (mlsStatusMatch) {
-    try {
-      const deviceId = mlsStatusMatch[1];
-      const rows = db.exec(
-        `SELECT key_packages FROM mls_key_packages WHERE device_id = ?`,
-        [deviceId]
-      );
-      let remaining = 0;
-      if (rows.length && rows[0].values.length) {
-        try {
-          const arr = JSON.parse(rows[0].values[0][0] || '[]');
-          remaining = Array.isArray(arr) ? arr.length : 0;
-        } catch { remaining = 0; }
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ remaining }));
-    } catch (err) {
-      console.error('[mls/1216] GET /mls/keypackages/.../status fehlgeschlagen:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // ── GET /mls/keypackages/:deviceId — Ein KeyPackage konsumieren (1216) ──
-  // Bootstrap/Add-Pfad: Founder zieht ein KeyPackage je Empfänger-deviceId
-  // (= ein Gerät, Aufgabe 340b). Weitere Geräte einer Person sind eigene
-  // deviceIds und werden vom Caller separat aufgelöst und gefetcht.
-  const mlsGetMatch = req.method === 'GET' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)$/);
-  if (mlsGetMatch) {
-    try {
-      const deviceId = mlsGetMatch[1];
-      const rows = db.exec(
-        `SELECT key_packages FROM mls_key_packages WHERE device_id = ?`,
-        [deviceId]
-      );
-      let arr = [];
-      if (rows.length && rows[0].values.length) {
-        try { arr = JSON.parse(rows[0].values[0][0] || '[]'); } catch { arr = []; }
-      }
-      if (!Array.isArray(arr) || arr.length === 0) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_keypackages' }));
-        return;
-      }
-      const consumed = arr.shift();
-      db.run(
-        `UPDATE mls_key_packages SET key_packages = ? WHERE device_id = ?`,
-        [JSON.stringify(arr), deviceId]
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ device_id: deviceId, key_package: consumed }));
-    } catch (err) {
-      console.error('[mls/1216] GET /mls/keypackages/... fehlgeschlagen:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // ── DELETE /mls/keypackages/:deviceId/:deviceId — Eigene KPs löschen (1216) ──
-  const mlsDeleteMatch = req.method === 'DELETE' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)\/(\d+)$/);
-  if (mlsDeleteMatch) {
-    try {
-      const deviceId = mlsDeleteMatch[1];
-      const registrationId = Number(mlsDeleteMatch[2]);
-      const body = await readBody(req);
-      const { signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
-      if (!signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'missing_fields' }));
-        return;
-      }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      // Audit 135 (B5) / Aufgabe 325: verifyIdentityOwnership statt
-      // verifyEcdsaSignature — siehe POST /mls/keypackages. So kann auch ein Kind
-      // (kein Verzeichnis-Schlüssel) seine eigenen KeyPackages löschen.
-      const dataToVerify = deviceId + ':mls-delete:' + registrationId + ':' + timestamp;
-      const valid = await verifyIdentityOwnership(deviceId, signature, dataToVerify, public_key_jwk);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Aufgabe 340b: eine Zeile je deviceId — registration_id bleibt nur Teil des
-      // Signaturschemas (registrationId des löschenden Geräts), nicht der WHERE-Klausel.
-      db.run(`DELETE FROM mls_key_packages WHERE device_id = ?`, [deviceId]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      console.error('[mls/1216] DELETE /mls/keypackages fehlgeschlagen:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
+  // 379e: /prekeys* (Signal-Pre-Key-Vorrat) und /mls/keypackages* (MLS-KeyPackage-
+  // Vorrat) entfernt — der Server hält keinen öffentlichen Schlüssel-Vorrat mehr.
+  // Erstkontakt-Schlüssel tauschen die Geräte direkt P2P beim Verbinden aus
+  // (kontosignierter id-Handshake, siehe src/app/lib/p2p-manager.ts + signal/).
 
   // ── POST /mls/welcome-relay — MLS-Welcome an einen Empfänger relayen (1216) ──
   // Analog zu /space-sender-key-share: Server sieht Ciphertext, online per WS,
