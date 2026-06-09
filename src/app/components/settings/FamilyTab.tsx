@@ -630,6 +630,57 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       window.setTimeout(() => setChildSettingToast(null), 2600);
     };
 
+    // Aufgabe 369: Verwalter setzt FSK 0 oder 6 fürs Kind — OHNE EUDI. Die Stufe
+    // läuft Ende-zu-Ende verschlüsselt ans Kind (lokale Übernahme via
+    // applyGuardianSetting 'fsk' → applyGuardianFsk) UND als Klartext-Feld
+    // `fsk_level` an den Server, der damit Verzeichnis-Band + Inbox-Routing
+    // aktualisiert. 12/16/18 bleiben EUDI-pflichtig (Kind selbst).
+    const pushFskLevel = async (level: 0 | 6) => {
+      if (!identity || childSettingSaving) return;
+      if ((activeChild.fsk_stufe ?? 0) === level) return;
+      const childKey = activeChild.public_key_jwk;
+      if (!childKey) {
+        setChildSettingToast('Konnte FSK nicht sicher senden — Schlüssel des Kindes fehlt.');
+        window.setTimeout(() => setChildSettingToast(null), 4000);
+        return;
+      }
+      setChildSettingSaving(true);
+      try {
+        const payloadEncrypted = await encryptGuardianSettingPayload(activeChild.child_id, childKey, String(level));
+        const ts = new Date().toISOString();
+        const sig = await signData(getSigningKey(identity), activeChild.child_id + 'fsk' + ts);
+        const resp = await fetch('/child-settings/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guardian_id: identity.deviceId,
+            child_id: activeChild.child_id,
+            kategorie: 'fsk',
+            aktion: 'update',
+            fsk_level: level,
+            payload_encrypted: payloadEncrypted,
+            signature: sig,
+            timestamp: ts,
+          }),
+        });
+        if (resp.ok) {
+          setLinkedChildren(prev => prev.map(c =>
+            c.child_id === activeChild.child_id ? { ...c, fsk_stufe: level } : c
+          ));
+          setChildSettingToast(level === 6 ? 'FSK 6 fürs Kind gesetzt' : 'FSK 0 fürs Kind gesetzt');
+          window.setTimeout(() => setChildSettingToast(null), 2600);
+        } else {
+          const err = await resp.json().catch(() => ({}));
+          console.error('child-settings/update FSK Fehler:', err);
+          setChildSettingToast('FSK konnte nicht gesetzt werden.');
+          window.setTimeout(() => setChildSettingToast(null), 4000);
+        }
+      } catch (err) {
+        console.error('child-settings/update FSK Netzwerkfehler:', err);
+      }
+      setChildSettingSaving(false);
+    };
+
     const currentNotif: ChildNotifSettings = childGuardianSettings.notifications ?? DEFAULT_CHILD_NOTIF;
     const currentVisibility: ChildVisibility = childGuardianSettings.visibility ?? DEFAULT_CHILD_VISIBILITY;
     const toggleChildNotif = (key: keyof ChildNotifSettings) => {
@@ -980,6 +1031,29 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
             {/* EINSTELLUNGEN TAB */}
             {childSettingsView === 'settings' && <>
+              {/* Aufgabe 369: Altersfreigabe (FSK 0/6) — der Verwalter entscheidet ohne EUDI */}
+              <SettingsCard className="space-y-3">
+                <div className="flex items-center gap-2"><ShieldCheck size={16} className="text-green-400" aria-hidden="true" /><h3 className="font-medium text-sm">Altersfreigabe (FSK)</h3></div>
+                <p className="text-xs text-gray-400">Du entscheidest, ob dein Kind nur Inhalte ab 0 (für die Kleinsten) oder ab 6 Jahren sieht. Höhere Stufen (12/16/18) kommen später über den digitalen Altersnachweis (EUDI).</p>
+                <div role="group" aria-label="Altersfreigabe fürs Kind wählen" className="grid grid-cols-2 gap-2">
+                  {([0, 6] as const).map(level => {
+                    const active = (activeChild.fsk_stufe ?? 0) === level;
+                    return (
+                      <button
+                        key={level}
+                        onClick={() => void pushFskLevel(level)}
+                        disabled={childSettingSaving}
+                        aria-pressed={active}
+                        aria-label={level === 0 ? 'FSK 0 — Inhalte für Kinder unter 6 Jahren' : 'FSK 6 — Inhalte ab 6 Jahren'}
+                        className={`min-h-[44px] py-3 px-2 rounded-xl font-medium text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 ${active ? 'bg-blue-600 text-white ring-2 ring-blue-400' : 'bg-gray-700/60 text-gray-200 hover:bg-gray-600/60'}`}
+                      >
+                        FSK {level}
+                        <span className="block text-[11px] font-normal mt-0.5">{level === 0 ? 'unter 6 Jahren' : 'ab 6 Jahren'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </SettingsCard>
               <SettingsCard padding="none">
                 <div className="p-4 border-b border-gray-700/50">
                   <div className="flex items-center gap-2"><Settings size={16} className="text-pink-400" /><h3 className="font-medium text-sm">Verwalter-Einstellungen</h3></div>

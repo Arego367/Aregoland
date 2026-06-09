@@ -224,9 +224,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
-  // 1248a: Anzeigenamen pro Signierer-Aregoland-ID. Wird beim Öffnen des
+  // 1248a/374: Anzeigenamen pro Signierer-Aregoland-ID. Wird beim Öffnen des
   // Validator-Dialogs nach `listFileSignatures` lazily über das
-  // /directory/public-key-API gefüllt; leerer String heißt „nicht hinterlegt".
+  // /directory/name-API gefüllt; leerer String heißt „nicht hinterlegt".
   const [verifySignerNames, setVerifySignerNames] = useState<Record<string, string>>({});
 
   // 1242: Papierkorb-Ansicht. `showTrash` ersetzt den Listen-Render durch die
@@ -2155,8 +2155,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
               <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
                 {verifySignatures.map((sig) => {
-                  // 1248a: Anzeigename = bei eigener Signatur aus der Identity,
-                  // sonst aus dem /directory/public-key-Lookup. Leer wenn keine
+                  // 1248a/374: Anzeigename = bei eigener Signatur aus der Identity,
+                  // sonst aus dem /directory/name-Lookup. Leer wenn keine
                   // Quelle einen Namen kennt — dann erscheint die Hinweis-Zeile.
                   const signerName = sig.signer_device_id === owner
                     ? (identity?.displayName ?? '')

@@ -1,10 +1,16 @@
 /**
  * Arego Chat — FSK-Schutzsystem
  *
- * Jedes Konto startet mit FSK 0, nicht verifiziert. Ohne Verifizierung sind
- * soziale Features (Chats, Spaces, Kontakte, World) gesperrt.
- * Hochstufung läuft später über EUDI Wallet (Erwachsene) bzw. Verwalter
- * (Kinder, im FamilyTab).
+ * Jedes Konto (Erwachsen wie Kind) startet mit FSK 0, nicht verifiziert — die
+ * App ist von Anfang an dicht. Ohne Verifizierung sind soziale Features (Chats,
+ * Spaces, Kontakte, World) gesperrt.
+ *
+ * Hochstufung (Aufgabe 369):
+ *  - FSK 0 / 6: Der Verwalter wählt für sein Kind 0 oder 6 — OHNE EUDI
+ *    (`applyGuardianFsk`, ausgelöst im FamilyTab). EUDI gibt es für Kinder noch
+ *    nicht; 0 → 6 ist ein kleiner, ungefährlicher Schritt.
+ *  - FSK 12 / 16 / 18: bleiben EUDI-pflichtig (Erwachsene über die EUDI-Karte,
+ *    `applyAccountFsk`). Heute Mock-Hash, später echtes EUDI Wallet.
  */
 
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
@@ -70,6 +76,26 @@ export function applyAccountFsk(level: number): boolean {
   };
   saveFsk(updated);
   return true;
+}
+
+/**
+ * Aufgabe 369: Der Verwalter setzt FSK 0 oder 6 fürs Kind — OHNE EUDI. Wird beim
+ * Kind angewendet, sobald die (Ende-zu-Ende verschlüsselte) Verwalter-Einstellung
+ * der Kategorie `fsk` ankommt (siehe guardian-settings.ts). FSK 6 entsperrt die
+ * sozialen Bereiche (verified, method "parent"); FSK 0 ist der dichte Default.
+ * Höhere Stufen (12/16/18) laufen ausschließlich über EUDI (applyAccountFsk).
+ */
+export function applyGuardianFsk(level: 0 | 6): FskStatus {
+  const current = loadFsk();
+  const next: FskStatus = {
+    level,
+    verified: level === 6,
+    verifiedAt: level === 6 ? (current?.verifiedAt ?? new Date().toISOString()) : null,
+    method: level === 6 ? "parent" : null,
+    eudiHash: current?.eudiHash ?? null,
+  };
+  saveFsk(next);
+  return next;
 }
 
 /** Gibt true zurueck wenn der Nutzer verifiziert ist. */

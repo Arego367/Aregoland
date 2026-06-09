@@ -25,7 +25,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
-import { enrichSpaceIsChild, fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
@@ -916,7 +916,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           const joinSealedRaw = (msg as { sealed?: unknown }).sealed;
           const joinSealed = typeof joinSealedRaw === 'string' ? joinSealedRaw : null;
           void (async () => {
-          let reqUserName = msg.user_name || msg.user_id;
+          let reqUserName = msg.user_name || '';
           if (joinSealed && identity?.privateKeyJwk) {
             try {
               const json = await decryptStringFromSender(
@@ -924,8 +924,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               );
               const parsed = JSON.parse(json) as { displayName?: unknown };
               if (typeof parsed.displayName === 'string' && parsed.displayName) reqUserName = parsed.displayName;
-            } catch { /* Klartext-Fallback */ }
+            } catch { /* unten via /directory/name nachschlagen */ }
           }
+          // 374 (Punkt 1): Namenlose Anfrage (kein `sealed`) — den Namen selbst
+          // über `/directory/name` holen (Name + ID sind freigegeben, 367).
+          // Privates Konto ohne Verzeichnis-Eintrag → nur die ID anzeigen.
+          if (!reqUserName) reqUserName = (await lookupDirectoryName(reqUserId)) || reqUserId;
           setToast({
             text: `Neue Beitrittsanfrage von ${reqUserName}`,
             type: 'info',
@@ -986,7 +990,15 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (typeof parsed.space_name === 'string' && parsed.space_name) rSpaceName = parsed.space_name;
               if (typeof parsed.space_description === 'string') rSpaceDescription = parsed.space_description;
               if (typeof parsed.gruender_name === 'string' && parsed.gruender_name) rGruenderName = parsed.gruender_name;
-            } catch { /* Klartext-Fallback */ }
+            } catch { /* unten via /directory/name nachschlagen */ }
+          }
+          // 374 (Punkt 1): Namenlose Antwort (kein `sealed`) — den Gründer-Namen
+          // selbst über `/directory/name` holen (Name + ID sind freigegeben, 367).
+          // Haus-Name kennt der Anfragende ohnehin lokal (er hat die Anfrage
+          // gestellt); fehlt er, füllt ihn gleich der verschlüsselte Voll-Sync.
+          // Privater Gründer ohne Verzeichnis-Eintrag → Name kommt mit dem Sync.
+          if (!rGruenderName && typeof msg.gruender_id === 'string' && msg.gruender_id) {
+            rGruenderName = (await lookupDirectoryName(msg.gruender_id)) || '';
           }
           const spaceName = rSpaceName || 'Space';
           if (msg.action === 'approve') {

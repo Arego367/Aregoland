@@ -512,6 +512,12 @@ async function initDb() {
   // Der Server speichert/reicht nur Ciphertext — `user_name` bleibt für Alt-
   // Clients als Klartext-Spalte, neue Clients lassen sie leer. NULL bei Alt-Zeilen.
   try { db.run(`ALTER TABLE join_requests ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
+  // 374 (Punkt 3): Das Verzeichnis hält nur noch Name + ID (freigegebene
+  // öffentliche Felder, 367) — KEINEN Krypto-Schlüssel mehr. Der frühere
+  // `public_key_jwk` ist mit 374 entfernt; die autoritative Schlüssel-Quelle des
+  // Servers ist allein der dauerhafte MITM-Anker (283, identity_key_anchors). Für
+  // Neu-Installationen wird die Spalte hier gar nicht mehr angelegt; Bestände
+  // lassen sie weiter unten (nach der Anker-Übernahme) fallen.
   db.run(`
     CREATE TABLE IF NOT EXISTS user_directory (
       device_id          TEXT PRIMARY KEY,
@@ -519,13 +525,10 @@ async function initDb() {
       first_name        TEXT DEFAULT '',
       last_name         TEXT DEFAULT '',
       nickname          TEXT DEFAULT '',
-      public_key_jwk    TEXT DEFAULT NULL,
       fsk_stufe         INTEGER NOT NULL DEFAULT 0,
       updated_at        TEXT NOT NULL
     )
   `);
-  // Migration: public_key_jwk Spalte
-  try { db.run(`ALTER TABLE user_directory ADD COLUMN public_key_jwk TEXT DEFAULT NULL`); } catch {}
   // Aufgabe 344d: FSK-Stufe im Verzeichnis mitführen, damit die Personen-Suche
   // (GET /directory) server-seitig nach FSK-Band trennen kann. Bei jedem
   // Heartbeat aus user_auth (getAccountFsk) fortgeschrieben; FSK-Hochstufungen
@@ -577,7 +580,9 @@ async function initDb() {
   // Verzeichnis hinterlegter Schlüssel einmalig in den Anker übernommen. INSERT
   // OR IGNORE wahrt erster-gewinnt: ein bereits gesetzter Anker wird NIE
   // überschrieben (eine 48-Bit-Kollision im Verzeichnis kann den echten Anker
-  // also nicht verdrängen). Idempotent — bei jedem Start gefahrlos wiederholbar.
+  // also nicht verdrängen). MUSS vor dem DROP COLUMN unten laufen (liest die
+  // Spalte noch). Idempotent — bei jedem Start gefahrlos wiederholbar; sobald die
+  // Spalte gefallen ist, schlägt der SELECT fehl und wird vom catch geschluckt.
   try {
     db.run(`
       INSERT OR IGNORE INTO identity_key_anchors (device_id, public_key_jwk, created_at)
@@ -586,6 +591,12 @@ async function initDb() {
       WHERE public_key_jwk IS NOT NULL AND public_key_jwk != ''
     `);
   } catch {}
+  // Aufgabe 374 (Punkt 3): Nach der einmaligen Anker-Übernahme die Klartext-/
+  // Krypto-Spalte aus dem durchsuchbaren Verzeichnis entfernen — das Verzeichnis
+  // hält ab jetzt nur Name + ID. Der Schlüssel lebt allein im (nicht
+  // ablaufenden, nicht durchsuchbaren) Anker (283). try/catch: bereits gefallen
+  // oder Neu-Installation ohne die Spalte → no-op.
+  try { db.run(`ALTER TABLE user_directory DROP COLUMN public_key_jwk`); } catch {}
   // Aufgabe 359 / 376a: Öffentliche, vom Server vergebene Profil-ID „AL-…"
   // (Häuser „AL-H-…") als Schicht ÜBER dem Krypto-Fingerabdruck (deriveDeviceId).
   // Der Fingerabdruck bleibt der Sicherheits-Kern (beweist Schlüssel-Besitz,
@@ -13746,18 +13757,14 @@ const server = createServer(async (req, res) => {
       const sig = fileSignatureRowToPublic(rows[0].values[0]);
       // 1248b: Signierer-Public-Key (JWK) wird mit eingebettet, damit die
       // öffentliche Verifier-Seite (aregoland.eu/signatur-pruefen) komplett
-      // ohne Aregoland-API-Zugriff prüfen kann. JOIN auf user_directory —
-      // fehlt der Eintrag, ist das Feld `null` und der Verifier weist die
+      // ohne Aregoland-API-Zugriff prüfen kann. 374 (Punkt 3): Quelle ist jetzt
+      // der MITM-Anker (283) statt user_directory.public_key_jwk (entfällt) — der
+      // Anker trägt denselben self-zertifizierenden Signatur-Schlüssel und läuft
+      // nicht ab. Fehlt der Anker, ist das Feld `null` und der Verifier weist die
       // Datei zurück mit „Public Key fehlt".
       let signerPublicKeyJwk = null;
       try {
-        const keyRows = db.exec(
-          `SELECT public_key_jwk FROM user_directory WHERE device_id = ?`,
-          [String(sig.signer_device_id)],
-        );
-        if (keyRows.length && keyRows[0].values.length && keyRows[0].values[0][0]) {
-          signerPublicKeyJwk = JSON.parse(keyRows[0].values[0][0]);
-        }
+        signerPublicKeyJwk = getIdentityKeyAnchor(String(sig.signer_device_id));
       } catch {
         signerPublicKeyJwk = null;
       }
@@ -17205,12 +17212,14 @@ const server = createServer(async (req, res) => {
         }
       }
       const dirDataToVerify = deviceId + 'directory' + timestamp;
-      const existingDirKey = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [deviceId]);
-      const hasDirKey = existingDirKey.length && existingDirKey[0].values.length && existingDirKey[0].values[0][0];
+      // 374 (Punkt 3): Der Verzeichnis-Eintrag trägt keinen Schlüssel mehr. Die
+      // Schlüssel-Existenz für den Verify-Pfad lesen wir am Anker (283), der
+      // einzigen Schlüssel-Quelle des Servers.
+      const hasAnchor = !!getIdentityKeyAnchor(deviceId);
       let dirValid = false;
       if (publicKeyJwk) {
         dirValid = await verifyEcdsaSignatureWithJwk(publicKeyJwk, signature, dirDataToVerify);
-      } else if (hasDirKey) {
+      } else if (hasAnchor) {
         dirValid = await verifyEcdsaSignature(deviceId, signature, dirDataToVerify);
       }
       if (!dirValid) {
@@ -17218,23 +17227,28 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Eintrag nicht vom Inhaber autorisiert' }));
         return;
       }
+      // 374 (Punkt 3): Bei gültiger Erst-Registrierung mit mitgeliefertem Public-
+      // Key den Anker setzen (erster-gewinnt) — der Schlüssel ist hier oben bereits
+      // self-zertifizierend zur ID geprüft. So bekommt jedes Konto seinen Anker
+      // auch dann, wenn es vor dem ersten WS-Login eine Verzeichnis-Registrierung
+      // schickt (die Schlüssel-Quelle wandert vollständig vom Verzeichnis zum Anker).
+      if (publicKeyJwk) setIdentityKeyAnchorIfAbsent(deviceId, publicKeyJwk);
       // Aufgabe 344d: FSK-Stufe autoritativ server-seitig bestimmen (kontoweit
       // über getAccountFsk) und mit-fortschreiben — NIE einen vom Client
       // gelieferten Wert übernehmen. Die Suche trennt darüber nach FSK-Band.
       const dirFsk = getAccountFsk(deviceId);
       db.run(
-        `INSERT INTO user_directory (device_id, display_name, first_name, last_name, nickname, public_key_jwk, fsk_stufe, show_al_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO user_directory (device_id, display_name, first_name, last_name, nickname, fsk_stufe, show_al_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(device_id) DO UPDATE SET
            display_name = excluded.display_name,
            first_name = excluded.first_name,
            last_name = excluded.last_name,
            nickname = excluded.nickname,
-           public_key_jwk = COALESCE(excluded.public_key_jwk, user_directory.public_key_jwk),
            fsk_stufe = excluded.fsk_stufe,
            show_al_id = excluded.show_al_id,
            updated_at = excluded.updated_at`,
-        [deviceId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, dirFsk, showAlIdValue, new Date().toISOString()]
+        [deviceId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', dirFsk, showAlIdValue, new Date().toISOString()]
       );
       // Aufgabe 359: Bei jedem Bekanntwerden eines Kontos einmalig eine
       // öffentliche AL-ID vergeben (first-wins, unveränderlich) und mitliefern.
@@ -17290,56 +17304,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── 1226b: GET /directory/public-key?device_id=… — Public-Key für
-  // Cross-Owner-Verschlüsselung. Sender braucht den ECDH-fähigen P-256-
-  // Public-Key des Adressaten, um die PWCv1-Patient-Kopie zu wrappen.
-  // Antwort enthält den JWK (als ECDSA registriert; Client re-importiert ihn
-  // als ECDH-Key — gleiche Kurve, Web-Crypto erlaubt das).
-  if (req.method === 'GET' && req.url?.startsWith('/directory/public-key')) {
-    try {
-      const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
-      const id = (params.get('device_id') ?? '').trim();
-      if (!id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_required' }));
-        return;
-      }
-      const rows = db.exec(
-        `SELECT public_key_jwk, display_name FROM user_directory WHERE device_id = ?`,
-        [id],
-      );
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_found' }));
-        return;
-      }
-      const [pkRaw, displayName] = rows[0].values[0];
-      if (!pkRaw) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_public_key' }));
-        return;
-      }
-      let publicKeyJwk = null;
-      try { publicKeyJwk = JSON.parse(pkRaw); } catch {}
-      if (!publicKeyJwk) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'public_key_malformed' }));
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        device_id: id,
-        display_name: displayName ? String(displayName) : '',
-        public_key_jwk: publicKeyJwk,
-      }));
-    } catch (err) {
-      console.error('[Directory-1226b] /directory/public-key:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'failed' }));
-    }
-    return;
-  }
+  // ── 374 (Punkt 2): GET /directory/public-key ist ENTFERNT ──────────────────
+  // Das Verzeichnis hält keinen Krypto-Schlüssel mehr (nur Name + ID). Wer den
+  // öffentlichen Schlüssel einer Gegenseite braucht, lernt ihn live P2P aus dem
+  // Anwesenheits-/id-Handshake (self-zertifizierend, learned-identity-keys) —
+  // kein Server-Vorrat. Für reine Namens-Anzeige dient /directory/name unten.
 
   // ── 374c: GET /directory/name?device_id=… — NUR den Anzeigenamen (kein
   // Schlüssel) zu einer exakten Aregoland-ID. Ersetzt die Namens-Nutzung des
@@ -17402,10 +17371,10 @@ const server = createServer(async (req, res) => {
   //      user_directory (bei jedem Heartbeat aus user_auth fortgeschrieben).
   //
   // „Außer bereits Kontakt": bestehende Kontakte finden sich NICHT über diese
-  // Entdeckungs-Suche, sondern über den Exakt-ID-Pfad /directory/public-key, der
+  // Entdeckungs-Suche, sondern über den Exakt-ID-Pfad /directory/name (374), der
   // unverändert ohne Band-Filter arbeitet — wer die volle ID schon kennt (=
-  // bereits Kontakt), bleibt erreichbar. Die Band-Trennung greift damit genau
-  // dort, wo sie soll: beim Neu-Entdecken Fremder über Name/ID.
+  // bereits Kontakt), bleibt über den Namen erreichbar. Die Band-Trennung greift
+  // damit genau dort, wo sie soll: beim Neu-Entdecken Fremder über Name/ID.
   if (req.method === 'GET' && req.url?.startsWith('/directory')) {
     try {
       const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
@@ -18616,14 +18585,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const dataToVerify = child_id + 'child_link' + parent_id + timestamp;
-      // Bevorzugt gegen den im Verzeichnis hinterlegten Schlüssel prüfen (volle
-      // Stärke). Kinder stehen aber NIE im Verzeichnis (1186d) — dort dient die
-      // selbst-zertifizierende Aregoland-ID als Anker: Der mitgelieferte Public-
+      // 374 (Punkt 3): Schlüssel-Quelle ist der Anker (283), nicht mehr das
+      // Verzeichnis (entfällt). Ist das Kind verankert (Normalfall: Anker beim
+      // ersten WS-Login gesetzt), prüfen wir voll gegen den Anker; sonst dient die
+      // selbst-zertifizierende Aregoland-ID als Anker — der mitgelieferte Public-
       // Key muss zur child_id hashen, sonst zählt die Signatur nicht.
-      const dirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [child_id]);
-      const dirKey = (dirRows.length && dirRows[0].values.length) ? dirRows[0].values[0][0] : null;
+      const childAnchor = getIdentityKeyAnchor(child_id);
       let valid = false;
-      if (dirKey) {
+      if (childAnchor) {
         valid = await verifyEcdsaSignature(child_id, signature, dataToVerify);
       } else {
         if (!child_public_key_jwk) {
@@ -18765,7 +18734,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/update') {
     try {
       const body = await readBody(req);
-      const { guardian_id, child_id, kategorie, aktion, payload_encrypted, signature, timestamp } = JSON.parse(body);
+      const { guardian_id, child_id, kategorie, aktion, payload_encrypted, fsk_level, signature, timestamp } = JSON.parse(body);
       if (!guardian_id || !child_id || !kategorie || !aktion || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'guardian_id, child_id, kategorie, aktion, signature, timestamp erforderlich' }));
@@ -18807,20 +18776,35 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'guardian_settings_disabled', message: 'Kind hat Verwalter-Einstellungen deaktiviert' }));
         return;
       }
-      // FSK-Kategorie: Aregoland-Linie (Aufgabe 1289) — der Verwalter hebt
-      // FSK nicht für das Kind hoch. Das Kind bestätigt seine Stufe selbst
-      // über /fsk/eudi-upgrade (heute Mock, später EUDI-Wallet). Der alte
-      // Verwalter-Pfad war auch vorher schon tot (validierte, schrieb nie
-      // fsk_stufe). Wir lehnen den Aufruf jetzt klar ab.
+      // FSK-Kategorie (Aufgabe 369): Der Verwalter darf FSK 0 oder 6 fürs Kind
+      // setzen — OHNE EUDI. EUDI gibt es für Kinder noch nicht; 0 → 6 ist ein
+      // kleiner, ungefährlicher Schritt. Höhere Stufen (12/16/18) bleiben
+      // EUDI-pflichtig und laufen übers Kind selbst (/fsk/eudi-upgrade).
+      //
+      // Die Zielstufe kommt als Klartext-Feld `fsk_level`. Der eigentliche
+      // FSK-Status wird beim Kind aus dem E2E-Payload übernommen
+      // (applyGuardianSetting 'fsk'); der Server braucht die nackte Zahl nur,
+      // um Verzeichnis-Band + Verwalter-Inbox-Routing aktuell zu halten.
+      // Autorisiert ist der Aufruf durch die oben geprüfte Verwalter-Signatur.
       if (kategorie === 'fsk') {
-        // Referenz auf kindFsk: bewusst unbenutzt, weil keine Hochstufung erlaubt.
         void kindFsk;
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          error: 'fsk_not_supported_via_guardian',
-          message: 'FSK-Hochstufung läuft über /fsk/eudi-upgrade durch das Kind selbst.',
-        }));
-        return;
+        const targetFsk = Number(fsk_level);
+        if (targetFsk !== 0 && targetFsk !== 6) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'fsk_level_invalid',
+            message: 'Verwalter darf nur FSK 0 oder 6 setzen (12/16/18 über EUDI durchs Kind).',
+          }));
+          return;
+        }
+        // Server-Wahrheit direkt setzen — hoch ODER runter, der Verwalter
+        // entscheidet (nicht monoton wie die EUDI-Hochstufung). Kinder haben
+        // keine EUDI-Geräte-Verknüpfung, daher ist die eigene user_auth-Zeile
+        // die maßgebliche Stufe.
+        db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [targetFsk, child_id]);
+        db.run(`UPDATE user_directory SET fsk_stufe = ? WHERE device_id = ?`, [targetFsk, child_id]);
+        // Kein return — Audit + Zustellung (E2E-Payload ans Kind) laufen wie
+        // bei jeder anderen Kategorie weiter.
       }
       // Rate Limiting
       const rateCheck = checkGuardianRateLimit(guardian_id, kategorie);
@@ -19630,10 +19614,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       const dataToVerify = device_id + 'eudi_upgrade' + verified_age + timestamp;
-      const dirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [device_id]);
-      const dirKey = (dirRows.length && dirRows[0].values.length) ? dirRows[0].values[0][0] : null;
+      // 374 (Punkt 3): Schlüssel-Existenz am Anker (283) prüfen, nicht am
+      // Verzeichnis (entfällt) — beide trugen denselben Schlüssel.
+      const upgradeAnchor = getIdentityKeyAnchor(device_id);
       let sigValid = false;
-      if (dirKey) {
+      if (upgradeAnchor) {
         sigValid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
       } else {
         if (!public_key_jwk) {
@@ -19761,10 +19746,10 @@ const server = createServer(async (req, res) => {
         return;
       }
       const regDataToVerify = device_id + 'eudi_register' + normalized + timestamp;
-      const regDirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [device_id]);
-      const regDirKey = (regDirRows.length && regDirRows[0].values.length) ? regDirRows[0].values[0][0] : null;
+      // 374 (Punkt 3): Schlüssel-Existenz am Anker (283) statt am Verzeichnis.
+      const regAnchor = getIdentityKeyAnchor(device_id);
       let regValid = false;
-      if (regDirKey) {
+      if (regAnchor) {
         regValid = await verifyEcdsaSignature(device_id, signature, regDataToVerify);
       } else {
         if (!public_key_jwk) {
@@ -20195,10 +20180,10 @@ const server = createServer(async (req, res) => {
           return;
         }
         const linkDataToVerify = id + 'identity_link' + normalized + timestamp;
-        const linkDirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [id]);
-        const linkDirKey = (linkDirRows.length && linkDirRows[0].values.length) ? linkDirRows[0].values[0][0] : null;
+        // 374 (Punkt 3): Schlüssel-Existenz am Anker (283) statt am Verzeichnis.
+        const linkAnchor = getIdentityKeyAnchor(id);
         let linkValid = false;
-        if (linkDirKey) {
+        if (linkAnchor) {
           linkValid = await verifyEcdsaSignature(id, signature, linkDataToVerify);
         } else {
           if (!public_key_jwk) {
@@ -21955,19 +21940,18 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // Public Key in user_directory speichern (für Familien-Kontaktaustausch)
-      // Sub e Phase 1: Klon-Erkennung — sobald für eine Aregoland-ID ein public_key_jwk
-      // hinterlegt ist, ist dieser monoton (kein legitimer Wechsel ohne neue Aregoland-ID,
-      // siehe Multi-Device + EUDI-Recovery in Sub b). Eintreffender Mismatch = Klon-Versuch
-      // → Auth ablehnen. Sub f hängt hier den intrusion_alert-Push an.
+      // Public Key verankern (für Familien-Kontaktaustausch + Signaturprüfung).
+      // Sub e Phase 1: Klon-Erkennung — sobald für eine Aregoland-ID ein Schlüssel
+      // verankert ist, ist dieser monoton (kein legitimer Wechsel ohne neue
+      // Aregoland-ID, siehe Multi-Device + EUDI-Recovery in Sub b). Eintreffender
+      // Mismatch = Klon-Versuch → Auth ablehnen. Sub f hängt hier den
+      // intrusion_alert-Push an. 374 (Punkt 3): Vergleichs-Quelle ist der Anker
+      // (283) statt user_directory.public_key_jwk (entfällt) — derselbe Schlüssel,
+      // aber dauerhaft (läuft nicht nach 3 Tagen Inaktivität ab).
       if (msg.publicKeyJwk) {
-        const existingKey = db.exec(
-          `SELECT public_key_jwk FROM user_directory WHERE device_id = ?`, [deviceId]
-        );
-        if (existingKey.length && existingKey[0].values.length && existingKey[0].values[0][0]) {
-          let stored = null;
-          try { stored = JSON.parse(existingKey[0].values[0][0]); } catch {}
-          if (stored && !jwkPublicKeyEquals(stored, msg.publicKeyJwk)) {
+        const stored = getIdentityKeyAnchor(deviceId);
+        if (stored) {
+          if (!jwkPublicKeyEquals(stored, msg.publicKeyJwk)) {
             // Sub f: intrusion_alert an alle online verknüpften Geräte des Eigentümers
             try {
               const ownerEudi = findEudiHashForDeviceId(deviceId);
@@ -22011,14 +21995,15 @@ wss.on('connection', (ws, req) => {
           const isChildAccount = !!(childCheck.length && childCheck[0].values.length
             && (childCheck[0].values[0][0] || childCheck[0].values[0][1]));
           const dirDisplayName = isChildAccount ? '' : (msg.displayName ?? '');
+          // 374 (Punkt 3): Das Verzeichnis hält nur noch Name + ID — der Schlüssel
+          // wandert allein in den Anker (unten). Darum hier KEIN public_key_jwk mehr.
           db.run(
-            `INSERT INTO user_directory (device_id, display_name, public_key_jwk, updated_at)
-             VALUES (?, ?, ?, ?)
+            `INSERT INTO user_directory (device_id, display_name, updated_at)
+             VALUES (?, ?, ?)
              ON CONFLICT(device_id) DO UPDATE SET
                display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
-               public_key_jwk = excluded.public_key_jwk,
                updated_at = excluded.updated_at`,
-            [deviceId, dirDisplayName, JSON.stringify(msg.publicKeyJwk), now]
+            [deviceId, dirDisplayName, now]
           );
           // Aufgabe 283: Voll-starken Anker beim ersten authentifizierten WS-Login
           // setzen (Plan A — jede Identität, nicht nur Kinder). Das passiert direkt

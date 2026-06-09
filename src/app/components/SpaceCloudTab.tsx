@@ -202,9 +202,9 @@ export default function SpaceCloudTab({
   const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
-  // 1248a: Fallback-Anzeigenamen für Ex-Mitglieder, die nicht mehr in
-  // `spaceMembers` stehen — Lookup über /directory/public-key. Cache-Pro-ID
-  // im State, leerer String heißt „nicht hinterlegt".
+  // 1248a/374: Fallback-Anzeigenamen für Ex-Mitglieder, die nicht mehr in
+  // `spaceMembers` stehen — Lookup über /directory/name (nur Name, kein
+  // Schlüssel). Cache-Pro-ID im State, leerer String heißt „nicht hinterlegt".
   const [verifySignerNames, setVerifySignerNames] = useState<Record<string, string>>({});
 
   // 1228a (Card 10.6): Anzeige-Modus pro Ordner — gespiegelt aus CloudScreen.
@@ -1978,9 +1978,9 @@ export default function SpaceCloudTab({
             {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
               <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
                 {verifySignatures.map((sig) => {
-                  // 1248a: Anzeigename = Mitglied (primär aus spaceMembers,
+                  // 1248a/374: Anzeigename = Mitglied (primär aus spaceMembers,
                   // damit aktuelle Haus-Namen Vorrang haben) → sonst aus dem
-                  // /directory/public-key-Cache (Ex-Mitglieder, Fremd-Signierer).
+                  // /directory/name-Cache (Ex-Mitglieder, Fremd-Signierer).
                   const signerName = spaceMembers.find((m) => m.deviceId === sig.signer_device_id)?.displayName
                     || verifySignerNames[sig.signer_device_id]
                     || '';

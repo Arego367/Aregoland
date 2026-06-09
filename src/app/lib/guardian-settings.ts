@@ -10,6 +10,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
+import { applyGuardianFsk } from "@/app/auth/fsk";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -50,6 +51,7 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "notifications",
   "visibility",
   "visible_spaces",
+  "fsk",
 ];
 
 /**
@@ -114,6 +116,15 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
         saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === "string"));
         return true;
       }
+      case "fsk": {
+        // Aufgabe 369: Der Verwalter setzt FSK 0 oder 6 fürs Kind (ohne EUDI).
+        // Nur diese beiden Stufen sind über diesen Weg erlaubt — 12/16/18 laufen
+        // über EUDI. FSK 6 entsperrt die sozialen Bereiche, FSK 0 ist dicht.
+        const level = (payload ?? "").trim();
+        if (level !== "0" && level !== "6") return false;
+        applyGuardianFsk(level === "6" ? 6 : 0);
+        return true;
+      }
       default:
         return false;
     }
@@ -163,6 +174,8 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat deine Sichtbarkeit angepasst.";
     case "visible_spaces":
       return "Dein Verwalter hat deine sichtbaren Kalender angepasst.";
+    case "fsk":
+      return "Dein Verwalter hat deine Altersfreigabe (FSK) angepasst.";
     default:
       return "Dein Verwalter hat eine Einstellung geändert.";
   }

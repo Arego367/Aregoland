@@ -10,22 +10,27 @@ import { getSessionToken } from '@/app/auth/session-token';
 import { loadIdentity } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
+import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
 /**
- * 366u: Public-Key eines Ziels aus dem Verzeichnis holen — um den eigenen
- * Namen für das Ziel zu sealen (Beitrittsanfrage → Gründer; Antwort →
- * Anfragender). null, wenn das Ziel nicht im Verzeichnis steht (Kind/privates
- * Konto) — dann Klartext-Fallback, damit die Zustellung nicht still scheitert.
- * Gleiche Mechanik wie der Kontakt-Knüpf-Pfad (366x, contact-pairing.ts).
+ * 374 (Punkt 1): Anzeigenamen einer exakten Aregoland-ID aus dem Verzeichnis
+ * holen — NUR den Namen, keinen Schlüssel (`/directory/name`, 374c). Genutzt von
+ * den Beitritts-Flows: Die Anfrage reist namenlos (kein Klartext-Name über den
+ * Server); der EMPFÄNGER schlägt den Namen selbst hier nach (Name + ID sind die
+ * freigegebenen öffentlichen Felder, 367). null, wenn die ID nicht im Verzeichnis
+ * steht (privates Konto) — dann zeigt die Oberfläche nur die ID (bewusste Wahl
+ * des privaten Kontos, kein Klartext-Rückfall mehr).
  */
-async function fetchDirectoryPublicKey(deviceId: string): Promise<JsonWebKey | null> {
+export async function lookupDirectoryName(deviceId: string): Promise<string | null> {
   try {
-    const res = await fetch(`${BASE}/directory/public-key?device_id=${encodeURIComponent(deviceId)}`);
+    const res = await fetch(`${BASE}/directory/name?device_id=${encodeURIComponent(deviceId)}`);
     if (!res.ok) return null;
     const j = await res.json();
-    return j && typeof j === 'object' && j.public_key_jwk ? (j.public_key_jwk as JsonWebKey) : null;
+    return j && typeof j === 'object' && typeof j.display_name === 'string' && j.display_name
+      ? (j.display_name as string)
+      : null;
   } catch {
     return null;
   }
@@ -351,13 +356,18 @@ export interface JoinRequest {
 /**
  * Beitrittsanfrage senden.
  *
- * 366u (Grundsatz „Server nur Ciphertext"): Der eigene Anzeige-Name (`user_name`)
- * reiste früher im Klartext durch den Server und lag dort persistent in
- * `join_requests`. Jetzt wird er für den Gründer verschlüsselt (`enc:pw1:`/ECIES,
- * derselbe Pfad wie der Kontakt-Knüpf-Umbau 366x) — der Server sieht nur
- * Ciphertext, `user_name` reist leer mit. Empfänger-Pubkey kommt aus dem
- * Verzeichnis; steht der Gründer nicht drin (z.B. privates Konto), fällt der
- * Aufruf auf den Klartext-Weg zurück, damit die Anfrage nicht still scheitert.
+ * 374 (Punkt 1, Grundsatz „Server nur Ciphertext"): Der eigene Anzeige-Name
+ * reist NIE mehr im Klartext durch den Server. Die Anfrage geht namenlos raus
+ * (`user_name: ''`). Zwei Wege, wie der Gründer den Namen bekommt:
+ *   1. Ist der Identitäts-Schlüssel des Gründers live gelernt (beide schon mal
+ *      gleichzeitig online gewesen, learned-identity-keys, self-zertifizierend),
+ *      sealen wir den Namen für ihn (`enc:pw1:`/ECIES) — der Server sieht nur
+ *      Ciphertext.
+ *   2. Sonst schlägt der Gründer den Namen selbst über `/directory/name` nach
+ *      (Name + ID sind freigegebene öffentliche Felder, 367). Steht der
+ *      Anfragende nicht im Verzeichnis (privates Konto), sieht der Gründer nur
+ *      die ID — bewusste Wahl des privaten Kontos, KEIN Klartext-Rückfall.
+ * Der frühere Verzeichnis-Schlüssel (`/directory/public-key`) entfällt (374).
  */
 export async function sendJoinRequest(data: {
   user_id: string;
@@ -366,20 +376,18 @@ export async function sendJoinRequest(data: {
   gruender_id: string;
 }): Promise<boolean> {
   try {
-    let body: string;
-    const founderPubkey = await fetchDirectoryPublicKey(data.gruender_id);
+    // Namenlos als Basis — der Name reist nie im Server-Klartext.
+    let body = JSON.stringify({ ...data, user_name: '' });
+    const founderPubkey = getLearnedIdentityKey(data.gruender_id);
     if (founderPubkey) {
       try {
         const sealed = await encryptStringForRecipient(
           data.gruender_id, founderPubkey, JSON.stringify({ displayName: data.user_name }),
         );
-        // Server-sichtbar nur ohne Namen: der Gründer entsiegelt `sealed`.
         body = JSON.stringify({ ...data, user_name: '', sealed });
       } catch {
-        body = JSON.stringify(data); // Verschlüsselung fehlgeschlagen → Klartext
+        /* Sealen fehlgeschlagen → namenlos; der Gründer holt den Namen via /directory/name. */
       }
-    } else {
-      body = JSON.stringify(data); // Gründer nicht im Verzeichnis → Klartext
     }
     const res = await fetch(`${BASE}/join-request`, {
       method: 'POST',
@@ -420,7 +428,7 @@ export async function fetchJoinRequests(
     if (!res.ok) return [];
     const data = await res.json();
     const requests: JoinRequest[] = data.requests ?? [];
-    // 366u: verschlüsselte Namen entsiegeln — der Gründer ist der Empfänger.
+    // 366u/374: verschlüsselte Namen entsiegeln — der Gründer ist der Empfänger.
     // Alt-Anfragen ohne `sealed` tragen den Namen weiter im `user_name`-Klartext.
     if (privateKeyJwk) {
       for (const r of requests) {
@@ -429,8 +437,18 @@ export async function fetchJoinRequests(
             const json = await decryptStringFromSender(privateKeyJwk, gruenderId, r.sealed);
             const parsed = JSON.parse(json) as { displayName?: unknown };
             if (typeof parsed.displayName === 'string' && parsed.displayName) r.user_name = parsed.displayName;
-          } catch { /* Blob unlesbar → user_name-Klartext behalten */ }
+          } catch { /* Blob unlesbar → unten via /directory/name nachschlagen */ }
         }
+      }
+    }
+    // 374 (Punkt 1): Namenlose Anfragen (kein `sealed`, Schlüssel des Gründers war
+    // beim Senden noch nicht gelernt) — den Namen selbst über `/directory/name`
+    // nachschlagen (Name + ID sind freigegebene öffentliche Felder, 367). Privates
+    // Konto ohne Verzeichnis-Eintrag → bleibt leer, die Oberfläche zeigt die ID.
+    for (const r of requests) {
+      if (!r.user_name) {
+        const name = await lookupDirectoryName(r.user_id);
+        if (name) r.user_name = name;
       }
     }
     return requests;
@@ -466,16 +484,19 @@ export async function respondJoinRequest(data: {
     const canonical = `join-respond|${data.gruender_id}|${data.user_id}|${data.space_id}|${data.action}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
 
-    // 366u: Haus-Name, Beschreibung und Gründer-Name reisen verschlüsselt zum
-    // Anfragenden (`enc:pw1:`/ECIES). Empfänger-Pubkey aus dem Verzeichnis; steht
-    // der Anfragende nicht drin, Klartext-Fallback (Antwort darf nicht still
-    // scheitern). Daten-Minimierung: bei öffentlichen Häusern sind diese Namen
-    // ohnehin schon öffentlich — die Verschlüsselung schützt v.a. private Häuser.
+    // 374 (Punkt 1): Haus-Name, Beschreibung und Gründer-Name reisen NIE im
+    // Server-Klartext. Ist der Identitäts-Schlüssel des Anfragenden live gelernt
+    // (learned-identity-keys, self-zertifizierend), sealen wir sie für ihn
+    // (`enc:pw1:`/ECIES) — der Server sieht nur Ciphertext. Sonst geht die Antwort
+    // namenlos raus; der Anfragende kennt den Haus-Namen ohnehin lokal (er hat die
+    // Anfrage gestellt) und schlägt den Gründer-Namen über `/directory/name` nach.
     // Beim ABLEHNEN gibt es keine Namen zu schützen (nur action), darum nur beim
     // Annehmen sealen.
     let payload: Record<string, unknown> = { ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk };
     if (data.action === 'approve') {
-      const requesterPubkey = await fetchDirectoryPublicKey(data.user_id);
+      // Namenlose Basis — kein Klartext-Name über den Server.
+      payload = { ...payload, space_name: '', space_description: '', gruender_name: '' };
+      const requesterPubkey = getLearnedIdentityKey(data.user_id);
       if (requesterPubkey) {
         try {
           const sealed = await encryptStringForRecipient(
@@ -486,9 +507,8 @@ export async function respondJoinRequest(data: {
               gruender_name: data.gruender_name ?? '',
             }),
           );
-          // Server-sichtbar ohne Namen: der Anfragende entsiegelt `sealed`.
-          payload = { ...payload, space_name: '', space_description: '', gruender_name: '', sealed };
-        } catch { /* Verschlüsselung fehlgeschlagen → Klartext-Fallback */ }
+          payload = { ...payload, sealed };
+        } catch { /* Sealen fehlgeschlagen → namenlos; Anfragender holt Namen via /directory/name */ }
       }
     }
 
