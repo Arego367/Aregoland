@@ -77,6 +77,8 @@ import {
 } from '@/app/lib/space-cloud-folder-key';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { distributeFolderKey, ensureSpaceNameKey, fetchAllFolderKeysFromServer } from '@/app/lib/space-cloud-folder-key-sync';
+import { CAP_MANAGE } from '@/app/lib/space-cloud-delegation';
+import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import { loadIdentity } from '@/app/auth/identity';
 import {
   loadFolderSharePolicy, saveFolderSharePolicy, clearFolderSharePolicy,
@@ -693,6 +695,18 @@ export default function SpaceCloudTab({
     }
   }, [deletableAfterTarget, deletableAfterValue, signingKey, actorDeviceId, spaceId, reload]);
 
+  // 418x: Delegierte hängen ihren gecachten Verwalter-Nachweis (CAP_MANAGE) an
+  // die zerstörerischen Aufrufe (Löschen/Wiederherstellen/Provider-Kette/
+  // Aufbewahrung/Markierungen). Der Gründer cacht keinen Grant für sich selbst
+  // → null → die API schickt nichts mit, der Server lässt ihn über den Gründer-
+  // Pfad durch. Das Sichtbar-Machen für Delegierte (cloudCanDelete erweitern +
+  // Grant am Raum-Öffnen ziehen) ist Schritt 4 (418y); hier wird der Grant nur
+  // mitgeschickt, falls schon einer im Cache liegt.
+  const loadManageGrant = useCallback(async () => {
+    if (!actorDeviceId || !spaceId) return null;
+    return await loadUsableDelegation(spaceId, actorDeviceId, CAP_MANAGE);
+  }, [actorDeviceId, spaceId]);
+
   // 1253b (Card 10.18): Tag-Liste anpassen — Diff gegen Bestand, dann
   // Add/Remove sequenziell gegen die Single-Tag-Endpoints (Sub 1253a).
   const handleSaveSpaceTags = useCallback(async (newTags: string[]) => {
@@ -702,7 +716,7 @@ export default function SpaceCloudTab({
     try {
       await setSpaceFileTags(
         signingKey, actorDeviceId, spaceId, tagsTarget.id,
-        tagsTarget.tags ?? [], newTags,
+        tagsTarget.tags ?? [], newTags, await loadManageGrant(),
       );
       setTagsTarget(null);
       await reload();
@@ -711,7 +725,7 @@ export default function SpaceCloudTab({
     } finally {
       setTagsBusy(false);
     }
-  }, [signingKey, tagsTarget, canWrite, actorDeviceId, spaceId, reload]);
+  }, [signingKey, tagsTarget, canWrite, actorDeviceId, spaceId, reload, loadManageGrant]);
 
   // 1243: Versions-Aktionen (Card 10.17).
   const openVersionsSheet = useCallback(async (file: SpaceCloudFile) => {
@@ -817,21 +831,21 @@ export default function SpaceCloudTab({
     setVersionsBusy(true);
     setVersionsError(null);
     try {
-      await deleteSpaceFileVersion(signingKey, actorDeviceId, spaceId, versionsTarget.id, versionId);
+      await deleteSpaceFileVersion(signingKey, actorDeviceId, spaceId, versionsTarget.id, versionId, await loadManageGrant());
       await refreshSpaceVersions();
     } catch (err) {
       setVersionsError(err instanceof Error ? err.message : 'version_delete_failed');
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, loadManageGrant]);
 
   const handleChangeSpaceRetention = useCallback(async (mode: SpaceRetentionMode | null, value: number | null) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
     setVersionsBusy(true);
     setVersionsError(null);
     try {
-      const updated = await setSpaceFileRetention(signingKey, actorDeviceId, spaceId, versionsTarget.id, mode, value);
+      const updated = await setSpaceFileRetention(signingKey, actorDeviceId, spaceId, versionsTarget.id, mode, value, await loadManageGrant());
       setVersionsTarget(updated);
       await refreshSpaceVersions();
     } catch (err) {
@@ -839,7 +853,7 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, refreshSpaceVersions]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, refreshSpaceVersions, loadManageGrant]);
 
   // 1226b: Lösch-Anfrage-Decide (Admin).
   const [decideTarget, setDecideTarget] = useState<SpaceCloudFileDeleteRequest | null>(null);
@@ -1029,6 +1043,7 @@ export default function SpaceCloudTab({
       const resp = await setSpaceFolderProviderChain(
         signingKey, actorDeviceId, spaceId, chainTarget.id,
         next.map((e) => ({ provider: e.provider, config: e.config })),
+        await loadManageGrant(),
       );
       setChain(resp.providers.map((p) => ({ ...p })));
       setChainTarget(null);
@@ -1037,7 +1052,7 @@ export default function SpaceCloudTab({
     } finally {
       setChainBusy(false);
     }
-  }, [chainTarget, signingKey, actorDeviceId, spaceId, t]);
+  }, [chainTarget, signingKey, actorDeviceId, spaceId, t, loadManageGrant]);
 
   // ── 418h: Ordner-Freigabe-Dialog öffnen + speichern ─────────────────────
   const openShareDialog = useCallback((folderId: string, name: string) => {
@@ -1162,11 +1177,12 @@ export default function SpaceCloudTab({
     if (!window.confirm(label)) return;
     setBusy(`delete-${entry.id}`);
     try {
+      const grant = await loadManageGrant();
       if (entry.kind === 'folder') {
-        await deleteSpaceFolder(signingKey, actorDeviceId, spaceId, entry.id);
+        await deleteSpaceFolder(signingKey, actorDeviceId, spaceId, entry.id, grant);
         clearFolderSharePolicy(spaceId, entry.id); // 418h: Freigabe-Merker mit aufräumen.
       } else {
-        await deleteSpaceFile(signingKey, actorDeviceId, spaceId, entry.id);
+        await deleteSpaceFile(signingKey, actorDeviceId, spaceId, entry.id, grant);
       }
       await reload();
     } catch (err) {
@@ -1174,7 +1190,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, reload, t, canDeleteEntry]);
+  }, [signingKey, actorDeviceId, spaceId, reload, t, canDeleteEntry, loadManageGrant]);
 
   // ── 1242: Papierkorb-Aktionen ───────────────────────────────────────────
   const reloadTrash = useCallback(async () => {
@@ -1199,7 +1215,7 @@ export default function SpaceCloudTab({
     if (!signingKey) return;
     setBusy(`restore-${file.id}`);
     try {
-      await restoreSpaceFile(signingKey, actorDeviceId, spaceId, file.id);
+      await restoreSpaceFile(signingKey, actorDeviceId, spaceId, file.id, await loadManageGrant());
       await reloadTrash();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'restore_failed';
@@ -1209,7 +1225,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t]);
+  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t, loadManageGrant]);
 
   const handleSpacePurge = useCallback(async (file: SpaceCloudFile) => {
     if (!signingKey) return;
@@ -1230,7 +1246,7 @@ export default function SpaceCloudTab({
     if (!window.confirm(t('spaceCloud.trash.confirmEmptyAll'))) return;
     setBusy('empty-trash');
     try {
-      const result = await emptySpaceTrash(signingKey, actorDeviceId, spaceId);
+      const result = await emptySpaceTrash(signingKey, actorDeviceId, spaceId, await loadManageGrant());
       await reloadTrash();
       setTrashError(t('spaceCloud.trash.emptyAllResult', { count: result.purged }));
     } catch {
@@ -1238,7 +1254,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t]);
+  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t, loadManageGrant]);
 
   const handleListKeyDown = useCallback((e: React.KeyboardEvent<HTMLUListElement>) => {
     if (entries.length === 0) return;

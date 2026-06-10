@@ -159,6 +159,25 @@ async function registerSpaceFounder(spaceId, founder) {
   if (res.status !== 200) throw new Error(`registerSpaceFounder failed: ${res.status} ${await res.text()}`);
 }
 
+// 418x: Baut einen vom Gründer signierten Delegations-Nachweis (manage). Spiegelt
+// grantCanonical (src/app/lib/space-cloud-delegation.ts) bzw. delegationGrantCanonical
+// (server.js). capsCsv = Capabilities sortiert, komma-getrennt.
+async function makeManageGrant(founder, spaceId, granteeId, opts = {}) {
+  const now = opts.now ?? Date.now();
+  const issued_at = opts.issued_at ?? now;
+  const expires_at = opts.expires_at ?? now + 30 * 86400000;
+  const capabilities = opts.capabilities ?? ['manage'];
+  const capsCsv = [...capabilities].map(String).sort().join(',');
+  const canonical = `space-cloud-delegation|${spaceId}|${granteeId}|${capsCsv}|${issued_at}|${expires_at}`;
+  const signature = await signCanonical((opts.signer ?? founder).privateKey, canonical);
+  return {
+    v: 1, space_id: spaceId, grantee_device_id: granteeId,
+    capabilities, issued_at, expires_at,
+    founder_id: founder.deviceId, founder_public_key_jwk: founder.publicKeyJwk,
+    signature,
+  };
+}
+
 async function run() {
   await waitForReady();
 
@@ -425,8 +444,9 @@ async function run() {
   }
 
   // ── 6) Datei löschen + Subtree ──────────────────────────────────────────
-  // 271b Notriegel: Nicht-Gründer (gültige Eigen-Signatur) darf eine Haus-Datei
-  // NICHT in den Papierkorb legen → 403; die Datei bleibt unangetastet.
+  // 418x: Nicht-Gründer OHNE Delegations-Nachweis (gültige Eigen-Signatur) darf
+  // eine Haus-Datei NICHT in den Papierkorb legen → 403 not_authorized_delegation;
+  // die Datei bleibt unangetastet. (Mit gültigem Grant → erlaubt, eigener Block weiter unten.)
   {
     ts = Date.now();
     const mCanon = `space-cloud-file-delete|${SPACE_ID}|${fileId}|${MEMBER}|${ts}`;
@@ -437,9 +457,9 @@ async function run() {
       body: JSON.stringify({ space_id: SPACE_ID, deleted_by: MEMBER, signature: mSig, timestamp: ts }),
     });
     assertEq(res.status, 403, 'DELETE file non-founder status');
-    assertEq((await res.json()).error, 'not_space_founder', 'DELETE file non-founder error');
+    assertEq((await res.json()).error, 'not_authorized_delegation', 'DELETE file non-founder error');
   }
-  console.log('  ✓ 271b: Nicht-Gründer kann Datei nicht löschen (403)');
+  console.log('  ✓ 418x: Nicht-Gründer ohne Nachweis kann Datei nicht löschen (403)');
 
   ts = Date.now();
   canonical = `space-cloud-file-delete|${SPACE_ID}|${fileId}|${FOUNDER}|${ts}`;
@@ -561,9 +581,9 @@ async function run() {
       body: JSON.stringify({ space_id: SPACE_ID, deleted_by: MEMBER, signature: mSig, timestamp: ts }),
     });
     assertEq(res.status, 403, 'DELETE folder non-founder status');
-    assertEq((await res.json()).error, 'not_space_founder', 'DELETE folder non-founder error');
+    assertEq((await res.json()).error, 'not_authorized_delegation', 'DELETE folder non-founder error');
   }
-  console.log('  ✓ 266b: Nicht-Gründer kann Ordner nicht löschen (403)');
+  console.log('  ✓ 418x: Nicht-Gründer ohne Nachweis kann Ordner nicht löschen (403)');
 
   ts = Date.now();
   canonical = `space-cloud-folder-delete|${SPACE_ID}|${top.id}|${FOUNDER}|${ts}`;
@@ -802,9 +822,9 @@ async function run() {
       }),
     });
     assertEq(res.status, 403, 'PUT space chain non-founder status');
-    assertEq((await res.json()).error, 'not_space_founder', 'PUT space chain non-founder error');
+    assertEq((await res.json()).error, 'not_authorized_delegation', 'PUT space chain non-founder error');
   }
-  console.log('  ✓ 266b: Nicht-Gründer kann Provider-Kette nicht setzen (403)');
+  console.log('  ✓ 418x: Nicht-Gründer ohne Nachweis kann Provider-Kette nicht setzen (403)');
 
   // 8c) upload-url liefert `candidates`.
   cts = Date.now();
@@ -1311,8 +1331,8 @@ async function run() {
   assertEq(res.status, 200, '1253a space: file B commit');
   console.log('  ✓ Zwei Haus-Wolke-Dateien zum Taggen vorbereitet');
 
-  // 266j Sofort-Riegel: Tag setzen ist jetzt eine Gründer-Aktion — ein
-  // Mitglied mit gültiger Eigen-Signatur wird mit 403 abgewiesen.
+  // 418x: Tag setzen ist eine Verwalter-Aktion — ein Mitglied OHNE Delegations-
+  // Nachweis (gültige Eigen-Signatur) wird mit 403 not_authorized_delegation abgewiesen.
   ttts = Date.now();
   ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|schule|${ttts}`;
   ttsig = await signCanonical(memberIdent.privateKey, ttcanon);
@@ -1325,8 +1345,8 @@ async function run() {
     }),
   });
   assertEq(res.status, 403, '1253a space: tag-add (member) blocked');
-  assertEq((await res.json()).error, 'not_space_founder', '1253a space: tag-add (member) error');
-  console.log('  ✓ 266j: Mitglied kann keinen Tag setzen (403)');
+  assertEq((await res.json()).error, 'not_authorized_delegation', '1253a space: tag-add (member) error');
+  console.log('  ✓ 418x: Mitglied ohne Nachweis kann keinen Tag setzen (403)');
 
   // Tag 'schule' durch den Gründer setzen (Basis für den Rest des Tests).
   ttts = Date.now();
@@ -1451,6 +1471,127 @@ async function run() {
   });
   assertEq(res.status, 401, '1253a space: Caller-Mismatch → 401');
   console.log('  ✓ Caller-Mismatch → 401');
+
+  // ── Block 12: 418x Delegation der Verwalter-Aktionen ─────────────────────
+  // Ein Mitglied mit gültigem, gründer-signiertem manage-Nachweis darf die
+  // zerstörerischen Aktionen ausführen; ohne / abgelaufen / falsches Haus /
+  // falsche Aktor-Signatur / EUDI-Bann wird abgewiesen. Stellvertretend über
+  // tag-add (manage-Superset deckt es). Reihenfolge fail-closed: Aktor-Signatur
+  // → Bann → Gründer-ODER-Delegation.
+  console.log('\n[Block 12] 418x: Delegation der Verwalter-Aktionen');
+
+  // 12a) Gültiger Grant → Mitglied darf taggen (200).
+  {
+    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
+    const dts = Date.now();
+    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|deleg|${dts}`;
+    const dsig = await signCanonical(memberIdent.privateKey, dcanon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg', signature: dsig, timestamp: dts, delegation: grant }),
+    });
+    assertEq(res.status, 200, '418x: delegierter tag-add status');
+    console.log('  ✓ 418x: Delegierter mit gültigem Nachweis darf taggen (200)');
+  }
+
+  // 12b) Abgelaufener Grant → 403 not_authorized_delegation.
+  {
+    const past = Date.now() - 10 * 86400000;
+    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER, { issued_at: past - 86400000, expires_at: past });
+    const dts = Date.now();
+    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|deleg2|${dts}`;
+    const dsig = await signCanonical(memberIdent.privateKey, dcanon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg2', signature: dsig, timestamp: dts, delegation: grant }),
+    });
+    assertEq(res.status, 403, '418x: abgelaufener Grant status');
+    assertEq((await res.json()).error, 'not_authorized_delegation', '418x: abgelaufener Grant error');
+    console.log('  ✓ 418x: Abgelaufener Nachweis abgewiesen (403)');
+  }
+
+  // 12c) Grant für ein ANDERES Haus → 403 (grant.space_id passt nicht).
+  {
+    const grant = await makeManageGrant(founderIdent, 'space-cloud-smoke-OTHER', MEMBER);
+    const dts = Date.now();
+    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|deleg3|${dts}`;
+    const dsig = await signCanonical(memberIdent.privateKey, dcanon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg3', signature: dsig, timestamp: dts, delegation: grant }),
+    });
+    assertEq(res.status, 403, '418x: Fremd-Haus-Grant status');
+    assertEq((await res.json()).error, 'not_authorized_delegation', '418x: Fremd-Haus-Grant error');
+    console.log('  ✓ 418x: Grant für anderes Haus abgewiesen (403)');
+  }
+
+  // 12d) Gültiger Grant, aber falsche Aktor-Signatur → 401 (Signatur VOR Delegation).
+  // Signatur über einen anderen Tag-Wert ('WRONG') als der Body trägt ('deleg4').
+  {
+    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
+    const dts = Date.now();
+    const wrongCanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|WRONG|${dts}`;
+    const dsig = await signCanonical(memberIdent.privateKey, wrongCanon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg4', signature: dsig, timestamp: dts, delegation: grant }),
+    });
+    assertEq(res.status, 401, '418x: gültiger Grant + falsche Aktor-Signatur status');
+    console.log('  ✓ 418x: Gültiger Grant rettet falsche Aktor-Signatur nicht (401)');
+  }
+
+  // 12e) Delegierter aber EUDI-gebannt → 403 space_banned (Bann sticht den Nachweis).
+  {
+    let bts = Date.now();
+    let bsig = await signCanonical(founderIdent.privateKey, `space-ban-set|${FOUNDER}|${SPACE_ID}|${MEMBER}|${bts}`);
+    res = await fetch(`${BASE}/space-ban`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({ space_id: SPACE_ID, device_id: MEMBER, set_by: FOUNDER, reason: 'smoke-deleg', signature: bsig, timestamp: bts, set_by_public_key_jwk: founderIdent.publicKeyJwk }),
+    });
+    assertEq(res.status, 200, '418x: ban set status');
+    const banId = (await res.json()).ban.id;
+
+    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
+    const dts = Date.now();
+    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|deleg5|${dts}`;
+    const dsig = await signCanonical(memberIdent.privateKey, dcanon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg5', signature: dsig, timestamp: dts, delegation: grant }),
+    });
+    assertEq(res.status, 403, '418x: delegiert aber gebannt status');
+    assertEq((await res.json()).error, 'space_banned', '418x: delegiert aber gebannt error');
+    console.log('  ✓ 418x: EUDI-Bann sticht den Nachweis (403 space_banned)');
+
+    bts = Date.now();
+    bsig = await signCanonical(founderIdent.privateKey, `space-ban-revoke|${FOUNDER}|${banId}|${bts}`);
+    res = await fetch(`${BASE}/space-ban/${banId}/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({ revoked_by: FOUNDER, signature: bsig, timestamp: bts, revoked_by_public_key_jwk: founderIdent.publicKeyJwk }),
+    });
+    assertEq(res.status, 200, '418x: ban revoke status');
+  }
+
+  // 12f) Gründer selbst braucht keinen Grant — darf weiter ohne delegation taggen (200).
+  {
+    const dts = Date.now();
+    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|founderok|${dts}`;
+    const dsig = await signCanonical(founderIdent.privateKey, dcanon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'founderok', signature: dsig, timestamp: dts }),
+    });
+    assertEq(res.status, 200, '418x: Gründer ohne Grant status');
+    console.log('  ✓ 418x: Gründer darf weiterhin ohne Nachweis (200)');
+  }
 }
 
 let failed = false;

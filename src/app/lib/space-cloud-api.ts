@@ -16,6 +16,7 @@
  * Server speichert keine Space-Membership.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { encryptSpaceCloudName, decryptSpaceCloudName } from '@/app/lib/space-cloud-crypto';
 import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import {
@@ -308,6 +309,7 @@ export async function deleteSpaceFolder(
   actor: string,
   spaceId: string,
   folderId: string,
+  delegation?: DelegationGrant | null,
 ): Promise<void> {
   const timestamp = Date.now();
   const canonical = `space-cloud-folder-delete|${spaceId}|${folderId}|${actor}|${timestamp}`;
@@ -319,6 +321,7 @@ export async function deleteSpaceFolder(
       space_id: spaceId,
       deleted_by: actor,
       signature, timestamp,
+      ...(delegation ? { delegation } : {}),
     }),
   });
   await jsonOrThrow(res, 'deleteSpaceFolder');
@@ -454,6 +457,7 @@ export async function addSpaceFileTag(
   spaceId: string,
   fileId: string,
   tag: string,
+  delegation?: DelegationGrant | null,
 ): Promise<string[]> {
   const trimmed = tag.trim();
   if (!trimmed) throw new Error('addSpaceFileTag: empty tag');
@@ -470,6 +474,7 @@ export async function addSpaceFileTag(
         tagged_by: actor,
         tag: trimmed,
         signature, timestamp,
+        ...(delegation ? { delegation } : {}),
       }),
     },
   );
@@ -483,6 +488,7 @@ export async function removeSpaceFileTag(
   spaceId: string,
   fileId: string,
   tag: string,
+  delegation?: DelegationGrant | null,
 ): Promise<string[]> {
   const trimmed = tag.trim();
   if (!trimmed) throw new Error('removeSpaceFileTag: empty tag');
@@ -498,6 +504,7 @@ export async function removeSpaceFileTag(
         space_id: spaceId,
         tagged_by: actor,
         signature, timestamp,
+        ...(delegation ? { delegation } : {}),
       }),
     },
   );
@@ -514,6 +521,7 @@ export async function setSpaceFileTags(
   fileId: string,
   oldTags: ReadonlyArray<string>,
   newTags: ReadonlyArray<string>,
+  delegation?: DelegationGrant | null,
 ): Promise<string[]> {
   const norm = (s: string) => s.trim().toLowerCase();
   const oldLower = new Map<string, string>();
@@ -532,10 +540,10 @@ export async function setSpaceFileTags(
 
   let latest: string[] = [...oldTags];
   for (const tag of toRemove) {
-    latest = await removeSpaceFileTag(signingKey, actor, spaceId, fileId, tag);
+    latest = await removeSpaceFileTag(signingKey, actor, spaceId, fileId, tag, delegation);
   }
   for (const tag of toAdd) {
-    latest = await addSpaceFileTag(signingKey, actor, spaceId, fileId, tag);
+    latest = await addSpaceFileTag(signingKey, actor, spaceId, fileId, tag, delegation);
   }
   return latest;
 }
@@ -736,6 +744,7 @@ export async function setSpaceFolderProviderChain(
   spaceId: string,
   folderId: string,
   providers: Array<{ provider: string; config?: Record<string, unknown> }>,
+  delegation?: DelegationGrant | null,
 ): Promise<SpaceFolderProviderChainResponse> {
   const timestamp = Date.now();
   const providerCsv = providers.map((p) => p.provider).join(',');
@@ -751,6 +760,7 @@ export async function setSpaceFolderProviderChain(
         updated_by: actor,
         providers,
         signature, timestamp,
+        ...(delegation ? { delegation } : {}),
       }),
     },
   );
@@ -881,6 +891,7 @@ export async function deleteSpaceFile(
   actor: string,
   spaceId: string,
   fileId: string,
+  delegation?: DelegationGrant | null,
 ): Promise<void> {
   const timestamp = Date.now();
   const canonical = `space-cloud-file-delete|${spaceId}|${fileId}|${actor}|${timestamp}`;
@@ -892,6 +903,7 @@ export async function deleteSpaceFile(
       space_id: spaceId,
       deleted_by: actor,
       signature, timestamp,
+      ...(delegation ? { delegation } : {}),
     }),
   });
   await jsonOrThrow(res, 'deleteSpaceFile');
@@ -918,6 +930,7 @@ export async function restoreSpaceFile(
   actor: string,
   spaceId: string,
   fileId: string,
+  delegation?: DelegationGrant | null,
 ): Promise<void> {
   const timestamp = Date.now();
   const canonical = `space-cloud-file-restore|${spaceId}|${fileId}|${actor}|${timestamp}`;
@@ -929,6 +942,7 @@ export async function restoreSpaceFile(
       space_id: spaceId,
       restored_by: actor,
       signature, timestamp,
+      ...(delegation ? { delegation } : {}),
     }),
   });
   await jsonOrThrow(res, 'restoreSpaceFile');
@@ -959,6 +973,7 @@ export async function emptySpaceTrash(
   signingKey: SigningKey,
   actor: string,
   spaceId: string,
+  delegation?: DelegationGrant | null,
 ): Promise<{ purged: number }> {
   const timestamp = Date.now();
   const canonical = `space-cloud-file-trash-empty|${spaceId}|${actor}|${timestamp}`;
@@ -970,6 +985,7 @@ export async function emptySpaceTrash(
       space_id: spaceId,
       purged_by: actor,
       signature, timestamp,
+      ...(delegation ? { delegation } : {}),
     }),
   });
   const data = await jsonOrThrow(res, 'emptySpaceTrash') as { purged?: number };
@@ -1143,6 +1159,7 @@ export async function deleteSpaceFileVersion(
   spaceId: string,
   fileId: string,
   versionId: string,
+  delegation?: DelegationGrant | null,
 ): Promise<void> {
   const timestamp = Date.now();
   const canonical = `space-cloud-file-version-delete|${spaceId}|${fileId}|${versionId}|${actor}|${timestamp}`;
@@ -1156,6 +1173,7 @@ export async function deleteSpaceFileVersion(
         space_id: spaceId,
         deleted_by: actor,
         signature, timestamp,
+        ...(delegation ? { delegation } : {}),
       }),
     },
   );
@@ -1169,6 +1187,7 @@ export async function setSpaceFileRetention(
   fileId: string,
   mode: SpaceRetentionMode | null,
   value: number | null,
+  delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
   const timestamp = Date.now();
   const canonical = `space-cloud-file-retention|${spaceId}|${fileId}|${actor}|${mode ?? ''}|${value ?? ''}|${timestamp}`;
@@ -1184,6 +1203,7 @@ export async function setSpaceFileRetention(
         retention_mode: mode,
         retention_value: value,
         signature, timestamp,
+        ...(delegation ? { delegation } : {}),
       }),
     },
   );

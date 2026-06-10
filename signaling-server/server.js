@@ -3620,6 +3620,10 @@ function isSpaceFounderActor(spaceId, actorId) {
 // String, über den der Gründer signiert hat. An EINER Stelle definiert, damit
 // Client- und Server-Signatur nie auseinanderlaufen. `capsCsv` = Capabilities
 // sortiert, komma-getrennt (Array-Reihenfolge darf die Signatur nicht ändern).
+// CAP_MANAGE spiegelt die Client-Konstante (space-cloud-delegation.ts) — v1-
+// Superset für alle Verwalter-Aktionen (Löschen, Wiederherstellen, Provider-
+// Kette, Aufbewahrung, Markierungen).
+const CAP_MANAGE = 'manage';
 function delegationGrantCanonical(grant) {
   const caps = Array.isArray(grant.capabilities) ? grant.capabilities : [];
   const capsCsv = [...caps].map((c) => String(c)).sort().join(',');
@@ -3660,6 +3664,35 @@ async function verifyDelegationGrant(spaceId, actorId, grant, requiredCap, now =
   } catch {
     return false;
   }
+}
+
+// 418x (Delegation an die zerstörerischen Endpunkte): gemeinsamer Autorisierungs-
+// Helfer für die Verwalter-Aktionen (Löschen, Wiederherstellen, Provider-Kette,
+// Aufbewahrung, Markierungen). Bis 418i blieben diese fail-closed beim Gründer
+// (isSpaceFounderActor); jetzt: Gründer ODER ein gültiger, mitgereister
+// Delegations-Nachweis (418v). Der Server führt dabei KEINE Rechte-Liste — der
+// Grant trägt die Gründer-Signatur selbst, geprüft über verifyDelegationGrant.
+//
+// Reihenfolge fail-closed:
+//   1) EUDI-Bann ist die harte Voll-Sperre — gilt für JEDEN (auch Gründer und
+//      Delegierte). Eine gebannte Person kommt auch mit neuem Profil nicht durch.
+//   2) Gründer darf immer (unverändert).
+//   3) Sonst: req-Body muss eine `delegation` mitliefern, die verifyDelegationGrant
+//      für genau diesen Aktor + dieses Haus + die verlangte Capability bestätigt.
+//      Fehlt sie oder ist sie ungültig → abgelehnt (sonst könnte jeder Angemeldete
+//      mit gültiger Eigentümer-Signatur fremde Dateien löschen).
+//
+// Die Aktions-Signatur des Aufrufers (verifyIdentityOwnership/verifyEcdsaSignature
+// über den Aktions-Canonical) ist VORHER bereits geprüft — der Grant ERLAUBT nur,
+// er ersetzt NICHT die Eigentümer-Prüfung des Handelnden. Liefert null bei Erfolg,
+// sonst ein {status, error}-Objekt zum direkten Ausliefern.
+async function authorizeSpaceManageAction(spaceId, actorId, delegation, requiredCap = CAP_MANAGE, now = Date.now()) {
+  if (findActiveSpaceBan(spaceId, actorId)) return { status: 403, error: 'space_banned' };
+  if (isSpaceFounderActor(spaceId, actorId)) return null;
+  if (delegation && (await verifyDelegationGrant(spaceId, actorId, delegation, requiredCap, now))) {
+    return null;
+  }
+  return { status: 403, error: 'not_authorized_delegation' };
 }
 
 // 266j (Sofort-Riegel, Card 10.7 Auth): Auch die LESENDEN space-cloud-file-
@@ -14443,13 +14476,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266b Notriegel: kaskadierende Ordner-Löschung ist eine zerstörerische
-      // Verwalter-Aktion → nur der Haus-Gründer. Die Signatur belegt nur
-      // Schlüsselbesitz, nicht Berechtigung im Haus (kein Mitglieder-Roster).
-      const founderId = getSpaceFounderId(spaceId);
-      if (!founderId || deletedBy !== founderId) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: kaskadierende Ordner-Löschung ist eine Verwalter-Aktion → Gründer
+      // ODER gültiger Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
+      // Ersetzt den 266b-Gründer-Notriegel.
+      const authz = await authorizeSpaceManageAction(spaceId, deletedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const folder = findSpaceCloudFolder(folderId, spaceId);
@@ -14661,12 +14694,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266b Notriegel: Die Provider-Kette setzen heißt, das Speicher-Ziel des
-      // Hauses umzubiegen — zerstörerische Verwalter-Aktion → nur der Gründer.
-      const founderId = getSpaceFounderId(spaceId);
-      if (!founderId || updatedBy !== founderId) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: Die Provider-Kette setzen heißt, das Speicher-Ziel des Hauses
+      // umzubiegen — Verwalter-Aktion → Gründer ODER gültiger Delegations-
+      // Nachweis (manage). EUDI-Bann gilt für jeden. Ersetzt den 266b-Riegel.
+      const authz = await authorizeSpaceManageAction(spaceId, updatedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
 
@@ -15487,10 +15521,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, taggedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: Markierung setzen/entfernen ist eine Verwalter-Aktion → Gründer
+      // ODER gültiger Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
+      const authz = await authorizeSpaceManageAction(spaceId, taggedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const fileCheck = db.exec(
@@ -15562,10 +15598,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, taggedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: Markierung setzen/entfernen ist eine Verwalter-Aktion → Gründer
+      // ODER gültiger Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
+      const authz = await authorizeSpaceManageAction(spaceId, taggedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const fileCheck = db.exec(
@@ -16160,11 +16198,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 271b Notriegel: Datei in den Papierkorb legen ist eine zerstörerische
-      // Verwalter-Aktion → nur der Haus-Gründer (siehe isSpaceFounderActor).
-      if (!isSpaceFounderActor(spaceId, deletedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: Datei in den Papierkorb legen ist eine Verwalter-Aktion → Gründer
+      // ODER gültiger Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
+      const authz = await authorizeSpaceManageAction(spaceId, deletedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const rows = db.exec(
@@ -16294,10 +16333,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 271b Notriegel: Papierkorb-Verwaltung (Wiederherstellen) → nur Gründer.
-      if (!isSpaceFounderActor(spaceId, restoredBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: Papierkorb-Verwaltung (Wiederherstellen) → Gründer ODER gültiger
+      // Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
+      const authz = await authorizeSpaceManageAction(spaceId, restoredBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const rows = db.exec(
@@ -16493,10 +16534,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 271b Notriegel: Papierkorb komplett leeren (alle Bytes weg) → nur Gründer.
-      if (!isSpaceFounderActor(spaceId, purgedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: Papierkorb komplett leeren (alle Bytes weg) → Gründer ODER gültiger
+      // Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
+      const authz = await authorizeSpaceManageAction(spaceId, purgedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const rows = db.exec(
@@ -17231,10 +17274,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 271b Notriegel: alte Version endgültig löschen (Bytes weg) → nur Gründer.
-      if (!isSpaceFounderActor(spaceId, deletedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: alte Version endgültig löschen (Bytes weg) → Gründer ODER gültiger
+      // Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
+      const authz = await authorizeSpaceManageAction(spaceId, deletedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const vRows = db.exec(
@@ -17324,10 +17369,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, updatedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418x: Aufbewahrung setzen ist eine Verwalter-Aktion → Gründer ODER
+      // gültiger Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
+      const authz = await authorizeSpaceManageAction(spaceId, updatedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const fileRows = db.exec(
