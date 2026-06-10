@@ -239,7 +239,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center space-y-2';
 
     const messageEl = document.createElement('p');
-    messageEl.appendChild(document.createTextNode(`${msg.child_id} möchte: `));
+    messageEl.appendChild(document.createTextNode(`${getChildDisplayName(msg.child_id ?? '')} möchte: `));
     const detailsEl = document.createElement('strong');
     detailsEl.textContent = msg.details ?? msg.action ?? '';
     messageEl.appendChild(detailsEl);
