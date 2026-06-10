@@ -69,6 +69,12 @@ import {
   encryptSpaceFileForUpload, decryptSpaceFileDownload,
   hasSpaceCloudKey, plaintextSizeFromEncrypted,
 } from '@/app/lib/space-cloud-crypto';
+import {
+  generateFolderKey, encryptFileWithFolderKey, decryptFileWithFolderKey,
+  plaintextSizeFromFolderEncrypted,
+} from '@/app/lib/space-cloud-folder-key';
+import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
+import { distributeFolderKey } from '@/app/lib/space-cloud-folder-key-sync';
 import { encryptForRecipient } from '@/app/lib/cross-owner-crypto';
 import {
   CloudFolderGalleryView, type GalleryFileItem,
@@ -124,6 +130,21 @@ interface ListEntry {
   pendingDeleteRequestId?: string;
   /** 1253: Freie Schlagwörter pro Datei (Card 10.18). */
   tags?: string[];
+}
+
+// 418g: Anzeige-Größe einer Haus-Wolke-Datei. Sowohl der MLS-Pfad (SCv1,
+// `mls_epoch`) als auch der Ordner-Schlüssel-Pfad (SFv1, `folder_key_id`)
+// tragen denselben 32-Byte-Krypto-Overhead; Alt-Klartext-Dateien tragen die
+// echte Größe.
+function displayPlaintextSize(f: {
+  size_bytes?: number | null;
+  mls_epoch?: number | null;
+  folder_key_id?: string | null;
+}): number {
+  const size = f.size_bytes ?? 0;
+  if (f.folder_key_id) return plaintextSizeFromFolderEncrypted(size);
+  if (f.mls_epoch != null) return plaintextSizeFromEncrypted(size);
+  return size;
 }
 
 function formatBytes(n: number): string {
@@ -257,9 +278,9 @@ export default function SpaceCloudTab({
   const entries: ListEntry[] = useMemo(() => {
     const allFiles = files.map<ListEntry>((f) => ({
       kind: 'file', id: f.id, name: f.name,
-      // Server kennt nur die verschlüsselte Größe — bei MLS-Files den
-      // Crypto-Header abziehen, sonst Roh-Größe (Klartext-Fallback).
-      size: f.mls_epoch != null ? plaintextSizeFromEncrypted(f.size_bytes) : f.size_bytes,
+      // Server kennt nur die verschlüsselte Größe — Crypto-Header abziehen
+      // (MLS oder Ordner-Schlüssel), sonst Roh-Größe (Alt-Klartext).
+      size: displayPlaintextSize(f),
       mime: f.mime_type, createdBy: f.created_by_device_id,
       createdAt: typeof f.created_at === 'string' ? f.created_at : undefined,
       deletableAfter: f.deletable_after ?? null,
@@ -410,6 +431,38 @@ export default function SpaceCloudTab({
     fileInputRef.current?.click();
   }, []);
 
+  // 418g: Wahl des Verschlüsselungs-Pfads für einen Upload in `folderId`.
+  //  1) Liegt ein Ordner-Schlüssel im Cache (eingeschränkter Ordner ODER bereits
+  //     verschlüsselter Klein-Raum-Ordner), wird damit verschlüsselt (SFv1).
+  //  2) Sonst, hat der Raum eine MLS-Gruppe → bewährter MLS-Exporter-Pfad (SCv1).
+  //  3) Sonst (kleiner Raum ohne MLS) — Teil-B-Klartext-Loch schließen: der
+  //     Gründer erzeugt einen Ordner-Schlüssel, verteilt ihn über die Haus-Sync
+  //     an alle Mitglieder (Schritt 2) und verschlüsselt damit. Kein Klartext
+  //     mehr am Server, unabhängig von der Raumgröße.
+  const resolveUploadEncryption = useCallback(async (
+    plaintext: ArrayBuffer,
+    folderId: string,
+  ): Promise<{ body: Blob; mlsEpoch: number | null; folderKeyId: string | null }> => {
+    const existing = await loadLatestFolderKey(spaceId, folderId);
+    if (existing) {
+      const blob = await encryptFileWithFolderKey(existing, plaintext);
+      return { body: blob, mlsEpoch: null, folderKeyId: existing.keyId };
+    }
+    if (await hasSpaceCloudKey(spaceId)) {
+      const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext);
+      return { body: blob, mlsEpoch: epoch, folderKeyId: null };
+    }
+    if (!signingKey) throw new Error('signing_key_required');
+    const folderKey = generateFolderKey();
+    const recipientDeviceIds = spaceMembers.map((m) => m.deviceId).filter(Boolean);
+    await distributeFolderKey({
+      spaceId, folderId, folderKey, recipientDeviceIds,
+      signingKey, founderDeviceId: actorDeviceId,
+    });
+    const blob = await encryptFileWithFolderKey(folderKey, plaintext);
+    return { body: blob, mlsEpoch: null, folderKeyId: folderKey.keyId };
+  }, [spaceId, signingKey, actorDeviceId, spaceMembers]);
+
   const handleFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -422,18 +475,16 @@ export default function SpaceCloudTab({
       // ── Standard-Pfad: nur Haus-Wolke-Upload (kein Cross-Owner) ──────
       if (!recipient) {
         const upload = await getSpaceUploadUrl(signingKey, actorDeviceId, spaceId, currentParentId);
-        let putBody: Blob | File = file;
-        let putMime = file.type || 'application/octet-stream';
-        let storedSize = file.size;
-        let mlsEpoch: number | null = null;
-        if (await hasSpaceCloudKey(spaceId)) {
-          const plaintext = await file.arrayBuffer();
-          const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext);
-          putBody = blob;
-          putMime = 'application/octet-stream';
-          storedSize = blob.size;
-          mlsEpoch = epoch;
-        }
+        // 418g: jeder Upload wird verschlüsselt — Ordner-Schlüssel (SFv1),
+        // MLS-Exporter (SCv1) oder, bei kleinen Räumen ohne MLS, ein frisch
+        // verteilter Ordner-Schlüssel. Kein Klartext-Pfad mehr.
+        const plaintext = await file.arrayBuffer();
+        const enc = await resolveUploadEncryption(plaintext, currentParentId);
+        const putBody: Blob = enc.body;
+        const putMime = 'application/octet-stream';
+        const storedSize = enc.body.size;
+        const mlsEpoch = enc.mlsEpoch;
+        const folderKeyId = enc.folderKeyId;
         const candidates = upload.candidates && upload.candidates.length
           ? upload.candidates
           : [{
@@ -457,6 +508,7 @@ export default function SpaceCloudTab({
           size_bytes: storedSize,
           storage_key: result.storage_key,
           mls_epoch: mlsEpoch,
+          folder_key_id: folderKeyId,
           storage_provider: result.provider,
         });
         await reload();
@@ -468,19 +520,15 @@ export default function SpaceCloudTab({
       // sender lädt beide hoch und commit-tet atomar.
       const recipientInfo = await lookupRecipientPublicKey(recipient.deviceId);
       const plaintext = await file.arrayBuffer();
-      // Haus-Blob.
-      let spaceBody: Blob = file;
-      let storedSize = file.size;
-      let mlsEpoch: number | null = null;
       const mimeType = file.type || 'application/octet-stream';
-      if (await hasSpaceCloudKey(spaceId)) {
-        const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext);
-        spaceBody = blob;
-        storedSize = blob.size;
-        mlsEpoch = epoch;
-      } else {
-        spaceBody = new Blob([plaintext], { type: mimeType });
-      }
+      // Haus-Blob: gleicher Verschlüsselungs-Pfad wie der Standard-Upload (418g —
+      // Ordner-Schlüssel / MLS / Klein-Raum-Schlüssel, nie Klartext). Die
+      // Patient-Kopie unten bleibt PWCv1.
+      const spaceEnc = await resolveUploadEncryption(plaintext, currentParentId);
+      const spaceBody: Blob = spaceEnc.body;
+      const storedSize = spaceEnc.body.size;
+      const mlsEpoch = spaceEnc.mlsEpoch;
+      const spaceFolderKeyId = spaceEnc.folderKeyId;
       // Patient-Blob.
       const patientBlob = await encryptForRecipient(
         recipient.deviceId, recipientInfo.public_key_jwk, plaintext,
@@ -516,6 +564,7 @@ export default function SpaceCloudTab({
         size_bytes: storedSize,
         folder_id: currentParentId,
         mls_epoch: mlsEpoch,
+        folder_key_id: spaceFolderKeyId,
       });
       await reload();
     } catch (err) {
@@ -531,7 +580,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient]);
+  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption]);
 
   // 1226b: Lösch-Kennzeichen-Setzen pro Haus-Wolke-Datei.
   const [deletableAfterTarget, setDeletableAfterTarget] = useState<SpaceCloudFile | null>(null);
@@ -613,15 +662,13 @@ export default function SpaceCloudTab({
         signingKey, actorDeviceId, spaceId, versionsTarget.id, 'application/octet-stream',
       );
       const plaintext = await file.arrayBuffer();
-      let body: Blob;
-      let epoch: number | null = null;
-      if (await hasSpaceCloudKey(spaceId)) {
-        const enc = await encryptSpaceFileForUpload(spaceId, plaintext);
-        body = enc.blob;
-        epoch = enc.epoch;
-      } else {
-        body = new Blob([plaintext], { type: 'application/octet-stream' });
-      }
+      // 418g: neue Version mit demselben Pfad verschlüsseln wie die Datei selbst
+      // (Ordner-Schlüssel / MLS / Klein-Raum-Schlüssel) — der Resolver wählt
+      // anhand des Datei-Ordners.
+      const enc = await resolveUploadEncryption(plaintext, versionsTarget.folder_id);
+      const body: Blob = enc.body;
+      const epoch = enc.mlsEpoch;
+      const folderKeyId = enc.folderKeyId;
       const candidates = upload.candidates && upload.candidates.length
         ? upload.candidates
         : [{
@@ -642,6 +689,7 @@ export default function SpaceCloudTab({
         size_bytes: body.size,
         storage_provider: result.provider,
         mls_epoch: epoch,
+        folder_key_id: folderKeyId,
       });
       setVersionsTarget(updated);
       await refreshSpaceVersions();
@@ -655,7 +703,7 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload, resolveUploadEncryption]);
 
   const handleRestoreSpaceVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
@@ -743,11 +791,20 @@ export default function SpaceCloudTab({
       desktopBridgeToken: descr.desktopBridgeToken,
       crossDevice: signingKey ? { signingKey, requester: actorDeviceId } : undefined,
     });
+    // 418g: Ordner-Schlüssel-Pfad (SFv1) — eingeschränkter Ordner oder
+    // verschlüsselter kleiner Raum. Der passende gecachte Ordner-Schlüssel wird
+    // über die key_id der Datei gezogen.
+    if (file.folder_key_id) {
+      const fk = await loadFolderKey(spaceId, file.folder_id, file.folder_key_id);
+      if (!fk) throw new Error('space_cloud_folder_key_missing');
+      const plain = await decryptFileWithFolderKey(fk, raw);
+      return new Blob([plain], { type: file.mime_type || 'application/octet-stream' });
+    }
     if (file.mls_epoch != null) {
       const plain = await decryptSpaceFileDownload(spaceId, raw, file.mls_epoch);
       return new Blob([plain], { type: file.mime_type || 'application/octet-stream' });
     }
-    // Klartext-Pfad (Pre-MLS oder Sub-MLS-Schwelle-Raum) — Body ist schon Klartext.
+    // Klartext-Pfad (nur Alt-Dateien — neue Uploads sind immer verschlüsselt, 418g).
     return new Blob([await raw.arrayBuffer()], { type: file.mime_type || 'application/octet-stream' });
   }, [actorDeviceId, spaceId, signingKey]);
 
@@ -1321,11 +1378,7 @@ export default function SpaceCloudTab({
                     <div className="truncate text-white text-sm">{file.name}</div>
                     <div className="text-xs text-gray-500 space-y-0.5">
                       <div>
-                        {formatBytes(
-                          file.mls_epoch != null
-                            ? plaintextSizeFromEncrypted(file.size_bytes ?? 0)
-                            : (file.size_bytes ?? 0),
-                        )} · {file.mime_type || 'application/octet-stream'}
+                        {formatBytes(displayPlaintextSize(file))} · {file.mime_type || 'application/octet-stream'}
                       </div>
                       {file.deleted_at && (
                         <div>{t('spaceCloud.trash.deletedAt', { date: formatDateDe(file.deleted_at) })}</div>
@@ -1800,16 +1853,13 @@ export default function SpaceCloudTab({
           versions={(() => {
             if (!versionsData) return [];
             // 1243 (Card 10.17): Klartext-Größe anzeigen wie in der Datei-Liste.
-            // MLS-Dateien (mls_epoch != null) sind verschlüsselt → Krypto-Overhead
-            // über plaintextSizeFromEncrypted abziehen; Phase-1-Klartext-Dateien
-            // (mls_epoch == null) tragen schon die echte Größe. Pro Version
-            // entscheiden, da sich der Verschlüsselungs-Stand über die Historie
-            // ändern kann.
+            // Verschlüsselte Dateien (MLS oder Ordner-Schlüssel) tragen einen
+            // Krypto-Overhead, der hier abgezogen wird; Alt-Klartext-Dateien
+            // tragen schon die echte Größe. Pro Version entscheiden, da sich der
+            // Verschlüsselungs-Stand über die Historie ändern kann (418g).
             const list: VersionEntry[] = [{
               id: '__current__',
-              size_bytes: versionsData.current.mls_epoch != null
-                ? plaintextSizeFromEncrypted(versionsData.current.size_bytes)
-                : versionsData.current.size_bytes,
+              size_bytes: displayPlaintextSize(versionsData.current),
               created_at: versionsData.current.created_at,
               archived_at: versionsData.current.created_at,
               is_current: true,
@@ -1817,9 +1867,7 @@ export default function SpaceCloudTab({
             for (const v of versionsData.versions) {
               list.push({
                 id: v.id,
-                size_bytes: v.mls_epoch != null
-                  ? plaintextSizeFromEncrypted(v.size_bytes)
-                  : v.size_bytes,
+                size_bytes: displayPlaintextSize(v),
                 created_at: v.created_at,
                 archived_at: v.archived_at,
                 is_current: false,

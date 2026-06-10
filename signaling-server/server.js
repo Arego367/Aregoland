@@ -1452,6 +1452,13 @@ async function initDb() {
   // Kompromiss, Pre-MLS oder Sub-MLS-Schwelle-Raum). Zahl = der Client kann
   // anhand der Epoche den cached MLS-Exporter-Schlüssel für Decrypt auflösen.
   try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN mls_epoch INTEGER DEFAULT NULL`); } catch {}
+  // 418g: nullable Ordner-Schlüssel-Generation. NULL = nicht über einen
+  // Ordner-Schlüssel verschlüsselt (entweder MLS-Exporter, siehe mls_epoch,
+  // oder Alt-Klartext). Gesetzt = der Datei-Inhalt ist mit dem
+  // Ordner-Schlüssel dieser `key_id` verschlüsselt (SFv1,
+  // `src/app/lib/space-cloud-folder-key.ts`); der Leser zieht den passenden
+  // gecachten Ordner-Schlüssel. Der Server sieht nur das undurchsichtige Label.
+  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN folder_key_id TEXT DEFAULT NULL`); } catch {}
 
   // ── Aufgabe 1253a: freie Schlagwort-Markierungen pro Haus-Wolke-Datei ─────
   //
@@ -1760,6 +1767,10 @@ async function initDb() {
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_versions_file ON space_cloud_file_versions(file_id, archived_at)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_versions_space ON space_cloud_file_versions(owner_space_id)`); } catch {}
+  // 418g: Ordner-Schlüssel-Generation einer archivierten Version (analog
+  // space_cloud_files.folder_key_id) — beim Wiederherstellen reist sie zurück
+  // in die Datei-Reihe, damit die Version mit dem richtigen Schlüssel lesbar bleibt.
+  try { db.run(`ALTER TABLE space_cloud_file_versions ADD COLUMN folder_key_id TEXT DEFAULT NULL`); } catch {}
 
   // Per-Datei-Retention (NULL = Default aus den Settings-Tabellen).
   try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN retention_mode TEXT`); } catch {}
@@ -3482,6 +3493,9 @@ function spaceCloudFileRowToPublic(row) {
     deletableAfter, recipientId, recipientUserFileId, recipientReceivedAt,
     deletedAt,
     retentionMode, retentionValue,
+    // 418g: optional am Ende — SELECTs ohne diese Spalte liefern `undefined`,
+    // was hier zu `null` (kein Ordner-Schlüssel) normalisiert wird.
+    folderKeyId,
   ] = row;
   return {
     id: String(id),
@@ -3516,6 +3530,10 @@ function spaceCloudFileRowToPublic(row) {
       ? null : String(retentionMode),
     retention_value: retentionValue === null || retentionValue === undefined
       ? null : Number(retentionValue),
+    // 418g: Ordner-Schlüssel-Generation des Datei-Inhalts (SFv1). NULL = nicht
+    // über einen Ordner-Schlüssel verschlüsselt.
+    folder_key_id: folderKeyId === null || folderKeyId === undefined || folderKeyId === ''
+      ? null : String(folderKeyId),
   };
 }
 
@@ -3526,7 +3544,8 @@ const SPACE_CLOUD_FILE_COLUMNS = `
   storage_provider, storage_key, created_by_device_id, created_at, mls_epoch,
   deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at,
   deleted_at,
-  retention_mode, retention_value
+  retention_mode, retention_value,
+  folder_key_id
 `;
 
 // 266b (Notriegel, Card 6.74 Auth): Der Server führt KEIN Haus-Mitglieder-Roster
@@ -3713,7 +3732,7 @@ async function collectSpaceCloudFolderSubtree(rootFolderId, spaceId) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
          FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?`,
       [String(spaceId), String(id)],
     );
@@ -14781,7 +14800,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_not_found' }));
         return;
       }
-      const sqlBase = `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+      const sqlBase = `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?
              AND deleted_at IS NULL`;
       const rows = tagFilter
@@ -15062,6 +15081,10 @@ const server = createServer(async (req, res) => {
         ? null
         : (Number.isFinite(Number(mlsEpochRaw)) ? Math.max(0, Math.trunc(Number(mlsEpochRaw))) : null);
       const mlsEpochCanon = mlsEpoch === null ? '' : String(mlsEpoch);
+      // 418g: optionale Ordner-Schlüssel-Generation — wenn gesetzt, ist der
+      // Inhalt mit dem Ordner-Schlüssel dieser key_id verschlüsselt (SFv1).
+      const folderKeyId = parsed.folder_key_id ? String(parsed.folder_key_id) : null;
+      const folderKeyIdCanon = folderKeyId || '';
       // 1224b: tatsächlich verwendeter Provider aus der Chain.
       const storageProviderRaw = parsed.storage_provider !== undefined
         ? String(parsed.storage_provider || '')
@@ -15095,7 +15118,7 @@ const server = createServer(async (req, res) => {
       }
       // 1224b: kanonische Signatur um Provider-Slot ergänzt (analog 1224a-Pattern).
       // 1226b: deletable_after-Slot am Ende dazu.
-      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${mlsEpochCanon}|${storageProviderRaw}|${deletableAfter || ''}|${timestamp}`;
+      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${mlsEpochCanon}|${storageProviderRaw}|${deletableAfter || ''}|${folderKeyIdCanon}|${timestamp}`;
       const ok = await verifyEcdsaSignature(committedBy, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -15134,12 +15157,12 @@ const server = createServer(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso, mlsEpoch, deletableAfter || null],
+        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, folder_key_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso, mlsEpoch, deletableAfter || null, folderKeyId],
       );
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -15506,6 +15529,10 @@ const server = createServer(async (req, res) => {
         ? null
         : (Number.isFinite(Number(mlsEpochRaw)) ? Math.max(0, Math.trunc(Number(mlsEpochRaw))) : null);
       const mlsEpochCanon = mlsEpoch === null ? '' : String(mlsEpoch);
+      // 418g: Ordner-Schlüssel-Generation der Haus-Reihe (die Patient-Kopie nutzt
+      // weiterhin PWCv1, nicht den Ordner-Schlüssel).
+      const folderKeyId = parsed.folder_key_id ? String(parsed.folder_key_id) : null;
+      const folderKeyIdCanon = folderKeyId || '';
       const deletableAfter = normalizeDeletableAfter(parsed.deletable_after);
       if (deletableAfter === false) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -15548,7 +15575,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'patient_storage_key_mismatch' }));
         return;
       }
-      const canonical = `space-cloud-file-cross-owner-commit|${spaceId}|${committedBy}|${recipient}|${spaceFileId}|${spaceStorageKey}|${patientFileId}|${patientStorageKey}|${folderId}|${mlsEpochCanon}|${deletableAfter || ''}|${timestamp}`;
+      const canonical = `space-cloud-file-cross-owner-commit|${spaceId}|${committedBy}|${recipient}|${spaceFileId}|${spaceStorageKey}|${patientFileId}|${patientStorageKey}|${folderId}|${mlsEpochCanon}|${deletableAfter || ''}|${folderKeyIdCanon}|${timestamp}`;
       const ok = await verifyEcdsaSignature(committedBy, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -15583,11 +15610,11 @@ const server = createServer(async (req, res) => {
         `INSERT INTO space_cloud_files
            (id, owner_space_id, folder_id, name, mime_type, size_bytes,
             storage_provider, storage_key, created_by_device_id, created_at, mls_epoch,
-            deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, folder_key_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [spaceFileId, spaceId, folderId, name, mimeType, sizeBytes,
          spaceProvider, spaceStorageKey, committedBy, nowIso, mlsEpoch,
-         deletableAfter || null, recipient, patientFileId, nowIso],
+         deletableAfter || null, recipient, patientFileId, nowIso, folderKeyId],
       );
       db.run(
         `INSERT INTO user_cloud_files
@@ -15600,7 +15627,7 @@ const server = createServer(async (req, res) => {
          deletableAfter || null, spaceId, spaceFileId, spaceName || null, nowIso],
       );
       const spaceRows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE id = ?`,
         [spaceFileId],
       );
@@ -15667,7 +15694,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -15806,7 +15833,7 @@ const server = createServer(async (req, res) => {
         [deletableAfter || null, String(fileId), String(spaceId)],
       );
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE id = ?`,
         [String(fileId)],
       );
@@ -15872,7 +15899,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -15935,7 +15962,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE owner_space_id = ? AND deleted_at IS NOT NULL
            ORDER BY deleted_at DESC`,
         [String(spaceId)],
@@ -16004,7 +16031,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -16090,7 +16117,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -16203,7 +16230,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
            FROM space_cloud_files WHERE owner_space_id = ? AND deleted_at IS NOT NULL`,
         [String(spaceId)],
       );
@@ -16397,7 +16424,7 @@ const server = createServer(async (req, res) => {
       }
       const current = spaceCloudFileRowToPublic(rows[0].values[0]);
       const versionRows = db.exec(
-        `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at
+        `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at, folder_key_id
            FROM space_cloud_file_versions
            WHERE file_id = ? AND owner_space_id = ?
            ORDER BY archived_at DESC`,
@@ -16415,6 +16442,8 @@ const server = createServer(async (req, res) => {
             created_by_device_id: String(v[7]),
             created_at: String(v[8]),
             archived_at: String(v[9]),
+            // 418g: Ordner-Schlüssel-Generation dieser Version (SFv1), falls so verschlüsselt.
+            folder_key_id: v[10] === null || v[10] === undefined || v[10] === '' ? null : String(v[10]),
           }))
         : [];
       const retention = effectiveRetentionSpace(current, String(spaceId));
@@ -16614,6 +16643,9 @@ const server = createServer(async (req, res) => {
         ? null
         : (Number.isFinite(Number(mlsEpochRaw)) ? Math.max(0, Math.trunc(Number(mlsEpochRaw))) : null);
       const mlsEpochCanon = mlsEpoch === null ? '' : String(mlsEpoch);
+      // 418g: Ordner-Schlüssel-Generation der neuen Version (SFv1).
+      const folderKeyId = parsed.folder_key_id ? String(parsed.folder_key_id) : null;
+      const folderKeyIdCanon = folderKeyId || '';
       const signature = parsed.signature;
       const timestamp = parsed.timestamp;
       if (!spaceId || !versionId || !storageKey) {
@@ -16636,7 +16668,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `space-cloud-file-version-commit|${spaceId}|${committedBy}|${fileId}|${versionId}|${storageKey}|${mlsEpochCanon}|${storageProviderRaw}|${timestamp}`;
+      const canonical = `space-cloud-file-version-commit|${spaceId}|${committedBy}|${fileId}|${versionId}|${storageKey}|${mlsEpochCanon}|${storageProviderRaw}|${folderKeyIdCanon}|${timestamp}`;
       const ok = await verifyEcdsaSignature(committedBy, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -16686,8 +16718,8 @@ const server = createServer(async (req, res) => {
       // Schritt 1: alte aktuelle Version in Versions-Tabelle.
       db.run(
         `INSERT INTO space_cloud_file_versions
-           (id, file_id, owner_space_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, file_id, owner_space_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at, folder_key_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           generateCloudFileVersionId(),
           String(fileId),
@@ -16700,15 +16732,16 @@ const server = createServer(async (req, res) => {
           file.created_by_device_id,
           file.created_at,
           nowIso,
+          file.folder_key_id || null,
         ],
       );
       // Schritt 2: space_cloud_files auf neue Werte.
       db.run(
         `UPDATE space_cloud_files
            SET storage_provider = ?, storage_key = ?, mime_type = ?, size_bytes = ?,
-               mls_epoch = ?, created_by_device_id = ?, created_at = ?
+               mls_epoch = ?, created_by_device_id = ?, created_at = ?, folder_key_id = ?
          WHERE id = ? AND owner_space_id = ?`,
-        [storageProvider, storageKey, mimeType, sizeBytes, mlsEpoch, committedBy, nowIso, String(fileId), spaceId],
+        [storageProvider, storageKey, mimeType, sizeBytes, mlsEpoch, committedBy, nowIso, folderKeyId, String(fileId), spaceId],
       );
       // Schritt 3: Retention-Cleanup.
       const retention = effectiveRetentionSpace(file, spaceId);
@@ -16803,7 +16836,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const vRows = db.exec(
-        `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at
+        `SELECT id, file_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at, folder_key_id
            FROM space_cloud_file_versions
            WHERE id = ? AND file_id = ? AND owner_space_id = ?`,
         [String(versionId), String(fileId), spaceId],
@@ -16821,11 +16854,13 @@ const server = createServer(async (req, res) => {
       const vMlsEpoch = v[6] === null || v[6] === undefined ? null : Number(v[6]);
       const vCreatedBy = String(v[7]);
       const vCreatedAt = String(v[8]);
+      // 418g: Ordner-Schlüssel-Generation der wiederherzustellenden Version.
+      const vFolderKeyId = v[10] === null || v[10] === undefined || v[10] === '' ? null : String(v[10]);
       const nowIso = new Date().toISOString();
       db.run(
         `INSERT INTO space_cloud_file_versions
-           (id, file_id, owner_space_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, file_id, owner_space_id, storage_provider, storage_key, mime_type, size_bytes, mls_epoch, created_by_device_id, created_at, archived_at, folder_key_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           generateCloudFileVersionId(),
           String(fileId),
@@ -16838,14 +16873,15 @@ const server = createServer(async (req, res) => {
           file.created_by_device_id,
           file.created_at,
           nowIso,
+          file.folder_key_id || null,
         ],
       );
       db.run(
         `UPDATE space_cloud_files
            SET storage_provider = ?, storage_key = ?, mime_type = ?, size_bytes = ?,
-               mls_epoch = ?, created_by_device_id = ?, created_at = ?
+               mls_epoch = ?, created_by_device_id = ?, created_at = ?, folder_key_id = ?
          WHERE id = ? AND owner_space_id = ?`,
-        [vProvider, vKey, vMime, vSize, vMlsEpoch, vCreatedBy, vCreatedAt, String(fileId), spaceId],
+        [vProvider, vKey, vMime, vSize, vMlsEpoch, vCreatedBy, vCreatedAt, vFolderKeyId, String(fileId), spaceId],
       );
       db.run(
         `DELETE FROM space_cloud_file_versions WHERE id = ? AND file_id = ? AND owner_space_id = ?`,
@@ -17320,7 +17356,7 @@ const server = createServer(async (req, res) => {
       if (decision === 'accept') {
         // Kaskaden-Löschung: Haus-Reihe + Patient-Reihe + beide Storage-Blobs.
         const spaceFileRow = db.exec(
-          `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+          `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
              FROM space_cloud_files WHERE id = ?`,
           [String(spaceFileId)],
         );

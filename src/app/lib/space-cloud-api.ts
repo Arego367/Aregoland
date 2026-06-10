@@ -60,6 +60,10 @@ export interface SpaceCloudFile {
    *  Sub-MLS-Schwelle-Raum); Zahl = mit MLS-Exporter-Schlüssel dieser Epoche
    *  verschlüsselt — siehe `space-cloud-crypto.decryptSpaceFileDownload`. */
   mls_epoch: number | null;
+  /** 418g: Ordner-Schlüssel-Generation, mit der der Inhalt verschlüsselt ist
+   *  (SFv1, `space-cloud-folder-key.ts`). `null` = nicht über einen
+   *  Ordner-Schlüssel verschlüsselt (dann zählt `mls_epoch`, sonst Klartext). */
+  folder_key_id?: string | null;
   /** 1226b: ISO-Datum „darf ab dann gelöscht werden" — optional. */
   deletable_after?: string | null;
   /** 1226b: Wenn gesetzt, ist dieser Eintrag eine Cross-Owner-Audit-Spur:
@@ -88,6 +92,8 @@ export interface SpaceCloudFileVersion {
   mime_type: string;
   size_bytes: number;
   mls_epoch: number | null;
+  /** 418g: Ordner-Schlüssel-Generation dieser Version (SFv1), falls so verschlüsselt. */
+  folder_key_id?: string | null;
   created_by_device_id: string;
   created_at: string;
   archived_at: string;
@@ -373,6 +379,8 @@ export async function commitSpaceFile(
     storage_key: string;
     /** 1224a: MLS-Epoch der Verschlüsselung — `null`/`undefined` = Klartext-Upload. */
     mls_epoch?: number | null;
+    /** 418g: Ordner-Schlüssel-Generation, falls der Inhalt damit verschlüsselt ist. */
+    folder_key_id?: string | null;
     /** 1224b: tatsächlich verwendeter Provider aus der Chain (leer = Server-Fallback). */
     storage_provider?: string;
     /** 1226b: optionales Lösch-Kennzeichen — ISO-Datum oder leer. */
@@ -381,10 +389,11 @@ export async function commitSpaceFile(
 ): Promise<SpaceCloudFile> {
   const timestamp = Date.now();
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
+  const folderKeyCanon = args.folder_key_id ?? '';
   const providerCanon = args.storage_provider ?? '';
   const deletableAfter = args.deletable_after ?? '';
   const encName = await encryptSpaceCloudName(spaceId, args.name); // 366e (Name nicht im Canonical)
-  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${deletableAfter}|${timestamp}`;
+  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${deletableAfter}|${folderKeyCanon}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -395,6 +404,7 @@ export async function commitSpaceFile(
       ...args,
       name: encName,
       mls_epoch: args.mls_epoch ?? null,
+      folder_key_id: args.folder_key_id ?? null,
       storage_provider: providerCanon,
       deletable_after: deletableAfter || undefined,
       signature, timestamp,
@@ -588,11 +598,14 @@ export async function commitCrossOwnerFile(
     size_bytes: number;
     folder_id: string;
     mls_epoch?: number | null;
+    /** 418g: Ordner-Schlüssel-Generation der Haus-Reihe (Patient-Kopie bleibt PWCv1). */
+    folder_key_id?: string | null;
     deletable_after?: string | null;
   },
 ): Promise<{ space_file: SpaceCloudFile; patient_file: unknown }> {
   const timestamp = Date.now();
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
+  const folderKeyCanon = args.folder_key_id ?? '';
   const deletableAfter = args.deletable_after ?? '';
   // 366e: Der Name wird in zwei Schubladen gelegt — die Haus-Reihe verschlüsselt
   // mit dem MLS-Epoch-Schlüssel (Haus-Mitglieder lesen), die Patient-Reihe +
@@ -607,7 +620,7 @@ export async function commitCrossOwnerFile(
         args.recipient_device_id, args.recipient_public_key_jwk, args.space_name,
       )
     : '';
-  const canonical = `space-cloud-file-cross-owner-commit|${args.space_id}|${actor}|${args.recipient_device_id}|${args.space_file_id}|${args.space_storage_key}|${args.patient_file_id}|${args.patient_storage_key}|${args.folder_id}|${epochCanon}|${deletableAfter}|${timestamp}`;
+  const canonical = `space-cloud-file-cross-owner-commit|${args.space_id}|${actor}|${args.recipient_device_id}|${args.space_file_id}|${args.space_storage_key}|${args.patient_file_id}|${args.patient_storage_key}|${args.folder_id}|${epochCanon}|${deletableAfter}|${folderKeyCanon}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/cross-owner/commit`, {
     method: 'POST',
@@ -620,6 +633,7 @@ export async function commitCrossOwnerFile(
       patient_name: patientName,
       space_name: sourceSpaceName,
       mls_epoch: args.mls_epoch ?? null,
+      folder_key_id: args.folder_key_id ?? null,
       deletable_after: deletableAfter || undefined,
       signature, timestamp,
     }),
@@ -1064,12 +1078,15 @@ export async function commitSpaceFileVersion(
     size_bytes: number;
     storage_provider?: string;
     mls_epoch?: number | null;
+    /** 418g: Ordner-Schlüssel-Generation der neuen Version, falls so verschlüsselt. */
+    folder_key_id?: string | null;
   },
 ): Promise<SpaceCloudFile> {
   const timestamp = Date.now();
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
+  const folderKeyCanon = args.folder_key_id ?? '';
   const providerCanon = args.storage_provider ?? '';
-  const canonical = `space-cloud-file-version-commit|${spaceId}|${actor}|${args.file_id}|${args.version_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${timestamp}`;
+  const canonical = `space-cloud-file-version-commit|${spaceId}|${actor}|${args.file_id}|${args.version_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${folderKeyCanon}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(
     `${BASE}/space-cloud-file/${encodeURIComponent(args.file_id)}/versions/commit`,
@@ -1085,6 +1102,7 @@ export async function commitSpaceFileVersion(
         size_bytes: args.size_bytes,
         storage_provider: providerCanon,
         mls_epoch: args.mls_epoch ?? null,
+        folder_key_id: args.folder_key_id ?? null,
         signature, timestamp,
       }),
     },
