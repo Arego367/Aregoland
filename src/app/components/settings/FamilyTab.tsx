@@ -568,7 +568,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       try {
         let payloadEncrypted = '';
         if (payload) {
-          const childKey = activeChild.public_key_jwk;
+          // 417e: Der Server liefert seit 374 keinen Kind-Schlüssel mehr in
+          // linked_children (activeChild.public_key_jwk ist daher immer leer).
+          // Auf den live gelernten bzw. beim Verknüpfen als Kontakt abgelegten
+          // Schlüssel zurückfallen (getChildPublicKey), sonst scheitert jede
+          // Verwalter-Einstellung mit „Schlüssel des Kindes fehlt", obwohl er
+          // längst vorliegt.
+          const childKey = activeChild.public_key_jwk ?? getChildPublicKey(activeChild.child_id);
           if (!childKey) {
             setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
             window.setTimeout(() => setChildSettingToast(null), 4000);
@@ -612,7 +618,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     ) => {
       // Aufgabe 154f: ohne Kind-Schlüssel kann nicht E2E verschlüsselt werden —
       // fail-closed (kein optimistisches Übernehmen, keine Erfolgsmeldung).
-      if (!activeChild.public_key_jwk) {
+      // 417e: gelernten/Kontakt-Schlüssel mitzählen (Server liefert seit 374 keinen).
+      if (!activeChild.public_key_jwk && !getChildPublicKey(activeChild.child_id)) {
         setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
         window.setTimeout(() => setChildSettingToast(null), 4000);
         return;
@@ -638,7 +645,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const pushFskLevel = async (level: 0 | 6) => {
       if (!identity || childSettingSaving) return;
       if ((activeChild.fsk_stufe ?? 0) === level) return;
-      const childKey = activeChild.public_key_jwk;
+      // 417e: Server liefert seit 374 keinen Kind-Schlüssel in linked_children —
+      // auf den live gelernten/Kontakt-Schlüssel zurückfallen, sonst meldet das
+      // FSK-Setzen „Schlüssel des Kindes fehlt", obwohl der Schlüssel da ist.
+      const childKey = activeChild.public_key_jwk ?? getChildPublicKey(activeChild.child_id);
       if (!childKey) {
         setChildSettingToast('Konnte FSK nicht sicher senden — Schlüssel des Kindes fehlt.');
         window.setTimeout(() => setChildSettingToast(null), 4000);
