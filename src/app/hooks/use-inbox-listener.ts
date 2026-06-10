@@ -27,7 +27,7 @@ import {
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
-import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeyMessage } from "@/app/lib/space-cloud-folder-key-sync";
+import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeyMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1023,6 +1023,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // er im leeren Platzhalter aus der join_response-Nachricht hängen
                   // (keine Kanäle/Räume/Mitglieder/Rollen).
                   sendSpaceSync(reqUserId, buildSyncPayload(sp, reqUserId)).catch(() => {});
+                  // 418n: geltende raum-weite Ordner-Schlüssel nachreichen
+                  // (Klein-Raum-Pendant zum MLS-Welcome) — sonst bleiben bereits
+                  // abgelegte verschlüsselte Dateien/Namen für den Neuen unlesbar.
+                  redistributeFolderKeysToMember({
+                    spaceId: reqSpaceId,
+                    newMemberDeviceId: reqUserId,
+                    signingKey: getSigningKey(identity),
+                    founderDeviceId: identity.deviceId,
+                  }).catch(() => {});
                 }
               } catch { /* ignore */ }
               setToast(null);

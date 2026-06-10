@@ -156,3 +156,30 @@ export async function loadLatestFolderKey(
 export async function hasFolderKey(spaceId: string, folderId: string): Promise<boolean> {
   return (await loadLatestFolderKey(spaceId, folderId)) !== null;
 }
+
+/** 418n — Enumeriert die JÜNGSTE Schlüssel-Generation JEDES Ordners eines Raums.
+ *  Map `folderId → jüngster FolderKey`. Grundlage der Nachverteilung an ein neu
+ *  beigetretenes Mitglied (`redistributeFolderKeysToMember`): der Annehmende
+ *  reicht dem Neuen die geltenden raum-weiten Ordner-Schlüssel nach, damit er
+ *  bereits abgelegte verschlüsselte Dateien (und Namen, 418m) lesen kann. */
+export async function loadLatestFolderKeysForSpace(spaceId: string): Promise<Map<string, FolderKey>> {
+  if (typeof indexedDB === 'undefined') return new Map();
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const idx = tx.objectStore(STORE).index('space');
+    const req = idx.getAll(spaceId);
+    req.onsuccess = () => {
+      const rows = req.result as CachedFolderKey[];
+      const latestByFolder = new Map<string, CachedFolderKey>();
+      for (const r of rows) {
+        const cur = latestByFolder.get(r.folderId);
+        if (!cur || cur.setAt < r.setAt) latestByFolder.set(r.folderId, r);
+      }
+      const out = new Map<string, FolderKey>();
+      for (const [folderId, rec] of latestByFolder) out.set(folderId, toFolderKey(rec));
+      resolve(out);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}

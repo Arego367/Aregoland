@@ -86,6 +86,7 @@ import {
   decryptSpaceChatMessageMls,
 } from "@/app/lib/space-chats";
 import { getSigningKey } from "@/app/auth/identity";
+import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData } from "@/app/auth/crypto";
 import SpaceCloudTab from "./SpaceCloudTab";
 import {
@@ -8079,6 +8080,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     setJoinRequests(prev => prev.filter(r => r.id !== req.id));
                                     // Vollständigen Space-Sync an neues Mitglied senden
                                     sendSpaceSync(req.user_id, buildSyncPayload(updatedSpace, req.user_id)).catch(() => {});
+                                    // 418n: geltende raum-weite Ordner-Schlüssel an den Neuen
+                                    // nachreichen (Klein-Raum-Pendant zum MLS-Welcome) — sonst
+                                    // bleiben bereits abgelegte verschlüsselte Dateien/Namen für
+                                    // ihn unlesbar, bis der Gründer erneut freigibt.
+                                    redistributeFolderKeysToMember({
+                                      spaceId: req.space_id,
+                                      newMemberDeviceId: req.user_id,
+                                      signingKey: getSigningKey(identity),
+                                      founderDeviceId: identity.deviceId,
+                                    }).catch(() => {});
                                   }
                                 }}
                                 aria-label="Annehmen"

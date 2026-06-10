@@ -38,10 +38,11 @@ import {
   SPACE_NAME_FOLDER_ID,
   type FolderKey,
 } from '@/app/lib/space-cloud-folder-key';
-import { cacheFolderKey, loadLatestFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
+import { cacheFolderKey, loadLatestFolderKey, loadLatestFolderKeysForSpace } from '@/app/lib/space-cloud-folder-key-cache';
 import { storeFolderKeyBlobs, fetchFolderKeyBlobs, type WrappedFolderKeyEntry } from '@/app/lib/space-cloud-api';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
+import { loadFolderSharePolicy } from '@/app/lib/space-cloud-folder-share-policy';
 
 /**
  * Nutzlast, die über den Haus-Sync-Envelope reist. `kind` unterscheidet sie vom
@@ -185,6 +186,71 @@ export async function ensureSpaceNameKey(args: {
     founderDeviceId,
   });
   return nameKey;
+}
+
+export interface RedistributeToMemberResult {
+  /** Ordner-Ids, deren geltender Schlüssel an das neue Mitglied verteilt wurde. */
+  folderIds: string[];
+  /** Eingeschränkte Ordner (Freigabe-Merker `mode === 'restricted'`, 418h), die
+   *  bewusst übersprungen wurden — ein Beitritt gewährt sie NICHT automatisch,
+   *  das bleibt die ausdrückliche Freigabe-Entscheidung des Gründers. */
+  skippedRestricted: string[];
+  /** Mindestens ein Schlüssel konnte noch nicht verteilt werden, weil der
+   *  P-256-Schlüssel des Neuen noch nicht gelernt ist (nie zusammen online). Die
+   *  Verteilung folgt automatisch, sobald er einmal online war. */
+  skippedNoKey: boolean;
+}
+
+/**
+ * 418n — Nachverteilung bei Beitritt. Tritt ein neues Mitglied einem kleinen Raum
+ * (ohne MLS-Gruppe) bei, bekommt es die geltenden RAUM-WEITEN Ordner-Schlüssel
+ * nachgereicht, damit es bereits abgelegte verschlüsselte Dateien (und Namen,
+ * 418m) lesen kann. Konsistent mit dem MLS-Welcome großer Räume, das den
+ * Gruppen-Schlüssel beim Beitritt selbst zustellt — beim Klein-Raum-Pfad fehlte
+ * dieses Nachreichen bisher (der Neue blieb ausgesperrt, bis der Gründer erneut
+ * freigab).
+ *
+ * Verteilt wird die JÜNGSTE Generation jedes raum-weiten Ordner-Schlüssels, den
+ * der Annehmende gecacht hat — inklusive Space-Namens-Schlüssel
+ * (`SPACE_NAME_FOLDER_ID`, 418m). KEIN Schlüssel-Wechsel: der bestehende
+ * `folderKey` wird nur zusätzlich für das neue Mitglied gewrappt (über
+ * `distributeFolderKey`), nicht rotiert — der Neue soll ja die ALTEN Dateien
+ * lesen.
+ *
+ * EINGESCHRÄNKTE Ordner (`mode === 'restricted'`, 418h) werden ÜBERSPRUNGEN: ein
+ * Beitritt gewährt keine eingeschränkten Ordner automatisch. Großer Raum (MLS
+ * deckt Inhalt + Namen) oder Annehmender ohne gecachte Schlüssel → No-op.
+ */
+export async function redistributeFolderKeysToMember(args: {
+  spaceId: string;
+  newMemberDeviceId: string;
+  signingKey: SigningKey;
+  founderDeviceId: string;
+}): Promise<RedistributeToMemberResult> {
+  const { spaceId, newMemberDeviceId, signingKey, founderDeviceId } = args;
+  const result: RedistributeToMemberResult = { folderIds: [], skippedRestricted: [], skippedNoKey: false };
+  if (!newMemberDeviceId || newMemberDeviceId === founderDeviceId) return result;
+
+  const keysByFolder = await loadLatestFolderKeysForSpace(spaceId);
+  for (const [folderId, folderKey] of keysByFolder) {
+    // Eingeschränkte Ordner überspringen — Beitritt gewährt sie nicht (der
+    // Namens-Schlüssel ist nie eingeschränkt und wird immer nachgereicht).
+    if (folderId !== SPACE_NAME_FOLDER_ID && loadFolderSharePolicy(spaceId, folderId)?.mode === 'restricted') {
+      result.skippedRestricted.push(folderId);
+      continue;
+    }
+    const dist = await distributeFolderKey({
+      spaceId,
+      folderId,
+      folderKey,
+      recipientDeviceIds: [newMemberDeviceId],
+      signingKey,
+      founderDeviceId,
+    });
+    if (dist.skippedNoKey.includes(newMemberDeviceId)) result.skippedNoKey = true;
+    else result.folderIds.push(folderId);
+  }
+  return result;
 }
 
 /**
