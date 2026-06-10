@@ -61,6 +61,21 @@ type ScreenName =
   | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation"
   | "groupProfile" | "cloud" | "calendar" | "weather" | "world";
 
+/**
+ * Aufgabe 417n: Anzeige-Name eines (Familien-)Kontakts aus einem Share-Payload.
+ * Ein echter Name gewinnt; die rohe Geräte-ID als „Name" gilt NICHT als Name
+ * (ein Verwalter ohne gesetzten Namen trägt seine Geräte-ID als displayName) und
+ * fällt auf die hübsche AL-ID zurück, erst zuletzt die Geräte-ID. Verhindert, dass
+ * beim Verknüpfen (contact_reverse) und im „Familie hinzugefügt"-Toast die lange
+ * Hex-Geräte-ID statt der AL-ID/Name beim Kind erscheint. Gleiche Logik wie der
+ * family_contacts-Sync (auth_ok) in 417k.
+ */
+function shareDisplayName(p: { deviceId: string; displayName?: string; al_id?: string }): string {
+  const name = p.displayName?.trim();
+  if (name && name !== p.deviceId) return name;
+  return p.al_id?.trim() || p.deviceId;
+}
+
 export interface InboxListenerArgs {
   identity: UserIdentity | null;
   manager: P2PManager;
@@ -1793,14 +1808,21 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (!learned) { console.warn('[297] Verwalter-contact_reverse nicht self-zertifiziert — verworfen'); return; }
             markNonceUsed(reverse.n);
             markVerwalterApproved(reverse.deviceId);
-            if (!loadContacts().some((c) => c.deviceId === reverse.deviceId)) {
+            // 417n: Verwalter ohne gesetzten Namen trägt seine Geräte-ID als
+            // displayName — als Anzeige-Name die AL-ID statt der rohen Hex-ID nehmen.
+            const reverseName = shareDisplayName(reverse);
+            const existingReverse = loadContacts().find((c) => c.deviceId === reverse.deviceId);
+            if (!existingReverse) {
               saveContact({
                 deviceId: reverse.deviceId,
-                displayName: reverse.displayName,
+                displayName: reverseName,
                 publicKeyJwk: reverse.publicKeyJwk,
                 addedAt: new Date().toISOString(),
                 ...(reverse.al_id ? { alId: reverse.al_id } : {}),
               });
+            } else if ((!existingReverse.displayName?.trim() || existingReverse.displayName === reverse.deviceId) && reverseName !== reverse.deviceId) {
+              // 417n: Bestands-Verwalter mit roher Geräte-ID als Name nachbessern.
+              updateContactDisplayName(reverse.deviceId, reverseName);
             }
             updateContactStatus(reverse.deviceId, 'mutual');
             try {
@@ -1814,7 +1836,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               const rid = deriveRoomId(identity.deviceId, reverse.deviceId);
               if (!loadPersistedChats().some((c) => c.id === reverse.deviceId)) {
                 savePersistedChat({
-                  id: reverse.deviceId, name: reverse.displayName, avatarUrl: '',
+                  id: reverse.deviceId, name: reverseName, avatarUrl: '',
                   isGroup: false, lastMessage: '', roomId: rid,
                   time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                   sortKey: Date.now(), unreadCount: 0,
@@ -1824,7 +1846,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
-            setToast({ text: `${reverse.displayName} wurde als Familienkontakt hinzugefügt`, type: 'info' });
+            setToast({ text: `${reverseName} wurde als Familienkontakt hinzugefügt`, type: 'info' });
           })();
           return;
         }
@@ -1836,12 +1858,15 @@ export function useInboxListener(args: InboxListenerArgs) {
         const isFamily = !!msg.family;
         const prevStatus = getContactStatus(p.deviceId);
         const rid = identity ? deriveRoomId(identity.deviceId, p.deviceId) : null;
+        // 417n: rohe Geräte-ID als „Name" → AL-ID statt langer Hex-ID anzeigen.
+        const pName = shareDisplayName(p);
 
         saveContact({
           deviceId: p.deviceId,
-          displayName: p.displayName,
+          displayName: pName,
           publicKeyJwk: p.publicKeyJwk,
           addedAt: new Date().toISOString(),
+          ...(p.al_id ? { alId: p.al_id } : {}),
         });
 
         if (isFamily) {
@@ -1859,7 +1884,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
             if (!existing) {
               savePersistedChat({
-                id: p.deviceId, name: p.displayName, avatarUrl: '',
+                id: p.deviceId, name: pName, avatarUrl: '',
                 isGroup: false, lastMessage: '', roomId: rid,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 sortKey: Date.now(), unreadCount: 0,
@@ -1874,7 +1899,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             const history = loadHistory(rid);
             history.push({
               id: `sys-${Date.now()}`,
-              text: `${p.displayName} hat dich erneut als Kontakt hinzugefügt. Füge ${p.displayName} zurück hinzu um wieder schreiben zu können.`,
+              text: `${pName} hat dich erneut als Kontakt hinzugefügt. Füge ${pName} zurück hinzu um wieder schreiben zu können.`,
               sender: 'them', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               status: 'read', type: 'text',
             });
@@ -1892,7 +1917,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
             if (!existing) {
               savePersistedChat({
-                id: p.deviceId, name: p.displayName, avatarUrl: '',
+                id: p.deviceId, name: pName, avatarUrl: '',
                 isGroup: false, lastMessage: '', roomId: rid,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 sortKey: Date.now(), unreadCount: 0,
@@ -1906,13 +1931,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         setChatListVersion((v) => v + 1);
 
         const toastText = isFamily
-          ? `${p.displayName} wurde als Familienkontakt hinzugefügt`
-          : `${p.displayName} hat dich als Kontakt hinzugefügt`;
+          ? `${pName} wurde als Familienkontakt hinzugefügt`
+          : `${pName} hat dich als Kontakt hinzugefügt`;
         setToast({ text: toastText, type: 'info' });
         if ('Notification' in window && Notification.permission === 'granted') {
           if (readNotifSettings().push) {
             new Notification('Neuer Kontakt', {
-              body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
+              body: `${pName} hat dich als Kontakt hinzugefügt`,
               icon: '/favicon.ico',
               tag: `aregoland-contact-${p.deviceId}`,
             });
