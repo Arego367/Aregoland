@@ -71,7 +71,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Aregoland"
         android:usesCleartextTraffic="false"
-        android:networkSecurityConfig="@xml/network_security_config">
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:resizeableActivity="false"><!--
+          Freiform-/Mehrfenster-Modus aus (Forgejo #17): Ohne dieses Attribut
+          erlaubt das System ab targetSdk 35 per Default, die App in ein frei
+          verschieb- und skalierbares Fenster (Desktop-Modus, Split-Screen,
+          Freiform) zu packen — der Nutzer konnte das Fenster "einfach so"
+          verschieben/verkleinern. false bindet die App auf Vollbild zurück.
+        -->
 
         <activity
             android:name=".MainActivity"
