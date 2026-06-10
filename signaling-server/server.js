@@ -19101,7 +19101,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-unlink') {
     try {
       const body = await readBody(req);
-      const { child_id, guardian_id, signature, timestamp } = JSON.parse(body);
+      const { child_id, guardian_id, signature, timestamp, guardian_public_key_jwk } = JSON.parse(body);
       if (!child_id || !guardian_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_id, guardian_id, signature, timestamp erforderlich' }));
@@ -19113,7 +19113,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const valid = await verifyEcdsaSignature(guardian_id, signature, child_id + 'child_unlink' + timestamp);
+      // 417r: Eigentümer-Nachweis wie bei /child-link — nicht nur über den live im
+      // WS bewiesenen Schlüssel (verifyEcdsaSignature), sondern auch über den vom
+      // Verwalter MITGELIEFERTEN selbst-zertifizierenden Public-Key. Sonst schlägt
+      // das Lösen mit invalid_signature fehl, sobald der Verwalter-Schlüssel gerade
+      // nicht in onlineIdentityKeys liegt (kein offener WS o.ä.) — genau der Fall,
+      // den ein Konto-Neueinrichten NICHT behebt. Ein mitgelieferter Key muss zur
+      // guardian_id hashen (96 Bit), sonst zählt er nicht.
+      const valid = await verifyIdentityOwnership(
+        guardian_id, signature, child_id + 'child_unlink' + timestamp, guardian_public_key_jwk
+      );
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));

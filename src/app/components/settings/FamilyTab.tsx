@@ -873,6 +873,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             guardian_id: identity.deviceId,
             signature: sig,
             timestamp: ts,
+            // 417r: selbst-zertifizierenden Public-Key mitschicken, damit der Server
+            // den Eigentümer auch ohne live im WS bewiesenen Schlüssel bestätigt
+            // (verifyIdentityOwnership) — analog zu child_public_key_jwk bei /child-link.
+            guardian_public_key_jwk: identity.publicKeyJwk,
           }),
         });
         if (resp.ok) {

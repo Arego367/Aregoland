@@ -102,6 +102,26 @@ export async function signChildLink(childIdentity, parentId) {
   };
 }
 
+// Aufgabe 417r: Liefert den fertigen Body für POST /child-unlink mit gültiger
+// Verwalter-Signatur. Spiegelbild von handleUnlinkChild im Client
+// (FamilyTab.tsx): Signatur über `<child_id>child_unlink<ts>`, dazu der
+// selbst-zertifizierende Verwalter-Public-Key (guardian_public_key_jwk), damit
+// der Server den Eigentümer auch OHNE offene WS-Verbindung bestätigt.
+// `withKey: false` lässt den Public-Key weg (Alt-Client / reiner Live-WS-Pfad).
+export async function signChildUnlink(guardianIdentity, childId, { withKey = true } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'child_unlink' + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  const body = {
+    child_id: childId,
+    guardian_id: guardianIdentity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+  if (withKey) body.guardian_public_key_jwk = guardianIdentity.jwk;
+  return body;
+}
+
 // Aufgabe 287: signiert den WS-auth-Handshake als Eigentümer der ID und liefert
 // die Zusatzfelder { signature, timestamp } für die `auth`-Nachricht. Spiegelbild
 // von handleOpen im Client (src/app/hooks/use-inbox-listener.ts): Signatur über
