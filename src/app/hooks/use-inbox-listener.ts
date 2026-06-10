@@ -311,50 +311,30 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Danach offene Erstkontakt-Outbox-Aufträge an bereits online Ziele
           // erneut zustellen — der Name ist jetzt mit dem gelernten Schlüssel
           // sealbar (ersetzt den entfallenden Verzeichnis-Schlüssel).
-          if (msg.keys && typeof msg.keys === 'object' && identity) {
-            const presenceKeys = msg.keys as Record<string, JsonWebKey>;
-            const onlineStatuses = msg.statuses ?? {};
-            void (async () => {
-              for (const [id, jwk] of Object.entries(presenceKeys)) {
-                await learnIdentityKeyFromPresence(id, jwk);
-              }
-              const outboxTargets = new Set(contactOutboxTargets());
-              for (const [id, online] of Object.entries(onlineStatuses)) {
-                if (online === true && outboxTargets.has(id)) onContactTargetOnline(identity, id);
-              }
-            })();
-          }
-
-          // 1158f: Verknüpfte Kinder lokal cachen — Quelle für Eltern-Sicht auf
-          // Kind-RoomTasks (Aggregator, Räume-Tab, Kalender-Bridge).
-          // Aufgabe 287: nur wenn der Server die Liste mitgeschickt hat (Eigentümer-
-          // Nachweis akzeptiert). Fehlt das Feld, den lokalen Cache NICHT leeren.
-          // 368i: Fehlt der Server-Name (ab A3/368j), fällt die Anzeige intern auf
-          // den geräte-synchron gepflegten Kind-Profil-Speicher zurück.
-          if (msg.linked_children !== undefined) {
-            saveLinkedChildrenFromServer(msg.linked_children);
-          }
-
-          // Familien-Kontakte automatisch anlegen (Verwalter <-> Kind).
-          // 374: Der Server liefert KEINEN Schlüssel mehr mit (kein Anker). Den
-          // self-zertifizierenden Identitäts-Schlüssel des Familien-Mitglieds lernt
-          // dieses Gerät live aus dem Anwesenheits-Signal (es beobachtet seine
-          // Familie, siehe watchIds oben) und legt ihn im learned-identity-keys-
-          // Speicher ab. Ist er hier schon bekannt, wird der Kontakt sofort angelegt;
-          // sonst übernimmt das die Presence-Lernroutine, sobald das Mitglied online
-          // geht. Beim Verknüpfen kommt der Schlüssel ohnehin direkt per
-          // contact_reverse — dieser Pfad ist die Reinstall-/Sync-Absicherung.
-          if (Array.isArray(msg.family_contacts) && msg.family_contacts.length > 0 && identity) {
+          // Familien-Kontakte anlegen (Verwalter <-> Kind). 374: Der Server liefert
+          // KEINEN Schlüssel mit; den self-zertifizierenden Identitäts-Schlüssel
+          // lernt dieses Gerät live aus dem Anwesenheits-Signal. Ist er bekannt,
+          // wird der Kontakt angelegt. 417d: Diese Routine läuft ZWEIMAL — einmal
+          // synchron (Schlüssel aus früheren Sitzungen) und einmal NACH dem Lernen
+          // der live mitgelieferten `msg.keys` (vorher lief der Anlage-Block synchron
+          // VOR der async Schlüssel-Lernroutine, ein im selben auth_ok gelieferter
+          // Verwalter-Schlüssel erschien dadurch erst beim nächsten Reconnect).
+          // Idempotent: über `loadContacts()` werden bereits angelegte Kontakte
+          // übersprungen, ein Doppellauf legt nichts doppelt an.
+          const familyContactsList = (Array.isArray(msg.family_contacts) ? msg.family_contacts : []) as Array<{
+            deviceId?: string; displayName?: string; publicKeyJwk?: JsonWebKey; al_id?: string;
+          }>;
+          const syncFamilyContacts = () => {
+            if (!identity || familyContactsList.length === 0) return;
             const existingContacts = loadContacts();
             let changed = false;
-            for (const fc of msg.family_contacts) {
+            for (const fc of familyContactsList) {
               if (!fc.deviceId || fc.deviceId === identity.deviceId) continue;
               // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als guardians-genehmigt (Aufgabe 1021k).
               markVerwalterApproved(fc.deviceId);
               const familyKey = fc.publicKeyJwk ?? getLearnedIdentityKey(fc.deviceId);
               const exists = existingContacts.some(c => c.deviceId === fc.deviceId);
               if (!exists && familyKey) {
-                // Kontakt speichern
                 saveContact({
                   deviceId: fc.deviceId,
                   displayName: fc.displayName || fc.deviceId,
@@ -363,15 +343,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // Aufgabe 359: AL-ID mitführen, falls der Server sie mitschickt.
                   ...(fc.al_id ? { alId: fc.al_id } : {}),
                 });
-                // Status: mutual (Familie)
                 updateContactStatus(fc.deviceId, 'mutual');
-                // Kategorie: Familie
                 try {
                   const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
                   cats[fc.deviceId] = ['family'];
                   localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
                 } catch {}
-                // PersistedChat anlegen
                 const rid = deriveRoomId(identity.deviceId, fc.deviceId);
                 const existingChat = loadPersistedChats().find(c => c.id === fc.deviceId);
                 if (!existingChat) {
@@ -390,7 +367,45 @@ export function useInboxListener(args: InboxListenerArgs) {
               setContactsVersion(v => v + 1);
               setChatListVersion(v => v + 1);
             }
+          };
+
+          // 374 (Punkt 2): Identitäts-Schlüssel der sichtbar-online beobachteten
+          // Ziele live lernen (self-zertifizierend, deriveDeviceIdFromJwk == ID).
+          // Danach offene Erstkontakt-Outbox-Aufträge an bereits online Ziele
+          // erneut zustellen — der Name ist jetzt mit dem gelernten Schlüssel
+          // sealbar (ersetzt den entfallenden Verzeichnis-Schlüssel).
+          if (msg.keys && typeof msg.keys === 'object' && identity) {
+            const presenceKeys = msg.keys as Record<string, JsonWebKey>;
+            const onlineStatuses = msg.statuses ?? {};
+            void (async () => {
+              for (const [id, jwk] of Object.entries(presenceKeys)) {
+                await learnIdentityKeyFromPresence(id, jwk);
+              }
+              const outboxTargets = new Set(contactOutboxTargets());
+              for (const [id, online] of Object.entries(onlineStatuses)) {
+                if (online === true && outboxTargets.has(id)) onContactTargetOnline(identity, id);
+              }
+              // 417d: Nach dem Lernen einen zweiten Familien-Kontakt-Lauf — ein
+              // Verwalter, dessen Schlüssel erst in diesem auth_ok kam, erscheint
+              // jetzt sofort statt erst beim nächsten Reconnect.
+              syncFamilyContacts();
+            })();
           }
+
+          // 1158f: Verknüpfte Kinder lokal cachen — Quelle für Eltern-Sicht auf
+          // Kind-RoomTasks (Aggregator, Räume-Tab, Kalender-Bridge).
+          // Aufgabe 287: nur wenn der Server die Liste mitgeschickt hat (Eigentümer-
+          // Nachweis akzeptiert). Fehlt das Feld, den lokalen Cache NICHT leeren.
+          // 368i: Fehlt der Server-Name (ab A3/368j), fällt die Anzeige intern auf
+          // den geräte-synchron gepflegten Kind-Profil-Speicher zurück.
+          if (msg.linked_children !== undefined) {
+            saveLinkedChildrenFromServer(msg.linked_children);
+          }
+
+          // Synchroner Erst-Lauf der Familien-Kontakt-Anlage (Schlüssel aus
+          // früheren Sitzungen). Der zweite Lauf nach dem `msg.keys`-Lernen oben
+          // fängt Schlüssel ab, die erst in diesem auth_ok kamen (417d).
+          syncFamilyContacts();
 
           // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
           if (identity && msg.is_child) {
@@ -1701,15 +1716,78 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         if (msg.type !== 'contact_reverse' || typeof msg.payload !== 'string') return;
-        // FSK-Hardlock (4.9 / 297): contact_reverse an ein Kind-Konto wird
-        // verworfen. Ein gelocktes Kind gewinnt Kontakte ausschließlich über
-        // den signaturgeprüften Verwalter-Freigabe-Pfad (child_contact_approved)
-        // bzw. den Familien-Sync beim auth_ok — nie über eine vom offenen
-        // Inbox-WS-Relay eingespielte Peer-Nachricht.
-        if (isChildLocked()) { console.warn('[297] contact_reverse an Kind-Konto verworfen'); return; }
         console.log('[App] contact_reverse empfangen via Inbox-WS');
         const p = decodePayload(msg.payload);
         if (!p || p.exp < Date.now()) { console.warn('[App] contact_reverse ungültig oder abgelaufen'); return; }
+
+        // FSK-Hardlock (4.9 / 297): contact_reverse an ein Kind-Konto wird
+        // grundsätzlich verworfen. Ein gelocktes Kind gewinnt Kontakte sonst nur
+        // über den signaturgeprüften Verwalter-Freigabe-Pfad (child_contact_approved)
+        // bzw. den Familien-Sync beim auth_ok — nie über eine vom offenen
+        // Inbox-WS-Relay eingespielte Peer-Nachricht.
+        //
+        // Ausnahme (417d): die EIGENE Verwalter-Verknüpfung. Direkt nach dem
+        // Verknüpfen fehlt dem Kind der Identitäts-Schlüssel des Verwalters — der
+        // Server liefert seit 374 keinen mehr, und der Presence-Lernweg greift erst,
+        // wenn der Verwalter zufällig beobachtet-online ist. Ohne den Schlüssel
+        // erscheint der Verwalter nicht in der Kontaktliste (family_contacts beim
+        // auth_ok legt ohne Schlüssel keinen Kontakt an) und kann auch keine
+        // sichere Verwalter-Aktion senden (FSK erhöhen → „kein Schlüssel"). Der
+        // Verwalter schickt seinen self-zertifizierenden Schlüssel hier per
+        // family-contact_reverse mit. Wir nehmen ihn NUR an, wenn (a) das
+        // family-Flag gesetzt ist, (b) der Absender ein eingetragener Verwalter
+        // dieses Kindes ist und (c) sein Schlüssel sich self-zertifiziert
+        // (learnIdentityKeyFromPresence prüft den Fingerabdruck gegen die
+        // Geräte-ID und legt den Schlüssel zugleich ab). Damit kann kein Fremder
+        // über den offenen Relay einen Schlüssel unterschieben. Der Verwalter wird
+        // als genehmigt markiert, damit der Hardlock-Filter ihn anzeigt.
+        if (isChildLocked()) {
+          if (!msg.family || !getVerwalter().includes(p.deviceId)) {
+            console.warn('[297] contact_reverse an Kind-Konto verworfen'); return;
+          }
+          if (isNonceUsed(p.n) || isBlocked(p.deviceId)) return;
+          const reverse = p;
+          void (async () => {
+            const learned = await learnIdentityKeyFromPresence(reverse.deviceId, reverse.publicKeyJwk, reverse.displayName);
+            if (!learned) { console.warn('[297] Verwalter-contact_reverse nicht self-zertifiziert — verworfen'); return; }
+            markNonceUsed(reverse.n);
+            markVerwalterApproved(reverse.deviceId);
+            if (!loadContacts().some((c) => c.deviceId === reverse.deviceId)) {
+              saveContact({
+                deviceId: reverse.deviceId,
+                displayName: reverse.displayName,
+                publicKeyJwk: reverse.publicKeyJwk,
+                addedAt: new Date().toISOString(),
+                ...(reverse.al_id ? { alId: reverse.al_id } : {}),
+              });
+            }
+            updateContactStatus(reverse.deviceId, 'mutual');
+            try {
+              const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
+              if (!cats[reverse.deviceId] || !cats[reverse.deviceId].includes('family')) {
+                cats[reverse.deviceId] = ['family'];
+                localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
+              }
+            } catch {}
+            if (identity) {
+              const rid = deriveRoomId(identity.deviceId, reverse.deviceId);
+              if (!loadPersistedChats().some((c) => c.id === reverse.deviceId)) {
+                savePersistedChat({
+                  id: reverse.deviceId, name: reverse.displayName, avatarUrl: '',
+                  isGroup: false, lastMessage: '', roomId: rid,
+                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  sortKey: Date.now(), unreadCount: 0,
+                });
+              }
+              manager.connect(rid);
+            }
+            setContactsVersion((v) => v + 1);
+            setChatListVersion((v) => v + 1);
+            setToast({ text: `${reverse.displayName} wurde als Familienkontakt hinzugefügt`, type: 'info' });
+          })();
+          return;
+        }
+
         if (isNonceUsed(p.n)) return;
         if (isBlocked(p.deviceId)) return;
         markNonceUsed(p.n);
