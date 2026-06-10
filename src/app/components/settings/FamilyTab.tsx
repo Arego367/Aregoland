@@ -150,6 +150,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [auditDetailMap, setAuditDetailMap] = useState<Map<number, string>>(new Map());
   const [childSettingSaving, setChildSettingSaving] = useState(false);
   const [childVerwalterEinstellungenErlaubt, setChildVerwalterEinstellungenErlaubt] = useState(true);
+  // 417k: „Verknüpfung lösen" (Kind aus der Familie entfernen) + Bestätigungsdialog.
+  const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
+  const [unlinking, setUnlinking] = useState(false);
   // Aufgabe 80: aktive Auswahl-Dialoge + parent-seitig zuletzt gesetzte Werte je Kind
   const [settingDialog, setSettingDialog] = useState<GuardianSettingDialog>(null);
   const [childGuardianSettings, setChildGuardianSettings] = useState<ChildGuardianSettings>({});
@@ -470,8 +473,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               });
               const r = await fetch(`/child-settings/${encodeURIComponent(vid)}?${params.toString()}`);
               const d = r.ok ? await r.json() : null;
+              // 417k: ohne Verzeichnis-Namen auf die öffentliche AL-ID zurückfallen,
+              // erst zuletzt auf die interne Geräte-ID (vid).
               return d
-                ? { id: vid, name: [d.firstName, d.lastName].filter(Boolean).join(' ') || d.displayName || vid }
+                ? { id: vid, name: [d.firstName, d.lastName].filter(Boolean).join(' ') || d.displayName || d.al_id || vid }
                 : { id: vid, name: vid };
             } catch {
               return { id: vid, name: vid };
@@ -851,6 +856,42 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       } catch (err) { console.error('child-settings calls_enabled Fehler:', err); }
     };
 
+    // 417k: Verknüpfung zu diesem Kind lösen (signiert, /child-unlink). Leert
+    // serverseitig den Verwalter-Slot dieses Kindes; danach Detail schließen und
+    // die Liste auffrischen. Das Kinderkonto selbst bleibt bestehen.
+    const handleUnlinkChild = async () => {
+      if (!identity || unlinking) return;
+      setUnlinking(true);
+      try {
+        const ts = new Date().toISOString();
+        const sig = await signData(getSigningKey(identity), activeChild.child_id + 'child_unlink' + ts);
+        const resp = await fetch('/child-unlink', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: activeChild.child_id,
+            guardian_id: identity.deviceId,
+            signature: sig,
+            timestamp: ts,
+          }),
+        });
+        if (resp.ok) {
+          setLinkedChildren(prev => prev.filter(c => c.child_id !== activeChild.child_id));
+          setShowUnlinkConfirm(false);
+          setSelectedChild(null);
+          setFamilyRefreshBump(v => v + 1);
+        } else {
+          setChildSettingToast('Verknüpfung konnte nicht gelöst werden.');
+          window.setTimeout(() => setChildSettingToast(null), 4000);
+        }
+      } catch (err) {
+        console.error('child-unlink Fehler:', err);
+        setChildSettingToast('Verknüpfung konnte nicht gelöst werden.');
+        window.setTimeout(() => setChildSettingToast(null), 4000);
+      }
+      setUnlinking(false);
+    };
+
     const handleChildAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file || file.size > 500_000) return;
@@ -1139,6 +1180,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <p>FSK-Feature-Locks koennen nicht umgangen werden. E2E-Verschluesselung bleibt aktiv. Kein Zugriff auf Chat-Inhalte.</p>
                 </div>
               </div>
+
+              {/* 417k: Verknüpfung lösen — Kind aus der Familie entfernen */}
+              <SettingsCard className="space-y-3 border border-red-500/30">
+                <div className="flex items-center gap-2"><Trash2 size={16} className="text-red-400" aria-hidden="true" /><h3 className="font-medium text-sm">Verknüpfung lösen</h3></div>
+                <p className="text-xs text-gray-400">Entfernt {childDisplayName} aus deiner Familie. Das Kinderkonto selbst bleibt bestehen — es ist danach nur nicht mehr mit dir verknüpft. Du kannst es jederzeit neu verknüpfen.</p>
+                <Button variant="danger" onClick={() => setShowUnlinkConfirm(true)} disabled={unlinking} className="w-full" aria-label={`Verknüpfung zu ${childDisplayName} lösen`}>
+                  <Trash2 size={16} aria-hidden="true" /> Verknüpfung lösen
+                </Button>
+              </SettingsCard>
             </>}
 
             {/* AKTIVITAET TAB */}
@@ -1288,6 +1338,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           </div>
           <div className="mt-2 flex justify-end">
             <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
+          </div>
+        </CenteredDialog>
+
+        {/* 417k: Verknüpfung lösen — Bestätigung */}
+        <CenteredDialog open={showUnlinkConfirm} onClose={() => setShowUnlinkConfirm(false)} size="sm" ariaLabel="Verknüpfung lösen bestätigen">
+          <DialogTitle className="text-lg font-bold mb-1">Verknüpfung lösen?</DialogTitle>
+          <DialogDescription className="text-sm text-gray-400 mb-4">
+            {childDisplayName} wird aus deiner Familie entfernt. Das Kinderkonto selbst bleibt bestehen. Du kannst es später jederzeit neu verknüpfen.
+          </DialogDescription>
+          <div className="flex gap-2 justify-end">
+            <Button variant="secondary" onClick={() => setShowUnlinkConfirm(false)} disabled={unlinking}>Abbrechen</Button>
+            <Button variant="danger" onClick={() => void handleUnlinkChild()} disabled={unlinking}>{unlinking ? '...' : 'Verknüpfung lösen'}</Button>
           </div>
         </CenteredDialog>
       </div>

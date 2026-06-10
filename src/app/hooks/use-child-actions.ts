@@ -1,6 +1,6 @@
 import { saveContact, loadContacts } from "@/app/auth/contacts";
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
-import { getVerwalter, loadIdentity, setKindStatus, type UserIdentity } from "@/app/auth/identity";
+import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, type UserIdentity } from "@/app/auth/identity";
 import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved } from "@/app/lib/child-lock";
@@ -12,7 +12,7 @@ import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscripti
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { readNotifSettings } from "@/app/lib/app-helpers";
-import { isMyChild, getChildDisplayName } from "@/app/lib/guardian-children";
+import { isMyChild, getChildDisplayName, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 
 /**
@@ -72,6 +72,7 @@ export interface ChildActionHandlers {
     timestamp?: unknown;
   }) => Promise<boolean>;
   handleChildLinked: (msg: any) => void;
+  handleChildUnlinked: (msg: any) => void;
   handleChildActionRequest: (msg: any, ws: WebSocket) => void;
   handleChildActionResponse: (msg: any) => void;
   handleChildFskUpgraded: (msg: any) => void;
@@ -227,6 +228,33 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // damit ein auf einem anderen Gerät verknüpftes Kind sofort erscheint.
     if (msg.role === 'parent') {
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
+    }
+  };
+
+  // 417k: Verwalter hat die Verknüpfung zu einem Kind gelöst.
+  //  - Verwalter-Seite (msg.child_id): Kind aus Cache + Profil entfernen, Liste
+  //    auffrischen.
+  //  - Kind-Seite (msg.parent_id): den Verwalter lokal entfernen; bleibt keiner
+  //    übrig, ist das Konto kein Kind-Konto mehr.
+  const handleChildUnlinked: ChildActionHandlers['handleChildUnlinked'] = (msg) => {
+    const me = identity?.deviceId ?? loadIdentity()?.deviceId;
+    if (msg.child_id && msg.child_id !== me) {
+      const dedupKey = `child_unlinked_${msg.child_id}`;
+      if (sessionStorage.getItem(dedupKey)) return;
+      sessionStorage.setItem(dedupKey, '1');
+      // Re-Link-Toast nach einem späteren Neu-Verknüpfen wieder zulassen
+      // (Verwalter-Push trägt keine parent_id → Dedup-Key endet auf „_").
+      sessionStorage.removeItem(`child_linked_${msg.child_id}_`);
+      removeLinkedChildFromCache(msg.child_id);
+      removeChildProfile(msg.child_id);
+      window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
+      showFlashToast('Kind wurde aus deiner Familie entfernt.', 'blue');
+      return;
+    }
+    if (msg.parent_id) {
+      removeVerwalter(msg.parent_id);
+      window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
+      showFlashToast('Ein Verwalter hat die Verknüpfung gelöst.', 'blue');
     }
   };
 
@@ -674,6 +702,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   return {
     applyApprovedContact,
     handleChildLinked,
+    handleChildUnlinked,
     handleChildActionRequest,
     handleChildActionResponse,
     handleChildFskUpgraded,

@@ -5,7 +5,7 @@ import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { loadFsk, applyAccountFsk } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
-import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked } from "@/app/auth/contacts";
+import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer, loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -333,11 +333,16 @@ export function useInboxListener(args: InboxListenerArgs) {
               // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als guardians-genehmigt (Aufgabe 1021k).
               markVerwalterApproved(fc.deviceId);
               const familyKey = fc.publicKeyJwk ?? getLearnedIdentityKey(fc.deviceId);
-              const exists = existingContacts.some(c => c.deviceId === fc.deviceId);
-              if (!exists && familyKey) {
+              // 417k: Anzeige-Name → echter Name, sonst öffentliche AL-ID, erst
+              // zuletzt die interne Geräte-ID. So sieht das Kind seinen Verwalter
+              // als „AL-…" statt als langer Hex-Geräte-ID, bis der echte Name über
+              // den profile_share-Kanal nachgereicht wird.
+              const familyName = fc.displayName || fc.al_id || fc.deviceId;
+              const existing = existingContacts.find(c => c.deviceId === fc.deviceId);
+              if (!existing && familyKey) {
                 saveContact({
                   deviceId: fc.deviceId,
-                  displayName: fc.displayName || fc.deviceId,
+                  displayName: familyName,
                   publicKeyJwk: familyKey,
                   addedAt: new Date().toISOString(),
                   // Aufgabe 359: AL-ID mitführen, falls der Server sie mitschickt.
@@ -353,13 +358,24 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const existingChat = loadPersistedChats().find(c => c.id === fc.deviceId);
                 if (!existingChat) {
                   savePersistedChat({
-                    id: fc.deviceId, name: fc.displayName || fc.deviceId, avatarUrl: '',
+                    id: fc.deviceId, name: familyName, avatarUrl: '',
                     isGroup: false, lastMessage: '', roomId: rid,
                     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                     sortKey: Date.now(), unreadCount: 0,
                   });
                 }
                 manager.connect(rid);
+                changed = true;
+              } else if (existing && (!existing.displayName?.trim() || existing.displayName === fc.deviceId) && familyName !== fc.deviceId) {
+                // 417k: Bestands-Kontakt nachbessern. Ein zuvor (z.B. über
+                // contact_reverse beim Verknüpfen) ohne Namen bzw. mit der rohen
+                // Geräte-ID als Name angelegter Verwalter wird auf Name bzw. AL-ID
+                // korrigiert — sonst bliebe die hässliche Hex-ID dauerhaft stehen.
+                updateContactDisplayName(fc.deviceId, familyName);
+                const existingChat = loadPersistedChats().find(c => c.id === fc.deviceId);
+                if (existingChat) {
+                  savePersistedChat({ ...existingChat, name: familyName });
+                }
                 changed = true;
               }
             }
@@ -617,6 +633,12 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
         if (msg.type === 'child_linked') {
           child.handleChildLinked(msg);
+          return;
+        }
+
+        // 417k: Verwalter hat die Verknüpfung zu einem Kind gelöst.
+        if (msg.type === 'child_unlinked') {
+          child.handleChildUnlinked(msg);
           return;
         }
 

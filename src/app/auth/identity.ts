@@ -483,6 +483,22 @@ export function setKindStatus(parentId: string): void {
   } catch {}
 }
 
+/**
+ * Aufgabe 417k: Entfernt einen Verwalter vom Kind-Konto (Gegenstück zu
+ * {@link setKindStatus}). Wird ausgelöst, wenn der Verwalter die Verknüpfung
+ * löst (`child_unlinked`). Bleibt danach kein Verwalter übrig, ist das Konto
+ * kein Kind-Konto mehr (`is_child = false`).
+ */
+export function removeVerwalter(parentId: string): void {
+  try {
+    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const guardians: string[] = Array.isArray(id.guardians) ? id.guardians : [];
+    id.guardians = guardians.filter((g) => g !== parentId);
+    id.is_child = id.guardians.length > 0;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(id));
+  } catch {}
+}
+
 /** Erstellt QR-Payload fuer Kind-Verknuepfung — enthaelt NUR die Eltern-Arego-ID */
 export function createChildLinkPayload(parentIdentity: UserIdentity): string {
   return parentIdentity.deviceId;

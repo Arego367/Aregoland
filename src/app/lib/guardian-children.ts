@@ -232,6 +232,19 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
   window.dispatchEvent(new Event('aregoland-linked-children-updated'));
 }
 
+/**
+ * Aufgabe 417k: Entfernt ein einzelnes Kind aus dem lokalen Cache (Gegenstück
+ * zum Sammel-Schreiber {@link saveLinkedChildrenFromServer}). Wird beim
+ * `child_unlinked`-Push aufgerufen, damit die Verwalter-Liste sofort ohne das
+ * gelöste Kind erscheint, bevor der nächste `/whoami`-Abgleich greift.
+ */
+export function removeLinkedChildFromCache(childId: string): void {
+  if (!childId) return;
+  const next = loadLinkedChildren().filter((c) => c.childId !== childId);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  window.dispatchEvent(new Event('aregoland-linked-children-updated'));
+}
+
 /** Cached `linked_children`-Liste. Leer wenn nichts gecacht oder Kind-Konto. */
 export function loadLinkedChildren(): CachedLinkedChild[] {
   try {

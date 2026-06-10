@@ -18858,6 +18858,72 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /child-unlink — Verwalter löst die Verknüpfung zu einem Kind ───────
+  // Aufgabe 417k: Gegenstück zu /child-link. Der Verwalter (und nur er) kann ein
+  // verknüpftes Kind wieder aus seiner Familie entfernen. Nachweis wie bei
+  // /child-settings/update: ECDSA-Signatur des Verwalters über
+  // `<child_id>child_unlink<ts>`, geprüft gegen seinen Verzeichnis-Schlüssel.
+  // Geleert wird ausschließlich der Slot, der zu DIESEM Verwalter(-Menschen)
+  // gehört — der zweite Verwalter (falls vorhanden) bleibt unberührt.
+  if (req.method === 'POST' && req.url === '/child-unlink') {
+    try {
+      const body = await readBody(req);
+      const { child_id, guardian_id, signature, timestamp } = JSON.parse(body);
+      if (!child_id || !guardian_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_id, guardian_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const valid = await verifyEcdsaSignature(guardian_id, signature, child_id + 'child_unlink' + timestamp);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      const [v1, v2] = rows[0].values[0];
+      // Slot-genau matchen (geräteübergreifend über denselben EUDI-Menschen).
+      const linked = getLinkedDeviceIds(guardian_id);
+      const slot1Match = v1 != null && (v1 === guardian_id || linked.has(v1));
+      const slot2Match = v2 != null && (v2 === guardian_id || linked.has(v2));
+      if (!slot1Match && !slot2Match) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
+        return;
+      }
+      if (slot1Match) db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE device_id = ?`, [child_id]);
+      if (slot2Match) db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE device_id = ?`, [child_id]);
+
+      // Beide Seiten benachrichtigen: alle Geräte des Verwalters (Liste auffrischen)
+      // und das Kind selbst (es ist nicht länger an diesen Verwalter gebunden).
+      pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+      const childNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
+      const childSockets = onlineUsers.get(child_id);
+      let childDelivered = false;
+      if (childSockets) {
+        for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(childNotify); childDelivered = true; } }
+      }
+      if (!childDelivered) wakeupTargetDevices(child_id);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── POST /child-profile — Verwalter ändert Name des Kindes ──────────────────
   if (req.method === 'POST' && req.url === '/child-profile') {
     try {
@@ -19695,9 +19761,14 @@ const server = createServer(async (req, res) => {
       // herausgeben, keine FSK-/guardian-/Anruf-Felder. Inhaber und Verwalter
       // erhalten weiterhin den vollen Satz (für ein Kind-Ziel ohne Namensfelder).
       if (isTargetMyVerwalter) {
+        // 417k: öffentliche AL-ID des Verwalters mitliefern. So zeigt die Kind-
+        // Sicht „Meine Verwalter" die Aregoland-ID („AL-…") statt der internen
+        // Geräte-ID, solange (noch) kein Verzeichnis-Name vorliegt.
+        const guardianAlId = assignAlIdIfAbsent(childId, 'person');
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
           firstName: dir[0] ?? '', lastName: dir[1] ?? '', displayName: dir[3] ?? '',
+          al_id: guardianAlId ?? null,
         }));
         return;
       }
@@ -22247,17 +22318,28 @@ wss.on('connection', (ws, req) => {
       let familyContacts = [];
       if (familyIds.length > 0) {
         const placeholders = familyIds.map(() => '?').join(',');
+        // 417k: Familien-Kontakte sind die (Mit-)Verwalter (Erwachsene). Kinder
+        // bleiben außen vor (guardian_1/2 IS NULL) — die kommen über
+        // linked_children, nicht als Chat-Kontakt. Über user_auth statt nur
+        // user_directory ziehen, damit auch ein Verwalter OHNE Verzeichnis-Eintrag
+        // (nicht öffentlich auffindbar) als Familien-Kontakt durchkommt; der Name
+        // bleibt dann leer und der Client fällt auf die öffentliche AL-ID zurück
+        // (statt der internen Geräte-ID). al_id wird mitgeliefert.
         const famRows = db.exec(
-          `SELECT ud.device_id, ud.display_name, ud.first_name, ud.last_name
-           FROM user_directory ud
-           WHERE ud.device_id IN (${placeholders})`,
+          `SELECT ua.device_id, ud.first_name, ud.last_name, ud.display_name, reg.al_id
+           FROM user_auth ua
+           LEFT JOIN user_directory ud ON ud.device_id = ua.device_id
+           LEFT JOIN al_id_registry reg ON reg.device_id = ua.device_id AND reg.kind = 'person'
+           WHERE ua.device_id IN (${placeholders})
+             AND ua.guardian_1 IS NULL AND ua.guardian_2 IS NULL`,
           familyIds
         );
         if (famRows.length && famRows[0].values.length) {
           familyContacts = famRows[0].values
             .map(r => ({
               deviceId: r[0],
-              displayName: [r[2], r[3]].filter(Boolean).join(' ') || r[1] || r[0],
+              displayName: [r[1], r[2]].filter(Boolean).join(' ') || r[3] || '',
+              al_id: r[4] ?? null,
             }));
         }
       }
