@@ -4,6 +4,7 @@ import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
+import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
 import {
   markTombstone,
   clearTombstone,
@@ -155,6 +156,10 @@ export function blockContact(deviceId: string): void {
   if (internalBlockContact(deviceId, Date.now())) {
     broadcast({ type: 'contact_block', deviceId, ts: nowIso() });
   }
+  // 418b: Block server-seitig auf EUDI-Hash spiegeln, damit auch ein neues/
+  // abgespaltenes Profil derselben Person nicht mehr durchkommt. Best-effort im
+  // Hintergrund — der lokale Block greift sofort, unabhängig vom Netz.
+  void registerContactBan(deviceId);
 }
 
 /**
@@ -183,6 +188,8 @@ export function unblockContact(deviceId: string): void {
   markTombstone(POT_BLOCKED, deviceId, Date.now());
   internalUnblockContact(deviceId);
   broadcast({ type: 'contact_unblock', deviceId, ts: nowIso() });
+  // 418b: server-seitigen EUDI-Block ebenfalls aufheben (best-effort).
+  void revokeContactBan(deviceId);
 }
 
 function internalUnblockContact(deviceId: string): boolean {

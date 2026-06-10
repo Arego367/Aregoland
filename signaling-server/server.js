@@ -1120,6 +1120,37 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_aid ON aregoland_space_bans(device_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_eudi ON aregoland_space_bans(eudi_hash, space_id, status)`); } catch {}
 
+  // Aufgabe 418b: Persönlicher Kontakt-Block auf EUDI-Hash-Ebene. Spiegelbild zum
+  // Haus-Bann (aregoland_space_bans), nur ohne Space: blockt EIN Nutzer (blocker_id)
+  // eine Person, löst der Server beim Setzen deren EUDI-Hash auf (via
+  // eudi_identity_link / Legacy user_auth.eudi_hash) und persistiert ihn parallel
+  // — damit ein NEUES/abgespaltenes Profil derselben Person ebenfalls nicht mehr
+  // durchkommt (Kontakt-Anfrage). Privacy-Asymmetrie wie beim Haus: der
+  // Blockierende erfährt den eudi_hash NIE; alle nach außen sichtbaren Pfade
+  // führen den Hash nicht. Der client-seitige Geräte-Block (localStorage
+  // aregoland_blocked) bleibt additiv für lokale Filterung bestehender Kontakte —
+  // diese Tabelle schließt allein das „neues Profil schreibt mich an"-Loch.
+  // Statusmaschine: 'active' → 'revoked' (Aufheben durch denselben Blockierenden).
+  // Beide Seiten werden über den EUDI-Hash gespiegelt: target_eudi_hash, damit ein
+  // neues Profil der geblockten Person erfasst bleibt; blocker_eudi_hash, damit der
+  // Block für ALLE Profile/Geräte des Blockierenden gilt (eine Anfrage an mein
+  // Zweit-Gerät greift genauso). So ist es ein echter Person-zu-Person-Block.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS aregoland_contact_bans (
+      id                TEXT PRIMARY KEY,
+      blocker_id        TEXT NOT NULL,
+      blocker_eudi_hash TEXT,
+      target_id         TEXT NOT NULL,
+      target_eudi_hash  TEXT,
+      set_at            TEXT NOT NULL,
+      status            TEXT NOT NULL DEFAULT 'active',
+      revoked_at        TEXT
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_contact_bans_blocker ON aregoland_contact_bans(blocker_id, status)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_contact_bans_target ON aregoland_contact_bans(blocker_id, target_id, status)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_contact_bans_beudi ON aregoland_contact_bans(blocker_eudi_hash, status)`); } catch {}
+
   // Aufgabe 182k (Weg C, Teil 1): Server-seitige Zustell-Trennung pro Kanal.
   // Der Gründer veröffentlicht pro beschränktem Kanal die fertige Lese-Allowlist
   // (autorisierte Aregoland-IDs, clientseitig über `memberCanReadChannel`
@@ -3858,6 +3889,39 @@ function findActiveSpaceBan(spaceId, deviceId) {
   return null;
 }
 
+// ── Aufgabe 418b: Persönlicher Kontakt-Block auf EUDI-Hash ────────────────────
+// Prüft, ob der Empfänger `recipientId` den Absender `senderId` blockiert hat —
+// als echter Person-zu-Person-Block über beide EUDI-Hashes:
+//   * Blockierende Seite: ein Block greift, wenn der Empfänger die blockierende
+//     Person ist — direkt (blocker_id == recipientId) ODER über deren EUDI-Hash
+//     (eine Anfrage an mein Zweit-Gerät greift genauso).
+//   * Geblockte Seite: der Block trifft den Absender — direkt (target_id ==
+//     senderId) ODER über dessen EUDI-Hash (neues/abgespaltenes Profil).
+// Liefert true bei aktivem Block. Server-intern; der Blockierende erfährt den
+// Hash des Anderen nie nach außen.
+function isContactBanned(recipientId, senderId) {
+  if (!db || !recipientId || !senderId) return false;
+  const recipientEudi = findEudiHashForCleanup(recipientId);
+  const senderEudi = findEudiHashForCleanup(senderId);
+  try {
+    // Kandidaten: alle aktiven Blocks, deren Blockierender der Empfänger ist —
+    // direkt oder über dessen EUDI-Hash (NULL matcht nie, daher fail-closed sicher).
+    const rows = db.exec(
+      `SELECT target_id, target_eudi_hash FROM aregoland_contact_bans
+       WHERE status = 'active'
+         AND (blocker_id = ? OR (blocker_eudi_hash IS NOT NULL AND blocker_eudi_hash = ?))`,
+      [recipientId, recipientEudi ?? null]
+    );
+    if (rows.length) {
+      for (const [targetId, targetEudi] of rows[0].values) {
+        if (targetId === senderId) return true;
+        if (senderEudi && targetEudi && targetEudi === senderEudi) return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
 // ── Aufgabe 182k (Weg C, Teil 1): Kanal-Lese-Gate ─────────────────────────────
 // Deterministischer Hash der vom Gründer publizierten Allowlist — bindet den
 // ACL-Inhalt an die Signatur (sonst könnte ein Mittelsmann Kanäle/Leser
@@ -6403,6 +6467,21 @@ const server = createServer(async (req, res) => {
       recent.push(now);
       contactRequestRateLimit.set(senderId, recent);
 
+      // 418b: Persönlicher Kontakt-Block auf EUDI-Hash-Ebene. Hat das Ziel den
+      // Absender (oder ein anderes Profil derselben Person) dauerhaft blockiert,
+      // kommt die Anfrage nicht durch — auch mit frischer Aregoland-ID nicht, weil
+      // der Block über den EUDI-Hash spiegelt. Antwort bewusst identisch zum
+      // 343c-Schutzschalter (`requests_disabled`): der Absender kann nicht
+      // unterscheiden, ob er gezielt blockiert ist oder das Ziel generell keine
+      // Anfragen Unbekannter annimmt — kein Block-Status-Leak an die geblockte
+      // Person. Geht der Policy-Prüfung voraus, damit der Block unabhängig von der
+      // accept_unknown_requests-Einstellung greift.
+      if (isContactBanned(targetId, senderId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requests_disabled' }));
+        return;
+      }
+
       // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten". Steht er beim
       // Ziel auf aus (accept_unknown_requests = 0), wird NICHT zugestellt — der
       // Absender bekommt es offen angezeigt (403 requests_disabled), statt im
@@ -8730,6 +8809,147 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, id, status: 'revoked', revoked_at: now }));
     } catch (err) {
       console.error('[Space-Ban-1208] POST /space-ban/.../revoke fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 418b: Persönlicher Kontakt-Block auf EUDI-Hash ─────────────────
+  //
+  // POST /contact-ban — ein Nutzer (x-aregoland-id == blocker_id) blockiert eine
+  // Person dauerhaft. Der Server löst den EUDI-Hash der Ziel-ID auf (via
+  // findEudiHashForCleanup) und speichert ihn parallel — so greift der Block auch
+  // gegen ein NEUES/abgespaltenes Profil derselben Person. Auth wie der Haus-Bann
+  // (246b): Signatur über `contact-ban-set|<blocker>|<target>|<ts>`, geprüft via
+  // verifyIdentityOwnership (Verzeichnis- ODER self-zertifizierender Schlüssel).
+  // Der Block setzt sich client-seitig (localStorage) ohnehin; dieser Endpoint
+  // hebt ihn nur auf EUDI-Ebene, damit das „neues Profil schreibt mich an"-Loch
+  // zu ist. Antwort führt KEINEN eudi_hash (Privacy-Asymmetrie).
+  if (req.method === 'POST' && req.url === '/contact-ban') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
+        return;
+      }
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const { target_id, signature, timestamp, blocker_public_key_jwk } = parsed;
+      if (!target_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_id erforderlich' }));
+        return;
+      }
+      if (String(target_id) === String(callerId)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cannot_block_self' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `contact-ban-set|${callerId}|${target_id}|${timestamp}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, blocker_public_key_jwk);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Doppel-Block verhindern — existiert schon ein aktiver Block für genau
+      // diese Ziel-ID, einfach idempotent bestätigen (der EUDI-gespiegelte Treffer
+      // bleibt unberührt, das hier ist die direkte device_id-Bindung).
+      const existing = db.exec(
+        `SELECT id FROM aregoland_contact_bans WHERE blocker_id = ? AND target_id = ? AND status = 'active' LIMIT 1`,
+        [String(callerId), String(target_id)]
+      );
+      if (existing.length && existing[0].values.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, already_active: true }));
+        return;
+      }
+      const targetEudi = findEudiHashForCleanup(String(target_id));
+      const blockerEudi = findEudiHashForCleanup(String(callerId));
+      const id = `cban-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const now = new Date().toISOString();
+      db.run(
+        `INSERT INTO aregoland_contact_bans (id, blocker_id, blocker_eudi_hash, target_id, target_eudi_hash, set_at, status)
+         VALUES (?, ?, ?, ?, ?, ?, 'active')`,
+        [id, String(callerId), blockerEudi ?? null, String(target_id), targetEudi ?? null, now]
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, id, set_at: now, status: 'active' }));
+    } catch (err) {
+      console.error('[Contact-Ban-418b] POST /contact-ban fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /contact-ban/revoke — Aufheben durch denselben Blockierenden. Aufgehoben
+  // wird über die Ziel-ID (der Client kennt nur die device_id, nie den Hash):
+  // alle aktiven Blocks (blocker_id, target_id) gehen auf 'revoked'. Auth analog
+  // /contact-ban: Signatur über `contact-ban-revoke|<blocker>|<target>|<ts>`.
+  if (req.method === 'POST' && req.url === '/contact-ban/revoke') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
+        return;
+      }
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const { target_id, signature, timestamp, blocker_public_key_jwk } = parsed;
+      if (!target_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_id erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `contact-ban-revoke|${callerId}|${target_id}|${timestamp}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, blocker_public_key_jwk);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const now = new Date().toISOString();
+      // Aufheben gilt person-weit: jedes meiner Geräte/Profile darf den Block
+      // lösen (blocker direkt ODER über EUDI-Hash). Ziel-Seite über die device_id,
+      // die der Client kennt — plus deren EUDI-Hash, falls der Block über ein
+      // anderes Profil derselben Person gesetzt wurde.
+      const blockerEudi = findEudiHashForCleanup(String(callerId));
+      const targetEudi = findEudiHashForCleanup(String(target_id));
+      db.run(
+        `UPDATE aregoland_contact_bans SET status = 'revoked', revoked_at = ?
+         WHERE status = 'active'
+           AND (blocker_id = ? OR (blocker_eudi_hash IS NOT NULL AND blocker_eudi_hash = ?))
+           AND (target_id = ? OR (target_eudi_hash IS NOT NULL AND target_eudi_hash = ?))`,
+        [now, String(callerId), blockerEudi ?? null, String(target_id), targetEudi ?? null]
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, status: 'revoked', revoked_at: now }));
+    } catch (err) {
+      console.error('[Contact-Ban-418b] POST /contact-ban/revoke fehlgeschlagen:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
