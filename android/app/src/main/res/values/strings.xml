@@ -17,4 +17,5 @@
     <string name="weather_widget_icon_desc">Wetter-Symbol</string>
     <string name="weather_widget_loading">Lädt …</string>
     <string name="weather_widget_offline">Keine Verbindung</string>
+    <string name="weather_widget_today">Heute</string>
 </resources>

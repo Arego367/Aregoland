@@ -313,9 +313,14 @@ export interface WeatherViewItem {
   visible: boolean;
 }
 
-/** Default-Reihenfolge — entspricht dem heutigen Layout im Wetter-Screen. */
+/**
+ * Default-Reihenfolge im Wetter-Screen: nach der aktuellen Stadt-Karte zuerst
+ * Stunden-Verlauf, dann Wochenvorschau, danach alle weiteren Werte (Aufgabe 411).
+ */
 export const WEATHER_VALUE_DEFAULTS: WeatherValueId[] = [
   'current',
+  'hourly',
+  'weekly',
   'uv',
   'sun',
   'moon',
@@ -331,8 +336,6 @@ export const WEATHER_VALUE_DEFAULTS: WeatherValueId[] = [
   'air_quality',
   'pollen',
   'marine',
-  'hourly',
-  'weekly',
   'climate',
 ];
 
