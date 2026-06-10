@@ -38,7 +38,8 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { recordGuardianAudit, getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
-import { loadContacts } from "@/app/auth/contacts";
+import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
   START_SCREENS,
   DEFAULT_CHILD_NOTIF,
@@ -58,6 +59,25 @@ interface ChildGuardianSettings {
   visibility?: ChildVisibility;
 }
 const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
+
+// 417s: Anzeigenamen eines Verwalters für die „Meine Verwalter"-Liste auflösen.
+// Gleiche lokale Quelle wie die Menschen-Liste (geteiltes Profil, dann Kontakt) —
+// dort erscheint der vom Verwalter gesetzte Name, sobald er per P2P beim Kind
+// angekommen ist. Der signierte Verzeichnis-Name vom Server kommt danach, zuletzt
+// die AL-/Geräte-ID. So zeigen Verwalter-Liste und Menschen-Liste denselben Namen,
+// auch wenn das Server-Verzeichnis den Namen noch nicht kennt.
+function resolveVerwalterName(
+  vid: string,
+  server: { firstName?: string; lastName?: string; displayName?: string; al_id?: string } | null,
+  shared: StoredSharedProfile | undefined,
+  contact: StoredContact | undefined,
+): string {
+  const trim = (s?: string) => s?.trim() ?? '';
+  const sharedName = trim(shared?.displayName) || [shared?.firstName, shared?.lastName].map(trim).filter(Boolean).join(' ');
+  const serverName = server ? (trim([server.firstName, server.lastName].filter(Boolean).join(' ')) || trim(server.displayName)) : '';
+  const contactName = contact && trim(contact.displayName) !== vid ? trim(contact.displayName) : '';
+  return sharedName || serverName || contactName || trim(server?.al_id) || trim(contact?.alId) || vid;
+}
 
 // Deutsche Labels für die Start-Bildschirm-Auswahl (Reihenfolge wie START_SCREENS).
 const START_SCREEN_LABELS: Record<string, string> = {
@@ -462,6 +482,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           // Aufgabe 285: /child-settings/:id gibt Profildaten nur noch signiert
           // heraus. Das Kind weist sich aus, der Server liefert den Namen seines
           // Verwalters (Ziel ist ein Verwalter des Anfragenden).
+          // 417s: lokale Namens-Quelle (geteiltes Profil + Kontakt) vorab laden —
+          // gleiche Quelle wie die Menschen-Liste, damit der vom Verwalter gesetzte
+          // Name auch dann erscheint, wenn das Server-Verzeichnis ihn noch nicht hat.
+          const sharedProfiles = loadSharedContactProfiles();
+          const contactsById = new Map(loadContacts().map(c => [c.deviceId, c]));
           Promise.all(guardianIds.map(async vid => {
             try {
               const ts = new Date().toISOString();
@@ -473,13 +498,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               });
               const r = await fetch(`/child-settings/${encodeURIComponent(vid)}?${params.toString()}`);
               const d = r.ok ? await r.json() : null;
-              // 417k: ohne Verzeichnis-Namen auf die öffentliche AL-ID zurückfallen,
-              // erst zuletzt auf die interne Geräte-ID (vid).
-              return d
-                ? { id: vid, name: [d.firstName, d.lastName].filter(Boolean).join(' ') || d.displayName || d.al_id || vid }
-                : { id: vid, name: vid };
+              return { id: vid, name: resolveVerwalterName(vid, d, sharedProfiles[vid], contactsById.get(vid)) };
             } catch {
-              return { id: vid, name: vid };
+              return { id: vid, name: resolveVerwalterName(vid, null, sharedProfiles[vid], contactsById.get(vid)) };
             }
           })).then(names => setVerwalterNames(names));
         }
