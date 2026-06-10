@@ -155,6 +155,7 @@ import {
   type SpaceTemplate,
   type SpaceRole,
   type SpaceAppearance,
+  type JoinIdentityRequirement,
   // Helpers
   loadSpaces,
   canToggleFeature,
@@ -1236,6 +1237,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [pendingRequests, setPendingRequests] = useState<PendingJoinRequest[]>(() => loadPendingRequests());
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
   const [joinRequestSent, setJoinRequestSent] = useState<Set<string>>(new Set());
+  // Aufgabe 415: Beitritts-Bestätigung. Der Anfragende sieht zuerst, welche
+  // Angabe das Haus verlangt (none/displayName/fullName), und willigt durch den
+  // Beitritt bewusst ein. Bei 'fullName' tippt er seinen Namen extra für dieses
+  // Haus ein. Wird von Discover-Beitritt UND Kurzcode-Einlösung gefüllt.
+  const [pendingJoin, setPendingJoin] = useState<{
+    spaceId: string;
+    spaceName: string;
+    founderId: string;
+    requirement: JoinIdentityRequirement;
+  } | null>(null);
+  const [joinFullNameInput, setJoinFullNameInput] = useState("");
+  const [joinSubmitting, setJoinSubmitting] = useState(false);
 
   // ── Space Call State ──
   const [spaceCallState, setSpaceCallState] = useState<SpaceCallState>("idle");
@@ -1665,6 +1678,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       mitgliederzahl: selectedSpace.members.length,
       gruender_id: identity.deviceId,
       fsk: selectedSpace.fsk,
+      // Aufgabe 415: Beitritts-Anforderung beim Heartbeat mit-aktualisieren.
+      join_identity: selectedSpace.joinIdentityRequirement ?? 'displayName',
     }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).then(alId => {
       // Aufgabe 359: AL-H-ID lokal nachziehen, falls der Heartbeat eine lieferte
       // und sie noch nicht am Haus hängt (z.B. Häuser von vor dem Deploy).
@@ -1788,6 +1803,63 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     } catch { return false; }
   }, [spaces, identity]);
 
+  // Aufgabe 415: Beitritts-Bestätigung öffnen. Zeigt dem Anfragenden die
+  // Anforderung des Hauses (none/displayName/fullName), bevor er beitritt. Erst
+  // im Dialog wird die Anfrage tatsächlich gesendet (submitPendingJoin).
+  const openJoinDialog = useCallback((info: {
+    spaceId: string; spaceName: string; founderId: string; requirement?: JoinIdentityRequirement;
+  }) => {
+    setJoinFullNameInput("");
+    setPendingJoin({
+      spaceId: info.spaceId,
+      spaceName: info.spaceName,
+      founderId: info.founderId,
+      requirement: info.requirement ?? 'displayName',
+    });
+  }, []);
+
+  // Aufgabe 415: Bestätigte Beitrittsanfrage senden. Je nach Anforderung reist
+  // gar kein Name ('none'), der Anzeigename ('displayName') oder der selbst
+  // eingetippte volle Name ('fullName') verschlüsselt mit. Der Prüfgrad ist heute
+  // immer 'self' (selbst angegeben) — der EUDI-geprüfte Pfad dockt später daran an.
+  const submitPendingJoin = useCallback(async () => {
+    if (!pendingJoin || !identity) return;
+    const { spaceId, spaceName, founderId, requirement } = pendingJoin;
+    let user_name = "";
+    let name_kind: 'none' | 'displayName' | 'fullName' = 'displayName';
+    if (requirement === 'none') {
+      name_kind = 'none';
+    } else if (requirement === 'fullName') {
+      const full = joinFullNameInput.trim();
+      if (!full) return; // Knopf ist ohnehin deaktiviert
+      user_name = full;
+      name_kind = 'fullName';
+    } else {
+      user_name = identity.displayName;
+      name_kind = 'displayName';
+    }
+    setJoinSubmitting(true);
+    const ok = await sendJoinRequest({
+      user_id: identity.deviceId,
+      user_name,
+      space_id: spaceId,
+      gruender_id: founderId,
+      name_kind,
+      name_verification: 'self',
+    });
+    setJoinSubmitting(false);
+    if (ok) {
+      savePendingRequest({ space_id: spaceId, space_name: spaceName, gruender_id: founderId, sent_at: new Date().toISOString() });
+      setPendingRequests(loadPendingRequests());
+      setJoinRequestSent(prev => new Set([...prev, spaceId]));
+      onShowToast?.(t('spaces.joinRequestSent'), "info");
+    } else {
+      onShowToast?.(t('spaces.joinRequestFailed'), "warning");
+    }
+    setPendingJoin(null);
+    setJoinFullNameInput("");
+  }, [pendingJoin, identity, joinFullNameInput, onShowToast, t]);
+
   // Registry-basierte Einladung einlösen (Kurzcode → Server-Lookup)
   const redeemInviteCode = useCallback(async (code: string): Promise<boolean> => {
     const clean = code.trim().toUpperCase();
@@ -1817,20 +1889,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         onShowToast?.(t('spaces.alreadyMember'), "info");
         return true;
       }
-      // Beitrittsanfrage senden
+      // Aufgabe 415: Statt sofort zu senden, erst die Beitritts-Bestätigung
+      // öffnen — der Anfragende sieht die Anforderung des Hauses (aus dem Kurzcode
+      // mitgereicht) und willigt bewusst ein. Der eigentliche Versand läuft in
+      // submitPendingJoin.
       if (identity && data.founderId) {
-        const ok = await sendJoinRequest({
-          user_id: identity.deviceId,
-          user_name: identity.displayName,
-          space_id: data.spaceId,
-          gruender_id: data.founderId,
+        openJoinDialog({
+          spaceId: data.spaceId,
+          spaceName: data.spaceName ?? "Space",
+          founderId: data.founderId,
+          requirement: data.joinIdentity as JoinIdentityRequirement | undefined,
         });
-        if (ok) {
-          savePendingRequest({ space_id: data.spaceId, space_name: data.spaceName ?? "Space", gruender_id: data.founderId, sent_at: new Date().toISOString() });
-          onShowToast?.(t('spaces.joinRequestSent'), "info");
-          setView("list");
-          return true;
-        }
+        return true;
       }
       // Fallback: Space direkt lokal erstellen (wie bisher)
       const tmpl = getTemplate((data.template ?? "custom") as SpaceTemplate);
@@ -1859,7 +1929,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setSelectedSpace(newSpace); setView("detail"); setActiveTab("overview"); setInviteJoined(true);
       return true;
     } catch { return false; }
-  }, [spaces, identity, t]);
+  }, [spaces, identity, t, openJoinDialog]);
 
   // 328d: Gemeinsame Beitritts-Hilfe — erst Registry-Kurzcode, dann Base64-
   // Payload. Genutzt vom Code-Eingabefeld, vom Kamera-Scanner UND von einer
@@ -2809,6 +2879,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             singleUse: false,
             code,
             sealed,
+            // Aufgabe 415: Beitritts-Anforderung am Kurzcode mitführen, damit der
+            // Einlöser sie VOR dem Beitritt sieht (Default 'displayName').
+            joinIdentity: space.joinIdentityRequirement ?? 'displayName',
           }),
         });
         if (res.status === 409) continue; // Kollision → neuer Code
@@ -4762,24 +4835,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <span className="text-[10px] text-amber-400 font-bold px-2 py-1 bg-amber-500/10 rounded-lg">Angefragt</span>
                         ) : (
                           <button
-                            onClick={async () => {
+                            onClick={() => {
                               if (!identity) return;
-                              const ok = await sendJoinRequest({
-                                user_id: identity.deviceId,
-                                user_name: identity.displayName,
-                                space_id: ps.space_id,
-                                gruender_id: ps.gruender_id,
+                              // Aufgabe 415: erst die Anforderung des Hauses zeigen,
+                              // dann (im Dialog) bewusst beitreten.
+                              openJoinDialog({
+                                spaceId: ps.space_id,
+                                spaceName: ps.name,
+                                founderId: ps.gruender_id,
+                                requirement: ps.join_identity,
                               });
-                              if (ok) {
-                                savePendingRequest({
-                                  space_id: ps.space_id,
-                                  space_name: ps.name,
-                                  gruender_id: ps.gruender_id,
-                                  sent_at: new Date().toISOString(),
-                                });
-                                setPendingRequests(loadPendingRequests());
-                                setJoinRequestSent(prev => new Set([...prev, ps.space_id]));
-                              }
                             }}
                             className="text-xs font-bold text-blue-400 px-3 py-1.5 bg-blue-500/10 rounded-lg hover:bg-blue-500/20 transition-colors"
                           >
@@ -7973,7 +8038,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {(req.user_name[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
-                                <div className="text-sm font-medium">{req.user_name || req.user_id}</div>
+                                <div className="text-sm font-medium flex items-center gap-1.5">
+                                  {req.user_name || req.user_id}
+                                  {/* Aufgabe 415: voller Name als solcher kennzeichnen. „selbst
+                                      angegeben" ist heute der einzige Prüfgrad; ein späteres
+                                      EUDI-„geprüft" dockt über req.name_verification an. */}
+                                  {req.name_kind === 'fullName' && (
+                                    <span className="text-[9px] font-bold text-blue-300 px-1.5 py-0.5 bg-blue-500/15 rounded uppercase tracking-wide">
+                                      {req.name_verification === 'eudi' ? t('spaces.joinNameBadgeVerified') : t('spaces.joinNameBadgeSelf')}
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="text-[10px] text-gray-500 font-mono">{req.user_id}</div>
                               </div>
                             </div>
@@ -9337,6 +9412,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   mitgliederzahl: selectedSpace.members.length,
                                   gruender_id: identity.deviceId,
                                   fsk: selectedSpace.fsk,
+                                  // Aufgabe 415: Beitritts-Anforderung gleich mit ins Listing.
+                                  join_identity: selectedSpace.joinIdentityRequirement ?? 'displayName',
                                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                 // Aufgabe 359: vergebene AL-H-ID lokal am Haus festhalten
                                 // (server-autoritativ, kein Gossip/Toast nötig → persistSpace).
@@ -9383,6 +9460,63 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                         </div>
                       )}
+                  </SettingsSection>
+
+                  {/* ── Aufgabe 415: Beitritts-Anforderung — was der Gründer von
+                       Anfragenden sehen will (none/displayName/fullName). ── */}
+                  <SettingsSection id="joinIdentity" icon={<UserPlus size={16} aria-hidden="true" />} title={t('spaces.joinIdentityTitle')} visible={canSeeSection("joinIdentity")} isOpen={settingsOpen["joinIdentity"] ?? false} onToggle={() => toggleSection("joinIdentity")}>
+                    <p className="text-[11px] text-gray-400 leading-relaxed mb-3">{t('spaces.joinIdentityDesc')}</p>
+                    <div className="space-y-2">
+                      {([
+                        { id: "none" as const, label: t('spaces.joinIdentityNoneLabel'), desc: t('spaces.joinIdentityNoneDesc') },
+                        { id: "displayName" as const, label: t('spaces.joinIdentityDisplayNameLabel'), desc: t('spaces.joinIdentityDisplayNameDesc') },
+                        { id: "fullName" as const, label: t('spaces.joinIdentityFullNameLabel'), desc: t('spaces.joinIdentityFullNameDesc') },
+                      ]).map(opt => {
+                        const current = selectedSpace.joinIdentityRequirement ?? 'displayName';
+                        const selected = current === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            onClick={async () => {
+                              const updated = { ...selectedSpace, joinIdentityRequirement: opt.id };
+                              saveSettings(updated);
+                              // Öffentliches Haus: geänderte Anforderung sofort ins
+                              // Listing melden, damit Anfragende sie sehen (analog FSK).
+                              if ((selectedSpace.visibility ?? "private") === "public" && identity) {
+                                await registerPublicSpace({
+                                  space_id: selectedSpace.id,
+                                  name: selectedSpace.name,
+                                  beschreibung: selectedSpace.description,
+                                  sprache: localStorage.getItem('aregoland_language') ?? 'de',
+                                  tags: selectedSpace.tags ?? [],
+                                  mitgliederzahl: selectedSpace.members.length,
+                                  gruender_id: identity.deviceId,
+                                  fsk: selectedSpace.fsk,
+                                  join_identity: opt.id,
+                                }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).catch(() => {});
+                              }
+                            }}
+                            aria-pressed={selected}
+                            className={`w-full text-left flex items-start gap-3 p-3 rounded-xl border transition-all min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                              selected
+                                ? "border-blue-500/50 bg-blue-500/10"
+                                : "border-gray-700/50 bg-gray-800/50 hover:border-gray-600"
+                            }`}
+                          >
+                            <span className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 ${selected ? "border-blue-400 bg-blue-400" : "border-gray-600"}`} aria-hidden="true" />
+                            <span>
+                              <span className={`block text-sm font-bold ${selected ? "text-blue-300" : "text-gray-200"}`}>{opt.label}</span>
+                              <span className="block text-[11px] text-gray-400 leading-relaxed mt-0.5">{opt.desc}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {(selectedSpace.joinIdentityRequirement ?? 'displayName') === 'fullName' && (
+                      <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 mt-3">
+                        <p className="text-[11px] text-amber-300/90 leading-relaxed">{t('spaces.joinIdentityFullNameNote')}</p>
+                      </div>
+                    )}
                   </SettingsSection>
 
                   {/* ── Öffentliche URL — Antrag-Flow (Aufgabe 1178a) ── */}
@@ -12239,6 +12373,71 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onConfirm={() => performDeleteRoom(deleteRoomId)}
             />
           </>
+        );
+      })()}
+
+      {/* ── Aufgabe 415: BEITRITTS-BESTÄTIGUNG — der Anfragende sieht, welche
+            Angabe das Haus verlangt, und willigt durch den Beitritt bewusst ein. ── */}
+      {pendingJoin && (() => {
+        const req = pendingJoin.requirement;
+        const fullNameMissing = req === 'fullName' && !joinFullNameInput.trim();
+        const close = () => { if (!joinSubmitting) { setPendingJoin(null); setJoinFullNameInput(""); } };
+        return (
+          <AdaptiveSheet open onClose={close} size="md" className="space-y-4">
+            <DialogTitle className="flex items-center gap-2 text-sm font-bold text-white">
+              <UserPlus size={18} aria-hidden="true" />
+              {t('spaces.joinConfirmTitle', { name: pendingJoin.spaceName })}
+            </DialogTitle>
+
+            {req === 'none' && (
+              <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.joinReqNone')}</p>
+            )}
+
+            {req === 'displayName' && (
+              <div className="space-y-2">
+                <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.joinReqDisplayName')}</p>
+                <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl px-3 py-2">
+                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">{t('spaces.joinReqDisplayNameLabel')}</p>
+                  <p className="text-sm text-white font-medium">{identity?.displayName ?? ""}</p>
+                </div>
+              </div>
+            )}
+
+            {req === 'fullName' && (
+              <div className="space-y-2">
+                <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.joinReqFullName')}</p>
+                <label htmlFor="join-full-name" className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider">{t('spaces.joinFullNameLabel')}</label>
+                <input
+                  id="join-full-name"
+                  type="text"
+                  value={joinFullNameInput}
+                  onChange={e => setJoinFullNameInput(e.target.value)}
+                  placeholder={t('spaces.joinFullNamePlaceholder')}
+                  maxLength={100}
+                  autoComplete="name"
+                  className="w-full min-h-[44px] bg-gray-800 border border-gray-700/60 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                />
+                <p className="text-[11px] text-gray-400 leading-relaxed">{t('spaces.joinReqFullNameHint')}</p>
+              </div>
+            )}
+
+            <p className="text-[11px] text-gray-500 leading-relaxed">{t('spaces.joinConsentNote')}</p>
+
+            <div className="flex gap-2">
+              <Button variant="ghost" size="md" className="flex-1" onClick={close} disabled={joinSubmitting}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
+                className="flex-1"
+                onClick={submitPendingJoin}
+                disabled={joinSubmitting || fullNameMissing}
+              >
+                {t('spaces.joinConfirmButton')}
+              </Button>
+            </div>
+          </AdaptiveSheet>
         );
       })()}
 

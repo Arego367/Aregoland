@@ -936,21 +936,26 @@ export function useInboxListener(args: InboxListenerArgs) {
           const joinSealed = typeof joinSealedRaw === 'string' ? joinSealedRaw : null;
           void (async () => {
           let reqUserName = msg.user_name || '';
+          // Aufgabe 415: Art des Namens (Anzeigename vs. selbst angegebener voller
+          // Name) aus dem `sealed`-Blob mitlesen, um sie im Toast zu kennzeichnen.
+          let reqNameKind: 'displayName' | 'fullName' = 'displayName';
           if (joinSealed && identity?.privateKeyJwk) {
             try {
               const json = await decryptStringFromSender(
                 identity.privateKeyJwk, identity.deviceId, joinSealed,
               );
-              const parsed = JSON.parse(json) as { displayName?: unknown };
+              const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown };
               if (typeof parsed.displayName === 'string' && parsed.displayName) reqUserName = parsed.displayName;
+              if (parsed.name_kind === 'fullName') reqNameKind = 'fullName';
             } catch { /* unten via /directory/name nachschlagen */ }
           }
           // 374 (Punkt 1): Namenlose Anfrage (kein `sealed`) — den Namen selbst
           // über `/directory/name` holen (Name + ID sind freigegeben, 367).
           // Privates Konto ohne Verzeichnis-Eintrag → nur die ID anzeigen.
           if (!reqUserName) reqUserName = (await lookupDirectoryName(reqUserId)) || reqUserId;
+          const reqNameSuffix = reqNameKind === 'fullName' ? ' (voller Name, selbst angegeben)' : '';
           setToast({
-            text: `Neue Beitrittsanfrage von ${reqUserName}`,
+            text: `Neue Beitrittsanfrage von ${reqUserName}${reqNameSuffix}`,
             type: 'info',
             onClick: () => {
               setSpaceDeepLink({ spaceId: reqSpaceId, tab: 'members' });
@@ -1271,6 +1276,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 213g: Reagieren-Beschränkung übernehmen; fehlend → lokalen Stand
               // behalten (Alt-Sender ohne Feld setzen die Beschränkung nicht zurück).
               restrictReactions: msg.restrictReactions ?? existing[idx]?.restrictReactions ?? false,
+              // Aufgabe 415: Beitritts-Anforderung übernehmen; fehlend → lokalen
+              // Stand behalten, sonst 'displayName' (heutiges Verhalten).
+              joinIdentityRequirement: msg.joinIdentityRequirement ?? existing[idx]?.joinIdentityRequirement ?? 'displayName',
               reports: (() => {
                 const local: any[] = existing[idx]?.reports ?? [];
                 const remote: any[] = msg.reports ?? [];

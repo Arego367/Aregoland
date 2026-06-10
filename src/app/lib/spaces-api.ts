@@ -57,6 +57,10 @@ export interface PublicSpace {
   // Hauses (Häuser-Zähler, getrennt von Personen). Kann null sein für Häuser,
   // die seit dem Deploy nicht erneut registriert/geheartbeatet wurden.
   al_id?: string | null;
+  // Aufgabe 415: Beitritts-Anforderung des Hauses, damit der Anfragende VOR dem
+  // Beitritt sieht, welche Angabe der Gründer verlangt. Fehlend (Alt-Eintrag vor
+  // dem Deploy) → der Client behandelt es als 'displayName' (heutiges Verhalten).
+  join_identity?: import('./spaces-domain').JoinIdentityRequirement;
 }
 
 // Aufgabe 193b (Audit 6.15): Die gründer-seitigen Schreib-Endpoints am
@@ -83,6 +87,9 @@ export async function registerPublicSpace(data: {
   gruender_id: string;
   // Aufgabe 193d (Audit 6.15): Pflicht-Altersfreigabe des Hauses (0/6/12/16/18).
   fsk: number;
+  // Aufgabe 415: Beitritts-Anforderung ins Listing melden, damit der Anfragende
+  // sie in der Suche sieht. Fehlend → der Server setzt 'displayName'.
+  join_identity?: import('./spaces-domain').JoinIdentityRequirement;
 }, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null }> {
   try {
     const timestamp = Date.now();
@@ -323,6 +330,9 @@ export async function maybeHeartbeat(data: {
   // Aufgabe 193d (Audit 6.15): Pflicht-Altersfreigabe — wird beim 3-Tage-
   // Heartbeat mit-aktualisiert, damit eine geänderte FSK im Listing nachzieht.
   fsk: number;
+  // Aufgabe 415: Beitritts-Anforderung beim Heartbeat mit-aktualisieren, damit
+  // eine geänderte Regel im Listing nachzieht (analog FSK).
+  join_identity?: import('./spaces-domain').JoinIdentityRequirement;
 }, auth: SpaceOwnerAuth): Promise<string | null> {
   const map = loadHeartbeats();
   const last = map[data.space_id];
@@ -351,6 +361,14 @@ export interface JoinRequest {
   // Name hier statt in `user_name`; `fetchJoinRequests` entsiegelt ihn in
   // `user_name` zurück, sodass der Aufrufer ihn wie gewohnt liest.
   sealed?: string | null;
+  // Aufgabe 415: Art und Prüfgrad des im `sealed`-Blob mitgereisten Namens.
+  // `name_kind`: 'displayName' (Anzeigename/Spitzname) oder 'fullName' (vom
+  // Anfragenden für dieses Haus selbst eingetippter voller Name).
+  // `name_verification`: 'self' (selbst angegeben, heute immer so) — vorbereitet
+  // für 'eudi' (per EUDI-Wallet signiert/geprüft, später). Beide stecken im
+  // verschlüsselten Blob, NICHT im Server-Klartext; `fetchJoinRequests` füllt sie.
+  name_kind?: 'displayName' | 'fullName';
+  name_verification?: 'self' | 'eudi';
 }
 
 /**
@@ -369,22 +387,43 @@ export interface JoinRequest {
  *      die ID — bewusste Wahl des privaten Kontos, KEIN Klartext-Rückfall.
  * Der frühere Verzeichnis-Schlüssel (`/directory/public-key`) entfällt (374).
  */
+// Aufgabe 415: Nur die vier Server-Felder durchreichen. `name_kind`/
+// `name_verification` sind reine Client-Metadaten und stecken (verschlüsselt) im
+// `sealed`-Blob — sie sollen NICHT im Server-Klartext landen (sonst läse der
+// Server mit, ob eine Klarnamen-Anfrage lief).
+function stripJoinMeta(d: { user_id: string; user_name: string; space_id: string; gruender_id: string }) {
+  return { user_id: d.user_id, user_name: d.user_name, space_id: d.space_id, gruender_id: d.gruender_id };
+}
+
 export async function sendJoinRequest(data: {
   user_id: string;
   user_name: string;
   space_id: string;
   gruender_id: string;
+  // Aufgabe 415: Art des mitgereisten Namens. 'none' → gar kein Name (anonym,
+  // nur die Geräte-ID); 'displayName' → Anzeigename (Default, heutiges
+  // Verhalten); 'fullName' → vom Anfragenden eingetippter voller Name.
+  name_kind?: 'none' | 'displayName' | 'fullName';
+  // Aufgabe 415: Prüfgrad. Heute immer 'self' (selbst angegeben). 'eudi' ist für
+  // die spätere geprüfte Variante reserviert.
+  name_verification?: 'self' | 'eudi';
 }): Promise<boolean> {
   try {
-    // Namenlos als Basis — der Name reist nie im Server-Klartext.
-    let body = JSON.stringify({ ...data, user_name: '' });
-    const founderPubkey = getLearnedIdentityKey(data.gruender_id);
+    const kind = data.name_kind ?? 'displayName';
+    const verification = data.name_verification ?? 'self';
+    // Namenlos als Basis — der Name reist nie im Server-Klartext. Bei
+    // Anforderung 'none' bleibt es dabei (der Gründer wollte keinen Namen).
+    let body = JSON.stringify({ ...stripJoinMeta(data), user_name: '' });
+    const founderPubkey = kind !== 'none' && data.user_name ? getLearnedIdentityKey(data.gruender_id) : null;
     if (founderPubkey) {
       try {
+        // 415: Name + Art + Prüfgrad gemeinsam sealen. `displayName` bleibt als
+        // Schlüssel erhalten (Rückwärts-Kompat: Alt-Gründer lesen ihn weiter).
         const sealed = await encryptStringForRecipient(
-          data.gruender_id, founderPubkey, JSON.stringify({ displayName: data.user_name }),
+          data.gruender_id, founderPubkey,
+          JSON.stringify({ displayName: data.user_name, name_kind: kind, name_verification: verification }),
         );
-        body = JSON.stringify({ ...data, user_name: '', sealed });
+        body = JSON.stringify({ ...stripJoinMeta(data), user_name: '', sealed });
       } catch {
         /* Sealen fehlgeschlagen → namenlos; der Gründer holt den Namen via /directory/name. */
       }
@@ -435,8 +474,12 @@ export async function fetchJoinRequests(
         if (typeof r.sealed === 'string' && r.sealed) {
           try {
             const json = await decryptStringFromSender(privateKeyJwk, gruenderId, r.sealed);
-            const parsed = JSON.parse(json) as { displayName?: unknown };
+            const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown; name_verification?: unknown };
             if (typeof parsed.displayName === 'string' && parsed.displayName) r.user_name = parsed.displayName;
+            // Aufgabe 415: Art + Prüfgrad mitlesen, damit die Gründer-UI „voller
+            // Name (selbst angegeben)" o.ä. kennzeichnen kann.
+            if (parsed.name_kind === 'displayName' || parsed.name_kind === 'fullName') r.name_kind = parsed.name_kind;
+            if (parsed.name_verification === 'self' || parsed.name_verification === 'eudi') r.name_verification = parsed.name_verification;
           } catch { /* Blob unlesbar → unten via /directory/name nachschlagen */ }
         }
       }
@@ -646,6 +689,9 @@ export interface SpaceSyncPayload {
   // tatsächlichen Wert sehen — sonst greift bei ihnen der Bestands-Default 18.
   // Senkung über den Antrags-/Reviewer-Pfad propagiert so an alle Mitglieder.
   fsk?: 0 | 6 | 12 | 16 | 18;
+  // Aufgabe 415: Beitritts-Anforderung des Gründers (none/displayName/fullName),
+  // LWW über versionMeta wie andere Space-Felder. Fehlend = 'displayName'.
+  joinIdentityRequirement?: import('./spaces-domain').JoinIdentityRequirement;
   // Aufgabe 1173a: Admin-/Erben-Modell mit manueller Succession.
   // `founderLastSeen` wird vom aktuellen Gründer bei jedem Sync mitgeschickt
   // und ist der Inaktivitäts-Counter für den Auto-Transfer.

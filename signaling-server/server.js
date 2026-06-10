@@ -457,6 +457,10 @@ async function initDb() {
   // 18 — bewusst restriktiv: ein noch nicht (per Heartbeat) re-registrierter
   // Alt-Raum bleibt für Kinder unsichtbar, bis der Gründer seine echte FSK meldet.
   try { db.run(`ALTER TABLE public_spaces ADD COLUMN fsk INTEGER NOT NULL DEFAULT 18`); } catch {}
+  // Aufgabe 415: Beitritts-Anforderung des Hauses (none/displayName/fullName) —
+  // damit der Anfragende VOR dem Beitritt sieht, welche Angabe der Gründer will.
+  // Bestandseinträge erben 'displayName' (heutiges Verhalten, keine Regression).
+  try { db.run(`ALTER TABLE public_spaces ADD COLUMN join_identity TEXT NOT NULL DEFAULT 'displayName'`); } catch {}
   // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum). Eigene Tabelle —
   // unabhängig von public_spaces, damit auch private Räume die 7+30-Mechanik
   // durchlaufen. Server ist die Wahrheit; Client lädt den Stand via
@@ -639,6 +643,9 @@ async function initDb() {
   // `space_name`/`founder_name` bleiben für Alt-Clients als Klartext-Spalten,
   // neue Clients lassen sie leer. NULL bei Alt-Codes.
   try { db.run(`ALTER TABLE invite_registry ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 415: Beitritts-Anforderung des Hauses am Kurzcode mitführen, damit
+  // der Einlöser sie VOR dem Beitritt sieht. Alt-Codes erben 'displayName'.
+  try { db.run(`ALTER TABLE invite_registry ADD COLUMN join_identity TEXT NOT NULL DEFAULT 'displayName'`); } catch {}
   // Aufgabe 208c (Audit 6.34c): Schreib-/Lösch-Recht für Nachweis-Blobs an den
   // Hochlader binden. Der Server führt kein Mitglieder-Roster (Card 6.73/6.74),
   // also lässt sich Mitgliedschaft nicht serverseitig prüfen — der einzige
@@ -7123,7 +7130,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const data = JSON.parse(body);
-      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, fsk, signature, timestamp, gruender_public_key_jwk } = data;
+      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, fsk, join_identity, signature, timestamp, gruender_public_key_jwk } = data;
 
       if (!space_id || !name || !gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -7165,11 +7172,15 @@ const server = createServer(async (req, res) => {
       // sonst restriktiv auf 18 (kein heimliches Unterlaufen der Alters-Schranke
       // durch einen unbekannten/fehlenden Wert).
       const fskNum = [0, 6, 12, 16, 18].includes(Number(fsk)) ? Number(fsk) : 18;
+      // Aufgabe 415: Beitritts-Anforderung. Nur die drei gültigen Stufen, sonst
+      // 'displayName' (heutiges Verhalten) — kein heimliches Unterlaufen durch
+      // einen unbekannten Wert.
+      const joinIdentity = ['none', 'displayName', 'fullName'].includes(join_identity) ? join_identity : 'displayName';
 
       // UPSERT: wenn Space existiert → aktualisieren (Heartbeat), sonst → neu anlegen
       db.run(`
-        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, fsk)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, fsk, join_identity)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
         ON CONFLICT(space_id) DO UPDATE SET
           name = excluded.name,
           beschreibung = excluded.beschreibung,
@@ -7177,8 +7188,9 @@ const server = createServer(async (req, res) => {
           tags = excluded.tags,
           mitgliederzahl = excluded.mitgliederzahl,
           letzte_aktivitaet = excluded.letzte_aktivitaet,
-          fsk = excluded.fsk
-      `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, fskNum]);
+          fsk = excluded.fsk,
+          join_identity = excluded.join_identity
+      `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, fskNum, joinIdentity]);
 
       // Aufgabe 359 (Schritt P): Jedes öffentlich registrierte Haus bekommt
       // einmalig eine eigene AL-H-ID (eigener Zähler, getrennt von Personen,
@@ -7664,7 +7676,9 @@ const server = createServer(async (req, res) => {
       // da al_id_registry ebenfalls eine device_id-Spalte hat.
       // Aufgabe 193d (Audit 6.15): ps.fsk mitliefern, damit der Client die
       // Alters-Schranke anzeigen und gegen die Konto-FSK prüfen kann.
-      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.device_id = ps.space_id WHERE ps.oeffentlich = 1';
+      // Aufgabe 415: ps.join_identity mitliefern, damit der Anfragende die
+      // Beitritts-Anforderung schon in der Suche sieht (analog ps.fsk).
+      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, ps.join_identity, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.device_id = ps.space_id WHERE ps.oeffentlich = 1';
       const params = [];
 
       // Aufgabe 193d: Alters-Obergrenze. Räume über der gewünschten FSK-Stufe
@@ -17445,7 +17459,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/invite') {
     try {
       const body = await readBody(req);
-      const { spaceId, spaceName, role, founderId, founderName, expiresAt, singleUse, sealed, code: clientCode } = JSON.parse(body);
+      const { spaceId, spaceName, role, founderId, founderName, expiresAt, singleUse, sealed, joinIdentity, code: clientCode } = JSON.parse(body);
       if (!spaceId || !founderId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'spaceId, founderId erforderlich' }));
@@ -17454,6 +17468,9 @@ const server = createServer(async (req, res) => {
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:sc1:`) — Haus-/Gründer-
       // Name aus dem Code abgeleitet verschlüsselt, der Server sieht nur Ciphertext.
       const inviteSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
+      // Aufgabe 415: Beitritts-Anforderung am Kurzcode mitführen (nur drei gültige
+      // Stufen, sonst 'displayName'). Der Einlöser sieht sie VOR dem Beitritt.
+      const inviteJoinIdentity = ['none', 'displayName', 'fullName'].includes(joinIdentity) ? joinIdentity : 'displayName';
       // 366u: Der Client erzeugt den Code jetzt selbst (er muss ihn zum Sealen
       // kennen, bevor er registriert). Gültig geformten Client-Code akzeptieren,
       // sofern er nicht mit einem noch gültigen Code kollidiert (409 → neuer Code).
@@ -17473,9 +17490,9 @@ const server = createServer(async (req, res) => {
       }
       const now = new Date().toISOString();
       db.run(
-        `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use, sealed)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [code, spaceId, spaceName ?? '', role ?? 'member', founderId, founderName ?? '', now, now, expiresAt ?? null, singleUse ? 1 : 0, inviteSealed]
+        `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use, sealed, join_identity)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [code, spaceId, spaceName ?? '', role ?? 'member', founderId, founderName ?? '', now, now, expiresAt ?? null, singleUse ? 1 : 0, inviteSealed, inviteJoinIdentity]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, code }));
@@ -17492,7 +17509,7 @@ const server = createServer(async (req, res) => {
       if (!code) { res.writeHead(400); res.end(); return; }
       const now = new Date().toISOString();
       const rows = db.exec(
-        `SELECT space_id, space_name, role, founder_id, founder_name, expires_at, single_use, sealed
+        `SELECT space_id, space_name, role, founder_id, founder_name, expires_at, single_use, sealed, join_identity
          FROM invite_registry
          WHERE short_code = ? AND (expires_at IS NULL OR expires_at > ?) AND last_heartbeat > ?`,
         [code, now, new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()]
@@ -17506,7 +17523,9 @@ const server = createServer(async (req, res) => {
       // 366u: den verschlüsselten Namens-Blob mitgeben, falls vorhanden — der
       // Einlöser leitet den Schlüssel aus dem Code ab und entsiegelt Haus-/
       // Gründer-Name (Server-Klartext-Felder sind bei neuen Codes leer).
-      const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4], ...(r[7] ? { sealed: r[7] } : {}) };
+      // Aufgabe 415: join_identity (r[8]) mitgeben, damit der Einlöser die
+      // Beitritts-Anforderung VOR dem Beitritt sieht. Fehlend → 'displayName'.
+      const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4], joinIdentity: r[8] || 'displayName', ...(r[7] ? { sealed: r[7] } : {}) };
       // Einmalige Codes sofort löschen
       if (r[6]) {
         db.run(`DELETE FROM invite_registry WHERE short_code = ?`, [code]);
@@ -21858,25 +21877,17 @@ wss.on('connection', (ws, req) => {
       // Live-Auslieferung an beobachtende Kontakte, nichts dauerhaft gespeichert.
       if (authOwner && msg.publicKeyJwk) {
         setOnlineIdentityKey(deviceId, msg.publicKeyJwk);
-        // Aufgabe 368j (A3): Für ein Kind-Konto (guardian_1/2 gesetzt) NIE den
-        // Anzeigenamen im user_directory ablegen. Das Kind übernimmt seinen Namen
-        // lokal aus der PWCv1-Zustellung (368h). Das Verzeichnis hält nur noch
-        // Name + ID (kein Schlüssel).
-        const childCheck = db.exec(
-          `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
-          [deviceId]
-        );
-        const isChildAccount = !!(childCheck.length && childCheck[0].values.length
-          && (childCheck[0].values[0][0] || childCheck[0].values[0][1]));
-        const dirDisplayName = isChildAccount ? '' : (msg.displayName ?? '');
-        db.run(
-          `INSERT INTO user_directory (device_id, display_name, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(device_id) DO UPDATE SET
-             display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
-             updated_at = excluded.updated_at`,
-          [deviceId, dirDisplayName, now]
-        );
+        // Aufgabe 412: KEIN automatisches Schreiben des Anzeigenamens ins
+        // user_directory beim Login mehr. Sichtbarkeit im öffentlichen Verzeichnis
+        // ist Opt-in und reine Nutzersache — der Eintrag entsteht ausschließlich,
+        // wenn der Nutzer den Schalter „Öffentlich auffindbar" (Einstellungen →
+        // Menschen) anlegt (POST /directory) und verschwindet beim Ausschalten
+        // (DELETE /directory) bzw. nach dem 3-Tage-Cutoff. Vorher schrieb jeder
+        // Login den Namen automatisch ins Verzeichnis — das unterlief den Schalter
+        // (ein Opt-out wurde beim nächsten Login wieder überschrieben) und ließ
+        // /directory/name den Namen jedes je angemeldeten Kontos preisgeben.
+        // setOnlineIdentityKey oben bleibt: der live bewiesene Schlüssel hängt nur
+        // im Arbeitsspeicher an der offenen Verbindung, nichts wird persistiert.
       }
 
       // Session speichern. `auth_owner` (288: Eigentums-Nachweis erbracht) wird

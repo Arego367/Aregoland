@@ -179,6 +179,18 @@ export interface Room {
   visibleRoles?: (SpaceRole | string)[];
 }
 
+// Aufgabe 415: Welche Identitäts-Angabe der Gründer beim Beitritt von
+// Anfragenden sehen will. Drei Stufen:
+//   'none'        — keine Angabe, nur die Geräte-Kennung.
+//   'displayName' — der Anzeigename (Spitzname), den die Person in der App trägt.
+//   'fullName'    — die Person tippt ihren echten vollen Namen extra für dieses
+//                   Haus ein (selbst angegeben). Vorbereitet für eine spätere
+//                   EUDI-geprüfte Variante: der `name_verification`-Flag am
+//                   Beitritts-Namen ('self'|'eudi', siehe JoinRequest) dockt
+//                   daran an, ohne dass diese Stufe sich ändern muss.
+// Default (undefined) = 'displayName' — das heutige Verhalten, keine Regression.
+export type JoinIdentityRequirement = 'none' | 'displayName' | 'fullName';
+
 export interface Space {
   id: string;
   name: string;
@@ -248,6 +260,13 @@ export interface Space {
   // als öffentliches Haus (POST /spaces) gesetzt; null/undefined bei privaten
   // Häusern, die nie öffentlich registriert wurden.
   alId?: string | null;
+  // Aufgabe 415: Vom Gründer gewählte Beitritts-Anforderung (was er von
+  // Anfragenden sehen will). Fehlend = 'displayName' (heutiges Verhalten).
+  // Reist im Space-Sync zwischen den Geräten mit; öffentliche Häuser melden den
+  // Wert zusätzlich ans Listing (registerPublicSpace), Kurzcode-Einladungen an
+  // die Invite-Registry, damit der Anfragende die Anforderung VOR dem Beitritt
+  // sieht.
+  joinIdentityRequirement?: JoinIdentityRequirement;
 }
 
 export type SpaceAppearance = {
@@ -472,6 +491,9 @@ export function loadSpaces(): Space[] {
       // Race-Conditions oder neu hereinkommende Sync-Räume ohne features
       // werden hier ebenfalls aufgefangen.
       features: normalizeFeatures(s.features, ALL_FEATURES_ON),
+      // Aufgabe 415: Beitritts-Anforderung — Bestand ohne Feld erbt das heutige
+      // Verhalten 'displayName' (Anzeigename reist mit der Anfrage).
+      joinIdentityRequirement: s.joinIdentityRequirement ?? 'displayName',
     }));
   }
   catch { return []; }
@@ -948,6 +970,9 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 1258d: FSK-Stufe des Raums mit-synchronisieren, damit Mitglieder den
     // tatsächlichen Wert sehen statt dem Bestands-Default 18.
     fsk: space.fsk ?? 18,
+    // Aufgabe 415: Beitritts-Anforderung mit-syncen, damit alle Geräte des
+    // Gründers (und spätere Erben) dieselbe Regel halten. Fehlend → 'displayName'.
+    joinIdentityRequirement: space.joinIdentityRequirement ?? 'displayName',
     // Aufgabe 1171b: Reports-Inbox des Raums. Lokaler „gesehen"-Status nicht
     // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
     // 238b: Meldungen sind vertraulich. NUR die Meldungen mitsenden, deren
