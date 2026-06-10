@@ -1471,6 +1471,32 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_tags_file ON space_cloud_file_tags(file_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_tags_tag ON space_cloud_file_tags(tag)`); } catch {}
 
+  // ── Aufgabe 418e: Gewrappte Ordner-Schlüssel (blinder Blob-Speicher) ──────
+  //
+  // Additiver Wolke-Krypto-Pfad (Card 6.74 / 10.7): Schränkt der Gründer einen
+  // Ordner auf eine Untermenge ein, bekommt der Ordner einen eigenen
+  // AES-256-Schlüssel. Der Gründer wrappt ihn pro berechtigtem Leser per ECIES
+  // (`src/app/lib/space-cloud-folder-key.ts`). Diese Tabelle lagert die
+  // gewrappten Schlüssel-Blobs — der Server sieht NUR undurchsichtige Bytes,
+  // kennt weder den Klartext-Schlüssel noch wer-darf-was. Kein Mitglieder-
+  // Roster, keine „wer darf"-Liste (266k/266n verworfen). Recht entziehen =
+  // neue `key_id`, nur an die verbleibende Menge gewrappt — alte `key_id`-Zeilen
+  // bleiben stehen, sodass alte Dateien lesbar bleiben.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_cloud_folder_keys (
+      space_id           TEXT NOT NULL,
+      folder_id          TEXT NOT NULL,
+      key_id             TEXT NOT NULL,
+      recipient_device_id TEXT NOT NULL,
+      wrapped_blob       TEXT NOT NULL,
+      set_by             TEXT NOT NULL,
+      set_at             TEXT NOT NULL,
+      PRIMARY KEY (folder_id, key_id, recipient_device_id)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_folder_keys_recipient ON space_cloud_folder_keys(folder_id, recipient_device_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_folder_keys_space ON space_cloud_folder_keys(space_id)`); } catch {}
+
   // ── Aufgabe 1224b: Provider-Chain pro Top-Ordner (Card 10.2) ────────────
   //
   // Geordnete Provider-Liste pro Top-Ebene-Ordner (`parent_folder_id IS NULL`).
@@ -3734,6 +3760,11 @@ function cleanupOrphanCloudEntries() {
     db.run(`
       DELETE FROM space_cloud_file_tags
        WHERE file_id NOT IN (SELECT id FROM space_cloud_files)
+    `);
+    // 418e: gewrappte Ordner-Schlüssel zu nicht mehr existierenden Ordnern.
+    db.run(`
+      DELETE FROM space_cloud_folder_keys
+       WHERE folder_id NOT IN (SELECT id FROM space_cloud_folders)
     `);
     // 1243: Settings-Reste zu gelöschten Accounts/Spaces.
     db.run(`
@@ -14351,6 +14382,8 @@ const server = createServer(async (req, res) => {
       }
       for (const f of folders) {
         db.run(`DELETE FROM space_cloud_folders WHERE id = ? AND owner_space_id = ?`, [f.id, spaceId]);
+        // 418e: gewrappte Ordner-Schlüssel-Blobs des Ordners mit weg.
+        try { db.run(`DELETE FROM space_cloud_folder_keys WHERE folder_id = ?`, [f.id]); } catch {}
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -14541,6 +14574,170 @@ const server = createServer(async (req, res) => {
       console.error('[SpaceCloud-1224b] PUT /space-cloud-folder/:id/providers:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 418e: Gewrappte Ordner-Schlüssel — blinder Blob-Speicher ──────
+  //
+  // POST /space-cloud-folder-key — der Gründer legt die gewrappten
+  // Ordner-Schlüssel für die berechtigten Leser ab (eine `key_id`-Generation,
+  // ein Eintrag pro Empfänger). Der Server prüft NUR die Signatur des Setzers
+  // und den EUDI-Bann (aregoland_space_bans) — KEINE „wer darf"-Liste, kein
+  // Mitglieder-Roster. Die `wrapped_blob`s sind ECIES-verschlüsselt (PWv1) und
+  // für den Server undurchsichtig. (Verteilung über Haus-Sync ist Schritt 2;
+  // dieser direkte Speicher ist die persistente Ablage, aus der ein Leser nach
+  // Neuinstallation seine Schlüssel-Blobs nachholt.)
+  if (req.method === 'POST' && req.url === '/space-cloud-folder-key') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const folderId = String(parsed.folder_id || '');
+      const keyId = String(parsed.key_id || '');
+      const setBy = String(parsed.set_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      const entries = Array.isArray(parsed.entries) ? parsed.entries : [];
+      if (!spaceId || !folderId || !keyId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, folder_id und key_id erforderlich' }));
+        return;
+      }
+      if (!setBy || setBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'set_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-folder-key-set|${spaceId}|${folderId}|${keyId}|${setBy}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(setBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Einzige Server-Durchsetzung: EUDI-Bann (über eudi_identity_link aufgelöst).
+      if (findActiveSpaceBan(spaceId, setBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_banned', space_id: spaceId }));
+        return;
+      }
+      if (entries.length === 0 || entries.length > 5000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'entries_count_invalid' }));
+        return;
+      }
+      const setAt = new Date().toISOString();
+      let stored = 0;
+      for (const entry of entries) {
+        const recipient = String(entry?.recipient_device_id || '');
+        const wrapped = String(entry?.wrapped_blob || '');
+        if (!recipient || !wrapped) continue;
+        db.run(
+          `INSERT OR REPLACE INTO space_cloud_folder_keys
+             (space_id, folder_id, key_id, recipient_device_id, wrapped_blob, set_by, set_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [spaceId, folderId, keyId, recipient, wrapped, setBy, setAt],
+        );
+        stored += 1;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, key_id: keyId, stored }));
+    } catch (err) {
+      console.error('[SpaceCloud-418e] POST /space-cloud-folder-key:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // GET /space-cloud-folder-key?space_id=...&folder_id=...&recipient_device_id=...
+  // — ein Leser holt SEINE gewrappten Ordner-Schlüssel-Blobs (alle key_ids des
+  // Ordners) ab. Caller muss der Empfänger sein und signieren; nur Signatur +
+  // EUDI-Bann werden geprüft. Die Blobs sind ohnehin nur mit dem Private-Key des
+  // Empfängers entschlüsselbar — der Server liefert undurchsichtige Bytes aus.
+  if (req.method === 'GET' && req.url.startsWith('/space-cloud-folder-key?')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const spaceId = url.searchParams.get('space_id') || '';
+      const folderId = url.searchParams.get('folder_id') || '';
+      const recipient = url.searchParams.get('recipient_device_id') || '';
+      const signature = url.searchParams.get('signature') || '';
+      const timestampRaw = url.searchParams.get('timestamp') || '';
+      const timestamp = Number(timestampRaw);
+      if (!spaceId || !folderId || !recipient) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, folder_id und recipient_device_id erforderlich' }));
+        return;
+      }
+      if (recipient !== String(callerId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'recipient_mismatch' }));
+        return;
+      }
+      if (!signature || !timestampRaw) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-folder-key-get|${spaceId}|${folderId}|${recipient}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(recipient, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      if (findActiveSpaceBan(spaceId, recipient)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_banned', space_id: spaceId }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT key_id, wrapped_blob, set_by, set_at FROM space_cloud_folder_keys
+           WHERE space_id = ? AND folder_id = ? AND recipient_device_id = ?
+           ORDER BY set_at DESC`,
+        [String(spaceId), String(folderId), String(recipient)],
+      );
+      const keys = rows.length && rows[0].values.length
+        ? rows[0].values.map(([keyId, wrappedBlob, setByVal, setAtVal]) => ({
+            key_id: String(keyId),
+            wrapped_blob: String(wrappedBlob),
+            set_by: String(setByVal),
+            set_at: String(setAtVal),
+          }))
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ space_id: String(spaceId), folder_id: String(folderId), keys }));
+    } catch (err) {
+      console.error('[SpaceCloud-418e] GET /space-cloud-folder-key:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
     }
     return;
   }
