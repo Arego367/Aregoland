@@ -1637,13 +1637,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           const reqSealed = typeof reqSealedRaw === 'string' ? reqSealedRaw : null;
           void (async () => {
             let displayName = p.displayName;
+            let alId = p.al_id;
             if (reqSealed && identity?.privateKeyJwk) {
               try {
                 const json = await decryptStringFromSender(
                   identity.privateKeyJwk, identity.deviceId, reqSealed,
                 );
-                const parsed = JSON.parse(json) as { displayName?: unknown };
+                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
+                if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
               } catch { /* Klartext-Fallback */ }
             }
 
@@ -1672,6 +1674,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               displayName,
               publicKeyJwk: p.publicKeyJwk,
               receivedAt: Date.now(),
+              ...(alId ? { alId } : {}),
             });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);

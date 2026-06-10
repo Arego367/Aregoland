@@ -446,7 +446,7 @@
     "onlyForYou": "nur für dich",
     "groupHideCalls": "Anruf-Knöpfe in Listen verbergen",
     "groupHideCallsDesc": "Anruf und Video erscheinen dann nur im Detail-Bildschirm der Gruppe — zwei Klicks statt einer.",
-    "aregolandId": "Geräte-ID",
+    "aregolandId": "AL-ID",
     "insertAtChild": "Beim Kind einfügen",
     "insertAtChildHint": "Diesen Kontakt direkt für ein von dir verwaltetes Kind freigeben.",
     "insertAtChildTitle": "Bei welchem Kind einfügen?",
@@ -3579,7 +3579,7 @@
       "member": "Mitglied"
     },
     "memberTitle": "Mitglied",
-    "aregolandId": "Geräte-ID",
+    "aregolandId": "AL-ID",
     "openChatBtn": "Chat öffnen"
   },
   "childLock": {

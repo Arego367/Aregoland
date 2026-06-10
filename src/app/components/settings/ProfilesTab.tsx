@@ -426,7 +426,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                   </Button>
                 </div>
                 <p className="text-xs text-gray-500 leading-relaxed">
-                  Aregoland erzeugt einen eigenen Schlüssel und eine eigene Aregoland-ID. Nach außen wirkt es wie ein eigenes Konto. Nach Erstellung lädt die App neu.
+                  Aregoland erzeugt einen eigenen Schlüssel und eine eigene AL-ID. Nach außen wirkt es wie ein eigenes Konto. Nach Erstellung lädt die App neu.
                 </p>
               </div>
             ) : (

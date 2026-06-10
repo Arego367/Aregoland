@@ -909,13 +909,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     onClick={() => handleShareToContact(target.deviceId)}
                     disabled={!!sharingToId}
                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-start text-white transition-colors focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-60"
-                    aria-label={t('contactDetail.shareContactConfirm', { contact: contact.name, target: target.displayName || target.deviceId })}
+                    aria-label={t('contactDetail.shareContactConfirm', { contact: contact.name, target: target.displayName || target.alId || target.deviceId })}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
                         {(target.displayName?.[0] ?? "?").toUpperCase()}
                       </span>
-                      <span className="font-medium truncate">{target.displayName || target.deviceId}</span>
+                      <span className="font-medium truncate">{target.displayName || target.alId || target.deviceId}</span>
                     </span>
                     {busy
                       ? <Loader2 size={18} className="motion-safe:animate-spin text-sky-300 shrink-0" aria-hidden="true" />

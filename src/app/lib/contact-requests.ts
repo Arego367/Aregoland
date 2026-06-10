@@ -24,8 +24,13 @@
 const KEY = "aregoland_contact_requests";
 
 export interface IncomingContactRequest {
-  /** Aregoland-ID des Anfragenden. */
+  /** Geräte-ID des Anfragenden (intern, Routing/Krypto). */
   deviceId: string;
+  /**
+   * Öffentliche AL-ID des Anfragenden (Format „AL-…"), falls im Pairing-Payload
+   * enthalten. Anzeige-Kennung — wird im Anfrage-Dialog statt der Geräte-ID gezeigt.
+   */
+  alId?: string;
   /** Anzeigename des Anfragenden (aus dem Share-Payload). */
   displayName: string;
   /** Public-Key des Anfragenden — beim Annehmen als Kontakt gespeichert. */

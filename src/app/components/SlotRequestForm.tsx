@@ -193,7 +193,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-white font-medium truncate">{c.displayName}</p>
-                          <p className="text-xs text-gray-500 truncate">{c.deviceId}</p>
+                          <p className="text-xs text-gray-500 truncate">{c.alId ?? c.deviceId}</p>
                         </div>
                       </button>
                     ))}

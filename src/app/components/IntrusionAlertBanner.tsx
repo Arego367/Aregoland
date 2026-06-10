@@ -66,7 +66,7 @@ export default function IntrusionAlertBanner({ onSelfLock, onOpenEmergencyContac
                 Anmelde-Versuch von <span className="font-mono">{describeIp(alert.ip)}</span> blockiert
               </p>
               <p className="text-xs text-red-200/80 mt-1 leading-relaxed">
-                Jemand hat versucht, sich mit deiner Aregoland-ID anzumelden, aber nicht den richtigen privaten Schlüssel besessen. Aregoland hat den Versuch automatisch abgewiesen — {formatTime(alert.timestamp)}.
+                Jemand hat versucht, sich mit deiner AL-ID anzumelden, aber nicht den richtigen privaten Schlüssel besessen. Aregoland hat den Versuch automatisch abgewiesen — {formatTime(alert.timestamp)}.
               </p>
             </div>
             <Button

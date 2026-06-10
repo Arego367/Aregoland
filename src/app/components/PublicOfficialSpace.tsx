@@ -379,7 +379,7 @@ export default function PublicOfficialSpace() {
                 Kommt irgendwann.
               </p>
               <p className="text-xs text-gray-600 mt-3 max-w-xs leading-relaxed">
-                Der Support-Chat ist nur in der App verfügbar — er benötigt eine Aregoland-ID um Spam zu verhindern.
+                Der Support-Chat ist nur in der App verfügbar — er benötigt eine AL-ID um Spam zu verhindern.
               </p>
             </div>
           )}
