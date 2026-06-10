@@ -751,7 +751,11 @@ export interface SpaceSyncResult {
   };
 }
 
-export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<SpaceSyncResult> {
+// 418f: generisch über jede `space_id`-tragende Nutzlast — derselbe opake
+// Envelope-/Relay-Pfad trägt neben dem Voll-Sync auch den gewrappten
+// Ordner-Schlüssel (`CloudFolderKeyMessage`). Der Server sieht weiterhin nur
+// `space_id` (Routing/Enforcement) + Ciphertext.
+export async function sendSpaceSync<T extends { space_id: string }>(targetUserId: string, payload: T): Promise<SpaceSyncResult> {
   try {
     // 240e (Audit 6.65 B4): Identität über den `x-session-token` ausweisen
     // (beim signierten WS-Auth ausgestellt). Der frühere `x-aregoland-id`-Header

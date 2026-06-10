@@ -30,6 +30,14 @@
 
 import type { SpaceSyncPayload } from "@/app/lib/spaces-api";
 
+// 418f: Über denselben opaken Envelope reist nicht nur der Voll-Sync, sondern
+// auch der gewrappte Ordner-Schlüssel (`CloudFolderKeyMessage`,
+// `space-cloud-folder-key-sync.ts`). Beide tragen ein `space_id`-Feld — das ist
+// die einzige Invariante, die `encryptSpaceSync`/`decryptSpaceSync` brauchen
+// (Routing + Null-Check). Darum sind die Funktionen generisch über jede
+// `space_id`-tragende Nutzlast; der Server sieht weiterhin nur Ciphertext.
+export type SpaceSyncWire = { space_id: string };
+
 export interface SpaceSyncEnvelope {
   /** Schema-Marker (Erweiterungs-Reserve). */
   v: 1;
@@ -54,10 +62,10 @@ async function loadSignal() {
  * lädt — der Aufrufer überspringt den Sync (fire-and-forget; ein späterer
  * `space_sync_request` beim Haus-Öffnen holt nach).
  */
-export async function encryptSpaceSync(
+export async function encryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayload>(
   myDeviceId: string,
   targetUserId: string,
-  payload: SpaceSyncPayload,
+  payload: T,
 ): Promise<SpaceSyncEnvelope | null> {
   if (!myDeviceId || !targetUserId || targetUserId === myDeviceId) return null;
   try {
@@ -85,10 +93,10 @@ export async function encryptSpaceSync(
  * Voll-Sync-Envelope zurück in die `SpaceSyncPayload`. Gibt `null` zurück, wenn
  * der Envelope fehlt, vom eigenen Konto stammt oder beschädigt ist.
  */
-export async function decryptSpaceSync(
+export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayload>(
   raw: { sender_device_id?: unknown; signal_message?: unknown } | null | undefined,
   myDeviceId: string,
-): Promise<SpaceSyncPayload | null> {
+): Promise<T | null> {
   const senderId = raw?.sender_device_id;
   const signalMessage = raw?.signal_message as { type?: unknown; body?: unknown } | undefined;
   if (typeof senderId !== "string" || senderId === myDeviceId) return null;
@@ -108,7 +116,7 @@ export async function decryptSpaceSync(
       type: signalMessage.type,
       body: signalMessage.body,
     });
-    const parsed = JSON.parse(json) as SpaceSyncPayload;
+    const parsed = JSON.parse(json) as T;
     if (!parsed || typeof (parsed as { space_id?: unknown }).space_id !== "string") return null;
     return parsed;
   } catch (err) {

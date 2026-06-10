@@ -1,0 +1,216 @@
+/**
+ * Aregoland — Ordner-Schlüssel-Verteilung über die Haus-Sync
+ * (Aufgabe 418f, Wolke-Krypto Schritt 2/5, Card 6.74 / 10.7).
+ *
+ * Baut auf Schritt 1 auf (`space-cloud-folder-key.ts`): pro eingeschränktem
+ * Ordner gibt es einen AES-256-Zufalls-Schlüssel (`FolderKey`), den der Gründer
+ * per ECIES für jeden berechtigten Leser einzeln „verpackt".
+ *
+ * Dieser Schritt verteilt diese verpackten Schlüssel:
+ *
+ *  1. LIVE über die bestehende Haus-Sync — der Gründer schickt jedem Empfänger
+ *     einzeln einen `CloudFolderKeyMessage` über `sendSpaceSync` (1:1-libsignal-
+ *     Session, gleicher opaker `SpaceSyncEnvelope` wie der Voll-Sync). Der
+ *     Server routet nur Ciphertext, sieht weder Schlüssel noch wer-darf-was.
+ *  2. PERSISTENT in der server-seitigen Blob-Ablage (`POST /space-cloud-folder-key`,
+ *     Schritt 1) — damit ein Leser nach Offline-Phase / Neuinstallation seine
+ *     Blobs über `fetchFolderKeysFromServer` nachholt (die Haus-Sync puffert
+ *     offline nicht, Grundsatz 379a).
+ *
+ * „An eine Rolle" = der Aufrufer (UI, Schritt 4) löst die Rolle in die aktuellen
+ * Mitglieder-DeviceIds auf und übergibt sie als `recipientDeviceIds`; „an einen
+ * einzelnen Nutzer" = eine einelementige Liste.
+ *
+ * Recht entziehen: der Aufrufer erzeugt einen NEUEN `FolderKey` (neue `keyId`,
+ * `generateFolderKey()`) und ruft `distributeFolderKey` nur mit der verbleibenden
+ * Menge auf. Alte Dateien bleiben für den Entzogenen lesbar (er hat den alten
+ * Schlüssel gecacht) — „wirkt für künftige Daten".
+ *
+ * Empfänger entpackt (`unwrapFolderKey`) und cached den Ordner-Schlüssel lokal
+ * (`space-cloud-folder-key-cache.ts`, analog MLS-Epoch-Cache). Schritt 3 zieht
+ * daraus beim Up-/Download den passenden Schlüssel.
+ */
+import type { SigningKey } from '@/app/auth/crypto';
+import { wrapFolderKeyForRecipient, unwrapFolderKey, type FolderKey } from '@/app/lib/space-cloud-folder-key';
+import { cacheFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
+import { storeFolderKeyBlobs, fetchFolderKeyBlobs, type WrappedFolderKeyEntry } from '@/app/lib/space-cloud-api';
+import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
+import { sendSpaceSync } from '@/app/lib/spaces-api';
+
+/**
+ * Nutzlast, die über den Haus-Sync-Envelope reist. `kind` unterscheidet sie vom
+ * Voll-Sync (der kein `kind` trägt); `space_id` ist die Klartext-Routing-Hilfe,
+ * die der Envelope ohnehin braucht.
+ */
+export interface CloudFolderKeyMessage {
+  kind: 'cloud-folder-key';
+  space_id: string;
+  folder_id: string;
+  key_id: string;
+  /** Genau für diesen Empfänger gewrappter Schlüssel (Base64-PWv1-Blob). */
+  wrapped_blob: string;
+  recipient_device_id: string;
+  set_by: string;
+  set_at: string;
+}
+
+/** True, wenn ein entschlüsselter Sync-Payload ein Ordner-Schlüssel ist. */
+export function isCloudFolderKeyMessage(payload: unknown): payload is CloudFolderKeyMessage {
+  return !!payload && typeof payload === 'object' && (payload as { kind?: unknown }).kind === 'cloud-folder-key';
+}
+
+export interface DistributeFolderKeyResult {
+  /** Empfänger, an die der Schlüssel verteilt wurde (Blob abgelegt + live gepusht). */
+  delivered: string[];
+  /** Empfänger ohne gelernten P-256-Schlüssel (nie zusammen online) — Freigabe
+   *  folgt automatisch, sobald sie einmal online waren. Die UI (Schritt 4) zeigt
+   *  das an, statt einen Fehler zu werfen. */
+  skippedNoKey: string[];
+}
+
+/**
+ * Gründer-Pfad. Wrappt `folderKey` für jeden Empfänger, legt die Blobs
+ * persistent ab (`POST /space-cloud-folder-key`) und pusht jeden Schlüssel live
+ * über die Haus-Sync. Cached den Schlüssel zusätzlich lokal beim Gründer
+ * selbst, damit er eingeschränkte Ordner ver-/entschlüsseln kann (Schritt 3).
+ */
+export async function distributeFolderKey(args: {
+  spaceId: string;
+  folderId: string;
+  folderKey: FolderKey;
+  recipientDeviceIds: string[];
+  signingKey: SigningKey;
+  founderDeviceId: string;
+}): Promise<DistributeFolderKeyResult> {
+  const { spaceId, folderId, folderKey, signingKey, founderDeviceId } = args;
+  const setAt = new Date().toISOString();
+
+  // Gründer cached den eigenen Schlüssel direkt — er muss nicht für sich selbst
+  // wrappen und bleibt auch ohne Server-Roundtrip lesefähig.
+  await cacheFolderKey({ spaceId, folderId, folderKey, setBy: founderDeviceId, setAt });
+
+  // Empfänger-Liste dedupliziert + ohne den Gründer selbst.
+  const recipients = Array.from(new Set(args.recipientDeviceIds)).filter(
+    (id) => id && id !== founderDeviceId,
+  );
+
+  const entries: WrappedFolderKeyEntry[] = [];
+  const wrappedByRecipient = new Map<string, string>();
+  const skippedNoKey: string[] = [];
+
+  for (const recipient of recipients) {
+    try {
+      const info = await lookupRecipientPublicKey(recipient);
+      const wrapped = await wrapFolderKeyForRecipient(folderKey, recipient, info.public_key_jwk);
+      entries.push({ recipient_device_id: recipient, wrapped_blob: wrapped });
+      wrappedByRecipient.set(recipient, wrapped);
+    } catch (err) {
+      // Schlüssel des Mitglieds noch nicht gelernt (nie zusammen online) — Freigabe
+      // zurückhalten, kein harter Fehler (gleiche Semantik wie der Cross-Owner-Upload).
+      if (err instanceof Error && err.message === 'cross_owner_recipient_key_not_learned') {
+        skippedNoKey.push(recipient);
+        continue;
+      }
+      skippedNoKey.push(recipient);
+    }
+  }
+
+  // Persistente Ablage in einem Rutsch (idempotent, INSERT OR REPLACE).
+  if (entries.length > 0) {
+    try {
+      await storeFolderKeyBlobs(signingKey, founderDeviceId, spaceId, folderId, folderKey.keyId, entries);
+    } catch (err) {
+      // Persistenz fehlgeschlagen — Live-Push trotzdem versuchen, der Catch-up
+      // holt später nach. Nicht abbrechen (fire-and-forget-Charakter).
+      console.warn('[folder-key] persistente Ablage fehlgeschlagen', err);
+    }
+  }
+
+  // Live-Push pro Empfänger über die Haus-Sync (fire-and-forget; offline wird
+  // über fetchFolderKeysFromServer nachgeholt).
+  const delivered: string[] = [];
+  for (const [recipient, wrapped] of wrappedByRecipient) {
+    const message: CloudFolderKeyMessage = {
+      kind: 'cloud-folder-key',
+      space_id: spaceId,
+      folder_id: folderId,
+      key_id: folderKey.keyId,
+      wrapped_blob: wrapped,
+      recipient_device_id: recipient,
+      set_by: founderDeviceId,
+      set_at: setAt,
+    };
+    sendSpaceSync(recipient, message).catch(() => {});
+    delivered.push(recipient);
+  }
+
+  return { delivered, skippedNoKey };
+}
+
+/**
+ * Empfänger-Pfad (Live). Entpackt einen über die Haus-Sync zugestellten
+ * Ordner-Schlüssel und cached ihn lokal. `myPrivateKeyJwk` ist der eigene
+ * P-256-Identitäts-Schlüssel (`identity.privateKeyJwk`).
+ */
+export async function applyIncomingCloudFolderKey(
+  message: CloudFolderKeyMessage,
+  myDeviceId: string,
+  myPrivateKeyJwk: JsonWebKey,
+): Promise<boolean> {
+  if (!message || message.recipient_device_id !== myDeviceId) return false;
+  if (!message.space_id || !message.folder_id || !message.wrapped_blob) return false;
+  try {
+    const folderKey = await unwrapFolderKey(message.wrapped_blob, myPrivateKeyJwk, myDeviceId);
+    await cacheFolderKey({
+      spaceId: message.space_id,
+      folderId: message.folder_id,
+      folderKey,
+      setBy: message.set_by,
+      setAt: message.set_at,
+    });
+    return true;
+  } catch (err) {
+    console.warn('[folder-key] Entpacken/Cachen fehlgeschlagen', err);
+    return false;
+  }
+}
+
+/**
+ * Empfänger-Pfad (Catch-up). Holt alle gewrappten Ordner-Schlüssel-Blobs aus
+ * der persistenten Server-Ablage (für den Fall, dass der Live-Push während einer
+ * Offline-Phase verpasst wurde), entpackt sie und cached sie lokal. Liefert die
+ * Anzahl neu gecachter `keyId`-Generationen.
+ */
+export async function fetchFolderKeysFromServer(args: {
+  spaceId: string;
+  folderId: string;
+  recipientDeviceId: string;
+  myPrivateKeyJwk: JsonWebKey;
+  signingKey: SigningKey;
+}): Promise<number> {
+  const { spaceId, folderId, recipientDeviceId, myPrivateKeyJwk, signingKey } = args;
+  let cached = 0;
+  let blobs;
+  try {
+    blobs = await fetchFolderKeyBlobs(signingKey, recipientDeviceId, spaceId, folderId);
+  } catch (err) {
+    console.warn('[folder-key] Catch-up-Abruf fehlgeschlagen', err);
+    return 0;
+  }
+  for (const blob of blobs) {
+    try {
+      const folderKey = await unwrapFolderKey(blob.wrapped_blob, myPrivateKeyJwk, recipientDeviceId);
+      await cacheFolderKey({
+        spaceId,
+        folderId,
+        folderKey,
+        setBy: blob.set_by,
+        setAt: blob.set_at,
+      });
+      cached += 1;
+    } catch (err) {
+      console.warn('[folder-key] Catch-up-Entpacken fehlgeschlagen', err);
+    }
+  }
+  return cached;
+}

@@ -1172,3 +1172,78 @@ export async function setSpaceFileRetention(
   const data = await jsonOrThrow(res, 'setSpaceFileRetention') as { file: SpaceCloudFile };
   return data.file;
 }
+
+// ── 418f: Ordner-Schlüssel-Ablage (persistente, blinde Blob-Speicherung) ─────
+// Die per ECIES gewrappten Ordner-Schlüssel (Schritt 1) werden über die
+// Haus-Sync live verteilt (`space-cloud-folder-key-sync.ts`, Schritt 2). Damit
+// ein Leser nach Neuinstallation / nach Offline-Phase seine Schlüssel-Blobs
+// trotzdem nachholt, legt der Gründer dieselben Blobs zusätzlich in der
+// server-seitigen Tabelle `space_cloud_folder_keys` ab. Der Server prüft NUR
+// die Signatur des Setzers/Empfängers + den EUDI-Bann — keine „wer darf"-Liste,
+// kein Mitglieder-Roster; die Blobs sind für ihn undurchsichtige Bytes.
+
+export interface WrappedFolderKeyEntry {
+  recipient_device_id: string;
+  /** Base64-PWv1-Wrap-Blob aus `wrapFolderKeyForRecipient`. */
+  wrapped_blob: string;
+}
+
+export interface FetchedFolderKeyBlob {
+  key_id: string;
+  wrapped_blob: string;
+  set_by: string;
+  set_at: string;
+}
+
+/** Gründer legt die gewrappten Blobs einer `keyId`-Generation persistent ab
+ *  (ein Eintrag pro Empfänger). Liefert die Anzahl gespeicherter Einträge. */
+export async function storeFolderKeyBlobs(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  folderId: string,
+  keyId: string,
+  entries: WrappedFolderKeyEntry[],
+): Promise<number> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-folder-key-set|${spaceId}|${folderId}|${keyId}|${actor}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/space-cloud-folder-key`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+    body: JSON.stringify({
+      space_id: spaceId,
+      folder_id: folderId,
+      key_id: keyId,
+      set_by: actor,
+      entries,
+      signature, timestamp,
+    }),
+  });
+  const data = await jsonOrThrow(res, 'storeFolderKeyBlobs') as { stored?: number };
+  return typeof data.stored === 'number' ? data.stored : 0;
+}
+
+/** Ein Leser holt SEINE gewrappten Ordner-Schlüssel-Blobs (alle `keyId`s eines
+ *  Ordners) aus der persistenten Ablage — für die Catch-up-Entschlüsselung nach
+ *  Offline-Phase / Neuinstallation. Entpackt + gecacht wird im Sync-Modul. */
+export async function fetchFolderKeyBlobs(
+  signingKey: SigningKey,
+  recipient: string,
+  spaceId: string,
+  folderId: string,
+): Promise<FetchedFolderKeyBlob[]> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-folder-key-get|${spaceId}|${folderId}|${recipient}|${timestamp}`;
+  const params = await signedGetParams(signingKey, canonical, {
+    space_id: spaceId,
+    folder_id: folderId,
+    recipient_device_id: recipient,
+    timestamp: String(timestamp),
+  });
+  const res = await fetch(`${BASE}/space-cloud-folder-key?${params.toString()}`, {
+    headers: { 'x-aregoland-id': recipient },
+  });
+  const data = await jsonOrThrow(res, 'fetchFolderKeyBlobs') as { keys?: FetchedFolderKeyBlob[] };
+  return Array.isArray(data.keys) ? data.keys : [];
+}

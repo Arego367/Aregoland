@@ -27,6 +27,7 @@ import {
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
+import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeyMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1238,8 +1239,17 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!id?.deviceId) return;
           const myId = id.deviceId;
           const encSpaceId = msg.space_id;
-          decryptSpaceSync(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
+            // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
+            // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
+            // statt durch den Voll-Sync-Merge zu laufen.
+            if (isCloudFolderKeyMessage(payload)) {
+              if (id.privateKeyJwk) {
+                applyIncomingCloudFolderKey(payload, myId, id.privateKeyJwk).catch(() => {});
+              }
+              return;
+            }
             handleMessage(ws, {
               data: JSON.stringify({ ...payload, type: 'space_sync', space_id: encSpaceId }),
             } as unknown as MessageEvent);
