@@ -190,11 +190,11 @@ export async function listSpaceFolders(actor: string, spaceId: string, parentFol
   return sortByName(decrypted);
 }
 
-// 266j Sofort-Riegel: Auch die lesenden Haus-Wolke-Endpunkte verlangen jetzt
-// eine Gründer-Signatur (siehe checkSpaceFounderSignedGet im Server). GET hat
-// keinen Body → `signature` + `timestamp` reisen als Query-Parameter, der
-// signierende Aktor ist der x-aregoland-id-Header. Bis die Delegation
-// (266k/266l) steht, kommt damit nur der Haus-Gründer an die Datei-Lese-Pfade.
+// Die lesenden Haus-Wolke-Endpunkte verlangen eine Signatur des Aufrufers. GET
+// hat keinen Body → `signature` + `timestamp` reisen als Query-Parameter, der
+// signierende Aktor ist der x-aregoland-id-Header. Seit dem Riegel-Abbau (418i)
+// prüft der Server nur Signatur (Schlüsselbesitz) + EUDI-Bann — jedes Mitglied
+// kommt an die Lese-Pfade, der Inhalt liegt ohnehin verschlüsselt.
 async function signedGetParams(
   signingKey: SigningKey,
   canonical: string,
@@ -1211,6 +1211,10 @@ export interface FetchedFolderKeyBlob {
   wrapped_blob: string;
   set_by: string;
   set_at: string;
+  /** 418i: Ordner, zu dem dieser Schlüssel gehört. Beim Catch-up über den ganzen
+   *  Raum (`fetchAllFolderKeyBlobs`) immer gesetzt; beim Ein-Ordner-Abruf
+   *  optional (der Aufrufer kennt den Ordner bereits). */
+  folder_id?: string;
 }
 
 /** Gründer legt die gewrappten Blobs einer `keyId`-Generation persistent ab
@@ -1264,4 +1268,30 @@ export async function fetchFolderKeyBlobs(
   });
   const data = await jsonOrThrow(res, 'fetchFolderKeyBlobs') as { keys?: FetchedFolderKeyBlob[] };
   return Array.isArray(data.keys) ? data.keys : [];
+}
+
+/** 418i (Catch-up): ein Leser holt in EINEM Abruf ALLE seine gewrappten Ordner-
+ *  Schlüssel-Blobs des Raums — über alle Ordner inkl. Namens-Sentinel
+ *  (`__space-names__`). Nach dem Riegel-Abbau zieht ein Mitglied damit nach
+ *  Offline-Phase / Neuinstallation die Inhalts- UND Namens-Schlüssel auf einmal.
+ *  Jeder Eintrag trägt sein `folder_id`-Label; entpackt + gecacht wird im
+ *  Sync-Modul. Server prüft nur Signatur + EUDI-Bann, kein Roster. */
+export async function fetchAllFolderKeyBlobs(
+  signingKey: SigningKey,
+  recipient: string,
+  spaceId: string,
+): Promise<Array<Required<Pick<FetchedFolderKeyBlob, 'folder_id'>> & FetchedFolderKeyBlob>> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-folder-key-get-all|${spaceId}|${recipient}|${timestamp}`;
+  const params = await signedGetParams(signingKey, canonical, {
+    space_id: spaceId,
+    recipient_device_id: recipient,
+    timestamp: String(timestamp),
+  });
+  const res = await fetch(`${BASE}/space-cloud-folder-key?${params.toString()}`, {
+    headers: { 'x-aregoland-id': recipient },
+  });
+  const data = await jsonOrThrow(res, 'fetchAllFolderKeyBlobs') as { keys?: FetchedFolderKeyBlob[] };
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  return keys.filter((k): k is Required<Pick<FetchedFolderKeyBlob, 'folder_id'>> & FetchedFolderKeyBlob => !!k.folder_id);
 }

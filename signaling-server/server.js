@@ -3617,6 +3617,33 @@ async function checkSpaceFounderSignedGet(spaceId, actorId, url, canonicalParts)
   return null;
 }
 
+// 418i (Riegel-Abbau, Card 10.7 Auth): Mit der Wolke-Krypto (418e–418n) liegen
+// alle Haus-Wolke-Dateien UND -Namen verschlüsselt (Ordner-Schlüssel / MLS-
+// Exporter) — wer eine Datei lesen kann, hängt allein am Schlüsselbesitz, nicht
+// an einer Server-Liste. Darum fällt der 266j-Sofort-Riegel (nur-Gründer) auf
+// den LESENDEN Endpunkten (Datei-Liste, Download-URL, Papierkorb, Versionen,
+// Lösch-Anträge): der Server wird hier blind. Verlangt bleibt nur eine gültige
+// Signatur des Aufrufers (belegt Schlüsselbesitz, verhindert anonyme Massen-
+// Abfragen) und der EUDI-Bann (aregoland_space_bans, über eudi_identity_link
+// aufgelöst) als EINZIGE Server-Durchsetzung — eine gebannte Person kommt auch
+// mit neuem Profil nicht durch. KEINE Founder-/Mitglieder-Prüfung mehr (der
+// Server führt kein Roster). Symmetrisch zu checkSpaceFounderSignedGet, nur ohne
+// Founder-Schranke und mit Bann-Prüfung. Liefert bei Erfolg null, sonst {status, error}.
+async function checkSpaceSignedRead(spaceId, actorId, url, canonicalParts) {
+  const signature = url.searchParams.get('signature') || '';
+  const timestampRaw = url.searchParams.get('timestamp') || '';
+  const timestamp = Number(timestampRaw);
+  if (!signature || !timestampRaw) return { status: 401, error: 'signature_required' };
+  if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+    return { status: 401, error: 'timestamp_skew' };
+  }
+  const canonical = [...canonicalParts, String(actorId), timestamp].join('|');
+  const ok = await verifyEcdsaSignature(String(actorId), String(signature), canonical);
+  if (!ok) return { status: 401, error: 'invalid_signature' };
+  if (findActiveSpaceBan(spaceId, actorId)) return { status: 403, error: 'space_banned' };
+  return null;
+}
+
 // Ordner zu (folderId, spaceId) — null bei Mismatch.
 function findSpaceCloudFolder(folderId, spaceId) {
   if (!folderId) return null;
@@ -14685,11 +14712,15 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // GET /space-cloud-folder-key?space_id=...&folder_id=...&recipient_device_id=...
-  // — ein Leser holt SEINE gewrappten Ordner-Schlüssel-Blobs (alle key_ids des
-  // Ordners) ab. Caller muss der Empfänger sein und signieren; nur Signatur +
-  // EUDI-Bann werden geprüft. Die Blobs sind ohnehin nur mit dem Private-Key des
-  // Empfängers entschlüsselbar — der Server liefert undurchsichtige Bytes aus.
+  // GET /space-cloud-folder-key?space_id=...&recipient_device_id=...[&folder_id=...]
+  // — ein Leser holt SEINE gewrappten Ordner-Schlüssel-Blobs ab. MIT folder_id:
+  // alle key_ids EINES Ordners. OHNE folder_id (418i Catch-up): alle Ordner-
+  // Schlüssel des Raums in einem Abruf (inkl. Namens-Sentinel __space-names__) —
+  // damit ein Mitglied nach dem Riegel-Abbau die Inhalts- UND Namens-Schlüssel
+  // mit einem einzigen Aufruf nachzieht. Caller muss der Empfänger sein und
+  // signieren; nur Signatur + EUDI-Bann werden geprüft. Die Blobs sind ohnehin
+  // nur mit dem Private-Key des Empfängers entschlüsselbar — der Server liefert
+  // undurchsichtige Bytes aus, jeder Eintrag trägt sein folder_id-Label.
   if (req.method === 'GET' && req.url.startsWith('/space-cloud-folder-key?')) {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -14705,9 +14736,10 @@ const server = createServer(async (req, res) => {
       const signature = url.searchParams.get('signature') || '';
       const timestampRaw = url.searchParams.get('timestamp') || '';
       const timestamp = Number(timestampRaw);
-      if (!spaceId || !folderId || !recipient) {
+      const allFolders = !folderId; // 418i: ohne folder_id = Catch-up über den ganzen Raum.
+      if (!spaceId || !recipient) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id, folder_id und recipient_device_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'space_id und recipient_device_id erforderlich' }));
         return;
       }
       if (recipient !== String(callerId)) {
@@ -14725,7 +14757,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `space-cloud-folder-key-get|${spaceId}|${folderId}|${recipient}|${timestamp}`;
+      const canonical = allFolders
+        ? `space-cloud-folder-key-get-all|${spaceId}|${recipient}|${timestamp}`
+        : `space-cloud-folder-key-get|${spaceId}|${folderId}|${recipient}|${timestamp}`;
       const ok = await verifyEcdsaSignature(recipient, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -14737,22 +14771,30 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_banned', space_id: spaceId }));
         return;
       }
-      const rows = db.exec(
-        `SELECT key_id, wrapped_blob, set_by, set_at FROM space_cloud_folder_keys
-           WHERE space_id = ? AND folder_id = ? AND recipient_device_id = ?
-           ORDER BY set_at DESC`,
-        [String(spaceId), String(folderId), String(recipient)],
-      );
+      const rows = allFolders
+        ? db.exec(
+            `SELECT key_id, wrapped_blob, set_by, set_at, folder_id FROM space_cloud_folder_keys
+               WHERE space_id = ? AND recipient_device_id = ?
+               ORDER BY folder_id, set_at DESC`,
+            [String(spaceId), String(recipient)],
+          )
+        : db.exec(
+            `SELECT key_id, wrapped_blob, set_by, set_at, folder_id FROM space_cloud_folder_keys
+               WHERE space_id = ? AND folder_id = ? AND recipient_device_id = ?
+               ORDER BY set_at DESC`,
+            [String(spaceId), String(folderId), String(recipient)],
+          );
       const keys = rows.length && rows[0].values.length
-        ? rows[0].values.map(([keyId, wrappedBlob, setByVal, setAtVal]) => ({
+        ? rows[0].values.map(([keyId, wrappedBlob, setByVal, setAtVal, folderIdVal]) => ({
             key_id: String(keyId),
             wrapped_blob: String(wrappedBlob),
             set_by: String(setByVal),
             set_at: String(setAtVal),
+            folder_id: String(folderIdVal),
           }))
         : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ space_id: String(spaceId), folder_id: String(folderId), keys }));
+      res.end(JSON.stringify({ space_id: String(spaceId), folder_id: allFolders ? null : String(folderId), keys }));
     } catch (err) {
       console.error('[SpaceCloud-418e] GET /space-cloud-folder-key:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -14787,7 +14829,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
-      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+      // 418i: Riegel-Abbau — Lesen wird blind (Signatur + EUDI-Bann statt Founder).
+      const guard = await checkSpaceSignedRead(spaceId, callerId, url,
         ['space-cloud-file-list', spaceId, folderId]);
       if (guard) {
         res.writeHead(guard.status, { 'Content-Type': 'application/json' });
@@ -14952,10 +14995,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, requestedBy)) {
+      // 418i Riegel-Abbau: Upload wird blind — der Inhalt liegt verschlüsselt
+      // (Ordner-Schlüssel/MLS), nur Signatur (Schlüsselbesitz) + EUDI-Bann zählen,
+      // kein Founder/Roster am Server.
+      if (findActiveSpaceBan(spaceId, requestedBy)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        res.end(JSON.stringify({ error: 'space_banned' }));
         return;
       }
       const folder = findSpaceCloudFolder(folderId, spaceId);
@@ -15125,10 +15170,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, committedBy)) {
+      // 418i Riegel-Abbau: Commit wird blind — der Inhalt liegt verschlüsselt
+      // (Ordner-Schlüssel/MLS), nur Signatur (Schlüsselbesitz) + EUDI-Bann zählen,
+      // kein Founder/Roster am Server.
+      if (findActiveSpaceBan(spaceId, committedBy)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        res.end(JSON.stringify({ error: 'space_banned' }));
         return;
       }
       const expectedPrefix = `space-cloud/${spaceId}/`;
@@ -15389,10 +15436,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, requestedBy)) {
+      // 418i Riegel-Abbau: Upload wird blind — der Inhalt liegt verschlüsselt
+      // (Ordner-Schlüssel/MLS), nur Signatur (Schlüsselbesitz) + EUDI-Bann zählen,
+      // kein Founder/Roster am Server.
+      if (findActiveSpaceBan(spaceId, requestedBy)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        res.end(JSON.stringify({ error: 'space_banned' }));
         return;
       }
       // Adressat muss im user_directory bekannt sein (sonst hat er keinen
@@ -15582,10 +15631,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, committedBy)) {
+      // 418i Riegel-Abbau: Commit wird blind — der Inhalt liegt verschlüsselt
+      // (Ordner-Schlüssel/MLS), nur Signatur (Schlüsselbesitz) + EUDI-Bann zählen,
+      // kein Founder/Roster am Server.
+      if (findActiveSpaceBan(spaceId, committedBy)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        res.end(JSON.stringify({ error: 'space_banned' }));
         return;
       }
       const folder = findSpaceCloudFolder(folderId, spaceId);
@@ -15686,7 +15737,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
-      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+      // 418i: Riegel-Abbau — Download wird blind (Signatur + EUDI-Bann statt Founder).
+      const guard = await checkSpaceSignedRead(spaceId, callerId, url,
         ['space-cloud-file-download-url', spaceId, fileId]);
       if (guard) {
         res.writeHead(guard.status, { 'Content-Type': 'application/json' });
@@ -15954,7 +16006,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
-      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+      // 418i: Riegel-Abbau — Papierkorb-Liste wird blind (Signatur + EUDI-Bann statt Founder).
+      const guard = await checkSpaceSignedRead(spaceId, callerId, url,
         ['space-cloud-file-trash-list', spaceId]);
       if (guard) {
         res.writeHead(guard.status, { 'Content-Type': 'application/json' });
@@ -16405,7 +16458,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
-      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+      // 418i: Riegel-Abbau — Versionen-Liste wird blind (Signatur + EUDI-Bann statt Founder).
+      const guard = await checkSpaceSignedRead(spaceId, callerId, url,
         ['space-cloud-file-versions-list', spaceId, fileId]);
       if (guard) {
         res.writeHead(guard.status, { 'Content-Type': 'application/json' });
@@ -16510,10 +16564,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, requestedBy)) {
+      // 418i Riegel-Abbau: Upload wird blind — der Inhalt liegt verschlüsselt
+      // (Ordner-Schlüssel/MLS), nur Signatur (Schlüsselbesitz) + EUDI-Bann zählen,
+      // kein Founder/Roster am Server.
+      if (findActiveSpaceBan(spaceId, requestedBy)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        res.end(JSON.stringify({ error: 'space_banned' }));
         return;
       }
       const fileRows = db.exec(
@@ -16675,10 +16731,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, committedBy)) {
+      // 418i Riegel-Abbau: Commit wird blind — der Inhalt liegt verschlüsselt
+      // (Ordner-Schlüssel/MLS), nur Signatur (Schlüsselbesitz) + EUDI-Bann zählen,
+      // kein Founder/Roster am Server.
+      if (findActiveSpaceBan(spaceId, committedBy)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        res.end(JSON.stringify({ error: 'space_banned' }));
         return;
       }
       const expectedPrefix = `space-cloud/${spaceId}/`;
@@ -17228,7 +17286,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
-      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+      // 418i: Riegel-Abbau — Lösch-Anträge-Liste wird blind (Signatur + EUDI-Bann statt Founder).
+      const guard = await checkSpaceSignedRead(spaceId, callerId, url,
         ['space-cloud-file-delete-requests-list', spaceId]);
       if (guard) {
         res.writeHead(guard.status, { 'Content-Type': 'application/json' });

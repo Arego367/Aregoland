@@ -76,7 +76,8 @@ import {
   plaintextSizeFromFolderEncrypted,
 } from '@/app/lib/space-cloud-folder-key';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
-import { distributeFolderKey, ensureSpaceNameKey } from '@/app/lib/space-cloud-folder-key-sync';
+import { distributeFolderKey, ensureSpaceNameKey, fetchAllFolderKeysFromServer } from '@/app/lib/space-cloud-folder-key-sync';
+import { loadIdentity } from '@/app/auth/identity';
 import {
   loadFolderSharePolicy, saveFolderSharePolicy, clearFolderSharePolicy,
   type FolderSharePolicy,
@@ -362,8 +363,9 @@ export default function SpaceCloudTab({
     setLoading(true);
     setError(null);
     try {
-      // 266j: Die Datei-Liste verlangt jetzt eine Gründer-Signatur. Ohne
-      // signingKey (Schlüssel noch nicht geladen) zeigen wir nur die Ordner.
+      // Die Datei-Liste verlangt eine Signatur des Aufrufers (seit 418i Riegel-
+      // Abbau jedes Mitglied, nicht mehr nur der Gründer). Ohne signingKey
+      // (Schlüssel noch nicht geladen) zeigen wir nur die Ordner.
       const [folderList, fileList] = await Promise.all([
         listSpaceFolders(actorDeviceId, spaceId, currentParentId),
         currentParentId && signingKey
@@ -392,6 +394,30 @@ export default function SpaceCloudTab({
   }, [actorDeviceId, spaceId, currentParentId, canDelete, signingKey]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // 418i (Catch-up nach Riegel-Abbau): Ein Mitglied zieht die Ordner- UND Namens-
+  // Schlüssel des Raums in EINEM Abruf aus der persistenten Server-Ablage —
+  // falls der Live-Push (Haus-Sync) während einer Offline-Phase verpasst wurde
+  // oder nach Neuinstallation der lokale Cache leer ist. Läuft einmal je Raum,
+  // sobald der signingKey da ist; danach einmal neu laden, damit verschlüsselte
+  // Datei-/Ordner-Namen entschlüsselt erscheinen. Best-effort — Fehler stumm.
+  const reloadRef = useRef(reload);
+  useEffect(() => { reloadRef.current = reload; }, [reload]);
+  useEffect(() => {
+    if (!spaceId || !actorDeviceId || !signingKey) return;
+    const identity = loadIdentity();
+    if (!identity?.privateKeyJwk) return;
+    let cancelled = false;
+    void fetchAllFolderKeysFromServer({
+      spaceId,
+      recipientDeviceId: actorDeviceId,
+      myPrivateKeyJwk: identity.privateKeyJwk,
+      signingKey,
+    }).then((cached) => {
+      if (!cancelled && cached > 0) void reloadRef.current();
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [spaceId, actorDeviceId, signingKey]);
 
   // 418h: Schloss-Marker — welche der aktuell sichtbaren Ordner hat der Gründer
   // eingeschränkt (gründer-lokaler Merker)? Nur relevant mit Verwaltungs-Rolle.

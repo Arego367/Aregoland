@@ -39,7 +39,7 @@ import {
   type FolderKey,
 } from '@/app/lib/space-cloud-folder-key';
 import { cacheFolderKey, loadLatestFolderKey, loadLatestFolderKeysForSpace } from '@/app/lib/space-cloud-folder-key-cache';
-import { storeFolderKeyBlobs, fetchFolderKeyBlobs, type WrappedFolderKeyEntry } from '@/app/lib/space-cloud-api';
+import { storeFolderKeyBlobs, fetchFolderKeyBlobs, fetchAllFolderKeyBlobs, type WrappedFolderKeyEntry } from '@/app/lib/space-cloud-api';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadFolderSharePolicy } from '@/app/lib/space-cloud-folder-share-policy';
@@ -309,6 +309,49 @@ export async function fetchFolderKeysFromServer(args: {
       await cacheFolderKey({
         spaceId,
         folderId,
+        folderKey,
+        setBy: blob.set_by,
+        setAt: blob.set_at,
+      });
+      cached += 1;
+    } catch (err) {
+      console.warn('[folder-key] Catch-up-Entpacken fehlgeschlagen', err);
+    }
+  }
+  return cached;
+}
+
+/**
+ * 418i (Riegel-Abbau Catch-up). Holt in EINEM Abruf ALLE gewrappten Ordner-
+ * Schlüssel-Blobs des Raums aus der persistenten Server-Ablage — über alle Ordner
+ * hinweg, inklusive Namens-Sentinel (`SPACE_NAME_FOLDER_ID`). Nach dem Riegel-
+ * Abbau zieht ein Mitglied damit nach Offline-Phase / Neuinstallation die
+ * Inhalts- UND Namens-Schlüssel auf einmal, ohne pro Ordner einzeln abzufragen.
+ * Entpackt jeden Blob und cached ihn unter seinem `folder_id`. Liefert die Anzahl
+ * neu gecachter `(folderId, keyId)`-Generationen. Best-effort: einzelne Fehl-
+ * Entpackungen werden übersprungen.
+ */
+export async function fetchAllFolderKeysFromServer(args: {
+  spaceId: string;
+  recipientDeviceId: string;
+  myPrivateKeyJwk: JsonWebKey;
+  signingKey: SigningKey;
+}): Promise<number> {
+  const { spaceId, recipientDeviceId, myPrivateKeyJwk, signingKey } = args;
+  let cached = 0;
+  let blobs;
+  try {
+    blobs = await fetchAllFolderKeyBlobs(signingKey, recipientDeviceId, spaceId);
+  } catch (err) {
+    console.warn('[folder-key] Catch-up-Sammelabruf fehlgeschlagen', err);
+    return 0;
+  }
+  for (const blob of blobs) {
+    try {
+      const folderKey = await unwrapFolderKey(blob.wrapped_blob, myPrivateKeyJwk, recipientDeviceId);
+      await cacheFolderKey({
+        spaceId,
+        folderId: blob.folder_id,
         folderKey,
         setBy: blob.set_by,
         setAt: blob.set_at,

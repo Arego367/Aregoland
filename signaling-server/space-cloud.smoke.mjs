@@ -277,7 +277,7 @@ async function run() {
   const fileId = uploadResp.file_id || `scfile-manual-${Date.now()}`;
   const storageKey = uploadResp.storage_key || `space-cloud/${SPACE_ID}/${fileId}`;
   ts = Date.now();
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}||||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}|||||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -324,18 +324,105 @@ async function run() {
   }
   console.log('  ✓ Download-URL (Auth-Pfad ok)');
 
-  // ── 5) 266j Sofort-Riegel: Nicht-Gründer kann die Datei-Liste NICHT lesen ─
-  // Vor 266j sah jede gültige Aregoland-ID die Liste (Header-only). Jetzt
-  // verlangt der Lese-Pfad eine Gründer-Signatur — ein Mitglied mit eigener,
-  // gültiger Signatur, das nicht der Gründer ist, bekommt 403. Damit ist das
-  // Datei-Leck (Liste → download-url → Bytes für jeden Nutzer) zu.
+  // ── 5) 418i Riegel-Abbau: Lesen wird blind (Signatur + EUDI-Bann) ────────
+  // Bis 266j verlangte der Lese-Pfad eine GRÜNDER-Signatur — ein Mitglied bekam
+  // 403 not_space_founder. Mit der Wolke-Krypto (418e–418n) liegt jede Datei
+  // verschlüsselt; wer lesen kann, hängt am Schlüsselbesitz, nicht an einer
+  // Server-Liste. Darum darf jetzt JEDES Mitglied mit gültiger Eigen-Signatur
+  // die Datei-Liste lesen (200) — die Bytes bleiben ohne Ordner-/MLS-Schlüssel
+  // unbrauchbar. Einzige Server-Durchsetzung bleibt der EUDI-Bann.
   res = await signedFileGet(memberIdent, '/space-cloud-file',
     { space_id: SPACE_ID, folder_id: sub.id },
     ['space-cloud-file-list', SPACE_ID, sub.id]);
   assertJsonContentType(res, 'GET files (member)');
-  assertEq(res.status, 403, 'GET files (member) blocked');
-  assertEq((await res.json()).error, 'not_space_founder', 'GET files (member) error');
-  console.log('  ✓ 266j: Nicht-Gründer kann die Datei-Liste nicht lesen (403)');
+  assertEq(res.status, 200, 'GET files (member) now allowed (418i)');
+  assertEq((await res.json()).files.length, 1, 'GET files (member) sees the file');
+  console.log('  ✓ 418i: Mitglied darf die Datei-Liste lesen (200)');
+
+  // 5a) EUDI-Bann bleibt die einzige Server-Durchsetzung: Gründer bannt das
+  // Mitglied → dessen Lese-Zugriff fällt auf 403 space_banned. Danach Bann
+  // widerrufen, damit die folgenden Founder-Gate-Checks unverändert greifen.
+  {
+    let bts = Date.now();
+    let bsig = await signCanonical(founderIdent.privateKey, `space-ban-set|${FOUNDER}|${SPACE_ID}|${MEMBER}|${bts}`);
+    res = await fetch(`${BASE}/space-ban`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, device_id: MEMBER, set_by: FOUNDER, reason: 'smoke',
+        signature: bsig, timestamp: bts, set_by_public_key_jwk: founderIdent.publicKeyJwk,
+      }),
+    });
+    assertEq(res.status, 200, '418i: space-ban set status');
+    const banId = (await res.json()).ban.id;
+
+    res = await signedFileGet(memberIdent, '/space-cloud-file',
+      { space_id: SPACE_ID, folder_id: sub.id },
+      ['space-cloud-file-list', SPACE_ID, sub.id]);
+    assertEq(res.status, 403, '418i: gebanntes Mitglied → 403');
+    assertEq((await res.json()).error, 'space_banned', '418i: error space_banned');
+    console.log('  ✓ 418i: EUDI-Bann sperrt das Lesen (403 space_banned)');
+
+    bts = Date.now();
+    bsig = await signCanonical(founderIdent.privateKey, `space-ban-revoke|${FOUNDER}|${banId}|${bts}`);
+    res = await fetch(`${BASE}/space-ban/${banId}/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        revoked_by: FOUNDER, signature: bsig, timestamp: bts,
+        revoked_by_public_key_jwk: founderIdent.publicKeyJwk,
+      }),
+    });
+    assertEq(res.status, 200, '418i: space-ban revoke status');
+
+    res = await signedFileGet(memberIdent, '/space-cloud-file',
+      { space_id: SPACE_ID, folder_id: sub.id },
+      ['space-cloud-file-list', SPACE_ID, sub.id]);
+    assertEq(res.status, 200, '418i: nach Bann-Widerruf wieder lesbar');
+    console.log('  ✓ 418i: Nach Bann-Widerruf wieder lesbar (200)');
+  }
+
+  // 5b) 418i Catch-up: Ordner-Schlüssel-Blobs des ganzen Raums in EINEM Abruf
+  // (GET /space-cloud-folder-key OHNE folder_id). Der Gründer legt für das
+  // Mitglied zwei Blobs ab (ein Inhalts-Ordner + Namens-Sentinel); das Mitglied
+  // zieht beide auf einmal, jeder Eintrag trägt sein folder_id-Label.
+  {
+    for (const [fid, kid] of [[sub.id, 'k-content-1'], ['__space-names__', 'k-names-1']]) {
+      const sts = Date.now();
+      const scanon = `space-cloud-folder-key-set|${SPACE_ID}|${fid}|${kid}|${FOUNDER}|${sts}`;
+      const ssig = await signCanonical(founderIdent.privateKey, scanon);
+      res = await fetch(`${BASE}/space-cloud-folder-key`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+        body: JSON.stringify({
+          space_id: SPACE_ID, folder_id: fid, key_id: kid, set_by: FOUNDER,
+          entries: [{ recipient_device_id: MEMBER, wrapped_blob: `opaque-${kid}` }],
+          signature: ssig, timestamp: sts,
+        }),
+      });
+      assertEq(res.status, 200, `418i: folder-key store ${kid}`);
+    }
+    const gts = Date.now();
+    const gcanon = `space-cloud-folder-key-get-all|${SPACE_ID}|${MEMBER}|${gts}`;
+    const gsig = await signCanonical(memberIdent.privateKey, gcanon);
+    const gparams = new URLSearchParams({
+      space_id: SPACE_ID, recipient_device_id: MEMBER,
+      timestamp: String(gts), signature: gsig,
+    });
+    res = await fetch(`${BASE}/space-cloud-folder-key?${gparams.toString()}`, {
+      headers: { 'x-aregoland-id': MEMBER },
+    });
+    assertJsonContentType(res, '418i: get-all folder-keys');
+    assertEq(res.status, 200, '418i: get-all status');
+    const keysBody = await res.json();
+    assertEq(keysBody.folder_id, null, '418i: get-all folder_id null (Raum-weit)');
+    assertEq(keysBody.keys.length, 2, '418i: beide Blobs in einem Abruf');
+    assertTrue(keysBody.keys.every((k) => typeof k.folder_id === 'string' && k.folder_id),
+      '418i: jeder Blob trägt folder_id-Label');
+    assertTrue(keysBody.keys.some((k) => k.folder_id === '__space-names__'),
+      '418i: Namens-Sentinel im Catch-up enthalten');
+    console.log('  ✓ 418i: Catch-up zieht alle Ordner-/Namens-Schlüssel in einem Abruf');
+  }
 
   // ── 6) Datei löschen + Subtree ──────────────────────────────────────────
   // 271b Notriegel: Nicht-Gründer (gültige Eigen-Signatur) darf eine Haus-Datei
@@ -389,7 +476,7 @@ async function run() {
   const epochValue = 7;
   ts = Date.now();
   // 1224b: zusätzlicher leerer Provider-Slot zwischen epoch und ts.
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdMls}|${mlsTop.id}|${storageKeyMls}|${epochValue}|||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdMls}|${mlsTop.id}|${storageKeyMls}|${epochValue}||||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -424,7 +511,7 @@ async function run() {
   const fileIdSpoof = `scfile-spoof-${Date.now()}`;
   const storageKeySpoof = `space-cloud/${SPACE_ID}/${fileIdSpoof}`;
   ts = Date.now();
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdSpoof}|${mlsTop.id}|${storageKeySpoof}|5|||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdSpoof}|${mlsTop.id}|${storageKeySpoof}|5||||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -447,7 +534,7 @@ async function run() {
   ts = Date.now();
   const fileId2 = `scfile-tree-${Date.now()}`;
   const storageKey2 = `space-cloud/${SPACE_ID}/${fileId2}`;
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}||||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}|||||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -604,7 +691,7 @@ async function run() {
 
   ts = Date.now();
   const badKey = `space-cloud/evil-space/scfile-evil`;
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}||||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}|||||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -746,7 +833,7 @@ async function run() {
   const fileChainId = `scfile-chain-${Date.now()}`;
   const storageKeyChain = `space-cloud/${SPACE_ID}/${fileChainId}`;
   cts = Date.now();
-  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileChainId}|${chainTop.id}|${storageKeyChain}||custom-s3||${cts}`;
+  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileChainId}|${chainTop.id}|${storageKeyChain}||custom-s3|||${cts}`;
   csig = await signCanonical(founderIdent.privateKey, ccanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -769,7 +856,7 @@ async function run() {
   const fileSpoofId = `scfile-spoof-prov-${Date.now()}`;
   const storageKeySpoof2 = `space-cloud/${SPACE_ID}/${fileSpoofId}`;
   cts = Date.now();
-  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileSpoofId}|${chainTop.id}|${storageKeySpoof2}||||${cts}`;
+  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileSpoofId}|${chainTop.id}|${storageKeySpoof2}|||||${cts}`;
   csig = await signCanonical(founderIdent.privateKey, ccanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -807,7 +894,7 @@ async function run() {
   tts = Date.now();
   const tFileId = `scfile-trash-${tts}`;
   const tStorageKey = `space-cloud/${SPACE_ID}/${tFileId}`;
-  tcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${tFileId}|${tTop.id}|${tStorageKey}||||${tts}`;
+  tcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${tFileId}|${tTop.id}|${tStorageKey}|||||${tts}`;
   tsig = await signCanonical(founderIdent.privateKey, tcanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -926,7 +1013,7 @@ async function run() {
   tts = Date.now();
   const tFileId2 = `scfile-trash-${tts}-b`;
   const tStorageKey2 = `space-cloud/${SPACE_ID}/${tFileId2}`;
-  tcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${tFileId2}|${tTop.id}|${tStorageKey2}||||${tts}`;
+  tcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${tFileId2}|${tTop.id}|${tStorageKey2}|||||${tts}`;
   tsig = await signCanonical(founderIdent.privateKey, tcanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -1016,7 +1103,7 @@ async function run() {
   vts = Date.now();
   const verFileId = `cfile-ver-space-${vts}`;
   const verKey = `space-cloud/${SPACE_ID}/${verFileId}`;
-  vcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${verFileId}|${verTop.id}|${verKey}||||${vts}`;
+  vcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${verFileId}|${verTop.id}|${verKey}|||||${vts}`;
   vsig = await signCanonical(founderIdent.privateKey, vcanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -1050,7 +1137,7 @@ async function run() {
     const versionId = `cfilever-spc-smoke-${Date.now()}-${spaceVerCounter}`;
     const storageKey = `space-cloud/${SPACE_ID}/${verFileId}/v-${versionId}`;
     const ts = Date.now();
-    const canon = `space-cloud-file-version-commit|${SPACE_ID}|${FOUNDER}|${verFileId}|${versionId}|${storageKey}|||${ts}`;
+    const canon = `space-cloud-file-version-commit|${SPACE_ID}|${FOUNDER}|${verFileId}|${versionId}|${storageKey}||||${ts}`;
     const sig = await signCanonical(founderIdent.privateKey, canon);
     const r = await fetch(`${BASE}/space-cloud-file/${verFileId}/versions/commit`, {
       method: 'POST',
@@ -1191,7 +1278,7 @@ async function run() {
   const sfileA = `sctag-a-${Date.now()}`;
   const skeyA = `space-cloud/${SPACE_ID}/${sfileA}`;
   ttts = Date.now();
-  ttcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${sfileA}|${stagFolder.id}|${skeyA}|||${''}|${ttts}`;
+  ttcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${sfileA}|${stagFolder.id}|${skeyA}|||||${ttts}`;
   ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -1209,7 +1296,7 @@ async function run() {
   const sfileB = `sctag-b-${Date.now()}`;
   const skeyB = `space-cloud/${SPACE_ID}/${sfileB}`;
   ttts = Date.now();
-  ttcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${sfileB}|${stagFolder.id}|${skeyB}|||${''}|${ttts}`;
+  ttcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${sfileB}|${stagFolder.id}|${skeyB}|||||${ttts}`;
   ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
