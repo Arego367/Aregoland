@@ -28,6 +28,7 @@ import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app
 import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeyMessage } from "@/app/lib/space-cloud-folder-key-sync";
+import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationMessage } from "@/app/lib/space-cloud-delegation-sync";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1263,7 +1264,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!id?.deviceId) return;
           const myId = id.deviceId;
           const encSpaceId = msg.space_id;
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
@@ -1271,6 +1272,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (isCloudFolderKeyMessage(payload)) {
               if (id.privateKeyJwk) {
                 applyIncomingCloudFolderKey(payload, myId, id.privateKeyJwk).catch(() => {});
+              }
+              return;
+            }
+            // 418w: Ebenso reist der gewrappte Delegations-Nachweis über denselben
+            // Envelope — entpacken + lokal cachen (Verwalter-Recht), kein Merge.
+            if (isCloudDelegationMessage(payload)) {
+              if (id.privateKeyJwk) {
+                applyIncomingCloudDelegation(payload, myId, id.privateKeyJwk).catch(() => {});
               }
               return;
             }

@@ -1,0 +1,116 @@
+// Aufgabe 418w (Delegation Teil 2 / Schritt 2, Card 6.74 / 10.7): lokaler Cache
+// der empfangenen Delegations-Nachweise (`DelegationGrant`).
+//
+// Wozu: Der Gründer verteilt einen signierten, selbst-tragenden Berechtigungs-
+// Nachweis (`space-cloud-delegation.ts`, Schritt 1) über die Haus-Sync an die
+// berechtigten Mitglieder. Hat ein Mitglied den Grant einmal entpackt
+// (`unwrapDelegationGrant`), behält es ihn lokal, um ihn an eine Verwalter-
+// Aktion zu hängen (Schritt 3: Löschen/Wiederherstellen/Provider-Kette …) — der
+// Server prüft nur die Gründer-Signatur im Grant, hält selbst keine Rechte-Liste.
+//
+// Cache-Schlüssel `(spaceId, granteeDeviceId)` — genau EIN aktiver Grant pro
+// Raum und eigenem Gerät. „Erneuern" (neues `issued_at`/`expires_at`, Schritt 4)
+// ersetzt den alten Eintrag; ein älterer, verspätet eintreffender Grant darf den
+// jüngeren NICHT überschreiben (deshalb der `issued_at`-Vergleich beim Ablegen).
+//
+// IndexedDB statt localStorage — analog dem Ordner-Schlüssel-Cache
+// (`space-cloud-folder-key-cache.ts`); der Grant ist zwar kein rohes Schlüssel-
+// Material, aber kein neues Storage-Konzept erfinden.
+
+import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
+import { isGrantUsable } from '@/app/lib/space-cloud-delegation';
+
+const DB_NAME = 'aregoland-space-cloud-delegations';
+const DB_VERSION = 1;
+const STORE = 'delegations';
+
+interface CachedDelegation {
+  /** Composite-Key `${spaceId}::${granteeDeviceId}` */
+  key: string;
+  spaceId: string;
+  granteeDeviceId: string;
+  grant: DelegationGrant;
+  updatedAt: number;
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('space_cloud_delegation_cache_indexeddb_unavailable'));
+      return;
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE, { keyPath: 'key' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function recordKey(spaceId: string, granteeDeviceId: string): string {
+  return `${spaceId}::${granteeDeviceId}`;
+}
+
+function getRecord(db: IDBDatabase, key: string): Promise<CachedDelegation | null> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const req = tx.objectStore(STORE).get(key);
+    req.onsuccess = () => resolve((req.result as CachedDelegation) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Legt einen entpackten Grant lokal ab. Ein älterer Grant (kleineres
+ *  `issued_at`) überschreibt einen schon gecachten jüngeren NICHT — schützt vor
+ *  einem verspätet eintreffenden Live-Push oder Catch-up nach einer Erneuerung. */
+export async function cacheDelegation(grant: DelegationGrant): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  if (!grant || grant.v !== 1 || !grant.space_id || !grant.grantee_device_id) return;
+  const db = await openDb();
+  const key = recordKey(grant.space_id, grant.grantee_device_id);
+  const existing = await getRecord(db, key);
+  if (existing && existing.grant.issued_at >= grant.issued_at) return;
+  const full: CachedDelegation = {
+    key,
+    spaceId: grant.space_id,
+    granteeDeviceId: grant.grantee_device_id,
+    grant,
+    updatedAt: Date.now(),
+  };
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(full);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Holt den gecachten Grant des eigenen Geräts für einen Raum — `null`, wenn
+ *  keiner abgelegt ist. Liefert den Grant auch dann, wenn er bereits abgelaufen
+ *  ist; die Gültigkeits-Vorprüfung trifft der Aufrufer (`isGrantUsable`). */
+export async function loadDelegation(
+  spaceId: string,
+  myDeviceId: string,
+): Promise<DelegationGrant | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  const db = await openDb();
+  const rec = await getRecord(db, recordKey(spaceId, myDeviceId));
+  return rec ? rec.grant : null;
+}
+
+/** Holt den gecachten Grant nur, wenn er für `requiredCap` noch nutzbar ist
+ *  (richtiges Haus/Gerät/Capability, nicht abgelaufen). Bequemer Helfer fürs
+ *  Gating in Schritt 3/4. */
+export async function loadUsableDelegation(
+  spaceId: string,
+  myDeviceId: string,
+  requiredCap: string,
+  now: number = Date.now(),
+): Promise<DelegationGrant | null> {
+  const grant = await loadDelegation(spaceId, myDeviceId);
+  return isGrantUsable(grant, spaceId, myDeviceId, requiredCap, now) ? grant : null;
+}

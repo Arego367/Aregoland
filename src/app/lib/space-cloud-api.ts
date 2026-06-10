@@ -1295,3 +1295,65 @@ export async function fetchAllFolderKeyBlobs(
   const keys = Array.isArray(data.keys) ? data.keys : [];
   return keys.filter((k): k is Required<Pick<FetchedFolderKeyBlob, 'folder_id'>> & FetchedFolderKeyBlob => !!k.folder_id);
 }
+
+// ── Delegations-Nachweise (418w, Delegation Teil 2 / Schritt 2) ──────────────
+// Spiegelt die Ordner-Schlüssel-Ablage: der Gründer legt einen gewrappten,
+// signierten Berechtigungs-Nachweis (`DelegationGrant`, ECIES für genau diesen
+// Empfänger verpackt) persistent ab, damit ein Mitglied ihn nach Offline-Phase /
+// Neuinstallation nachholt. Der Server prüft NUR die Signatur des Setzers/
+// Empfängers + den EUDI-Bann — keine Founder-Prüfung, keine Inhalts-Prüfung; der
+// Blob ist für ihn undurchsichtig (anders als bei den Ordner-Schlüsseln liegt
+// hier EIN Eintrag pro Empfänger, nicht eine Generation mit vielen Lesern).
+
+export interface FetchedDelegationBlob {
+  wrapped_blob: string;
+  set_by: string;
+  set_at: string;
+}
+
+/** Gründer legt den gewrappten Grant für genau einen Empfänger persistent ab
+ *  (INSERT OR REPLACE — der jüngste Grant ersetzt den alten). */
+export async function storeDelegationBlob(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  granteeDeviceId: string,
+  wrappedBlob: string,
+): Promise<void> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-delegation-set|${spaceId}|${granteeDeviceId}|${actor}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/space-cloud-delegation`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+    body: JSON.stringify({
+      space_id: spaceId,
+      grantee_device_id: granteeDeviceId,
+      wrapped_blob: wrappedBlob,
+      set_by: actor,
+      signature, timestamp,
+    }),
+  });
+  await jsonOrThrow(res, 'storeDelegationBlob');
+}
+
+/** Ein Mitglied holt SEINEN gewrappten Delegations-Nachweis aus der Ablage
+ *  (Offline-Catch-up). `null`, wenn keiner abgelegt ist. */
+export async function fetchDelegationBlob(
+  signingKey: SigningKey,
+  recipient: string,
+  spaceId: string,
+): Promise<FetchedDelegationBlob | null> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-delegation-get|${spaceId}|${recipient}|${timestamp}`;
+  const params = await signedGetParams(signingKey, canonical, {
+    space_id: spaceId,
+    grantee_device_id: recipient,
+    timestamp: String(timestamp),
+  });
+  const res = await fetch(`${BASE}/space-cloud-delegation?${params.toString()}`, {
+    headers: { 'x-aregoland-id': recipient },
+  });
+  const data = await jsonOrThrow(res, 'fetchDelegationBlob') as { grant?: FetchedDelegationBlob | null };
+  return data.grant ?? null;
+}
