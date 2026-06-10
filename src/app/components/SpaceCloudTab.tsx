@@ -77,13 +77,17 @@ import {
 } from '@/app/lib/space-cloud-folder-key';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { distributeFolderKey, ensureSpaceNameKey, fetchAllFolderKeysFromServer } from '@/app/lib/space-cloud-folder-key-sync';
-import { CAP_MANAGE } from '@/app/lib/space-cloud-delegation';
+import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
+import { distributeDelegation, fetchDelegationsFromServer } from '@/app/lib/space-cloud-delegation-sync';
 import { loadIdentity } from '@/app/auth/identity';
 import {
   loadFolderSharePolicy, saveFolderSharePolicy, clearFolderSharePolicy,
   type FolderSharePolicy,
 } from '@/app/lib/space-cloud-folder-share-policy';
+import {
+  loadDelegationPolicy, saveDelegationPolicy, clearDelegationPolicy,
+} from '@/app/lib/space-cloud-delegation-policy';
 import { encryptForRecipient } from '@/app/lib/cross-owner-crypto';
 import {
   CloudFolderGalleryView, type GalleryFileItem,
@@ -109,6 +113,10 @@ interface SpaceCloudTabProps {
   canRead: boolean;
   canWrite: boolean;
   canDelete: boolean;
+  /** 418y: Ist der Aktor der Haus-Gründer? Nur der Gründer kann gültige
+   *  Verwalter-Nachweise ausstellen (der Server prüft `founder_id`), darum ist
+   *  der „Wer darf verwalten"-Dialog gründer-exklusiv. */
+  isFounder?: boolean;
   /** 1226b: Mitglieder-Liste — für den Cross-Owner-Adressat-Picker. */
   spaceMembers?: Array<{ deviceId: string; displayName: string; role?: string }>;
 }
@@ -189,6 +197,7 @@ export default function SpaceCloudTab({
   canRead,
   canWrite,
   canDelete,
+  isFounder = false,
   spaceMembers = [],
 }: SpaceCloudTabProps) {
   const { t } = useTranslation();
@@ -231,6 +240,29 @@ export default function SpaceCloudTab({
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   // Ordner mit gründer-lokalem Einschränkungs-Merker → kleiner Schloss-Marker.
   const [restrictedFolderIds, setRestrictedFolderIds] = useState<Set<string>>(new Set());
+
+  // 418y: Hält der Aktor selbst einen gültigen Verwalter-Nachweis (delegiert vom
+  // Gründer)? Wird beim Raum-Öffnen aus der Server-Ablage gezogen + lokal
+  // geprüft. Erweitert die Lösch-/Verwalter-Knöpfe für Delegierte (der Gründer
+  // selbst braucht keinen Nachweis — er darf am Server immer).
+  const [hasManageGrant, setHasManageGrant] = useState(false);
+
+  // 418y: „Wer darf verwalten"-Dialog (nur Gründer). Toggle pro Rolle → die
+  // gewählten Rollen bekommen einen unterschriebenen Verwalter-Nachweis.
+  const [delegationOpen, setDelegationOpen] = useState(false);
+  const [delegationRoles, setDelegationRoles] = useState<Set<string>>(new Set());
+  const [delegationBusy, setDelegationBusy] = useState(false);
+  const [delegationError, setDelegationError] = useState<string | null>(null);
+  const [delegationNotice, setDelegationNotice] = useState<string | null>(null);
+
+  // 418y: Verwalter-Recht für die zerstörerischen Aktionen (Löschen, Papierkorb,
+  // Provider-Kette, Aufbewahrung, Markierungen) — der Gründer/Admin (`canDelete`)
+  // ODER ein Mitglied mit gültigem Verwalter-Nachweis (`hasManageGrant`). Gilt
+  // genau für die Aktionen, die der Server (418x) per Delegation freigibt; die
+  // vier noch gründer-exklusiven Aktionen (endgültig löschen/Purge, Version
+  // wiederherstellen, deletable-after, Lösch-Antrag entscheiden) bleiben an
+  // `canDelete`.
+  const effectiveCanDelete = canDelete || hasManageGrant;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -420,6 +452,71 @@ export default function SpaceCloudTab({
     }).catch(() => {});
     return () => { cancelled = true; };
   }, [spaceId, actorDeviceId, signingKey]);
+
+  // 418y: Delegierter zieht seinen Verwalter-Nachweis beim Raum-Öffnen aus der
+  // Server-Ablage (Catch-up nach Offline/Neuinstallation) und prüft lokal, ob er
+  // gültig ist → schaltet die Verwalter-Knöpfe frei. Der Gründer hat keinen
+  // eigenen Nachweis (er darf am Server immer) → bleibt false und nutzt canDelete.
+  useEffect(() => {
+    if (!spaceId || !actorDeviceId || !signingKey) return;
+    const identity = loadIdentity();
+    if (!identity?.privateKeyJwk) return;
+    const priv = identity.privateKeyJwk;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await fetchDelegationsFromServer({ spaceId, myDeviceId: actorDeviceId, myPrivateKeyJwk: priv, signingKey });
+      } catch { /* best-effort — der Live-Push hat den Nachweis evtl. schon gecacht */ }
+      const grant = await loadUsableDelegation(spaceId, actorDeviceId, CAP_MANAGE);
+      if (!cancelled) setHasManageGrant(!!grant);
+    })();
+    return () => { cancelled = true; };
+  }, [spaceId, actorDeviceId, signingKey]);
+
+  // 418y (Ablauf-Modell, Kern): Solange eine Rolle im gründer-lokalen Merker
+  // „darf verwalten" steht, erneuert der Gründer beim Raum-Öffnen die Nachweise,
+  // bevor sie ablaufen (< 7 Tage Rest) — und stellt neu beigetretenen Rollen-
+  // Mitgliedern einen aus. Entfernt der Gründer die Rolle (Merker), wird nicht
+  // mehr erneuert → der Nachweis läuft nach ≤ TTL (30 Tage) ab (= „entziehen").
+  // Einmal je Raum, best-effort.
+  const renewRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isFounder || !signingKey || !spaceId || !actorDeviceId) return;
+    if (renewRef.current === spaceId) return; // schon erneuert für diesen Raum
+    const policy = loadDelegationPolicy(spaceId);
+    if (!policy || policy.roles.length === 0) return;
+    const identity = loadIdentity();
+    if (!identity?.publicKeyJwk) return;
+    const founderPublicKeyJwk = identity.publicKeyJwk;
+    const targets = spaceMembers
+      .filter((m) => m.role && policy.roles.includes(m.role) && m.deviceId && m.deviceId !== actorDeviceId)
+      .map((m) => m.deviceId);
+    if (targets.length === 0) return;
+    const RENEW_THRESHOLD_MS = 7 * 86_400_000;
+    const issued = new Set(policy.issuedDeviceIds);
+    const hasNewMember = targets.some((id) => !issued.has(id));
+    const expiringSoon = !policy.expiresAt || policy.expiresAt - Date.now() < RENEW_THRESHOLD_MS;
+    if (!hasNewMember && !expiringSoon) return;
+    renewRef.current = spaceId;
+    void (async () => {
+      try {
+        const result = await distributeDelegation({
+          spaceId, granteeDeviceIds: targets, signingKey,
+          founderDeviceId: actorDeviceId, founderPublicKeyJwk,
+        });
+        saveDelegationPolicy(spaceId, {
+          roles: policy.roles,
+          issuedDeviceIds: result.delivered,
+          lastIssuedAt: new Date().toISOString(),
+          expiresAt: Date.now() + DEFAULT_TTL_DAYS * 86_400_000,
+        });
+      } catch {
+        // Erneuerung fehlgeschlagen — Merker bleibt unverändert, das nächste
+        // Öffnen versucht es erneut.
+        renewRef.current = null;
+      }
+    })();
+  }, [isFounder, signingKey, spaceId, actorDeviceId, spaceMembers]);
 
   // 418h: Schloss-Marker — welche der aktuell sichtbaren Ordner hat der Gründer
   // eingeschränkt (gründer-lokaler Merker)? Nur relevant mit Verwaltungs-Rolle.
@@ -1012,10 +1109,10 @@ export default function SpaceCloudTab({
   // Einträge entfernen. Der Server prüft die Identität via Signatur, aber
   // nicht die Rolle — also blocken wir hier client-seitig.
   const canDeleteEntry = useCallback((entry: ListEntry): boolean => {
-    if (canDelete) return true;
+    if (effectiveCanDelete) return true; // 418y: Gründer/Admin ODER Delegierter
     if (!canWrite) return false;
     return entry.createdBy === actorDeviceId;
-  }, [canDelete, canWrite, actorDeviceId]);
+  }, [effectiveCanDelete, canWrite, actorDeviceId]);
 
   // 1224b: Provider-Chain laden + speichern. Schreibrecht ist die Voraussetzung.
   const openChainSheet = useCallback(async (folderId: string, name: string) => {
@@ -1168,6 +1265,83 @@ export default function SpaceCloudTab({
     }
   }, [shareTarget, signingKey, shareMode, shareRoles, shareMembers, spaceMembers, spaceId, actorDeviceId, t]);
 
+  // ── 418y: „Wer darf verwalten" (nur Gründer) ────────────────────────────────
+  const openDelegationDialog = useCallback(() => {
+    const policy = loadDelegationPolicy(spaceId);
+    setDelegationRoles(new Set(policy?.roles ?? []));
+    setDelegationError(null);
+    setDelegationNotice(null);
+    setDelegationOpen(true);
+  }, [spaceId]);
+
+  const toggleDelegationRole = useCallback((role: string, on: boolean) => {
+    setDelegationRoles((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(role); else next.delete(role);
+      return next;
+    });
+  }, []);
+
+  const handleDelegationSave = useCallback(async () => {
+    if (!signingKey) return;
+    const identity = loadIdentity();
+    if (!identity?.publicKeyJwk) return;
+    const founderPublicKeyJwk = identity.publicKeyJwk;
+    const roles = Array.from(delegationRoles);
+    // Zielmenge: aktuelle Mitglieder der gewählten Rollen (ohne Gründer selbst).
+    const targets = spaceMembers
+      .filter((m) => m.role && delegationRoles.has(m.role) && m.deviceId && m.deviceId !== actorDeviceId)
+      .map((m) => m.deviceId);
+    setDelegationBusy(true);
+    setDelegationError(null);
+    setDelegationNotice(null);
+    try {
+      if (roles.length === 0) {
+        // Keine Rolle mehr berechtigt → Merker leeren, nichts mehr erneuern.
+        // Bereits ausgestellte Nachweise laufen über die TTL (30 Tage) ab.
+        clearDelegationPolicy(spaceId);
+        renewRef.current = spaceId;
+        setDelegationNotice(t('spaceCloud.delegation.savedNone'));
+        return;
+      }
+      if (targets.length === 0) {
+        // Rollen gewählt, aber (noch) keine Mitglieder darin — Merker setzen,
+        // die Nachweise folgen automatisch, sobald jemand die Rolle hat.
+        saveDelegationPolicy(spaceId, {
+          roles, issuedDeviceIds: [], lastIssuedAt: new Date().toISOString(), expiresAt: 0,
+        });
+        renewRef.current = null; // Auto-Erneuerung darf greifen, sobald Mitglieder da sind
+        setDelegationNotice(t('spaceCloud.delegation.saved', { count: 0 }));
+        return;
+      }
+      const result = await distributeDelegation({
+        spaceId, granteeDeviceIds: targets, signingKey,
+        founderDeviceId: actorDeviceId, founderPublicKeyJwk,
+      });
+      saveDelegationPolicy(spaceId, {
+        roles,
+        issuedDeviceIds: result.delivered,
+        lastIssuedAt: new Date().toISOString(),
+        expiresAt: Date.now() + DEFAULT_TTL_DAYS * 86_400_000,
+      });
+      renewRef.current = spaceId; // frisch verteilt → diese Sitzung nicht erneut
+      if (result.skippedNoKey.length > 0) {
+        const names = result.skippedNoKey
+          .map((id) => spaceMembers.find((m) => m.deviceId === id)?.displayName || id)
+          .join(', ');
+        setDelegationNotice(t('spaceCloud.delegation.savedWithSkipped', {
+          count: result.delivered.length, names,
+        }));
+      } else {
+        setDelegationNotice(t('spaceCloud.delegation.saved', { count: result.delivered.length }));
+      }
+    } catch (err) {
+      setDelegationError(err instanceof Error ? err.message : t('spaceCloud.delegation.error'));
+    } finally {
+      setDelegationBusy(false);
+    }
+  }, [signingKey, delegationRoles, spaceMembers, spaceId, actorDeviceId, t]);
+
   const handleDelete = useCallback(async (entry: ListEntry) => {
     if (!signingKey) return;
     if (!canDeleteEntry(entry)) return;
@@ -1282,7 +1456,7 @@ export default function SpaceCloudTab({
   // Rollen-Gating (canWrite/canDelete) bleibt identisch zur Liste.
   const fileMenuItems = useCallback((file: SpaceCloudFile): ReactNode => {
     const pendingId = pendingByFileId.get(file.id)?.id;
-    const allowedDelete = canDelete || (canWrite && file.created_by_device_id === actorDeviceId);
+    const allowedDelete = effectiveCanDelete || (canWrite && file.created_by_device_id === actorDeviceId);
     return (
       <>
         <DropdownMenu.Item
@@ -1358,12 +1532,12 @@ export default function SpaceCloudTab({
         )}
       </>
     );
-  }, [pendingByFileId, canDelete, canWrite, actorDeviceId, handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, openDecideForFile, handleDelete, t]);
+  }, [pendingByFileId, canDelete, effectiveCanDelete, canWrite, actorDeviceId, handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, openDecideForFile, handleDelete, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   // Sichtbar nur, wenn es überhaupt eine Aktion gibt (mirror der Listen-Logik).
   const renderFileMenu = useCallback((file: SpaceCloudFile): ReactNode => {
-    const allowedDelete = canDelete || (canWrite && file.created_by_device_id === actorDeviceId);
+    const allowedDelete = effectiveCanDelete || (canWrite && file.created_by_device_id === actorDeviceId);
     if (!canWrite && !allowedDelete) return null;
     return (
       <DropdownMenu.Root>
@@ -1386,7 +1560,7 @@ export default function SpaceCloudTab({
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
     );
-  }, [fileMenuItems, canWrite, canDelete, actorDeviceId, t]);
+  }, [fileMenuItems, canWrite, effectiveCanDelete, actorDeviceId, t]);
 
   if (!canRead) {
     return (
@@ -1415,6 +1589,19 @@ export default function SpaceCloudTab({
           ))}
         </nav>
         <div className="flex items-center gap-2 shrink-0">
+          {/* 418y: „Wer darf verwalten" — nur der Gründer kann gültige
+              Verwalter-Nachweise ausstellen. */}
+          {isFounder && (
+            <button
+              type="button"
+              onClick={openDelegationDialog}
+              aria-label={t('spaceCloud.delegation.menu')}
+              title={t('spaceCloud.delegation.menu')}
+              className="p-2 rounded-full text-gray-300 hover:text-white hover:bg-white/10 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+            >
+              <ShieldCheck size={18} aria-hidden="true" />
+            </button>
+          )}
           {/* 1226b: Aufräum-Filter. */}
           <button
             type="button"
@@ -1544,7 +1731,7 @@ export default function SpaceCloudTab({
               <ArrowLeft className="rtl-mirror" size={16} aria-hidden="true" />
               <span>{spaceName}</span>
             </button>
-            {canDelete && (
+            {effectiveCanDelete && (
               <button
                 type="button"
                 onClick={() => void handleSpaceEmptyTrash()}
@@ -1563,7 +1750,7 @@ export default function SpaceCloudTab({
             </h2>
             <p className="text-xs text-gray-400 mt-1">{t('spaceCloud.trash.intro')}</p>
           </div>
-          {!canDelete && (
+          {!effectiveCanDelete && (
             <p className="text-xs text-gray-400 px-1 py-2">{t('spaceCloud.trash.noAccess')}</p>
           )}
           {trashError && (
@@ -1606,29 +1793,33 @@ export default function SpaceCloudTab({
                       )}
                     </div>
                   </div>
+                  {/* 418y: Wiederherstellen ist eine delegierte Verwalter-Aktion
+                      (Gründer/Admin ODER Delegierter). Endgültiges Löschen (Purge)
+                      bleibt vorerst gründer-exklusiv (Server-Endpunkt noch nicht
+                      delegiert) → an `canDelete`. */}
+                  {effectiveCanDelete && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSpaceRestore(file)}
+                      disabled={busy === `restore-${file.id}`}
+                      aria-label={t('spaceCloud.trash.restoreAria', { name: file.name })}
+                      className="flex items-center gap-2 px-3 py-2 text-xs text-teal-200 bg-teal-900/40 hover:bg-teal-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                    >
+                      <Undo2 size={14} aria-hidden="true" />
+                      <span className="hidden sm:inline">{t('spaceCloud.trash.restore')}</span>
+                    </button>
+                  )}
                   {canDelete && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => void handleSpaceRestore(file)}
-                        disabled={busy === `restore-${file.id}`}
-                        aria-label={t('spaceCloud.trash.restoreAria', { name: file.name })}
-                        className="flex items-center gap-2 px-3 py-2 text-xs text-teal-200 bg-teal-900/40 hover:bg-teal-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] min-w-[44px]"
-                      >
-                        <Undo2 size={14} aria-hidden="true" />
-                        <span className="hidden sm:inline">{t('spaceCloud.trash.restore')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleSpacePurge(file)}
-                        disabled={busy === `purge-${file.id}`}
-                        aria-label={t('spaceCloud.trash.purgeAria', { name: file.name })}
-                        className="flex items-center gap-2 px-3 py-2 text-xs text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px] min-w-[44px]"
-                      >
-                        <Trash2 size={14} aria-hidden="true" />
-                        <span className="hidden sm:inline">{t('spaceCloud.trash.purge')}</span>
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => void handleSpacePurge(file)}
+                      disabled={busy === `purge-${file.id}`}
+                      aria-label={t('spaceCloud.trash.purgeAria', { name: file.name })}
+                      className="flex items-center gap-2 px-3 py-2 text-xs text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      <span className="hidden sm:inline">{t('spaceCloud.trash.purge')}</span>
+                    </button>
                   )}
                 </li>
               ))}
@@ -1671,7 +1862,7 @@ export default function SpaceCloudTab({
           </div>
           <h3 className="text-sm font-semibold text-white">{t('spaceCloud.emptyTitle')}</h3>
           <p className="text-gray-400 max-w-xs text-xs leading-relaxed">{t(canWrite ? 'spaceCloud.emptyHintWrite' : 'spaceCloud.emptyHintRead')}</p>
-          {currentParentId === null && canDelete && (
+          {currentParentId === null && effectiveCanDelete && (
             <button
               type="button"
               onClick={() => setShowTrash(true)}
@@ -1755,7 +1946,7 @@ export default function SpaceCloudTab({
           onKeyDown={handleListKeyDown}
           className="space-y-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
         >
-          {currentParentId === null && canDelete && (
+          {currentParentId === null && effectiveCanDelete && (
             <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-gray-800/60">
               <button
                 type="button"
@@ -2164,6 +2355,83 @@ export default function SpaceCloudTab({
           <Button onClick={() => void handleShareSave()} disabled={shareBusy}>
             {shareBusy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
             {t('spaceCloud.share.save')}
+          </Button>
+        </div>
+      </CenteredDialog>
+
+      {/* 418y (Schritt 4/4): „Wer darf verwalten" — der Gründer gibt Rollen das
+          Verwalter-Recht (Löschen, Wiederherstellen, Speicher-Kette, Aufbewahrung,
+          Markierungen). Speichern verteilt einen signierten Nachweis an die
+          aktuellen Mitglieder der gewählten Rollen; der Server prüft nur die
+          Gründer-Signatur und führt keine Rechte-Liste. */}
+      <CenteredDialog
+        open={delegationOpen}
+        onClose={() => setDelegationOpen(false)}
+        size="md"
+        className="max-h-[85vh] flex flex-col"
+      >
+        <DialogTitle className="text-lg font-bold text-white mb-1 flex items-center gap-2">
+          <ShieldCheck size={18} aria-hidden="true" className="text-teal-400" />
+          {t('spaceCloud.delegation.title')}
+        </DialogTitle>
+        <DialogDescription className="text-sm text-gray-400 mb-4">
+          {t('spaceCloud.delegation.desc')}
+        </DialogDescription>
+
+        <div className="flex-1 overflow-y-auto space-y-4">
+          <div>
+            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">{t('spaceCloud.delegation.rolesHeading')}</h3>
+            {availableRoles.filter((r) => r !== 'founder').length === 0 ? (
+              <p className="text-xs text-gray-500 px-1">{t('spaceCloud.delegation.noRoles')}</p>
+            ) : (
+              <ul className="space-y-1">
+                {availableRoles.map((role) => {
+                  const isFounderRole = role === 'founder';
+                  return (
+                    <li key={`delegation-role-${role}`}>
+                      <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-900 min-h-[44px]">
+                        <span className="min-w-0">
+                          <span className="block text-sm text-white truncate">{roleLabel(role)}</span>
+                          {isFounderRole && (
+                            <span className="block text-xs text-gray-500 mt-0.5">{t('spaceCloud.delegation.founderAlways')}</span>
+                          )}
+                        </span>
+                        <Toggle
+                          tone="teal"
+                          checked={isFounderRole ? true : delegationRoles.has(role)}
+                          disabled={isFounderRole || delegationBusy}
+                          onChange={(on) => toggleDelegationRole(role, on)}
+                          aria-label={t('spaceCloud.delegation.toggleRoleAria', { role: roleLabel(role) })}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <p className="text-xs text-gray-500 leading-relaxed">{t('spaceCloud.delegation.revokeHint')}</p>
+
+          {delegationError && (
+            <div role="alert" className="p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-200 text-xs">
+              {delegationError}
+            </div>
+          )}
+          {delegationNotice && (
+            <div role="status" className="p-3 bg-amber-900/40 border border-amber-700 rounded-lg text-amber-100 text-xs">
+              {delegationNotice}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-gray-700">
+          <Button variant="secondary" onClick={() => setDelegationOpen(false)} disabled={delegationBusy}>
+            {delegationNotice ? t('common.close') : t('common.cancel')}
+          </Button>
+          <Button onClick={() => void handleDelegationSave()} disabled={delegationBusy}>
+            {delegationBusy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+            {t('spaceCloud.delegation.save')}
           </Button>
         </div>
       </CenteredDialog>

@@ -7365,6 +7365,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           canRead={cloudCanRead}
                           canWrite={cloudCanWrite}
                           canDelete={cloudCanDelete}
+                          isFounder={myRole === "founder"}
                           spaceMembers={(selectedSpace.members ?? []).map((m) => ({
                             deviceId: m.deviceId,
                             displayName: m.displayName,

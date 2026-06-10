@@ -2267,6 +2267,22 @@
       "errorEmpty": "Wähle mindestens eine Rolle oder Person aus — oder nimm „Alle Mitglieder\".",
       "save": "Freigabe speichern",
       "savedWithSkipped": "Für {{count}} Person(en) freigegeben. Noch nicht erreichbar: {{names}} — die Freigabe folgt automatisch, sobald sie einmal mit dir online waren."
+    },
+    "delegation": {
+      "menu": "Verwalter-Rechte",
+      "title": "Wer darf verwalten",
+      "desc": "Lege fest, welche Rollen die Dateien des Hauses verwalten dürfen — also löschen, wiederherstellen, die Speicher-Kette ändern, Aufbewahrung einstellen und Markierungen setzen. Du gibst jeder gewählten Rolle einen unterschriebenen Erlaubnis-Schein. Der Server prüft nur deine Unterschrift und führt selbst keine Rechte-Liste.",
+      "rolesHeading": "Rollen",
+      "noRoles": "In diesem Haus gibt es außer dir noch keine Rollen, denen du das Verwalten geben könntest.",
+      "toggleRoleAria": "Rolle {{role}} darf verwalten",
+      "founderRole": "Gründer",
+      "founderAlways": "Du als Gründer darfst immer verwalten — das lässt sich nicht abschalten.",
+      "revokeHint": "Schalter ausschalten = Recht entziehen: Der Erlaubnis-Schein wird nicht mehr erneuert und läuft binnen 30 Tagen von selbst ab. Sofort und hart sperren kannst du eine Person nur über den Haus-Bann.",
+      "save": "Speichern",
+      "saved": "Gespeichert. {{count}} Mitglied(er) dürfen jetzt verwalten.",
+      "savedWithSkipped": "{{count}} Mitglied(er) dürfen jetzt verwalten. Noch nicht erreichbar: {{names}} — der Erlaubnis-Schein folgt automatisch, sobald sie einmal mit dir online waren.",
+      "savedNone": "Gespeichert. Keine Rolle darf mehr verwalten — bestehende Erlaubnis-Scheine laufen binnen 30 Tagen ab.",
+      "error": "Konnte die Verwalter-Rechte nicht speichern. Bitte später erneut versuchen."
     }
   },
   "spaces": {
