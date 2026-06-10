@@ -881,13 +881,38 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setSelectedChild(null);
           setFamilyRefreshBump(v => v + 1);
         } else {
-          setChildSettingToast('Verknüpfung konnte nicht gelöst werden.');
-          window.setTimeout(() => setChildSettingToast(null), 4000);
+          // 417o: Ehrliche, konkrete Meldung statt pauschalem „konnte nicht
+          // gelöst werden". Häufigster Fall ist invalid_signature: der Server
+          // kann den Verwalter-Schlüssel nicht live bestätigen — typisch bei
+          // einem Alt-Konto, das sich seit dem Signatur-Gate (281/374) nicht
+          // mehr selbst zertifiziert. Lösung wie kindseitig: Konto neu einrichten.
+          const err = await resp.json().catch(() => ({}));
+          const code = (err && typeof err === 'object' ? (err as { error?: string }).error : '') || '';
+          console.error('child-unlink Fehler:', resp.status, code);
+          let msg: string;
+          switch (code) {
+            case 'invalid_signature':
+              msg = 'Verknüpfung lösen geht gerade nicht: Dein Verwalter-Konto lässt sich nicht bestätigen. Bitte richte dein Konto einmal neu ein (abmelden und neu anmelden) und versuche es dann erneut.';
+              break;
+            case 'not_guardian':
+              msg = 'Du bist nicht als Verwalter dieses Kindes hinterlegt.';
+              break;
+            case 'timestamp_expired':
+              msg = 'Die Uhrzeit deines Geräts weicht zu stark ab. Bitte Datum und Uhrzeit prüfen und erneut versuchen.';
+              break;
+            case 'child_not_found':
+              msg = 'Dieses Kind ist nicht mehr verknüpft.';
+              break;
+            default:
+              msg = 'Verknüpfung konnte nicht gelöst werden.';
+          }
+          setChildSettingToast(msg);
+          window.setTimeout(() => setChildSettingToast(null), 7000);
         }
       } catch (err) {
         console.error('child-unlink Fehler:', err);
-        setChildSettingToast('Verknüpfung konnte nicht gelöst werden.');
-        window.setTimeout(() => setChildSettingToast(null), 4000);
+        setChildSettingToast('Verknüpfung konnte nicht gelöst werden — keine Verbindung zum Server.');
+        window.setTimeout(() => setChildSettingToast(null), 5000);
       }
       setUnlinking(false);
     };
