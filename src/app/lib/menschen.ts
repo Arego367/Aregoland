@@ -6,6 +6,7 @@ import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
+import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadContactRequests } from "@/app/lib/contact-requests";
 import { resolveContactRequestName } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
@@ -139,6 +140,27 @@ export function buildMenschenEntries(): MenschenEntry[] {
     if (!sp) continue;
     if (sp.displayName) entry.name = sp.displayName;
     if (sp.avatarBase64) entry.avatar = sp.avatarBase64;
+  }
+
+  // 417u: Verknüpfte Kinder mit ihrem Verwalter-Namen anzeigen. Die Menschen-Liste
+  // las den Namen bisher nur aus dem Kontakt-Eintrag (`StoredContact.displayName`)
+  // und den geteilten Profilen — beide werden NICHT aktualisiert, wenn der Verwalter
+  // im Tab „Verknüpfte Kinder" einen Namen vergibt. Der dort gesetzte Name landet im
+  // dauerhaften (geräte-synchronen) `linked_children`-Cache; genau den überlagern wir
+  // hier, damit das Kind unter Menschen mit Namen statt der langen Geräte-ID erscheint.
+  // childId === Kontakt-deviceId (siehe getChildPublicKey). Greift nur bei echtem
+  // Namen — fällt der Cache-Name auf die childId (= Geräte-ID) zurück, lassen wir den
+  // bestehenden (z.B. geteilten) Namen stehen.
+  for (const child of loadLinkedChildren()) {
+    const entry = byId.get(child.childId);
+    if (!entry || entry.kind !== "person") continue;
+    const name = child.displayName?.trim();
+    if (!name || name === child.childId) continue; // nur die nackte Geräte-ID → nichts besser
+    // Echter, vom Verwalter vergebener Name (nicht der AL-ID-Fallback): überall
+    // anzeigen, auch über einen geteilten Namen. Liegt nur die AL-ID vor, ersetzt
+    // sie ausschließlich die nackte Geräte-ID — ein geteilter Name bleibt stehen.
+    const isRealName = name !== (child.alId ?? "").trim();
+    if (isRealName || entry.name === entry.id) entry.name = name;
   }
 
   // 74: Kontakte mit gelöschtem Konto als „Gelöschtes Konto" ohne Bild zeigen —

@@ -252,11 +252,15 @@ export default function MenschenScreen({
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("aregoland-contact-requests-changed", refresh);
     window.addEventListener("aregoland-contact-shares-changed", refresh);
+    // 417u: Kind-Namen werden über linked_children überlagert — bei Namens-Änderung
+    // (FamilyTab → reapplyChildProfilesToCache) die Liste neu aufbauen.
+    window.addEventListener("aregoland-linked-children-updated", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-contact-requests-changed", refresh);
       window.removeEventListener("aregoland-contact-shares-changed", refresh);
+      window.removeEventListener("aregoland-linked-children-updated", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
