@@ -31,8 +31,14 @@
  * daraus beim Up-/Download den passenden Schlüssel.
  */
 import type { SigningKey } from '@/app/auth/crypto';
-import { wrapFolderKeyForRecipient, unwrapFolderKey, type FolderKey } from '@/app/lib/space-cloud-folder-key';
-import { cacheFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
+import {
+  wrapFolderKeyForRecipient,
+  unwrapFolderKey,
+  generateFolderKey,
+  SPACE_NAME_FOLDER_ID,
+  type FolderKey,
+} from '@/app/lib/space-cloud-folder-key';
+import { cacheFolderKey, loadLatestFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { storeFolderKeyBlobs, fetchFolderKeyBlobs, type WrappedFolderKeyEntry } from '@/app/lib/space-cloud-api';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
@@ -145,6 +151,40 @@ export async function distributeFolderKey(args: {
   }
 
   return { delivered, skippedNoKey };
+}
+
+/**
+ * 418m — Stellt sicher, dass für einen kleinen Raum (ohne MLS-Gruppe) ein
+ * Space-Namens-Schlüssel existiert und an alle Mitglieder verteilt ist, bevor
+ * ein Datei-/Ordner-Name verschlüsselt wird (`encryptSpaceCloudName` zieht ihn
+ * dann aus dem Cache). In MLS-Räumen deckt der Per-Epoch-Schlüssel die Namen
+ * (`enc:sn1:`) — dort ist diese Funktion ein No-op (der Aufrufer ruft sie nur
+ * für kleine Räume, ohne MLS-Group-State).
+ *
+ * Idempotent: liegt schon ein Namens-Schlüssel im Cache, passiert nichts (keine
+ * erneute Verteilung). Erst-Aufruf erzeugt eine Generation und verteilt sie über
+ * `distributeFolderKey` an alle aktuellen Mitglieder. Nur der Gründer (einziger
+ * Schreiber im kleinen Raum, Sofort-Riegel) ruft das im Schreibpfad auf.
+ */
+export async function ensureSpaceNameKey(args: {
+  spaceId: string;
+  recipientDeviceIds: string[];
+  signingKey: SigningKey;
+  founderDeviceId: string;
+}): Promise<FolderKey> {
+  const { spaceId, recipientDeviceIds, signingKey, founderDeviceId } = args;
+  const existing = await loadLatestFolderKey(spaceId, SPACE_NAME_FOLDER_ID);
+  if (existing) return existing;
+  const nameKey = generateFolderKey();
+  await distributeFolderKey({
+    spaceId,
+    folderId: SPACE_NAME_FOLDER_ID,
+    folderKey: nameKey,
+    recipientDeviceIds,
+    signingKey,
+    founderDeviceId,
+  });
+  return nameKey;
 }
 
 /**

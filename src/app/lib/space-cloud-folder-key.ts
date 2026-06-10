@@ -191,3 +191,75 @@ export function isFolderKeyBlob(buf: Uint8Array): boolean {
 export function plaintextSizeFromFolderEncrypted(encryptedSize: number): number {
   return Math.max(0, encryptedSize - HEADER_LEN - GCM_TAG_BYTES);
 }
+
+/**
+ * 418m — Sentinel-„Ordner"-Id für den Space-Namens-Schlüssel kleiner Räume.
+ *
+ * Räume unter der MLS-Schwelle haben kein Gruppen-Secret; ihre Datei-/Ordner-
+ * Namen liefen darum bisher Klartext (`space-cloud-crypto.ts`, sn1-Fallback) —
+ * der Server sah sie. Statt eines pro-Ordner-Schlüssels (Ordner sind in kleinen
+ * Räumen erst nach einem Upload mit einem Schlüssel versorgt, der Raum-Wurzel
+ * fehlt einer ganz) bekommt der Raum EINEN Namens-Schlüssel — analog zum
+ * einen Per-Epoch-MLS-Schlüssel, der bei großen Räumen alle Namen deckt. Er
+ * lebt in der bestehenden Ordner-Schlüssel-Infrastruktur (Cache + Verteilung)
+ * unter dieser Sentinel-Id. Echte Ordner tragen server-vergebene IDs, die nie
+ * mit diesem Wert kollidieren.
+ */
+export const SPACE_NAME_FOLDER_ID = '__space-names__';
+
+const NAME_PREFIX_FN1 = 'enc:fn1:';
+
+/** True, wenn der gespeicherte Name mit einem Ordner-Schlüssel verschlüsselt ist
+ *  (Format `enc:fn1:<keyId>:<base64>`). Abgrenzung zum MLS-Namen (`enc:sn1:`). */
+export function isFolderKeyName(stored: string): boolean {
+  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_FN1);
+}
+
+/** Zieht die `keyId` aus einem `enc:fn1:`-Namen — der Leser lädt damit den
+ *  passenden gecachten Schlüssel. `null`, wenn der String kein fn1-Name ist. */
+export function folderKeyIdFromName(stored: string): string | null {
+  if (!isFolderKeyName(stored)) return null;
+  const rest = stored.slice(NAME_PREFIX_FN1.length);
+  const sep = rest.indexOf(':');
+  if (sep <= 0) return null; // keyId darf nicht leer sein
+  return rest.slice(0, sep);
+}
+
+/**
+ * Verschlüsselt einen Datei-/Ordner-Namen mit dem Ordner-Schlüssel (analog zum
+ * Inhalt, SFv1, aber als String-Format). Die `keyId` reist im Klartext-Präfix
+ * mit, damit der Leser den passenden gecachten Schlüssel zieht — wie die `epoch`
+ * beim MLS-Namen (`enc:sn1:`).
+ *
+ * Format: `enc:fn1:` + keyId + `:` + base64( IV(12) || ciphertext+GCM-Tag ).
+ */
+export async function encryptNameWithFolderKey(folderKey: FolderKey, name: string): Promise<string> {
+  if (!crypto?.subtle) throw new Error('space_cloud_folder_key_subtle_unavailable');
+  if (folderKey.keyId.includes(':')) throw new Error('space_cloud_folder_key_id_has_colon');
+  const key = await importAesKey(folderKey, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const ctBuf = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource }, key, new TextEncoder().encode(name) as BufferSource,
+  );
+  const ct = new Uint8Array(ctBuf);
+  const out = new Uint8Array(IV_BYTES + ct.length);
+  out.set(iv, 0);
+  out.set(ct, IV_BYTES);
+  return `${NAME_PREFIX_FN1}${folderKey.keyId}:${b64Encode(out)}`;
+}
+
+/** Entschlüsselt einen `enc:fn1:`-Namen mit dem (gecachten) Ordner-Schlüssel. */
+export async function decryptNameWithFolderKey(folderKey: FolderKey, stored: string): Promise<string> {
+  if (!crypto?.subtle) throw new Error('space_cloud_folder_key_subtle_unavailable');
+  if (!isFolderKeyName(stored)) throw new Error('space_cloud_folder_key_name_not_fn1');
+  const rest = stored.slice(NAME_PREFIX_FN1.length);
+  const sep = rest.indexOf(':');
+  if (sep <= 0) throw new Error('space_cloud_folder_key_name_malformed');
+  const raw = b64Decode(rest.slice(sep + 1));
+  if (raw.length < IV_BYTES + GCM_TAG_BYTES) throw new Error('space_cloud_folder_key_name_too_small');
+  const key = await importAesKey(folderKey, ['decrypt']);
+  const iv = raw.slice(0, IV_BYTES);
+  const ct = raw.slice(IV_BYTES);
+  const ptBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+  return new TextDecoder().decode(ptBuf);
+}

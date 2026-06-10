@@ -47,6 +47,14 @@ import {
   loadEpochSecret,
   type CachedEpochSecret,
 } from '@/app/lib/mls/cloud-exporter-cache';
+import {
+  SPACE_NAME_FOLDER_ID,
+  isFolderKeyName,
+  folderKeyIdFromName,
+  encryptNameWithFolderKey,
+  decryptNameWithFolderKey,
+} from '@/app/lib/space-cloud-folder-key';
+import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 
 const MAGIC = new Uint8Array([0x53, 0x43, 0x76, 0x31]); // "SCv1"
 const IV_BYTES = 12;
@@ -167,9 +175,16 @@ export function plaintextSizeFromEncrypted(encryptedSize: number): number {
  *
  * Format: `enc:sn1:` + <epoch> + `:` + base64( IV(12) || ciphertext+GCM-Tag ).
  *
- * Klartext-Fallback: Räume unter der MLS-Schwelle (kein Group-State) haben
- * keinen Schlüssel — dort bleibt der Name Klartext, symmetrisch zum Inhalt
- * (`mls_epoch = null`).
+ * 418m — Kleine Räume (unter der MLS-Schwelle, kein Group-State) haben keinen
+ * Epoch-Schlüssel. Statt des früheren Klartext-Fallbacks nutzen sie jetzt den
+ * Space-Namens-Schlüssel (`SPACE_NAME_FOLDER_ID`, ein Ordner-Schlüssel in der
+ * 418f-Infrastruktur), Format `enc:fn1:<keyId>:<base64>`. Damit sieht der Server
+ * auch in kleinen Räumen keine Namen mehr — das letzte Klartext-Loch der Wolke.
+ * Echter Klartext bleibt nur noch für Alt-Daten ohne Präfix. Der Schlüssel wird
+ * vom Gründer über die Haus-Sync verteilt (`ensureSpaceNameKey`, Aufrufer-Seite);
+ * ist er beim Verschlüsseln noch nicht da, fällt der Name defensiv auf Klartext
+ * zurück (sollte nicht passieren, weil der Aufrufer vorher `ensureSpaceNameKey`
+ * abwartet).
  */
 const NAME_PREFIX_SN1 = 'enc:sn1:';
 
@@ -193,7 +208,14 @@ export function isEncryptedSpaceCloudName(stored: string): boolean {
 export async function encryptSpaceCloudName(spaceId: string, name: string): Promise<string> {
   const registrationId = await getMlsRegistrationId();
   const rec = await loadMlsGroupRecord(spaceId, registrationId);
-  if (!rec) return name; // Sub-MLS-Schwelle → Klartext-Fallback (wie der Inhalt)
+  if (!rec) {
+    // 418m: Kleiner Raum ohne MLS → Space-Namens-Schlüssel (fn1). Der Aufrufer
+    // (`ensureSpaceNameKey`) hat ihn vorher erzeugt + verteilt; ist er trotzdem
+    // nicht da, defensiver Klartext-Fallback wie früher.
+    const nameKey = await loadLatestFolderKey(spaceId, SPACE_NAME_FOLDER_ID);
+    if (!nameKey) return name;
+    return encryptNameWithFolderKey(nameKey, name);
+  }
   const epoch = rec.epoch;
   let cached = await loadEpochSecret(spaceId, epoch);
   if (!cached) {
@@ -216,6 +238,14 @@ export async function encryptSpaceCloudName(spaceId: string, name: string): Prom
 }
 
 export async function decryptSpaceCloudName(spaceId: string, stored: string): Promise<string> {
+  if (isFolderKeyName(stored)) {
+    // 418m: kleiner Raum, Name mit dem Space-Namens-Schlüssel verschlüsselt.
+    const keyId = folderKeyIdFromName(stored);
+    if (!keyId) throw new Error('space_cloud_crypto_name_bad_key_id');
+    const nameKey = await loadFolderKey(spaceId, SPACE_NAME_FOLDER_ID, keyId);
+    if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
+    return decryptNameWithFolderKey(nameKey, stored);
+  }
   if (!isEncryptedSpaceCloudName(stored)) return stored; // Klartext-Fallback / Alt-Daten
   const rest = stored.slice(NAME_PREFIX_SN1.length);
   const sep = rest.indexOf(':');

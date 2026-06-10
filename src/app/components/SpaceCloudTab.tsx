@@ -76,7 +76,7 @@ import {
   plaintextSizeFromFolderEncrypted,
 } from '@/app/lib/space-cloud-folder-key';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
-import { distributeFolderKey } from '@/app/lib/space-cloud-folder-key-sync';
+import { distributeFolderKey, ensureSpaceNameKey } from '@/app/lib/space-cloud-folder-key-sync';
 import {
   loadFolderSharePolicy, saveFolderSharePolicy, clearFolderSharePolicy,
   type FolderSharePolicy,
@@ -434,11 +434,25 @@ export default function SpaceCloudTab({
     setCrumbs((prev) => prev.slice(0, index + 1));
   }, []);
 
+  // 418m: Vor jedem namens-erzeugenden Schreibvorgang (Ordner anlegen/umbenennen,
+  // Datei-Upload) sicherstellen, dass ein Raum ohne MLS-Gruppe einen
+  // Space-Namens-Schlüssel hat — sonst liefe der Name Klartext (letztes
+  // Klartext-Loch). In MLS-Räumen deckt der Epoch-Schlüssel die Namen → No-op.
+  const ensureNameKey = useCallback(async () => {
+    if (!signingKey) return;
+    if (await hasSpaceCloudKey(spaceId)) return; // MLS-Raum → sn1-Pfad
+    const recipientDeviceIds = spaceMembers.map((m) => m.deviceId).filter(Boolean);
+    await ensureSpaceNameKey({
+      spaceId, recipientDeviceIds, signingKey, founderDeviceId: actorDeviceId,
+    });
+  }, [spaceId, signingKey, actorDeviceId, spaceMembers]);
+
   const handleCreateFolder = useCallback(async () => {
     const name = createName.trim();
     if (!name || !signingKey) return;
     setBusy('create');
     try {
+      await ensureNameKey(); // 418m
       await createSpaceFolder(signingKey, actorDeviceId, spaceId, name, currentParentId);
       setCreateDialogOpen(false);
       setCreateName('');
@@ -449,7 +463,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [createName, signingKey, actorDeviceId, spaceId, currentParentId, reload, t]);
+  }, [createName, signingKey, actorDeviceId, spaceId, currentParentId, reload, t, ensureNameKey]);
 
   // 1226b: Pending Cross-Owner-Adressat — wird gesetzt, BEVOR der File-Input
   // klickt, damit die Datei-Auswahl direkt im Cross-Owner-Pfad landet.
@@ -520,6 +534,7 @@ export default function SpaceCloudTab({
     setBusy('upload');
     setError(null);
     try {
+      await ensureNameKey(); // 418m — Datei-Name darf nicht Klartext liegen
       // ── Standard-Pfad: nur Haus-Wolke-Upload (kein Cross-Owner) ──────
       if (!recipient) {
         const upload = await getSpaceUploadUrl(signingKey, actorDeviceId, spaceId, currentParentId);
@@ -628,7 +643,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption]);
+  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, ensureNameKey]);
 
   // 1226b: Lösch-Kennzeichen-Setzen pro Haus-Wolke-Datei.
   const [deletableAfterTarget, setDeletableAfterTarget] = useState<SpaceCloudFile | null>(null);
@@ -940,6 +955,7 @@ export default function SpaceCloudTab({
     setBusy('rename');
     try {
       if (renameTarget.kind === 'folder') {
+        await ensureNameKey(); // 418m
         await renameSpaceFolder(signingKey, actorDeviceId, spaceId, renameTarget.id, newName);
       }
       setRenameTarget(null);
@@ -950,7 +966,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [renameTarget, renameName, signingKey, actorDeviceId, spaceId, reload]);
+  }, [renameTarget, renameName, signingKey, actorDeviceId, spaceId, reload, ensureNameKey]);
 
   // Löschen: founder/admin dürfen alles; andere Rollen dürfen nur eigene
   // Einträge entfernen. Der Server prüft die Identität via Signatur, aber
