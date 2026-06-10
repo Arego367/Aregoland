@@ -46,11 +46,16 @@ export interface ChildProfileEntry {
 /** Im Cache abgelegtes Subset des Server-`linked_children`-Eintrags. */
 export interface CachedLinkedChild {
   childId: string;
-  /** Anzeige-Name; fällt auf nickname/firstName/lastName/childId zurück. */
+  /** Anzeige-Name; fällt auf nickname/firstName/lastName/al_id/childId zurück. */
   displayName: string;
   firstName?: string;
   lastName?: string;
   nickname?: string;
+  /**
+   * Öffentliche AL-ID des Kindes (Format „AL-…", Aufgabe 417). Anzeige-Fallback
+   * vor der internen Geräte-ID (`childId`), wenn kein Name vorliegt.
+   */
+  alId?: string | null;
   /**
    * 368c: Verankerter P-256-Identitäts-Public-Key des Kindes (Anker 283). Quelle
    * für die Ende-zu-Ende-Verschlüsselung von Verwalter-Freigaben (Kontakt-/Raum-
@@ -65,6 +70,7 @@ interface RawLinkedChild {
   lastName?: string;
   nickname?: string;
   displayName?: string;
+  al_id?: string | null;
   public_key_jwk?: JsonWebKey | null;
 }
 
@@ -208,13 +214,17 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     if (!raw || typeof raw.child_id !== 'string' || !raw.child_id) continue;
     const childId = raw.child_id;
     const serverName = resolveServerName(raw);
-    const fallbackName = serverName || (profiles[childId] ? deriveProfileName(profiles[childId]) : '');
+    const profileName = profiles[childId] ? deriveProfileName(profiles[childId]) : '';
+    // 417: ohne Name fällt die Anzeige auf die öffentliche AL-ID, erst zuletzt
+    // auf die interne Geräte-ID (childId).
+    const fallbackName = serverName || profileName || raw.al_id || childId;
     cleaned.push({
       childId,
-      displayName: fallbackName || childId,
+      displayName: fallbackName,
       firstName: raw.firstName ?? profiles[childId]?.firstName,
       lastName: raw.lastName ?? profiles[childId]?.lastName,
       nickname: raw.nickname ?? profiles[childId]?.nickname,
+      alId: raw.al_id ?? null,
       publicKeyJwk: raw.public_key_jwk ?? null,
     });
   }
@@ -244,10 +254,10 @@ export function isMyChild(childId: string): boolean {
   return loadLinkedChildren().some((c) => c.childId === childId);
 }
 
-/** Anzeige-Name für ein verknüpftes Kind. Fällt auf `childId` zurück. */
+/** Anzeige-Name für ein verknüpftes Kind. Fällt auf AL-ID, dann `childId` zurück. */
 export function getChildDisplayName(childId: string): string {
   const c = loadLinkedChildren().find((x) => x.childId === childId);
-  return c?.displayName || childId;
+  return c?.displayName || c?.alId || childId;
 }
 
 /**

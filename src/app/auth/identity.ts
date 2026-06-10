@@ -222,6 +222,13 @@ export interface LinkedChild {
   nickname_self_edit?: boolean;
   calls_enabled?: boolean;
   max_call_participants?: number;
+  /**
+   * Öffentliche AL-ID des Kindes (Format „AL-…", Aufgabe 359/417). Liegt als
+   * Anzeige-Schicht über der internen Geräte-ID (`child_id`). Wird in der
+   * Verwalter-Liste statt der Geräte-ID gezeigt, solange (noch) kein Kind-Name
+   * gesetzt ist. Kann null sein, falls das Kind-Konto noch keine AL-ID trägt.
+   */
+  al_id?: string | null;
   firstName?: string;
   lastName?: string;
   nickname?: string;

@@ -18516,10 +18516,14 @@ const server = createServer(async (req, res) => {
         // Anwesenheits-Signal mit (learned-identity-keys, Client). War das Kind nie
         // gemeinsam online, wartet die Eltern→Kind-Verschlüsselung — konsistent mit
         // „irgendwann beide erreichbar".
+        // 417: öffentliche AL-ID des Kindes mitliefern (LEFT JOIN al_id_registry,
+        // kind='person'). So zeigt die Verwalter-Liste die Aregoland-ID statt der
+        // internen Geräte-ID, solange (noch) kein Kind-Name vorliegt.
         const childRows = db.exec(
           `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit,
-                  ua.calls_enabled, ua.max_call_participants
+                  ua.calls_enabled, ua.max_call_participants, reg.al_id
            FROM user_auth ua
+           LEFT JOIN al_id_registry reg ON reg.device_id = ua.device_id AND reg.kind = 'person'
            WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
           [...guardianIds, ...guardianIds]
         );
@@ -18527,6 +18531,7 @@ const server = createServer(async (req, res) => {
           return {
             child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
             calls_enabled: !!r[3], max_call_participants: r[4] ?? 2,
+            al_id: r[5] ?? null,
           };
         }) : [];
 
@@ -21996,15 +22001,19 @@ wss.on('connection', (ws, req) => {
       // 374: KEIN Kind-Schlüssel mehr vom Server — analog /whoami. Nur Verknüpfung
       // + FSK; den P-256-Schlüssel des Kindes lernt der Verwalter live, wenn beide
       // online sind (Anwesenheits-Signal, learned-identity-keys im Client).
+      // 417: öffentliche AL-ID des Kindes mitliefern (LEFT JOIN al_id_registry,
+      // kind='person') — analog /whoami. Verwalter-Liste zeigt die Aregoland-ID
+      // statt der internen Geräte-ID, solange kein Kind-Name vorliegt.
       const linkedRows = db.exec(
-        `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit
+        `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit, reg.al_id
          FROM user_auth ua
+         LEFT JOIN al_id_registry reg ON reg.device_id = ua.device_id AND reg.kind = 'person'
          WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
         [...guardianIds, ...guardianIds]
       );
       const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => {
         return {
-          child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
+          child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2], al_id: r[3] ?? null,
         };
       }) : [];
 

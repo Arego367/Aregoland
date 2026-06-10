@@ -276,7 +276,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const childIdToName = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of linkedChildren) {
-      const display = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.displayName || c.child_id;
+      const display = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.displayName || c.al_id || c.child_id;
       map.set(c.child_id, display);
     }
     return map;
@@ -552,7 +552,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // ── Child Detail View ──
   const activeChild = selectedChild ? linkedChildren.find(c => c.child_id === selectedChild) : null;
   if (activeChild) {
-    const childDisplayName = [activeChild.firstName, activeChild.lastName].filter(Boolean).join(' ') || activeChild.displayName || activeChild.child_id;
+    const childDisplayName = [activeChild.firstName, activeChild.lastName].filter(Boolean).join(' ') || activeChild.displayName || activeChild.al_id || activeChild.child_id;
     const childInitial = (activeChild.firstName?.[0] || activeChild.child_id[0] || '?').toUpperCase();
     const childFsk = activeChild.fsk_stufe ?? 0;
     const isFsk16Plus = childFsk >= 16;
@@ -1024,8 +1024,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </div>
 
               <SettingsCard>
-                <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">Geräte-ID</p>
-                <p className="text-sm text-gray-400 font-mono">{activeChild.child_id}</p>
+                {/* 417: Öffentliche Aregoland-ID (AL-…) statt interner Geräte-ID —
+                    konsistent mit Profil/QR, wo der Nutzer überall die AL-ID sieht. */}
+                <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">Aregoland-ID</p>
+                <p className="text-sm text-gray-400 font-mono">{activeChild.al_id ?? activeChild.child_id}</p>
               </SettingsCard>
             </>}
 
@@ -1485,7 +1487,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               ) : (
                 <SettingsCard padding="none">
                   {linkedChildren.map((child) => {
-                    const name = [child.firstName, child.lastName].filter(Boolean).join(' ') || child.displayName || child.child_id;
+                    const name = [child.firstName, child.lastName].filter(Boolean).join(' ') || child.displayName || child.al_id || child.child_id;
                     const initial = (child.firstName?.[0] || child.child_id[0] || '?').toUpperCase();
                     return (
                       <button key={child.child_id} onClick={() => setSelectedChild(child.child_id)} className="w-full p-4 border-b border-gray-700/50 last:border-0 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start">
