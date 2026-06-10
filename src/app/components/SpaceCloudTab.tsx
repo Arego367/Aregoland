@@ -41,8 +41,10 @@ import {
   ShieldCheck, Signature,
   ArrowLeft, Undo2, History,
   Tag as TagIcon, Search,
+  KeyRound, Lock, Users,
 } from 'lucide-react';
 import Button from '@/app/components/Button';
+import Toggle from '@/app/components/Toggle';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
 import type { SigningKey } from '@/app/auth/crypto';
@@ -75,6 +77,10 @@ import {
 } from '@/app/lib/space-cloud-folder-key';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { distributeFolderKey } from '@/app/lib/space-cloud-folder-key-sync';
+import {
+  loadFolderSharePolicy, saveFolderSharePolicy, clearFolderSharePolicy,
+  type FolderSharePolicy,
+} from '@/app/lib/space-cloud-folder-share-policy';
 import { encryptForRecipient } from '@/app/lib/cross-owner-crypto';
 import {
   CloudFolderGalleryView, type GalleryFileItem,
@@ -207,6 +213,22 @@ export default function SpaceCloudTab({
   const [chainBusy, setChainBusy] = useState(false);
   const [chainError, setChainError] = useState<string | null>(null);
 
+  // 418h (Schritt 4/5): Ordner-Freigabe. Der Gründer wählt pro Ordner, wer ihn
+  // sehen darf — alle Mitglieder, oder nur bestimmte Rollen/Personen. Speichern
+  // erzeugt eine neue Schlüssel-Generation und verteilt sie (Schritt 2) nur an
+  // die gewählte Menge; wer nicht (mehr) gewählt ist, bekommt den neuen Schlüssel
+  // nicht — „Recht entziehen wirkt für künftige Daten". Die Auswahl ist ein
+  // gründer-lokaler Merker (Server bleibt blind, keine „wer-darf"-Liste).
+  const [shareTarget, setShareTarget] = useState<{ id: string; name: string } | null>(null);
+  const [shareMode, setShareMode] = useState<'all' | 'restricted'>('all');
+  const [shareRoles, setShareRoles] = useState<Set<string>>(new Set());
+  const [shareMembers, setShareMembers] = useState<Set<string>>(new Set());
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  // Ordner mit gründer-lokalem Einschränkungs-Merker → kleiner Schloss-Marker.
+  const [restrictedFolderIds, setRestrictedFolderIds] = useState<Set<string>>(new Set());
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
 
@@ -321,6 +343,20 @@ export default function SpaceCloudTab({
     [spaceMembers, actorDeviceId],
   );
 
+  // 418h: vorkommende Rollen im Haus (für die Freigabe-Auswahl „eine Rolle").
+  const availableRoles = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of spaceMembers) if (m.role) set.add(m.role);
+    return Array.from(set);
+  }, [spaceMembers]);
+
+  // 418h: Anzeigename einer Rolle — built-in via i18n, Custom-Rolle als Klartext.
+  const roleLabel = useCallback((role: string): string => {
+    const key = `spaces.role_${role}`;
+    const label = t(key);
+    return label === key ? role : label;
+  }, [t]);
+
   const reload = useCallback(async () => {
     if (!actorDeviceId || !spaceId) return;
     setLoading(true);
@@ -356,6 +392,18 @@ export default function SpaceCloudTab({
   }, [actorDeviceId, spaceId, currentParentId, canDelete, signingKey]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // 418h: Schloss-Marker — welche der aktuell sichtbaren Ordner hat der Gründer
+  // eingeschränkt (gründer-lokaler Merker)? Nur relevant mit Verwaltungs-Rolle.
+  useEffect(() => {
+    if (!canDelete) { setRestrictedFolderIds(new Set()); return; }
+    const next = new Set<string>();
+    for (const f of folders) {
+      const policy = loadFolderSharePolicy(spaceId, f.id);
+      if (policy && policy.mode === 'restricted') next.add(f.id);
+    }
+    setRestrictedFolderIds(next);
+  }, [folders, spaceId, canDelete]);
 
   // 1229a: Signatur-Zähler pro Datei laden (eine Anfrage pro Datei in der
   // aktuell sichtbaren Liste).
@@ -949,6 +997,120 @@ export default function SpaceCloudTab({
     }
   }, [chainTarget, signingKey, actorDeviceId, spaceId, t]);
 
+  // ── 418h: Ordner-Freigabe-Dialog öffnen + speichern ─────────────────────
+  const openShareDialog = useCallback((folderId: string, name: string) => {
+    if (!canDelete) return;
+    const policy = loadFolderSharePolicy(spaceId, folderId);
+    setShareTarget({ id: folderId, name });
+    setShareMode(policy?.mode ?? 'all');
+    setShareRoles(new Set(policy?.roles ?? []));
+    setShareMembers(new Set(policy?.memberDeviceIds ?? []));
+    setShareError(null);
+    setShareNotice(null);
+  }, [canDelete, spaceId]);
+
+  const toggleShareRole = useCallback((role: string, on: boolean) => {
+    setShareRoles((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(role); else next.delete(role);
+      return next;
+    });
+  }, []);
+
+  const toggleShareMember = useCallback((deviceId: string, on: boolean) => {
+    setShareMembers((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(deviceId); else next.delete(deviceId);
+      return next;
+    });
+  }, []);
+
+  const handleShareSave = useCallback(async () => {
+    if (!shareTarget || !signingKey) return;
+    // Empfänger-Menge bestimmen: alle Mitglieder, oder die Vereinigung aus den
+    // gewählten Rollen + einzeln gewählten Personen.
+    let recipientDeviceIds: string[];
+    if (shareMode === 'all') {
+      recipientDeviceIds = spaceMembers.map((m) => m.deviceId).filter(Boolean);
+    } else {
+      const set = new Set<string>();
+      for (const m of spaceMembers) {
+        if (m.role && shareRoles.has(m.role)) set.add(m.deviceId);
+      }
+      for (const id of shareMembers) set.add(id);
+      recipientDeviceIds = Array.from(set).filter(Boolean);
+    }
+    if (shareMode === 'restricted' && recipientDeviceIds.length === 0) {
+      setShareError(t('spaceCloud.share.errorEmpty'));
+      return;
+    }
+    const previousPolicy = loadFolderSharePolicy(spaceId, shareTarget.id);
+    // Additiv (Entscheidung 418d-A): einen Ordner-Schlüssel verteilen wir NUR,
+    // wenn eingeschränkt wird ODER eine bestehende Einschränkung wieder auf
+    // „alle" geöffnet wird (dann braucht es einen neuen Schlüssel für alle,
+    // damit künftige Uploads wieder für jeden lesbar sind). War der Ordner nie
+    // eingeschränkt, bleibt „alle Mitglieder" der Standard-Pfad (MLS bzw. der
+    // Klein-Raum-Schlüssel aus 418g) — keine Rotation nötig.
+    const needsDistribution = shareMode === 'restricted' || previousPolicy?.mode === 'restricted';
+    setShareBusy(true);
+    setShareError(null);
+    setShareNotice(null);
+    try {
+      // Neue Schlüssel-Generation → nur an die gewählte Menge verteilt. Wer
+      // rausfällt, behält alte Dateien (alter Schlüssel), sieht aber nichts
+      // Neues mehr (Schritt 2-Semantik „wirkt für künftige Daten").
+      let result = { delivered: [] as string[], skippedNoKey: [] as string[] };
+      let keyId = previousPolicy?.keyId ?? '';
+      if (needsDistribution) {
+        const folderKey = generateFolderKey();
+        result = await distributeFolderKey({
+          spaceId,
+          folderId: shareTarget.id,
+          folderKey,
+          recipientDeviceIds,
+          signingKey,
+          founderDeviceId: actorDeviceId,
+        });
+        keyId = folderKey.keyId;
+      }
+      if (shareMode === 'restricted') {
+        const policy: FolderSharePolicy = {
+          mode: 'restricted',
+          roles: Array.from(shareRoles),
+          memberDeviceIds: Array.from(shareMembers),
+          keyId,
+          setAt: new Date().toISOString(),
+        };
+        saveFolderSharePolicy(spaceId, shareTarget.id, policy);
+        setRestrictedFolderIds((prev) => new Set(prev).add(shareTarget.id));
+      } else {
+        // „Alle dürfen" → Einschränkung aufgehoben, Merker entfernen.
+        clearFolderSharePolicy(spaceId, shareTarget.id);
+        setRestrictedFolderIds((prev) => {
+          const next = new Set(prev);
+          next.delete(shareTarget.id);
+          return next;
+        });
+      }
+      // Rückmeldung: zugestellt + (ggf.) wer noch nicht erreichbar war.
+      if (result.skippedNoKey.length > 0) {
+        const names = result.skippedNoKey
+          .map((id) => spaceMembers.find((m) => m.deviceId === id)?.displayName || id)
+          .join(', ');
+        setShareNotice(t('spaceCloud.share.savedWithSkipped', {
+          count: result.delivered.length,
+          names,
+        }));
+      } else {
+        setShareTarget(null);
+      }
+    } catch (err) {
+      setShareError(err instanceof Error ? err.message : 'share_failed');
+    } finally {
+      setShareBusy(false);
+    }
+  }, [shareTarget, signingKey, shareMode, shareRoles, shareMembers, spaceMembers, spaceId, actorDeviceId, t]);
+
   const handleDelete = useCallback(async (entry: ListEntry) => {
     if (!signingKey) return;
     if (!canDeleteEntry(entry)) return;
@@ -960,6 +1122,7 @@ export default function SpaceCloudTab({
     try {
       if (entry.kind === 'folder') {
         await deleteSpaceFolder(signingKey, actorDeviceId, spaceId, entry.id);
+        clearFolderSharePolicy(spaceId, entry.id); // 418h: Freigabe-Merker mit aufräumen.
       } else {
         await deleteSpaceFile(signingKey, actorDeviceId, spaceId, entry.id);
       }
@@ -1589,6 +1752,14 @@ export default function SpaceCloudTab({
                           aria-label={t('cloud.sign.markerAria', { count: signatureCounts[entry.id] })}
                         />
                       )}
+                      {/* 418h: Schloss-Marker bei eingeschränkt freigegebenem Ordner. */}
+                      {entry.kind === 'folder' && restrictedFolderIds.has(entry.id) && (
+                        <Lock
+                          size={13}
+                          className="text-amber-400 shrink-0"
+                          aria-label={t('spaceCloud.share.restrictedMarker')}
+                        />
+                      )}
                     </div>
                     {entry.kind === 'file' && (
                       <div className="text-[11px] text-gray-500 space-y-0.5">
@@ -1690,6 +1861,18 @@ export default function SpaceCloudTab({
                           >
                             <Cloud size={16} aria-hidden="true" className="text-gray-400" />
                             <span>{t('cloud.providers.menuLabel')}</span>
+                          </DropdownMenu.Item>
+                        )}
+                        {/* 418h: Ordner-Freigabe — wer darf diesen Ordner sehen.
+                            Verwaltungs-Rolle (Gründer/Admin) wie die anderen
+                            steuernden Aktionen. */}
+                        {entry.kind === 'folder' && canDelete && (
+                          <DropdownMenu.Item
+                            onSelect={() => openShareDialog(entry.id, entry.name)}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          >
+                            <KeyRound size={16} aria-hidden="true" className="text-gray-400" />
+                            <span>{t('spaceCloud.share.menu')}</span>
                           </DropdownMenu.Item>
                         )}
                         {/* 270b: Datei-Aktionen aus der geteilten `fileMenuItems`-
@@ -1809,6 +1992,123 @@ export default function SpaceCloudTab({
           ? (provider, config) => testCloudProviderConnection(signingKey, actorDeviceId, provider, config)
           : undefined}
       />
+
+      {/* 418h (Schritt 4/5): Ordner-Freigabe — wer darf diesen Ordner sehen. */}
+      <CenteredDialog
+        open={shareTarget != null}
+        onClose={() => setShareTarget(null)}
+        size="md"
+        className="max-h-[85vh] flex flex-col"
+      >
+        <DialogTitle className="text-lg font-bold text-white mb-1 flex items-center gap-2">
+          <KeyRound size={18} aria-hidden="true" className="text-teal-400" />
+          {t('spaceCloud.share.title', { name: shareTarget?.name ?? '' })}
+        </DialogTitle>
+        <DialogDescription className="text-sm text-gray-400 mb-4">
+          {t('spaceCloud.share.desc')}
+        </DialogDescription>
+
+        <div className="flex-1 overflow-y-auto space-y-4">
+          {/* Modus-Wahl: alle Mitglieder oder eingeschränkt. */}
+          <div role="radiogroup" aria-label={t('spaceCloud.share.modeAria')} className="space-y-2">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={shareMode === 'all'}
+              onClick={() => setShareMode('all')}
+              className={`w-full flex items-start gap-3 p-3 rounded-lg text-start border transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] ${shareMode === 'all' ? 'border-teal-500 bg-teal-500/10' : 'border-gray-700 bg-gray-900 hover:bg-gray-800'}`}
+            >
+              <Users size={18} aria-hidden="true" className="text-teal-400 shrink-0 mt-0.5" />
+              <span>
+                <span className="block text-sm text-white font-medium">{t('spaceCloud.share.modeAll')}</span>
+                <span className="block text-xs text-gray-400 mt-0.5">{t('spaceCloud.share.modeAllHint')}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={shareMode === 'restricted'}
+              onClick={() => setShareMode('restricted')}
+              className={`w-full flex items-start gap-3 p-3 rounded-lg text-start border transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] ${shareMode === 'restricted' ? 'border-teal-500 bg-teal-500/10' : 'border-gray-700 bg-gray-900 hover:bg-gray-800'}`}
+            >
+              <Lock size={18} aria-hidden="true" className="text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                <span className="block text-sm text-white font-medium">{t('spaceCloud.share.modeRestricted')}</span>
+                <span className="block text-xs text-gray-400 mt-0.5">{t('spaceCloud.share.modeRestrictedHint')}</span>
+              </span>
+            </button>
+          </div>
+
+          {shareMode === 'restricted' && (
+            <>
+              {availableRoles.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">{t('spaceCloud.share.rolesHeading')}</h3>
+                  <ul className="space-y-1">
+                    {availableRoles.map((role) => (
+                      <li key={`share-role-${role}`}>
+                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-900 min-h-[44px]">
+                          <span className="text-sm text-white truncate">{roleLabel(role)}</span>
+                          <Toggle
+                            tone="teal"
+                            checked={shareRoles.has(role)}
+                            onChange={(on) => toggleShareRole(role, on)}
+                            aria-label={t('spaceCloud.share.toggleRoleAria', { role: roleLabel(role) })}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div>
+                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">{t('spaceCloud.share.membersHeading')}</h3>
+                {recipientOptions.length === 0 ? (
+                  <p className="text-xs text-gray-500 px-1">{t('spaceCloud.share.noMembers')}</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {recipientOptions.map((m) => (
+                      <li key={`share-member-${m.deviceId}`}>
+                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-900 min-h-[44px]">
+                          <span className="text-sm text-white truncate">{m.displayName || m.deviceId}</span>
+                          <Toggle
+                            tone="teal"
+                            checked={shareMembers.has(m.deviceId)}
+                            onChange={(on) => toggleShareMember(m.deviceId, on)}
+                            aria-label={t('spaceCloud.share.toggleMemberAria', { name: m.displayName || m.deviceId })}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <p className="text-xs text-gray-500 leading-relaxed">{t('spaceCloud.share.revokeHint')}</p>
+            </>
+          )}
+
+          {shareError && (
+            <div role="alert" className="p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-200 text-xs">
+              {shareError}
+            </div>
+          )}
+          {shareNotice && (
+            <div role="status" className="p-3 bg-amber-900/40 border border-amber-700 rounded-lg text-amber-100 text-xs">
+              {shareNotice}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-gray-700">
+          <Button variant="secondary" onClick={() => setShareTarget(null)} disabled={shareBusy}>
+            {shareNotice ? t('common.close') : t('common.cancel')}
+          </Button>
+          <Button onClick={() => void handleShareSave()} disabled={shareBusy}>
+            {shareBusy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+            {t('spaceCloud.share.save')}
+          </Button>
+        </div>
+      </CenteredDialog>
 
       {/* 1226b: Adressat-Picker für Cross-Owner-Upload. */}
       <CenteredDialog open={pickRecipientOpen} onClose={() => setPickRecipientOpen(false)}>

@@ -2247,7 +2247,27 @@
     "deleteRequestAccepted": "Akte gelöscht.",
     "deleteRequestRejected": "Anfrage abgelehnt.",
     "openDeleteRequestList": "Lösch-Anfragen ansehen ({{count}})",
-    "noDeleteRequests": "Keine offenen Lösch-Anfragen."
+    "noDeleteRequests": "Keine offenen Lösch-Anfragen.",
+    "share": {
+      "menu": "Ordner freigeben",
+      "restrictedMarker": "Eingeschränkt freigegeben — nur bestimmte Rollen oder Personen sehen diesen Ordner.",
+      "title": "„{{name}}\" freigeben",
+      "desc": "Lege fest, wer diesen Ordner sehen darf. Du teilst dafür einen Schlüssel — nur wer ihn bekommt, kann die Dateien öffnen. Der Server selbst kann nichts lesen.",
+      "modeAria": "Wer darf den Ordner sehen",
+      "modeAll": "Alle Mitglieder",
+      "modeAllHint": "Jedes Mitglied im Haus darf diesen Ordner öffnen.",
+      "modeRestricted": "Nur bestimmte Rollen oder Personen",
+      "modeRestrictedHint": "Du wählst unten genau aus, wer den Ordner sehen darf.",
+      "rolesHeading": "Rollen",
+      "membersHeading": "Einzelne Personen",
+      "noMembers": "Es gibt noch keine weiteren Mitglieder, die du einzeln auswählen könntest.",
+      "toggleRoleAria": "Rolle {{role}} freigeben",
+      "toggleMemberAria": "{{name}} freigeben",
+      "revokeHint": "Schalter ausschalten = Freigabe entziehen: Beim Speichern bekommt nur die jetzt gewählte Menge einen neuen Schlüssel. Wer rausfällt, kann zwar alte Dateien noch öffnen, aber nichts Neues mehr sehen.",
+      "errorEmpty": "Wähle mindestens eine Rolle oder Person aus — oder nimm „Alle Mitglieder\".",
+      "save": "Freigabe speichern",
+      "savedWithSkipped": "Für {{count}} Person(en) freigegeben. Noch nicht erreichbar: {{names}} — die Freigabe folgt automatisch, sobald sie einmal mit dir online waren."
+    }
   },
   "spaces": {
     "title": "Haus",
