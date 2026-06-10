@@ -16120,10 +16120,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, updatedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418ac: Aufbewahrung (deletable-after) setzen → Gründer ODER gültiger
+      // Delegations-Nachweis (manage). EUDI-Bann gilt für jeden. (Vorher 266j
+      // nur-Gründer; auf authorizeSpaceManageAction gehoben, konsistent mit den
+      // übrigen Verwalter-Aktionen aus 418x.)
+      const authz = await authorizeSpaceManageAction(spaceId, updatedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const before = db.exec(
@@ -16421,10 +16425,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 271b Notriegel: endgültiges Löschen (Storage-Bytes weg) → nur Gründer.
-      if (!isSpaceFounderActor(spaceId, purgedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418ac: endgültiges Löschen (Storage-Bytes weg) → Gründer ODER gültiger
+      // Delegations-Nachweis (manage). EUDI-Bann gilt für jeden. (Vorher 271b
+      // nur-Gründer; auf authorizeSpaceManageAction gehoben, konsistent mit den
+      // übrigen Verwalter-Aktionen aus 418x.)
+      const authz = await authorizeSpaceManageAction(spaceId, purgedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const rows = db.exec(
@@ -17131,10 +17139,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
-      if (!isSpaceFounderActor(spaceId, restoredBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418ac: Version wiederherstellen → Gründer ODER gültiger Delegations-
+      // Nachweis (manage). EUDI-Bann gilt für jeden. (Vorher 266j nur-Gründer;
+      // auf authorizeSpaceManageAction gehoben, konsistent mit den übrigen
+      // Verwalter-Aktionen aus 418x.)
+      const authz = await authorizeSpaceManageAction(spaceId, restoredBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const fileRows = db.exec(
@@ -17639,12 +17651,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 271b Notriegel: über einen Lösch-Antrag entscheiden ist die Admin-Aktion
-      // schlechthin (accept = Kaskaden-Löschung) → nur der Gründer. Ohne diesen
-      // Riegel ließe sich der Purge-Notriegel über den Antrags-Pfad umgehen.
-      if (!isSpaceFounderActor(spaceId, decidedBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
+      // 418ac: über einen Lösch-Antrag entscheiden (accept = Kaskaden-Löschung)
+      // → Gründer ODER gültiger Delegations-Nachweis (manage). EUDI-Bann gilt
+      // für jeden. (Vorher 271b nur-Gründer; auf authorizeSpaceManageAction
+      // gehoben, konsistent mit den übrigen Verwalter-Aktionen aus 418x — und
+      // konsistent mit dem nun ebenfalls delegierten Purge-Pfad.)
+      const authz = await authorizeSpaceManageAction(spaceId, decidedBy, parsed.delegation);
+      if (authz) {
+        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: authz.error }));
         return;
       }
       const reqRows = db.exec(

@@ -424,6 +424,7 @@ export async function setSpaceFileDeletableAfter(
   spaceId: string,
   fileId: string,
   deletableAfter: string | null,
+  delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
   const timestamp = Date.now();
   const value = deletableAfter ?? '';
@@ -439,6 +440,7 @@ export async function setSpaceFileDeletableAfter(
         updated_by: actor,
         deletable_after: value || null,
         signature, timestamp,
+        ...(delegation ? { delegation } : {}),
       }),
     },
   );
@@ -684,6 +686,7 @@ export async function decideSpaceCloudFileDeleteRequest(
   requestId: string,
   decision: 'accept' | 'reject',
   reason: string,
+  delegation?: DelegationGrant | null,
 ): Promise<{ decision: string; status: string }> {
   const timestamp = Date.now();
   const cleanReason = (reason || '').slice(0, 500);
@@ -700,6 +703,7 @@ export async function decideSpaceCloudFileDeleteRequest(
         decision,
         reason: cleanReason,
         signature, timestamp,
+        ...(delegation ? { delegation } : {}),
       }),
     },
   );
@@ -953,6 +957,7 @@ export async function purgeSpaceFile(
   actor: string,
   spaceId: string,
   fileId: string,
+  delegation?: DelegationGrant | null,
 ): Promise<void> {
   const timestamp = Date.now();
   const canonical = `space-cloud-file-purge|${spaceId}|${fileId}|${actor}|${timestamp}`;
@@ -964,6 +969,7 @@ export async function purgeSpaceFile(
       space_id: spaceId,
       purged_by: actor,
       signature, timestamp,
+      ...(delegation ? { delegation } : {}),
     }),
   });
   await jsonOrThrow(res, 'purgeSpaceFile');
@@ -1133,6 +1139,7 @@ export async function restoreSpaceFileVersion(
   spaceId: string,
   fileId: string,
   versionId: string,
+  delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
   const timestamp = Date.now();
   const canonical = `space-cloud-file-version-restore|${spaceId}|${fileId}|${versionId}|${actor}|${timestamp}`;
@@ -1146,6 +1153,7 @@ export async function restoreSpaceFileVersion(
         space_id: spaceId,
         restored_by: actor,
         signature, timestamp,
+        ...(delegation ? { delegation } : {}),
       }),
     },
   );

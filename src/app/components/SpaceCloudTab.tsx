@@ -770,6 +770,16 @@ export default function SpaceCloudTab({
     }
   }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, ensureNameKey]);
 
+  // 418x/418ac: Delegierte hängen ihren gecachten Verwalter-Nachweis (CAP_MANAGE)
+  // an die zerstörerischen Aufrufe (Löschen/Wiederherstellen/Provider-Kette/
+  // Aufbewahrung/Markierungen/endgültig löschen/Version wiederherstellen/Lösch-
+  // Antrag entscheiden). Der Gründer cacht keinen Grant für sich selbst → null →
+  // die API schickt nichts mit, der Server lässt ihn über den Gründer-Pfad durch.
+  const loadManageGrant = useCallback(async () => {
+    if (!actorDeviceId || !spaceId) return null;
+    return await loadUsableDelegation(spaceId, actorDeviceId, CAP_MANAGE);
+  }, [actorDeviceId, spaceId]);
+
   // 1226b: Lösch-Kennzeichen-Setzen pro Haus-Wolke-Datei.
   const [deletableAfterTarget, setDeletableAfterTarget] = useState<SpaceCloudFile | null>(null);
   const [deletableAfterValue, setDeletableAfterValue] = useState('');
@@ -781,6 +791,7 @@ export default function SpaceCloudTab({
       const value = deletableAfterValue.trim();
       await setSpaceFileDeletableAfter(
         signingKey, actorDeviceId, spaceId, deletableAfterTarget.id, value || null,
+        await loadManageGrant(),
       );
       setDeletableAfterTarget(null);
       setDeletableAfterValue('');
@@ -790,19 +801,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [deletableAfterTarget, deletableAfterValue, signingKey, actorDeviceId, spaceId, reload]);
-
-  // 418x: Delegierte hängen ihren gecachten Verwalter-Nachweis (CAP_MANAGE) an
-  // die zerstörerischen Aufrufe (Löschen/Wiederherstellen/Provider-Kette/
-  // Aufbewahrung/Markierungen). Der Gründer cacht keinen Grant für sich selbst
-  // → null → die API schickt nichts mit, der Server lässt ihn über den Gründer-
-  // Pfad durch. Das Sichtbar-Machen für Delegierte (cloudCanDelete erweitern +
-  // Grant am Raum-Öffnen ziehen) ist Schritt 4 (418y); hier wird der Grant nur
-  // mitgeschickt, falls schon einer im Cache liegt.
-  const loadManageGrant = useCallback(async () => {
-    if (!actorDeviceId || !spaceId) return null;
-    return await loadUsableDelegation(spaceId, actorDeviceId, CAP_MANAGE);
-  }, [actorDeviceId, spaceId]);
+  }, [deletableAfterTarget, deletableAfterValue, signingKey, actorDeviceId, spaceId, reload, loadManageGrant]);
 
   // 1253b (Card 10.18): Tag-Liste anpassen — Diff gegen Bestand, dann
   // Add/Remove sequenziell gegen die Single-Tag-Endpoints (Sub 1253a).
@@ -911,7 +910,7 @@ export default function SpaceCloudTab({
     setVersionsBusy(true);
     setVersionsError(null);
     try {
-      const updated = await restoreSpaceFileVersion(signingKey, actorDeviceId, spaceId, versionsTarget.id, versionId);
+      const updated = await restoreSpaceFileVersion(signingKey, actorDeviceId, spaceId, versionsTarget.id, versionId, await loadManageGrant());
       setVersionsTarget(updated);
       await refreshSpaceVersions();
       await reload();
@@ -920,7 +919,7 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload, loadManageGrant]);
 
   const handleDeleteSpaceVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
@@ -962,6 +961,7 @@ export default function SpaceCloudTab({
     try {
       await decideSpaceCloudFileDeleteRequest(
         signingKey, actorDeviceId, spaceId, decideTarget.id, decision, decideReason.trim(),
+        await loadManageGrant(),
       );
       setDecideTarget(null);
       setDecideReason('');
@@ -971,7 +971,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [decideTarget, decideReason, signingKey, actorDeviceId, spaceId, reload]);
+  }, [decideTarget, decideReason, signingKey, actorDeviceId, spaceId, reload, loadManageGrant]);
 
   // 1226b: Open-Decide-Dialog für die Datei via ihrer pending-request-ID.
   const openDecideForFile = useCallback((requestId: string) => {
@@ -1406,14 +1406,14 @@ export default function SpaceCloudTab({
     if (!window.confirm(t('spaceCloud.trash.confirmPurge', { name: file.name }))) return;
     setBusy(`purge-${file.id}`);
     try {
-      await purgeSpaceFile(signingKey, actorDeviceId, spaceId, file.id);
+      await purgeSpaceFile(signingKey, actorDeviceId, spaceId, file.id, await loadManageGrant());
       await reloadTrash();
     } catch {
       setTrashError(t('spaceCloud.trash.purgeFailed'));
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t]);
+  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t, loadManageGrant]);
 
   const handleSpaceEmptyTrash = useCallback(async () => {
     if (!signingKey) return;
@@ -1509,7 +1509,7 @@ export default function SpaceCloudTab({
             <span>{t('cloud.tags.menu')}</span>
           </DropdownMenu.Item>
         )}
-        {canDelete && pendingId && (
+        {effectiveCanDelete && pendingId && (
           <DropdownMenu.Item
             onSelect={() => openDecideForFile(pendingId)}
             className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
@@ -1532,7 +1532,7 @@ export default function SpaceCloudTab({
         )}
       </>
     );
-  }, [pendingByFileId, canDelete, effectiveCanDelete, canWrite, actorDeviceId, handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, openDecideForFile, handleDelete, t]);
+  }, [pendingByFileId, effectiveCanDelete, canWrite, actorDeviceId, handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, openDecideForFile, handleDelete, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   // Sichtbar nur, wenn es überhaupt eine Aktion gibt (mirror der Listen-Logik).
@@ -1793,10 +1793,10 @@ export default function SpaceCloudTab({
                       )}
                     </div>
                   </div>
-                  {/* 418y: Wiederherstellen ist eine delegierte Verwalter-Aktion
-                      (Gründer/Admin ODER Delegierter). Endgültiges Löschen (Purge)
-                      bleibt vorerst gründer-exklusiv (Server-Endpunkt noch nicht
-                      delegiert) → an `canDelete`. */}
+                  {/* 418y/418ac: Wiederherstellen UND endgültiges Löschen (Purge)
+                      sind delegierte Verwalter-Aktionen (Gründer/Admin ODER
+                      Delegierter mit gültigem manage-Nachweis) → an
+                      `effectiveCanDelete`. */}
                   {effectiveCanDelete && (
                     <button
                       type="button"
@@ -1809,7 +1809,7 @@ export default function SpaceCloudTab({
                       <span className="hidden sm:inline">{t('spaceCloud.trash.restore')}</span>
                     </button>
                   )}
-                  {canDelete && (
+                  {effectiveCanDelete && (
                     <button
                       type="button"
                       onClick={() => void handleSpacePurge(file)}

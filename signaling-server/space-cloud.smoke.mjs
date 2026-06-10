@@ -1592,6 +1592,159 @@ async function run() {
     assertEq(res.status, 200, '418x: Gründer ohne Grant status');
     console.log('  ✓ 418x: Gründer darf weiterhin ohne Nachweis (200)');
   }
+
+  // ── Block 13: 418ac Delegation der vier nachgezogenen Verwalter-Aktionen ──
+  // purge, deletable-after (PATCH), version-restore, delete-request-decide
+  // wurden von nur-Gründer auf denselben authorizeSpaceManageAction-Helfer
+  // gehoben. Hier der Wiring-Beweis pro Endpunkt: Mitglied OHNE Nachweis → 403
+  // not_authorized_delegation (Riegel läuft über den manage-Helfer); Mitglied
+  // MIT gültigem Nachweis → die Aktion (oder, bei Dummy-Ziel, 404 statt 403 →
+  // Auth ist durch). Die Quer-Fälle (abgelaufen/Fremd-Haus/Bann/Signatur-
+  // Reihenfolge) deckt Block 12 über den gemeinsamen Helfer ab.
+  console.log('\n[Block 13] 418ac: Delegation purge/deletable-after/version-restore/decide');
+
+  // 13a) deletable-after auf der echten Datei A.
+  {
+    // Mitglied OHNE Nachweis → 403.
+    let ts = Date.now();
+    let canon = `space-cloud-file-deletable-after|${SPACE_ID}|${sfileA}|${MEMBER}||${ts}`;
+    let sig = await signCanonical(memberIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/deletable-after`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, updated_by: MEMBER, deletable_after: null, signature: sig, timestamp: ts }),
+    });
+    assertEq(res.status, 403, '418ac: deletable-after ohne Nachweis status');
+    assertEq((await res.json()).error, 'not_authorized_delegation', '418ac: deletable-after ohne Nachweis error');
+
+    // Mitglied MIT Nachweis → 200.
+    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
+    ts = Date.now();
+    canon = `space-cloud-file-deletable-after|${SPACE_ID}|${sfileA}|${MEMBER}||${ts}`;
+    sig = await signCanonical(memberIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/deletable-after`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, updated_by: MEMBER, deletable_after: null, signature: sig, timestamp: ts, delegation: grant }),
+    });
+    assertEq(res.status, 200, '418ac: deletable-after mit Nachweis status');
+    console.log('  ✓ 418ac: deletable-after — ohne Nachweis 403, mit Nachweis 200');
+  }
+
+  // 13b) purge auf einer frisch in den Papierkorb gelegten Datei.
+  {
+    const sfileC = `scdeleg-c-${Date.now()}`;
+    const skeyC = `space-cloud/${SPACE_ID}/${sfileC}`;
+    let ts = Date.now();
+    let canon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${sfileC}|${stagFolder.id}|${skeyC}|||||${ts}`;
+    let sig = await signCanonical(founderIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/commit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, file_id: sfileC, folder_id: stagFolder.id,
+        name: 'weg.pdf', mime_type: 'application/pdf', size_bytes: 1024,
+        storage_key: skeyC, storage_provider: '', committed_by: FOUNDER,
+        signature: sig, timestamp: ts,
+      }),
+    });
+    assertEq(res.status, 200, '418ac: purge-Setup commit');
+    // Founder soft-delete → Papierkorb.
+    ts = Date.now();
+    canon = `space-cloud-file-delete|${SPACE_ID}|${sfileC}|${FOUNDER}|${ts}`;
+    sig = await signCanonical(founderIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileC}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({ space_id: SPACE_ID, deleted_by: FOUNDER, signature: sig, timestamp: ts }),
+    });
+    assertEq(res.status, 200, '418ac: purge-Setup soft-delete');
+
+    // Mitglied OHNE Nachweis → 403 (Datei bleibt im Papierkorb).
+    ts = Date.now();
+    canon = `space-cloud-file-purge|${SPACE_ID}|${sfileC}|${MEMBER}|${ts}`;
+    sig = await signCanonical(memberIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileC}/purge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, purged_by: MEMBER, signature: sig, timestamp: ts }),
+    });
+    assertEq(res.status, 403, '418ac: purge ohne Nachweis status');
+    assertEq((await res.json()).error, 'not_authorized_delegation', '418ac: purge ohne Nachweis error');
+
+    // Mitglied MIT Nachweis → 200.
+    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
+    ts = Date.now();
+    canon = `space-cloud-file-purge|${SPACE_ID}|${sfileC}|${MEMBER}|${ts}`;
+    sig = await signCanonical(memberIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/${sfileC}/purge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, purged_by: MEMBER, signature: sig, timestamp: ts, delegation: grant }),
+    });
+    assertEq(res.status, 200, '418ac: purge mit Nachweis status');
+    console.log('  ✓ 418ac: purge — ohne Nachweis 403, mit Nachweis 200');
+  }
+
+  // 13c) version-restore — Auth-Wiring über ein Dummy-Ziel (Auth läuft VOR dem
+  // Datei-/Versions-Lookup): ohne Nachweis 403, mit Nachweis 404 (Auth durch).
+  {
+    const dummyFile = `scdeleg-nofile-${Date.now()}`;
+    const dummyVer = `scdeleg-nover-${Date.now()}`;
+    // Ohne Nachweis → 403.
+    let ts = Date.now();
+    let canon = `space-cloud-file-version-restore|${SPACE_ID}|${dummyFile}|${dummyVer}|${MEMBER}|${ts}`;
+    let sig = await signCanonical(memberIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/${dummyFile}/versions/${dummyVer}/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, restored_by: MEMBER, signature: sig, timestamp: ts }),
+    });
+    assertEq(res.status, 403, '418ac: version-restore ohne Nachweis status');
+    assertEq((await res.json()).error, 'not_authorized_delegation', '418ac: version-restore ohne Nachweis error');
+    // Mit Nachweis → 404 file_not_found (Auth ist durch, nur das Ziel fehlt).
+    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
+    ts = Date.now();
+    canon = `space-cloud-file-version-restore|${SPACE_ID}|${dummyFile}|${dummyVer}|${MEMBER}|${ts}`;
+    sig = await signCanonical(memberIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/${dummyFile}/versions/${dummyVer}/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, restored_by: MEMBER, signature: sig, timestamp: ts, delegation: grant }),
+    });
+    assertEq(res.status, 404, '418ac: version-restore mit Nachweis → 404 (Auth durch)');
+    console.log('  ✓ 418ac: version-restore — ohne Nachweis 403, mit Nachweis Auth durch (404)');
+  }
+
+  // 13d) delete-request-decide — Auth-Wiring über eine Dummy-Anfrage-ID (Auth
+  // läuft VOR dem Anfrage-Lookup): ohne Nachweis 403, mit Nachweis 404.
+  {
+    const dummyReq = `dreq-nope-${Date.now()}`;
+    // Ohne Nachweis → 403.
+    let ts = Date.now();
+    let canon = `space-cloud-file-delete-request-decide|${dummyReq}|${MEMBER}|reject||${ts}`;
+    let sig = await signCanonical(memberIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/delete-request/${dummyReq}/decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, decided_by: MEMBER, decision: 'reject', reason: '', signature: sig, timestamp: ts }),
+    });
+    assertEq(res.status, 403, '418ac: decide ohne Nachweis status');
+    assertEq((await res.json()).error, 'not_authorized_delegation', '418ac: decide ohne Nachweis error');
+    // Mit Nachweis → 404 request_not_found (Auth ist durch).
+    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
+    ts = Date.now();
+    canon = `space-cloud-file-delete-request-decide|${dummyReq}|${MEMBER}|reject||${ts}`;
+    sig = await signCanonical(memberIdent.privateKey, canon);
+    res = await fetch(`${BASE}/space-cloud-file/delete-request/${dummyReq}/decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, decided_by: MEMBER, decision: 'reject', reason: '', signature: sig, timestamp: ts, delegation: grant }),
+    });
+    assertEq(res.status, 404, '418ac: decide mit Nachweis → 404 (Auth durch)');
+    assertEq((await res.json()).error, 'request_not_found', '418ac: decide mit Nachweis error');
+    console.log('  ✓ 418ac: decide — ohne Nachweis 403, mit Nachweis Auth durch (404)');
+  }
 }
 
 let failed = false;
