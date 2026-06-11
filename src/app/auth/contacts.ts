@@ -1,6 +1,7 @@
 /** Lokaler Kontaktspeicher — lokal in localStorage, P2P-synchronisiert via device-sync (1070 Sub b). */
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
+import { loadIdentity } from "@/app/auth/identity";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
@@ -37,7 +38,12 @@ const NONCES_KEY = 'aregoland_used_nonces';
 
 export function loadContacts(): StoredContact[] {
   try {
-    return JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? '[]');
+    const all: StoredContact[] = JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? '[]');
+    // 428 (Forgejo #21): Bestands-Selbsteinträge defensiv ausblenden — so
+    // verschwindet ein bereits gespeicherter eigener Kontakt sofort, ohne
+    // Migration. Neuanlage verhindert der Guard in internalSaveContact.
+    const myDeviceId = loadIdentity()?.deviceId;
+    return myDeviceId ? all.filter((c) => c.deviceId !== myDeviceId) : all;
   } catch {
     return [];
   }
@@ -64,6 +70,13 @@ export function saveContact(contact: StoredContact): void {
 }
 
 function internalSaveContact(contact: StoredContact): void {
+  // 428 (Forgejo #21): Niemals sich selbst als Kontakt speichern. Zentraler
+  // Guard für alle Pfade (QR/Kurzcode-Scan des eigenen Codes, reflektiertes
+  // Sym-Pairing, Anfrage von sich selbst, Device-Sync-Echo). Eine eigene ID
+  // als Kontakt ist immer ein Fehler.
+  const myDeviceId = loadIdentity()?.deviceId;
+  if (myDeviceId && contact.deviceId === myDeviceId) return;
+
   const tsMs = Date.parse(contact.addedAt) || 0;
   // 370: Lösch-Notiz verdeckt einen älteren/gleichalten Eintrag → keine Wiederbelebung.
   if (isResurrection(POT_CONTACT, contact.deviceId, tsMs)) {
