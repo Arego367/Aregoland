@@ -70,6 +70,42 @@ export async function sendCallPush(
   }
 }
 
+/**
+ * Inhaltsfreie Wake-Ketten-Diagnose (Aufgabe 424f). Meldet einmal pro
+ * Vordergrund an den Signaling-Server, in welchem Zustand die native Hülle den
+ * Anruf-Wecker findet — damit wir REMOTE (ohne adb/echtes Gerät) sehen, wo die
+ * Kette bricht: Hülle erkannt? FCM in der Hülle verfügbar? Wake-Token vorhanden?
+ *
+ * KEIN Token, kein Inhalt, kein Name wird übertragen — nur drei Booleans plus
+ * die signierte Geräte-ID (Server loggt davon nur die ersten 8 Zeichen).
+ * Best-effort: Fehler werden geschluckt.
+ */
+export async function sendPushDiag(
+  deviceId: string,
+  signingKey: SigningKey,
+  diag: { shell: boolean; fcmAvailable: boolean; hasToken: boolean },
+): Promise<void> {
+  try {
+    const timestamp = new Date().toISOString();
+    const dataToSign = deviceId + timestamp;
+    const signature = await signData(signingKey, dataToSign);
+    await fetch(`${SIGNALING_BASE_URL}/push/diag`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+        shell: diag.shell,
+        fcm_available: diag.fcmAvailable,
+        has_token: diag.hasToken,
+        signature,
+        timestamp,
+      }),
+    });
+  } catch {
+    /* Diagnose ist best-effort — Netzfehler nicht eskalieren. */
+  }
+}
+
 // Pro Empfänger gedrosselt: mehrere Nachrichten an dieselbe offline Person in
 // kurzer Folge lösen nur EIN Wecksignal aus — ein Reconnect holt ohnehin alle
 // gepufferten Nachrichten über den P2P-Kanal nach. Hält zugleich das

@@ -38,6 +38,7 @@
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
  *  POST /push/call              → High-Priority-Anruf-Push an Arego-ID (Kinderschutz)
+ *  POST /push/diag              → Inhaltsfreie Wake-Ketten-Diagnose (424f): shell/fcm/token
  *  POST /push/reminders         → Reminder-Feuerzeiten synchronisieren (350b, inhaltsfrei)
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
@@ -21483,6 +21484,48 @@ const server = createServer(async (req, res) => {
         [device_id, token, provider, now]
       );
       console.log(`[push] register OK provider=${provider} dev=${String(device_id).slice(0, 8)}`);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
+  // ── POST /push/diag — Wake-Ketten-Diagnose (Aufgabe 424f), inhaltsfrei ──────
+  // Bis heute landet KEIN Wake-Token in der DB und es kommt nicht mal ein
+  // abgelehnter /push/register an → der Bruch sitzt gerätseitig und war remote
+  // unsichtbar. Die native Hülle meldet hier bei jedem Vordergrund drei
+  // Booleans: Hülle erkannt? FCM verfügbar? Wake-Token vorhanden? Kein Token,
+  // kein Inhalt, kein Name — nur die signierte Geräte-ID (geloggt 8 Zeichen).
+  // Sagt sofort, wo es klemmt: shell=0 (Bridge nicht injiziert), fcm=0 (Build
+  // ohne google-services), token=0 (FirebaseMessaging.token scheitert).
+  if (req.method === 'POST' && req.url === '/push/diag') {
+    try {
+      const body = await readBody(req);
+      const { device_id, shell, fcm_available, has_token, signature, timestamp } = JSON.parse(body);
+      if (!device_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const dataToVerify = device_id + timestamp;
+      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      console.log(
+        `[push] diag shell=${shell ? 1 : 0} fcm=${fcm_available ? 1 : 0} ` +
+        `token=${has_token ? 1 : 0} dev=${String(device_id).slice(0, 8)}`
+      );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
