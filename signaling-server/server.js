@@ -21486,9 +21486,6 @@ const server = createServer(async (req, res) => {
       // public_key_jwk zurück (Fingerabdruck == device_id), also WS-unabhängig.
       const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
-        // 424: Diagnose — bisher landete KEIN Push-Token in der DB (Anrufe an
-        // geschlossene App tot). Reason ohne Inhalt/Token, nur Provider + ID-Prefix.
-        console.warn(`[push] register REJECT invalid_signature provider=${provider} dev=${String(device_id).slice(0, 8)}`);
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
@@ -21498,7 +21495,6 @@ const server = createServer(async (req, res) => {
         `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
         [device_id, token, provider, now]
       );
-      console.log(`[push] register OK provider=${provider} dev=${String(device_id).slice(0, 8)}`);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
