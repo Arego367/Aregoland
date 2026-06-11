@@ -1,4 +1,4 @@
-// Regression Aufgabe 424l — /push/register, /push/diag und /push/call
+// Regression Aufgabe 424l — /push/register und /push/call
 // akzeptieren den mitgelieferten selbst-zertifizierenden Public-Key
 // (verifyIdentityOwnership), nicht nur den live im WS bewiesenen Schlüssel.
 //

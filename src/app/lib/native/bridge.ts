@@ -7,7 +7,7 @@
  * ("aregolandnative:*") am window an.
  */
 
-import { registerPushToken, sendPushDiag } from '@/app/lib/signal/push-wakeup';
+import { registerPushToken } from '@/app/lib/signal/push-wakeup';
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 
 export interface ShellInfo {
@@ -96,47 +96,11 @@ export function getNativeFcmToken(): string | null {
  * Gibt eine Cleanup-Funktion zurueck (Listener abmelden).
  * No-Op im Browser oder wenn FCM in der nativen Hülle nicht konfiguriert ist.
  */
-/** Wake-Ketten-Diagnose (424f): höchstens alle 2 min eine inhaltsfreie Status-Meldung. */
-const DIAG_THROTTLE_MS = 120_000;
-
 export function setupNativePushRegistration(identity: UserIdentity): () => void {
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   const info = getShellInfo();
 
-  // Wake-Ketten-Diagnose (Aufgabe 424f): In der Prod-DB landet bis heute KEIN
-  // einziger Wake-Token (Anruf bei zu-App tot) und es kommt am Server nicht mal
-  // ein abgelehnter /push/register an — der Bruch sitzt also gerätseitig und ist
-  // remote bisher unsichtbar. Darum von jeder nativen Hülle einen inhaltsfreien
-  // Status melden, sobald sie in den Vordergrund kommt: Hülle erkannt? FCM
-  // verfügbar? Token da? Gated auf `api` (window.AregoNative) — ein reiner
-  // Browser hat das nicht und beacont darum nie. Pro Vordergrund einmal,
-  // gedrosselt, best-effort.
-  let lastDiag = 0;
-  const sendDiag = () => {
-    if (!api) return;
-    const t = Date.now();
-    if (t - lastDiag < DIAG_THROTTLE_MS) return;
-    lastDiag = t;
-    const i = getShellInfo();
-    void sendPushDiag(identity.deviceId, getSigningKey(identity), {
-      shell: !!i,
-      fcmAvailable: !!i?.fcmAvailable,
-      hasToken: !!getNativeFcmToken(),
-    }, identity.publicKeyJwk);
-  };
-  sendDiag();
-
-  if (!info || !info.fcmAvailable) {
-    // Kein FCM in dieser Hülle: nur die Diagnose bei Vordergrund-Rückkehr halten,
-    // damit der Zustand (Hülle erkannt, fcm=0) sichtbar bleibt.
-    const onVisibleDiag = () => { if (document.visibilityState === 'visible') sendDiag(); };
-    document.addEventListener('visibilitychange', onVisibleDiag);
-    window.addEventListener('focus', sendDiag);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibleDiag);
-      window.removeEventListener('focus', sendDiag);
-    };
-  }
+  // Ohne FCM in dieser Hülle gibt es keinen Wake-Token zu registrieren — No-Op.
+  if (!info || !info.fcmAvailable) return () => {};
 
   let lastRegistered: string | null = null;
 
@@ -160,7 +124,6 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   // gecachten) Token erneut abfragen und registrieren — dedupliziert über
   // lastRegistered, also ein No-Op, sobald der Token einmal sitzt.
   const recheck = () => {
-    sendDiag();
     const t = getNativeFcmToken();
     if (t) void registerIfFresh(t);
   };
