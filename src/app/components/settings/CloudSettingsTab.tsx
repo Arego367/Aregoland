@@ -354,7 +354,7 @@ function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string,
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.storageBreakdownTitle')}</h3>
+      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.storageBreakdownTitle')}</h3>
       <p className="text-xs text-gray-400 px-2">{t('settings.storageBreakdownDesc')}</p>
       <SettingsCard padding="none" className="divide-y divide-gray-700/50">
         {targets.map(({ key, label, icon: Icon, tone, bytes }) => (

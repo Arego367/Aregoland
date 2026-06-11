@@ -78,7 +78,7 @@ function SettingsDropdown({
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{title}</h3>
+      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{title}</h3>
       <div className="relative">
         <button
           onClick={onToggle}
@@ -100,7 +100,7 @@ function SettingsDropdown({
               ref={containerRef}
               tabIndex={searchable ? 0 : undefined}
               onKeyDown={handleKeyDown}
-              className="absolute z-50 mt-2 w-full max-h-64 overflow-y-auto bg-gray-800 rounded-2xl border border-gray-700/50 shadow-xl outline-none"
+              className="mt-2 w-full max-h-64 overflow-y-auto bg-gray-800 rounded-2xl border border-gray-700/50 shadow-xl outline-none"
             >
               {options.map(opt => {
                 const selected = opt.id === currentId;
@@ -232,7 +232,7 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
       />
 
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
 
           <SettingsDropdown
             title={t('settings.appearance')}

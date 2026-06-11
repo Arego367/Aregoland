@@ -56,7 +56,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
 
           {/* Info banner */}
           <div className="bg-yellow-500/10 border border-yellow-500/20 p-4 rounded-2xl flex gap-3">
@@ -74,7 +74,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
           {/* Delete data — alle Lösch-Aktionen in einer Sektion (1352).
               Profildaten löschen + Konto zurücksetzen + Lokal löschen. */}
           <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
+            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
             <SettingsCard padding="none">
               <button
                 onClick={() => { localStorage.removeItem("aregoland_profile"); markMyProfileDeleted(); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastError(false); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}

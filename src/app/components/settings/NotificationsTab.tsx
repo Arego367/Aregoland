@@ -109,7 +109,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
           <SettingsCard padding="none">
             {toggleItems.map(({ key, icon: Icon, label, desc }) => (
               <div key={key} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">

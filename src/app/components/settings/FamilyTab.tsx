@@ -999,7 +999,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
-          <div className="space-y-6 max-w-lg mx-auto">
+          <div className="space-y-4 max-w-lg mx-auto">
             <div className="bg-green-500/10 border border-green-500/20 rounded-2xl p-4 space-y-2">
               <div className="flex items-center gap-3">
                 <Shield size={20} className="text-green-400 shrink-0" />
@@ -1422,7 +1422,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
 
           {!isChildAccount && (
             <div className="bg-pink-500/10 border border-pink-500/20 p-4 rounded-2xl flex gap-3">
@@ -1436,7 +1436,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {!isChildAccount && pendingRequests.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
                 <Inbox size={14} className="text-pink-400" />
                 {t('settings.parentInboxTitle')}
                 <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{pendingRequests.length}</span>
@@ -1479,7 +1479,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {!isChildAccount && pendingCalendarRequests.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
                 <Layers size={14} className="text-pink-400" aria-hidden="true" />
                 {t('settings.calendarRequestTitle')}
                 <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{pendingCalendarRequests.length}</span>
@@ -1518,7 +1518,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {!isChildAccount && decisionLog.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
                 <History size={14} className="text-pink-400" aria-hidden="true" />
                 {t('settings.childDecisionLogTitle')}
                 <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{decisionLog.length}</span>
@@ -1561,7 +1561,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {!isChildAccount && calendarLog.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
                 <Layers size={14} className="text-pink-400" aria-hidden="true" />
                 {t('settings.childCalendarLogTitle')}
                 <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{calendarLog.length}</span>
@@ -1600,7 +1600,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {!isChildAccount && (
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.linkedChildren')}</h3>
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.linkedChildren')}</h3>
               {linkedChildren.length === 0 ? (
                 <SettingsCard padding="xl" className="text-center">
                   <Baby size={40} className="text-gray-600 mx-auto mb-3" />
@@ -1628,7 +1628,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {isChildAccount && guardianNames.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.myVerwalter')}</h3>
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.myVerwalter')}</h3>
               <SettingsCard padding="none">
                 {guardianNames.map(v => (
                   <div key={v.id} className="p-4 border-b border-gray-700/50 last:border-0 flex items-center gap-3">
@@ -1670,7 +1670,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {isChildAccount && (loadFsk()?.level ?? 6) >= 12 && identity && (
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">Aenderungsverlauf</h3>
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">Aenderungsverlauf</h3>
               <SettingsCard>
                 <button onClick={async () => {
                   if (!identity) return;
@@ -1742,7 +1742,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {!(isFsk18 && loadFsk()?.verified) && (
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.fskParentTitle')}</h3>
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.fskParentTitle')}</h3>
               <SettingsCard className="space-y-3">
                 <div className="flex items-center gap-3">
                   <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><HeartHandshake size={18} /></div>

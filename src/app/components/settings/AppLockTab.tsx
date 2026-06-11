@@ -142,13 +142,7 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
-      transition={{ duration: 0.18 }}
-      className="min-h-screen bg-gray-950 text-white"
-    >
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <AppHeader
         title="App-Sperre"
         onBack={onBack}
@@ -159,7 +153,8 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
 
-      <div className="px-4 py-4 max-w-xl mx-auto space-y-4">
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="space-y-4 max-w-lg mx-auto">
         <SettingsCard>
           <div className="flex items-start gap-3">
             <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400 mt-0.5" aria-hidden="true">
@@ -254,6 +249,7 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
             </motion.div>
           )}
         </AnimatePresence>
+        </div>
       </div>
 
       <CenteredDialog
@@ -334,6 +330,6 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
           </Button>
         </div>
       </CenteredDialog>
-    </motion.div>
+    </div>
   );
 }

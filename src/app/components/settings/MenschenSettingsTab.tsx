@@ -264,7 +264,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-3 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
 
           {/* 430: Jede Sektion ist eine aufklappbare Karte (Akkordeon) — nur eine
                 gleichzeitig offen. Inhalte unverändert, nur die frühere h3-Überschrift

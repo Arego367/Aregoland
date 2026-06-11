@@ -71,7 +71,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
           <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backup')}</h3>
+            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backup')}</h3>
             <p className="text-xs text-gray-400 px-2">{t('settings.backupDesc')}</p>
             <SettingsCard padding="none" className="divide-y divide-gray-700/50">
               <button
@@ -219,9 +219,9 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
           <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backupTargetsTitle')}</h3>
+            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backupTargetsTitle')}</h3>
             <p className="text-xs text-gray-400 px-2">{t('settings.backupTargetsDesc')}</p>
             <SettingsCard padding="none" className="divide-y divide-gray-700/50">
               {targets.map(({ key, label, desc, icon: Icon, ready }) => {
@@ -256,7 +256,7 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
           </div>
 
           <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backupPreview')}</h3>
+            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backupPreview')}</h3>
             <p className="text-xs text-gray-400 px-2">{t('settings.backupPreviewDesc')}</p>
             <SettingsCard padding="none" className="divide-y divide-gray-700/50">
               {preview.categories.filter(c => c.key !== 'chats').map(cat => (
@@ -296,7 +296,7 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
           )}
 
           <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backupEncryption')}</h3>
+            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backupEncryption')}</h3>
             <SettingsCard className="space-y-3">
               <p className="text-xs text-gray-400">{t('settings.backupEncryptionDesc')}</p>
               <p className="text-xs text-gray-500 bg-gray-700/30 rounded-lg px-3 py-2 font-mono">
@@ -405,7 +405,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-sm text-gray-400">{t('settings.backupImportDesc')}</p>
 
           {importSuccess ? (
@@ -563,7 +563,7 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
           <SettingsCard className="space-y-3">
             <div className="flex items-start gap-3">
               <div className="p-2 bg-blue-500/20 rounded-lg shrink-0">
@@ -739,7 +739,7 @@ function GdprImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-sm text-gray-400">{t('settings.gdprReImportDesc')}</p>
 
           {importResult ? (

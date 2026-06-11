@@ -168,7 +168,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
       />
 
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-3 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
 
           {/* 1. Kalender-Prioritäten */}
           <AccordionSection

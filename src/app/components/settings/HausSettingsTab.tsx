@@ -94,7 +94,7 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
       />
 
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-3 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-xs text-gray-400 leading-relaxed px-1">
             {t('hausSettings.intro')}
           </p>

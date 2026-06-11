@@ -49,11 +49,11 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-4 max-w-lg mx-auto">
 
           {/* Aktueller Status */}
           <SettingsCard>
-            <p className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3">{t('settings.fskCurrentStatus')}</p>
+            <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">{t('settings.fskCurrentStatus')}</p>
             <button
               onClick={() => setFskDropdownOpen(!fskDropdownOpen)}
               className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-700/40 hover:bg-gray-700/60 transition-colors"
