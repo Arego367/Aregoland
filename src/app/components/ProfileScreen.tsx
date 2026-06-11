@@ -188,7 +188,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     window.addEventListener('aregoland-al-id-updated', onUpdate);
     return () => window.removeEventListener('aregoland-al-id-updated', onUpdate);
   }, []);
-  const uniqueId = alId ?? identity?.deviceId ?? "";
+  // Aufgabe 425: NIE die Geräte-ID als „Deine AL-ID" zeigen (vgl. 359/377). Liegt
+  // die öffentliche AL-ID noch nicht lokal vor, holt sie der /whoami-Aufruf unten
+  // nach (Server vergibt sie lazy) — bis dahin Platzhalter statt Geräte-ID.
+  const uniqueId = alId ?? "";
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -198,14 +201,17 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const isChild = useMemo(() => isChildAccount(), []);
   const fskLevel = useMemo(() => loadFsk()?.level ?? 0, []);
   const [nickSelfEdit, setNickSelfEdit] = useState(false);
-  // Kind: nickname_self_edit vom Server laden
+  // /whoami als Wahrheitsquelle: spiegelt die öffentliche AL-ID lokal (der Server
+  // vergibt sie lazy) und liefert für Kinder nickname_self_edit. Aufgabe 425: für
+  // ALLE Konten holen, damit die AL-ID auch ohne Boot-Race vorliegt und nie auf
+  // die Geräte-ID zurückgefallen wird.
   useEffect(() => {
-    if (!isChild || !identity) return;
+    if (!identity) return;
     fetch(`/whoami/${encodeURIComponent(identity.deviceId)}`)
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data) { setNickSelfEdit(!!data.nickname_self_edit); saveAlId(data.al_id); } })
       .catch(() => {});
-  }, [isChild, identity]);
+  }, [identity]);
   // Kind: darf Nickname ändern?
   const canEditNickname = !isChild || fskLevel >= 16 || nickSelfEdit;
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
@@ -462,16 +468,22 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             <div className="absolute top-0 start-0 w-1 h-full bg-blue-500"></div>
             <span className="text-blue-400 text-xs font-bold uppercase tracking-wider mb-1">{t('profile.yourId')}</span>
             <div className="flex items-center gap-3">
-              <span className="text-2xl font-mono font-bold tracking-widest text-white">{uniqueId}</span>
-              <Button
-                variant="ghost"
-                onClick={handleCopyId}
-                className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
-                title={t('profile.copyId')}
-                aria-label={t('profile.copyId')}
-              >
-                {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
-              </Button>
+              {uniqueId ? (
+                <>
+                  <span className="text-2xl font-mono font-bold tracking-widest text-white">{uniqueId}</span>
+                  <Button
+                    variant="ghost"
+                    onClick={handleCopyId}
+                    className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
+                    title={t('profile.copyId')}
+                    aria-label={t('profile.copyId')}
+                  >
+                    {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
+                  </Button>
+                </>
+              ) : (
+                <span className="text-lg font-medium text-gray-400">{t('profile.idPending')}</span>
+              )}
             </div>
             <p className="text-xs text-gray-400 mt-2">{t('profile.idUnique')}</p>
           </div>

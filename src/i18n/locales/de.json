@@ -500,6 +500,7 @@
     "savedLocally": "Profil lokal gespeichert!",
     "avatarTooLarge": "Das Bild ist zu groß ({{size}} KB). Erlaubt sind höchstens 500 KB. Bitte wähle ein kleineres Bild.",
     "yourId": "Deine AL-ID",
+    "idPending": "Wird geladen …",
     "copyId": "ID kopieren",
     "idUnique": "Diese ID ist einzigartig und kann nicht geändert werden. Andere Nutzer können dich darüber finden.",
     "privacyNote": "Alle folgenden Daten sind optional. Sie werden <u>nicht</u> auf dem Server gespeichert, sondern verbleiben ausschließlich lokal auf deinem Gerät. Ausnahme: Wenn du „Öffentlich auffindbar“ aktivierst, werden Name und Spitzname temporär an den Server übermittelt und nach 3 Tagen Inaktivität automatisch gelöscht.",

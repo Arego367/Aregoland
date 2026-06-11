@@ -7,7 +7,7 @@ import QRCode from "react-qr-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId } from "@/app/auth/identity";
+import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId, saveAlId } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
@@ -108,14 +108,23 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   // Aufgabe 359: öffentliche AL-ID unter dem Code zeigen statt des Krypto-
-  // Fingerabdrucks; Fallback auf den Fingerabdruck, solange keine AL-ID da ist.
+  // Fingerabdrucks. Aufgabe 425: KEIN Fallback mehr auf die Geräte-ID — liegt die
+  // AL-ID noch nicht lokal vor, holt sie der /whoami-Aufruf nach (Server vergibt
+  // lazy) und bis dahin zeigt die Anzeige den Platzhalter statt der Geräte-ID.
   const [alId, setAlId] = useState<string | null>(loadAlId);
   useEffect(() => {
     const onUpdate = (e: Event) => setAlId((e as CustomEvent).detail?.alId ?? loadAlId());
     window.addEventListener('aregoland-al-id-updated', onUpdate);
     return () => window.removeEventListener('aregoland-al-id-updated', onUpdate);
   }, []);
-  const displayId = alId ?? identity?.deviceId ?? "";
+  useEffect(() => {
+    if (!identity) return;
+    fetch(`/whoami/${encodeURIComponent(identity.deviceId)}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data) saveAlId(data.al_id); })
+      .catch(() => {});
+  }, [identity]);
+  const displayId = alId ?? "";
   const [mode, setMode] = useState<"display" | "scan">(initialMode);
 
   // FSK-Gate für „Mein Code" (Aufgabe 328c): Der eigene Kontakt-Code/QR ist erst
@@ -439,7 +448,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
             {/* Name + ID */}
             <h2 className="text-2xl font-bold mb-1 text-center">{displayName}</h2>
             <p className="text-blue-400 font-mono tracking-widest text-lg mb-8 bg-blue-500/10 px-3 py-1 rounded-lg border border-blue-500/20">
-              {displayId}
+              {displayId || t('profile.idPending')}
             </p>
 
             <p className="text-gray-400 text-center text-sm leading-relaxed mb-8 px-4">
