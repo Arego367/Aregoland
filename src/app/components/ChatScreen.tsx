@@ -645,7 +645,7 @@ export default function ChatScreen({
       const identity = loadIdentity();
       if (identity) {
         const permit = getCallPermitFor(chatId) ?? undefined;
-        void sendCallPush(identity.deviceId, getSigningKey(identity), chatId, roomId, permit);
+        void sendCallPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk, permit);
       }
     }
     if (p2pStatus === 'connected') {

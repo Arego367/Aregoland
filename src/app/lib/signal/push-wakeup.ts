@@ -17,6 +17,7 @@ export async function registerPushToken(
   signingKey: SigningKey,
   token: string,
   provider: 'fcm',
+  publicKeyJwk: JsonWebKey,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const dataToSign = deviceId + token + timestamp;
@@ -25,7 +26,13 @@ export async function registerPushToken(
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp }),
+    // public_key_jwk macht die Prüfung self-zertifizierend (Aufgabe 424l): die
+    // Registrierung feuert beim Vordergrund-Return, oft BEVOR der WebSocket
+    // (wieder) steht. Ohne offene WS hat der Server keinen Online-Schlüssel des
+    // Geräts (374) und wies bisher ~jeden zweiten Versuch als 'invalid_signature'
+    // ab. Mit mitgeliefertem Public-Key prüft der Server gegen den Schlüssel,
+    // dessen Fingerabdruck die device_id IST — unabhängig vom WS-Zustand.
+    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk }),
   });
 
   if (!resp.ok) {
@@ -47,6 +54,7 @@ export async function sendCallPush(
   signingKey: SigningKey,
   targetDeviceId: string,
   room: string,
+  publicKeyJwk: JsonWebKey,
   permit?: unknown,
 ): Promise<void> {
   try {
@@ -63,6 +71,9 @@ export async function sendCallPush(
         permit: permit ?? null,
         signature,
         timestamp,
+        // Self-zertifizierender Public-Key (Aufgabe 424l) — Anrufer-Prüfung
+        // funktioniert auch, wenn der WS gerade nicht steht.
+        public_key_jwk: publicKeyJwk,
       }),
     });
   } catch {
@@ -84,6 +95,7 @@ export async function sendPushDiag(
   deviceId: string,
   signingKey: SigningKey,
   diag: { shell: boolean; fcmAvailable: boolean; hasToken: boolean },
+  publicKeyJwk: JsonWebKey,
 ): Promise<void> {
   try {
     const timestamp = new Date().toISOString();
@@ -99,6 +111,8 @@ export async function sendPushDiag(
         has_token: diag.hasToken,
         signature,
         timestamp,
+        // Self-zertifizierender Public-Key (Aufgabe 424l) — auch ohne offene WS prüfbar.
+        public_key_jwk: publicKeyJwk,
       }),
     });
   } catch {

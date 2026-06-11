@@ -21441,7 +21441,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/register') {
     try {
       const body = await readBody(req);
-      const { device_id, token, provider, signature, timestamp } = JSON.parse(body);
+      const { device_id, token, provider, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!device_id || !token || !provider || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -21469,7 +21469,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const dataToVerify = device_id + token + timestamp;
-      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
+      // 424l: verifyIdentityOwnership statt verifyEcdsaSignature — letzteres holt
+      // den Schlüssel NUR aus onlineIdentityKeys (Gerät muss per WS online sein).
+      // Die Registrierung feuert aber beim Vordergrund-Return, oft bevor der WS
+      // steht → ~jeder zweite Versuch fiel als invalid_signature durch und das
+      // Wake-Token landete nie in der DB. verifyIdentityOwnership prüft zuerst den
+      // Online-Key und fällt dann auf den mitgelieferten, self-zertifizierenden
+      // public_key_jwk zurück (Fingerabdruck == device_id), also WS-unabhängig.
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         // 424: Diagnose — bisher landete KEIN Push-Token in der DB (Anrufe an
         // geschlossene App tot). Reason ohne Inhalt/Token, nur Provider + ID-Prefix.
@@ -21503,7 +21510,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/diag') {
     try {
       const body = await readBody(req);
-      const { device_id, shell, fcm_available, has_token, signature, timestamp } = JSON.parse(body);
+      const { device_id, shell, fcm_available, has_token, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -21516,7 +21523,9 @@ const server = createServer(async (req, res) => {
         return;
       }
       const dataToVerify = device_id + timestamp;
-      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
+      // 424l: WS-unabhängig prüfen (siehe /push/register) — die Diagnose feuert
+      // beim Vordergrund-Return, wo der WS oft noch nicht steht.
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -21646,7 +21655,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/call') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, room, permit, signature, timestamp } = JSON.parse(body);
+      const { device_id, target_device_id, room, permit, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!device_id || !target_device_id || !room || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -21668,9 +21677,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
-      // Anrufer-Signatur prüfen
+      // Anrufer-Signatur prüfen (424l: WS-unabhängig, siehe /push/register)
       const dataToVerify = device_id + target_device_id + room + timestamp;
-      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));

@@ -1,0 +1,140 @@
+// Regression Aufgabe 424l — /push/register, /push/diag und /push/call
+// akzeptieren den mitgelieferten selbst-zertifizierenden Public-Key
+// (verifyIdentityOwnership), nicht nur den live im WS bewiesenen Schlüssel.
+//
+// Der Bug: die drei Push-Endpoints prüften die Signatur mit bloßem
+// verifyEcdsaSignature (nur onlineIdentityKeys). Die Wake-Token-Registrierung
+// feuert aber beim Vordergrund-Return — oft BEVOR der WebSocket (wieder) steht.
+// Lag der Schlüssel dann nicht im Arbeitsspeicher, scheiterte register mit
+// invalid_signature (~jeder zweite Versuch), das Token landete nie in
+// push_tokens, und der Anruf an die geschlossene App fand kein Ziel
+// (call no_tokens). Fix: gleiche Mechanik wie /child-unlink (417r) — Client
+// liefert public_key_jwk mit, Server prüft via verifyIdentityOwnership.
+//
+// Geprüft:
+//   1. register OHNE offene WS, aber MIT public_key_jwk → 200 ok (der 424l-Fix;
+//      vorher 403 invalid_signature).
+//   2. Anschluss-/push/call OHNE WS, MIT public_key_jwk → pushed=1, NICHT
+//      no_tokens: das in 1 registrierte Token wird gefunden (Kette komplett).
+//   3. register OHNE WS und OHNE public_key_jwk → 403 invalid_signature
+//      (kein Key, kein Live-Schlüssel — der Server glaubt keiner ID blind).
+//
+// Lauf: node signaling-server/push-register-auth.smoke.mjs
+
+import { spawn } from 'child_process';
+import { webcrypto } from 'crypto';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { makeIdentityWide } from './test-child-identity.mjs';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-push-register-auth-smoke.db';
+const TEST_PORT = '33898';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+function assertNe(a, forbidden, label) {
+  if (a === forbidden) throw new Error(`FAIL ${label}: did not expect ${JSON.stringify(forbidden)}`);
+  console.log(`  ok: ${label} != ${JSON.stringify(forbidden)} (got ${JSON.stringify(a)})`);
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function sign(identity, data) {
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return Buffer.from(sig).toString('base64');
+}
+
+// Spiegelbild von registerPushToken (push-wakeup.ts): Signatur über
+// device_id + token + timestamp; withKey hängt den self-zert. Public-Key an.
+async function signPushRegister(identity, token, { withKey = true } = {}) {
+  const timestamp = new Date().toISOString();
+  const body = {
+    device_id: identity.id, token, provider: 'fcm',
+    signature: await sign(identity, identity.id + token + timestamp), timestamp,
+  };
+  if (withKey) body.public_key_jwk = identity.jwk;
+  return body;
+}
+// Spiegelbild von sendCallPush (push-wakeup.ts): Signatur über
+// device_id + target_device_id + room + timestamp.
+async function signCallPush(caller, targetId, room, { withKey = true } = {}) {
+  const timestamp = new Date().toISOString();
+  const body = {
+    device_id: caller.id, target_device_id: targetId, room, permit: null,
+    signature: await sign(caller, caller.id + targetId + room + timestamp), timestamp,
+  };
+  if (withKey) body.public_key_jwk = caller.jwk;
+  return body;
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const callee = await makeIdentityWide();
+  const caller = await makeIdentityWide();
+  const token = 'fcm-test-token-' + callee.id.slice(3, 11);
+
+  // ── 1) register OHNE WS, MIT public_key_jwk → 200 (der 424l-Fix) ─────────────
+  // Es wird KEIN online()-Socket geöffnet — der Schlüssel liegt nicht in
+  // onlineIdentityKeys. Vor dem Fix: 403 invalid_signature.
+  const r1 = await post('/push/register', await signPushRegister(callee, token, { withKey: true }));
+  assertEq(r1.status, 200, '1 register mit Public-Key ohne WS akzeptiert');
+  assertEq(r1.json?.ok, true, '1 register ok');
+
+  // ── 2) /push/call OHNE WS, MIT Key → pushed=1, NICHT no_tokens ──────────────
+  // Beweist die ganze Kette: das in 1 registrierte Token wird gefunden. (FCM ist
+  // im Test nicht konfiguriert → sendFcmCall ist No-Op, zählt aber als pushed.)
+  const r2 = await post('/push/call', await signCallPush(caller, callee.id, 'room-424l', { withKey: true }));
+  assertEq(r2.status, 200, '2 call akzeptiert (Anrufer-Key ohne WS)');
+  assertNe(r2.json?.reason, 'no_tokens', '2 Ziel-Token gefunden');
+  assertEq(r2.json?.pushed, 1, '2 pushed=1');
+
+  // ── 3) register OHNE WS und OHNE Public-Key → 403 invalid_signature ─────────
+  const other = await makeIdentityWide();
+  const r3 = await post('/push/register', await signPushRegister(other, 'fcm-x', { withKey: false }));
+  assertEq(r3.status, 403, '3 ohne Key + ohne Live-WS abgewiesen (Status)');
+  assertEq(r3.json?.error, 'invalid_signature', '3 Fehlercode invalid_signature');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  child.kill('SIGKILL');
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

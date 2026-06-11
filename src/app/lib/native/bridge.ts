@@ -122,7 +122,7 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
       shell: !!i,
       fcmAvailable: !!i?.fcmAvailable,
       hasToken: !!getNativeFcmToken(),
-    });
+    }, identity.publicKeyJwk);
   };
   sendDiag();
 
@@ -143,7 +143,7 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   const registerIfFresh = async (token: string) => {
     if (!token || token === lastRegistered) return;
     try {
-      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm');
+      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk);
       lastRegistered = token;
       console.info('[native-bridge] push token registered');
     } catch (err) {
