@@ -25,7 +25,7 @@ export async function registerPushToken(
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ arego_id: deviceId, token, provider, signature, timestamp }),
+    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp }),
   });
 
   if (!resp.ok) {
