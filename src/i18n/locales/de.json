@@ -1926,23 +1926,6 @@
     "deleteRequestSubmit": "Anfrage senden",
     "deleteRequestSent": "Anfrage ans Haus gesendet.",
     "crossOwnerInboxName": "Eingang",
-    "sign": {
-      "menu": "Signieren",
-      "verifyMenu": "Signatur prüfen",
-      "markerAria": "{{count}} Signatur(en) auf dieser Datei",
-      "verifyTitle": "Signatur prüfen",
-      "loading": "Signaturen werden geladen …",
-      "noneFound": "Diese Datei ist noch nicht signiert.",
-      "notForBookmark": "Lesezeichen-Dateien können nicht signiert werden — der Inhalt liegt außerhalb von Aregoland.",
-      "signedAt": "Signiert am {{date}}",
-      "statusStub": "Vorläufige Aregoland-Signatur — nicht rechtsgültig wie handschriftlich",
-      "statusQes": "Qualifizierte Signatur per EUDI-Wallet — rechtsgültig nach eIDAS",
-      "aregolandIdLabel": "Geräte-ID: {{id}}",
-      "displayNameUnknown": "(Anzeigename nicht hinterlegt)",
-      "format": "Format: {{format}}",
-      "formatPades": "PAdES (in PDF eingebettet)",
-      "formatDetached": "Detached (.sig-Datei neben dem Original)"
-    },
     "versions": {
       "menu": "Versionen",
       "title": "Versionen von „{{name}}\"",

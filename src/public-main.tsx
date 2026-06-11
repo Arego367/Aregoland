@@ -1,7 +1,6 @@
 import { createRoot } from "react-dom/client";
 import PublicOfficialSpace from "./app/components/PublicOfficialSpace";
 import PublicSpace from "./app/components/PublicSpace";
-import SignatureVerifierPage from "./app/components/SignatureVerifierPage";
 import "./styles/index.css";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
@@ -21,7 +20,6 @@ if (typeof caches !== "undefined") {
 /**
  * Aufgabe 1178b — Routing für die Hauptseite:
  *   /                → PublicOfficialSpace (Aregoland Official, hardcoded)
- *   /signatur-pruefen → SignatureVerifierPage (1248b, öffentlicher Verifier)
  *   /<slug>          → PublicSpace (Render eines Aras-aktivierten Raum-Slugs)
  *   /datenschutz, /konto-loeschen, /assets/* → static (von nginx vor uns geroutet)
  *
@@ -41,9 +39,5 @@ function extractSlug(path: string): string | null {
 
 const path = normalizedPath();
 const root = createRoot(document.getElementById("root")!);
-if (path === "signatur-pruefen") {
-  root.render(<SignatureVerifierPage />);
-} else {
-  const slug = extractSlug(path);
-  root.render(slug ? <PublicSpace slug={slug} /> : <PublicOfficialSpace />);
-}
+const slug = extractSlug(path);
+root.render(slug ? <PublicSpace slug={slug} /> : <PublicOfficialSpace />);

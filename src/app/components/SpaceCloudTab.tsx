@@ -38,7 +38,7 @@ import {
   Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
   Clock, Send, Filter, AlertTriangle, Check,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
-  ShieldCheck, Signature,
+  ShieldCheck,
   ArrowLeft, Undo2, History,
   Tag as TagIcon, Search,
   KeyRound, Lock, Users,
@@ -95,9 +95,6 @@ import {
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
-import {
-  signFile, listFileSignatures, lookupSignerDisplayName, type FileSignature,
-} from '@/app/lib/file-signature-api';
 
 /**
  * Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner (Top-Ebene = 1). Muss
@@ -271,19 +268,6 @@ export default function SpaceCloudTab({
 
   // 1226b: Aufräum-Filter (Praxis-Use für Aufbewahrungsfristen).
   const [filterDeletableReady, setFilterDeletableReady] = useState(false);
-
-  // 1229a (Card 10.8): Signatur-Schicht. Pro Datei wird der Zähler geladen,
-  // damit der Marker in der Liste sichtbar ist. Detail-Daten lädt der
-  // „Signatur prüfen"-Dialog separat.
-  const [signatureCounts, setSignatureCounts] = useState<Record<string, number>>({});
-  const [verifyTarget, setVerifyTarget] = useState<SpaceCloudFile | null>(null);
-  const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
-  const [verifyBusy, setVerifyBusy] = useState(false);
-  const [verifyError, setVerifyError] = useState<string | null>(null);
-  // 1248a/374: Fallback-Anzeigenamen für Ex-Mitglieder, die nicht mehr in
-  // `spaceMembers` stehen — Lookup über /directory/name (nur Name, kein
-  // Schlüssel). Cache-Pro-ID im State, leerer String heißt „nicht hinterlegt".
-  const [verifySignerNames, setVerifySignerNames] = useState<Record<string, string>>({});
 
   // 1228a (Card 10.6): Anzeige-Modus pro Ordner — gespiegelt aus CloudScreen.
   // Auto-Erkennung beim ersten Öffnen anhand des MIME-Mix, manuelle Wahl pro
@@ -530,26 +514,6 @@ export default function SpaceCloudTab({
     setRestrictedFolderIds(next);
   }, [folders, spaceId, canDelete]);
 
-  // 1229a: Signatur-Zähler pro Datei laden (eine Anfrage pro Datei in der
-  // aktuell sichtbaren Liste).
-  useEffect(() => {
-    if (!actorDeviceId || !spaceId || files.length === 0) {
-      setSignatureCounts({});
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const counts: Record<string, number> = {};
-      await Promise.all(files.map(async (f) => {
-        try {
-          const sigs = await listFileSignatures(actorDeviceId, 'space', spaceId, f.id);
-          counts[f.id] = sigs.length;
-        } catch { counts[f.id] = 0; }
-      }));
-      if (!cancelled) setSignatureCounts(counts);
-    })();
-    return () => { cancelled = true; };
-  }, [actorDeviceId, spaceId, files]);
 
   const openFolder = useCallback((folder: SpaceCloudFolder) => {
     setCrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
@@ -1008,63 +972,6 @@ export default function SpaceCloudTab({
     return new Blob([await raw.arrayBuffer()], { type: file.mime_type || 'application/octet-stream' });
   }, [actorDeviceId, spaceId, signingKey]);
 
-  // 1229a (Card 10.8): Haus-Wolke-Signieren — Schreibrecht ist Voraussetzung
-  // (Rollen-Gating spiegelt die anderen Haus-Aktionen). PAdES/Detached-Wahl
-  // anhand des MIME-Typs, identisch zur Nutzer-Wolke.
-  const handleSignFile = useCallback(async (file: SpaceCloudFile) => {
-    if (!signingKey || !canWrite) return;
-    setBusy(`sign-${file.id}`);
-    setError(null);
-    try {
-      const blob = await loadSpaceFileBlob(file);
-      const bytes = await blob.arrayBuffer();
-      await signFile(signingKey, {
-        ownerType: 'space',
-        ownerId: spaceId,
-        fileId: file.id,
-        signerDeviceId: actorDeviceId,
-        fileBytes: bytes,
-        mimeType: file.mime_type,
-      });
-      setSignatureCounts((prev) => ({ ...prev, [file.id]: (prev[file.id] ?? 0) + 1 }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'sign_failed');
-    } finally {
-      setBusy(null);
-    }
-  }, [signingKey, canWrite, loadSpaceFileBlob, spaceId, actorDeviceId]);
-
-  const handleVerifyFile = useCallback(async (file: SpaceCloudFile) => {
-    setVerifyTarget(file);
-    setVerifySignatures(null);
-    setVerifyError(null);
-    setVerifyBusy(true);
-    try {
-      const sigs = await listFileSignatures(actorDeviceId, 'space', spaceId, file.id);
-      setVerifySignatures(sigs);
-      // 1248a: Anzeigenamen für Signierer, die nicht (mehr) im
-      // `spaceMembers`-Lookup auftauchen, fallback-weise aus dem öffentlichen
-      // Directory nachladen. Mitglieder mit Treffer brauchen keinen Round-Trip.
-      const memberIds = new Set(spaceMembers.map((m) => m.deviceId));
-      const unique = Array.from(new Set(sigs.map((s) => s.signer_device_id)));
-      const missing = unique.filter((id) =>
-        !memberIds.has(id) && verifySignerNames[id] === undefined,
-      );
-      if (missing.length > 0) {
-        const pairs = await Promise.all(missing.map(async (id) => [id, await lookupSignerDisplayName(id)] as const));
-        setVerifySignerNames((prev) => {
-          const next = { ...prev };
-          for (const [id, name] of pairs) next[id] = name;
-          return next;
-        });
-      }
-    } catch (err) {
-      setVerifyError(err instanceof Error ? err.message : 'verify_failed');
-    } finally {
-      setVerifyBusy(false);
-    }
-  }, [actorDeviceId, spaceId, spaceMembers, verifySignerNames]);
-
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
     setError(null);
@@ -1468,22 +1375,6 @@ export default function SpaceCloudTab({
         </DropdownMenu.Item>
         {canWrite && (
           <DropdownMenu.Item
-            onSelect={() => void handleSignFile(file)}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-          >
-            <Signature size={16} aria-hidden="true" className="text-gray-400" />
-            <span>{t('cloud.sign.menu')}</span>
-          </DropdownMenu.Item>
-        )}
-        <DropdownMenu.Item
-          onSelect={() => void handleVerifyFile(file)}
-          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-        >
-          <ShieldCheck size={16} aria-hidden="true" className="text-gray-400" />
-          <span>{t('cloud.sign.verifyMenu')}</span>
-        </DropdownMenu.Item>
-        {canWrite && (
-          <DropdownMenu.Item
             onSelect={() => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); }}
             className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
           >
@@ -1532,7 +1423,7 @@ export default function SpaceCloudTab({
         )}
       </>
     );
-  }, [pendingByFileId, effectiveCanDelete, canWrite, actorDeviceId, handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, openDecideForFile, handleDelete, t]);
+  }, [pendingByFileId, effectiveCanDelete, canWrite, actorDeviceId, handleDownload, openVersionsSheet, openDecideForFile, handleDelete, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   // Sichtbar nur, wenn es überhaupt eine Aktion gibt (mirror der Listen-Logik).
@@ -1993,14 +1884,6 @@ export default function SpaceCloudTab({
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-white text-sm flex items-center gap-2">
                       <span className="truncate">{entry.name}</span>
-                      {/* 1229a: Signatur-Marker bei Dateien mit ≥ 1 Signatur. */}
-                      {entry.kind === 'file' && (signatureCounts[entry.id] ?? 0) > 0 && (
-                        <ShieldCheck
-                          size={14}
-                          className="text-teal-400 shrink-0"
-                          aria-label={t('cloud.sign.markerAria', { count: signatureCounts[entry.id] })}
-                        />
-                      )}
                       {/* 418h: Schloss-Marker bei eingeschränkt freigegebenem Ordner. */}
                       {entry.kind === 'folder' && restrictedFolderIds.has(entry.id) && (
                         <Lock
@@ -2618,84 +2501,6 @@ export default function SpaceCloudTab({
             </div>
           </CenteredDialog>
 
-      {/* 1229a (Card 10.8): Signatur-prüfen-Dialog. Voll-Validator-UI inkl.
-          Anzeigenamen-Lookup und Hash-Re-Bindung gegen Klartext kommt mit
-          Sub b — hier zeigt der Dialog die Roh-Signaturen mit Signierer +
-          Zeit + Hash-Status. */}
-      <CenteredDialog
-        open={verifyTarget != null}
-        onClose={() => {
-          setVerifyTarget(null);
-          setVerifySignatures(null);
-          setVerifyError(null);
-        }}
-      >
-            <DialogTitle className="text-lg font-bold text-white mb-2 flex items-center gap-2">
-              <ShieldCheck size={20} aria-hidden="true" className="text-teal-400" />
-              {t('cloud.sign.verifyTitle')}
-            </DialogTitle>
-            <DialogDescription className="text-sm text-gray-400 mb-3">
-              {verifyTarget?.name}
-            </DialogDescription>
-            {verifyBusy && (
-              <div className="flex items-center gap-2 text-gray-400 text-sm py-4">
-                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                <span>{t('cloud.sign.loading')}</span>
-              </div>
-            )}
-            {verifyError && (
-              <div className="text-red-400 text-sm py-2">{verifyError}</div>
-            )}
-            {!verifyBusy && verifySignatures && verifySignatures.length === 0 && (
-              <div className="text-gray-400 text-sm py-4">{t('cloud.sign.noneFound')}</div>
-            )}
-            {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
-              <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
-                {verifySignatures.map((sig) => {
-                  // 1248a/374: Anzeigename = Mitglied (primär aus spaceMembers,
-                  // damit aktuelle Haus-Namen Vorrang haben) → sonst aus dem
-                  // /directory/name-Cache (Ex-Mitglieder, Fremd-Signierer).
-                  const signerName = spaceMembers.find((m) => m.deviceId === sig.signer_device_id)?.displayName
-                    || verifySignerNames[sig.signer_device_id]
-                    || '';
-                  return (
-                  <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
-                    {signerName ? (
-                      <div className="text-white text-sm font-medium">{signerName}</div>
-                    ) : (
-                      <div className="text-gray-500 text-xs italic">{t('cloud.sign.displayNameUnknown')}</div>
-                    )}
-                    <div className="text-gray-400 text-xs mt-1 break-all">
-                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_device_id })}
-                    </div>
-                    <div className="text-gray-400 text-xs mt-1">
-                      {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}
-                    </div>
-                    <div className={`text-xs mt-1 ${sig.eudi_hash_status === 'qes' ? 'text-teal-400' : 'text-amber-300'}`}>
-                      {sig.eudi_hash_status === 'qes'
-                        ? t('cloud.sign.statusQes')
-                        : t('cloud.sign.statusStub')}
-                    </div>
-                    <div className="text-gray-500 text-xs mt-1">
-                      {t('cloud.sign.format', {
-                        format: sig.signature_format === 'pades'
-                          ? t('cloud.sign.formatPades')
-                          : t('cloud.sign.formatDetached'),
-                      })}
-                    </div>
-                  </li>
-                  );
-                })}
-              </ul>
-            )}
-            <div className="flex justify-end gap-2 mt-4">
-              <DialogClose asChild>
-                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
-                  {t('common.close')}
-                </button>
-              </DialogClose>
-            </div>
-          </CenteredDialog>
     </div>
   );
 }
