@@ -44,6 +44,14 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             data.forEach { (k, v) -> put(k, v) }
         }
 
+        if (data["_t"] == "callcancel") {
+            // Aufgabe 424n: Der Anrufer hat aufgelegt, BEVOR angenommen wurde —
+            // die noch klingelnde Anruf-Benachrichtigung wegräumen, sonst klingelt
+            // das geschlossene/gesperrte Gerät endlos weiter.
+            IncomingCallNotifier.cancel(applicationContext)
+            return
+        }
+
         if (data["_t"] == "call") {
             // Eingehender Anruf (Aufgabe 84b). Variante A: der Push traegt nur
             // Routing-Metadaten (room + optional callType), KEINEN Namen/Foto.

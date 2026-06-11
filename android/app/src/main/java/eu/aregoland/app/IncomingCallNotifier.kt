@@ -72,6 +72,11 @@ object IncomingCallNotifier {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            // Aufgabe 424n: Sicherheitsnetz — sollte der „Anrufer hat aufgelegt"-
+            // Wegräum-Push verloren gehen, verstummt die Benachrichtigung nach 35s
+            // von selbst (etwas über dem 30s-Klingel-Timeout der App), statt endlos
+            // weiterzuklingeln.
+            .setTimeoutAfter(35_000L)
             .setContentIntent(fullScreenPi)
             .setFullScreenIntent(fullScreenPi, true)
 

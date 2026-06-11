@@ -25,7 +25,7 @@ import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
-import { sendCallPush } from "@/app/lib/signal/push-wakeup";
+import { sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { getCallPermitFor } from "@/app/lib/call-permits";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -486,6 +486,11 @@ export default function ChatScreen({
   if (!callManagerRef.current) callManagerRef.current = new CallManager();
   const cm = callManagerRef.current;
 
+  // 424n: true zwischen „ausgehenden Anruf-Push abgeschickt" und „Anruf
+  // verbunden/beendet". Ist er beim Ende noch true, hat der Empfänger nie
+  // angenommen → wir räumen dessen klingelnde Benachrichtigung per Push weg.
+  const outgoingWakeRef = useRef(false);
+
   // Arego-IDs fuer Glare-Resolution setzen
   useEffect(() => {
     const identity = loadIdentity();
@@ -599,7 +604,21 @@ export default function ChatScreen({
   useEffect(() => {
     if (prevCallStateRef.current !== 'idle' && callState === 'idle') {
       recordingActions.cleanup();
+      // 424n: Anruf vorbei. War es ein ausgehender Anruf, den der Empfänger nie
+      // angenommen hat (outgoingWakeRef noch gesetzt), die bei ihm noch klingelnde
+      // Benachrichtigung per Push wegräumen.
+      if (outgoingWakeRef.current) {
+        outgoingWakeRef.current = false;
+        if (!isGroup) {
+          const identity = loadIdentity();
+          if (identity) {
+            void sendCallCancelPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
+          }
+        }
+      }
     }
+    // 'active' = Empfänger hat angenommen → keine Rücknahme mehr nötig.
+    if (callState === 'active') outgoingWakeRef.current = false;
     prevCallStateRef.current = callState;
   });
 
@@ -646,6 +665,11 @@ export default function ChatScreen({
       if (identity) {
         const permit = getCallPermitFor(chatId) ?? undefined;
         void sendCallPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk, permit);
+        // 424n: Merken, dass wir den Empfänger geweckt haben. Legt der Anrufer
+        // auf, BEVOR der Empfänger annimmt, müssen wir dessen klingelnde
+        // Benachrichtigung wieder wegräumen (sonst klingelt ein geschlossenes
+        // Gerät endlos). Wird gelöscht, sobald der Anruf 'active' wird.
+        outgoingWakeRef.current = true;
       }
     }
     if (p2pStatus === 'connected') {

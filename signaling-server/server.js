@@ -38,6 +38,7 @@
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
  *  POST /push/call              → High-Priority-Anruf-Push an Arego-ID (Kinderschutz)
+ *  POST /push/cancel            → Anruf zurücknehmen, klingelnde Notification wegräumen (424n)
  *  POST /push/diag              → Inhaltsfreie Wake-Ketten-Diagnose (424f): shell/fcm/token
  *  POST /push/reminders         → Reminder-Feuerzeiten synchronisieren (350b, inhaltsfrei)
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
@@ -6257,12 +6258,20 @@ async function sendFcmWakeup(token) {
  * Inhaltsfrei: NUR { _t:'call', room } — KEIN Name, KEIN Foto. Die native Hülle
  * zeigt daraus eine generische „Eingehender Anruf"-Benachrichtigung (84b);
  * Name/Foto erscheinen erst, sobald die App per P2P verbunden ist.
+ *
+ * action='cancel' (424n): schickt statt dessen { _t:'callcancel', room } — der
+ * Anrufer hat aufgelegt, BEVOR der Angerufene angenommen hat. Die native Hülle
+ * (bzw. der Service Worker) räumt die noch klingelnde Benachrichtigung weg, so
+ * dass das Gerät des Angerufenen nicht endlos weiterklingelt.
  */
-async function sendFcmCall(token, room) {
+async function sendFcmCall(token, room, action = 'ring') {
   if (!fcmServiceAccount) return;
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return;
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
+  const data = action === 'cancel'
+    ? { _t: 'callcancel', room: String(room) }
+    : { _t: 'call', room: String(room) };
   const resp = await fetch(url, {
     method: 'POST',
     headers: {
@@ -6272,7 +6281,7 @@ async function sendFcmCall(token, room) {
     body: JSON.stringify({
       message: {
         token,
-        data: { _t: 'call', room: String(room) },
+        data,
         android: { priority: 'HIGH' },
       },
     }),
@@ -21749,6 +21758,69 @@ const server = createServer(async (req, res) => {
         }
       }
       console.log(`[push] call pushed=${pushed} target=${String(target_device_id).slice(0, 8)} from=${String(device_id).slice(0, 8)}`);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, pushed }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
+  // ── POST /push/cancel — Anruf zurücknehmen (424n) ───────────────────────────
+  // Der Anrufer hat aufgelegt, BEVOR der Angerufene angenommen hat. Schickt einen
+  // High-Priority { _t:'callcancel', room } an alle Geräte des Angerufenen, damit
+  // die noch klingelnde Benachrichtigung weggeräumt wird (sonst klingelt das
+  // geschlossene/gesperrte Gerät endlos weiter). Inhaltsfrei wie /push/call.
+  // KEIN Kinderschutz-Gate: zurücknehmen ist harmlos und soll IMMER durchgehen —
+  // wer weckt, darf auch wieder verstummen lassen. Signatur-Vertrag identisch zu
+  // /push/call (device_id + target_device_id + room + timestamp).
+  if (req.method === 'POST' && req.url === '/push/cancel') {
+    try {
+      const body = await readBody(req);
+      const { device_id, target_device_id, room, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !target_device_id || !room || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Anrufer-Signatur prüfen (424l: WS-unabhängig, identisch zu /push/call).
+      const dataToVerify = device_id + target_device_id + room + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const targetIds = [...getLinkedDeviceIds(target_device_id)];
+      const placeholders = targetIds.map(() => '?').join(',');
+      const rows = db.exec(
+        `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
+        targetIds
+      );
+      let pushed = 0;
+      if (rows.length && rows[0].values.length) {
+        for (const [token, provider] of rows[0].values) {
+          try {
+            if (provider === 'fcm') {
+              await sendFcmCall(token, room, 'cancel');
+              pushed++;
+            } else if (provider === 'webpush' && vapidKeys) {
+              const r = await sendWebPush(JSON.parse(token), { _t: 'callcancel', room: String(room) }, vapidKeys);
+              if (r.ok) pushed++;
+              else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+            }
+          } catch {
+            // Token/Abo evtl. ungültig — Cleanup erledigt das
+          }
+        }
+      }
+      console.log(`[push] cancel pushed=${pushed} target=${String(target_device_id).slice(0, 8)} from=${String(device_id).slice(0, 8)}`);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, pushed }));
     } catch {

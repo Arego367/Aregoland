@@ -82,6 +82,43 @@ export async function sendCallPush(
 }
 
 /**
+ * Nimmt einen ausgehenden Anruf zurück (424n): Der Anrufer hat aufgelegt, BEVOR
+ * der Angerufene angenommen hat. Schickt ein { _t:'callcancel', room } an alle
+ * Geräte des Angerufenen, damit deren noch klingelnde Benachrichtigung weggeräumt
+ * wird (sonst klingelt ein geschlossenes/gesperrtes Gerät endlos weiter).
+ *
+ * Signatur-Vertrag identisch zu sendCallPush (deviceId + targetDeviceId + room +
+ * timestamp). Best-effort — Fehler werden geschluckt.
+ */
+export async function sendCallCancelPush(
+  deviceId: string,
+  signingKey: SigningKey,
+  targetDeviceId: string,
+  room: string,
+  publicKeyJwk: JsonWebKey,
+): Promise<void> {
+  try {
+    const timestamp = new Date().toISOString();
+    const dataToSign = deviceId + targetDeviceId + room + timestamp;
+    const signature = await signData(signingKey, dataToSign);
+    await fetch(`${SIGNALING_BASE_URL}/push/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+        target_device_id: targetDeviceId,
+        room,
+        signature,
+        timestamp,
+        public_key_jwk: publicKeyJwk,
+      }),
+    });
+  } catch {
+    /* Zurücknehmen ist best-effort — Netzfehler nicht eskalieren. */
+  }
+}
+
+/**
  * Inhaltsfreie Wake-Ketten-Diagnose (Aufgabe 424f). Meldet einmal pro
  * Vordergrund an den Signaling-Server, in welchem Zustand die native Hülle den
  * Anruf-Wecker findet — damit wir REMOTE (ohne adb/echtes Gerät) sehen, wo die

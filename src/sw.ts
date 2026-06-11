@@ -231,6 +231,19 @@ self.addEventListener("push", (event) => {
   }
 
   event.waitUntil((async () => {
+    if (data._t === "callcancel") {
+      // 424n: Anrufer hat aufgelegt, bevor angenommen wurde — die noch klingelnde
+      // Anruf-Notification wegräumen. userVisibleOnly verlangt zwar normalerweise
+      // eine sichtbare Notification, das Schließen einer bestehenden ist aber
+      // ausgenommen.
+      const room = typeof data.room === "string" ? data.room : "";
+      const tag = room ? `call-${room}` : "call";
+      const open = await self.registration.getNotifications({ tag });
+      for (const n of open) n.close();
+      await notifyOpenClients({ type: "push-call-cancel", room });
+      return;
+    }
+
     if (data._t === "call") {
       const room = typeof data.room === "string" ? data.room : "";
       await notifyOpenClients({ type: "push-call", room });
