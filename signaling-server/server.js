@@ -21470,6 +21470,9 @@ const server = createServer(async (req, res) => {
       const dataToVerify = device_id + token + timestamp;
       const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
       if (!valid) {
+        // 424: Diagnose — bisher landete KEIN Push-Token in der DB (Anrufe an
+        // geschlossene App tot). Reason ohne Inhalt/Token, nur Provider + ID-Prefix.
+        console.warn(`[push] register REJECT invalid_signature provider=${provider} dev=${String(device_id).slice(0, 8)}`);
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
@@ -21479,6 +21482,7 @@ const server = createServer(async (req, res) => {
         `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
         [device_id, token, provider, now]
       );
+      console.log(`[push] register OK provider=${provider} dev=${String(device_id).slice(0, 8)}`);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -21669,6 +21673,9 @@ const server = createServer(async (req, res) => {
       timestamps.push(now);
       pushCallRateLimit.set(device_id, timestamps);
       if (!rows.length || !rows[0].values.length) {
+        // 424: Ziel hat KEINEN registrierten Wake-Token → geschlossene App kann
+        // nicht geweckt werden. Häufigste Ursache, dass „Anruf bei zu" nicht geht.
+        console.warn(`[push] call no_tokens target=${String(target_device_id).slice(0, 8)} from=${String(device_id).slice(0, 8)}`);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
         return;
@@ -21689,6 +21696,7 @@ const server = createServer(async (req, res) => {
           // Token/Abo evtl. ungültig — nicht löschen, Cleanup erledigt das
         }
       }
+      console.log(`[push] call pushed=${pushed} target=${String(target_device_id).slice(0, 8)} from=${String(device_id).slice(0, 8)}`);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, pushed }));
     } catch {

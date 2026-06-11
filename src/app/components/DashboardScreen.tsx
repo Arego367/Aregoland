@@ -1,8 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, type LucideIcon } from "lucide-react";
 import { useTranslation } from 'react-i18next';
-import { loadFsk } from "@/app/auth/fsk";
 import {
   getActiveLocation,
   loadCachedSnapshot,
@@ -27,25 +26,11 @@ interface DashboardScreenProps {
 
 export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenWeather, chatUnreadCount = 0 }: DashboardScreenProps) {
   const [comingSoonToast, setComingSoonToast] = useState<{ icon: LucideIcon; text: string } | null>(null);
-  const [fskUnverified, setFskUnverified] = useState(() => {
-    const fsk = loadFsk();
-    return !fsk?.verified;
-  });
   const [weatherLoc, setWeatherLoc] = useState<WeatherLocation | null>(() => getActiveLocation());
   const [weatherSnap, setWeatherSnap] = useState<WeatherSnapshot | null>(() => {
     const loc = getActiveLocation();
     return loc ? loadCachedSnapshot(loc.id) : null;
   });
-
-  useEffect(() => {
-    const refreshFsk = () => { const fsk = loadFsk(); setFskUnverified(!fsk?.verified); };
-    window.addEventListener("storage", refreshFsk);
-    window.addEventListener("aregoland-fsk-updated", refreshFsk);
-    return () => {
-      window.removeEventListener("storage", refreshFsk);
-      window.removeEventListener("aregoland-fsk-updated", refreshFsk);
-    };
-  }, []);
 
   // 1306: Wetter-Mini-Anzeige im Header. Aktiven Standort beobachten,
   // Snapshot aus Cache zeigen, im Hintergrund refresh + Polling starten.
@@ -86,10 +71,6 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     startPolling(weatherLoc.id);
   }, [weatherLoc?.id]);
 
-  const openFskVerify = () => {
-    onOpenSettings();
-    setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-fsk")), 0);
-  };
   const { t } = useTranslation();
 
   // 1322: Sichtbarkeit und Reihenfolge der Kacheln werden in „Mein Konto →
@@ -189,23 +170,6 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* FSK-0-Banner — Aufgabe 1289: Kind/Erwachsener bestätigt sein Alter selbst über die EUDI-Verifizierungs-Karte (heute Mock-Hash). */}
-      {fskUnverified && (
-        <button
-          onClick={openFskVerify}
-          aria-label={t('dashboard.fskUnverifiedBannerAria')}
-          className="mx-4 mb-2 mt-1 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 flex items-center gap-3 text-start hover:bg-orange-500/15 focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
-        >
-          <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400 shrink-0">
-            <ShieldCheck size={18} aria-hidden="true" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-orange-200">{t('dashboard.fskUnverifiedBannerTitle')}</p>
-            <p className="text-xs text-orange-100/90 leading-snug">{t('dashboard.fskUnverifiedBannerHint')}</p>
-          </div>
-        </button>
-      )}
 
       {/* Grid Content */}
       <div className="flex-1 px-4 py-2 overflow-y-auto">

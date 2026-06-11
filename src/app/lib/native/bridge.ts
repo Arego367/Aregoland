@@ -107,22 +107,40 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     try {
       await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm');
       lastRegistered = token;
+      console.info('[native-bridge] push token registered');
     } catch (err) {
       console.warn('[native-bridge] push register failed', err);
     }
   };
 
-  const initial = getNativeFcmToken();
-  if (initial) void registerIfFresh(initial);
+  // Selbst-Heilung (Aufgabe 424): registerIfFresh greift NICHT, wenn beim ersten
+  // Aufruf noch kein Token gecacht ist — `getFcmToken()` liefert dann "" und stößt
+  // nur einen async Token-Refresh an, dessen einmaliges `fcm-token-changed`-Event
+  // verpasst/fehlschlagen kann (Netz, Token noch nicht bereit). Ergebnis war: kein
+  // Gerät registriert je seinen Wake-Token → der Anruf-Push an eine geschlossene
+  // App hat keine Adresse. Darum bei jeder Rückkehr in den Vordergrund den (dann
+  // gecachten) Token erneut abfragen und registrieren — dedupliziert über
+  // lastRegistered, also ein No-Op, sobald der Token einmal sitzt.
+  const recheck = () => {
+    const t = getNativeFcmToken();
+    if (t) void registerIfFresh(t);
+  };
+
+  recheck();
 
   const onTokenChanged = (e: Event) => {
     const detail = (e as CustomEvent<{ token?: string }>).detail;
     if (detail?.token) void registerIfFresh(detail.token);
   };
+  const onVisible = () => { if (document.visibilityState === 'visible') recheck(); };
   window.addEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', recheck);
 
   return () => {
     window.removeEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('focus', recheck);
   };
 }
 
