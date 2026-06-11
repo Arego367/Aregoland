@@ -1053,6 +1053,10 @@ export default function App() {
     // Gepufferte Signale an ChatScreen weiterleiten sobald Handler registriert ist
     const replay = () => {
       if (activeChatCallRef.current) {
+        // 426: Der Nutzer hat im Toast/Banner bereits „Annehmen" getippt. ChatScreen
+        // soll den Anruf direkt annehmen, sobald der Offer als 'incoming' verarbeitet
+        // ist — statt erneut den Klingel-Screen mit zweitem Annehmen-Knopf zu zeigen.
+        window.dispatchEvent(new CustomEvent("aregoland-accept-incoming-call"));
         if (pendingCallOfferRef.current) activeChatCallRef.current(pendingCallOfferRef.current);
         for (const ice of pendingCallIceRef.current) activeChatCallRef.current(ice);
         pendingCallOfferRef.current = null;

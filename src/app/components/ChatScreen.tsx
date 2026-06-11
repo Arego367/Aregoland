@@ -554,6 +554,23 @@ export default function ChatScreen({
     await cm.acceptCall();
   }, [cm]);
 
+  // 426: Anruf direkt aus dem Toast/Banner annehmen. App.tsx feuert dieses Event,
+  // wenn der Nutzer dort schon „Annehmen" getippt hat. Wir merken das vor und
+  // nehmen an, sobald der eingehende Offer als 'incoming' verarbeitet ist — ohne
+  // dass im Klingel-Screen ein zweites Mal getippt werden muss.
+  const autoAcceptRef = useRef(false);
+  useEffect(() => {
+    const onAutoAccept = () => { autoAcceptRef.current = true; };
+    window.addEventListener('aregoland-accept-incoming-call', onAutoAccept);
+    return () => window.removeEventListener('aregoland-accept-incoming-call', onAutoAccept);
+  }, []);
+  useEffect(() => {
+    if (callState === 'incoming' && autoAcceptRef.current) {
+      autoAcceptRef.current = false;
+      void acceptCall();
+    }
+  }, [callState, acceptCall]);
+
   const hangup = useCallback(() => {
     cm.hangup();
   }, [cm]);
