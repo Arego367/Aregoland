@@ -1538,6 +1538,7 @@
     "ringing": "Es klingelt …",
     "incomingVideo": "Eingehender Videoanruf",
     "incomingAudio": "Eingehender Anruf",
+    "unknownCaller": "Unbekannt",
     "connecting": "Verbindung wird aufgebaut...",
     "reject": "Ablehnen",
     "accept": "Annehmen",

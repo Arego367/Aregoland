@@ -388,6 +388,12 @@ export default function ChatScreen({
        childOverlay?.alId ||
        storedContact?.alId ||
        chatName);
+  // 429 (Forgejo #20): Bleibt nach der ganzen Auflösungs-Kette nur die nackte
+  // Geräte-ID übrig (kein Name, keine AL-ID), darf der Anruf-Screen sie NICHT als
+  // Anrufer-Name zeigen — gleiche Notlösung wie der eingehende-Anruf-Banner: „Unbekannt".
+  // Nur für das Anruf-Overlay; der Chat-Kopf behält seine eigene Anzeige.
+  const callContactName =
+    !isGroup && displayName === chatId ? t('call.unknownCaller') : displayName;
   const displayAvatar = accountDeleted ? '' : (sharedProfile?.avatarBase64 || chatAvatar);
   const sharedStatus = sharedProfile?.status?.trim() || undefined;
   // Den blanken online/offline-Text ersetzt der geteilte Status, wenn einer da
@@ -1577,7 +1583,7 @@ export default function ChatScreen({
           <CallOverlay
             callState={callState}
             callType={callType}
-            contactName={displayName}
+            contactName={callContactName}
             contactAvatar={chatAvatar}
             onAccept={acceptCall}
             onReject={rejectCall}

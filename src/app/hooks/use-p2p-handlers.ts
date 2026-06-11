@@ -75,6 +75,7 @@ import {
   resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
+import i18n from "@/i18n/i18n";
 
 export interface IncomingCallInfo {
   roomId: string;
@@ -491,8 +492,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const me = loadIdentity();
           const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
           const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
-          const chatName =
+          let chatName =
             resolved && resolved !== senderId ? resolved : chat.name;
+          // 429: Letztes Sicherheitsnetz — kennt der Anrufer nirgends lokal einen
+          // Namen (kein Kontakt-/Profil-/Kind-Name, auch keine hübsche AL-ID), bleibt
+          // als Notlösung die nackte Geräte-ID übrig. Die darf im Banner NIE als Name
+          // erscheinen (Forgejo #20: „Anruf Toast zeigt Geräte ID"). Statt der rohen
+          // ID ein freundliches „Unbekannt" zeigen — dieselbe Markierung wie in der
+          // Menschen-Liste für Unbekannte.
+          if (chatName === chat.id || (senderId && chatName === senderId)) {
+            chatName = i18n.t('call.unknownCaller');
+          }
           setIncomingCall({
             roomId, chatId: chat.id, chatName,
             chatAvatar: chat.avatarUrl, callType: signal.callType,
