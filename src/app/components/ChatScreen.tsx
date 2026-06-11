@@ -21,13 +21,14 @@ import { CallManager, type CallState, type CallType } from '@/app/lib/call-manag
 import { getActiveBlockDndForSender } from '@/app/lib/block-dnd';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
 import { ContactDetailModal } from './ContactDetailModal';
-import { blockContact, isBlocked } from "@/app/auth/contacts";
+import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { sendCallPush } from "@/app/lib/signal/push-wakeup";
 import { getCallPermitFor } from "@/app/lib/call-permits";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
+import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
 import StatusDot from './StatusDot';
@@ -353,9 +354,40 @@ export default function ChatScreen({
     () => (isGroup ? false : isDeletedAccountContact(chatId)),
     [isGroup, chatId],
   );
+  // Lokaler Kontakt-Eintrag — liefert einen echten Anzeigenamen, falls der
+  // Chat-Snapshot (chatName) nur die rohe Geräte-ID trägt (z.B. Chat wurde aus
+  // einer eingehenden Nachricht angelegt, bevor ein Profil-Name bekannt war).
+  const storedContact = useMemo(
+    () => (isGroup ? null : loadContacts().find((c) => c.deviceId === chatId) ?? null),
+    [isGroup, chatId],
+  );
+  // Verknüpftes Kind: der vom Verwalter im FamilyTab vergebene Name landet NUR im
+  // `linked_children`-Cache, nicht im Kontakt-Eintrag oder im geteilten Profil.
+  // Dieselbe Überlagerung wie die Menschen-Liste (4.1, `menschen.ts`) — sonst zeigt
+  // der Chat-Kopf bei einem Kind ohne geteiltes Profil die nackte Geräte-ID.
+  const childOverlay = useMemo(() => {
+    if (isGroup) return null;
+    const c = loadLinkedChildren().find((x) => x.childId === chatId);
+    if (!c) return null;
+    const name = c.displayName?.trim();
+    const alId = c.alId?.trim() || null;
+    if (!name || name === c.childId) return { realName: null, alId };
+    // Echter Name (nicht der AL-ID-Fallback) gewinnt überall; nur AL-ID ersetzt
+    // ausschließlich die blanke Geräte-ID.
+    return { realName: name !== (c.alId ?? '').trim() ? name : null, alId };
+  }, [isGroup, chatId]);
+  // Niemals die blanke Geräte-ID als Name zeigen. Reihenfolge wie in der Liste:
+  // echter Kind-Name › geteiltes Profil › lokaler Kontakt-Name › Snapshot (sofern
+  // nicht selbst die ID) › AL-ID als lesbarere Notlösung › zuletzt die rohe ID.
   const displayName = accountDeleted
     ? t('menschen.deletedAccount')
-    : (sharedProfile?.displayName || chatName);
+    : (childOverlay?.realName ||
+       sharedProfile?.displayName ||
+       storedContact?.displayName ||
+       (chatName && chatName !== chatId ? chatName : null) ||
+       childOverlay?.alId ||
+       storedContact?.alId ||
+       chatName);
   const displayAvatar = accountDeleted ? '' : (sharedProfile?.avatarBase64 || chatAvatar);
   const sharedStatus = sharedProfile?.status?.trim() || undefined;
   // Den blanken online/offline-Text ersetzt der geteilte Status, wenn einer da
@@ -968,22 +1000,23 @@ export default function ChatScreen({
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white relative">
       {/* Header */}
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
             <ArrowLeft className="rtl-mirror" size={24} aria-hidden="true" />
           </Button>
 
           <button
             type="button"
-            className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pe-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="flex items-center gap-3 min-w-0 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pe-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label={isGroup ? t('chat.openGroupProfile', { defaultValue: 'Gruppen-Profil öffnen' }) : t('chat.openContactDetail', { defaultValue: 'Kontakt-Details öffnen' })}
             onClick={() => {
               if (isGroup && onOpenGroupProfile) onOpenGroupProfile(chatId);
               else {
                 setContactDetailData({
                   id: chatId,
-                  // 74: Bei gelöschtem Konto auch im Detail „Gelöschtes Konto" ohne Bild.
-                  name: accountDeleted ? displayName : chatName,
+                  // 74: Bei gelöschtem Konto „Gelöschtes Konto"; sonst der aufgelöste
+                  // Anzeigename (419) statt des rohen Snapshots/der Geräte-ID.
+                  name: displayName,
                   avatar: accountDeleted ? '' : chatAvatar,
                   type: isGroup ? "group" : "individual",
                   categories: [],
@@ -1007,9 +1040,9 @@ export default function ChatScreen({
                 />
               )}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-white leading-tight">{displayName}</h2>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-base font-bold text-white leading-tight truncate">{displayName}</h2>
                 <P2PBadge status={p2pStatus} error={p2pError} />
               </div>
               <p className="text-xs text-gray-400">
@@ -1028,7 +1061,7 @@ export default function ChatScreen({
           </button>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           {/* 1188: Gruppen-Chat hat (vorerst) keinen Anruf-Knopf — Multi-Party-Audio
               folgt in einer eigenen Welle. 1:1-Chats: Anruf-Knöpfe immer im Header.
               (Der Pro-Gruppe-hideCallButtons-Toggle greift erst, wenn der Gruppen-Anruf-Knopf hier gebaut wird.) */}
@@ -1503,7 +1536,7 @@ export default function ChatScreen({
           <CallOverlay
             callState={callState}
             callType={callType}
-            contactName={chatName}
+            contactName={displayName}
             contactAvatar={chatAvatar}
             onAccept={acceptCall}
             onReject={rejectCall}
