@@ -482,8 +482,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // visuell (kein Ton, keine Vibration). Wer absolute Ruhe will, nutzt den
           // Flugmodus des Geräts. Ton + Vibration steuert der IncomingCallBanner selbst.
           const blockDnd = getActiveBlockDndForSender(chat.id);
+          // 424h: Der Chat-Eintrag trägt als Name oft nur die rohe Aregoland-ID
+          // (z.B. ein Kind, dessen Profilname nie zum Verwalter geflossen ist) —
+          // dann stand im Banner die Geräte-ID statt eines Namens. Erst den besten
+          // bekannten Namen auflösen (Kontakt → geteiltes Profil → Chat-Eintrag);
+          // nur wenn nirgends ein echter Name existiert, bleibt die ID als letzte
+          // Notlösung. Gleiche Quelle wie der Verwalter-Posteingang (320a).
+          const me = loadIdentity();
+          const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
+          const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
+          const chatName =
+            resolved && resolved !== senderId ? resolved : chat.name;
           setIncomingCall({
-            roomId, chatId: chat.id, chatName: chat.name,
+            roomId, chatId: chat.id, chatName,
             chatAvatar: chat.avatarUrl, callType: signal.callType,
             soundEnabled: blockDnd === null || blockDnd === 'normal',
             vibrationEnabled: blockDnd !== 'silent',

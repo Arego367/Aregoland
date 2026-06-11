@@ -10,6 +10,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import { loadContacts } from "@/app/auth/contacts";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
+import { loadLinkedChildren } from "@/app/lib/guardian-children";
 
 export function readNotifSettings() {
   try {
@@ -28,17 +29,30 @@ export function readNotifSettings() {
 /**
  * 320a: Resolves a sender's display name from the local directory by their
  * Aregoland-ID. The incoming-message/call-signal receive points carry no name,
- * so without this lookup the raw ID would surface in the guardian inbox. Sources
- * in priority order: contact store → contact-shared profile → existing chat
- * entry. Falls back to the ID itself when no name is known.
+ * so without this lookup the raw ID would surface in the guardian inbox AND in
+ * the incoming-call banner (424h). Priority order — same as the chat header (419):
+ * linked-child name → contact store → contact-shared profile → existing chat
+ * entry → AL-ID as a readable last resort → raw ID.
  */
 export function resolveSenderDisplayName(deviceId: string): string {
+  // 424h/419: Der vom Verwalter im FamilyTab vergebene Name eines verknüpften
+  // Kindes liegt NUR im linked_children-Cache — nicht im Kontakt-Eintrag und nicht
+  // im geteilten Profil. Ohne diese Quelle zeigte ein eingehender Anruf von einem
+  // Kind ohne geteiltes Profil die nackte Geräte-ID. Echter Name (≠ childId,
+  // ≠ AL-ID-Fallback) gewinnt; die AL-ID dient weiter unten nur als Notlösung.
+  const child = loadLinkedChildren().find((c) => c.childId === deviceId);
+  const childName = child?.displayName?.trim();
+  const childAlId = child?.alId?.trim() || null;
+  if (childName && childName !== deviceId && childName !== childAlId) return childName;
   const contact = loadContacts().find((c) => c.deviceId === deviceId);
-  if (contact?.displayName) return contact.displayName;
+  if (contact?.displayName && contact.displayName !== deviceId) return contact.displayName;
   const shared = getSharedContactProfile(deviceId);
   if (shared?.displayName) return shared.displayName;
   const chat = loadPersistedChats().find((c) => !c.isGroup && c.id === deviceId);
-  if (chat?.name) return chat.name;
+  if (chat?.name && chat.name !== deviceId) return chat.name;
+  // Lesbarere Notlösung vor der rohen Geräte-ID: die hübsche Aregoland-ID.
+  if (childAlId) return childAlId;
+  if (contact?.alId) return contact.alId;
   return deviceId;
 }
 
