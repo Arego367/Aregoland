@@ -1,9 +1,7 @@
-import { useState, useMemo, useEffect } from "react";
-import { Shield, Check, Users, Ban, Trash2, DoorOpen, HardDrive, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Shield, Check, Users, Ban, Trash2, HardDrive, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
-import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import {
   CenteredAlertDialog,
@@ -28,44 +26,9 @@ interface PrivacyTabProps {
 }
 
 export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, onResetAccount }: PrivacyTabProps) {
-  const isChildAccount = useMemo(() => {
-    try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
-    catch { return false; }
-  }, []);
-
   const [privacyToast, setPrivacyToast] = useState(false);
   const [privacyToastMsg, setPrivacyToastMsg] = useState("");
   const [privacyToastError, setPrivacyToastError] = useState(false);
-  const [blockedList, setBlockedList] = useState<string[]>(() => loadBlocked());
-  const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());
-
-  useEffect(() => {
-    const refresh = () => {
-      setBlockedList(loadBlocked());
-      setUnknownPolicyState(loadUnknownPolicy());
-    };
-    window.addEventListener("aregoland-contacts-changed", refresh);
-    window.addEventListener("aregoland-unknown-policy-changed", refresh);
-    window.addEventListener("storage", refresh);
-    return () => {
-      window.removeEventListener("aregoland-contacts-changed", refresh);
-      window.removeEventListener("aregoland-unknown-policy-changed", refresh);
-      window.removeEventListener("storage", refresh);
-    };
-  }, []);
-
-  const showPrivacyToast = (msg: string, isError = false) => {
-    setPrivacyToastMsg(msg);
-    setPrivacyToastError(isError);
-    setPrivacyToast(true);
-    setTimeout(() => setPrivacyToast(false), 2000);
-  };
-
-  const updateUnknownPolicy = (policy: UnknownPolicy) => {
-    setUnknownPolicy(policy);
-    setUnknownPolicyState(policy);
-    showPrivacyToast(t('settings.unknownPolicySaved'));
-  };
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
@@ -104,50 +67,9 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
           {/* 358g: „Öffentlich auffindbar" ist nach Einstellungen → Menschen
                 gewandert (MenschenSettingsTab). */}
 
-          {/* 1146b: Nachrichten und Anrufe von Unbekannten — Blockieren oder Erlauben.
-                Default Erlauben (offene Kommunikations-Vision). Auf Kind-Konten ausgeblendet,
-                weil 4.9-Hardlock greift. */}
-          {!isChildAccount && (
-            <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.unknownPolicy')}</h3>
-              <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.unknownPolicyDesc')}</p>
-              <SettingsCard padding="none">
-                <button
-                  onClick={() => updateUnknownPolicy("block")}
-                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors border-b border-gray-700/50 ${unknownPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
-                >
-                  <div className={`p-2 rounded-lg shrink-0 ${unknownPolicy === "block" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    <Ban size={18} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className={`text-sm font-medium ${unknownPolicy === "block" ? "text-blue-400" : "text-white"}`}>{t('settings.unknownPolicyBlock')}</span>
-                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.unknownPolicyBlockDesc')}</div>
-                  </div>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${unknownPolicy === "block" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                    {unknownPolicy === "block" && <Check size={12} className="text-white" />}
-                  </div>
-                </button>
-                <button
-                  onClick={() => updateUnknownPolicy("allow")}
-                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors ${unknownPolicy === "allow" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
-                >
-                  <div className={`p-2 rounded-lg shrink-0 ${unknownPolicy === "allow" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    <DoorOpen size={18} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className={`text-sm font-medium ${unknownPolicy === "allow" ? "text-blue-400" : "text-white"}`}>{t('settings.unknownPolicyAllow')}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.unknownPolicyAllowDesc')}</div>
-                  </div>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${unknownPolicy === "allow" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                    {unknownPolicy === "allow" && <Check size={12} className="text-white" />}
-                  </div>
-                </button>
-              </SettingsCard>
-            </div>
-          )}
-
-          {/* 367a: „Kontakt-Anfragen von Unbekannten" und „Profil-Sichtbarkeit"
-                sind nach Einstellungen → Menschen (MenschenSettingsTab) gewandert. */}
+          {/* 367a/430: „Nachrichten und Anrufe von Unbekannten", „Kontakt-Anfragen
+                von Unbekannten", „Profil-Sichtbarkeit" und „Blockierte Nutzer" sind
+                nach Einstellungen → Menschen (MenschenSettingsTab) gewandert. */}
 
           {/* Delete data — alle Lösch-Aktionen in einer Sektion (1352).
               Profildaten löschen + Konto zurücksetzen + Lokal löschen. */}
@@ -167,50 +89,6 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
               <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
               <DeleteRowLocalDelete t={t} />
             </SettingsCard>
-          </div>
-
-          {/* Blocked users */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.blockedUsers')}</h3>
-            {blockedList.length === 0 ? (
-              <SettingsCard className="text-center">
-                <p className="text-sm text-gray-500">{t('settings.noBlockedUsers')}</p>
-              </SettingsCard>
-            ) : (
-              <SettingsCard padding="none">
-                {blockedList.map((id) => {
-                  const contact = loadContacts().find(c => c.deviceId === id);
-                  return (
-                    <div key={id} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-orange-500/20 flex items-center justify-center">
-                          <Ban size={16} className="text-orange-400" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-medium">{contact?.displayName ?? id}</div>
-                          <div className="text-xs text-gray-500 font-mono">{id}</div>
-                        </div>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          unblockContact(id);
-                          setBlockedList(loadBlocked());
-                          setPrivacyToastError(false);
-                          setPrivacyToastMsg(t('settings.userUnblocked'));
-                          setPrivacyToast(true);
-                          setTimeout(() => setPrivacyToast(false), 2500);
-                        }}
-                        className="text-xs text-blue-400 hover:text-blue-300 bg-blue-600/10 hover:bg-blue-600/20"
-                      >
-                        {t('settings.unblock')}
-                      </Button>
-                    </div>
-                  );
-                })}
-              </SettingsCard>
-            )}
           </div>
 
         </div>

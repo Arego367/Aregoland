@@ -1,8 +1,11 @@
 import { useState, useMemo, useEffect } from "react";
-import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X } from "lucide-react";
+import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel } from "@/app/lib/child-lock";
+import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
+import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
+import CollapsibleSection from "../CollapsibleSection";
 import {
   directoryRegister,
   directoryRemove,
@@ -59,6 +62,19 @@ function loadTabs(): { id: string; label: string }[] {
   ];
 }
 
+// 430: 40×40-Tile mit Gradient + Icon als `leading`-Slot der CollapsibleSection,
+// gleiche Optik wie die Karten im AddContactScreen / den Haus-Akkordeons.
+function SectionTile({ icon: Icon, gradient }: { icon: typeof Eye; gradient: string }) {
+  return (
+    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center text-white`}>
+      <Icon size={20} aria-hidden="true" />
+    </div>
+  );
+}
+
+// 430: Akkordeon-Schlüssel — nur eine Sektion gleichzeitig offen.
+type SectionKey = "discoverability" | "unknownPolicy" | "contactRequest" | "profileVisibility" | "blockedUsers";
+
 // Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
 // (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
 // lib/directory.ts und wird zusätzlich per Heartbeat (use-inbox-listener)
@@ -87,16 +103,44 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const [toast, setToast] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const [toastError, setToastError] = useState(false);
+  // 430: aus „Datenschutz & Sicherheit" (PrivacyTab) hierher gewandert —
+  // „Nachrichten und Anrufe von Unbekannten" + die Blockier-Liste.
+  const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());
+  const [blockedList, setBlockedList] = useState<string[]>(() => loadBlocked());
+  // 430: Akkordeon — nur eine Sektion gleichzeitig offen. Klick auf eine offene
+  // Sektion klappt sie wieder zu; Klick auf eine andere schließt die vorige.
+  const [openSection, setOpenSection] = useState<SectionKey | null>(null);
+  const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
 
   useEffect(() => {
-    const refresh = () => setContactRequestPolicyState(loadContactRequestPolicy());
+    const refresh = () => {
+      setContactRequestPolicyState(loadContactRequestPolicy());
+      setUnknownPolicyState(loadUnknownPolicy());
+      setBlockedList(loadBlocked());
+    };
     window.addEventListener("aregoland-contact-request-policy-changed", refresh);
+    window.addEventListener("aregoland-unknown-policy-changed", refresh);
+    window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contact-request-policy-changed", refresh);
+      window.removeEventListener("aregoland-unknown-policy-changed", refresh);
+      window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
+
+  const updateUnknownPolicy = (policy: UnknownPolicy) => {
+    setUnknownPolicy(policy);
+    setUnknownPolicyState(policy);
+    showToast(t('settings.unknownPolicySaved'));
+  };
+
+  const handleUnblock = (id: string) => {
+    unblockContact(id);
+    setBlockedList(loadBlocked());
+    showToast(t('settings.userUnblocked'));
+  };
 
   // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
   // damit der Schalter auch auf einem frischen Gerät den echten Wert zeigt.
@@ -220,11 +264,21 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-6 max-w-lg mx-auto">
+        <div className="space-y-3 max-w-lg mx-auto">
+
+          {/* 430: Jede Sektion ist eine aufklappbare Karte (Akkordeon) — nur eine
+                gleichzeitig offen. Inhalte unverändert, nur die frühere h3-Überschrift
+                ist jetzt der Karten-Titel und die Beschreibung wandert in den Body. */}
 
           {/* Discoverable toggle */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.discoverability')}</h3>
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.discoverability')}
+            leading={<SectionTile icon={Eye} gradient="from-green-600 to-emerald-500" />}
+            isOpen={openSection === "discoverability"}
+            onToggle={() => toggleSection("discoverability")}
+          >
+            <div className="p-3">
             <SettingsCard className={`space-y-3 ${discoverabilityLocked ? "opacity-60" : ""}`}>
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
@@ -301,16 +355,74 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 <p className="text-xs text-red-400">{t('common.error')}</p>
               )}
             </SettingsCard>
-          </div>
+            </div>
+          </CollapsibleSection>
+
+          {/* 430: „Nachrichten und Anrufe von Unbekannten" — aus „Datenschutz &
+                Sicherheit" (PrivacyTab) hierher gewandert. Blockieren/Erlauben,
+                Default Erlauben. Auf Kind-Konten ausgeblendet (4.9-Hardlock). */}
+          {!isChildAccount && (
+            <CollapsibleSection
+              variant="card"
+              title={t('settings.unknownPolicy')}
+              leading={<SectionTile icon={MessageSquareOff} gradient="from-orange-600 to-red-500" />}
+              isOpen={openSection === "unknownPolicy"}
+              onToggle={() => toggleSection("unknownPolicy")}
+            >
+              <div className="p-3 space-y-3">
+                <p className="text-xs text-gray-400">{t('settings.unknownPolicyDesc')}</p>
+                <SettingsCard padding="none">
+                  <button
+                    onClick={() => updateUnknownPolicy("block")}
+                    aria-pressed={unknownPolicy === "block"}
+                    className={`w-full flex items-start gap-3 p-4 text-start transition-colors border-b border-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${unknownPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
+                  >
+                    <div className={`p-2 rounded-lg shrink-0 ${unknownPolicy === "block" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
+                      <Ban size={18} aria-hidden="true" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className={`text-sm font-medium ${unknownPolicy === "block" ? "text-blue-400" : "text-white"}`}>{t('settings.unknownPolicyBlock')}</span>
+                      <div className="text-xs text-gray-500 mt-0.5">{t('settings.unknownPolicyBlockDesc')}</div>
+                    </div>
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${unknownPolicy === "block" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
+                      {unknownPolicy === "block" && <Check size={12} className="text-white" aria-hidden="true" />}
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => updateUnknownPolicy("allow")}
+                    aria-pressed={unknownPolicy === "allow"}
+                    className={`w-full flex items-start gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${unknownPolicy === "allow" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
+                  >
+                    <div className={`p-2 rounded-lg shrink-0 ${unknownPolicy === "allow" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
+                      <DoorOpen size={18} aria-hidden="true" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className={`text-sm font-medium ${unknownPolicy === "allow" ? "text-blue-400" : "text-white"}`}>{t('settings.unknownPolicyAllow')}</div>
+                      <div className="text-xs text-gray-500 mt-0.5">{t('settings.unknownPolicyAllowDesc')}</div>
+                    </div>
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${unknownPolicy === "allow" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
+                      {unknownPolicy === "allow" && <Check size={12} className="text-white" aria-hidden="true" />}
+                    </div>
+                  </button>
+                </SettingsCard>
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* 343c/367a: Schutzschalter „Kontakt-Anfragen von Unbekannten". Default
                 Erlauben (offene Kommunikations-Vision). Steht er auf „Keine
                 Anfragen", weist der Server ab und der Absender bekommt es offen
                 angezeigt. Auf Kind-Konten ausgeblendet (4.9-Hardlock / 343d). */}
           {!isChildAccount && (
-            <div className="space-y-2">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.contactRequestPolicy')}</h3>
-              <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.contactRequestPolicyDesc')}</p>
+            <CollapsibleSection
+              variant="card"
+              title={t('settings.contactRequestPolicy')}
+              leading={<SectionTile icon={UserPlus} gradient="from-blue-600 to-cyan-500" />}
+              isOpen={openSection === "contactRequest"}
+              onToggle={() => toggleSection("contactRequest")}
+            >
+              <div className="p-3 space-y-3">
+              <p className="text-xs text-gray-400">{t('settings.contactRequestPolicyDesc')}</p>
               <SettingsCard padding="none">
                 <button
                   onClick={() => updateContactRequestPolicy("block")}
@@ -345,13 +457,20 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   </div>
                 </button>
               </SettingsCard>
-            </div>
+              </div>
+            </CollapsibleSection>
           )}
 
           {/* 367a: Profil-Sichtbarkeit — aus PrivacyTab hierher gewandert. */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.profileVisibility')}</h3>
-            <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.profileVisibilityDesc')}</p>
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.profileVisibility')}
+            leading={<SectionTile icon={Shield} gradient="from-indigo-600 to-violet-500" />}
+            isOpen={openSection === "profileVisibility"}
+            onToggle={() => toggleSection("profileVisibility")}
+          >
+            <div className="p-3 space-y-3">
+            <p className="text-xs text-gray-400">{t('settings.profileVisibilityDesc')}</p>
             <SettingsCard padding="none">
               {visCategories.map(({ key, label, desc, icon: Icon }) => {
                 const selectedCats = getSelectedCats(key);
@@ -409,7 +528,53 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 );
               })}
             </SettingsCard>
-          </div>
+            </div>
+          </CollapsibleSection>
+
+          {/* 430: „Blockierte Nutzer" — aus „Datenschutz & Sicherheit" (PrivacyTab)
+                hierher gewandert. Entsperren pro Eintrag. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.blockedUsers')}
+            leading={<SectionTile icon={Ban} gradient="from-rose-600 to-red-500" />}
+            isOpen={openSection === "blockedUsers"}
+            onToggle={() => toggleSection("blockedUsers")}
+          >
+            <div className="p-3">
+              {blockedList.length === 0 ? (
+                <SettingsCard className="text-center">
+                  <p className="text-sm text-gray-500">{t('settings.noBlockedUsers')}</p>
+                </SettingsCard>
+              ) : (
+                <SettingsCard padding="none">
+                  {blockedList.map((id) => {
+                    const contact = loadContacts().find(c => c.deviceId === id);
+                    return (
+                      <div key={id} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-full bg-orange-500/20 flex items-center justify-center shrink-0">
+                            <Ban size={16} className="text-orange-400" aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium truncate">{contact?.displayName ?? id}</div>
+                            <div className="text-xs text-gray-500 font-mono truncate">{id}</div>
+                          </div>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleUnblock(id)}
+                          className="text-xs text-blue-400 hover:text-blue-300 bg-blue-600/10 hover:bg-blue-600/20 shrink-0"
+                        >
+                          {t('settings.unblock')}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </SettingsCard>
+              )}
+            </div>
+          </CollapsibleSection>
 
           {/* Category Picker Modal — Welle 4b (1358) auf BottomSheet umgezogen. */}
           <BottomSheet open={catPickerKey != null} onClose={() => setCatPickerKey(null)} className="max-w-lg mx-auto">
