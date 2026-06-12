@@ -71,6 +71,20 @@ export function getActiveProfileId(): string | null {
   return localStorage.getItem(ACTIVE_PROFILE_KEY);
 }
 
+/**
+ * AL-ID eines Profils — die öffentliche Kennung, die dem Nutzer als Identität
+ * gezeigt wird (Aufgabe 425: NIE die Geräte-ID anzeigen). Das aktive Profil hält
+ * sie unter `aregoland_al_id`, inaktive Profile unter ihrem Snapshot-Prefix.
+ * null, solange der Server noch keine AL-ID vergeben hat.
+ */
+export function getProfileAlId(profileId: string): string | null {
+  const key = profileId === getActiveProfileId()
+    ? "aregoland_al_id"
+    : `${profileSnapshotPrefix(profileId)}aregoland_al_id`;
+  const v = localStorage.getItem(key);
+  return v && v.trim() ? v : null;
+}
+
 function setProfilesMeta(profiles: ProfileMeta[]): void {
   localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
 }

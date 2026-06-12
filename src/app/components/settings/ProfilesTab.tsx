@@ -32,6 +32,7 @@ import {
   renameProfile,
   deleteProfile,
   setProfileHidden,
+  getProfileAlId,
   type ProfileMeta,
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
@@ -330,7 +331,17 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                           </>
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-fg-muted font-mono truncate">…{(p.deviceId ?? "").slice(-12)}</p>
+                      {(() => {
+                        // Aufgabe 425/439: dem Nutzer die öffentliche AL-ID zeigen,
+                        // nie die interne Geräte-ID. Solange der Server noch keine
+                        // AL-ID vergeben hat, Platzhalter statt Geräte-ID.
+                        const alId = getProfileAlId(p.id);
+                        return (
+                          <p className="mt-1 text-xs text-fg-muted font-mono truncate">
+                            {alId ?? t('profile.idPending')}
+                          </p>
+                        );
+                      })()}
 
                       {!isRenaming && (
                         <div className="mt-3 flex flex-wrap gap-2">
