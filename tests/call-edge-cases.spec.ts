@@ -31,14 +31,12 @@ test.describe('Ring-Timeout', () => {
     await setupApp(page);
 
     const result = await page.evaluate(async () => {
-      // RING_TIMEOUT_MS ist privat, aber wir koennen es indirekt testen
-      // indem wir die call-manager Quelle importieren und pruefen
+      // RING_TIMEOUT_MS wird aus call-manager exportiert
       const mod = await import('/src/app/lib/call-manager.ts');
-      // P2P_TIMEOUT_MS ist exportiert — Ring-Timeout ist intern 30s
-      return { p2pTimeout: mod.P2P_TIMEOUT_MS };
+      return { ringTimeout: mod.RING_TIMEOUT_MS };
     });
 
-    expect(result.p2pTimeout).toBe(10_000);
+    expect(result.ringTimeout).toBe(30_000);
   });
 
   test('Ring-Timeout sendet hangup und wechselt zu idle (kurzer Timeout-Test)', async ({ page, context }) => {

@@ -43,7 +43,7 @@ type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
 
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
-const RING_TIMEOUT_MS = 30_000;
+export const RING_TIMEOUT_MS = 30_000;
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
