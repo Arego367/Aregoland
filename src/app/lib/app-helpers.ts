@@ -11,6 +11,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import i18n from "@/i18n/i18n";
 
 export function readNotifSettings() {
   try {
@@ -32,7 +33,8 @@ export function readNotifSettings() {
  * so without this lookup the raw ID would surface in the guardian inbox AND in
  * the incoming-call banner (424h). Priority order — same as the chat header (419):
  * linked-child name → contact store → contact-shared profile → existing chat
- * entry → AL-ID as a readable last resort → raw ID.
+ * entry → AL-ID as a readable last resort → „Unbekannt" placeholder (439k:
+ * never the raw device-ID, Forgejo #23).
  */
 export function resolveSenderDisplayName(deviceId: string): string {
   // 424h/419: Der vom Verwalter im FamilyTab vergebene Name eines verknüpften
@@ -53,7 +55,10 @@ export function resolveSenderDisplayName(deviceId: string): string {
   // Lesbarere Notlösung vor der rohen Geräte-ID: die hübsche Aregoland-ID.
   if (childAlId) return childAlId;
   if (contact?.alId) return contact.alId;
-  return deviceId;
+  // 439k (Forgejo #23): Die rohe Geräte-ID darf nie als Anzeigename in der
+  // Menschen-Liste / im Verwalter-Posteingang erscheinen. Existiert nirgends ein
+  // Name und keine AL-ID, zeigen wir den Platzhalter „Unbekannt".
+  return i18n.t("menschen.unknownLabel");
 }
 
 /**
