@@ -75,7 +75,7 @@ export function ContactRequestDialog({
               <AlertDialogTitle className="text-xl font-bold text-white">
                 {name}
               </AlertDialogTitle>
-              <p className="text-sm text-gray-400 font-mono mt-1 break-all">{request.alId ?? request.deviceId}</p>
+              <p className="text-sm text-gray-400 font-mono mt-1 break-all">{request.alId ?? t('profile.idPending')}</p>
             </div>
             <AlertDialogDescription className="text-sm text-gray-300 leading-relaxed">
               {t('contactRequest.body', { name })}
