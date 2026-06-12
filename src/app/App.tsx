@@ -200,6 +200,27 @@ export default function App() {
   const currentScreenRef = useRef(currentScreen);
   useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
 
+  // 440: Stabile Identitäten für die Handler-Registrierung des ChatScreen.
+  // Diese Funktionen schreiben nur in einen Ref — als Inline-Pfeilfunktionen wären
+  // sie bei JEDEM App-Render neu und liessen die zugehörigen ChatScreen-Effekte
+  // (Nachricht/Status/Edit/Delete/Clear/Call) ständig ab- und neu registrieren.
+  // Genau in der Lücke zwischen Ab- und Neu-Registrierung ging der eingehende
+  // ANSWER eines Anrufs verloren: activeChatCallRef war kurz null, das Signal fiel
+  // im App-Fallback durch (der kennt nur offer/ice/hangup) → der Anrufer blieb
+  // hängen und brach nach Timeout ab, der Angerufene hing im Klingel-Zustand.
+  const registerMessageHandlerCb = useCallback((h: (msg: StoredMessage) => void) => { activeChatHandlerRef.current = h; }, []);
+  const unregisterMessageHandlerCb = useCallback(() => { activeChatHandlerRef.current = null; }, []);
+  const registerStatusHandlerCb = useCallback((h: (msgId: string, status: StoredMessage['status']) => void) => { activeChatStatusRef.current = h; }, []);
+  const unregisterStatusHandlerCb = useCallback(() => { activeChatStatusRef.current = null; }, []);
+  const registerEditHandlerCb = useCallback((h: (msgId: string, newText: string) => void) => { activeChatEditRef.current = h; }, []);
+  const unregisterEditHandlerCb = useCallback(() => { activeChatEditRef.current = null; }, []);
+  const registerDeleteHandlerCb = useCallback((h: (msgId: string) => void) => { activeChatDeleteRef.current = h; }, []);
+  const unregisterDeleteHandlerCb = useCallback(() => { activeChatDeleteRef.current = null; }, []);
+  const registerClearHandlerCb = useCallback((h: () => void) => { activeChatClearRef.current = h; }, []);
+  const unregisterClearHandlerCb = useCallback(() => { activeChatClearRef.current = null; }, []);
+  const registerCallSignalHandlerCb = useCallback((h: (signal: CallSignal) => void) => { activeChatCallRef.current = h; }, []);
+  const unregisterCallSignalHandlerCb = useCallback(() => { activeChatCallRef.current = null; }, []);
+
   // ── P2P Connection Manager ─────────────────────────────────────────────────
   const managerRef = useRef<P2PManager | null>(null);
   if (!managerRef.current) managerRef.current = new P2PManager();
@@ -1229,19 +1250,19 @@ export default function App() {
           sendP2PChatClear={sendP2PChatClear}
           showToast={(text, type) => setToast({ text, type })}
           onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
-          registerMessageHandler={(handler) => { activeChatHandlerRef.current = handler; }}
-          unregisterMessageHandler={() => { activeChatHandlerRef.current = null; }}
-          registerStatusHandler={(handler) => { activeChatStatusRef.current = handler; }}
-          unregisterStatusHandler={() => { activeChatStatusRef.current = null; }}
-          registerEditHandler={(handler) => { activeChatEditRef.current = handler; }}
-          unregisterEditHandler={() => { activeChatEditRef.current = null; }}
-          registerDeleteHandler={(handler) => { activeChatDeleteRef.current = handler; }}
-          unregisterDeleteHandler={() => { activeChatDeleteRef.current = null; }}
-          registerClearHandler={(handler) => { activeChatClearRef.current = handler; }}
-          unregisterClearHandler={() => { activeChatClearRef.current = null; }}
+          registerMessageHandler={registerMessageHandlerCb}
+          unregisterMessageHandler={unregisterMessageHandlerCb}
+          registerStatusHandler={registerStatusHandlerCb}
+          unregisterStatusHandler={unregisterStatusHandlerCb}
+          registerEditHandler={registerEditHandlerCb}
+          unregisterEditHandler={unregisterEditHandlerCb}
+          registerDeleteHandler={registerDeleteHandlerCb}
+          unregisterDeleteHandler={unregisterDeleteHandlerCb}
+          registerClearHandler={registerClearHandlerCb}
+          unregisterClearHandler={unregisterClearHandlerCb}
           sendCallSignal={async (signal) => manager.sendCallSignal(activeChatData.roomId, signal)}
-          registerCallSignalHandler={(handler) => { activeChatCallRef.current = handler; }}
-          unregisterCallSignalHandler={() => { activeChatCallRef.current = null; }}
+          registerCallSignalHandler={registerCallSignalHandlerCb}
+          unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
           onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
           deepLinkMessageId={chatDeepLinkMessageId}
           onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}
