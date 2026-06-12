@@ -15,6 +15,10 @@ Echtzeit-Sprach- und Videoanrufe ueber WebRTC mit Kamera- und Mikrofon-Steuerung
 ## Datenfluss
 Anruf starten → `sendCallSignal()` via DataChannel → Empfaenger: Incoming-State → Accept → WebRTC MediaStream → Audio/Video-Uebertragung
 
+## Tests
+Automatischer End-to-End-Anruf-Test + manueller Testplan: siehe `docs/calls/anruf-testplan.md`
+(`tests/call-e2e.spec.ts`, CI `.forgejo/workflows/call-tests.yml`).
+
 ## Call-States
 `idle` → `ringing` (ausgehend) | `incoming` (eingehend) → `connecting` → `active` → `idle`
 

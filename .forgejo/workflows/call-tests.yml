@@ -1,0 +1,114 @@
+name: Anruf-Regressionstest
+
+# Aufgabe 440 — "Schritt 1": automatischer Anruf-Test als Sicherheitsnetz.
+#
+# Hintergrund: Das Telefonieren ist wiederholt bei kleinen Aenderungen leise
+# gebrochen und erst auf Aras' Handy aufgefallen. Dieser Workflow spielt bei JEDER
+# anruf-/chat-relevanten Aenderung einen ganzen Anruf zwischen zwei echten
+# CallManager-Instanzen durch (tests/call-e2e.spec.ts) — anrufen, klingeln,
+# annehmen, aktiv, auflegen; dazu "Anrufer legt auf bevor angenommen", "ablehnen"
+# und "Signal faellt in eine Luecke". Bricht etwas, faellt es hier auf und der
+# Developer bekommt eine Aufgabe — bevor Aras es auf dem Handy merkt.
+#
+# Bewusst NICHT-BLOCKIEREND und getrennt von deploy.yml: ein eigener Workflow, der
+# den Deploy nicht aufhaelt. Falsch-blockierende Test-Gates waeren genau die Art
+# neuer Bruchstelle, die wir vermeiden. Was der automatische Test nicht abdeckt
+# (Klingelton-KLANG, echter Sperrbildschirm), prueft der Tester + zuletzt Aras.
+#
+# Wie die Android-/Deploy-Workflows laeuft die eigentliche Arbeit per SSH auf dem
+# Aregoland-Server — dort sind Node, der Playwright-Browser und der Vite-Dienst
+# (Port 5173) vorhanden. Der Runner selbst braucht nur SSH.
+#
+# Path-Filter: nur Anruf-/Chat-Code + die Anruf-Tests. Reine Doku-/UI-Pushes
+# loesen den Lauf nicht aus.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/app/lib/call-manager.ts'
+      - 'src/app/lib/space-call-manager.ts'
+      - 'src/app/lib/p2p-manager.ts'
+      - 'src/app/lib/p2p-webrtc.ts'
+      - 'src/app/lib/media-stream-manager.ts'
+      - 'src/app/lib/call-tone.ts'
+      - 'src/app/lib/use-p2p-handlers.ts'
+      - 'tests/call-e2e.spec.ts'
+      - '.forgejo/workflows/call-tests.yml'
+  workflow_dispatch:
+
+# Gleiche Concurrency-Gruppe wie deploy.yml: so laufen Test und Deploy nie
+# gleichzeitig (kein git-reset-Wettlauf auf dem Arbeitsbaum). cancel-in-progress
+# false → sie reihen sich an, statt sich abzuwuergen.
+concurrency:
+  group: deploy-aregoland
+  cancel-in-progress: false
+
+jobs:
+  call-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Anruf-E2E-Test auf dem Server
+        run: |
+          # pipefail explizit: sonst verschluckt der tee-Pipe einen roten Test
+          # (ssh exit != 0) und die Failure-Route wuerde nie greifen.
+          set -o pipefail
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              set -euo pipefail
+              cd /root/Aregoland
+              git fetch origin main
+              git reset --hard ${{ github.sha }}
+              # Vite-Dienst (5173) laeuft als systemd-Unit; der Test nutzt ihn
+              # (reuseExistingServer). Nur fuer den Fall, dass er nicht laeuft,
+              # startet Playwright ihn selbst aus der webServer-Config.
+              npx playwright test tests/call-e2e.spec.ts --reporter=line
+            ' 2>&1 | tee /tmp/call-e2e.log
+
+      - name: Test rot → KZ-Aufgabe an Developer
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_SUPPORT_BOT_TOKEN }}
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ]; then
+            echo "FORGEJO_SUPPORT_BOT_TOKEN nicht gesetzt — Developer-Aufgabe kann nicht erstellt werden."
+            exit 0
+          fi
+          TEST_LOG=$(tail -c 6000 /tmp/call-e2e.log 2>/dev/null || echo "(kein Log)")
+          export TEST_LOG
+          # Titel beginnt mit [Deploy-Failure] → KZ-Poller routet an Developer
+          # (gleiche Route wie die anderen Bau-/Deploy-Fehler).
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          payload = {
+            "title": "[Deploy-Failure] Anruf-Regressionstest rot — Telefonieren ist gebrochen",
+            "body": (
+              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Commit:** `{os.environ['COMMIT']}`\n"
+              f"**Branch:** `{os.environ['REF']}`\n\n"
+              "Der automatische Anruf-Test (`tests/call-e2e.spec.ts`) ist rot. Eine "
+              "Aenderung am Anruf-/Chat-Code hat das Telefonieren gebrochen. Bitte VOR "
+              "der naechsten Handy-Version fixen — genau dafuer ist dieses Netz da.\n\n"
+              "**Test-Ausgabe:**\n\n"
+              "```\n" + os.environ.get('TEST_LOG', '(kein Log)') + "\n```\n"
+            ),
+          }
+          print(json.dumps(payload))
+          PYEOF
+          curl -sk -X POST "$REPO_API" \
+            -H "Authorization: token $FORGEJO_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d @/tmp/issue.json \
+            || true
+          echo "Forgejo-Issue angelegt — der KZ-Poller spiegelt sie als KZ-Aufgabe an:developer."
