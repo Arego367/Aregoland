@@ -64,6 +64,7 @@ import {
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
 import { applyTheme, loadTheme } from "@/app/lib/theme";
+import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
 import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
@@ -353,6 +354,16 @@ export default function App() {
   // Farb-Kanäle (Akzent, Hintergrund-Tönung, Text-Tönung, Icon-Sättigung).
   useEffect(() => {
     applyTheme(loadTheme());
+  }, []);
+
+  // App-weites Hintergrundbild (405d): lokal gespeichertes Bild + Lesbarkeits-
+  // Schutz beim Start anwenden und nach jeder Änderung in der Theme-Seite neu
+  // lesen (ThemeTab feuert `aregoland-background-updated`).
+  useEffect(() => {
+    initBackground();
+    const sync = () => initBackground();
+    window.addEventListener("aregoland-background-updated", sync);
+    return () => window.removeEventListener("aregoland-background-updated", sync);
   }, []);
 
   // Animationen-Schalter (405c): CSS deckt die Übergänge/Keyframes ab (Klasse

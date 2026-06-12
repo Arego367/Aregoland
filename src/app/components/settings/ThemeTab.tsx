@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap } from "lucide-react";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2 } from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -10,6 +10,7 @@ import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
+import Button from "../Button";
 import {
   loadTheme,
   saveTheme,
@@ -26,6 +27,17 @@ import {
   type Roundness,
   type Density,
 } from "@/app/lib/theme";
+import {
+  loadBackgroundSettings,
+  saveBackgroundSettings,
+  applyBackground,
+  getBackgroundImage,
+  setBackgroundImage,
+  clearBackgroundImage,
+  readImageFile,
+  type BackgroundSettings,
+  type BgOverlay,
+} from "@/app/lib/background";
 
 interface ThemeTabProps {
   onBack: () => void;
@@ -36,7 +48,7 @@ interface ThemeTabProps {
   onOpenSearch: () => void;
 }
 
-type SectionKey = "appearance" | "fontsize" | "font" | "accent" | "background" | "text" | "icons" | "roundness" | "density" | null;
+type SectionKey = "appearance" | "fontsize" | "font" | "accent" | "background" | "bgimage" | "text" | "icons" | "roundness" | "density" | null;
 
 // Repräsentative Swatch-Farbe (theme-unabhängig, nur zur Anzeige im Picker).
 // Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
@@ -122,6 +134,54 @@ export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSe
       saveTheme(next);
       return next;
     });
+  };
+
+  // Hintergrundbild (405d) — bewusst NICHT Teil von ThemeConfig: das Bild bleibt
+  // lokal und wandert beim Teilen nicht mit. Bild liegt in IndexedDB (async
+  // geladen), die Stärke des Lesbarkeits-Schutzes in localStorage.
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [bgImage, setBgImage] = useState<string | null>(null);
+  const [bgSettings, setBgSettings] = useState<BackgroundSettings>(loadBackgroundSettings);
+  const [bgError, setBgError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getBackgroundImage().then(setBgImage);
+  }, []);
+
+  // Nach jeder Änderung den Hintergrund neu anwenden und App-weit verkünden.
+  const applyAndAnnounce = (image: string | null, settings: BackgroundSettings) => {
+    applyBackground(image, settings);
+    window.dispatchEvent(new Event("aregoland-background-updated"));
+  };
+
+  const handlePickBackground = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // erlaubt erneute Auswahl derselben Datei
+    if (!file) return;
+    setBgError(null);
+    try {
+      const dataUrl = await readImageFile(file);
+      await setBackgroundImage(dataUrl);
+      setBgImage(dataUrl);
+      applyAndAnnounce(dataUrl, bgSettings);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "";
+      setBgError(reason === "too-large" ? t("settings.bgImageTooLarge") : t("settings.bgImageInvalid"));
+    }
+  };
+
+  const handleRemoveBackground = async () => {
+    await clearBackgroundImage();
+    setBgImage(null);
+    setBgError(null);
+    applyAndAnnounce(null, bgSettings);
+  };
+
+  const updateBgOverlay = (overlay: BgOverlay) => {
+    const next = { ...bgSettings, overlay };
+    setBgSettings(next);
+    saveBackgroundSettings(next);
+    applyAndAnnounce(bgImage, next);
   };
 
   const accentOptions: SwatchOption<AccentChoice>[] = [
@@ -274,6 +334,84 @@ export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSe
                 value={cfg.bgTint}
                 onChange={(bgTint) => update({ bgTint })}
               />
+            </div>
+          </CollapsibleSection>
+
+          {/* Hintergrundbild (405d) */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeBgImage")}
+            leading={<SectionTile icon={ImageIcon} tone="indigo" />}
+            isOpen={openSection === "bgimage"}
+            onToggle={() => toggleSection("bgimage")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeBgImageDesc")}</p>
+
+              {/* Vorschau, wenn ein Bild gesetzt ist. */}
+              {bgImage && (
+                <img
+                  src={bgImage}
+                  alt={t("settings.themeBgImagePreviewAlt")}
+                  className="w-full h-28 object-cover rounded-xl border border-line"
+                />
+              )}
+
+              {/* verstecktes Datei-Feld, ausgelöst über den Knopf */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handlePickBackground}
+              />
+
+              <div className="flex gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  block
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <ImageIcon size={16} aria-hidden="true" />
+                  {bgImage ? t("settings.bgImageChange") : t("settings.bgImageChoose")}
+                </Button>
+                {bgImage && (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={handleRemoveBackground}
+                    aria-label={t("settings.bgImageRemove")}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                    {t("settings.bgImageRemove")}
+                  </Button>
+                )}
+              </div>
+
+              {bgError && (
+                <p role="alert" className="text-xs text-danger">{bgError}</p>
+              )}
+
+              {/* Lesbarkeits-Schutz: Stärke der Tönung über dem Bild. */}
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-medium text-fg">{t("settings.bgImageProtect")}</p>
+                <p className="text-xs text-fg-muted">{t("settings.bgImageProtectDesc")}</p>
+                <ChoicePills<BgOverlay>
+                  ariaLabel={t("settings.bgImageProtect")}
+                  value={bgSettings.overlay}
+                  onChange={updateBgOverlay}
+                  options={[
+                    { value: "light", label: t("settings.bgProtectLight") },
+                    { value: "medium", label: t("settings.bgProtectMedium") },
+                    { value: "strong", label: t("settings.bgProtectStrong") },
+                  ]}
+                />
+              </div>
+
+              <NoticeBox tone="info" icon={<ImageIcon size={14} aria-hidden="true" />}>
+                {t("settings.bgImageLocalNote")}
+              </NoticeBox>
             </div>
           </CollapsibleSection>
 

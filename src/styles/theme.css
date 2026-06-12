@@ -489,6 +489,21 @@ html.light {
   }
 }
 
+/* App-weites Hintergrundbild (Aufgabe 405d). Das vom Nutzer gewählte Bild liegt
+   als fixe Vollflächen-Leinwand hinter der ganzen App; applyBackground (lib/
+   background.ts) setzt `--bg-image` + die Klasse und macht zugleich `--background`
+   halbtransparent, sodass die Theme-Tönung als Lesbarkeits-Schutz über dem Bild
+   liegt. Karten (bg-surface) bleiben voll deckend → Text bleibt lesbar. Ohne
+   gesetztes Bild fehlt die Klasse und alles bleibt wie gehabt. `fixed` hält das
+   Bild beim Scrollen ruhig. */
+html.has-bg-image {
+  background-image: var(--bg-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
 /* RTL-fähiger Dropdown-Pfeil für native <select> mit appearance-none. Logisches
    padding-inline-end; background-position kennt keine logische Variante, daher
    Spiegelung über [dir="rtl"], damit der Pfeil im Arabischen links steht. */
