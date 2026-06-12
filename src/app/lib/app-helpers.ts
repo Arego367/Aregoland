@@ -57,6 +57,21 @@ export function resolveSenderDisplayName(deviceId: string): string {
 }
 
 /**
+ * 439j: Resolves the readable Aregoland-ID (AL-ID) for a peer given its raw
+ * device-ID, looking it up in the locally known stores (linked children →
+ * contacts). Returns null when no AL-ID is known — callers then show a
+ * placeholder instead of the raw device-ID, which must never surface as a
+ * user-facing identity (Forgejo #23).
+ */
+export function resolveContactAlId(deviceId: string): string | null {
+  const childAlId = loadLinkedChildren().find((c) => c.childId === deviceId)?.alId?.trim();
+  if (childAlId) return childAlId;
+  const contactAlId = loadContacts().find((c) => c.deviceId === deviceId)?.alId?.trim();
+  if (contactAlId) return contactAlId;
+  return null;
+}
+
+/**
  * 363z: Resolves the best human-readable name for an incoming contact request
  * (or any peer carrying an own `displayName` candidate). The sender's own name
  * wins — unless it is just the bare Aregoland-ID (nameless/throwaway account),

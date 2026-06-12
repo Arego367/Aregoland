@@ -40,6 +40,7 @@ import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children"
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { recordGuardianAudit, getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
   START_SCREENS,
@@ -1452,7 +1453,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0">{initial}</div>
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-sm text-fg truncate">{req.fromDisplayName}</div>
-                          <div className="text-[11px] text-fg-muted font-mono truncate">{req.fromDeviceId}</div>
+                          <div className="text-[11px] text-fg-muted font-mono truncate">{resolveContactAlId(req.fromDeviceId) ?? t('profile.idPending')}</div>
                           <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
                             <Icon size={12} className="shrink-0" />
                             <span className="truncate">{req.kind === 'connect'
@@ -1542,7 +1543,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0" aria-hidden="true">{initial}</div>
                       <div className="flex-1 min-w-0">
                         <div className="font-medium text-sm text-fg truncate">{n.fromDisplayName}</div>
-                        <div className="text-[11px] text-fg-muted font-mono truncate">{n.fromDeviceId}</div>
+                        <div className="text-[11px] text-fg-muted font-mono truncate">{resolveContactAlId(n.fromDeviceId) ?? t('profile.idPending')}</div>
                         <div className={`text-xs mt-1 ${tone}`}>{t(decisionKey, { child: childName })}</div>
                         <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.decidedAt) })}</div>
                       </div>
