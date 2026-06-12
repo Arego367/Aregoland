@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -1444,7 +1444,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingRequests.map((req) => {
                   const childName = childIdToName.get(req.childId) ?? req.childId;
-                  const Icon = req.kind === 'call' ? Phone : MessageSquare;
+                  const Icon = req.kind === 'call' ? Phone : req.kind === 'connect' ? UserPlus : MessageSquare;
                   const initial = (req.fromDisplayName[0] || '?').toUpperCase();
                   return (
                     <div key={req.id} className="p-4 space-y-3">
@@ -1455,7 +1455,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           <div className="text-[11px] text-fg-muted font-mono truncate">{req.fromDeviceId}</div>
                           <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
                             <Icon size={12} className="shrink-0" />
-                            <span className="truncate">{t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
+                            <span className="truncate">{req.kind === 'connect'
+                              ? t('settings.parentInboxConnect', { name: childName })
+                              : t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
                           </div>
                           {req.preview && <div className="text-xs text-fg-muted mt-1 truncate italic">„{req.preview}"</div>}
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>

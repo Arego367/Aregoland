@@ -41,8 +41,8 @@ export interface PendingChildRequest {
   fromDisplayName: string;
   /** Public-Key des Anfragenden — wird beim Annehmen als Kontakt am Kind gespeichert. */
   fromPublicKeyJwk?: JsonWebKey;
-  /** Art der Anfrage: Nachricht oder Anruf. */
-  kind: "message" | "call";
+  /** Art der Anfrage: Nachricht, Anruf oder Kontakt-Verbindung (437). */
+  kind: "message" | "call" | "connect";
   /** Bei kind="message": kurzer Vorschau-Text (optional). */
   preview?: string;
   /** Empfangs-Zeitpunkt (Unix-ms). */
@@ -141,7 +141,7 @@ export function forwardStrangerRequestToGuardians(req: {
   fromDeviceId: string;
   fromDisplayName: string;
   fromPublicKeyJwk?: JsonWebKey;
-  kind: "message" | "call";
+  kind: "message" | "call" | "connect";
   preview?: string;
 }): void {
   try {

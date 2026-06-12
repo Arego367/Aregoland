@@ -826,6 +826,7 @@
     "noChildren": "Noch keine Kinder-Konten verknüpft.",
     "parentInboxTitle": "Anfragen für deine Kinder",
     "parentInboxAttempt": "Will {{name}} per {{kind}} erreichen",
+    "parentInboxConnect": "Möchte sich mit {{name}} verbinden",
     "parentInboxMessage": "Nachricht",
     "parentInboxCall": "Anruf",
     "parentInboxAccept": "Annehmen",

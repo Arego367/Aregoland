@@ -8,6 +8,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest } from "@/app/lib/parent-inbox";
+import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
@@ -171,6 +172,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         addedAt: new Date().toISOString(),
       });
       updateContactStatus(contactId, 'mutual');
+      // 437: Beidseitig verbinden. Der Verwalter hat diesen Kontakt beim Kind
+      // eingefügt (oder eine Anfrage angenommen) — damit auch die Gegenseite das
+      // Kind in ihrer Liste bekommt, schickt das Kind-Gerät jetzt eine
+      // Kontakt-Anfrage zurück. Auf der Gegenseite greift dann ihre eigene
+      // FSK-Treppe: ist die Gegenseite ein gelocktes Kind, landet die Anfrage bei
+      // DEREN Verwalter zur Ja/Nein-Entscheidung (Bridge, 302/437); sonst sieht
+      // die Person die Anfrage selbst. Robuste Zustellung (Outbox + Presence) über
+      // sendContactRequest. Nur beim ERSTEN Verbinden (alreadyKnown bricht das
+      // Echo nach dem beidseitigen Verbinden ab). Best-effort, Fehler ignoriert.
+      void sendContactRequest(identity, contactId).catch(() => {});
     }
     const rid = deriveRoomId(identity.deviceId, contactId);
     const existingChat = loadPersistedChats().find(c => c.id === contactId);

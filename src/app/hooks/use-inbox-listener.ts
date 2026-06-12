@@ -1658,6 +1658,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               } catch { /* Klartext-Fallback */ }
             }
 
+            // 437: Bereits gegenseitiger Kontakt → keine (Rück-)Anfrage nötig.
+            // Muss VOR dem FSK-Bridge-Zweig stehen, sonst meldet ein gelocktes
+            // Kind das Echo (die Gegenseite schickt nach dem beidseitigen
+            // Verbinden ihrerseits eine Kontakt-Anfrage zurück) erneut an seine
+            // Verwalter — eine Doppel-Anfrage in der Verwalter-Inbox.
+            if (getContactStatus(p.deviceId) === 'mutual') return;
+
             // FSK-Treppe (343d): Auf Kind-Konten richtet sich die eingehende Anfrage
             // nach der FSK-Stufe.
             // • FSK 0/6: Die Anfrage wird dem Kind NICHT angezeigt, sondern an die
@@ -1666,17 +1673,18 @@ export function useInboxListener(args: InboxListenerArgs) {
             //   Anzeige unten); der Verwalter wird beim Entscheiden informiert.
             // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
             if (isChildLocked() && loadFskLevel() !== 12) {
+              // 437: 'connect' — eine Kontakt-Anfrage ist „möchte sich verbinden",
+              // nicht „hat versucht zu erreichen". Die Verwalter-Inbox zeigt damit
+              // die treffende Formulierung; angenommen wird über denselben
+              // signierten approve-contact-Pfad.
               forwardStrangerRequestToGuardians({
                 fromDeviceId: p.deviceId,
                 fromDisplayName: displayName,
                 fromPublicKeyJwk: p.publicKeyJwk,
-                kind: 'message',
+                kind: 'connect',
               });
               return;
             }
-
-            // Bereits gegenseitiger Kontakt → keine Anfrage nötig.
-            if (getContactStatus(p.deviceId) === 'mutual') return;
 
             addContactRequest({
               deviceId: p.deviceId,

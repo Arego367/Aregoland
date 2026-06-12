@@ -22974,7 +22974,11 @@ wss.on('connection', (ws, req) => {
       if (!session?.is_child || !session.guardians?.length) return;
       const fromId = String(msg.from_device_id ?? '').slice(0, 64);
       if (!fromId) return;
-      const kind = msg.kind === 'call' ? 'call' : 'message';
+      // 437: 'connect' = die Gegenseite (oder ihr Kind) möchte sich als Kontakt
+      // verbinden (beidseitiges Einfügen). Wie 'message'/'call' nur ein
+      // Anzeige-Typ für die Verwalter-Inbox — die Freigabe läuft unverändert über
+      // den signierten approve-contact-Pfad.
+      const kind = msg.kind === 'call' ? 'call' : (msg.kind === 'connect' ? 'connect' : 'message');
       const fromKey = (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
         ? msg.from_public_key_jwk : null;
       const notify = JSON.stringify({
