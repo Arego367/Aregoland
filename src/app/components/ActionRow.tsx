@@ -1,0 +1,69 @@
+import type { ReactNode } from "react";
+import Button, { type ButtonVariant } from "./Button";
+
+// Aufgabe 434c: Kanonische Aktions-/Lösch-Zeile. Davor baute jede Seite ihre
+// eigene Zeile aus Icon-Kreis + Name/Unterzeile + einem Knopf rechts
+// (Blockierte entsperren, Gerät entfernen, Löschen …) mit harten Farb-Paaren.
+// Hier EIN Baustein; Farben aus den Rollen.
+
+export type ActionRowTone = "default" | "danger" | "accent";
+
+const ICON_TONE: Record<ActionRowTone, string> = {
+  default: "bg-surface-2 text-fg-muted",
+  danger: "bg-danger-soft text-danger",
+  accent: "bg-accent-soft text-accent",
+};
+
+interface ActionRowProps {
+  /** Optionales Icon im runden Feld links (erbt die Ton-Farbe). */
+  icon?: ReactNode;
+  /** Ton des Icon-Felds. Default „default" (neutral). */
+  iconTone?: ActionRowTone;
+  title: string;
+  /** Optionale Unterzeile (z.B. ID, Status). */
+  subtitle?: string;
+  /** Beschriftung des Aktions-Knopfs rechts. */
+  actionLabel: string;
+  onAction: () => void;
+  /** Knopf-Variante. Default „secondary". Für Löschen `danger`. */
+  actionVariant?: ButtonVariant;
+  className?: string;
+}
+
+/**
+ * Aktions-/Lösch-Zeile — Icon links, Titel + Unterzeile mittig, ein Knopf
+ * rechts. Für Listen-Einträge mit genau einer Aktion (Entsperren, Entfernen,
+ * Löschen). Touch-Ziel des Knopfs ≥ 44 px (über {@link Button}).
+ */
+export default function ActionRow({
+  icon,
+  iconTone = "default",
+  title,
+  subtitle,
+  actionLabel,
+  onAction,
+  actionVariant = "secondary",
+  className,
+}: ActionRowProps) {
+  return (
+    <div className={`flex items-center justify-between gap-3 p-4 ${className ?? ""}`}>
+      <div className="flex items-center gap-3 min-w-0">
+        {icon && (
+          <span
+            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${ICON_TONE[iconTone]}`}
+            aria-hidden="true"
+          >
+            {icon}
+          </span>
+        )}
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-fg truncate">{title}</div>
+          {subtitle && <div className="text-xs text-fg-muted truncate">{subtitle}</div>}
+        </div>
+      </div>
+      <Button variant={actionVariant} size="sm" onClick={onAction} className="shrink-0">
+        {actionLabel}
+      </Button>
+    </div>
+  );
+}

@@ -1,28 +1,29 @@
 import type { ButtonHTMLAttributes } from "react";
 
+/**
+ * Aufgabe 434c: Die früheren Töne (blue/green/pink/amber/teal) sind weg — „an"
+ * ist jetzt überall die EINE Akzent-Rolle (Farb-System, Abschnitt B). Der Prop
+ * bleibt als optionaler No-Op bestehen, damit Bestands-Aufrufer
+ * (`tone="green"` …) ohne Anfassen weiterkompilieren; die Seiten-Migration
+ * (Schritt d) entfernt ihn an den Aufruf-Stellen.
+ *
+ * @deprecated Ton hat keine Wirkung mehr — „an" = Akzent.
+ */
 export type ToggleTone = "blue" | "green" | "pink" | "amber" | "teal";
 
 interface ToggleProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onChange"> {
   checked: boolean;
   onChange: (next: boolean) => void;
+  /** @deprecated ohne Wirkung — „an" ist immer die Akzent-Rolle. */
   tone?: ToggleTone;
 }
 
-const TRACK_ON: Record<ToggleTone, string> = {
-  blue: "bg-blue-600",
-  green: "bg-green-600",
-  pink: "bg-pink-500",
-  amber: "bg-amber-500",
-  teal: "bg-teal-500",
-};
-
-const RING: Record<ToggleTone, string> = {
-  blue: "focus-visible:ring-blue-500",
-  green: "focus-visible:ring-green-500",
-  pink: "focus-visible:ring-pink-500",
-  amber: "focus-visible:ring-amber-500",
-  teal: "focus-visible:ring-teal-500",
-};
+// „An" = Akzent-Rolle, „aus" = feste neutrale Schalter-Spur (theme-unabhängig,
+// damit der weiße Knopf in beiden Themes kontrastiert).
+const TRACK_ON = "bg-accent";
+const TRACK_OFF = "bg-toggle-off";
+const KNOB =
+  "absolute top-1 start-1 bg-white w-4 h-4 rounded-full transition-transform";
 
 /**
  * Visuelle Toggle-Spur (44×24). Aufgabe 1338: separat exportiert, damit
@@ -33,16 +34,16 @@ const RING: Record<ToggleTone, string> = {
  */
 export function ToggleTrack({
   checked,
-  tone = "blue",
   disabled,
 }: {
   checked: boolean;
+  /** @deprecated ohne Wirkung. */
   tone?: ToggleTone;
   disabled?: boolean;
 }) {
   const trackClasses = [
     "relative w-11 h-6 rounded-full transition-colors shrink-0",
-    checked ? TRACK_ON[tone] : "bg-gray-600",
+    checked ? TRACK_ON : TRACK_OFF,
     disabled ? "opacity-50" : "",
   ]
     .filter(Boolean)
@@ -50,9 +51,7 @@ export function ToggleTrack({
   return (
     <span aria-hidden="true" className={trackClasses}>
       <span
-        className={`absolute top-1 start-1 bg-white w-4 h-4 rounded-full transition-transform ${
-          checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"
-        }`}
+        className={`${KNOB} ${checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"}`}
       />
     </span>
   );
@@ -65,16 +64,17 @@ export function ToggleTrack({
 export default function Toggle({
   checked,
   onChange,
-  tone = "blue",
+  // tone wird ignoriert (deprecated) — destrukturiert, damit es nicht in ...rest
+  // auf das DOM-Element durchschlägt.
+  tone: _tone,
   disabled,
   className,
   ...rest
 }: ToggleProps) {
   const classes = [
     "relative w-11 h-6 rounded-full transition-colors shrink-0",
-    "focus-visible:outline-none focus-visible:ring-2",
-    RING[tone],
-    checked ? TRACK_ON[tone] : "bg-gray-600",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+    checked ? TRACK_ON : TRACK_OFF,
     disabled ? "opacity-50 cursor-not-allowed" : "",
     className ?? "",
   ]
@@ -95,9 +95,7 @@ export default function Toggle({
     >
       <span
         aria-hidden="true"
-        className={`absolute top-1 start-1 bg-white w-4 h-4 rounded-full transition-transform ${
-          checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"
-        }`}
+        className={`${KNOB} ${checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"}`}
       />
     </button>
   );

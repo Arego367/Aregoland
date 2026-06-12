@@ -66,15 +66,17 @@ export default function EntityCard({
   editAriaLabel,
   className,
 }: EntityCardProps) {
+  // Aufgabe 434c: Karten-Chrome auf Farb-Rollen. Das Gradient-Tile bleibt ein
+  // freier Aufrufer-Prop (dekorativ); ohne Gradient ein neutrales Rollen-Tile.
   const tileBg = gradient
-    ? `bg-gradient-to-br ${gradient}`
-    : "bg-gray-700";
+    ? `bg-gradient-to-br ${gradient} text-white`
+    : "bg-surface-2 text-fg-muted";
 
   return (
     <div
       className={cn(
-        "flex items-stretch bg-gray-800/60 border border-gray-700/60 rounded-2xl overflow-hidden",
-        "focus-within:ring-2 focus-within:ring-blue-500 transition-colors",
+        "flex items-stretch bg-surface border border-line rounded-2xl overflow-hidden",
+        "focus-within:ring-2 focus-within:ring-accent transition-colors",
         className,
       )}
     >
@@ -84,13 +86,13 @@ export default function EntityCard({
         aria-label={ariaLabel ?? title}
         className={cn(
           "flex-1 min-w-0 flex items-center gap-3 p-3 text-start",
-          "hover:bg-white/5 focus:outline-none",
+          "hover:bg-fg/5 focus:outline-none",
           "min-h-[64px]",
         )}
       >
         <div
           className={cn(
-            "shrink-0 w-12 h-12 rounded-xl flex items-center justify-center text-white shadow-md shadow-black/20",
+            "shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-md shadow-black/20",
             tileBg,
           )}
           aria-hidden="true"
@@ -98,9 +100,9 @@ export default function EntityCard({
           {icon}
         </div>
         <div className="min-w-0">
-          <div className="font-semibold text-white truncate">{title}</div>
+          <div className="font-semibold text-fg truncate">{title}</div>
           {subtitle && (
-            <div className="text-xs text-gray-400 truncate mt-0.5">{subtitle}</div>
+            <div className="text-xs text-fg-muted truncate mt-0.5">{subtitle}</div>
           )}
         </div>
       </button>
@@ -111,8 +113,8 @@ export default function EntityCard({
           aria-label={editAriaLabel}
           className={cn(
             "shrink-0 w-11 h-auto self-stretch flex items-center justify-center",
-            "border-s border-gray-700/60 text-gray-300",
-            "hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset",
+            "border-s border-line text-fg-muted",
+            "hover:bg-fg/5 hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset",
             "min-h-[44px]",
           )}
         >

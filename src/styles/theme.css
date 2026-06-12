@@ -137,6 +137,13 @@
   --surface-2: oklch(var(--surface-2-l) var(--bg-c) var(--bg-h));
   --line: color-mix(in oklab, var(--text) 16%, transparent);
 
+  /* Schalter-Aus-Spur (Aufgabe 434c). Bewusst theme-UNABHÄNGIG: der weiße Knopf
+     braucht in BEIDEN Themes eine genügend dunkle Spur (≥ 3:1, WCAG 1.4.11). Ein
+     vom Grund abgeleiteter Wert kippt — im Dunkel-Theme würde er hell und der
+     weiße Knopf verschwände. Darum ein fester neutraler Mittelton. „An" ist die
+     Akzent-Rolle (siehe Toggle). */
+  --toggle-off: oklch(0.5 0 0);
+
   /* Text — neutral, Helligkeit gegen den Grund geklemmt.
      hell: L 0.20 (~13:1 auf Weiß) · dunkel: L 0.96 (auf 0.17-Grund) */
   --text:       oklch(calc(0.20 + var(--ink) * 0.76) 0 0);
@@ -242,6 +249,7 @@
   --color-line: var(--line);
   --color-fg: var(--text);
   --color-fg-muted: var(--text-muted);
+  --color-toggle-off: var(--toggle-off);
   /* bg-accent / text-accent kommen aus dem bereits unten registrierten
      --color-accent: var(--accent) (jetzt die Akzent-Rolle, Blau). */
   --color-accent-fg: var(--accent-fg);

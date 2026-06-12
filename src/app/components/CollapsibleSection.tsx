@@ -37,14 +37,15 @@ interface CollapsibleSectionProps {
   titleClassName?: string;
 }
 
+// Aufgabe 434c: Farb-Rollen statt harter Grau-Paare.
 const CONTAINER: Record<SectionVariant, string> = {
   slim: "overflow-hidden",
-  card: "bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden",
+  card: "bg-surface rounded-2xl border border-line overflow-hidden",
 };
 
 const HEADER: Record<SectionVariant, string> = {
-  slim: "w-full flex items-center gap-3 px-4 py-3.5 hover:bg-gray-800/50 transition-colors text-start min-h-[44px]",
-  card: "w-full flex items-center gap-3 p-3 hover:bg-gray-800/80 focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors text-start min-h-[44px]",
+  slim: "w-full flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2 transition-colors text-start min-h-[44px]",
+  card: "w-full flex items-center gap-3 p-3 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent transition-colors text-start min-h-[44px]",
 };
 
 const CHEVRON_SIZE: Record<SectionVariant, number> = {
@@ -68,16 +69,16 @@ export default function CollapsibleSection({
 
   const chevronClass =
     variant === "slim"
-      ? `transition-all ${isOpen ? "rotate-180 text-blue-400" : "text-gray-600"}`
-      : `text-gray-400 transition-transform shrink-0 ${isOpen ? "rotate-180" : ""}`;
+      ? `transition-all ${isOpen ? "rotate-180 text-accent" : "text-fg-muted"}`
+      : `text-fg-muted transition-transform shrink-0 ${isOpen ? "rotate-180" : ""}`;
 
   const showInnerBorder = variant === "card";
 
   const titleClass =
     titleClassName ??
     (variant === "slim"
-      ? "text-sm font-semibold text-white truncate"
-      : "font-medium text-white truncate");
+      ? "text-sm font-semibold text-fg truncate"
+      : "font-medium text-fg truncate");
 
   return (
     <div className={className ?? CONTAINER[variant]}>
@@ -88,12 +89,12 @@ export default function CollapsibleSection({
         className={HEADER[variant]}
       >
         {leading && (
-          <div className={variant === "slim" ? "text-gray-400 shrink-0" : "shrink-0"}>{leading}</div>
+          <div className={variant === "slim" ? "text-fg-muted shrink-0" : "shrink-0"}>{leading}</div>
         )}
         <div className="flex-1 min-w-0">
           <div className={titleClass}>{title}</div>
           {subtitle && variant === "card" && (
-            <div className="text-xs text-gray-500 truncate">{subtitle}</div>
+            <div className="text-xs text-fg-muted truncate">{subtitle}</div>
           )}
         </div>
         <ChevronDown size={CHEVRON_SIZE[variant]} className={chevronClass} aria-hidden="true" />
@@ -105,7 +106,7 @@ export default function CollapsibleSection({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className={`overflow-hidden ${showInnerBorder ? "border-t border-gray-700/50" : ""}`}
+            className={`overflow-hidden ${showInnerBorder ? "border-t border-line" : ""}`}
           >
             {variant === "slim" ? (
               <div className="px-4 pb-4 pt-1 space-y-3">{children}</div>

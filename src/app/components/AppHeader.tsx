@@ -87,7 +87,7 @@ export default function AppHeader({
 
   return (
     <header
-      className={`px-4 h-16 flex items-center sticky top-0 z-20 border-b border-gray-800 ${backgroundGradient ?? "bg-gray-900"}`}
+      className={`px-4 h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundGradient ?? "bg-background"}`}
     >
       {/* Left: Back + (Leading | TitleIcon + Title) */}
       <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -106,7 +106,7 @@ export default function AppHeader({
           <>
             {titleIcon && <div className="shrink-0">{titleIcon}</div>}
             {title ? (
-              <h1 className="text-lg font-bold text-white truncate">{title}</h1>
+              <h1 className="text-lg font-bold text-fg truncate">{title}</h1>
             ) : (
               srTitle && <h1 className="sr-only">{srTitle}</h1>
             )}
@@ -130,7 +130,7 @@ export default function AppHeader({
             aria-label={search.label ?? t("common.search")}
             aria-pressed={search.active}
             title={search.label ?? t("common.search")}
-            className={search.active ? "text-blue-300 bg-blue-500/15 hover:bg-blue-500/25" : "text-gray-300"}
+            className={search.active ? "text-accent bg-accent-soft" : ""}
           >
             <Search size={20} aria-hidden="true" />
           </Button>
@@ -145,7 +145,7 @@ export default function AppHeader({
                   aria-label={plus.label}
                   title={plus.label}
                   disabled={plus.disabled}
-                  className={`shrink-0 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
+                  className={`shrink-0 ${plus.disabled ? "bg-surface-2 text-fg-muted" : ""}`}
                 >
                   <PlusIconC size={20} aria-hidden="true" />
                 </Button>
@@ -178,17 +178,17 @@ export default function AppHeader({
 
           <DropdownMenu.Portal>
             <DropdownMenu.Content
-              className="min-w-[220px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50 me-4"
+              className="min-w-[220px] bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-4"
               sideOffset={8}
               align="end"
             >
-              <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+              <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-fg-muted uppercase tracking-wider">
                 {t("common.myAccount")}
               </DropdownMenu.Label>
 
               <DropdownMenu.Item
                 onClick={onOpenProfile}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg outline-none cursor-pointer transition-colors"
               >
                 <User size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.profile")}</span>
@@ -196,7 +196,7 @@ export default function AppHeader({
 
               <DropdownMenu.Item
                 onClick={onOpenQRCode}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg outline-none cursor-pointer transition-colors"
               >
                 <QrCode size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.qrCode")}</span>
@@ -204,7 +204,7 @@ export default function AppHeader({
 
               <DropdownMenu.Item
                 onClick={onOpenSettings}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg outline-none cursor-pointer transition-colors"
               >
                 <Settings size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.settings")}</span>
@@ -213,7 +213,7 @@ export default function AppHeader({
               {onOpenHelp && (
                 <DropdownMenu.Item
                   onClick={onOpenHelp}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg outline-none cursor-pointer transition-colors"
                 >
                   <HelpCircle size={18} aria-hidden="true" />
                   <span className="font-medium">{t("common.help")}</span>

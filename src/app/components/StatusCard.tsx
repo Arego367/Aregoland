@@ -1,0 +1,60 @@
+import type { ReactNode } from "react";
+
+// Aufgabe 434c: Kanonische Status-Karte. Davor malte jede Seite ihren eigenen
+// Status-Block (Verifizierungs-Stand, Sicherheits-Status, Verzeichnis-Status)
+// mit eigenem Rahmen, eigener Tönung und harten Farb-Paaren. Hier EIN Stil;
+// der Ton kommt aus den Farb-Rollen.
+
+export type StatusTone = "neutral" | "accent" | "warning" | "danger";
+
+interface ToneStyle {
+  box: string;
+  icon: string;
+}
+
+// Weiche Tönung als Fläche + gleicher Ton als Rand; das Icon trägt die volle
+// Ton-Farbe, Titel bleibt neutral (text-fg), Beschreibung gemutet.
+const TONE: Record<StatusTone, ToneStyle> = {
+  neutral: { box: "bg-surface border-line", icon: "text-fg-muted" },
+  accent: { box: "bg-accent-soft border-accent/30", icon: "text-accent" },
+  warning: { box: "bg-warning-soft border-warning/30", icon: "text-warning" },
+  danger: { box: "bg-danger-soft border-danger/30", icon: "text-danger" },
+};
+
+interface StatusCardProps {
+  /** Farb-Rolle des Status. Default „neutral". */
+  tone?: StatusTone;
+  /** Status-Icon links (erbt die Ton-Farbe). */
+  icon: ReactNode;
+  title: string;
+  description?: string;
+  /** Optionaler Knopf/Inhalt rechts (z.B. „Jetzt prüfen"). */
+  action?: ReactNode;
+  className?: string;
+}
+
+/**
+ * Status-Karte — Icon + Titel + optionale Beschreibung, getönt nach Status
+ * (neutral / Akzent / Warnung / Gefahr). Optional ein Knopf rechts. Der Auto-
+ * Kontrast aus dem Farb-Fundament hält Icon und Text in beiden Themes lesbar.
+ */
+export default function StatusCard({
+  tone = "neutral",
+  icon,
+  title,
+  description,
+  action,
+  className,
+}: StatusCardProps) {
+  const s = TONE[tone];
+  return (
+    <div className={`flex items-start gap-3 rounded-2xl border p-4 ${s.box} ${className ?? ""}`}>
+      <span className={`shrink-0 ${s.icon}`} aria-hidden="true">{icon}</span>
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-semibold text-fg">{title}</div>
+        {description && <div className="text-xs text-fg-muted mt-1 leading-relaxed">{description}</div>}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}

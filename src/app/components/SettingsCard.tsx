@@ -33,9 +33,11 @@ export default function SettingsCard({
   className,
   children,
 }: SettingsCardProps) {
+  // Aufgabe 434c: Farb-Rollen statt harter Grau-/Blau-Paare. Fläche = surface,
+  // Rand = line; die Aktiv-Markierung nimmt die Akzent-Rolle.
   const classes = [
-    "bg-gray-800/50 rounded-2xl border overflow-hidden",
-    highlighted ? "border-blue-500/40" : "border-gray-700/50",
+    "bg-surface rounded-2xl border overflow-hidden",
+    highlighted ? "border-accent" : "border-line",
     PADDING[padding],
     className ?? "",
   ]

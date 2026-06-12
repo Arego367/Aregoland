@@ -51,7 +51,9 @@ const OVERLAY_ANIM = 'data-[state=open]:animate-in data-[state=closed]:animate-o
 const CENTER_ANIM = 'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95 duration-200';
 const SHEET_ANIM = 'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom duration-300';
 const ADAPTIVE_ANIM = 'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom duration-300';
-const CARD_BASE = 'bg-gray-900 border border-gray-700 shadow-2xl text-white focus:outline-none';
+// Aufgabe 434c: Dialog-Fläche auf Farb-Rollen (surface/line/fg). Das Overlay
+// bleibt ein schwarzer Schleier — der wirkt in beiden Themes.
+const CARD_BASE = 'bg-surface border border-line shadow-2xl text-fg focus:outline-none';
 
 const SIZE_MAX_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
@@ -196,7 +198,7 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
         >
           {showDragHandle && (
             <div className="flex justify-center pt-3 pb-1" aria-hidden="true">
-              <div className="w-10 h-1 bg-gray-700 rounded-full" />
+              <div className="w-10 h-1 bg-line rounded-full" />
             </div>
           )}
           {children}
@@ -389,17 +391,18 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
     layer = 'base',
   } = props;
 
+  // Aufgabe 434c: Knopf-Farben aus den Rollen — Akzent (Standard) bzw. Gefahr.
   const confirmBtnCls = variant === 'destructive'
-    ? 'bg-red-600 hover:bg-red-500 focus-visible:ring-red-500'
-    : 'bg-blue-600 hover:bg-blue-500 focus-visible:ring-blue-500';
+    ? 'bg-danger text-danger-fg hover:brightness-110 focus-visible:ring-danger'
+    : 'bg-accent text-accent-fg hover:brightness-110 focus-visible:ring-accent';
 
   return (
     <CenteredAlertDialog open={open} onOpenChange={onOpenChange} size={size} layer={layer}>
-      <AlertDialogPrimitive.Title className="text-lg font-bold text-white mb-2">
+      <AlertDialogPrimitive.Title className="text-lg font-bold text-fg mb-2">
         {title}
       </AlertDialogPrimitive.Title>
       {description != null && (
-        <AlertDialogPrimitive.Description className="text-sm text-gray-300 mb-5 leading-relaxed">
+        <AlertDialogPrimitive.Description className="text-sm text-fg-muted mb-5 leading-relaxed">
           {description}
         </AlertDialogPrimitive.Description>
       )}
@@ -422,7 +425,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
           <button
             type="button"
             disabled={busy}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-surface-2 text-fg hover:brightness-110 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg-muted disabled:opacity-50"
           >
             {cancelLabel ?? 'Abbrechen'}
           </button>
@@ -433,7 +436,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
             disabled={busy}
             onClick={onConfirm}
             className={cn(
-              'min-h-[44px] px-4 py-2 rounded-xl text-white text-sm font-medium focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50',
+              'min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50',
               confirmBtnCls,
             )}
           >

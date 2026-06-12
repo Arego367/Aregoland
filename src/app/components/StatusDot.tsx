@@ -19,9 +19,11 @@ interface StatusDotProps {
   ariaLabel?: string;
 }
 
+// Aufgabe 434c: Der Border simuliert den Ausschnitt gegen den Grund — darum
+// die Hintergrund-Rolle statt des harten gray-900.
 const SIZE_CLASSES: Record<StatusDotSize, string> = {
-  sm: "w-2.5 h-2.5 border border-gray-900 text-[7px]",
-  md: "w-3.5 h-3.5 border-2 border-gray-900 text-[9px]",
+  sm: "w-2.5 h-2.5 border border-background text-[7px]",
+  md: "w-3.5 h-3.5 border-2 border-background text-[9px]",
 };
 
 export default function StatusDot({ size = "md", tone, children, ariaLabel }: StatusDotProps) {
