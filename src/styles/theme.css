@@ -25,7 +25,15 @@
    ========================================================================== */
 
 :root {
+  /* Schriftgröße (405b): Basis für `html { font-size }`. Alles ist rem-basiert,
+     also skaliert dieser eine Wert die ganze App. applyTheme überschreibt ihn
+     inline auf <html> je nach Nutzer-Wahl. */
   --font-size: 16px;
+
+  /* Schriftart (405b): app-weite Schrift. Default = System-Sans-Stack. applyTheme
+     überschreibt sie inline auf <html>; `--font-sans` (siehe @theme inline) leitet
+     daraus ab, damit jede `font-sans`-Stelle die gewählte Schrift bekommt. */
+  --app-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
 
   /* Hell-Theme: Hintergrund-Kanäle (Default). Dunkel überschreibt in .dark. */
   --bg-l: 0.985;
@@ -247,6 +255,12 @@
 }
 
 @theme inline {
+  /* Schriftart (405b): `font-sans` löst app-weit zur gewählten Schrift auf. Durch
+     `inline` schreibt Tailwind `font-family: var(--app-font)` direkt in jede
+     `font-sans`-Utility — die Roots tragen alle `font-sans`, also erbt der ganze
+     Baum die gewählte Schrift. Default kommt aus :root, Nutzer-Wahl inline. */
+  --font-sans: var(--app-font);
+
   /* Farb-Rollen → Tailwind-Utilities (Aufgabe 434a). bg-surface, text-fg,
      text-accent, bg-danger usw. b..e und die Seiten-Migration ziehen aus diesen,
      nicht mehr aus harten Tailwind-Farb-Paaren. */
@@ -352,6 +366,10 @@ html.light {
 
   body {
     @apply bg-background text-foreground;
+    /* Schriftart (405b): Grund-Fallback für alles ohne explizites `font-sans`.
+       Kommt nach dem Tailwind-Preflight → gewinnt, damit die gewählte Schrift
+       auch auf nackten Elementen erbt. */
+    font-family: var(--app-font);
   }
 
   /* Light mode overrides for hardcoded dark classes */

@@ -1,0 +1,42 @@
+/* Kuratierte, selbst-gehostete Schriften für die Schriftart-Wahl (Aufgabe 405b).
+   Bewusst KEINE Font-Bibliothek / kein Google-Fonts-CDN: alle Dateien liegen
+   lokal unter /public/fonts (EU-souverän, offline, datenschutz-sauber). Nur zwei
+   Barrierefreiheits-Schriften werden gebündelt — die System-Schriften (Standard,
+   Serifen) brauchen keine Datei.
+
+   font-display: swap → der Text ist sofort in der Fallback-Schrift lesbar und
+   wird ausgetauscht, sobald die Datei da ist (kein unsichtbarer Text, EAA). */
+
+/* Atkinson Hyperlegible — vom Braille Institute für maximale Lesbarkeit
+   entworfen (Buchstaben sind bewusst leicht verwechselbar gehalten). */
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/atkinson-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/atkinson-700.woff2") format("woff2");
+}
+
+/* OpenDyslexic — Legasthenie-freundlich: schwere Unterkanten geben den Buchstaben
+   eine feste Ausrichtung und verhindern Drehen/Verrutschen beim Lesen. */
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/opendyslexic-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/opendyslexic-700.woff2") format("woff2");
+}

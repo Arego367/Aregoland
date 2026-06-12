@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw } from "lucide-react";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive } from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -15,10 +15,13 @@ import {
   applyTheme,
   DEFAULT_THEME,
   ACCENT_HUE,
+  FONT_STACK,
   type ThemeConfig,
   type AccentChoice,
   type TintChoice,
   type IconVivid,
+  type FontSize,
+  type FontChoice,
 } from "@/app/lib/theme";
 
 interface ThemeTabProps {
@@ -30,7 +33,7 @@ interface ThemeTabProps {
   onOpenSearch: () => void;
 }
 
-type SectionKey = "appearance" | "accent" | "background" | "text" | "icons" | null;
+type SectionKey = "appearance" | "fontsize" | "font" | "accent" | "background" | "text" | "icons" | null;
 
 // Repräsentative Swatch-Farbe (theme-unabhängig, nur zur Anzeige im Picker).
 // Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
@@ -175,6 +178,61 @@ export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSe
                   { value: "dark", label: t("settings.appearanceDark"), description: t("settings.themeDarkDesc"), icon: <Moon size={18} /> },
                 ]}
               />
+            </div>
+          </CollapsibleSection>
+
+          {/* Schriftgröße */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeFontSize")}
+            leading={<SectionTile icon={ALargeSmall} tone="cyan" />}
+            isOpen={openSection === "fontsize"}
+            onToggle={() => toggleSection("fontsize")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeFontSizeDesc")}</p>
+              <ChoicePills<FontSize>
+                ariaLabel={t("settings.themeFontSize")}
+                value={cfg.fontSize}
+                onChange={(fontSize) => update({ fontSize })}
+                options={[
+                  { value: "small", label: t("settings.fontSizeSmall") },
+                  { value: "normal", label: t("settings.fontSizeNormal") },
+                  { value: "large", label: t("settings.fontSizeLarge") },
+                  { value: "xlarge", label: t("settings.fontSizeXLarge") },
+                ]}
+              />
+            </div>
+          </CollapsibleSection>
+
+          {/* Schriftart */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeFont")}
+            leading={<SectionTile icon={CaseSensitive} tone="amber" />}
+            isOpen={openSection === "font"}
+            onToggle={() => toggleSection("font")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeFontDesc")}</p>
+              <ChoicePills<FontChoice>
+                ariaLabel={t("settings.themeFont")}
+                value={cfg.font}
+                onChange={(font) => update({ font })}
+                options={[
+                  { value: "system", label: t("settings.fontSystem") },
+                  { value: "serif", label: t("settings.fontSerif") },
+                  { value: "legible", label: t("settings.fontLegible") },
+                  { value: "dyslexic", label: t("settings.fontDyslexic") },
+                ]}
+              />
+              {/* Schrift-Probe in der gewählten Schrift — so sieht man den Typ direkt. */}
+              <p
+                className="text-base text-fg pt-1"
+                style={{ fontFamily: FONT_STACK[cfg.font] }}
+              >
+                {t("settings.themeFontPreview")}
+              </p>
             </div>
           </CollapsibleSection>
 

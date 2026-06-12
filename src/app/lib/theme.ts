@@ -38,12 +38,38 @@ const TEXT_TINT_C = 0.03;  // Text: dezent, L bleibt geklemmt → lesbar
 export type IconVivid = "standard" | "vivid" | "soft";
 const ICON_C: Record<IconVivid, number> = { standard: 0.14, vivid: 0.18, soft: 0.09 };
 
+// Schriftgröße (405b): vier diskrete Stufen statt freier Regler — vorhersehbar
+// und bricht das Layout nicht. Alles ist rem-basiert, der eine Basis-Wert
+// (`--font-size`) skaliert die ganze App. „normal" = 16px wie bisher. Obergrenze
+// bewusst moderat (20px / 1.25×), damit feste Flächen lesbar bleiben.
+export type FontSize = "small" | "normal" | "large" | "xlarge";
+const FONT_SIZE_PX: Record<FontSize, number> = {
+  small: 14, normal: 16, large: 18, xlarge: 20,
+};
+
+// Schriftart (405b): kleine kuratierte Auswahl, KEINE Font-Bibliothek. „system"
+// und „serif" nutzen geräte-eigene Schriften (kein Download). „legible" (Atkinson
+// Hyperlegible) und „dyslexic" (OpenDyslexic) sind selbst-gehostet (styles/
+// fonts.css, /public/fonts) — beides Barrierefreiheits-Schriften, „dyslexic" ist
+// die Legasthenie-freundliche Pflicht-Option (EAA).
+export type FontChoice = "system" | "serif" | "legible" | "dyslexic";
+const SYSTEM_SANS =
+  'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
+export const FONT_STACK: Record<FontChoice, string> = {
+  system: SYSTEM_SANS,
+  serif: 'Georgia, Cambria, "Times New Roman", Times, serif',
+  legible: `"Atkinson Hyperlegible", ${SYSTEM_SANS}`,
+  dyslexic: `"OpenDyslexic", ${SYSTEM_SANS}`,
+};
+
 export interface ThemeConfig {
   dark: boolean;
   accent: AccentChoice;
   bgTint: TintChoice;
   textTint: TintChoice;
   iconVivid: IconVivid;
+  fontSize: FontSize;
+  font: FontChoice;
 }
 
 export const DEFAULT_THEME: ThemeConfig = {
@@ -52,6 +78,8 @@ export const DEFAULT_THEME: ThemeConfig = {
   bgTint: "neutral",
   textTint: "neutral",
   iconVivid: "standard",
+  fontSize: "normal",
+  font: "system",
 };
 
 export function loadTheme(): ThemeConfig {
@@ -102,4 +130,10 @@ export function applyTheme(cfg: ThemeConfig): void {
 
   // Icon-Sättigung (Palette bleibt mehrfarbig, gleiche L pro Ton).
   s.setProperty("--icon-c", String(ICON_C[cfg.iconVivid]));
+
+  // Schriftgröße — skaliert die rem-basierte ganze App (html { font-size }).
+  s.setProperty("--font-size", `${FONT_SIZE_PX[cfg.fontSize]}px`);
+
+  // Schriftart — app-weit; --font-sans (theme.css) leitet daraus ab.
+  s.setProperty("--app-font", FONT_STACK[cfg.font]);
 }
