@@ -1,14 +1,13 @@
 import { useState, useEffect, useRef, useCallback, type ComponentType } from "react";
 import { useTranslation } from 'react-i18next';
-import { Moon, Sun, ChevronDown, Check, Eye, EyeOff } from "lucide-react";
+import { Moon, Sun, ChevronDown, Check } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { loadContacts } from "@/app/auth/contacts";
 import { LANGUAGES } from "@/app/lib/languages";
 import AppHeader from "../AppHeader";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
-type SectionKey = "appearance" | "online" | "lang" | null;
+type SectionKey = "appearance" | "lang" | null;
 
 type DropdownOption = {
   id: string;
@@ -146,12 +145,6 @@ function iconBadgeIndigo(Icon: IconType) {
 function iconBadgeAmber(Icon: IconType) {
   return <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400"><Icon size={18} /></div>;
 }
-function iconBadgeGreen(Icon: IconType) {
-  return <div className="bg-green-500/20 p-2 rounded-lg text-green-400"><Icon size={18} /></div>;
-}
-function iconBadgeGray(Icon: IconType) {
-  return <div className="bg-gray-700/50 p-2 rounded-lg text-gray-400"><Icon size={18} /></div>;
-}
 
 interface AppSettingsTabProps {
   onBack: () => void;
@@ -172,27 +165,12 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
     () => LANGUAGES.find(l => l.code === localStorage.getItem('aregoland_language')) || LANGUAGES.find(l => l.code === 'de')!
   );
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('aregoland_dark_mode') !== 'false');
-  const [showOnlineStatus, setShowOnlineStatus] = useState(() => localStorage.getItem("aregoland_hide_online") === "false");
 
   const applyDarkMode = (dark: boolean) => {
     setDarkMode(dark);
     localStorage.setItem('aregoland_dark_mode', String(dark));
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.classList.toggle('light', !dark);
-  };
-
-  const applyOnlineStatus = (visible: boolean) => {
-    setShowOnlineStatus(visible);
-    localStorage.setItem('aregoland_hide_online', visible ? 'false' : 'true');
-    const ws = (window as any).__aregolandWs;
-    if (ws && ws.readyState === 1) {
-      const contacts = loadContacts();
-      ws.send(JSON.stringify({
-        type: 'update_presence',
-        hideOnlineStatus: !visible,
-        watchIds: contacts.map((c: any) => c.deviceId),
-      }));
-    }
   };
 
   const applyLanguage = (code: string) => {
@@ -206,11 +184,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
   const appearanceOptions: DropdownOption[] = [
     { id: "light", label: t('settings.appearanceLight'), leading: iconBadgeAmber(Sun) },
     { id: "dark", label: t('settings.appearanceDark'), leading: iconBadgeIndigo(Moon) },
-  ];
-
-  const onlineOptions: DropdownOption[] = [
-    { id: "visible", label: t('settings.onlineVisible'), leading: iconBadgeGreen(Eye) },
-    { id: "hidden", label: t('settings.onlineHidden'), leading: iconBadgeGray(EyeOff) },
   ];
 
   const languageOptions: DropdownOption[] = LANGUAGES.map(l => ({
@@ -241,16 +214,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
             onChange={(id) => { applyDarkMode(id === 'dark'); setOpenSection(null); }}
             isOpen={openSection === 'appearance'}
             onToggle={() => toggleSection('appearance')}
-          />
-
-          <SettingsDropdown
-            title={t('settings.onlineStatus')}
-            description={t('settings.showOnlineStatusDesc')}
-            options={onlineOptions}
-            currentId={showOnlineStatus ? 'visible' : 'hidden'}
-            onChange={(id) => { applyOnlineStatus(id === 'visible'); setOpenSection(null); }}
-            isOpen={openSection === 'online'}
-            onToggle={() => toggleSection('online')}
           />
 
           <SettingsDropdown
