@@ -396,6 +396,72 @@ export function resetWeatherView(deviceId: string | null | undefined): WeatherVi
   return loadWeatherView(deviceId);
 }
 
+// ── Stunden-Vorschau im Dashboard-Kopf (Aufgabe 438) ───────────────────────
+// Im Dashboard-Header ist neben der Wetter-Mini-Anzeige Platz für eine kleine
+// Vorschau der nächsten Stunden. Wie viele Stunden gezeigt werden (0 = aus),
+// pflegt der Nutzer in „Startseite → Wetter-Anzeige". Persistenz wie die
+// View-Konfiguration pro Gerät in localStorage.
+
+/** Standard-Anzahl der Vorschau-Stunden im Dashboard-Kopf. */
+export const WEATHER_HEADER_HOURS_DEFAULT = 3;
+/** Maximale Anzahl der Vorschau-Stunden im Dashboard-Kopf. */
+export const WEATHER_HEADER_HOURS_MAX = 6;
+
+const STORAGE_HEADER_HOURS_PREFIX = 'aregoland.weather.headerHours.v1.';
+
+function weatherHeaderHoursStorageKey(deviceId: string | null | undefined): string {
+  return STORAGE_HEADER_HOURS_PREFIX + (deviceId && deviceId.length > 0 ? deviceId : 'default');
+}
+
+/** Anzahl der Vorschau-Stunden laden (auf 0…MAX begrenzt, Default bei ungültig). */
+export function loadWeatherHeaderHours(deviceId: string | null | undefined): number {
+  try {
+    const raw = localStorage.getItem(weatherHeaderHoursStorageKey(deviceId));
+    if (raw === null) return WEATHER_HEADER_HOURS_DEFAULT;
+    const n = Number.parseInt(raw, 10);
+    if (Number.isNaN(n)) return WEATHER_HEADER_HOURS_DEFAULT;
+    return Math.max(0, Math.min(WEATHER_HEADER_HOURS_MAX, n));
+  } catch {
+    return WEATHER_HEADER_HOURS_DEFAULT;
+  }
+}
+
+export function saveWeatherHeaderHours(deviceId: string | null | undefined, hours: number): void {
+  const clamped = Math.max(0, Math.min(WEATHER_HEADER_HOURS_MAX, Math.round(hours)));
+  localStorage.setItem(weatherHeaderHoursStorageKey(deviceId), String(clamped));
+  window.dispatchEvent(new CustomEvent('aregoland-weather-header-hours-changed'));
+}
+
+/** Eine kommende Stunde für die Kopf-Vorschau. */
+export interface UpcomingHour {
+  iso: string;
+  weatherCode: number;
+  temperature: number;
+  precipitationProbability: number;
+}
+
+/**
+ * Die nächsten `count` vollen Stunden aus dem Snapshot (ab der kommenden Stunde,
+ * vergangene werden übersprungen). Leeres Array bei count ≤ 0 oder ohne Daten.
+ */
+export function upcomingHours(snap: WeatherSnapshot, count: number): UpcomingHour[] {
+  if (count <= 0) return [];
+  const now = Date.now();
+  const out: UpcomingHour[] = [];
+  for (let i = 0; i < snap.hourly.time.length && out.length < count; i++) {
+    const iso = snap.hourly.time[i];
+    const tMs = new Date(iso).getTime();
+    if (Number.isNaN(tMs) || tMs <= now) continue;
+    out.push({
+      iso,
+      weatherCode: snap.hourly.weatherCode[i] ?? 0,
+      temperature: snap.hourly.temperature[i] ?? 0,
+      precipitationProbability: snap.hourly.precipitationProbability[i] ?? 0,
+    });
+  }
+  return out;
+}
+
 // ── Storage ────────────────────────────────────────────────────────────────
 
 export function loadLocations(): WeatherLocation[] {

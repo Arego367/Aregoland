@@ -46,6 +46,9 @@ import {
   loadWeatherView,
   saveWeatherView,
   resetWeatherView,
+  loadWeatherHeaderHours,
+  saveWeatherHeaderHours,
+  WEATHER_HEADER_HOURS_MAX,
   WEATHER_VALUE_DEFAULTS,
   type WeatherValueId,
   type WeatherViewItem,
@@ -105,6 +108,7 @@ export default function StartScreenSettingsTab({
   const [tilePrefs, setTilePrefs] = useState<DashboardTilePref[]>(() => loadDashboardTilePrefs());
   const deviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
   const [weatherView, setWeatherView] = useState<WeatherViewItem[]>(() => loadWeatherView(deviceId));
+  const [headerHours, setHeaderHours] = useState<number>(() => loadWeatherHeaderHours(deviceId));
   const [openSection, setOpenSection] = useState<SectionKey>(null);
 
   const toggleSectionOpen = (key: Exclude<SectionKey, null>) =>
@@ -138,6 +142,14 @@ export default function StartScreenSettingsTab({
   const toggleWeatherValue = (id: WeatherValueId) => {
     updateWeatherView(weatherView.map((v) => (v.id === id ? { ...v, visible: !v.visible } : v)));
   };
+
+  const changeHeaderHours = (hours: number) => {
+    setHeaderHours(hours);
+    saveWeatherHeaderHours(deviceId, hours);
+  };
+
+  // 438: 0 = aus, 1…MAX = Anzahl Vorschau-Stunden im Dashboard-Kopf.
+  const headerHoursOptions = Array.from({ length: WEATHER_HEADER_HOURS_MAX + 1 }, (_, i) => i);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -321,6 +333,42 @@ export default function StartScreenSettingsTab({
             onToggle={() => toggleSectionOpen("weather")}
           >
             <div className="p-4 space-y-3">
+              {/* 438: Anzahl der Stunden-Vorschau im Dashboard-Kopf (0 = aus). */}
+              <div className="space-y-2 pb-1">
+                <p className="text-sm font-medium text-fg">{t("startScreen.weatherHeaderHoursTitle")}</p>
+                <p className="text-xs text-fg-muted leading-relaxed">{t("startScreen.weatherHeaderHoursDesc")}</p>
+                <div
+                  role="radiogroup"
+                  aria-label={t("startScreen.weatherHeaderHoursTitle")}
+                  className="flex flex-wrap gap-2"
+                >
+                  {headerHoursOptions.map((n) => {
+                    const selected = n === headerHours;
+                    const label =
+                      n === 0
+                        ? t("startScreen.weatherHeaderHoursOff")
+                        : t("startScreen.weatherHeaderHoursValue", { count: n });
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={label}
+                        onClick={() => changeHeaderHours(n)}
+                        className={`min-h-[44px] min-w-[44px] px-3 rounded-xl border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent ${
+                          selected
+                            ? "bg-accent text-accent-fg border-accent"
+                            : "bg-surface-2 text-fg border-line hover:brightness-110"
+                        }`}
+                      >
+                        {n === 0 ? t("startScreen.weatherHeaderHoursOff") : n}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="h-px bg-line" />
               <div className="flex items-start justify-between gap-3">
                 <p className="text-xs text-fg-muted leading-relaxed flex-1">{t("startScreen.weatherDesc")}</p>
                 {!isDefaultWeatherView && (

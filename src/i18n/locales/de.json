@@ -1074,6 +1074,11 @@
     "weatherTitle": "Wetter-Anzeige",
     "weatherDesc": "Lege fest, welche Wetter-Werte du sehen willst und in welcher Reihenfolge. Schalter setzt sichtbar/versteckt, Griff zum Ziehen ändert die Reihenfolge.",
     "weatherReset": "Auf Standard zurücksetzen",
+    "weatherHeaderHoursTitle": "Vorschau im Kopf",
+    "weatherHeaderHoursDesc": "Neben der Wetter-Anzeige oben auf der Startseite kann eine kleine Vorschau der nächsten Stunden stehen. Hier wählst du, wie viele Stunden – oder „Aus“, wenn du keine willst.",
+    "weatherHeaderHoursOff": "Aus",
+    "weatherHeaderHoursValue_one": "{{count}} Stunde",
+    "weatherHeaderHoursValue_other": "{{count}} Stunden",
     "dragHandle": "{{name}} verschieben",
     "showTile": "{{name}} anzeigen",
     "hideTile": "{{name}} ausblenden"

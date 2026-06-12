@@ -107,7 +107,12 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
 // Sprache/Dunkelmodus zu den bewusst behaltenen UI-Einstellungen — ginge sie
 // beim „Lokal löschen" verloren, käme sie mangels Sync nie zurück (Audit
 // 109/3.12).
-const LOCAL_DELETE_PRESERVED_PREFIXES = ['aregoland.weather.view.v1.'] as const;
+const LOCAL_DELETE_PRESERVED_PREFIXES = [
+  'aregoland.weather.view.v1.',
+  // Anzahl der Stunden-Vorschau im Dashboard-Kopf (Aufgabe 438) — gleiche
+  // bewusst behaltene UI-Einstellung wie die View-Konfiguration.
+  'aregoland.weather.headerHours.v1.',
+] as const;
 
 export async function wipeLocalCacheKeepIdentity(): Promise<void> {
   try {

@@ -5,14 +5,26 @@ import { useTranslation } from 'react-i18next';
 import {
   getActiveLocation,
   loadCachedSnapshot,
+  loadWeatherHeaderHours,
   startPolling,
+  upcomingHours,
   weatherCodeEmoji,
   type WeatherLocation,
   type WeatherSnapshot,
 } from "@/app/lib/weather";
 import { loadDashboardTilePrefs, type DashboardTileId, type DashboardTilePref } from "@/app/lib/dashboard-tiles";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
+import { loadIdentity } from "@/app/auth/identity";
 import AppHeader from "./AppHeader";
+
+/** Nur die Stunde aus einem ISO-Zeitstempel für die kompakte Kopf-Vorschau. */
+function formatHeaderHour(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit" });
+  } catch {
+    return iso;
+  }
+}
 
 interface DashboardScreenProps {
   onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "world" | "cloud") => void;
@@ -31,6 +43,10 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     const loc = getActiveLocation();
     return loc ? loadCachedSnapshot(loc.id) : null;
   });
+  // 438: Anzahl der Stunden-Vorschau im Kopf (0 = aus). Gepflegt in „Startseite
+  // → Wetter-Anzeige", pro Gerät in localStorage.
+  const deviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
+  const [headerHours, setHeaderHours] = useState<number>(() => loadWeatherHeaderHours(deviceId));
 
   // 1306: Wetter-Mini-Anzeige im Header. Aktiven Standort beobachten,
   // Snapshot aus Cache zeigen, im Hintergrund refresh + Polling starten.
@@ -59,6 +75,17 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       window.removeEventListener("storage", apply);
     };
   }, []);
+
+  // 438: Vorschau-Stunden-Einstellung beobachten.
+  useEffect(() => {
+    const apply = () => setHeaderHours(loadWeatherHeaderHours(deviceId));
+    window.addEventListener("aregoland-weather-header-hours-changed", apply);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener("aregoland-weather-header-hours-changed", apply);
+      window.removeEventListener("storage", apply);
+    };
+  }, [deviceId]);
 
   useEffect(() => {
     if (!weatherLoc) return;
@@ -96,6 +123,13 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     money:     { label: t('dashboard.pay'),          icon: Euro,           color: MODULE_COLORS.money.bg,    disabled: true, comingSoonToastKey: 'dashboard.moneyComingSoonToast' },
     cloud:     { label: t('dashboard.cloud'),        icon: Cloud,          color: MODULE_COLORS.cloud.bg },
   };
+
+  // 438: Stunden-Vorschau für den Kopf. Nur wenn ein Snapshot da ist und der
+  // Nutzer die Vorschau nicht auf 0 (aus) gestellt hat.
+  const headerForecast = useMemo(
+    () => (weatherSnap ? upcomingHours(weatherSnap, headerHours) : []),
+    [weatherSnap, headerHours],
+  );
 
   const TILES = useMemo(
     () =>
@@ -136,12 +170,34 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 <span className="text-2xl shrink-0" aria-hidden="true">
                   {weatherCodeEmoji(weatherSnap.current.weatherCode, weatherSnap.current.isDay)}
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 shrink">
                   <p className="text-base font-bold text-white leading-tight">
                     {Math.round(weatherSnap.current.temperature)}°
                   </p>
                   <p className="text-[11px] text-gray-400 truncate">{weatherLoc.name}</p>
                 </div>
+                {/* 438: Kompakte Vorschau der nächsten Stunden. Anzahl per
+                    Einstellung „Startseite → Wetter-Anzeige" (0 = aus). Teil des
+                    Wetter-Knopfes — Tippen öffnet ebenfalls den Wetter-Screen. */}
+                {headerForecast.length > 0 && (
+                  <div
+                    className="flex items-center gap-2 ms-1 min-w-0 overflow-hidden"
+                    aria-hidden="true"
+                  >
+                    <span className="w-px self-stretch my-1 bg-white/10 shrink-0" />
+                    {headerForecast.map((h) => (
+                      <div key={h.iso} className="flex flex-col items-center leading-none shrink-0">
+                        <span className="text-[9px] text-gray-400 tabular-nums">
+                          {formatHeaderHour(h.iso)}
+                        </span>
+                        <span className="text-base">{weatherCodeEmoji(h.weatherCode)}</span>
+                        <span className="text-[10px] font-semibold text-gray-200 tabular-nums">
+                          {Math.round(h.temperature)}°
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </>
             ) : (
               <>
