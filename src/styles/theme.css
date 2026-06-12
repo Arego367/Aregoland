@@ -172,6 +172,67 @@
   --warning-soft: color-mix(in oklab, var(--warning) 18%, transparent);
 }
 
+/* ----------------------------------------------------------------------------
+   Icon-Palette (Aufgabe 434b — mehrfarbig, gleiche Helligkeit).
+   Fester Satz von 8 Tönen: gleiche OKLCH-Helligkeit und -Sättigung, nur der
+   Farbton variiert. Gleiche L über alle Töne ⇒ gleicher Kontrast (WCAG-AA), und
+   für farbenblinde Nutzer über die einheitliche Helligkeit + die fest
+   zugeordnete Symbol-Form unterscheidbar — Farbe ist nie das einzige Merkmal
+   (jede Karte hat ihr eigenes Glyph). Grundstimmung bewusst blau-lastig
+   (Aras-Wunsch): von Bernstein über Grün/Türkis/Cyan/Blau/Indigo/Violett bis
+   Pink, Schwerpunkt im kühlen Bereich.
+
+   Drei Ausprägungen pro Ton (Glyph selbst bleibt fest, nur die Farbe kommt
+   hierher):
+     --icon-<t>        Glyph-Farbe — Helligkeit gegen den aktiven Grund geklemmt
+                       (--ink, wie die Akzent-Rolle), Ziel WCAG-AA. Für die
+                       Icon-Kacheln (Settings-Tiles, bgSoft + diese Farbe).
+     --icon-<t>-soft   transparente Tönung als Kachel-Hintergrund.
+     --icon-<t>-solid  voll-deckende Kachel (Dashboard) mit weißem Glyph,
+                       fester Mittelton (passt sich NICHT dem Theme an).
+   -------------------------------------------------------------------------- */
+:root {
+  --icon-c: 0.14;          /* gemeinsame Sättigung (von Natur aus Gamut-geklemmt) */
+  --icon-l-light: 0.50;    /* Glyph auf hellem Grund (~4.5:1 auf Karte) */
+  --icon-l-dark: 0.72;     /* Glyph auf dunklem Grund */
+  --icon-l: calc(var(--icon-l-light) + var(--ink) * (var(--icon-l-dark) - var(--icon-l-light)));
+  --icon-solid-l: 0.55;    /* voll-deckende Kachel, fester Mittelton, weißer Glyph */
+
+  --icon-amber-h:  70;
+  --icon-green-h:  150;
+  --icon-teal-h:   180;
+  --icon-cyan-h:   215;
+  --icon-blue-h:   252;    /* mit der Akzent-Rolle (--accent-h) ausgerichtet */
+  --icon-indigo-h: 277;
+  --icon-violet-h: 300;
+  --icon-pink-h:   350;
+
+  --icon-amber:        oklch(var(--icon-l) var(--icon-c) var(--icon-amber-h));
+  --icon-amber-soft:   color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-amber-h)) 18%, transparent);
+  --icon-amber-solid:  oklch(var(--icon-solid-l) var(--icon-c) var(--icon-amber-h));
+  --icon-green:        oklch(var(--icon-l) var(--icon-c) var(--icon-green-h));
+  --icon-green-soft:   color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-green-h)) 18%, transparent);
+  --icon-green-solid:  oklch(var(--icon-solid-l) var(--icon-c) var(--icon-green-h));
+  --icon-teal:         oklch(var(--icon-l) var(--icon-c) var(--icon-teal-h));
+  --icon-teal-soft:    color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-teal-h)) 18%, transparent);
+  --icon-teal-solid:   oklch(var(--icon-solid-l) var(--icon-c) var(--icon-teal-h));
+  --icon-cyan:         oklch(var(--icon-l) var(--icon-c) var(--icon-cyan-h));
+  --icon-cyan-soft:    color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-cyan-h)) 18%, transparent);
+  --icon-cyan-solid:   oklch(var(--icon-solid-l) var(--icon-c) var(--icon-cyan-h));
+  --icon-blue:         oklch(var(--icon-l) var(--icon-c) var(--icon-blue-h));
+  --icon-blue-soft:    color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-blue-h)) 18%, transparent);
+  --icon-blue-solid:   oklch(var(--icon-solid-l) var(--icon-c) var(--icon-blue-h));
+  --icon-indigo:       oklch(var(--icon-l) var(--icon-c) var(--icon-indigo-h));
+  --icon-indigo-soft:  color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-indigo-h)) 18%, transparent);
+  --icon-indigo-solid: oklch(var(--icon-solid-l) var(--icon-c) var(--icon-indigo-h));
+  --icon-violet:       oklch(var(--icon-l) var(--icon-c) var(--icon-violet-h));
+  --icon-violet-soft:  color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-violet-h)) 18%, transparent);
+  --icon-violet-solid: oklch(var(--icon-solid-l) var(--icon-c) var(--icon-violet-h));
+  --icon-pink:         oklch(var(--icon-l) var(--icon-c) var(--icon-pink-h));
+  --icon-pink-soft:    color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-pink-h)) 18%, transparent);
+  --icon-pink-solid:   oklch(var(--icon-solid-l) var(--icon-c) var(--icon-pink-h));
+}
+
 @theme inline {
   /* Farb-Rollen → Tailwind-Utilities (Aufgabe 434a). bg-surface, text-fg,
      text-accent, bg-danger usw. b..e und die Seiten-Migration ziehen aus diesen,
@@ -191,6 +252,33 @@
   --color-warning: var(--warning);
   --color-warning-fg: var(--warning-fg);
   --color-warning-soft: var(--warning-soft);
+
+  /* Icon-Palette (434b) → text-icon-blue, bg-icon-blue-soft, bg-icon-blue-solid,
+     ring-icon-blue … Konsumiert über module-colors.ts; Glyphen bleiben fest. */
+  --color-icon-amber: var(--icon-amber);
+  --color-icon-amber-soft: var(--icon-amber-soft);
+  --color-icon-amber-solid: var(--icon-amber-solid);
+  --color-icon-green: var(--icon-green);
+  --color-icon-green-soft: var(--icon-green-soft);
+  --color-icon-green-solid: var(--icon-green-solid);
+  --color-icon-teal: var(--icon-teal);
+  --color-icon-teal-soft: var(--icon-teal-soft);
+  --color-icon-teal-solid: var(--icon-teal-solid);
+  --color-icon-cyan: var(--icon-cyan);
+  --color-icon-cyan-soft: var(--icon-cyan-soft);
+  --color-icon-cyan-solid: var(--icon-cyan-solid);
+  --color-icon-blue: var(--icon-blue);
+  --color-icon-blue-soft: var(--icon-blue-soft);
+  --color-icon-blue-solid: var(--icon-blue-solid);
+  --color-icon-indigo: var(--icon-indigo);
+  --color-icon-indigo-soft: var(--icon-indigo-soft);
+  --color-icon-indigo-solid: var(--icon-indigo-solid);
+  --color-icon-violet: var(--icon-violet);
+  --color-icon-violet-soft: var(--icon-violet-soft);
+  --color-icon-violet-solid: var(--icon-violet-solid);
+  --color-icon-pink: var(--icon-pink);
+  --color-icon-pink-soft: var(--icon-pink-soft);
+  --color-icon-pink-solid: var(--icon-pink-solid);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -2,28 +2,35 @@
 // nur als `TILE_CATALOG` lokal in DashboardScreen.tsx — andere Screens
 // (Spaces, Welt, Settings-Icons) referenzierten dieselben Farben hartkodiert.
 // Hier sind sie einmal definiert; alle Konsumenten ziehen aus dieser Datei.
+//
+// Aufgabe 434b: Die früheren harten Tailwind-Paare (bg-pink-600 …) sind durch
+// die Icon-Palette aus theme.css ersetzt. Jedes Modul bekommt EINEN Palette-Ton
+// (gleiche OKLCH-Helligkeit, nur Farbton variiert, Auto-Kontrast gegen den
+// aktiven Grund). Die Glyphen selbst bleiben fest zugeordnet (siehe DashboardScreen
+// / SettingsScreen) — nur die Farbe kommt aus der Palette. Klassen müssen als
+// volle Literale stehen bleiben, damit der Tailwind-Scanner sie generiert.
 
 import type { DashboardTileId } from "./dashboard-tiles";
 
 export interface ModuleColor {
-  /** Tailwind-Klasse fuer voll-deckenden Hintergrund (z.B. Dashboard-Kachel). */
+  /** Voll-deckende Kachel (z.B. Dashboard) — Palette-`solid`-Ton, weißer Glyph. */
   bg: string;
-  /** Tailwind-Klasse fuer transparenten Hintergrund (z.B. Settings-Icon-Tile). */
+  /** Transparente Tönung (z.B. Settings-Icon-Tile) — Palette-`soft`-Ton. */
   bgSoft: string;
-  /** Tailwind-Klasse fuer den Text-Ton (passend zu bgSoft). */
+  /** Glyph-Farbe passend zu bgSoft — Auto-Kontrast gegen den Grund. */
   text: string;
-  /** Tailwind-Klasse fuer den Ring (Focus, Borders). */
+  /** Ring (Focus, Borders) im selben Ton. */
   ring: string;
 }
 
 export const MODULE_COLORS: Record<DashboardTileId, ModuleColor> = {
-  menschen:  { bg: "bg-pink-600",    bgSoft: "bg-pink-500/20",    text: "text-pink-400",    ring: "ring-pink-500" },
-  calendar:  { bg: "bg-purple-600",  bgSoft: "bg-purple-500/20",  text: "text-purple-400",  ring: "ring-purple-500" },
-  community: { bg: "bg-orange-600",  bgSoft: "bg-orange-500/20",  text: "text-orange-400",  ring: "ring-orange-500" },
-  world:     { bg: "bg-emerald-600", bgSoft: "bg-emerald-500/20", text: "text-emerald-400", ring: "ring-emerald-500" },
-  discover:  { bg: "bg-indigo-600",  bgSoft: "bg-indigo-500/20",  text: "text-indigo-400",  ring: "ring-indigo-500" },
-  money:     { bg: "bg-green-600",   bgSoft: "bg-green-500/20",   text: "text-green-400",   ring: "ring-green-500" },
-  cloud:     { bg: "bg-teal-600",    bgSoft: "bg-teal-500/20",    text: "text-teal-400",    ring: "ring-teal-500" },
+  menschen:  { bg: "bg-icon-pink-solid",   bgSoft: "bg-icon-pink-soft",   text: "text-icon-pink",   ring: "ring-icon-pink" },
+  calendar:  { bg: "bg-icon-violet-solid", bgSoft: "bg-icon-violet-soft", text: "text-icon-violet", ring: "ring-icon-violet" },
+  community: { bg: "bg-icon-amber-solid",  bgSoft: "bg-icon-amber-soft",  text: "text-icon-amber",  ring: "ring-icon-amber" },
+  world:     { bg: "bg-icon-teal-solid",   bgSoft: "bg-icon-teal-soft",   text: "text-icon-teal",   ring: "ring-icon-teal" },
+  discover:  { bg: "bg-icon-indigo-solid", bgSoft: "bg-icon-indigo-soft", text: "text-icon-indigo", ring: "ring-icon-indigo" },
+  money:     { bg: "bg-icon-green-solid",  bgSoft: "bg-icon-green-soft",  text: "text-icon-green",  ring: "ring-icon-green" },
+  cloud:     { bg: "bg-icon-cyan-solid",   bgSoft: "bg-icon-cyan-soft",   text: "text-icon-cyan",   ring: "ring-icon-cyan" },
 };
 
 export function moduleColor(id: DashboardTileId): ModuleColor {

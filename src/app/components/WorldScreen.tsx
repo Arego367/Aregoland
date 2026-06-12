@@ -267,7 +267,7 @@ export default function WorldScreen({
             }}
             className="w-full flex items-start gap-3 p-4 rounded-2xl bg-gray-800 border border-gray-700 hover:border-blue-500 hover:bg-gray-700 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[64px]"
           >
-            <div className={`shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br ${MODULE_COLORS.world.bg.replace("bg-", "from-").replace("-600", "-500")} to-teal-500 flex items-center justify-center text-white`} aria-hidden="true">
+            <div className={`shrink-0 w-10 h-10 rounded-xl ${MODULE_COLORS.world.bg} flex items-center justify-center text-white`} aria-hidden="true">
               <FilterIcon size={20} />
             </div>
             <div className="min-w-0">
