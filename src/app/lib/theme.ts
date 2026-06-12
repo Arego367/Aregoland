@@ -62,6 +62,25 @@ export const FONT_STACK: Record<FontChoice, string> = {
   dyslexic: `"OpenDyslexic", ${SYSTEM_SANS}`,
 };
 
+// Eck-Rundung (405c): wie rund Karten, Knöpfe und Felder sind. EIN Faktor
+// skaliert die --radius-Stufen (sm..3xl) gemeinsam (theme.css, @theme inline):
+// „square" = 0 (alles kantig), „normal" = der bisherige Look (Faktor 1),
+// „round" = deutlich runder. Kreise (rounded-full) bleiben Kreise.
+export type Roundness = "square" | "normal" | "round";
+const RADIUS_SCALE: Record<Roundness, number> = {
+  square: 0, normal: 1, round: 1.6,
+};
+
+// Dichte (405c): wie viel Luft zwischen den Elementen ist. Skaliert Tailwinds
+// Basis-Abstand `--spacing` (Default 0.25rem), aus dem ALLE Abstände/Polster/
+// Lücken abgeleitet sind — ein Wert dreht die ganze App kompakter oder luftiger.
+// Die festen 44px-Touch-Ziele (min-h-[44px], arbitrary px) bleiben unberührt,
+// also bleiben Knöpfe/Schalter ≥ 44px (EAA). Bewusst moderater Bereich.
+export type Density = "compact" | "normal" | "airy";
+const SPACING_REM: Record<Density, number> = {
+  compact: 0.22, normal: 0.25, airy: 0.3,
+};
+
 export interface ThemeConfig {
   dark: boolean;
   accent: AccentChoice;
@@ -70,6 +89,11 @@ export interface ThemeConfig {
   iconVivid: IconVivid;
   fontSize: FontSize;
   font: FontChoice;
+  roundness: Roundness;
+  density: Density;
+  // Animationen-Schalter (405c). true = Bewegung aus (Reduced-Motion) — der
+  // Nutzer kann Animationen unabhängig von der System-Einstellung abschalten.
+  reduceMotion: boolean;
 }
 
 export const DEFAULT_THEME: ThemeConfig = {
@@ -80,6 +104,9 @@ export const DEFAULT_THEME: ThemeConfig = {
   iconVivid: "standard",
   fontSize: "normal",
   font: "system",
+  roundness: "normal",
+  density: "normal",
+  reduceMotion: false,
 };
 
 export function loadTheme(): ThemeConfig {
@@ -95,6 +122,10 @@ export function saveTheme(cfg: ThemeConfig): void {
   localStorage.setItem(DARK_MODE_KEY, String(cfg.dark));
   const { dark: _dark, ...rest } = cfg;
   localStorage.setItem(THEME_KEY, JSON.stringify(rest));
+  // Reduced-Motion wirkt nicht nur über CSS (theme.css), sondern auch auf die
+  // JS-getriebenen motion/react-Animationen: App.tsx hält dafür ein MotionConfig
+  // und lauscht auf dieses Ereignis, um nach jeder Theme-Änderung neu zu lesen.
+  window.dispatchEvent(new Event("aregoland-theme-updated"));
 }
 
 /**
@@ -136,4 +167,14 @@ export function applyTheme(cfg: ThemeConfig): void {
 
   // Schriftart — app-weit; --font-sans (theme.css) leitet daraus ab.
   s.setProperty("--app-font", FONT_STACK[cfg.font]);
+
+  // Eck-Rundung — EIN Faktor skaliert alle --radius-Stufen (theme.css).
+  s.setProperty("--radius-scale", String(RADIUS_SCALE[cfg.roundness]));
+
+  // Dichte — Tailwinds Basis-Abstand; alle Polster/Lücken leiten daraus ab.
+  s.setProperty("--spacing", `${SPACING_REM[cfg.density]}rem`);
+
+  // Animationen aus — Klasse spiegelt die prefers-reduced-motion-Regel
+  // (theme.css) als Nutzer-Schalter; deckt alle CSS-Übergänge/-Animationen ab.
+  html.classList.toggle("reduce-motion", cfg.reduceMotion);
 }

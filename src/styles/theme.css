@@ -30,6 +30,13 @@
      inline auf <html> je nach Nutzer-Wahl. */
   --font-size: 16px;
 
+  /* Eck-Rundung (405c): Faktor für alle --radius-Stufen (siehe @theme inline).
+     1 = bisheriger Look. applyTheme überschreibt ihn inline je nach Nutzer-Wahl.
+     Dichte (405c) läuft über Tailwinds `--spacing` (Default 0.25rem), das
+     applyTheme ebenfalls inline auf <html> setzt — alle Abstände leiten daraus
+     ab. */
+  --radius-scale: 1;
+
   /* Schriftart (405b): app-weite Schrift. Default = System-Sans-Stack. applyTheme
      überschreibt sie inline auf <html>; `--font-sans` (siehe @theme inline) leitet
      daraus ab, damit jede `font-sans`-Stelle die gewählte Schrift bekommt. */
@@ -334,10 +341,17 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Eck-Rundung (405c): jede Stufe = feste Basis × --radius-scale. Bei scale=1
+     identisch zum bisherigen Look (sm 6px, md 8px, lg 10px, xl 14px, 2xl 16px,
+     3xl 24px); scale=0 macht alles kantig, >1 runder. applyTheme setzt
+     --radius-scale inline auf <html>. rounded-full bleibt fix (Kreise bleiben
+     Kreise). */
+  --radius-sm: calc(0.375rem * var(--radius-scale));
+  --radius-md: calc(0.5rem * var(--radius-scale));
+  --radius-lg: calc(0.625rem * var(--radius-scale));
+  --radius-xl: calc(0.875rem * var(--radius-scale));
+  --radius-2xl: calc(1rem * var(--radius-scale));
+  --radius-3xl: calc(1.5rem * var(--radius-scale));
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -518,4 +532,19 @@ html.light {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* EAA/WCAG 2.3.3 — Nutzer-Schalter „Animationen aus" (405c). Dieselbe Klemmung
+   wie die prefers-reduced-motion-Regel, aber per Klasse vom Theme gesteuert
+   (applyTheme toggelt `reduce-motion` auf <html>): der Nutzer kann Bewegung
+   unabhängig von der System-Einstellung abschalten. Deckt alle CSS-Übergänge
+   und -Animationen ab; JS-getriebene motion/react-Animationen schaltet das
+   MotionConfig in App.tsx parallel ab. */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

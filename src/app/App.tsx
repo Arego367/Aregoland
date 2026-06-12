@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { MotionConfig } from "motion/react";
 
 // localStorage-Schlüssel-Migration als Modul-Side-Effect (Aufgabe 1066).
 import "@/app/lib/legacy-storage-migration";
@@ -352,6 +353,17 @@ export default function App() {
   // Farb-Kanäle (Akzent, Hintergrund-Tönung, Text-Tönung, Icon-Sättigung).
   useEffect(() => {
     applyTheme(loadTheme());
+  }, []);
+
+  // Animationen-Schalter (405c): CSS deckt die Übergänge/Keyframes ab (Klasse
+  // `reduce-motion`), die JS-getriebenen motion/react-Animationen brauchen aber
+  // ein MotionConfig. Hier den Nutzer-Wert spiegeln und nach jeder Theme-
+  // Änderung (saveTheme feuert `aregoland-theme-updated`) neu lesen.
+  const [reduceMotion, setReduceMotion] = useState(() => loadTheme().reduceMotion);
+  useEffect(() => {
+    const sync = () => setReduceMotion(loadTheme().reduceMotion);
+    window.addEventListener("aregoland-theme-updated", sync);
+    return () => window.removeEventListener("aregoland-theme-updated", sync);
   }, []);
 
   // Aufgabe 36: FSK ist kontoweit. Stuft ein anderes Gerät hoch, pusht der Server
@@ -1162,6 +1174,7 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
+    <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
     {appLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
     <div className="size-full flex flex-col">
       <div className="flex-1 min-h-0 relative">
@@ -1699,6 +1712,7 @@ export default function App() {
 
       </div>
     </div>
+    </MotionConfig>
     </AppErrorBoundary>
   );
 }

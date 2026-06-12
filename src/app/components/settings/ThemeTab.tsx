@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive } from "lucide-react";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap } from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -8,6 +8,7 @@ import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
+import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import {
   loadTheme,
@@ -22,6 +23,8 @@ import {
   type IconVivid,
   type FontSize,
   type FontChoice,
+  type Roundness,
+  type Density,
 } from "@/app/lib/theme";
 
 interface ThemeTabProps {
@@ -33,7 +36,7 @@ interface ThemeTabProps {
   onOpenSearch: () => void;
 }
 
-type SectionKey = "appearance" | "fontsize" | "font" | "accent" | "background" | "text" | "icons" | null;
+type SectionKey = "appearance" | "fontsize" | "font" | "accent" | "background" | "text" | "icons" | "roundness" | "density" | null;
 
 // Repräsentative Swatch-Farbe (theme-unabhängig, nur zur Anzeige im Picker).
 // Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
@@ -321,6 +324,67 @@ export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSe
               </div>
             </div>
           </CollapsibleSection>
+
+          {/* Eck-Rundung (405c) */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeRoundness")}
+            leading={<SectionTile icon={Frame} tone="pink" />}
+            isOpen={openSection === "roundness"}
+            onToggle={() => toggleSection("roundness")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeRoundnessDesc")}</p>
+              <ChoicePills<Roundness>
+                ariaLabel={t("settings.themeRoundness")}
+                value={cfg.roundness}
+                onChange={(roundness) => update({ roundness })}
+                options={[
+                  { value: "square", label: t("settings.roundnessSquare") },
+                  { value: "normal", label: t("settings.roundnessNormal") },
+                  { value: "round", label: t("settings.roundnessRound") },
+                ]}
+              />
+            </div>
+          </CollapsibleSection>
+
+          {/* Dichte (405c) */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeDensity")}
+            leading={<SectionTile icon={Rows3} tone="cyan" />}
+            isOpen={openSection === "density"}
+            onToggle={() => toggleSection("density")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeDensityDesc")}</p>
+              <ChoicePills<Density>
+                ariaLabel={t("settings.themeDensity")}
+                value={cfg.density}
+                onChange={(density) => update({ density })}
+                options={[
+                  { value: "compact", label: t("settings.densityCompact") },
+                  { value: "normal", label: t("settings.densityNormal") },
+                  { value: "airy", label: t("settings.densityAiry") },
+                ]}
+              />
+            </div>
+          </CollapsibleSection>
+
+          {/* Animationen-Schalter (405c) — einfacher An/Aus, daher als Schalter-
+              Zeile statt aufklappbarer Karte. „An" = Bewegung erlaubt. */}
+          <SettingsCard padding="none">
+            <div className="flex items-center gap-3 p-3">
+              <SectionTile icon={Zap} tone="amber" />
+              <SettingRow
+                className="flex-1"
+                title={t("settings.themeMotion")}
+                description={t("settings.themeMotionDesc")}
+                checked={!cfg.reduceMotion}
+                onChange={(on) => update({ reduceMotion: !on })}
+              />
+            </div>
+          </SettingsCard>
 
           {/* Zurücksetzen */}
           <SettingsCard padding="none">
