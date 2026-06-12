@@ -59,7 +59,16 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             // Annehmen/Ablehnen) statt einer normalen Notification.
             val room = data["room"] ?: ""
             val callType = data["callType"] ?: "audio"
-            IncomingCallNotifier.show(applicationContext, room, callType)
+            // 440: Ist die App sichtbar offen, zeigt sie ihr eigenes In-App-
+            // Klingel-Banner, sobald das WebRTC-Offer ueber den verschluesselten
+            // Kanal ankommt. Dann KEINE native Anruf-Notification — sonst stuenden
+            // System-Benachrichtigung UND In-App-Banner doppelt nebeneinander
+            // (Aras: „Handy-Toast zeigt Anruf, aber nicht in der App wenn offen").
+            // Nur bei nicht sichtbarer App (Hintergrund/gesperrt) die native
+            // Anruf-Benachrichtigung zeigen.
+            if (!MainActivity.isAppVisible.get()) {
+                IncomingCallNotifier.show(applicationContext, room, callType)
+            }
             // Zusaetzlich die (ggf. lebende) WebView wecken, damit P2P sich neu
             // verbindet und das WebRTC-Offer ankommt — dieselbe Bruecke wie der
             // stille Wakeup. Ist der Prozess tot, holt MainActivity das Offer

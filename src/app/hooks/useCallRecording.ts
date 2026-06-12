@@ -11,7 +11,7 @@
  *   → 'record-stop' beendet die Aufnahme auf beiden Seiten
  */
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useMemo } from 'react';
 import type { CallSignal } from '@/app/lib/p2p-manager';
 import type { CallType } from '@/app/lib/call-manager';
 
@@ -190,8 +190,17 @@ export function useCallRecording(
     stopMediaRecorder();
   }, [stopMediaRecorder]);
 
+  // Stabile Identität für das Actions-Objekt — alle Funktionen sind bereits per
+  // useCallback stabil. Sonst bekäme der ChatScreen bei JEDEM Render ein neues
+  // Actions-Objekt und würde seinen Anruf-Signal-Handler ständig ab- und neu
+  // registrieren (überflüssige Churn rund um den Anruf-Empfang).
+  const actions = useMemo(
+    () => ({ requestRecording, acceptRecording, rejectRecording, stopRecording, handleRecordingSignal, cleanup }),
+    [requestRecording, acceptRecording, rejectRecording, stopRecording, handleRecordingSignal, cleanup],
+  );
+
   return [
     { consent, isRecording, elapsed, incomingRequest },
-    { requestRecording, acceptRecording, rejectRecording, stopRecording, handleRecordingSignal, cleanup },
+    actions,
   ];
 }

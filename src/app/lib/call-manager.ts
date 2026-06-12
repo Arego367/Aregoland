@@ -57,6 +57,14 @@ export class CallManager {
   private ringTimer: ReturnType<typeof setTimeout> | null = null;
   private sendSignal: SendSignalFn | null = null;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
+  // Ausgehende Warteschlange fuer kritische Signale (offer/answer/ice).
+  // Der DataChannel meldet 'connected', bevor die E2E-Verschluesselung steht —
+  // ein in dieser Luecke gesendetes Signal wirft sendCallSignal weg (false).
+  // Genau das liess den Anruf haengen: Offer/Answer kamen nie an, der Anrufer
+  // klingelte endlos. Wir puffern und reichen in Reihenfolge nach, sobald der
+  // Kanal das Signal annimmt.
+  private outgoing: CallSignal[] = [];
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private localDeviceId: string | null = null;
   private peerDeviceId: string | null = null;
 
@@ -141,7 +149,7 @@ export class CallManager {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       console.log('[CallManager] Offer erstellt — SDP:', offer.sdp?.length, 'chars');
-      await send({ _t: 'call', action: 'offer', callType: type, sdp: offer.sdp });
+      this.enqueueSignal({ _t: 'call', action: 'offer', callType: type, sdp: offer.sdp });
 
       // 5. Ring-Timeout starten
       this.startRingTimeout();
@@ -195,6 +203,7 @@ export class CallManager {
       // Wir sind Callee — eigenen Call abbrechen, eingehenden Offer annehmen
       console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
       this.clearRingTimeout();
+      this.clearOutgoing();
       this.media.cleanup();
       this.pc?.close();
       this.pc = null;
@@ -265,7 +274,7 @@ export class CallManager {
       const answer = await this.pc.createAnswer();
       await this.pc.setLocalDescription(answer);
       console.log('[CallManager] Answer erstellt — SDP:', answer.sdp?.length, 'chars');
-      await this.sendSignal?.({ _t: 'call', action: 'answer', callType: this.type, sdp: answer.sdp });
+      this.enqueueSignal({ _t: 'call', action: 'answer', callType: this.type, sdp: answer.sdp });
 
       this.setState('active');
       this.emitStreams();
@@ -353,6 +362,42 @@ export class CallManager {
     this.emitStreams();
   }
 
+  // ── Zuverlaessiges Signal-Senden ──────────────────────────────────────
+
+  /**
+   * Kritisches Signal (offer/answer/ice) in die Warteschlange legen und einen
+   * Flush anstossen. Nimmt der verschluesselte Kanal das Signal noch nicht an
+   * (Verschluesselung beim 'connected' noch nicht fertig), bleibt es in der
+   * Schlange und wird kurz darauf erneut versucht — in Reihenfolge, damit der
+   * Offer immer vor seinen ICE-Kandidaten ankommt.
+   */
+  private enqueueSignal(signal: CallSignal): void {
+    this.outgoing.push(signal);
+    void this.flushOutgoing();
+  }
+
+  private async flushOutgoing(): Promise<void> {
+    if (!this.sendSignal) return;
+    while (this.outgoing.length > 0) {
+      const ok = await this.sendSignal(this.outgoing[0]);
+      if (!ok) break; // Kanal/Verschluesselung noch nicht bereit → drin lassen
+      this.outgoing.shift();
+    }
+    if (this.flushTimer) { clearTimeout(this.flushTimer); this.flushTimer = null; }
+    // Solange der Anruf lebt und noch etwas aussteht: gleich nochmal versuchen.
+    if (this.outgoing.length > 0 && this.state !== 'idle' && this.state !== 'ended') {
+      this.flushTimer = setTimeout(() => {
+        this.flushTimer = null;
+        void this.flushOutgoing();
+      }, 400);
+    }
+  }
+
+  private clearOutgoing(): void {
+    this.outgoing = [];
+    if (this.flushTimer) { clearTimeout(this.flushTimer); this.flushTimer = null; }
+  }
+
   // ── Ring-Timeout ──────────────────────────────────────────────────────
 
   private startRingTimeout(): void {
@@ -390,7 +435,7 @@ export class CallManager {
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) {
         console.log('[CallManager] ICE Candidate senden:', candidate.type, candidate.protocol);
-        this.sendSignal?.({
+        this.enqueueSignal({
           _t: 'call',
           action: 'ice',
           callType: this.type,
@@ -421,6 +466,7 @@ export class CallManager {
   /** Alles aufraeumen: Tracks stoppen, PC schliessen, State → ended → idle. */
   private cleanup(): void {
     this.clearRingTimeout();
+    this.clearOutgoing();
     this.media.cleanup();
     this.pc?.close();
     this.pc = null;

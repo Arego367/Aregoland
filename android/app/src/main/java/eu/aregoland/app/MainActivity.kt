@@ -243,6 +243,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // 440: App ist sichtbar — der FCM-Dienst unterdrückt jetzt die native
+        // Anruf-Notification und überlässt dem In-App-Banner den Vortritt.
+        isAppVisible.set(true)
         val filter = IntentFilter().apply {
             addAction(AregolandFirebaseMessagingService.ACTION_NEW_TOKEN)
             addAction(AregolandFirebaseMessagingService.ACTION_WAKEUP)
@@ -253,6 +256,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // 440: App nicht mehr sichtbar (Hintergrund/gesperrt) — ab jetzt zeigt der
+        // FCM-Dienst wieder die native Anruf-Notification.
+        isAppVisible.set(false)
         LocalBroadcastManager.getInstance(this).unregisterReceiver(fcmReceiver)
         super.onStop()
     }
@@ -560,6 +566,15 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+        /**
+         * Ist die App gerade sichtbar im Vordergrund (440)? Der FCM-Dienst fragt
+         * das beim eingehenden Anruf ab: ist die App offen, zeigt sie ihr eigenes
+         * In-App-Klingel-Banner (über das WebRTC-Offer im verschlüsselten Kanal) —
+         * dann KEINE zusätzliche native Anruf-Benachrichtigung (sonst doppelt:
+         * System-Notification + In-App-Banner). Nur bei nicht sichtbarer App
+         * (Hintergrund/gesperrt) zeigt der Dienst die native Anruf-Notification.
+         */
+        val isAppVisible = java.util.concurrent.atomic.AtomicBoolean(false)
         /** Name des JS-Interfaces des Foto-Backup-Observers (Aufgabe 1228b). */
         const val NAME_PHOTO_BACKUP = "AregoPhotoBackup"
         /** SharedPreferences für native Hüllen-Flags (435a). */

@@ -246,15 +246,23 @@ self.addEventListener("push", (event) => {
 
     if (data._t === "call") {
       const room = typeof data.room === "string" ? data.room : "";
-      await notifyOpenClients({ type: "push-call", room });
-      await self.registration.showNotification("Eingehender Anruf", {
-        body: "Jemand möchte mit dir sprechen.",
-        icon: "/favicon.ico",
-        badge: "/pwa-192x192.png",
-        tag: room ? `call-${room}` : "call",
-        requireInteraction: true,
-        data: { type: "call", room },
-      });
+      // Ist die App sichtbar offen, zeigt sie das eigene Klingel-Banner sobald der
+      // Offer über den verschlüsselten Kanal ankommt — dann KEINE zusätzliche
+      // System-Benachrichtigung (sonst doppelt: Toast + Banner). Nur bei nicht
+      // sichtbarer App (Hintergrund/geschlossen) die native Notification zeigen.
+      // Gleiche Regel wie beim Wecksignal unten; userVisibleOnly bleibt erfüllt,
+      // weil eine sichtbare App als sichtbare Reaktion zählt.
+      const visible = await notifyOpenClients({ type: "push-call", room });
+      if (!visible) {
+        await self.registration.showNotification("Eingehender Anruf", {
+          body: "Jemand möchte mit dir sprechen.",
+          icon: "/favicon.ico",
+          badge: "/pwa-192x192.png",
+          tag: room ? `call-${room}` : "call",
+          requireInteraction: true,
+          data: { type: "call", room },
+        });
+      }
       return;
     }
 
