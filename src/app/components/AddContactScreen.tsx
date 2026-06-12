@@ -337,8 +337,11 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
 
 // ── Suchen Tab (öffentliche Verzeichnis-Suche) ───────────────────────────────
 
-function profileName(p: DirectoryProfile): string {
-  return [p.firstName, p.lastName].filter(Boolean).join(' ') || p.displayName || p.nickname || p.deviceId;
+// Aufgabe 439: Anzeigename eines Verzeichnis-Treffers. Fehlt jeder Name, NICHT
+// die interne Geräte-ID zeigen (das ist die Routing-ID, keine Nutzer-Kennung),
+// sondern einen neutralen Platzhalter.
+function profileName(p: DirectoryProfile, t: (k: string) => string): string {
+  return [p.firstName, p.lastName].filter(Boolean).join(' ') || p.displayName || p.nickname || t('addContact.unnamed');
 }
 
 /**
@@ -382,13 +385,13 @@ function SearchView({
     .filter((p) => {
       if (!needle) return true;
       return (
-        profileName(p).toLowerCase().includes(needle) ||
+        profileName(p, t).toLowerCase().includes(needle) ||
         p.nickname.toLowerCase().includes(needle) ||
         p.deviceId.toLowerCase().includes(needle)
       );
     })
     .sort((a, b) => {
-      const cmp = profileName(a).localeCompare(profileName(b), 'de', { sensitivity: 'base' });
+      const cmp = profileName(a, t).localeCompare(profileName(b, t), 'de', { sensitivity: 'base' });
       return sort === 'az' ? cmp : -cmp;
     });
 
@@ -484,10 +487,10 @@ function SearchView({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-11 h-11 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-sm font-bold text-white shrink-0" aria-hidden="true">
-                    {(profileName(p)[0] ?? '?').toUpperCase()}
+                    {(profileName(p, t)[0] ?? '?').toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-white truncate">{profileName(p)}</div>
+                    <div className="text-sm font-medium text-white truncate">{profileName(p, t)}</div>
                     {p.nickname && <div className="text-[11px] text-gray-500 truncate">@{p.nickname}</div>}
                     {/* 367e: Nur die kurze AL-ID zeigen, wenn freigegeben. Ist sie
                         ausgeblendet (al_id null), keine ID anzeigen — die lange
@@ -514,7 +517,7 @@ function SearchView({
                     size="sm"
                     variant={state === 'failed' ? 'secondary' : 'primary'}
                     className="shrink-0 min-h-[44px]"
-                    aria-label={t('addContact.requestFrom', { name: profileName(p) })}
+                    aria-label={t('addContact.requestFrom', { name: profileName(p, t) })}
                   >
                     {state === 'sending'
                       ? <Loader2 size={15} className="animate-spin" aria-hidden="true" />
@@ -673,7 +676,9 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         </div>
         <div>
           <h3 className="text-xl font-bold text-white">{success.displayName}</h3>
-          <p className="text-sm text-gray-400 font-mono mt-1">{success.alId ?? success.deviceId}</p>
+          {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die interne
+              Geräte-ID. Fehlt die AL-ID, Platzhalter statt Geräte-ID. */}
+          <p className="text-sm text-gray-400 font-mono mt-1">{success.alId ?? t('profile.idPending')}</p>
         </div>
         <p className="text-sm text-gray-400">{t('addContact.contactAdded')}</p>
         <div className="flex items-center gap-2 bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-2">

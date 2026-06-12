@@ -407,6 +407,7 @@
     "request": "Anfragen",
     "requestRetry": "Nochmal",
     "requestFrom": "Kontakt-Anfrage an {{name}} senden",
+    "unnamed": "Unbekannt",
     "requestSent": "Anfrage gesendet",
     "requestDisabled": "Nimmt keine Anfragen an"
   },
