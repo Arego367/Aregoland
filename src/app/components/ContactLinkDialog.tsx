@@ -86,7 +86,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
                   <AlertDialogTitle className="text-xl font-bold text-white">
                     {payload.displayName}
                   </AlertDialogTitle>
-                  <p className="text-sm text-gray-400 font-mono mt-1 break-all">{payload.al_id ?? payload.deviceId}</p>
+                  <p className="text-sm text-gray-400 font-mono mt-1 break-all">{payload.al_id ?? t('profile.idPending')}</p>
                 </div>
               </div>
 
