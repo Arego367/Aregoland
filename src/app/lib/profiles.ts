@@ -46,7 +46,22 @@ export function listProfiles(): ProfileMeta[] {
   try {
     const raw = localStorage.getItem(PROFILES_KEY);
     if (!raw) return [];
-    return JSON.parse(raw) as ProfileMeta[];
+    // Migration (Task 376 hat das Feld `aregolandId` → `deviceId` umbenannt):
+    // Vor dem Update gespeicherte Profile tragen noch `aregolandId` und kein
+    // `deviceId`. Ohne Backfill crasht jeder `deviceId`-Zugriff (z.B. .slice).
+    const parsed = JSON.parse(raw) as Array<ProfileMeta & { aregolandId?: string }>;
+    let migrated = false;
+    const normalized = parsed.map(({ aregolandId, ...p }) => {
+      if (!p.deviceId && aregolandId) {
+        migrated = true;
+        return { ...p, deviceId: aregolandId };
+      }
+      return p;
+    });
+    if (migrated) {
+      try { localStorage.setItem(PROFILES_KEY, JSON.stringify(normalized)); } catch { /* Storage voll/blockiert — Backfill bleibt zur Laufzeit aktiv */ }
+    }
+    return normalized;
   } catch {
     return [];
   }

@@ -334,7 +334,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                           </>
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-gray-500 font-mono truncate">…{p.deviceId.slice(-12)}</p>
+                      <p className="mt-1 text-xs text-gray-500 font-mono truncate">…{(p.deviceId ?? "").slice(-12)}</p>
 
                       {!isRenaming && (
                         <div className="mt-3 flex flex-wrap gap-2">
