@@ -527,7 +527,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </div>
                         <div>
                           <div className="font-bold text-lg">{scanResult.payload.displayName}</div>
-                          <div className="text-sm text-gray-400 font-mono">{scanResult.payload.al_id ?? scanResult.payload.deviceId}</div>
+                          {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die
+                              interne Geräte-ID. Ältere Clients senden keine al_id im
+                              QR-Payload — dann Platzhalter statt Geräte-ID. */}
+                          <div className="text-sm text-gray-400 font-mono">{scanResult.payload.al_id ?? t('profile.idPending')}</div>
                         </div>
                       </div>
                       {isChildLocked() ? (
