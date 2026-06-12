@@ -301,11 +301,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const childIdToName = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of linkedChildren) {
-      const display = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.displayName || c.al_id || c.child_id;
+      const display = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.displayName || c.al_id || t("menschen.unknownLabel");
       map.set(c.child_id, display);
     }
     return map;
-  }, [linkedChildren]);
+  }, [linkedChildren, t]);
   const handleAcceptRequest = async (req: PendingChildRequest) => {
     acceptPendingChildRequest(req.id);
     if (!identity) return;
@@ -580,8 +580,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // ── Child Detail View ──
   const activeChild = selectedChild ? linkedChildren.find(c => c.child_id === selectedChild) : null;
   if (activeChild) {
-    const childDisplayName = [activeChild.firstName, activeChild.lastName].filter(Boolean).join(' ') || activeChild.displayName || activeChild.al_id || activeChild.child_id;
-    const childInitial = (activeChild.firstName?.[0] || activeChild.child_id[0] || '?').toUpperCase();
+    const childDisplayName = [activeChild.firstName, activeChild.lastName].filter(Boolean).join(' ') || activeChild.displayName || activeChild.al_id || t("menschen.unknownLabel");
+    const childInitial = (activeChild.firstName?.[0] || activeChild.al_id?.[0] || '?').toUpperCase();
     const childFsk = activeChild.fsk_stufe ?? 0;
     const isFsk16Plus = childFsk >= 16;
 
@@ -1269,7 +1269,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         {auditDetailMap.get(entry.id) && (
                           <p className="text-xs text-fg">{auditDetailMap.get(entry.id)}</p>
                         )}
-                        <p className="text-[10px] text-fg-muted mt-0.5">von {entry.guardian_id === identity?.deviceId ? 'dir' : entry.guardian_id}</p>
+                        <p className="text-[10px] text-fg-muted mt-0.5">von {entry.guardian_id === identity?.deviceId ? 'dir' : 'einem anderen Verwalter'}</p>
                       </div>
                     ))}
                   </div>
@@ -1444,7 +1444,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingRequests.map((req) => {
-                  const childName = childIdToName.get(req.childId) ?? req.childId;
+                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
                   const Icon = req.kind === 'call' ? Phone : req.kind === 'connect' ? UserPlus : MessageSquare;
                   const initial = (req.fromDisplayName[0] || '?').toUpperCase();
                   return (
@@ -1489,7 +1489,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingCalendarRequests.map((req) => {
-                  const childName = childIdToName.get(req.childId) ?? req.childId;
+                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
                   const roomLabel = req.spaceName || t('settings.calendarRequestRoomFallback');
                   return (
                     <div key={req.id} className="p-4 space-y-3">
@@ -1528,7 +1528,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {decisionLog.map((n) => {
-                  const childName = childIdToName.get(n.childId) ?? n.childId;
+                  const childName = childIdToName.get(n.childId) ?? t("menschen.unknownLabel");
                   const initial = (n.fromDisplayName[0] || '?').toUpperCase();
                   const decisionKey =
                     n.decision === 'accepted' ? 'settings.childDecisionLogAccepted'

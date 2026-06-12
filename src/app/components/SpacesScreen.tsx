@@ -11654,9 +11654,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         }`}
                       >
                         <div className="w-10 h-10 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-white">
-                          {(child.firstName || child.displayName || child.child_id)?.[0]?.toUpperCase() ?? "?"}
+                          {(child.firstName || child.displayName || child.al_id)?.[0]?.toUpperCase() ?? "?"}
                         </div>
-                        <span className="text-sm font-medium text-white">{child.firstName || child.displayName || child.child_id.slice(0, 8)}</span>
+                        <span className="text-sm font-medium text-white">{child.firstName || child.displayName || child.al_id || t("menschen.unknownLabel")}</span>
                         <ChevronRight size={16} className="ms-auto text-gray-600 rtl-mirror" aria-hidden="true" />
                       </button>
                     ))}
