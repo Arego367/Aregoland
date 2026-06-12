@@ -1,10 +1,23 @@
 /**
  * FSK-Hardlock auf App-Ebene für Kinder-Konten (siehe Aufgabe 1021k).
  *
- * Regeln:
- * - FSK 0, 6 oder FSK 12 + is_child=true → Hard-Lock: nur guardians-genehmigte Kontakte sichtbar,
- *   kein Anfragen-Bereich, kein Add-Contact-Pfad, kein Anfragen-Modus-Toggle.
- * - FSK 16+ und Erwachsene: kein Hard-Lock auf App-Ebene.
+ * Regeln (437i — Aras-Entscheidung „ab FSK 12 nicht mehr abgeschlossen"):
+ * - FSK 0 oder 6 + is_child=true → Hard-Lock: nur guardians-genehmigte Kontakte
+ *   sichtbar, kein Anfragen-Bereich, kein Add-Contact-Pfad. Der Verwalter fügt
+ *   Kontakte ein („Beim Kind einfügen"); das Kind bekommt davon nur Bescheid.
+ * - FSK 12 (12–15 Jahre): KEIN Hard-Lock mehr. Das Kind entscheidet eigene
+ *   Kontakte selbst (wie Erwachsene), kann hinzufügen und sieht seine volle
+ *   Liste. Der Verwalter wird beim Annehmen einer Anfrage nur INFORMIERT
+ *   (child-decision-log, FSK-Treppe in use-inbox-listener). Einzige verbleibende
+ *   Schranke: das Kind kann sich nicht öffentlich auffindbar machen (Discover-
+ *   ability-Toggle bleibt unter FSK 16 gesperrt, siehe MenschenSettingsTab 344a).
+ * - FSK 16+ und Erwachsene: kein Hard-Lock, voll selbstbestimmt.
+ *
+ * Davon getrennt: {@link isChildStrangerScreened} — UNSOLICITED Fremd-Nachrichten/
+ * -Anrufe (von Nicht-Kontakten) gehen für ALLE Kind-Konten unter FSK 16 (also
+ * auch FSK 12) weiter an die Verwalter (302-Bridge). Das selbst-bestimmte
+ * Hinzufügen öffnet die Kontaktwahl, schaltet aber den Fremd-Screening-Schutz
+ * NICHT ab.
  *
  * Verwalter-Genehmigung:
  * Ein Kontakt gilt als "guardians-genehmigt", sobald seine Aregoland-ID in
@@ -46,11 +59,37 @@ export function loadFskLevel(): number {
   }
 }
 
-/** True wenn das Konto FSK-hardgelockt ist (Kind-Konto auf FSK 0, 6 oder 12). */
+/**
+ * True wenn das Konto FSK-hardgelockt ist (Kind-Konto auf FSK 0 oder 6).
+ *
+ * 437i: FSK 12 ist NICHT mehr gelockt — ein 12–15-jähriges Kind entscheidet
+ * eigene Kontakte selbst, kann hinzufügen und sieht seine volle Liste. Steuert:
+ * Listen-Filter ({@link filterEntriesForChildLock}), Add-Contact-/QR-Sperre,
+ * „Neue Gruppe"-Sperre und das Weiterleiten eingehender Kontakt-Anfragen an die
+ * Verwalter (FSK-Treppe). NICHT das Fremd-Screening — dafür
+ * {@link isChildStrangerScreened}.
+ */
 export function isChildLocked(): boolean {
   if (!isChildAccount()) return false;
   const lvl = loadFskLevel();
-  return lvl === 0 || lvl === 6 || lvl === 12;
+  return lvl === 0 || lvl === 6;
+}
+
+/**
+ * True wenn unaufgeforderte Fremd-Nachrichten/-Anrufe (von Nicht-Kontakten) für
+ * dieses Kind-Konto an die Verwalter weitergereicht werden (302-Bridge), statt
+ * direkt beim Kind aufzuschlagen. Gilt für alle Kind-Konten unter FSK 16 — also
+ * AUCH für FSK 12.
+ *
+ * 437i: bewusst getrennt von {@link isChildLocked}. Das Öffnen der eigenen
+ * Kontaktwahl ab FSK 12 (selbst hinzufügen/annehmen) soll den Schutz vor
+ * komplett fremden, unaufgeforderten Kontaktversuchen NICHT mit aufheben — ein
+ * 12–15-jähriges Kind bestimmt selbst, mit wem es sich verbindet, bekommt aber
+ * keine direkte Leitung von wildfremden Absendern. Voll selbstbestimmt erst
+ * ab FSK 16.
+ */
+export function isChildStrangerScreened(): boolean {
+  return isChildAccount() && loadFskLevel() < 16;
 }
 
 /** Liste der vom Verwalter genehmigten Kontakt-IDs. */

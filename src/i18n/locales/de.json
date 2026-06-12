@@ -454,6 +454,7 @@
     "insertAtChildSuccess": "{{contact}} ist jetzt bei {{child}} freigegeben",
     "insertAtChildSuccessHint": "Das Kind kann {{contact}} jetzt sehen und erreichen.",
     "insertAtChildError": "Das Einfügen hat nicht geklappt. Bitte gleich nochmal versuchen.",
+    "insertAtChildOlderHint": "Ältere Kinder (ab 12) entscheiden selbst — nutze bei ihnen „Kontakt teilen“, dann nehmen sie den Kontakt selbst an.",
     "shareContact": "Kontakt teilen",
     "shareContactHint": "Die Kontaktkarte dieser Person einem anderen deiner Kontakte empfehlen. Verbunden wird niemand ohne eigene Zustimmung.",
     "shareContactTitle": "Wem empfehlen?",

@@ -498,9 +498,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           if (dec) name = dec;
         } catch { /* Kontakt-ID als Rückfall */ }
       }
+      // 437i: Das Kind soll es klar mitbekommen, wenn der Verwalter einen Kontakt
+      // einfügt — nicht „still und leise" wie früher (Aras' ursprünglicher Ärger).
+      // Breiter, länger sichtbarer Hinweis. Entscheiden muss ein unter-12-Kind
+      // nicht (nur Bescheid); ab FSK 12 läuft das Einfügen ohnehin nicht über
+      // diesen Pfad, sondern über eine normale, vom Kind selbst entschiedene Anfrage.
       showFlashToast(
-        `Dein Verwalter hat ${name} als Kontakt freigegeben.`,
+        `Dein Verwalter hat ${name} für dich hinzugefügt.`,
         'green',
+        { wide: true, durationMs: 6000 },
       );
     });
   };

@@ -173,7 +173,14 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // 81: „Beim Kind einfügen" — nur für echte P2P-Einzelkontakte (mit Public-Key)
   // und nur wenn der Nutzer mindestens ein Kind verwaltet.
   const storedForInsert = !isGroup ? loadContacts().find((c) => c.deviceId === contact.id) : undefined;
-  const canInsertAtChild = !isGroup && managedChildren.length > 0 && !!storedForInsert?.publicKeyJwk;
+  // 437i: Direktes Einfügen nur bei Kindern unter FSK 12 (gelockt) — dort
+  // bestimmt der Verwalter. Ab FSK 12 entscheidet das Kind selbst; der Verwalter
+  // teilt den Kontakt dann ganz normal („Teilen", weiter unten) und das Kind
+  // nimmt ihn wie ein Erwachsener an. Fehlt die FSK-Stufe im Cache (Alt-Stand),
+  // gilt das Kind als unter 12 (Default 0), bis der nächste auth_ok sie nachträgt.
+  const insertableChildren = managedChildren.filter((c) => (c.fsk_stufe ?? 0) < 12);
+  const hasOlderChildren = managedChildren.length > insertableChildren.length;
+  const canInsertAtChild = !isGroup && insertableChildren.length > 0 && !!storedForInsert?.publicKeyJwk;
 
   // 377: sichtbare Personen-Kennung ist die AL-ID (aus dem Kontakt-/QR-Austausch,
   // Aufgabe 359). contact.id ist die interne Geräte-ID und wird nie als „seine ID"
@@ -824,7 +831,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             </div>
 
             <div className="flex flex-col gap-2">
-              {managedChildren.map((child) => {
+              {insertableChildren.map((child) => {
                 const already = loadCallGrants().some((g) => g.childId === child.childId && g.contactId === contact.id);
                 const busy = insertingChildId === child.childId;
                 return (
@@ -851,6 +858,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 );
               })}
             </div>
+
+            {hasOlderChildren && (
+              <p className="text-[11px] text-gray-400 px-1">{t('contactDetail.insertAtChildOlderHint')}</p>
+            )}
 
             {insertFailed && (
               <p className="text-sm text-red-400" role="alert">{t('contactDetail.insertAtChildError')}</p>

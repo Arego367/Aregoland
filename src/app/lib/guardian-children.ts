@@ -62,6 +62,15 @@ export interface CachedLinkedChild {
    * Name) auch offline, ohne separaten /whoami-Aufruf.
    */
   publicKeyJwk?: JsonWebKey | null;
+  /**
+   * 437i: FSK-Stufe des Kindes (vom Server beim auth_ok mitgeliefert). Steuert
+   * auf der Verwalter-Seite, ob „Beim Kind einfügen" angeboten wird: nur für
+   * Kinder unter FSK 12 (gelockt). Ab FSK 12 bestimmt das Kind selbst — dort
+   * teilt der Verwalter den Kontakt stattdessen ganz normal („Teilen"). Fehlt
+   * der Wert (Alt-Cache), gilt das Kind als unter 12 (Default 0), bis der
+   * nächste auth_ok ihn nachträgt.
+   */
+  fsk_stufe?: number;
 }
 
 interface RawLinkedChild {
@@ -72,6 +81,7 @@ interface RawLinkedChild {
   displayName?: string;
   al_id?: string | null;
   public_key_jwk?: JsonWebKey | null;
+  fsk_stufe?: number;
 }
 
 /** Server-gelieferter Name, falls vorhanden (sonst leer). */
@@ -226,6 +236,7 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
       nickname: raw.nickname ?? profiles[childId]?.nickname,
       alId: raw.al_id ?? null,
       publicKeyJwk: raw.public_key_jwk ?? null,
+      fsk_stufe: typeof raw.fsk_stufe === 'number' ? raw.fsk_stufe : undefined,
     });
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));

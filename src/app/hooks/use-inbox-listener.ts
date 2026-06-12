@@ -9,7 +9,7 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updat
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer, loadLinkedChildren } from "@/app/lib/guardian-children";
-import { isChildLocked, loadFskLevel, markVerwalterApproved } from "@/app/lib/child-lock";
+import { isChildLocked, markVerwalterApproved } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
@@ -1665,14 +1665,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Verwalter — eine Doppel-Anfrage in der Verwalter-Inbox.
             if (getContactStatus(p.deviceId) === 'mutual') return;
 
-            // FSK-Treppe (343d): Auf Kind-Konten richtet sich die eingehende Anfrage
-            // nach der FSK-Stufe.
-            // • FSK 0/6: Die Anfrage wird dem Kind NICHT angezeigt, sondern an die
-            //   Verwalter weitergereicht (Bridge, 302 — Verwalter entscheidet).
-            // • FSK 12: Das Kind entscheidet selbst (fällt durch zur normalen
-            //   Anzeige unten); der Verwalter wird beim Entscheiden informiert.
+            // FSK-Treppe (343d / 437i): Auf Kind-Konten richtet sich die eingehende
+            // Anfrage nach der FSK-Stufe.
+            // • FSK 0/6 (isChildLocked): Die Anfrage wird dem Kind NICHT angezeigt,
+            //   sondern an die Verwalter weitergereicht (Bridge, 302 — Verwalter
+            //   entscheidet Ja/Nein).
+            // • FSK 12: nicht mehr gelockt (437i) — das Kind entscheidet selbst
+            //   (fällt durch zur normalen Anzeige unten); der Verwalter wird beim
+            //   Entscheiden informiert (notifyGuardianOfDecision, child-decision-log).
             // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
-            if (isChildLocked() && loadFskLevel() !== 12) {
+            if (isChildLocked()) {
               // 437: 'connect' — eine Kontakt-Anfrage ist „möchte sich verbinden",
               // nicht „hat versucht zu erreichen". Die Verwalter-Inbox zeigt damit
               // die treffende Formulierung; angenommen wird über denselben

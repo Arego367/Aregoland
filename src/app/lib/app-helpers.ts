@@ -3,7 +3,7 @@
  * No React, no module-side-effects.
  */
 
-import { isChildLocked } from "@/app/lib/child-lock";
+import { isChildStrangerScreened } from "@/app/lib/child-lock";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { type GroupMember } from "@/app/lib/menschen-group-members";
 import { deriveRoomId } from "@/app/auth/share";
@@ -98,11 +98,16 @@ export function buildGroupRecipients(
 
 /**
  * 4.9 Hardlock: intercepts an incoming request from a stranger when the current
- * account is a child. Returns true if the request was intercepted (caller should
- * stop processing); false means continue normal flow (adults, known senders, and
- * stranger requests the P2P/Inbox-receiver already let through with
- * unknown_policy=allow run the normal path — the entry shows up with an
- * „Unbekannt" marker in the people list, see 4.12).
+ * account is a child under FSK 16. Returns true if the request was intercepted
+ * (caller should stop processing); false means continue normal flow (adults,
+ * FSK-16+ children, known senders, and stranger requests the P2P/Inbox-receiver
+ * already let through with unknown_policy=allow run the normal path — the entry
+ * shows up with an „Unbekannt" marker in the people list, see 4.12).
+ *
+ * 437i: gated auf {@link isChildStrangerScreened} (Kind unter FSK 16), NICHT auf
+ * {@link isChildLocked} (nur FSK 0/6). Auch ein selbst-bestimmtes FSK-12-Kind
+ * bekommt unaufgeforderte Fremd-Kontaktversuche weiter über die Verwalter
+ * geschirmt — das Öffnen der eigenen Kontaktwahl hebt diesen Schutz nicht auf.
  *
  * 302: The child device keeps NO local inbox. Instead it forwards the request to
  * the guardian devices over the already-authenticated inbox WebSocket (Bridge);
@@ -121,7 +126,7 @@ export function routeStrangerForChildLock(args: {
     | { kind: 'call'; callKind: 'audio' | 'video' };
   publicKeyJwk?: JsonWebKey;
 }): boolean {
-  if (!isChildLocked()) return false;
+  if (!isChildStrangerScreened()) return false;
   forwardStrangerRequestToGuardians({
     fromDeviceId: args.senderId,
     fromDisplayName: args.senderName,
