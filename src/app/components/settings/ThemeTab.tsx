@@ -1,0 +1,281 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw } from "lucide-react";
+import AppHeader from "../AppHeader";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import NoticeBox from "../NoticeBox";
+import RadioCardGroup from "../RadioCardGroup";
+import ChoicePills from "../ChoicePills";
+import ActionRow from "../ActionRow";
+import SettingsCard from "../SettingsCard";
+import {
+  loadTheme,
+  saveTheme,
+  applyTheme,
+  DEFAULT_THEME,
+  ACCENT_HUE,
+  type ThemeConfig,
+  type AccentChoice,
+  type TintChoice,
+  type IconVivid,
+} from "@/app/lib/theme";
+
+interface ThemeTabProps {
+  onBack: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
+}
+
+type SectionKey = "appearance" | "accent" | "background" | "text" | "icons" | null;
+
+// Repräsentative Swatch-Farbe (theme-unabhängig, nur zur Anzeige im Picker).
+// Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
+// für Aras (leicht farbenblind) über die Position + den Namen unterscheidbar.
+function accentSwatch(choice: AccentChoice): string {
+  return `oklch(0.55 0.15 ${ACCENT_HUE[choice]})`;
+}
+const TINT_SWATCH: Record<TintChoice, string> = {
+  neutral: "oklch(0.6 0 0)",
+  blue: "oklch(0.6 0.05 252)",
+  green: "oklch(0.6 0.05 150)",
+  violet: "oklch(0.6 0.05 300)",
+  warm: "oklch(0.65 0.05 70)",
+};
+
+interface SwatchOption<V extends string> {
+  value: V;
+  label: string;
+  color: string;
+}
+
+/**
+ * Farb-Auswahl als runde Farbflecken (radiogroup). Jeder Fleck zeigt die Farbe
+ * + darunter den Namen — Farbe ist nie das einzige Merkmal (Name + Position),
+ * wichtig für farbenblinde Nutzer. Ausgewählter Fleck trägt den Akzent-Ring.
+ * Touch-Ziel ≥ 44 px, Tastatur-Fokus sichtbar.
+ */
+function SwatchPicker<V extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  options: SwatchOption<V>[];
+  value: V;
+  onChange: (v: V) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} className="flex flex-wrap gap-3">
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(opt.value)}
+            className="flex flex-col items-center gap-1 min-w-[44px] focus-visible:outline-none group"
+          >
+            <span
+              className={`w-11 h-11 rounded-full flex items-center justify-center transition-all ring-2 ring-offset-2 ring-offset-surface group-focus-visible:ring-accent ${
+                active ? "ring-accent" : "ring-transparent"
+              }`}
+              style={{ backgroundColor: opt.color }}
+              aria-hidden="true"
+            >
+              {active && <Check size={18} className="text-white drop-shadow" strokeWidth={3} />}
+            </span>
+            <span className={`text-[11px] font-medium ${active ? "text-accent" : "text-fg-muted"}`}>
+              {opt.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: ThemeTabProps) {
+  const { t } = useTranslation();
+  const [cfg, setCfg] = useState<ThemeConfig>(loadTheme);
+  const [openSection, setOpenSection] = useState<SectionKey>("appearance");
+  const toggleSection = (key: Exclude<SectionKey, null>) =>
+    setOpenSection((cur) => (cur === key ? null : key));
+
+  // Jede Änderung sofort anwenden (Live-Vorschau) und speichern.
+  const update = (patch: Partial<ThemeConfig>) => {
+    setCfg((prev) => {
+      const next = { ...prev, ...patch };
+      applyTheme(next);
+      saveTheme(next);
+      return next;
+    });
+  };
+
+  const accentOptions: SwatchOption<AccentChoice>[] = [
+    { value: "blue", label: t("settings.themeColorBlue"), color: accentSwatch("blue") },
+    { value: "indigo", label: t("settings.themeColorIndigo"), color: accentSwatch("indigo") },
+    { value: "violet", label: t("settings.themeColorViolet"), color: accentSwatch("violet") },
+    { value: "teal", label: t("settings.themeColorTeal"), color: accentSwatch("teal") },
+    { value: "cyan", label: t("settings.themeColorCyan"), color: accentSwatch("cyan") },
+    { value: "green", label: t("settings.themeColorGreen"), color: accentSwatch("green") },
+    { value: "amber", label: t("settings.themeColorAmber"), color: accentSwatch("amber") },
+    { value: "pink", label: t("settings.themeColorPink"), color: accentSwatch("pink") },
+  ];
+
+  const tintOptions: SwatchOption<TintChoice>[] = [
+    { value: "neutral", label: t("settings.themeColorNeutral"), color: TINT_SWATCH.neutral },
+    { value: "blue", label: t("settings.themeColorBlue"), color: TINT_SWATCH.blue },
+    { value: "green", label: t("settings.themeColorGreen"), color: TINT_SWATCH.green },
+    { value: "violet", label: t("settings.themeColorViolet"), color: TINT_SWATCH.violet },
+    { value: "warm", label: t("settings.themeColorWarm"), color: TINT_SWATCH.warm },
+  ];
+
+  return (
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+      <AppHeader
+        title={t("settings.themeTitle")}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t("settings.searchToggle") }}
+      />
+
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="space-y-4 max-w-lg mx-auto">
+
+          <NoticeBox tone="accent" icon={<Sparkles size={14} aria-hidden="true" />}>
+            {t("settings.themeReadableNote")}
+          </NoticeBox>
+
+          {/* Hell / Dunkel */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeAppearance")}
+            leading={<SectionTile icon={cfg.dark ? Moon : Sun} tone="indigo" />}
+            isOpen={openSection === "appearance"}
+            onToggle={() => toggleSection("appearance")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeAppearanceDesc")}</p>
+              <RadioCardGroup
+                ariaLabel={t("settings.themeAppearance")}
+                value={cfg.dark ? "dark" : "light"}
+                onChange={(v) => update({ dark: v === "dark" })}
+                options={[
+                  { value: "light", label: t("settings.appearanceLight"), description: t("settings.themeLightDesc"), icon: <Sun size={18} /> },
+                  { value: "dark", label: t("settings.appearanceDark"), description: t("settings.themeDarkDesc"), icon: <Moon size={18} /> },
+                ]}
+              />
+            </div>
+          </CollapsibleSection>
+
+          {/* Akzentfarbe */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeAccent")}
+            leading={<SectionTile icon={Palette} tone="blue" />}
+            isOpen={openSection === "accent"}
+            onToggle={() => toggleSection("accent")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeAccentDesc")}</p>
+              <SwatchPicker
+                ariaLabel={t("settings.themeAccent")}
+                options={accentOptions}
+                value={cfg.accent}
+                onChange={(accent) => update({ accent })}
+              />
+            </div>
+          </CollapsibleSection>
+
+          {/* Hintergrund-Färbung */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeBackground")}
+            leading={<SectionTile icon={Square} tone="teal" />}
+            isOpen={openSection === "background"}
+            onToggle={() => toggleSection("background")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeBackgroundDesc")}</p>
+              <SwatchPicker
+                ariaLabel={t("settings.themeBackground")}
+                options={tintOptions}
+                value={cfg.bgTint}
+                onChange={(bgTint) => update({ bgTint })}
+              />
+            </div>
+          </CollapsibleSection>
+
+          {/* Textfarbe */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeText")}
+            leading={<SectionTile icon={Type} tone="green" />}
+            isOpen={openSection === "text"}
+            onToggle={() => toggleSection("text")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeTextDesc")}</p>
+              <SwatchPicker
+                ariaLabel={t("settings.themeText")}
+                options={tintOptions}
+                value={cfg.textTint}
+                onChange={(textTint) => update({ textTint })}
+              />
+            </div>
+          </CollapsibleSection>
+
+          {/* Icon-Farben (Lebendigkeit) */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeIcons")}
+            leading={<SectionTile icon={Sparkles} tone="violet" />}
+            isOpen={openSection === "icons"}
+            onToggle={() => toggleSection("icons")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeIconsDesc")}</p>
+              <ChoicePills<IconVivid>
+                ariaLabel={t("settings.themeIcons")}
+                value={cfg.iconVivid}
+                onChange={(iconVivid) => update({ iconVivid })}
+                options={[
+                  { value: "soft", label: t("settings.themeVividSoft") },
+                  { value: "standard", label: t("settings.themeVividStandard") },
+                  { value: "vivid", label: t("settings.themeVividVivid") },
+                ]}
+              />
+              {/* Vorschau der mehrfarbigen Palette — bleibt immer bunt (Abschnitt C). */}
+              <div className="flex gap-2 pt-1" aria-hidden="true">
+                {(["amber", "green", "teal", "cyan", "blue", "indigo", "violet", "pink"] as const).map((tone) => (
+                  <span key={tone} className={`w-6 h-6 rounded-lg bg-icon-${tone}-solid`} />
+                ))}
+              </div>
+            </div>
+          </CollapsibleSection>
+
+          {/* Zurücksetzen */}
+          <SettingsCard padding="none">
+            <ActionRow
+              icon={<RotateCcw size={18} aria-hidden="true" />}
+              title={t("settings.themeReset")}
+              actionLabel={t("settings.themeResetAction")}
+              onAction={() => update(DEFAULT_THEME)}
+            />
+          </SettingsCard>
+
+        </div>
+      </div>
+    </div>
+  );
+}

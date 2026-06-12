@@ -1,13 +1,11 @@
-import { useState, useEffect, useRef, useCallback, type ComponentType } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { Moon, Sun, ChevronDown, Check } from "lucide-react";
+import { ChevronDown, Check } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { LANGUAGES } from "@/app/lib/languages";
 import AppHeader from "../AppHeader";
 
-type IconType = ComponentType<{ size?: number | string }>;
-
-type SectionKey = "appearance" | "lang" | null;
+type SectionKey = "lang" | null;
 
 type DropdownOption = {
   id: string;
@@ -139,13 +137,6 @@ function SettingsDropdown({
   );
 }
 
-function iconBadgeIndigo(Icon: IconType) {
-  return <div className="bg-icon-indigo-soft p-2 rounded-lg text-icon-indigo"><Icon size={18} /></div>;
-}
-function iconBadgeAmber(Icon: IconType) {
-  return <div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><Icon size={18} /></div>;
-}
-
 interface AppSettingsTabProps {
   onBack: () => void;
   onOpenProfile: () => void;
@@ -164,14 +155,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
   const [selectedLang, setSelectedLang] = useState(
     () => LANGUAGES.find(l => l.code === localStorage.getItem('aregoland_language')) || LANGUAGES.find(l => l.code === 'de')!
   );
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('aregoland_dark_mode') !== 'false');
-
-  const applyDarkMode = (dark: boolean) => {
-    setDarkMode(dark);
-    localStorage.setItem('aregoland_dark_mode', String(dark));
-    document.documentElement.classList.toggle('dark', dark);
-    document.documentElement.classList.toggle('light', !dark);
-  };
 
   const applyLanguage = (code: string) => {
     const lang = LANGUAGES.find(l => l.code === code);
@@ -180,11 +163,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
     i18n.changeLanguage(lang.code);
     localStorage.setItem('aregoland_language', lang.code);
   };
-
-  const appearanceOptions: DropdownOption[] = [
-    { id: "light", label: t('settings.appearanceLight'), leading: iconBadgeAmber(Sun) },
-    { id: "dark", label: t('settings.appearanceDark'), leading: iconBadgeIndigo(Moon) },
-  ];
 
   const languageOptions: DropdownOption[] = LANGUAGES.map(l => ({
     id: l.code,
@@ -206,15 +184,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-
-          <SettingsDropdown
-            title={t('settings.appearance')}
-            options={appearanceOptions}
-            currentId={darkMode ? 'dark' : 'light'}
-            onChange={(id) => { applyDarkMode(id === 'dark'); setOpenSection(null); }}
-            isOpen={openSection === 'appearance'}
-            onToggle={() => toggleSection('appearance')}
-          />
 
           <SettingsDropdown
             title={t('settings.language')}

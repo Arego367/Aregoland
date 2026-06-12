@@ -62,6 +62,7 @@ import {
 } from "@/app/lib/menschen-group-members";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
+import { applyTheme, loadTheme } from "@/app/lib/theme";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
 import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
@@ -326,11 +327,10 @@ export default function App() {
     }
   }, [identity?.deviceId, manager]);
 
-  // Dark Mode beim Start anwenden
+  // Theme beim Start anwenden (434e): Hell/Dunkel + die vom Nutzer gewählten
+  // Farb-Kanäle (Akzent, Hintergrund-Tönung, Text-Tönung, Icon-Sättigung).
   useEffect(() => {
-    const isDark = localStorage.getItem('aregoland_dark_mode') !== 'false';
-    document.documentElement.classList.toggle('dark', isDark);
-    document.documentElement.classList.toggle('light', !isDark);
+    applyTheme(loadTheme());
   }, []);
 
   // Aufgabe 36: FSK ist kontoweit. Stuft ein anderes Gerät hoch, pusht der Server

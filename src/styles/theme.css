@@ -144,11 +144,17 @@
      Akzent-Rolle (siehe Toggle). */
   --toggle-off: oklch(0.5 0 0);
 
-  /* Text — neutral, Helligkeit gegen den Grund geklemmt.
+  /* Text — Helligkeit gegen den Grund geklemmt (Auto-Kontrast), Farbton/Sättigung
+     aus --text-c/--text-h. Default neutral (c=0), also unverändert grau. Die
+     Themen-Einstellung (434e) darf eine dezente Tönung setzen; die HELLIGKEIT
+     bleibt geklemmt, damit der Text in beiden Themes WCAG-AA hält — der Nutzer
+     färbt nur den Ton, kann ihn aber nicht unleserlich aufhellen/abdunkeln.
      hell: L 0.20 (~13:1 auf Weiß) · dunkel: L 0.96 (auf 0.17-Grund) */
-  --text:       oklch(calc(0.20 + var(--ink) * 0.76) 0 0);
+  --text-c: 0;
+  --text-h: 0;
+  --text:       oklch(calc(0.20 + var(--ink) * 0.76) var(--text-c) var(--text-h));
   /* gemutet — hell: L 0.45 (~5:1 auf Weiß) · dunkel: L 0.72 (~6:1 auf Grund) */
-  --text-muted: oklch(calc(0.45 + var(--ink) * 0.27) 0 0);
+  --text-muted: oklch(calc(0.45 + var(--ink) * 0.27) var(--text-c) var(--text-h));
 
   /* Akzent — EINE Farbe für „an" UND „ausgewählt" (Default Blau). Ersetzt das
      frühere Grün-für-an + Blau-für-ausgewählt. -fg = Text/Icon AUF der Fläche. */
