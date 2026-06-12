@@ -1,9 +1,39 @@
 @custom-variant dark (&:is(.dark *));
 
+/* ============================================================================
+   Farb-Rollen (Aufgabe 434a — Farb-Fundament)
+   ----------------------------------------------------------------------------
+   Benannte Rollen statt harter Tailwind-Farb-Paare. Alles in OKLCH, weil
+   perceptuell: gleiche L-Helligkeit ergibt über alle Farbtöne den gleichen
+   Kontrast — damit lässt sich WCAG-AA garantieren.
+
+   Pro Theme (und in Schritt e pro Nutzer) werden NUR die Hintergrund-Kanäle
+   --bg-l/-c/-h und die Flächen-Helligkeiten gesetzt. Alle Vordergrund-Rollen
+   (Text, Akzent, Gefahr, Warnung) leiten ihre Helligkeit daraus ab und werden
+   gegen den Grund geklemmt — der „Auto-Kontrast". Heller Grund → Vordergrund
+   dunkel genug, dunkler Grund → hell genug. Der Nutzer kann nichts unleserlich
+   stellen (Aras' Anforderung: weißer Hintergrund darf Icons nicht zu hell
+   lassen).
+
+   Tailwind-Utilities (registriert in @theme inline weiter unten):
+     Fläche   bg-background · bg-surface · bg-surface-2 · border-line
+     Text     text-fg (= Rolle „text") · text-fg-muted (= Rolle „text-muted")
+     Funktion text-/bg-accent (+ text-accent-fg auf Akzent-Fläche)
+              text-/bg-danger (+ -fg) · text-/bg-warning (+ -fg)
+     Weich    bg-accent-soft · bg-danger-soft · bg-warning-soft (transparente Tönung)
+   Icon-Palette (mehrfarbig) folgt in Schritt b.
+   ========================================================================== */
+
 :root {
   --font-size: 16px;
-  --background: #ffffff;
-  --foreground: oklch(0.145 0 0);
+
+  /* Hell-Theme: Hintergrund-Kanäle (Default). Dunkel überschreibt in .dark. */
+  --bg-l: 0.985;
+  --bg-c: 0;
+  --bg-h: 0;
+  --surface-l: 1;      /* Karte minimal heller als der Grund */
+  --surface-2-l: 0.955;
+
   --card: #ffffff;
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -14,7 +44,9 @@
   --secondary-foreground: #030213;
   --muted: #ececf0;
   --muted-foreground: #717182;
-  --accent: #e9ebef;
+  /* --accent ist jetzt die Akzent-ROLLE (Blau, in der abgeleiteten :root-Sektion
+     definiert) — die frühere shadcn-Neutral-Belegung ist entfernt (war in keinem
+     Markup genutzt). --accent-foreground bleibt für etwaige Radix-Reste. */
   --accent-foreground: #030213;
   --destructive: #d4183d;
   --destructive-foreground: #ffffff;
@@ -42,8 +74,13 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
+  /* Dunkel-Theme: nur die Hintergrund-Kanäle setzen, der Rest leitet sich ab. */
+  --bg-l: 0.17;
+  --bg-c: 0;
+  --bg-h: 0;
+  --surface-l: 0.205;
+  --surface-2-l: 0.255;
+
   --card: oklch(0.145 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.145 0 0);
@@ -54,7 +91,7 @@
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  /* --accent siehe :root — Akzent-Rolle, hier nicht überschreiben. */
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.396 0.141 25.723);
   --destructive-foreground: oklch(0.637 0.237 25.331);
@@ -78,7 +115,83 @@
   --sidebar-ring: oklch(0.439 0 0);
 }
 
+/* ----------------------------------------------------------------------------
+   Abgeleitete Rollen + Auto-Kontrast.
+   Steht in :root und gilt für beide Themes — es liest nur die oben pro Theme
+   gesetzten Kanäle. Die var(--bg-l)-Auflösung passiert auf dem <html>-Element,
+   wo .dark das --bg-l überschreibt; deshalb fließt der Theme-Wechsel (und in
+   Schritt e ein eigener Nutzer-Grund) hier automatisch durch.
+   -------------------------------------------------------------------------- */
+:root {
+  /* Auto-Kontrast-Schalter: 1 = dunkler Grund (heller Vordergrund nötig),
+     0 = heller Grund (dunkler Vordergrund). Umschlagpunkt bei L≈0.6, der
+     Faktor 1000 macht daraus eine harte 0/1-Klemmung (dazwischen ist nichts
+     lesbar). Jede Vordergrund-Rolle interpoliert ihre Helligkeit hiermit
+     zwischen „auf hell" und „auf dunkel" — so bleibt überall WCAG-AA. */
+  --ink: clamp(0, (0.6 - var(--bg-l)) * 1000, 1);
+
+  /* Flächen — Farbton/Sättigung vom Grund, Helligkeit pro Theme gesetzt. */
+  --background: oklch(var(--bg-l) var(--bg-c) var(--bg-h));
+  --foreground: var(--text);
+  --surface:   oklch(var(--surface-l) var(--bg-c) var(--bg-h));
+  --surface-2: oklch(var(--surface-2-l) var(--bg-c) var(--bg-h));
+  --line: color-mix(in oklab, var(--text) 16%, transparent);
+
+  /* Text — neutral, Helligkeit gegen den Grund geklemmt.
+     hell: L 0.20 (~13:1 auf Weiß) · dunkel: L 0.96 (auf 0.17-Grund) */
+  --text:       oklch(calc(0.20 + var(--ink) * 0.76) 0 0);
+  /* gemutet — hell: L 0.45 (~5:1 auf Weiß) · dunkel: L 0.72 (~6:1 auf Grund) */
+  --text-muted: oklch(calc(0.45 + var(--ink) * 0.27) 0 0);
+
+  /* Akzent — EINE Farbe für „an" UND „ausgewählt" (Default Blau). Ersetzt das
+     frühere Grün-für-an + Blau-für-ausgewählt. -fg = Text/Icon AUF der Fläche. */
+  --accent-l-light: 0.47;   /* dunkles Blau auf hellem Grund */
+  --accent-l-dark:  0.68;   /* helles Blau auf dunklem Grund */
+  --accent-c: 0.15;
+  --accent-h: 252;
+  --accent:     oklch(calc(var(--accent-l-light) + var(--ink) * (var(--accent-l-dark) - var(--accent-l-light))) var(--accent-c) var(--accent-h));
+  --accent-fg:  oklch(calc(0.98 - var(--ink) * 0.86) 0 0);
+  --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
+
+  /* Gefahr (Rot) — Löschen, Zurücksetzen. */
+  --danger-c: 0.19;
+  --danger-h: 25;
+  --danger:     oklch(calc(0.52 + var(--ink) * 0.16) var(--danger-c) var(--danger-h));
+  --danger-fg:  oklch(calc(0.98 - var(--ink) * 0.86) 0 0);
+  --danger-soft: color-mix(in oklab, var(--danger) 16%, transparent);
+
+  /* Warnung (Amber) — Hinweis-Banner, Premium. Amber ist von Natur sehr hell,
+     daher muss die Helligkeit als TEXT auf hellem Grund kräftig gesenkt werden,
+     sonst reißt sie AA. Folgt darum demselben Auto-Kontrast wie Akzent/Gefahr:
+     hell L 0.48 (dunkles Amber) · dunkel L 0.76 (helles Amber). Den klassischen
+     hellen Amber-Banner liefert --warning-soft, nicht die Voll-Farbe. */
+  --warning-c: 0.13;
+  --warning-h: 70;
+  --warning:     oklch(calc(0.48 + var(--ink) * 0.28) var(--warning-c) var(--warning-h));
+  --warning-fg:  oklch(calc(0.98 - var(--ink) * 0.86) 0 0);
+  --warning-soft: color-mix(in oklab, var(--warning) 18%, transparent);
+}
+
 @theme inline {
+  /* Farb-Rollen → Tailwind-Utilities (Aufgabe 434a). bg-surface, text-fg,
+     text-accent, bg-danger usw. b..e und die Seiten-Migration ziehen aus diesen,
+     nicht mehr aus harten Tailwind-Farb-Paaren. */
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--text);
+  --color-fg-muted: var(--text-muted);
+  /* bg-accent / text-accent kommen aus dem bereits unten registrierten
+     --color-accent: var(--accent) (jetzt die Akzent-Rolle, Blau). */
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-fg: var(--warning-fg);
+  --color-warning-soft: var(--warning-soft);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
