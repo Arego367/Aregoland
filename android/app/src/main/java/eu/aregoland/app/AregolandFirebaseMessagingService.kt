@@ -49,6 +49,11 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             // die noch klingelnde Anruf-Benachrichtigung wegräumen, sonst klingelt
             // das geschlossene/gesperrte Gerät endlos weiter.
             IncomingCallNotifier.cancel(applicationContext)
+            // 440r: Falls ein natives Anruf-Deckblatt über dem Sperrbildschirm
+            // steht, der (ggf. lebenden) MainActivity Bescheid geben, damit sie es
+            // wegräumt — sonst bleibt es nach dem Auflegen hängen.
+            LocalBroadcastManager.getInstance(applicationContext)
+                .sendBroadcast(Intent(ACTION_CALL_CANCELLED))
             return
         }
 
@@ -119,6 +124,8 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
 
         const val ACTION_NEW_TOKEN = "eu.aregoland.app.NEW_TOKEN"
         const val ACTION_WAKEUP    = "eu.aregoland.app.WAKEUP"
+        // 440r: Anrufer hat vor dem Annehmen aufgelegt → Sperrbildschirm-Deckblatt wegräumen.
+        const val ACTION_CALL_CANCELLED = "eu.aregoland.app.CALL_CANCELLED"
         const val EXTRA_TOKEN      = "token"
         const val EXTRA_PAYLOAD    = "payload"
         const val EXTRA_NOTIFICATION_PAYLOAD = "notification_payload"

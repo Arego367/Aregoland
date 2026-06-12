@@ -9,6 +9,8 @@
     <string name="call_incoming_room">Raum %1$s</string>
     <string name="call_accept">Annehmen</string>
     <string name="call_decline">Ablehnen</string>
+    <!-- 440r: Sperrbildschirm-Deckblatt — bei gesperrtem Gerät nur der Anruf, Rest erst nach Entsperren -->
+    <string name="call_locked_hint">Zum Annehmen das Gerät entsperren.</string>
 
     <!-- Akku-Optimierung-Ausnahme für zuverlässige Anrufe bei gesperrtem Handy (Aufgabe 435a) -->
     <string name="battery_opt_title">Anrufe auch bei gesperrtem Handy</string>

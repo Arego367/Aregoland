@@ -25,6 +25,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
+import android.graphics.drawable.GradientDrawable
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -46,6 +49,13 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private lateinit var ota: OtaManager
+    // 440r: Container über der WebView, damit das native Sperrbildschirm-
+    // Anruf-Deckblatt als oberste Schicht eingehängt werden kann.
+    private var rootContainer: FrameLayout? = null
+    // 440r: Das native Anruf-Deckblatt (nur Annehmen/Ablehnen), das bei
+    // gesperrtem Gerät die ganze WebView verdeckt. null = nicht sichtbar.
+    private var lockCallOverlay: View? = null
+    private var lockCallTimeout: Runnable? = null
     private var initialUrl: String? = null
     private var pageReady = false
     private val pendingScripts = ArrayDeque<String>()
@@ -121,6 +131,21 @@ class MainActivity : ComponentActivity() {
                         "aregolandnative:call-rejected",
                         JSONObject().put("room", room).put("callType", callType),
                     )
+                    // 440r: Wurde über die Benachrichtigung abgelehnt, das native
+                    // Sperrbildschirm-Deckblatt ebenfalls wegräumen.
+                    if (lockCallOverlay != null) {
+                        dismissLockCallOverlay()
+                        moveTaskToBack(true)
+                    }
+                }
+                AregolandFirebaseMessagingService.ACTION_CALL_CANCELLED -> {
+                    // 440r: Der Anrufer hat aufgelegt, bevor angenommen wurde —
+                    // ein evtl. über dem Sperrbildschirm stehendes Anruf-Deckblatt
+                    // wegräumen, sonst bleibt es hängen.
+                    if (lockCallOverlay != null) {
+                        dismissLockCallOverlay()
+                        moveTaskToBack(true)
+                    }
                 }
                 PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS -> {
                     launchPhotoBackupPermissionRequest()
@@ -210,6 +235,7 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.aregoland_blue))
             addView(webView)
         }
+        this.rootContainer = rootContainer
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
             val typeMask = WindowInsetsCompat.Type.systemBars() or
                 WindowInsetsCompat.Type.displayCutout() or
@@ -249,6 +275,7 @@ class MainActivity : ComponentActivity() {
         val filter = IntentFilter().apply {
             addAction(AregolandFirebaseMessagingService.ACTION_NEW_TOKEN)
             addAction(AregolandFirebaseMessagingService.ACTION_WAKEUP)
+            addAction(AregolandFirebaseMessagingService.ACTION_CALL_CANCELLED)
             addAction(CallActionReceiver.ACTION_CALL_REJECTED)
             addAction(PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS)
         }
@@ -316,14 +343,20 @@ class MainActivity : ComponentActivity() {
      * Eingehender Anruf (Aufgabe 84b). Zwei Start-Intents kommen aus
      * IncomingCallNotifier:
      *  - ACTION_CALL_INCOMING: Full-Screen-Intent bei gesperrtem/dunklem
-     *    Bildschirm. Bringt die App ueber den Sperrbildschirm und meldet den
-     *    eingehenden Anruf neutral — der Nutzer entscheidet im In-App-Banner
-     *    oder ueber die Benachrichtigungs-Knoepfe.
-     *  - ACTION_CALL_ACCEPT: "Annehmen"-Knopf. Bricht die Benachrichtigung ab
-     *    und meldet die Annahme an die WebView; der WebRTC-Aufbau laeuft dort
-     *    weiter. Bei gesperrtem Geraet zusaetzlich Entsperren anstossen.
-     * Intent-Action wird konsumiert, damit ein erneutes onResume nicht wieder
-     * annimmt.
+     *    Bildschirm.
+     *  - ACTION_CALL_ACCEPT: "Annehmen"-Knopf der Benachrichtigung.
+     *
+     * 440r — Sperrbildschirm-Sicherheit: Frueher machte sich die Activity per
+     * setShowWhenLocked(true) ueber dem Sperrbildschirm sichtbar und zeigte die
+     * GANZE WebView-App; das Flag wurde nie zurueckgenommen. Ein Fremder konnte
+     * so bei gesperrtem Geraet durch die ganze App. Jetzt:
+     *  - Bei gesperrtem Geraet wird NUR ein natives Anruf-Deckblatt (Annehmen/
+     *    Ablehnen) ueber den Sperrbildschirm gelegt, das die WebView verdeckt.
+     *  - Die WebView (und damit die ganze App) wird erst sichtbar, nachdem das
+     *    Geraet wirklich entsperrt ist (requestDismissKeyguard erst bei Annehmen).
+     *  - Danach wird setShowWhenLocked wieder auf false gesetzt, sodass die App
+     *    nicht "ueber dem Sperrbildschirm erlaubt" haengen bleibt.
+     * Intent-Action wird konsumiert, damit ein erneutes onResume nicht wiederholt.
      */
     private fun consumeCallIntent(intent: Intent?) {
         if (intent == null) return
@@ -335,35 +368,174 @@ class MainActivity : ComponentActivity() {
         val callType = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_TYPE) ?: "audio"
         intent.action = null
 
-        showOverLockscreen(dismissKeyguard = action == IncomingCallNotifier.ACTION_CALL_ACCEPT)
+        // App immer auf den Anruf vorbereiten: Verbindung zum Anruf-Room hochziehen,
+        // damit das WebRTC-Offer ankommt. Bei gesperrtem Geraet bleibt die WebView
+        // dabei hinter dem nativen Deckblatt verborgen.
+        dispatchEvent(
+            "aregolandnative:call-incoming",
+            JSONObject().put("room", room).put("callType", callType),
+        )
 
-        if (action == IncomingCallNotifier.ACTION_CALL_ACCEPT) {
-            IncomingCallNotifier.cancel(applicationContext)
-            dispatchEvent(
-                "aregolandnative:call-accepted",
-                JSONObject().put("room", room).put("callType", callType),
-            )
-        } else {
-            dispatchEvent(
-                "aregolandnative:call-incoming",
-                JSONObject().put("room", room).put("callType", callType),
-            )
+        val autoAccept = action == IncomingCallNotifier.ACTION_CALL_ACCEPT
+        if (isDeviceLocked() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            wakeOverLockscreen()
+            showLockCallOverlay(room, callType, autoAccept)
+        } else if (autoAccept) {
+            // Geraet entsperrt: "Annehmen" aus der Benachrichtigung greift direkt.
+            acceptCall(room, callType)
         }
     }
 
-    /**
-     * Zeigt die Activity ueber dem Sperrbildschirm und weckt den Bildschirm
-     * (Anruf-Standard). Beim Annehmen zusaetzlich den Entsperr-Dialog
-     * anstossen, damit der Nutzer direkt in die App kommt.
-     */
-    private fun showOverLockscreen(dismissKeyguard: Boolean) {
+    private fun isDeviceLocked(): Boolean {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        return km?.isKeyguardLocked == true
+    }
+
+    /** Activity ueber den Sperrbildschirm bringen und Bildschirm wecken (Anruf-Standard). */
+    private fun wakeOverLockscreen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
-            if (dismissKeyguard) {
-                val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
-                km?.requestDismissKeyguard(this, null)
+        }
+    }
+
+    /** Benachrichtigung abbrechen und die Annahme an die WebView melden (WebRTC laeuft dort). */
+    private fun acceptCall(room: String, callType: String) {
+        IncomingCallNotifier.cancel(applicationContext)
+        dispatchEvent(
+            "aregolandnative:call-accepted",
+            JSONObject().put("room", room).put("callType", callType),
+        )
+    }
+
+    /**
+     * 440r: Natives Anruf-Deckblatt ueber dem Sperrbildschirm. Verdeckt die ganze
+     * WebView und bietet nur Annehmen/Ablehnen. Annehmen entsperrt zuerst das
+     * Geraet (requestDismissKeyguard) und gibt die WebView erst nach Erfolg frei.
+     * autoAccept=true (Tap auf "Annehmen" in der Benachrichtigung) stoesst den
+     * Entsperr-Dialog sofort an, zeigt aber das Deckblatt, bis entsperrt ist.
+     */
+    private fun showLockCallOverlay(room: String, callType: String, autoAccept: Boolean) {
+        val container = rootContainer ?: return
+        if (lockCallOverlay == null) {
+            val overlay = buildLockCallOverlay(room, callType)
+            lockCallOverlay = overlay
+            container.addView(overlay)
+            // Sicherheitsnetz: legt der Anrufer auf und geht der Wegraeum-Push
+            // verloren, verschwindet das Deckblatt nach 35s von selbst (analog
+            // zum Notification-Timeout in IncomingCallNotifier).
+            val timeout = Runnable { declineFromLock(room, callType) }
+            lockCallTimeout = timeout
+            webView.postDelayed(timeout, 35_000L)
+        }
+        if (autoAccept) requestUnlockThenAccept(room, callType)
+    }
+
+    private fun buildLockCallOverlay(room: String, callType: String): View {
+        val layout = LinearLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            // Touches nicht an die verdeckte WebView durchreichen.
+            isClickable = true
+            isFocusable = true
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.aregoland_blue))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        val title = TextView(this).apply {
+            text = getString(R.string.call_incoming_title)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        val hint = TextView(this).apply {
+            text = getString(R.string.call_locked_hint)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(40))
+        }
+        // WCAG-AA: weisser Text auf gruen/rot ueber 4.5:1; Touch-Ziel >= 44dp.
+        val accept = lockCallButton(
+            getString(R.string.call_accept), 0xFF15803D.toInt(),
+        ) { requestUnlockThenAccept(room, callType) }
+        val decline = lockCallButton(
+            getString(R.string.call_decline), 0xFFB91C1C.toInt(),
+        ) { declineFromLock(room, callType) }
+        layout.addView(title)
+        layout.addView(hint)
+        layout.addView(accept)
+        layout.addView(decline)
+        return layout
+    }
+
+    private fun lockCallButton(label: String, bgColor: Int, onClick: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            contentDescription = label
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            minHeight = dp(56)
+            minimumHeight = dp(56)
+            minWidth = dp(220)
+            minimumWidth = dp(220)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(bgColor)
             }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+            setOnClickListener { onClick() }
+        }
+
+    /**
+     * Annehmen vom Sperrbildschirm: erst das Geraet entsperren, dann die WebView
+     * freigeben und den Anruf annehmen. Schlaegt das Entsperren fehl/wird
+     * abgebrochen, bleibt das Deckblatt stehen — die App bleibt verborgen.
+     */
+    private fun requestUnlockThenAccept(room: String, callType: String) {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || km == null || !km.isKeyguardLocked) {
+            dismissLockCallOverlay()
+            acceptCall(room, callType)
+            return
+        }
+        km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() {
+                dismissLockCallOverlay()
+                acceptCall(room, callType)
+            }
+            // onDismissCancelled/onDismissError: Deckblatt bleibt, App bleibt verborgen.
+        })
+    }
+
+    /** Ablehnen/verpasst vom Sperrbildschirm: Deckblatt weg, Auflegen-Signal, zurueck zum Sperrbildschirm. */
+    private fun declineFromLock(room: String, callType: String) {
+        dismissLockCallOverlay()
+        IncomingCallNotifier.cancel(applicationContext)
+        dispatchEvent(
+            "aregolandnative:call-rejected",
+            JSONObject().put("room", room).put("callType", callType),
+        )
+        moveTaskToBack(true)
+    }
+
+    /** Deckblatt entfernen und das Ueber-Sperrbildschirm-Flag wieder zuruecknehmen. */
+    private fun dismissLockCallOverlay() {
+        lockCallTimeout?.let { webView.removeCallbacks(it) }
+        lockCallTimeout = null
+        lockCallOverlay?.let { rootContainer?.removeView(it) }
+        lockCallOverlay = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(false)
+            setTurnScreenOn(false)
         }
     }
 
