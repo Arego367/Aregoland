@@ -46,6 +46,16 @@
     -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!--
+      Akku-Optimierung-Ausnahme (Aufgabe 435a). Ohne diese Ausnahme hält Android
+      im Doze-/Standby-Zustand (Bildschirm aus/gesperrt) selbst hochpriorisierte
+      FCM-Anruf-Pushes zurück, bis das Gerät wieder interaktiv wird — der Anruf
+      klingelt dann erst beim Entsperren. Anruf-Apps gelten als legitimer
+      Use-Case für REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (Play-Console-Prüfung),
+      analog zu USE_FULL_SCREEN_INTENT. Die App fragt die Ausnahme einmalig per
+      System-Dialog ab (MainActivity.maybeRequestBatteryExemption).
+    -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!--
       File-Picker fuer <input type="file"> im WebView (Support-Chat Screenshot-Upload, 2.3.1).
       Android 13+: feingranular nach Mediengruppen.
       Android <= 12 (maxSdkVersion=32): READ_EXTERNAL_STORAGE deckt denselben Zweck ab.

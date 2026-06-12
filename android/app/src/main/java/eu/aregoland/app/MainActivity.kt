@@ -1,6 +1,7 @@
 package eu.aregoland.app
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.text.method.LinkMovementMethod
 import android.text.util.Linkify
 import android.util.Log
@@ -269,6 +272,7 @@ class MainActivity : ComponentActivity() {
     private fun onFirstPageReady() {
         pageReady = true
         flushPendingScripts()
+        maybeRequestBatteryExemption()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -355,6 +359,60 @@ class MainActivity : ComponentActivity() {
                 km?.requestDismissKeyguard(this, null)
             }
         }
+    }
+
+    // 435a: Einmal pro Prozess gemerkt, damit der Dialog nicht bei jedem
+    // onPageFinished erneut auftaucht.
+    private var batteryExemptionPrompted = false
+
+    /**
+     * Bittet einmalig darum, Aregoland von der Akku-Optimierung auszunehmen
+     * (Aufgabe 435a). Ohne diese Ausnahme hält Android im Doze-/Standby-Zustand
+     * (Bildschirm gesperrt/aus) selbst hochpriorisierte FCM-Anruf-Pushes zurück
+     * — der eingehende Anruf klingelt dann erst beim Entsperren statt sofort.
+     *
+     * Wir zeigen zuerst eine kurze, alltagsdeutsche Erklärung und öffnen erst nach
+     * Zustimmung den System-Dialog (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).
+     * Gefragt wird nur, solange die Ausnahme noch nicht gilt UND der Nutzer nicht
+     * schon einmal „Später" gewählt hat (Flag in SharedPreferences) — kein Nerven.
+     */
+    private fun maybeRequestBatteryExemption() {
+        if (batteryExemptionPrompted) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_BATTERY_OPT_DISMISSED, false)) return
+        batteryExemptionPrompted = true
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.battery_opt_title)
+            .setMessage(R.string.battery_opt_message)
+            .setCancelable(true)
+            .setPositiveButton(R.string.battery_opt_confirm) { _, _ ->
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName"),
+                    )
+                    startActivity(intent)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "battery optimization request failed", t)
+                    // Fallback: allgemeine Einstellungsliste, falls der direkte
+                    // Dialog auf diesem Gerät nicht verfügbar ist.
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (t2: Throwable) {
+                        Log.w(TAG, "battery optimization settings unavailable", t2)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.battery_opt_later) { _, _ ->
+                // Einmal „Später" → nicht erneut fragen (über den System-Schalter
+                // in den Geräte-Einstellungen bleibt die Ausnahme jederzeit setzbar).
+                prefs.edit().putBoolean(KEY_BATTERY_OPT_DISMISSED, true).apply()
+            }
+            .show()
     }
 
     private fun maybeRequestNotificationPermission() {
@@ -504,6 +562,10 @@ class MainActivity : ComponentActivity() {
         private const val TAG = "MainActivity"
         /** Name des JS-Interfaces des Foto-Backup-Observers (Aufgabe 1228b). */
         const val NAME_PHOTO_BACKUP = "AregoPhotoBackup"
+        /** SharedPreferences für native Hüllen-Flags (435a). */
+        private const val PREFS_NAME = "aregoland_shell"
+        /** Nutzer hat die Akku-Optimierungs-Ausnahme einmal weggetippt (435a). */
+        private const val KEY_BATTERY_OPT_DISMISSED = "battery_opt_dismissed"
     }
 
     /**

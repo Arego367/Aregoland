@@ -10,6 +10,12 @@
     <string name="call_accept">Annehmen</string>
     <string name="call_decline">Ablehnen</string>
 
+    <!-- Akku-Optimierung-Ausnahme für zuverlässige Anrufe bei gesperrtem Handy (Aufgabe 435a) -->
+    <string name="battery_opt_title">Anrufe auch bei gesperrtem Handy</string>
+    <string name="battery_opt_message">Damit ein Anruf auch durchklingelt, wenn der Bildschirm aus oder gesperrt ist, darf Android Aregoland nicht in den Energiesparmodus schicken. Im nächsten Fenster bitte „Zulassen" wählen.</string>
+    <string name="battery_opt_confirm">Einstellung öffnen</string>
+    <string name="battery_opt_later">Später</string>
+
     <!-- Wetter-Widget (Aufgabe 1311) -->
     <string name="weather_widget_label">Aregoland-Wetter</string>
     <string name="weather_widget_description">Wetter am Heimat-Standort — Privacy-First, keine Werbung.</string>
