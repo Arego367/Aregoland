@@ -1155,6 +1155,30 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
     swContainer?.addEventListener('message', onSwMessage);
 
+    // ── Anruf-Wakeup aus der nativen Android-Hülle (440d) ─────────────────────
+    // Auf dem nativen Gerät läuft der Anruf-Push NICHT über den Service Worker,
+    // sondern über FCM in der App-Hülle. Die Hülle meldet das in die WebView:
+    //   • 'aregolandnative:call-incoming'  — Full-Screen-Intent bei gesperrtem/
+    //     geschlossenem Gerät bringt die App über den Sperrbildschirm.
+    //   • 'aregolandnative:push-wakeup'    — stiller Weck-Broadcast des FCM-Pushes;
+    //     bei _t:'call' trägt er die Anruf-Room-ID.
+    // Beide ziehen — wie der SW-Pfad oben — die Verbindung zum Anruf-Room sofort
+    // hoch, damit der eigentliche Anruf-Offer (über unseren verschlüsselten
+    // P2P-Kanal) ankommt und das Klingel-Banner mit dem Anrufer-Namen erscheint.
+    // Fehlte das, blieb beim gesperrten Gerät nach dem Entsperren nur der native
+    // Klingelton — ohne sichtbaren Anrufer (Aras: „ich konnte nicht sehen wer
+    // mich anruft, war nur der Ton da").
+    const onNativeCallIncoming = (ev: Event) => {
+      const room = (ev as CustomEvent<{ room?: string }>).detail?.room;
+      if (room) manager.ensureFreshConnection(room);
+    };
+    const onNativePushWakeup = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ _t?: string; room?: string }>).detail;
+      if (detail?._t === 'call' && detail.room) manager.ensureFreshConnection(detail.room);
+    };
+    window.addEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
+    window.addEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
+
     // ── MLS-Welcome Fan-Out (380a) ─────────────────────────────────────────
     // Der Gründer (auto-switch.ts, eine lib ohne Manager-Zugriff) feuert dieses
     // Event pro neuem Gerät. Wir bauen die 1:1-Pair-Room auf, senden das Welcome
@@ -1178,6 +1202,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     return () => {
       swContainer?.removeEventListener('message', onSwMessage);
+      window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
+      window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
       manager.disconnectAll();
     };
