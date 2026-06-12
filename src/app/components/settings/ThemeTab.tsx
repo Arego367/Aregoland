@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2 } from "lucide-react";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus } from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -18,7 +18,12 @@ import {
   DEFAULT_THEME,
   ACCENT_HUE,
   FONT_STACK,
+  loadThemeProfiles,
+  addThemeProfile,
+  deleteThemeProfile,
+  themesEqual,
   type ThemeConfig,
+  type SavedTheme,
   type AccentChoice,
   type TintChoice,
   type IconVivid,
@@ -27,6 +32,7 @@ import {
   type Roundness,
   type Density,
 } from "@/app/lib/theme";
+import { CenteredDialog, DialogTitle, ConfirmDialog } from "../ui/AppDialog";
 import {
   loadBackgroundSettings,
   saveBackgroundSettings,
@@ -48,7 +54,7 @@ interface ThemeTabProps {
   onOpenSearch: () => void;
 }
 
-type SectionKey = "appearance" | "fontsize" | "font" | "accent" | "background" | "bgimage" | "text" | "icons" | "roundness" | "density" | null;
+type SectionKey = "profiles" | "appearance" | "fontsize" | "font" | "accent" | "background" | "bgimage" | "text" | "icons" | "roundness" | "density" | null;
 
 // Repräsentative Swatch-Farbe (theme-unabhängig, nur zur Anzeige im Picker).
 // Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
@@ -136,6 +142,38 @@ export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSe
     });
   };
 
+  // Komplette Einstellung ersetzen (ein gespeichertes Theme übernehmen).
+  const applyConfig = (next: ThemeConfig) => {
+    setCfg(next);
+    applyTheme(next);
+    saveTheme(next);
+  };
+
+  // Benannte Themes (405e) — speichern, umschalten, löschen. Alles pro Gerät.
+  const [profiles, setProfiles] = useState<SavedTheme[]>(loadThemeProfiles);
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<SavedTheme | null>(null);
+
+  // Das gerade aktive Theme: das gespeicherte, dessen Stil-Parameter mit der
+  // aktuellen Einstellung übereinstimmen. Sobald der Nutzer etwas verstellt,
+  // passt keins mehr → nichts ist markiert (ungespeicherte Änderung).
+  const activeId = profiles.find((p) => themesEqual(p.config, cfg))?.id ?? null;
+
+  const handleSaveTheme = () => {
+    const name = newName.trim();
+    if (!name) return;
+    setProfiles(addThemeProfile(name, cfg));
+    setNewName("");
+    setSaveDialogOpen(false);
+  };
+
+  const handleDeleteTheme = () => {
+    if (!deleteTarget) return;
+    setProfiles(deleteThemeProfile(deleteTarget.id));
+    setDeleteTarget(null);
+  };
+
   // Hintergrundbild (405d) — bewusst NICHT Teil von ThemeConfig: das Bild bleibt
   // lokal und wandert beim Teilen nicht mit. Bild liegt in IndexedDB (async
   // geladen), die Stärke des Lesbarkeits-Schutzes in localStorage.
@@ -221,6 +259,74 @@ export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSe
           <NoticeBox tone="accent" icon={<Sparkles size={14} aria-hidden="true" />}>
             {t("settings.themeReadableNote")}
           </NoticeBox>
+
+          {/* Meine Themes (405e) — speichern, umschalten, löschen */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.themeProfiles")}
+            leading={<SectionTile icon={Bookmark} tone="violet" />}
+            isOpen={openSection === "profiles"}
+            onToggle={() => toggleSection("profiles")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.themeProfilesDesc")}</p>
+
+              {profiles.length === 0 ? (
+                <p className="text-xs text-fg-muted italic">{t("settings.themeProfilesEmpty")}</p>
+              ) : (
+                <ul className="space-y-2" aria-label={t("settings.themeProfiles")}>
+                  {profiles.map((p) => {
+                    const active = p.id === activeId;
+                    return (
+                      <li key={p.id} className="flex items-center gap-2">
+                        {/* Theme übernehmen — ganze Zeile, Touch-Ziel ≥ 44 px */}
+                        <button
+                          type="button"
+                          onClick={() => applyConfig(p.config)}
+                          aria-pressed={active}
+                          aria-label={t("settings.themeApply", { name: p.name })}
+                          className={`flex-1 flex items-center gap-2 min-h-[44px] px-3 rounded-xl border text-sm text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                            active
+                              ? "border-accent bg-accent/10 text-accent font-medium"
+                              : "border-line bg-surface-2 text-fg hover:brightness-110"
+                          }`}
+                        >
+                          <span className="w-5 shrink-0" aria-hidden="true">
+                            {active && <Check size={18} strokeWidth={3} />}
+                          </span>
+                          <span className="flex-1 truncate">{p.name}</span>
+                          {active && (
+                            <span className="text-[11px] uppercase tracking-wide">
+                              {t("settings.themeProfileActive")}
+                            </span>
+                          )}
+                        </button>
+                        {/* Löschen */}
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(p)}
+                          aria-label={t("settings.themeDeleteProfile", { name: p.name })}
+                          className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl border border-line text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              <Button
+                variant="secondary"
+                size="sm"
+                block
+                onClick={() => { setNewName(""); setSaveDialogOpen(true); }}
+              >
+                <Plus size={16} aria-hidden="true" />
+                {t("settings.themeSaveCurrent")}
+              </Button>
+            </div>
+          </CollapsibleSection>
 
           {/* Hell / Dunkel */}
           <CollapsibleSection
@@ -536,6 +642,57 @@ export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSe
 
         </div>
       </div>
+
+      {/* Theme speichern — Name eingeben (405e) */}
+      <CenteredDialog
+        open={saveDialogOpen}
+        onClose={() => setSaveDialogOpen(false)}
+        size="sm"
+      >
+        <div className="flex items-center gap-3 mb-3">
+          <div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet">
+            <Bookmark size={22} aria-hidden="true" />
+          </div>
+          <DialogTitle className="text-lg font-bold text-fg">{t("settings.themeSaveTitle")}</DialogTitle>
+        </div>
+        <p className="text-sm text-fg-muted mb-4 leading-relaxed">{t("settings.themeSaveDesc")}</p>
+        <input
+          type="text"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && newName.trim()) handleSaveTheme(); }}
+          placeholder={t("settings.themeNamePlaceholder")}
+          aria-label={t("settings.themeNameLabel")}
+          maxLength={40}
+          autoFocus
+          className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus:ring-1 focus:ring-accent mb-4"
+        />
+        <div className="flex gap-2">
+          <Button onClick={handleSaveTheme} disabled={!newName.trim()} block className="flex-1">
+            <Check size={14} aria-hidden="true" /> {t("settings.themeSaveConfirm")}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => setSaveDialogOpen(false)}
+            block
+            className="flex-1 border border-line"
+          >
+            {t("settings.cancel")}
+          </Button>
+        </div>
+      </CenteredDialog>
+
+      {/* Theme löschen — Bestätigung (405e) */}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title={t("settings.themeDeleteTitle")}
+        description={deleteTarget ? t("settings.themeDeleteDesc", { name: deleteTarget.name }) : ""}
+        confirmLabel={t("settings.themeDeleteConfirm")}
+        cancelLabel={t("settings.cancel")}
+        variant="destructive"
+        onConfirm={handleDeleteTheme}
+      />
     </div>
   );
 }

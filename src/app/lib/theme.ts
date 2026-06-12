@@ -13,6 +13,9 @@
 
 export const DARK_MODE_KEY = "aregoland_dark_mode";
 const THEME_KEY = "aregoland_theme";
+// Benannte Themes (405e): die gespeicherten Profile pro Gerät. Reine
+// Stil-Parameter (ThemeConfig) — kein Hintergrundbild, keine Personendaten.
+const THEME_PROFILES_KEY = "aregoland_theme_profiles";
 
 // Akzent-Farbton: dieselben 8 Töne wie die Icon-Palette (434b, gleiche OKLCH-L,
 // nur der Farbton variiert). „blue" ist der Default (Aras-Wunsch: mehr Blau).
@@ -177,4 +180,73 @@ export function applyTheme(cfg: ThemeConfig): void {
   // Animationen aus — Klasse spiegelt die prefers-reduced-motion-Regel
   // (theme.css) als Nutzer-Schalter; deckt alle CSS-Übergänge/-Animationen ab.
   html.classList.toggle("reduce-motion", cfg.reduceMotion);
+}
+
+// ---------------------------------------------------------------------------
+// Benannte Themes (405e): die aktuelle Einstellung als Theme speichern, mehrere
+// halten und umschalten. Alles pro Gerät in localStorage — KEIN Server, kein
+// Konto (schlank, EU-souverän). Ein Theme ist nur ein benannter Schnappschuss
+// der ThemeConfig (Stil-Parameter) — das Hintergrundbild (background.ts) gehört
+// bewusst NICHT dazu (bleibt lokal, wandert beim Teilen nicht mit).
+
+export interface SavedTheme {
+  id: string;
+  name: string;
+  config: ThemeConfig;
+}
+
+export function loadThemeProfiles(): SavedTheme[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(THEME_PROFILES_KEY) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    // Fehlende Felder gegen die Defaults auffüllen, damit ältere/teil-gefüllte
+    // Themes vollständig laden (wie loadTheme es für das aktive Theme tut).
+    return raw
+      .filter((p): p is SavedTheme => p && typeof p.id === "string" && typeof p.name === "string")
+      .map((p) => ({ id: p.id, name: p.name, config: { ...DEFAULT_THEME, ...p.config } }));
+  } catch {
+    return [];
+  }
+}
+
+function persistThemeProfiles(list: SavedTheme[]): void {
+  localStorage.setItem(THEME_PROFILES_KEY, JSON.stringify(list));
+}
+
+/** Neues benanntes Theme aus der gegebenen Einstellung anlegen; gibt die neue Liste zurück. */
+export function addThemeProfile(name: string, config: ThemeConfig): SavedTheme[] {
+  const list = loadThemeProfiles();
+  list.push({ id: crypto.randomUUID(), name, config: { ...config } });
+  persistThemeProfiles(list);
+  return list;
+}
+
+/** Ein gespeichertes Theme löschen; gibt die neue Liste zurück. */
+export function deleteThemeProfile(id: string): SavedTheme[] {
+  const list = loadThemeProfiles().filter((p) => p.id !== id);
+  persistThemeProfiles(list);
+  return list;
+}
+
+/** Ein gespeichertes Theme umbenennen; gibt die neue Liste zurück. */
+export function renameThemeProfile(id: string, name: string): SavedTheme[] {
+  const list = loadThemeProfiles().map((p) => (p.id === id ? { ...p, name } : p));
+  persistThemeProfiles(list);
+  return list;
+}
+
+/** Zwei Einstellungen vergleichen — so erkennt die UI das gerade aktive Theme. */
+export function themesEqual(a: ThemeConfig, b: ThemeConfig): boolean {
+  return (
+    a.dark === b.dark &&
+    a.accent === b.accent &&
+    a.bgTint === b.bgTint &&
+    a.textTint === b.textTint &&
+    a.iconVivid === b.iconVivid &&
+    a.fontSize === b.fontSize &&
+    a.font === b.font &&
+    a.roundness === b.roundness &&
+    a.density === b.density &&
+    a.reduceMotion === b.reduceMotion
+  );
 }
