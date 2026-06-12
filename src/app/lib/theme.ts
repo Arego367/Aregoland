@@ -250,3 +250,132 @@ export function themesEqual(a: ThemeConfig, b: ThemeConfig): boolean {
     a.reduceMotion === b.reduceMotion
   );
 }
+
+// ---------------------------------------------------------------------------
+// Theme teilen (405f): ein Theme SELBST-ENTHALTEND als kompakter Code/QR/Link
+// weitergeben — KEIN Server, kein Konto, offline-tauglich. Es wandern NUR die
+// Stil-Parameter mit (ThemeConfig), KEIN Hintergrundbild, kein Name, keine
+// Personendaten (Kinderschutz + Datenschutz). Das Hintergrundbild (background.ts)
+// bleibt rein lokal und reist nie mit.
+//
+// Format: Präfix "AT1" (Aregoland-Theme, Version 1) + 10 Dezimalziffern, je eine
+// pro Parameter in fester Reihenfolge. Jeder Wert ist der Index in der zugehörigen
+// Liste — alle Listen haben < 10 Einträge, daher genau eine Ziffer pro Feld.
+// Beispiel: "AT1" + "1052030110". Robust: unbekannte/zukünftige Indizes fallen
+// auf den Default zurück. Kommen Parameter dazu, wird die Version erhöht (AT2…),
+// alte Codes bleiben über den Default lesbar.
+
+export const THEME_SHARE_PREFIX = "AT1";
+
+// Feste Reihenfolge der Wert-Listen — das IST das Austausch-Format, also NICHT
+// umsortieren. Neue Werte nur hinten anhängen, damit alte Codes stabil bleiben.
+const SHARE_ACCENTS: AccentChoice[] = ["blue", "indigo", "violet", "teal", "cyan", "green", "amber", "pink"];
+const SHARE_TINTS: TintChoice[] = ["neutral", "blue", "green", "violet", "warm"];
+const SHARE_ICONS: IconVivid[] = ["standard", "vivid", "soft"];
+const SHARE_FONT_SIZES: FontSize[] = ["small", "normal", "large", "xlarge"];
+const SHARE_FONTS: FontChoice[] = ["system", "serif", "legible", "dyslexic"];
+const SHARE_ROUNDNESS: Roundness[] = ["square", "normal", "round"];
+const SHARE_DENSITY: Density[] = ["compact", "normal", "airy"];
+
+/** Theme in den kompakten, selbst-enthaltenden Teilen-Code wandeln. */
+export function encodeThemeShare(cfg: ThemeConfig): string {
+  const at = <V,>(list: V[], v: V): number => Math.max(0, list.indexOf(v));
+  const digits = [
+    cfg.dark ? 1 : 0,
+    at(SHARE_ACCENTS, cfg.accent),
+    at(SHARE_TINTS, cfg.bgTint),
+    at(SHARE_TINTS, cfg.textTint),
+    at(SHARE_ICONS, cfg.iconVivid),
+    at(SHARE_FONT_SIZES, cfg.fontSize),
+    at(SHARE_FONTS, cfg.font),
+    at(SHARE_ROUNDNESS, cfg.roundness),
+    at(SHARE_DENSITY, cfg.density),
+    cfg.reduceMotion ? 1 : 0,
+  ];
+  return THEME_SHARE_PREFIX + digits.join("");
+}
+
+/**
+ * Einen geteilten Theme-Code lesen. Nimmt den reinen Code ("AT1…") ODER einen
+ * Text, der ihn enthält (z.B. den Link „https://…/?theme=AT1…") — so funktioniert
+ * Einfügen genauso wie Scannen. Gibt eine vollständige ThemeConfig zurück
+ * (fehlende/unbekannte Werte fallen auf den Default) oder null, wenn kein
+ * gültiger Code enthalten ist.
+ */
+export function decodeThemeShare(input: string): ThemeConfig | null {
+  const m = input.match(/AT1(\d{10})/);
+  if (!m) return null;
+  const d = m[1].split("").map(Number);
+  const pick = <V,>(list: V[], i: number, fallback: V): V => list[i] ?? fallback;
+  return {
+    dark: d[0] === 1,
+    accent: pick(SHARE_ACCENTS, d[1], DEFAULT_THEME.accent),
+    bgTint: pick(SHARE_TINTS, d[2], DEFAULT_THEME.bgTint),
+    textTint: pick(SHARE_TINTS, d[3], DEFAULT_THEME.textTint),
+    iconVivid: pick(SHARE_ICONS, d[4], DEFAULT_THEME.iconVivid),
+    fontSize: pick(SHARE_FONT_SIZES, d[5], DEFAULT_THEME.fontSize),
+    font: pick(SHARE_FONTS, d[6], DEFAULT_THEME.font),
+    roundness: pick(SHARE_ROUNDNESS, d[7], DEFAULT_THEME.roundness),
+    density: pick(SHARE_DENSITY, d[8], DEFAULT_THEME.density),
+    reduceMotion: d[9] === 1,
+  };
+}
+
+/**
+ * Selbst-enthaltender Teilen-Link mit dem Code im `theme`-Parameter. Feste
+ * Produktiv-Domain wie bei Kontakt-/Haus-Links (QRCodeScreen, SpacesScreen),
+ * damit der Link überall auf die echte App zeigt — App.tsx liest `?theme=` aus.
+ */
+export function buildThemeShareUrl(cfg: ThemeConfig): string {
+  return `https://aregoland.de/?theme=${encodeThemeShare(cfg)}`;
+}
+
+// i18n-Schlüssel pro Parameter-Wert — für die Vorschau („was steckt im Theme")
+// in ThemeTab und im Link-Dialog. Explizite Maps statt abgeleiteter Namen, weil
+// die Schlüssel nicht durchgängig dem Wert folgen (z.B. fontSizeXLarge).
+const TINT_KEY: Record<TintChoice, string> = {
+  neutral: "themeColorNeutral", blue: "themeColorBlue", green: "themeColorGreen",
+  violet: "themeColorViolet", warm: "themeColorWarm",
+};
+const ACCENT_KEY: Record<AccentChoice, string> = {
+  blue: "themeColorBlue", indigo: "themeColorIndigo", violet: "themeColorViolet",
+  teal: "themeColorTeal", cyan: "themeColorCyan", green: "themeColorGreen",
+  amber: "themeColorAmber", pink: "themeColorPink",
+};
+const ICON_KEY: Record<IconVivid, string> = {
+  soft: "themeVividSoft", standard: "themeVividStandard", vivid: "themeVividVivid",
+};
+const FONT_SIZE_KEY: Record<FontSize, string> = {
+  small: "fontSizeSmall", normal: "fontSizeNormal", large: "fontSizeLarge", xlarge: "fontSizeXLarge",
+};
+const FONT_KEY: Record<FontChoice, string> = {
+  system: "fontSystem", serif: "fontSerif", legible: "fontLegible", dyslexic: "fontDyslexic",
+};
+const ROUNDNESS_KEY: Record<Roundness, string> = {
+  square: "roundnessSquare", normal: "roundnessNormal", round: "roundnessRound",
+};
+const DENSITY_KEY: Record<Density, string> = {
+  compact: "densityCompact", normal: "densityNormal", airy: "densityAiry",
+};
+
+/**
+ * Klartext-Zusammenfassung eines Themes für die Vorschau: pro Zeile ein
+ * Label-Schlüssel + ein Wert-Schlüssel (beide i18n, `settings.`-Namensraum).
+ * Die Komponente übersetzt — so sieht der Empfänger genau, was übernommen wird,
+ * bevor er tippt (Transparenz + Barrierefreiheit).
+ */
+export function themeShareSummary(cfg: ThemeConfig): { labelKey: string; valueKey: string }[] {
+  const s = (k: string) => `settings.${k}`;
+  return [
+    { labelKey: s("themeAppearance"), valueKey: s(cfg.dark ? "appearanceDark" : "appearanceLight") },
+    { labelKey: s("themeAccent"), valueKey: s(ACCENT_KEY[cfg.accent]) },
+    { labelKey: s("themeBackground"), valueKey: s(TINT_KEY[cfg.bgTint]) },
+    { labelKey: s("themeText"), valueKey: s(TINT_KEY[cfg.textTint]) },
+    { labelKey: s("themeIcons"), valueKey: s(ICON_KEY[cfg.iconVivid]) },
+    { labelKey: s("themeFontSize"), valueKey: s(FONT_SIZE_KEY[cfg.fontSize]) },
+    { labelKey: s("themeFont"), valueKey: s(FONT_KEY[cfg.font]) },
+    { labelKey: s("themeRoundness"), valueKey: s(ROUNDNESS_KEY[cfg.roundness]) },
+    { labelKey: s("themeDensity"), valueKey: s(DENSITY_KEY[cfg.density]) },
+    { labelKey: s("themeMotion"), valueKey: s(cfg.reduceMotion ? "themeShareMotionOff" : "themeShareMotionOn") },
+  ];
+}

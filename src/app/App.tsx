@@ -46,6 +46,8 @@ import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
 import { ContactShareDialog } from "@/app/components/ContactShareDialog";
 import { ContactLinkDialog } from "@/app/components/ContactLinkDialog";
+import ThemeLinkDialog from "@/app/components/ThemeLinkDialog";
+import { decodeThemeShare, type ThemeConfig } from "@/app/lib/theme";
 import { ContactDeliveryPromptDialog } from "@/app/components/ContactDeliveryPromptDialog";
 import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
@@ -123,6 +125,8 @@ export default function App() {
   const [contactShareDetail, setContactShareDetail] = useState<IncomingContactShare | null>(null);
   /** 328: Über `?qr=` geöffneter Kontakt-Teilen-Link → Hinzufügen-Dialog. */
   const [linkContactPayload, setLinkContactPayload] = useState<ContactSharePayload | null>(null);
+  // 405f: über `?theme=` geöffnetes, selbst-enthaltendes Theme (Vorschau-Dialog).
+  const [linkTheme, setLinkTheme] = useState<ThemeConfig | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   // 1258 Sub c: App-Sperre (Biometrie/PIN). Beim Cold-Start blockiert, bis
   // entsperrt — wenn keine Sperre aktiv ist, direkt offen.
@@ -414,6 +418,21 @@ export default function App() {
       setPendingSpaceInvite(invite);
       setCurrentScreen("spaces");
     }
+  }, []);
+
+  // 405f: Theme-Teilen-Link (`https://aregoland.de/?theme=…`). Selbst-enthaltend
+  // (Code steckt im Link, kein Server). Nicht ans Onboarding gebunden — ein Theme
+  // ist rein kosmetisch und trägt keine Personendaten. Einmal auslesen, den
+  // Vorschau-Dialog öffnen und den Parameter aus der URL streichen.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const theme = params.get("theme");
+    if (!theme) return;
+    const cfg = decodeThemeShare(theme);
+    params.delete("theme");
+    const rest = params.toString();
+    window.history.replaceState({}, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+    if (cfg) setLinkTheme(cfg);
   }, []);
 
   // 1311: Wetter-Widget — Standort einmal pushen + Native-Open-Event-Listener.
@@ -1611,6 +1630,9 @@ export default function App() {
           setToast({ text: i18n.t('contactLink.addedToast', { name }), type: 'info' });
         }}
       />
+
+      {/* 405f: Vorschau-Dialog auf einen geöffneten Theme-Teilen-Link (`?theme=…`). */}
+      <ThemeLinkDialog config={linkTheme} onClose={() => setLinkTheme(null)} />
 
       {/* 371c: Hinweis-Karte „Kontakt jetzt zustellen?" für Touch-Konten
           (Passkey/Keystore) — eine offline gebliebene Kontakt-Anfrage wird

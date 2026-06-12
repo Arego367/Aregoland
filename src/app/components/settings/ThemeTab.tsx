@@ -1,6 +1,8 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus } from "lucide-react";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Download, Camera, Copy, X, AlertCircle, XCircle } from "lucide-react";
+import QRCode from "react-qr-code";
+import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -10,7 +12,9 @@ import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
+import Tabs from "../Tabs";
 import Button from "../Button";
+import ThemeSharePreview from "../ThemeSharePreview";
 import {
   loadTheme,
   saveTheme,
@@ -22,6 +26,9 @@ import {
   addThemeProfile,
   deleteThemeProfile,
   themesEqual,
+  encodeThemeShare,
+  decodeThemeShare,
+  buildThemeShareUrl,
   type ThemeConfig,
   type SavedTheme,
   type AccentChoice,
@@ -54,7 +61,7 @@ interface ThemeTabProps {
   onOpenSearch: () => void;
 }
 
-type SectionKey = "profiles" | "appearance" | "fontsize" | "font" | "accent" | "background" | "bgimage" | "text" | "icons" | "roundness" | "density" | null;
+type SectionKey = "profiles" | "share" | "appearance" | "fontsize" | "font" | "accent" | "background" | "bgimage" | "text" | "icons" | "roundness" | "density" | null;
 
 // Repräsentative Swatch-Farbe (theme-unabhängig, nur zur Anzeige im Picker).
 // Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
@@ -122,6 +129,250 @@ function SwatchPicker<V extends string>({
         );
       })}
     </div>
+  );
+}
+
+/**
+ * Theme teilen (405f): das aktuelle Aussehen selbst-enthaltend weitergeben
+ * (Code/QR/Link, KEIN Server) und ein geteiltes Theme mit Vorschau übernehmen.
+ * Es wandern nur Stil-Parameter mit — kein Hintergrundbild, keine Personendaten.
+ */
+function ThemeShareSection({
+  cfg,
+  onApply,
+  isOpen,
+  onToggle,
+}: {
+  cfg: ThemeConfig;
+  onApply: (next: ThemeConfig) => void;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const [tab, setTab] = useState<"share" | "receive">("share");
+
+  // ── Weitergeben ──────────────────────────────────────────────────────────
+  const code = encodeThemeShare(cfg);
+  const url = buildThemeShareUrl(cfg);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+
+  const copy = async (what: "code" | "link", text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+      setTimeout(() => setCopied(null), 2000);
+    } catch { /* Zwischenablage nicht verfügbar — Nutzer kann den Code ablesen */ }
+  };
+
+  const shareLink = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: t("settings.themeShare"), url });
+        return;
+      } catch { /* abgebrochen oder nicht unterstützt → auf Kopieren zurückfallen */ }
+    }
+    copy("link", url);
+  };
+
+  // ── Übernehmen ───────────────────────────────────────────────────────────
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState<ThemeConfig | null>(null);
+  const [applied, setApplied] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const scanRegionId = "theme-share-qr-scan";
+
+  const stopScanner = useCallback(async () => {
+    if (scannerRef.current) {
+      try { await scannerRef.current.stop(); } catch { /* ignore */ }
+      try { scannerRef.current.clear(); } catch { /* ignore */ }
+      scannerRef.current = null;
+    }
+    setScanning(false);
+  }, []);
+
+  const tryDecode = (raw: string) => {
+    const cfgIn = decodeThemeShare(raw);
+    if (!cfgIn) { setError(t("settings.themeShareInvalid")); return; }
+    setError("");
+    setPreview(cfgIn);
+  };
+
+  const startScanner = useCallback(async () => {
+    setError("");
+    setScanning(true);
+    await new Promise((r) => setTimeout(r, 200));
+    try {
+      const scanner = new Html5Qrcode(scanRegionId);
+      scannerRef.current = scanner;
+      await scanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => {
+          const cfgIn = decodeThemeShare(decodedText.trim());
+          stopScanner();
+          if (!cfgIn) { setError(t("settings.themeShareInvalid")); return; }
+          setError("");
+          setPreview(cfgIn);
+        },
+        () => { /* Scan-Fehlschläge ignorieren */ },
+      );
+    } catch {
+      setError(t("settings.themeShareCameraError"));
+      setScanning(false);
+    }
+  }, [stopScanner, t]);
+
+  // Beim Wechsel des Reiters / Schließen den Scanner aufräumen.
+  useEffect(() => { if (tab !== "receive") stopScanner(); }, [tab, stopScanner]);
+  useEffect(() => () => { stopScanner(); }, [stopScanner]);
+
+  const applyPreview = () => {
+    if (!preview) return;
+    onApply(preview);
+    setApplied(true);
+    setPreview(null);
+    setInput("");
+  };
+
+  const resetReceive = () => { setPreview(null); setApplied(false); setError(""); setInput(""); };
+
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.themeShare")}
+      leading={<SectionTile icon={Share2} tone="cyan" />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3 space-y-3">
+        <p className="text-xs text-fg-muted">{t("settings.themeShareDesc")}</p>
+
+        <Tabs<"share" | "receive">
+          value={tab}
+          onChange={(v) => { setTab(v); setError(""); }}
+          ariaLabel={t("settings.themeShare")}
+          options={[
+            { value: "share", label: t("settings.themeShareTabShare"), icon: Share2 },
+            { value: "receive", label: t("settings.themeShareTabReceive"), icon: Download },
+          ]}
+        />
+
+        {tab === "share" ? (
+          <div className="space-y-3">
+            {/* QR-Bild des Teilen-Links */}
+            <div className="flex flex-col items-center gap-2">
+              <div className="bg-white p-4 rounded-2xl" aria-hidden="true">
+                <QRCode value={url} size={170} bgColor="#fff" fgColor="#111827" />
+              </div>
+              <p className="text-xs text-fg-muted text-center">{t("settings.themeShareQrHint")}</p>
+            </div>
+
+            {/* Code zum Ablesen/Einfügen + Kopieren */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-fg">{t("settings.themeShareCode")}</p>
+              <div className="flex items-center gap-2 bg-surface-2 border border-line rounded-xl px-3 py-2">
+                <span className="flex-1 font-mono text-sm text-fg tracking-wide break-all">{code}</span>
+                <button
+                  type="button"
+                  onClick={() => copy("code", code)}
+                  aria-label={t("settings.themeShareCopyCode")}
+                  className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg text-fg-muted hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {copied === "code" ? <Check size={16} className="text-green-500" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                </button>
+              </div>
+              <p className="text-xs text-fg-muted">{t("settings.themeShareCodeHint")}</p>
+            </div>
+
+            <Button variant="secondary" size="sm" block onClick={shareLink}>
+              <Share2 size={16} aria-hidden="true" />
+              {copied === "link" ? t("settings.themeShareLinkCopied") : t("settings.themeShareLink")}
+            </Button>
+
+            <NoticeBox tone="info" icon={<Sparkles size={14} aria-hidden="true" />}>
+              {t("settings.themeSharePrivacy")}
+            </NoticeBox>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {applied ? (
+              <div className="flex flex-col items-center text-center gap-3 py-4">
+                <div className="w-14 h-14 rounded-full bg-green-500/15 flex items-center justify-center">
+                  <Check size={28} className="text-green-500" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-medium text-fg">{t("settings.themeShareApplied")}</p>
+                <p className="text-xs text-fg-muted">{t("settings.themeShareAppliedDesc")}</p>
+                <Button variant="secondary" size="sm" onClick={resetReceive}>{t("common.done")}</Button>
+              </div>
+            ) : preview ? (
+              <div className="space-y-3">
+                <p className="text-xs text-fg-muted">{t("settings.themeSharePreviewDesc")}</p>
+                <ThemeSharePreview config={preview} />
+                <div className="flex gap-2">
+                  <Button block className="flex-1" onClick={applyPreview}>
+                    <Check size={16} aria-hidden="true" />
+                    {t("settings.themeShareApply")}
+                  </Button>
+                  <Button variant="secondary" block className="flex-1 border border-line" onClick={resetReceive}>
+                    <XCircle size={16} aria-hidden="true" />
+                    {t("settings.themeShareDiscard")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs text-fg-muted">{t("settings.themeShareScanHint")}</p>
+
+                {/* Code/Link einfügen */}
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={input}
+                    onChange={(e) => { setInput(e.target.value); setError(""); }}
+                    onKeyDown={(e) => { if (e.key === "Enter" && input.trim()) tryDecode(input.trim()); }}
+                    placeholder={t("settings.themeShareInputPlaceholder")}
+                    aria-label={t("settings.themeShareInputLabel")}
+                    className="flex-1 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  />
+                  <Button size="sm" onClick={() => tryDecode(input.trim())} disabled={!input.trim()}>
+                    {t("settings.themeShareRead")}
+                  </Button>
+                </div>
+
+                {/* QR scannen */}
+                {scanning ? (
+                  <div className="relative rounded-2xl overflow-hidden border border-line bg-black">
+                    <div id={scanRegionId} className="w-full" />
+                    <button
+                      type="button"
+                      onClick={stopScanner}
+                      aria-label={t("common.close")}
+                      className="absolute top-2 end-2 z-10 w-11 h-11 flex items-center justify-center rounded-lg bg-black/60 text-white hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <X size={18} aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <Button variant="secondary" size="sm" block onClick={startScanner}>
+                    <Camera size={16} aria-hidden="true" />
+                    {t("settings.themeShareOpenCamera")}
+                  </Button>
+                )}
+
+                {error && (
+                  <div role="alert" className="flex items-center gap-2 bg-danger/10 border border-danger/20 rounded-xl px-3 py-2">
+                    <AlertCircle size={14} className="text-danger shrink-0" aria-hidden="true" />
+                    <p className="text-xs text-danger">{error}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </CollapsibleSection>
   );
 }
 
@@ -327,6 +578,14 @@ export default function ThemeTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSe
               </Button>
             </div>
           </CollapsibleSection>
+
+          {/* Theme teilen (405f) — Code/QR/Link, selbst-enthaltend, kein Server */}
+          <ThemeShareSection
+            cfg={cfg}
+            onApply={applyConfig}
+            isOpen={openSection === "share"}
+            onToggle={() => toggleSection("share")}
+          />
 
           {/* Hell / Dunkel */}
           <CollapsibleSection
