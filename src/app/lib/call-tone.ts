@@ -1,21 +1,30 @@
 /**
- * Anruf-Toene — synthetisierter Klingelton (eingehend) + Rufton (Anrufer).
+ * Anruf-Toene — Klingelton (eingehend) + Rufton (Anrufer).
  *
- * Web-Audio-Synthese statt Audio-Datei: kein Asset noetig, beliebig loop-faehig,
- * lautstaerke-/musterbar pro Seite. Eigenbau-Default fuer Code-Schichten —
- * das Klingel-Muster selbst ist kein Standard-Format, sondern reiner Ton.
+ * EINGEHEND (440f): In der nativen Android-Huelle wird der ECHTE Standard-
+ * Klingelton des Geraets abgespielt — exakt derselbe Ton wie die System-Anruf-
+ * Benachrichtigung im Hintergrund (siehe IncomingCallNotifier / RingtonePlayer).
+ * Im Vordergrund zeigt die App ihr eigenes Banner OHNE System-Benachrichtigung,
+ * darum holt sie den Standard-Klingelton ueber die native Bruecke. So klingt es
+ * immer wie das gewohnte Handy — kein synthetisierter Eigenbau-Ton, der wie ein
+ * Warnton (NINA-Katastrophenwarnung) wirkte.
  *
- * Klang-Prinzip (440d): Der Ton TRILLERT schnell zwischen zwei Frequenzen
+ * Ohne native Huelle (Browser/Desktop) gibt es keinen Geraete-Klingelton —
+ * dort faellt der EINGEHEND-Ton auf die Web-Audio-Synthese zurueck. Der RUFTON
+ * (Anrufer hoert „es klingelt beim anderen") ist KEIN Geraete-Ton, sondern der
+ * klassische, leise 440/480-Hz-Wechselton und bleibt immer synthetisiert.
+ *
+ * Synthese-Prinzip (440d): Der Ton TRILLERT schnell zwischen zwei Frequenzen
  * ("Ring-Ring") statt zwei dissonante Frequenzen gleichzeitig als Dauerton zu
- * halten. Gleichzeitige Toene erzeugen ein rauhes Schweben (Beat-Frequenz), das
- * wie ein Warn-/Alarmton (z.B. NINA-Katastrophenwarnung) klingt — genau das war
- * der Fehler. Ein Triller ist der klassische, sofort als Telefon erkennbare Klang.
+ * halten — Letzteres erzeugt ein rauhes Schweben, das wie ein Alarmton klingt.
  *
  * EAA: Der Ton ist NUR die Hoer-Variante. Visuelles Pulsieren + Vibration
  * laufen in der UI unabhaengig weiter (siehe IncomingCallBanner / CallOverlay).
  * Daher wird der Ton bei nicht verfuegbarem/gesperrtem AudioContext einfach
  * still uebersprungen — die Alternativen tragen das Signal.
  */
+
+import { nativeStartRingtone, nativeStopRingtone } from '@/app/lib/native/bridge';
 
 export type CallToneKind = 'incoming' | 'ringback';
 
@@ -68,10 +77,23 @@ export class CallTone {
   private ctx: AudioContext | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private active = false;
+  /** True wenn statt der Web-Audio-Synthese der native Geraete-Klingelton laeuft. */
+  private nativeRingtone = false;
 
   /** Klingeln starten. Mehrfaches start() ist ein No-Op. */
   start(kind: CallToneKind): void {
     if (this.active || typeof window === 'undefined') return;
+
+    // 440f: Eingehender Anruf im Vordergrund klingt mit dem ECHTEN Standard-
+    // Klingelton des Geraets (native Huelle) — gleicher Ton wie die System-
+    // Anruf-Benachrichtigung im Hintergrund. Nur eingehend: der Rufton bleibt
+    // der klassische synthetisierte Wechselton (kein Geraete-Klingelton).
+    if (kind === 'incoming' && nativeStartRingtone()) {
+      this.active = true;
+      this.nativeRingtone = true;
+      return;
+    }
+
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
     try {
@@ -145,6 +167,10 @@ export class CallTone {
   /** Klingeln stoppen und Ressourcen freigeben. */
   stop(): void {
     this.active = false;
+    if (this.nativeRingtone) {
+      nativeStopRingtone();
+      this.nativeRingtone = false;
+    }
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;

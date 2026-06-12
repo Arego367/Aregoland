@@ -41,6 +41,9 @@ interface NativeBridgeApi {
   openPlayStore?(): boolean;
   // Aufgabe 1261d: Play-Integrity-Token-Anforderung (asynchron, Result-JSON).
   requestPlayIntegrityToken?(nonceB64: string): string;
+  // Aufgabe 440f: Standard-Geräte-Klingelton im Vordergrund (geloopt) abspielen/stoppen.
+  startRingtone?(): void;
+  stopRingtone?(): void;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
@@ -144,6 +147,27 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('focus', recheck);
   };
+}
+
+// ── Standard-Klingelton im Vordergrund (Aufgabe 440f) ────────────────────────
+
+/**
+ * Startet den ECHTEN Standard-Klingelton des Geräts (geloopt) über die native
+ * Hülle — derselbe Ton wie die System-Anruf-Benachrichtigung im Hintergrund.
+ * Gibt false zurück, wenn keine native Hülle vorhanden ist (Browser/Desktop) —
+ * dann fällt der Aufrufer auf den synthetisierten Ton zurück.
+ */
+export function nativeStartRingtone(): boolean {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.startRingtone || !api?.stopRingtone) return false;
+  try { api.startRingtone(); return true; } catch { return false; }
+}
+
+/** Stoppt den nativen Standard-Klingelton. No-Op im Browser. */
+export function nativeStopRingtone(): void {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.stopRingtone) return;
+  try { api.stopRingtone(); } catch { /* ignore */ }
 }
 
 // ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────────

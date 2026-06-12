@@ -173,6 +173,23 @@ class NativeBridge(private val ctx: Context) {
         return PushTokenStore.getToken(ctx) ?: ""
     }
 
+    // ── Standard-Klingelton im Vordergrund (Aufgabe 440f) ────────────────────
+    //
+    // Spielt den ECHTEN Standard-Klingelton des Geraets geloopt ab — fuer das
+    // In-App-Anruf-Banner, wenn die App offen ist. Gleicher Klang wie die
+    // System-Anruf-Benachrichtigung im Hintergrund, kein synthetisierter
+    // Eigenbau-Ton. stopRingtone() beendet ihn (annehmen/ablehnen/Timeout).
+
+    @JavascriptInterface
+    fun startRingtone() {
+        try { RingtonePlayer.start(ctx) } catch (t: Throwable) { Log.w(TAG, "startRingtone failed", t) }
+    }
+
+    @JavascriptInterface
+    fun stopRingtone() {
+        try { RingtonePlayer.stop() } catch (t: Throwable) { Log.w(TAG, "stopRingtone failed", t) }
+    }
+
     // ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────
     //
     // ECDSA-P-256-Schluessel im AndroidKeyStore — der private Teil verlaesst die
