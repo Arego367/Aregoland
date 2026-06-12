@@ -23,13 +23,14 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Aregoland-Wetter-Widget (Aufgabe 1311, Größen 1x1..4x4 in Aufgabe 411).
+ * Aregoland-Wetter-Widget (Aufgabe 1311, Größen 1x1..4x4 in Aufgabe 411,
+ * bis 5x5 in Aufgabe 436).
  *
  * Standort wird von der WebView via [eu.aregoland.app.NativeBridge.setWeatherWidgetLocation]
  * in SharedPreferences gelegt — das Widget hat keinen Zugriff auf localStorage
  * der WebView, deshalb der explizite Hand-over.
  *
- * Das Widget ist von 1x1 bis 4x4 frei skalierbar. Je nach Größe zeigt es
+ * Das Widget ist von 1x1 bis 5x5 frei skalierbar. Je nach Größe zeigt es
  * unterschiedlich viel:
  *  - SMALL  (eine Zellen-Dimension ≤ 1): Emoji + Temperatur
  *  - MEDIUM (2x2):                        + Ort + „aktualisiert"
