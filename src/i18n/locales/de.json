@@ -1535,6 +1535,8 @@
     "hangup": "Auflegen",
     "noCamera": "Keine Kamera",
     "cameraUnavailable": "Kamera nicht verfügbar — nur Audio",
+    "dialing": "Wird angerufen …",
+    "cancel": "Abbrechen",
     "ringing": "Es klingelt …",
     "incomingVideo": "Eingehender Videoanruf",
     "incomingAudio": "Eingehender Anruf",

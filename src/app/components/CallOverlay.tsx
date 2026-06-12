@@ -17,7 +17,10 @@ import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCa
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
 // diesem State weiter, bis der Eltern-Container es ausblendet.
-export type CallState = 'idle' | 'ringing' | 'incoming' | 'connecting' | 'active' | 'ended';
+// 'dialing' = ausgehender Anruf, P2P-Verbindung steht noch nicht (Empfänger wird
+// geweckt). Sofort nach dem Tippen auf „Anrufen" sichtbar, mit Abbrechen, bis der
+// echte Anruf startet ('ringing') oder es scheitert.
+export type CallState = 'idle' | 'dialing' | 'ringing' | 'incoming' | 'connecting' | 'active' | 'ended';
 export type CallType = 'audio' | 'video';
 
 interface CallOverlayProps {
@@ -241,10 +244,10 @@ export default function CallOverlay({
   // 'incoming' → Klingelton (nur wenn Ruhe-Regeln es erlauben). Hör-Variante;
   // Status-Text + Avatar tragen das Signal visuell.
   useEffect(() => {
-    const wantsRing = callState === 'ringing' || (callState === 'incoming' && soundEnabled);
+    const wantsRing = callState === 'dialing' || callState === 'ringing' || (callState === 'incoming' && soundEnabled);
     if (!wantsRing) return;
     const tone = new CallTone();
-    tone.start(callState === 'ringing' ? 'ringback' : 'incoming');
+    tone.start(callState === 'incoming' ? 'incoming' : 'ringback');
     return () => tone.stop();
   }, [callState, soundEnabled]);
 
@@ -422,6 +425,7 @@ export default function CallOverlay({
           </div>
           <h2 className="text-2xl font-bold text-white">{contactName}</h2>
           <p className="text-gray-400 text-sm">
+            {callState === 'dialing' && t('call.dialing')}
             {callState === 'ringing' && t('call.ringing')}
             {callState === 'incoming' && (callType === 'video' ? t('call.incomingVideo') : t('call.incomingAudio'))}
             {callState === 'connecting' && t('call.connecting')}
@@ -475,6 +479,17 @@ export default function CallOverlay({
                 >
                   <Phone size={28} aria-hidden="true" />
                 </Button>
+              </div>
+            ) : callState === 'dialing' ? (
+              /* Ausgehend, noch nicht verbunden: nur Abbrechen — Stummschalten/Kamera
+                 ergeben ohne eigenen Stream noch keinen Sinn. */
+              <div className="flex justify-center">
+                <ControlButton
+                  icon={<PhoneOff size={24} aria-hidden="true" />}
+                  onClick={onHangup}
+                  danger
+                  label={t('call.cancel')}
+                />
               </div>
             ) : (
               <CallControls

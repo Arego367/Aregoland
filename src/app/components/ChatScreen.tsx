@@ -484,6 +484,10 @@ export default function ChatScreen({
   // ── Anruf-State (via CallManager) ──────────────────────────────────────────
   const [callState, setCallState] = useState<CallState>('idle');
   const [callType, setCallType] = useState<CallType>('audio');
+  // 435b: true ab dem Tippen auf „Anrufen" bis der echte Anruf startet
+  // (callState verlässt 'idle') oder es abgebrochen wird / scheitert. Trägt den
+  // sofortigen ausgehenden Anruf-Bildschirm, solange die P2P-Verbindung noch steht.
+  const [outgoingDialing, setOutgoingDialing] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
@@ -657,6 +661,24 @@ export default function ChatScreen({
     }
   }, []);
 
+  // 435b: Ausgehenden Wähl-Zustand beenden. cancelWake=true räumt zusätzlich die
+  // beim Empfänger schon klingelnde Wach-Benachrichtigung weg (Anrufer bricht ab,
+  // bevor der Empfänger angenommen hat) — sonst klingelt ein geschlossenes Gerät
+  // endlos. Greift, solange noch kein echter Anruf läuft (callState === 'idle').
+  const endOutgoingDialing = useCallback((cancelWake: boolean) => {
+    clearPendingCall();
+    setOutgoingDialing(false);
+    if (cancelWake && outgoingWakeRef.current) {
+      outgoingWakeRef.current = false;
+      if (!isGroup) {
+        const identity = loadIdentity();
+        if (identity) {
+          void sendCallCancelPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
+        }
+      }
+    }
+  }, [clearPendingCall, isGroup, chatId, roomId]);
+
   // Nutzer löst einen Anruf aus (84a): Empfänger per Anruf-Push wecken (auch bei
   // geschlossener/gesperrter App), dann den P2P-Offer starten — bzw. vormerken,
   // bis die Verbindung steht. Der woken Empfänger reconnectet, der vorgemerkte
@@ -666,6 +688,11 @@ export default function ChatScreen({
       showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
       return;
     }
+    // 435b: Sofort sichtbares Feedback — ausgehender Anruf-Bildschirm noch bevor
+    // P2P steht. Wird gelöscht, sobald der echte Anruf startet (callState-Effekt)
+    // oder abgebrochen wird / der Timeout greift.
+    setCallType(type);
+    setOutgoingDialing(true);
     if (!isGroup) {
       const identity = loadIdentity();
       if (identity) {
@@ -693,11 +720,12 @@ export default function ChatScreen({
           'Empfänger konnte nicht erreicht werden — gleich nochmal versuchen.',
           'warning',
         );
-        pendingCallTypeRef.current = null;
-        pendingCallTimerRef.current = null;
+        // 435b: Wähl-Bildschirm schließen und die Wach-Benachrichtigung beim
+        // nie-erreichten Empfänger wegräumen.
+        endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [chatLockReason, isGroup, chatId, roomId, p2pStatus, startCall, showToast]);
+  }, [chatLockReason, isGroup, chatId, roomId, p2pStatus, startCall, showToast, endOutgoingDialing]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -720,6 +748,13 @@ export default function ChatScreen({
 
   // Beim Unmount oder Chat-Wechsel Pending-Anruf verwerfen
   useEffect(() => () => clearPendingCall(), [clearPendingCall, chatId]);
+
+  // 435b: Sobald der echte Anruf läuft (CallManager verlässt 'idle'), den
+  // vorgelagerten Wähl-Bildschirm ablösen — das CallOverlay zeigt ab jetzt den
+  // echten Zustand ('ringing' → 'connecting' → 'active').
+  useEffect(() => {
+    if (callState !== 'idle') setOutgoingDialing(false);
+  }, [callState]);
 
   // Stable ref für onLastMessage
   const onLastMessageRef = useRef(onLastMessage);
@@ -1577,17 +1612,18 @@ export default function ChatScreen({
         )}
       </div>
 
-      {/* Anruf-Overlay */}
+      {/* Anruf-Overlay — 435b: 'dialing' zeigt den ausgehenden Anruf-Bildschirm
+          sofort beim Tippen, schon bevor die P2P-Verbindung steht. */}
       <AnimatePresence>
-        {callState !== 'idle' && (
+        {(callState !== 'idle' || outgoingDialing) && (
           <CallOverlay
-            callState={callState}
+            callState={callState !== 'idle' ? callState : 'dialing'}
             callType={callType}
             contactName={callContactName}
             contactAvatar={chatAvatar}
             onAccept={acceptCall}
             onReject={rejectCall}
-            onHangup={hangup}
+            onHangup={callState !== 'idle' ? hangup : () => endOutgoingDialing(true)}
             localStream={localStream}
             remoteStream={remoteStream}
             cameraUnavailable={cameraUnavailable}
