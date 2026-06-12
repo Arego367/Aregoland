@@ -32,6 +32,7 @@ import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import Toggle from "../Toggle";
+import NoticeBox from "../NoticeBox";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -952,11 +953,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     };
 
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
         <AnimatePresence>
           {childNameToast && (
             <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium">
+              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-accent text-accent-fg px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium">
               <Check size={16} aria-hidden="true" /> {t('settings.childNameSaved')}
             </motion.div>
           )}
@@ -964,7 +965,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         <AnimatePresence>
           {childSettingToast && (
             <motion.div role="status" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[80] bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium max-w-xs text-center">
+              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[80] bg-accent text-accent-fg px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium max-w-xs text-center">
               <Check size={16} aria-hidden="true" /> {childSettingToast}
             </motion.div>
           )}
@@ -973,7 +974,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         <AppHeader
           title={childDisplayName}
           titleIcon={
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center text-white font-bold text-sm overflow-hidden">
+            <div className="w-8 h-8 rounded-full bg-icon-pink-solid flex items-center justify-center text-white font-bold text-sm overflow-hidden">
               {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : childInitial}
             </div>
           }
@@ -985,14 +986,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
         />
 
-        <div className="flex border-b border-gray-800 bg-gray-900 sticky top-16 z-10">
+        <div className="flex border-b border-line bg-background sticky top-16 z-10">
           {[
             { id: 'profile' as const, label: 'Profil', icon: Pencil },
             { id: 'settings' as const, label: 'Einstellungen', icon: Settings },
             { id: 'audit' as const, label: 'Aktivit\u00e4t', icon: History },
           ].map(tab => (
             <button key={tab.id} onClick={() => { setChildSettingsView(tab.id); if (tab.id === 'audit') loadAuditLog(); }}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-sm font-medium transition-colors border-b-2 ${childSettingsView === tab.id ? 'text-pink-400 border-pink-400' : 'text-gray-500 border-transparent hover:text-gray-300'}`}>
+              className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-sm font-medium transition-colors border-b-2 ${childSettingsView === tab.id ? 'text-accent border-accent' : 'text-fg-muted border-transparent hover:text-fg'}`}>
               <tab.icon size={14} /> {tab.label}
             </button>
           ))}
@@ -1000,16 +1001,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
-            <div className="bg-green-500/10 border border-green-500/20 rounded-2xl p-4 space-y-2">
+            <div className="bg-accent-soft border border-accent/30 rounded-2xl p-4 space-y-2">
               <div className="flex items-center gap-3">
-                <Shield size={20} className="text-green-400 shrink-0" />
+                <Shield size={20} className="text-accent shrink-0" />
                 <div>
-                  <p className="text-sm font-medium text-green-400">FSK {childFsk} — {t('settings.childFskProtected')}</p>
-                  <p className="text-xs text-gray-500">{t('settings.childFskUpgradeHint')}</p>
+                  <p className="text-sm font-medium text-accent">FSK {childFsk} — {t('settings.childFskProtected')}</p>
+                  <p className="text-xs text-fg-muted">{t('settings.childFskUpgradeHint')}</p>
                 </div>
               </div>
-              <div className="text-xs text-gray-400 leading-relaxed ps-8">
-                <p className="font-medium text-gray-300 mb-1">{t('settings.childFskSelfVerifyHelper')}</p>
+              <div className="text-xs text-fg-muted leading-relaxed ps-8">
+                <p className="font-medium text-fg mb-1">{t('settings.childFskSelfVerifyHelper')}</p>
                 <p>{t('settings.childFskSelfVerifyStep')}</p>
               </div>
             </div>
@@ -1023,112 +1024,111 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   aria-label="Profilbild ändern"
                   onClick={() => childAvatarInputRef.current?.click()}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); childAvatarInputRef.current?.click(); } }}
-                  className="relative group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+                  className="relative group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <div className="w-24 h-24 rounded-full border-4 border-gray-800 shadow-xl bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center overflow-hidden">
+                  <div className="w-24 h-24 rounded-full border-4 border-line shadow-xl bg-icon-pink-solid flex items-center justify-center overflow-hidden">
                     {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-white select-none">{childInitial}</span>}
                   </div>
                   <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={24} className="text-white" aria-hidden="true" /></div>
-                  <div className="absolute bottom-0 end-0 bg-pink-600 p-1.5 rounded-full border-3 border-gray-900 text-white"><Camera size={12} aria-hidden="true" /></div>
-                  {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900" aria-label="Avatar entfernen"><X size={10} aria-hidden="true" /></Button>}
+                  <div className="absolute bottom-0 end-0 bg-icon-pink-solid p-1.5 rounded-full border-3 border-background text-white"><Camera size={12} aria-hidden="true" /></div>
+                  {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-background" aria-label="Avatar entfernen"><X size={10} aria-hidden="true" /></Button>}
                   <input ref={childAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleChildAvatarUpload} />
                 </div>
               </div>
 
               <SettingsCard className="space-y-3">
-                <div className="flex items-center gap-2 mb-1"><Pencil size={16} className="text-pink-400" /><h3 className="font-medium text-sm">{t('profile.personalData')}</h3></div>
+                <div className="flex items-center gap-2 mb-1"><Pencil size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">{t('profile.personalData')}</h3></div>
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="text" value={childFirstName} onChange={e => setChildFirstName(e.target.value)} placeholder={t('settings.childFirstName')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-pink-500/50" />
-                  <input type="text" value={childLastName} onChange={e => setChildLastName(e.target.value)} placeholder={t('settings.childLastName')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-pink-500/50" />
+                  <input type="text" value={childFirstName} onChange={e => setChildFirstName(e.target.value)} placeholder={t('settings.childFirstName')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                  <input type="text" value={childLastName} onChange={e => setChildLastName(e.target.value)} placeholder={t('settings.childLastName')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                 </div>
                 <div className="flex items-center gap-2">
-                  <input type="text" value={childNickname} onChange={e => setChildNickname(e.target.value)} placeholder={t('settings.childNickname')} readOnly={isFsk16Plus} className={`flex-1 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-pink-500/50 ${isFsk16Plus ? 'opacity-60 cursor-not-allowed' : ''}`} />
-                  {isFsk16Plus && <Lock size={14} className="text-orange-400 shrink-0" />}
+                  <input type="text" value={childNickname} onChange={e => setChildNickname(e.target.value)} placeholder={t('settings.childNickname')} readOnly={isFsk16Plus} className={`flex-1 bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent ${isFsk16Plus ? 'opacity-60 cursor-not-allowed' : ''}`} />
+                  {isFsk16Plus && <Lock size={14} className="text-warning shrink-0" />}
                 </div>
-                {isFsk16Plus && <p className="text-[10px] text-orange-400/70">Spitzname wird ab FSK 16 vom Kind selbst verwaltet</p>}
-                <input type="text" value={childStatus} onChange={e => setChildStatus(e.target.value)} placeholder={t('profile.statusPlaceholder')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-pink-500/50" />
+                {isFsk16Plus && <p className="text-[10px] text-warning">Spitzname wird ab FSK 16 vom Kind selbst verwaltet</p>}
+                <input type="text" value={childStatus} onChange={e => setChildStatus(e.target.value)} placeholder={t('profile.statusPlaceholder')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
               </SettingsCard>
 
               {/* Adressen */}
               <SettingsCard className="space-y-3">
-                <div className="flex items-center gap-2 mb-1"><MapPin size={16} className="text-blue-400" /><h3 className="font-medium text-sm">{t('profile.address')}</h3></div>
+                <div className="flex items-center gap-2 mb-1"><MapPin size={16} className="text-icon-blue" /><h3 className="font-medium text-sm">{t('profile.address')}</h3></div>
                 {childAddresses.map((addr, idx) => (
-                  <div key={idx} className="bg-gray-900/50 border border-gray-700/50 rounded-xl p-3 space-y-2">
+                  <div key={idx} className="bg-surface-2 border border-line rounded-xl p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-blue-400">{addr.label}</span>
-                      <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label="Adresse entfernen" className="p-1 text-gray-500 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Trash2 size={12} aria-hidden="true" /></button>
+                      <span className="text-xs font-semibold text-icon-blue">{addr.label}</span>
+                      <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label="Adresse entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <input type="text" value={addr.street} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: e.target.value } : a))} placeholder="Stra\u00dfe" className="col-span-2 bg-gray-800/50 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/50" />
-                      <input type="text" value={addr.houseNumber} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, houseNumber: e.target.value } : a))} placeholder="Nr." className="bg-gray-800/50 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/50" />
+                      <input type="text" value={addr.street} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: e.target.value } : a))} placeholder="Stra\u00dfe" className="col-span-2 bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                      <input type="text" value={addr.houseNumber} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, houseNumber: e.target.value } : a))} placeholder="Nr." className="bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <input type="text" value={addr.zipCode} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, zipCode: e.target.value } : a))} placeholder="PLZ" className="bg-gray-800/50 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/50" />
-                      <input type="text" value={addr.city} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, city: e.target.value } : a))} placeholder="Stadt" className="col-span-2 bg-gray-800/50 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/50" />
+                      <input type="text" value={addr.zipCode} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, zipCode: e.target.value } : a))} placeholder="PLZ" className="bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                      <input type="text" value={addr.city} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, city: e.target.value } : a))} placeholder="Stadt" className="col-span-2 bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                     </div>
                   </div>
                 ))}
-                <button onClick={() => setChildAddresses(prev => [...prev, { label: 'Zuhause', street: '', houseNumber: '', zipCode: '', city: '', country: 'Deutschland' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-pink-500/50 text-xs font-medium">
+                <button onClick={() => setChildAddresses(prev => [...prev, { label: 'Zuhause', street: '', houseNumber: '', zipCode: '', city: '', country: 'Deutschland' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium">
                   <Plus size={14} /> {t('profile.addAddress')}
                 </button>
               </SettingsCard>
 
               {/* Social Media */}
               <SettingsCard className={`space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
-                <div className="flex items-center gap-2 mb-1"><LinkIcon size={16} className="text-purple-400" /><h3 className="font-medium text-sm">{t('profile.socialMedia')}</h3>{isFsk16Plus && <Lock size={12} className="text-orange-400 ms-auto" />}</div>
-                {isFsk16Plus && <p className="text-[10px] text-orange-400/70">Ab FSK 16 wird Social Media vom Kind selbst verwaltet</p>}
+                <div className="flex items-center gap-2 mb-1"><LinkIcon size={16} className="text-icon-violet" /><h3 className="font-medium text-sm">{t('profile.socialMedia')}</h3>{isFsk16Plus && <Lock size={12} className="text-warning ms-auto" />}</div>
+                {isFsk16Plus && <p className="text-[10px] text-warning">Ab FSK 16 wird Social Media vom Kind selbst verwaltet</p>}
                 {childSocialLinks.map((link, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <input type="text" value={link.platform} readOnly className="w-20 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-2 text-xs text-gray-400" />
-                    <input type="text" value={link.username} onChange={e => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: e.target.value } : l)); }} readOnly={isFsk16Plus} placeholder="@username" className="flex-1 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-2 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-purple-500/50" />
-                    {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label="Social-Media-Eintrag entfernen" className="p-1 text-gray-500 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Trash2 size={12} aria-hidden="true" /></button>}
+                    <input type="text" value={link.platform} readOnly className="w-20 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg-muted" />
+                    <input type="text" value={link.username} onChange={e => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: e.target.value } : l)); }} readOnly={isFsk16Plus} placeholder="@username" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                    {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label="Social-Media-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
-                {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-purple-500/50 text-xs font-medium"><Plus size={14} /> {t('profile.addSocial')}</button>}
+                {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addSocial')}</button>}
               </SettingsCard>
 
               {/* Kontaktdaten */}
               <SettingsCard className={`space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
-                <div className="flex items-center gap-2 mb-1"><Phone size={16} className="text-green-400" /><h3 className="font-medium text-sm">{t('profile.contact')}</h3>{isFsk16Plus && <Lock size={12} className="text-orange-400 ms-auto" />}</div>
-                {isFsk16Plus && <p className="text-[10px] text-orange-400/70">Ab FSK 16 werden Kontaktdaten vom Kind selbst verwaltet</p>}
+                <div className="flex items-center gap-2 mb-1"><Phone size={16} className="text-icon-green" /><h3 className="font-medium text-sm">{t('profile.contact')}</h3>{isFsk16Plus && <Lock size={12} className="text-warning ms-auto" />}</div>
+                {isFsk16Plus && <p className="text-[10px] text-warning">Ab FSK 16 werden Kontaktdaten vom Kind selbst verwaltet</p>}
                 {childContactEntries.map((entry, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <select value={entry.type} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, type: e.target.value } : c)); }} disabled={isFsk16Plus} className="w-20 bg-gray-900/50 border border-gray-700 rounded-lg px-1 py-2 text-xs text-gray-400">
+                    <select value={entry.type} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, type: e.target.value } : c)); }} disabled={isFsk16Plus} className="w-20 bg-surface-2 border border-line rounded-lg px-1 py-2 text-xs text-fg-muted">
                       <option value="phone">Telefon</option><option value="mobile">Handy</option><option value="email">E-Mail</option>
                     </select>
-                    <input type="text" value={entry.value} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: e.target.value } : c)); }} readOnly={isFsk16Plus} placeholder="Wert" className="flex-1 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-2 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-green-500/50" />
-                    {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label="Kontakt-Eintrag entfernen" className="p-1 text-gray-500 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Trash2 size={12} aria-hidden="true" /></button>}
+                    <input type="text" value={entry.value} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: e.target.value } : c)); }} readOnly={isFsk16Plus} placeholder="Wert" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                    {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label="Kontakt-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
-                {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-green-500/50 text-xs font-medium"><Plus size={14} /> {t('profile.addContact')}</button>}
+                {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addContact')}</button>}
               </SettingsCard>
 
               {/* Spitzname-Toggle */}
               <SettingsCard className="space-y-3">
-                <button onClick={handleToggleNickSelfEdit} disabled={isFsk16Plus} role="switch" aria-checked={childNickSelfEdit || isFsk16Plus} aria-label={t('settings.childNicknameSelfEdit')} className="w-full flex items-center justify-between min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 rounded-lg">
+                <button onClick={handleToggleNickSelfEdit} disabled={isFsk16Plus} role="switch" aria-checked={childNickSelfEdit || isFsk16Plus} aria-label={t('settings.childNicknameSelfEdit')} className="w-full flex items-center justify-between min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg">
                   <div className="flex-1 text-start">
                     <p className="text-sm font-medium">{t('settings.childNicknameSelfEdit')}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">{t('settings.childNicknameSelfEditHint')}</p>
+                    <p className="text-xs text-fg-muted mt-0.5">{t('settings.childNicknameSelfEditHint')}</p>
                   </div>
-                  <div className="ms-3 shrink-0" aria-hidden="true">{(childNickSelfEdit || isFsk16Plus) ? <ToggleRight size={28} className="text-pink-400" /> : <ToggleLeft size={28} className="text-gray-600" />}</div>
+                  <div className="ms-3 shrink-0" aria-hidden="true">{(childNickSelfEdit || isFsk16Plus) ? <ToggleRight size={28} className="text-accent" /> : <ToggleLeft size={28} className="text-fg-muted" />}</div>
                 </button>
-                {isFsk16Plus && <p className="text-xs text-pink-400/70">{t('settings.childNicknameFsk16Auto')}</p>}
+                {isFsk16Plus && <p className="text-xs text-accent">{t('settings.childNicknameFsk16Auto')}</p>}
               </SettingsCard>
 
-              <button onClick={handleSaveChildProfile} disabled={childNameSaving} className="w-full bg-pink-600 hover:bg-pink-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold py-3.5 rounded-2xl transition-colors flex items-center justify-center gap-2 shadow-lg shadow-pink-600/20">
+              <Button onClick={handleSaveChildProfile} disabled={childNameSaving} block size="lg">
                 <Save size={18} /> {childNameSaving ? '...' : 'Profil speichern'}
-              </button>
+              </Button>
 
-              <div className="bg-blue-500/10 border border-blue-500/20 rounded-2xl p-4 flex gap-3">
-                <Bell size={18} className="text-blue-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-blue-300/80">{t('settings.childActionInfo')}</p>
-              </div>
+              <NoticeBox tone="accent" icon={<Bell size={18} aria-hidden="true" />}>
+                {t('settings.childActionInfo')}
+              </NoticeBox>
 
               <SettingsCard>
                 {/* 417: Öffentliche Aregoland-ID (AL-…) statt interner Geräte-ID —
                     konsistent mit Profil/QR, wo der Nutzer überall die AL-ID sieht. */}
-                <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">AL-ID</p>
-                <p className="text-sm text-gray-400 font-mono">{activeChild.al_id ?? activeChild.child_id}</p>
+                <p className="text-[10px] text-fg-muted uppercase tracking-wider mb-1">AL-ID</p>
+                <p className="text-sm text-fg-muted font-mono">{activeChild.al_id ?? activeChild.child_id}</p>
               </SettingsCard>
             </>}
 
@@ -1136,8 +1136,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             {childSettingsView === 'settings' && <>
               {/* Aufgabe 369: Altersfreigabe (FSK 0/6) — der Verwalter entscheidet ohne EUDI */}
               <SettingsCard className="space-y-3">
-                <div className="flex items-center gap-2"><ShieldCheck size={16} className="text-green-400" aria-hidden="true" /><h3 className="font-medium text-sm">Altersfreigabe (FSK)</h3></div>
-                <p className="text-xs text-gray-400">Du entscheidest, ob dein Kind nur Inhalte ab 0 (für die Kleinsten) oder ab 6 Jahren sieht. Höhere Stufen (12/16/18) kommen später über den digitalen Altersnachweis (EUDI).</p>
+                <div className="flex items-center gap-2"><ShieldCheck size={16} className="text-icon-green" aria-hidden="true" /><h3 className="font-medium text-sm">Altersfreigabe (FSK)</h3></div>
+                <p className="text-xs text-fg-muted">Du entscheidest, ob dein Kind nur Inhalte ab 0 (für die Kleinsten) oder ab 6 Jahren sieht. Höhere Stufen (12/16/18) kommen später über den digitalen Altersnachweis (EUDI).</p>
                 <div role="group" aria-label="Altersfreigabe fürs Kind wählen" className="grid grid-cols-2 gap-2">
                   {([0, 6] as const).map(level => {
                     const active = (activeChild.fsk_stufe ?? 0) === level;
@@ -1148,7 +1148,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         disabled={childSettingSaving}
                         aria-pressed={active}
                         aria-label={level === 0 ? 'FSK 0 — Inhalte für Kinder unter 6 Jahren' : 'FSK 6 — Inhalte ab 6 Jahren'}
-                        className={`min-h-[44px] py-3 px-2 rounded-xl font-medium text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 ${active ? 'bg-blue-600 text-white ring-2 ring-blue-400' : 'bg-gray-700/60 text-gray-200 hover:bg-gray-600/60'}`}
+                        className={`min-h-[44px] py-3 px-2 rounded-xl font-medium text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${active ? 'bg-accent text-accent-fg ring-2 ring-accent' : 'bg-surface-2 text-fg-muted hover:brightness-110'}`}
                       >
                         FSK {level}
                         <span className="block text-[11px] font-normal mt-0.5">{level === 0 ? 'unter 6 Jahren' : 'ab 6 Jahren'}</span>
@@ -1158,64 +1158,64 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 </div>
               </SettingsCard>
               <SettingsCard padding="none">
-                <div className="p-4 border-b border-gray-700/50">
-                  <div className="flex items-center gap-2"><Settings size={16} className="text-pink-400" /><h3 className="font-medium text-sm">Verwalter-Einstellungen</h3></div>
-                  <p className="text-xs text-gray-500 mt-1">Einstellungen fuer das Kinderkonto aendern</p>
+                <div className="p-4 border-b border-line">
+                  <div className="flex items-center gap-2"><Settings size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">Verwalter-Einstellungen</h3></div>
+                  <p className="text-xs text-fg-muted mt-1">Einstellungen fuer das Kinderkonto aendern</p>
                 </div>
-                <button onClick={() => setSettingDialog('notifications')} disabled={childSettingSaving} aria-label={`Benachrichtigungen für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                  <div className="flex items-center gap-3"><div className="bg-blue-500/20 p-2 rounded-lg"><Bell size={16} className="text-blue-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Benachrichtigungen</p><p className="text-xs text-gray-500">{[currentNotif.push && 'Push', currentNotif.messages && 'Nachrichten', currentNotif.calls && 'Anrufe', currentNotif.sounds && 'Töne'].filter(Boolean).join(', ') || 'Alle aus'}</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600 rtl-mirror" aria-hidden="true" />
+                <button onClick={() => setSettingDialog('notifications')} disabled={childSettingSaving} aria-label={`Benachrichtigungen für ${childDisplayName} ändern`} className="w-full p-4 border-b border-line flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                  <div className="flex items-center gap-3"><div className="bg-icon-blue-soft p-2 rounded-lg"><Bell size={16} className="text-icon-blue" aria-hidden="true" /></div><div><p className="text-sm font-medium">Benachrichtigungen</p><p className="text-xs text-fg-muted">{[currentNotif.push && 'Push', currentNotif.messages && 'Nachrichten', currentNotif.calls && 'Anrufe', currentNotif.sounds && 'Töne'].filter(Boolean).join(', ') || 'Alle aus'}</p></div></div>
+                  <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
                 </button>
-                <button onClick={() => setSettingDialog('visibility')} disabled={childSettingSaving} aria-label={`Sichtbarkeit für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                  <div className="flex items-center gap-3"><div className="bg-purple-500/20 p-2 rounded-lg"><Eye size={16} className="text-purple-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sichtbarkeit</p><p className="text-xs text-gray-500">{currentVisibility.hideOnline ? 'Online-Status verborgen' : 'Online-Status sichtbar'}</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600 rtl-mirror" aria-hidden="true" />
+                <button onClick={() => setSettingDialog('visibility')} disabled={childSettingSaving} aria-label={`Sichtbarkeit für ${childDisplayName} ändern`} className="w-full p-4 border-b border-line flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                  <div className="flex items-center gap-3"><div className="bg-icon-violet-soft p-2 rounded-lg"><Eye size={16} className="text-icon-violet" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sichtbarkeit</p><p className="text-xs text-fg-muted">{currentVisibility.hideOnline ? 'Online-Status verborgen' : 'Online-Status sichtbar'}</p></div></div>
+                  <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
                 </button>
-                <button onClick={() => { setLangQuery(''); setSettingDialog('language'); }} disabled={childSettingSaving} aria-label={`App-Sprache für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                  <div className="flex items-center gap-3"><div className="bg-green-500/20 p-2 rounded-lg"><Globe size={16} className="text-green-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sprache</p><p className="text-xs text-gray-500">{childGuardianSettings.language ? languageName(childGuardianSettings.language) : 'Noch nicht gesetzt'}</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600 rtl-mirror" aria-hidden="true" />
+                <button onClick={() => { setLangQuery(''); setSettingDialog('language'); }} disabled={childSettingSaving} aria-label={`App-Sprache für ${childDisplayName} ändern`} className="w-full p-4 border-b border-line flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                  <div className="flex items-center gap-3"><div className="bg-icon-green-soft p-2 rounded-lg"><Globe size={16} className="text-icon-green" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sprache</p><p className="text-xs text-fg-muted">{childGuardianSettings.language ? languageName(childGuardianSettings.language) : 'Noch nicht gesetzt'}</p></div></div>
+                  <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
                 </button>
-                <button onClick={() => setSettingDialog('start_screen')} disabled={childSettingSaving} aria-label={`Start-Bildschirm für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                  <div className="flex items-center gap-3"><div className="bg-cyan-500/20 p-2 rounded-lg"><LayoutGrid size={16} className="text-cyan-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Start-Bildschirm</p><p className="text-xs text-gray-500">{childGuardianSettings.start_screen ? (START_SCREEN_LABELS[childGuardianSettings.start_screen] ?? childGuardianSettings.start_screen) : 'Noch nicht gesetzt'}</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600 rtl-mirror" aria-hidden="true" />
+                <button onClick={() => setSettingDialog('start_screen')} disabled={childSettingSaving} aria-label={`Start-Bildschirm für ${childDisplayName} ändern`} className="w-full p-4 border-b border-line flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                  <div className="flex items-center gap-3"><div className="bg-icon-cyan-soft p-2 rounded-lg"><LayoutGrid size={16} className="text-icon-cyan" aria-hidden="true" /></div><div><p className="text-sm font-medium">Start-Bildschirm</p><p className="text-xs text-fg-muted">{childGuardianSettings.start_screen ? (START_SCREEN_LABELS[childGuardianSettings.start_screen] ?? childGuardianSettings.start_screen) : 'Noch nicht gesetzt'}</p></div></div>
+                  <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
                 </button>
-                <button onClick={handleToggleCallsEnabled} disabled={childSettingSaving} role="switch" aria-checked={childCallsEnabled} aria-label="Anrufe erlauben" className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                <button onClick={handleToggleCallsEnabled} disabled={childSettingSaving} role="switch" aria-checked={childCallsEnabled} aria-label="Anrufe erlauben" className="w-full p-4 flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                   <div className="flex items-center gap-3">
-                    <div className={`${childCallsEnabled ? 'bg-green-500/20' : 'bg-gray-500/20'} p-2 rounded-lg`} aria-hidden="true">
-                      {childCallsEnabled ? <Phone size={16} className="text-green-400" /> : <PhoneOff size={16} className="text-gray-400" />}
+                    <div className={`${childCallsEnabled ? 'bg-accent-soft' : 'bg-surface-2'} p-2 rounded-lg`} aria-hidden="true">
+                      {childCallsEnabled ? <Phone size={16} className="text-accent" /> : <PhoneOff size={16} className="text-fg-muted" />}
                     </div>
-                    <div><p className="text-sm font-medium">Anrufe</p><p className="text-xs text-gray-500">{childCallsEnabled ? 'Anrufe erlaubt' : 'Anrufe deaktiviert'}</p></div>
+                    <div><p className="text-sm font-medium">Anrufe</p><p className="text-xs text-fg-muted">{childCallsEnabled ? 'Anrufe erlaubt' : 'Anrufe deaktiviert'}</p></div>
                   </div>
-                  <span aria-hidden="true">{childCallsEnabled ? <ToggleRight size={24} className="text-green-400" /> : <ToggleLeft size={24} className="text-gray-500" />}</span>
+                  <span aria-hidden="true">{childCallsEnabled ? <ToggleRight size={24} className="text-accent" /> : <ToggleLeft size={24} className="text-fg-muted" />}</span>
                 </button>
               </SettingsCard>
 
               {/* Sichtbare Kalender-Layer (Aufgabe 1083) — Eltern-Whitelist welche Räume das Kind im Kalender sieht */}
               <SettingsCard padding="none">
-                <div className="p-4 border-b border-gray-700/50">
-                  <div className="flex items-center gap-2"><Layers size={16} className="text-blue-400" /><h3 className="font-medium text-sm">Sichtbare Kalender-Layer</h3></div>
-                  <p className="text-xs text-gray-500 mt-1">Wähle aus, welche Raum-Kalender im Kalender deines Kindes erscheinen.</p>
+                <div className="p-4 border-b border-line">
+                  <div className="flex items-center gap-2"><Layers size={16} className="text-icon-blue" /><h3 className="font-medium text-sm">Sichtbare Kalender-Layer</h3></div>
+                  <p className="text-xs text-fg-muted mt-1">Wähle aus, welche Raum-Kalender im Kalender deines Kindes erscheinen.</p>
                 </div>
                 {parentSpaces.length === 0 ? (
-                  <div className="p-6 text-center text-gray-500 text-xs">
+                  <div className="p-6 text-center text-fg-muted text-xs">
                     Du bist in keinen Räumen — sobald du einem Raum beitrittst, kannst du hier festlegen, ob dein Kind den Kalender-Layer sieht.
                   </div>
                 ) : (
-                  <div className="divide-y divide-gray-700/50">
+                  <div className="divide-y divide-line">
                     {parentSpaces.map(sp => {
                       // childVisibleSpaceIds === null → alles sichtbar (Default).
                       const visible = childVisibleSpaceIds === null ? true : childVisibleSpaceIds.includes(sp.id);
                       return (
                         <button key={sp.id} onClick={() => handleToggleVisibleSpace(sp.id)} disabled={childSettingSaving}
                           role="switch" aria-checked={visible} aria-label={`Kalender-Layer „${sp.name}" im Kind-Kalender zeigen`}
-                          className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                          className="w-full p-4 flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                           <div className="flex items-center gap-3 min-w-0">
                             <div className={`w-3 h-3 rounded-full bg-${sp.color || 'blue'}-500 shrink-0`} aria-hidden="true" />
                             <div className="min-w-0">
                               <p className="text-sm font-medium truncate">{sp.name}</p>
-                              <p className="text-xs text-gray-500">{visible ? 'Im Kind-Kalender sichtbar' : 'Versteckt'}</p>
+                              <p className="text-xs text-fg-muted">{visible ? 'Im Kind-Kalender sichtbar' : 'Versteckt'}</p>
                             </div>
                           </div>
-                          <span aria-hidden="true">{visible ? <ToggleRight size={24} className="text-blue-400 shrink-0" /> : <ToggleLeft size={24} className="text-gray-500 shrink-0" />}</span>
+                          <span aria-hidden="true">{visible ? <ToggleRight size={24} className="text-accent shrink-0" /> : <ToggleLeft size={24} className="text-fg-muted shrink-0" />}</span>
                         </button>
                       );
                     })}
@@ -1223,18 +1223,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 )}
               </SettingsCard>
 
-              <div className="bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex gap-3">
-                <ShieldCheck size={18} className="text-orange-400 shrink-0 mt-0.5" />
-                <div className="text-xs text-orange-300/80 space-y-1">
+              <div className="bg-warning-soft border border-warning/30 rounded-2xl p-4 flex gap-3">
+                <ShieldCheck size={18} className="text-warning shrink-0 mt-0.5" />
+                <div className="text-xs text-warning space-y-1">
                   <p className="font-medium">Kinderschutz aktiv</p>
                   <p>FSK-Feature-Locks koennen nicht umgangen werden. E2E-Verschluesselung bleibt aktiv. Kein Zugriff auf Chat-Inhalte.</p>
                 </div>
               </div>
 
               {/* 417k: Verknüpfung lösen — Kind aus der Familie entfernen */}
-              <SettingsCard className="space-y-3 border border-red-500/30">
-                <div className="flex items-center gap-2"><Trash2 size={16} className="text-red-400" aria-hidden="true" /><h3 className="font-medium text-sm">Verknüpfung lösen</h3></div>
-                <p className="text-xs text-gray-400">Entfernt {childDisplayName} aus deiner Familie. Das Kinderkonto selbst bleibt bestehen — es ist danach nur nicht mehr mit dir verknüpft. Du kannst es jederzeit neu verknüpfen.</p>
+              <SettingsCard className="space-y-3 border border-danger/30">
+                <div className="flex items-center gap-2"><Trash2 size={16} className="text-danger" aria-hidden="true" /><h3 className="font-medium text-sm">Verknüpfung lösen</h3></div>
+                <p className="text-xs text-fg-muted">Entfernt {childDisplayName} aus deiner Familie. Das Kinderkonto selbst bleibt bestehen — es ist danach nur nicht mehr mit dir verknüpft. Du kannst es jederzeit neu verknüpfen.</p>
                 <Button variant="danger" onClick={() => setShowUnlinkConfirm(true)} disabled={unlinking} className="w-full" aria-label={`Verknüpfung zu ${childDisplayName} lösen`}>
                   <Trash2 size={16} aria-hidden="true" /> Verknüpfung lösen
                 </Button>
@@ -1244,31 +1244,31 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             {/* AKTIVITAET TAB */}
             {childSettingsView === 'audit' && <>
               <SettingsCard padding="none">
-                <div className="p-4 border-b border-gray-700/50 flex items-center justify-between">
-                  <div className="flex items-center gap-2"><History size={16} className="text-pink-400" /><h3 className="font-medium text-sm">Aenderungsverlauf</h3></div>
-                  <button onClick={loadAuditLog} className="text-xs text-pink-400 hover:text-pink-300">Aktualisieren</button>
+                <div className="p-4 border-b border-line flex items-center justify-between">
+                  <div className="flex items-center gap-2"><History size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">Aenderungsverlauf</h3></div>
+                  <button onClick={loadAuditLog} className="text-xs text-accent hover:brightness-110">Aktualisieren</button>
                 </div>
                 {childAuditLoading ? (
-                  <div className="p-8 text-center text-gray-500 text-sm">Lade...</div>
+                  <div className="p-8 text-center text-fg-muted text-sm">Lade...</div>
                 ) : childAuditLog.length === 0 ? (
-                  <div className="p-8 text-center text-gray-500 text-sm">
+                  <div className="p-8 text-center text-fg-muted text-sm">
                     <History size={32} className="mx-auto mb-2 opacity-30" />
                     Noch keine Aenderungen protokolliert.
                   </div>
                 ) : (
-                  <div className="divide-y divide-gray-700/50 max-h-96 overflow-y-auto">
+                  <div className="divide-y divide-line max-h-96 overflow-y-auto">
                     {childAuditLog.map(entry => (
-                      <div key={entry.id} className="p-3 hover:bg-gray-800/50">
+                      <div key={entry.id} className="p-3 hover:bg-surface-2">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-medium text-pink-400 bg-pink-500/10 px-2 py-0.5 rounded">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
-                          <span className="text-[10px] text-gray-600">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
+                          <span className="text-xs font-medium text-accent bg-accent-soft px-2 py-0.5 rounded">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
+                          <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
                         {/* 368l: Klartext-Name aus dem lokalen, geräte-synchronen Detail-Verlauf
                             (der Server hält ihn nicht). Fehlt er, bleibt nur die Art sichtbar. */}
                         {auditDetailMap.get(entry.id) && (
-                          <p className="text-xs text-gray-300">{auditDetailMap.get(entry.id)}</p>
+                          <p className="text-xs text-fg">{auditDetailMap.get(entry.id)}</p>
                         )}
-                        <p className="text-[10px] text-gray-600 mt-0.5">von {entry.guardian_id === identity?.deviceId ? 'dir' : entry.guardian_id}</p>
+                        <p className="text-[10px] text-fg-muted mt-0.5">von {entry.guardian_id === identity?.deviceId ? 'dir' : entry.guardian_id}</p>
                       </div>
                     ))}
                   </div>
@@ -1290,7 +1290,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     URL.revokeObjectURL(url);
                   }
                 } catch (err) { console.error('DSGVO-Export Fehler:', err); }
-              }} className="w-full bg-gray-800 hover:bg-gray-700 text-gray-300 font-medium py-3 rounded-2xl transition-colors flex items-center justify-center gap-2 text-sm">
+              }} className="w-full bg-surface-2 text-fg hover:brightness-110 font-medium py-3 rounded-2xl transition-colors flex items-center justify-center gap-2 text-sm">
                 <Download size={16} /> DSGVO-Datenexport (Art. 20)
               </button>
             </>}
@@ -1300,16 +1300,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         {/* Aufgabe 80: Sprache wählen */}
         <CenteredDialog open={settingDialog === 'language'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="App-Sprache fürs Kind wählen">
           <DialogTitle className="text-lg font-bold mb-1">App-Sprache wählen</DialogTitle>
-          <DialogDescription className="text-sm text-gray-400 mb-3">Diese Sprache wird auf dem Gerät deines Kindes eingestellt.</DialogDescription>
+          <DialogDescription className="text-sm text-fg-muted mb-3">Diese Sprache wird auf dem Gerät deines Kindes eingestellt.</DialogDescription>
           <div className="relative mb-3">
-            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted" aria-hidden="true" />
             <input
               type="text"
               value={langQuery}
               onChange={(e) => setLangQuery(e.target.value)}
               aria-label="Sprache suchen"
               placeholder="Sprache suchen…"
-              className="w-full bg-gray-800 border border-gray-700 rounded-lg ps-9 pe-3 py-2 text-sm min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              className="w-full bg-surface-2 border border-line rounded-lg ps-9 pe-3 py-2 text-sm min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
             />
           </div>
           <div className="max-h-72 overflow-y-auto -mx-1 px-1 space-y-1">
@@ -1319,10 +1319,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <button key={l.code}
                   onClick={() => { pushGuardianSetting('language', l.code, { language: l.code }, `Sprache „${l.name}" ans Kind übernommen`); setSettingDialog(null); }}
                   aria-label={`Sprache ${l.name} wählen`}
-                  className={`w-full flex items-center gap-3 p-3 rounded-xl text-start min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-500/15 border border-blue-500/40' : 'hover:bg-gray-800 border border-transparent'}`}>
+                  className={`w-full flex items-center gap-3 p-3 rounded-xl text-start min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? 'bg-accent-soft border border-accent/40' : 'hover:bg-surface-2 border border-transparent'}`}>
                   <span className="text-2xl" aria-hidden="true">{l.flag}</span>
                   <span className="flex-1 text-sm font-medium">{l.name}</span>
-                  {active && <Check size={16} className="text-blue-400" aria-hidden="true" />}
+                  {active && <Check size={16} className="text-accent" aria-hidden="true" />}
                 </button>
               );
             })}
@@ -1332,7 +1332,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         {/* Aufgabe 80: Start-Bildschirm wählen */}
         <CenteredDialog open={settingDialog === 'start_screen'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Start-Bildschirm fürs Kind wählen">
           <DialogTitle className="text-lg font-bold mb-1">Start-Bildschirm wählen</DialogTitle>
-          <DialogDescription className="text-sm text-gray-400 mb-3">Diese Ansicht erscheint, wenn dein Kind die App öffnet.</DialogDescription>
+          <DialogDescription className="text-sm text-fg-muted mb-3">Diese Ansicht erscheint, wenn dein Kind die App öffnet.</DialogDescription>
           <div className="space-y-1">
             {START_SCREENS.map(screen => {
               const active = childGuardianSettings.start_screen === screen;
@@ -1340,9 +1340,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <button key={screen}
                   onClick={() => { pushGuardianSetting('start_screen', screen, { start_screen: screen }, `Start-Bildschirm „${START_SCREEN_LABELS[screen]}" ans Kind übernommen`); setSettingDialog(null); }}
                   aria-label={`Start-Bildschirm ${START_SCREEN_LABELS[screen]} wählen`}
-                  className={`w-full flex items-center gap-3 p-3 rounded-xl text-start min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-500/15 border border-blue-500/40' : 'hover:bg-gray-800 border border-transparent'}`}>
+                  className={`w-full flex items-center gap-3 p-3 rounded-xl text-start min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? 'bg-accent-soft border border-accent/40' : 'hover:bg-surface-2 border border-transparent'}`}>
                   <span className="flex-1 text-sm font-medium">{START_SCREEN_LABELS[screen]}</span>
-                  {active && <Check size={16} className="text-blue-400" aria-hidden="true" />}
+                  {active && <Check size={16} className="text-accent" aria-hidden="true" />}
                 </button>
               );
             })}
@@ -1352,8 +1352,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         {/* Aufgabe 80: Benachrichtigungen schalten */}
         <CenteredDialog open={settingDialog === 'notifications'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Benachrichtigungen fürs Kind">
           <DialogTitle className="text-lg font-bold mb-1">Benachrichtigungen</DialogTitle>
-          <DialogDescription className="text-sm text-gray-400 mb-3">Schalte einzeln an oder aus, was dein Kind auf dem Gerät bekommt.</DialogDescription>
-          <div className="divide-y divide-gray-700/50">
+          <DialogDescription className="text-sm text-fg-muted mb-3">Schalte einzeln an oder aus, was dein Kind auf dem Gerät bekommt.</DialogDescription>
+          <div className="divide-y divide-line">
             {([
               { key: 'push' as const, label: 'Push-Benachrichtigungen', desc: 'Mitteilungen auf dem Sperrbildschirm' },
               { key: 'messages' as const, label: 'Nachrichten', desc: 'Hinweis bei neuen Nachrichten' },
@@ -1361,8 +1361,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               { key: 'sounds' as const, label: 'Töne', desc: 'Akustische Signale' },
             ]).map(item => (
               <div key={item.key} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0"><p className="text-sm font-medium">{item.label}</p><p className="text-xs text-gray-500">{item.desc}</p></div>
-                <Toggle checked={currentNotif[item.key]} onChange={() => toggleChildNotif(item.key)} tone="blue" disabled={childSettingSaving} aria-label={`${item.label} ${currentNotif[item.key] ? 'ausschalten' : 'einschalten'}`} />
+                <div className="min-w-0"><p className="text-sm font-medium">{item.label}</p><p className="text-xs text-fg-muted">{item.desc}</p></div>
+                <Toggle checked={currentNotif[item.key]} onChange={() => toggleChildNotif(item.key)} disabled={childSettingSaving} aria-label={`${item.label} ${currentNotif[item.key] ? 'ausschalten' : 'einschalten'}`} />
               </div>
             ))}
           </div>
@@ -1374,17 +1374,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         {/* Aufgabe 80: Sichtbarkeit schalten */}
         <CenteredDialog open={settingDialog === 'visibility'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Sichtbarkeit fürs Kind">
           <DialogTitle className="text-lg font-bold mb-1">Sichtbarkeit</DialogTitle>
-          <DialogDescription className="text-sm text-gray-400 mb-3">Steuere, was andere über dein Kind sehen.</DialogDescription>
-          <div className="flex items-center justify-between gap-3 py-3 border-b border-gray-700/50">
+          <DialogDescription className="text-sm text-fg-muted mb-3">Steuere, was andere über dein Kind sehen.</DialogDescription>
+          <div className="flex items-center justify-between gap-3 py-3 border-b border-line">
             <div className="min-w-0 flex items-start gap-3">
-              {currentVisibility.hideOnline ? <EyeOff size={18} className="text-gray-400 mt-0.5 shrink-0" aria-hidden="true" /> : <Eye size={18} className="text-green-400 mt-0.5 shrink-0" aria-hidden="true" />}
-              <div><p className="text-sm font-medium">Online-Status verbergen</p><p className="text-xs text-gray-500">Kontakte sehen dann nicht, ob dein Kind gerade online ist.</p></div>
+              {currentVisibility.hideOnline ? <EyeOff size={18} className="text-fg-muted mt-0.5 shrink-0" aria-hidden="true" /> : <Eye size={18} className="text-accent mt-0.5 shrink-0" aria-hidden="true" />}
+              <div><p className="text-sm font-medium">Online-Status verbergen</p><p className="text-xs text-fg-muted">Kontakte sehen dann nicht, ob dein Kind gerade online ist.</p></div>
             </div>
-            <Toggle checked={currentVisibility.hideOnline} onChange={(next) => setChildHideOnline(next)} tone="blue" disabled={childSettingSaving} aria-label={currentVisibility.hideOnline ? 'Online-Status wieder zeigen' : 'Online-Status verbergen'} />
+            <Toggle checked={currentVisibility.hideOnline} onChange={(next) => setChildHideOnline(next)} disabled={childSettingSaving} aria-label={currentVisibility.hideOnline ? 'Online-Status wieder zeigen' : 'Online-Status verbergen'} />
           </div>
           <div className="flex items-start gap-3 py-3">
-            <Lock size={18} className="text-orange-400 mt-0.5 shrink-0" aria-hidden="true" />
-            <div><p className="text-sm font-medium">Auffindbarkeit</p><p className="text-xs text-gray-500">Kinder-Konten sind durch den Kinderschutz nie öffentlich auffindbar. Das lässt sich nicht einschalten.</p></div>
+            <Lock size={18} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
+            <div><p className="text-sm font-medium">Auffindbarkeit</p><p className="text-xs text-fg-muted">Kinder-Konten sind durch den Kinderschutz nie öffentlich auffindbar. Das lässt sich nicht einschalten.</p></div>
           </div>
           <div className="mt-2 flex justify-end">
             <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
@@ -1394,7 +1394,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         {/* 417k: Verknüpfung lösen — Bestätigung */}
         <CenteredDialog open={showUnlinkConfirm} onClose={() => setShowUnlinkConfirm(false)} size="sm" ariaLabel="Verknüpfung lösen bestätigen">
           <DialogTitle className="text-lg font-bold mb-1">Verknüpfung lösen?</DialogTitle>
-          <DialogDescription className="text-sm text-gray-400 mb-4">
+          <DialogDescription className="text-sm text-fg-muted mb-4">
             {childDisplayName} wird aus deiner Familie entfernt. Das Kinderkonto selbst bleibt bestehen. Du kannst es später jederzeit neu verknüpfen.
           </DialogDescription>
           <div className="flex gap-2 justify-end">
@@ -1411,7 +1411,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const isFsk18 = fskLevel >= 18;
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.familyChildren')}
         onBack={() => { onBack(); setShowAddChild(false); setQrDataUrl(null); }}
@@ -1425,23 +1425,23 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         <div className="space-y-4 max-w-lg mx-auto">
 
           {!isChildAccount && (
-            <div className="bg-pink-500/10 border border-pink-500/20 p-4 rounded-2xl flex gap-3">
-              <Shield className="text-pink-400 shrink-0" size={22} />
-              <div className="text-sm text-pink-200/80 leading-relaxed space-y-1">
+            <div className="bg-accent-soft border border-accent/30 p-4 rounded-2xl flex gap-3">
+              <Shield className="text-accent shrink-0" size={22} />
+              <div className="text-sm text-fg leading-relaxed space-y-1">
                 <p>{t('settings.familyInfo')}</p>
-                <p className="text-xs text-pink-300/50">{t('settings.familyFskAutoHint')}</p>
+                <p className="text-xs text-fg-muted">{t('settings.familyFskAutoHint')}</p>
               </div>
             </div>
           )}
 
           {!isChildAccount && pendingRequests.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
-                <Inbox size={14} className="text-pink-400" />
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Inbox size={14} className="text-icon-pink" />
                 {t('settings.parentInboxTitle')}
-                <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{pendingRequests.length}</span>
+                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{pendingRequests.length}</span>
               </h3>
-              <SettingsCard padding="none" className="divide-y divide-gray-700/50">
+              <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingRequests.map((req) => {
                   const childName = childIdToName.get(req.childId) ?? req.childId;
                   const Icon = req.kind === 'call' ? Phone : MessageSquare;
@@ -1449,23 +1449,23 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   return (
                     <div key={req.id} className="p-4 space-y-3">
                       <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm shrink-0">{initial}</div>
+                        <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0">{initial}</div>
                         <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm text-white truncate">{req.fromDisplayName}</div>
-                          <div className="text-[11px] text-gray-500 font-mono truncate">{req.fromDeviceId}</div>
-                          <div className="flex items-center gap-1.5 text-xs text-pink-300/80 mt-1">
+                          <div className="font-medium text-sm text-fg truncate">{req.fromDisplayName}</div>
+                          <div className="text-[11px] text-fg-muted font-mono truncate">{req.fromDeviceId}</div>
+                          <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
                             <Icon size={12} className="shrink-0" />
                             <span className="truncate">{t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
                           </div>
-                          {req.preview && <div className="text-xs text-gray-400 mt-1 truncate italic">„{req.preview}"</div>}
-                          <div className="text-[11px] text-gray-400 mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
+                          {req.preview && <div className="text-xs text-fg-muted mt-1 truncate italic">„{req.preview}"</div>}
+                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>
                       </div>
                       <div className="flex gap-2">
-                        <button onClick={() => handleAcceptRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-green-600 hover:bg-green-500 text-white py-2 rounded-xl text-xs font-medium transition-colors">
+                        <button onClick={() => handleAcceptRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-accent text-accent-fg hover:brightness-110 py-2 rounded-xl text-xs font-medium transition-colors">
                           <Check size={14} /> {t('settings.parentInboxAccept')}
                         </button>
-                        <button onClick={() => handleRejectRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-gray-700 hover:bg-gray-600 text-gray-200 py-2 rounded-xl text-xs font-medium transition-colors">
+                        <button onClick={() => handleRejectRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-surface-2 text-fg hover:brightness-110 py-2 rounded-xl text-xs font-medium transition-colors">
                           <X size={14} /> {t('settings.parentInboxReject')}
                         </button>
                       </div>
@@ -1473,38 +1473,38 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   );
                 })}
               </SettingsCard>
-              <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.parentInboxHint')}</p>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.parentInboxHint')}</p>
             </div>
           )}
 
           {!isChildAccount && pendingCalendarRequests.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
-                <Layers size={14} className="text-pink-400" aria-hidden="true" />
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Layers size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.calendarRequestTitle')}
-                <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{pendingCalendarRequests.length}</span>
+                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{pendingCalendarRequests.length}</span>
               </h3>
-              <SettingsCard padding="none" className="divide-y divide-gray-700/50">
+              <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingCalendarRequests.map((req) => {
                   const childName = childIdToName.get(req.childId) ?? req.childId;
                   const roomLabel = req.spaceName || t('settings.calendarRequestRoomFallback');
                   return (
                     <div key={req.id} className="p-4 space-y-3">
                       <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                        <div className="w-10 h-10 rounded-full bg-icon-violet-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
                           <Calendar size={18} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm text-white truncate">{roomLabel}</div>
-                          <div className="text-xs text-pink-300/80 mt-1">{t('settings.calendarRequestAttempt', { name: childName })}</div>
-                          <div className="text-[11px] text-gray-400 mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
+                          <div className="font-medium text-sm text-fg truncate">{roomLabel}</div>
+                          <div className="text-xs text-accent mt-1">{t('settings.calendarRequestAttempt', { name: childName })}</div>
+                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
                         </div>
                       </div>
                       <div className="flex gap-2">
-                        <button onClick={() => handleAcceptCalendarRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-green-600 hover:bg-green-500 text-white py-2 rounded-xl text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                        <button onClick={() => handleAcceptCalendarRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-accent text-accent-fg hover:brightness-110 py-2 rounded-xl text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                           <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
                         </button>
-                        <button onClick={() => handleRejectCalendarRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-gray-700 hover:bg-gray-600 text-gray-200 py-2 rounded-xl text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                        <button onClick={() => handleRejectCalendarRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-surface-2 text-fg hover:brightness-110 py-2 rounded-xl text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                         </button>
                       </div>
@@ -1512,18 +1512,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   );
                 })}
               </SettingsCard>
-              <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.calendarRequestHint')}</p>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.calendarRequestHint')}</p>
             </div>
           )}
 
           {!isChildAccount && decisionLog.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
-                <History size={14} className="text-pink-400" aria-hidden="true" />
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <History size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.childDecisionLogTitle')}
-                <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{decisionLog.length}</span>
+                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{decisionLog.length}</span>
               </h3>
-              <SettingsCard padding="none" className="divide-y divide-gray-700/50">
+              <SettingsCard padding="none" className="divide-y divide-line">
                 {decisionLog.map((n) => {
                   const childName = childIdToName.get(n.childId) ?? n.childId;
                   const initial = (n.fromDisplayName[0] || '?').toUpperCase();
@@ -1532,22 +1532,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     : n.decision === 'blocked' ? 'settings.childDecisionLogBlocked'
                     : 'settings.childDecisionLogRejected';
                   const tone =
-                    n.decision === 'accepted' ? 'text-green-300/90'
-                    : n.decision === 'blocked' ? 'text-red-300/90'
-                    : 'text-gray-300/90';
+                    n.decision === 'accepted' ? 'text-accent'
+                    : n.decision === 'blocked' ? 'text-danger'
+                    : 'text-fg-muted';
                   return (
                     <div key={n.id} className="p-4 flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm shrink-0" aria-hidden="true">{initial}</div>
+                      <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0" aria-hidden="true">{initial}</div>
                       <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm text-white truncate">{n.fromDisplayName}</div>
-                        <div className="text-[11px] text-gray-500 font-mono truncate">{n.fromDeviceId}</div>
+                        <div className="font-medium text-sm text-fg truncate">{n.fromDisplayName}</div>
+                        <div className="text-[11px] text-fg-muted font-mono truncate">{n.fromDeviceId}</div>
                         <div className={`text-xs mt-1 ${tone}`}>{t(decisionKey, { child: childName })}</div>
-                        <div className="text-[11px] text-gray-400 mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.decidedAt) })}</div>
+                        <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.decidedAt) })}</div>
                       </div>
                       <button
                         onClick={() => removeChildDecisionNotice(n.id)}
                         aria-label={t('settings.childDecisionLogDismiss')}
-                        className="shrink-0 w-11 h-11 -me-2 -mt-1 flex items-center justify-center text-gray-500 hover:text-gray-300 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                        className="shrink-0 w-11 h-11 -me-2 -mt-1 flex items-center justify-center text-fg-muted hover:text-fg rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
                       >
                         <X size={16} aria-hidden="true" />
                       </button>
@@ -1555,38 +1555,38 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   );
                 })}
               </SettingsCard>
-              <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.childDecisionLogHint')}</p>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.childDecisionLogHint')}</p>
             </div>
           )}
 
           {!isChildAccount && calendarLog.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
-                <Layers size={14} className="text-pink-400" aria-hidden="true" />
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Layers size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.childCalendarLogTitle')}
-                <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{calendarLog.length}</span>
+                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{calendarLog.length}</span>
               </h3>
-              <SettingsCard padding="none" className="divide-y divide-gray-700/50">
+              <SettingsCard padding="none" className="divide-y divide-line">
                 {calendarLog.map((n) => {
                   const childName = childIdToName.get(n.childId) ?? n.childId;
                   const roomLabel = n.spaceName || t('settings.childCalendarLogRoomFallback');
-                  const tone = n.action === 'subscribed' ? 'text-green-300/90' : 'text-gray-300/90';
+                  const tone = n.action === 'subscribed' ? 'text-accent' : 'text-fg-muted';
                   return (
                     <div key={n.id} className="p-4 flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                      <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
                         <Layers size={18} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm text-white truncate">{roomLabel}</div>
+                        <div className="font-medium text-sm text-fg truncate">{roomLabel}</div>
                         <div className={`text-xs mt-1 ${tone}`}>
                           {t(n.action === 'subscribed' ? 'settings.childCalendarLogSubscribed' : 'settings.childCalendarLogUnsubscribed', { child: childName })}
                         </div>
-                        <div className="text-[11px] text-gray-400 mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.noticedAt) })}</div>
+                        <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.noticedAt) })}</div>
                       </div>
                       <button
                         onClick={() => removeChildCalendarNotice(n.id)}
                         aria-label={t('settings.childCalendarLogDismiss')}
-                        className="shrink-0 w-11 h-11 -me-2 -mt-1 flex items-center justify-center text-gray-500 hover:text-gray-300 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                        className="shrink-0 w-11 h-11 -me-2 -mt-1 flex items-center justify-center text-fg-muted hover:text-fg rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
                       >
                         <X size={16} aria-hidden="true" />
                       </button>
@@ -1594,17 +1594,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   );
                 })}
               </SettingsCard>
-              <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.childCalendarLogHint')}</p>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.childCalendarLogHint')}</p>
             </div>
           )}
 
           {!isChildAccount && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.linkedChildren')}</h3>
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.linkedChildren')}</h3>
               {linkedChildren.length === 0 ? (
                 <SettingsCard padding="xl" className="text-center">
-                  <Baby size={40} className="text-gray-600 mx-auto mb-3" />
-                  <p className="text-sm text-gray-500">{t('settings.noChildren')}</p>
+                  <Baby size={40} className="text-fg-muted mx-auto mb-3" />
+                  <p className="text-sm text-fg-muted">{t('settings.noChildren')}</p>
                 </SettingsCard>
               ) : (
                 <SettingsCard padding="none">
@@ -1612,12 +1612,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     const name = [child.firstName, child.lastName].filter(Boolean).join(' ') || child.displayName || child.al_id || child.child_id;
                     const initial = (child.firstName?.[0] || child.child_id[0] || '?').toUpperCase();
                     return (
-                      <button key={child.child_id} onClick={() => setSelectedChild(child.child_id)} className="w-full p-4 border-b border-gray-700/50 last:border-0 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start">
+                      <button key={child.child_id} onClick={() => setSelectedChild(child.child_id)} className="w-full p-4 border-b border-line last:border-0 flex items-center justify-between hover:bg-surface-2 transition-colors text-start">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center text-white font-bold text-sm">{initial}</div>
-                          <div><div className="font-medium">{name}</div><div className="text-xs text-gray-500">FSK {child.fsk_stufe} — {t('settings.childFskProtected')}</div></div>
+                          <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center text-white font-bold text-sm">{initial}</div>
+                          <div><div className="font-medium">{name}</div><div className="text-xs text-fg-muted">FSK {child.fsk_stufe} — {t('settings.childFskProtected')}</div></div>
                         </div>
-                        <ChevronRight size={20} className="text-gray-500 rtl-mirror" />
+                        <ChevronRight size={20} className="text-fg-muted rtl-mirror" />
                       </button>
                     );
                   })}
@@ -1628,12 +1628,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {isChildAccount && guardianNames.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.myVerwalter')}</h3>
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.myVerwalter')}</h3>
               <SettingsCard padding="none">
                 {guardianNames.map(v => (
-                  <div key={v.id} className="p-4 border-b border-gray-700/50 last:border-0 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm">{(v.name[0] || '?').toUpperCase()}</div>
-                    <div><div className="font-medium">{v.name}</div><div className="text-xs text-gray-500">{t('settings.guardianRole')}</div></div>
+                  <div key={v.id} className="p-4 border-b border-line last:border-0 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm">{(v.name[0] || '?').toUpperCase()}</div>
+                    <div><div className="font-medium">{v.name}</div><div className="text-xs text-fg-muted">{t('settings.guardianRole')}</div></div>
                   </div>
                 ))}
               </SettingsCard>
@@ -1660,17 +1660,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               }} disabled={selfDeterminationSaving} className="w-full flex items-center justify-between">
                 <div className="flex-1 text-start">
                   <p className="text-sm font-medium">Verwalter-Einstellungen erlauben</p>
-                  <p className="text-xs text-gray-500 mt-0.5">Dein Verwalter kann Einstellungen an deinem Konto aendern</p>
+                  <p className="text-xs text-fg-muted mt-0.5">Dein Verwalter kann Einstellungen an deinem Konto aendern</p>
                 </div>
-                <div className="ms-3 shrink-0">{childVerwalterEinstellungenErlaubt ? <ToggleRight size={28} className="text-green-400" /> : <ToggleLeft size={28} className="text-gray-600" />}</div>
+                <div className="ms-3 shrink-0">{childVerwalterEinstellungenErlaubt ? <ToggleRight size={28} className="text-accent" /> : <ToggleLeft size={28} className="text-fg-muted" />}</div>
               </button>
-              <p className="text-xs text-orange-400/70 flex items-center gap-1"><AlertTriangle size={12} />Ab FSK 16 kannst du selbst entscheiden ob dein Verwalter Einstellungen aendern darf.</p>
+              <p className="text-xs text-warning flex items-center gap-1"><AlertTriangle size={12} />Ab FSK 16 kannst du selbst entscheiden ob dein Verwalter Einstellungen aendern darf.</p>
             </SettingsCard>
           )}
 
           {isChildAccount && (loadFsk()?.level ?? 6) >= 12 && identity && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">Aenderungsverlauf</h3>
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">Aenderungsverlauf</h3>
               <SettingsCard>
                 <button onClick={async () => {
                   if (!identity) return;
@@ -1683,16 +1683,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     if (resp.ok) { const data = await resp.json(); setChildAuditLog(data.audits ?? []); }
                   } catch (err) { console.error('audit-log Fehler:', err); }
                   setChildAuditLoading(false);
-                }} className="w-full flex items-center justify-center gap-2 py-2 text-sm text-pink-400 hover:text-pink-300">
+                }} className="w-full flex items-center justify-center gap-2 py-2 text-sm text-accent hover:brightness-110">
                   <History size={16} /> Aenderungsverlauf anzeigen
                 </button>
                 {childAuditLog.length > 0 && (
-                  <div className="mt-3 divide-y divide-gray-700/50 max-h-64 overflow-y-auto">
+                  <div className="mt-3 divide-y divide-line max-h-64 overflow-y-auto">
                     {childAuditLog.map(entry => (
                       <div key={entry.id} className="py-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-medium text-pink-400">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
-                          <span className="text-[10px] text-gray-600">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
+                          <span className="text-xs font-medium text-accent">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
+                          <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
                       </div>
                     ))}
@@ -1707,7 +1707,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               onClick={() => {
                 if (!isFsk18) {
                   const el = document.createElement('div');
-                  el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-orange-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+                  el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-warning text-warning-fg px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
                   el.textContent = t('settings.addChildFsk18Required');
                   document.body.appendChild(el);
                   setTimeout(() => el.remove(), 3000);
@@ -1715,7 +1715,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 }
                 handleGenerateQR();
               }}
-              className={`w-full font-semibold py-3.5 rounded-2xl transition-all flex items-center justify-center gap-3 active:scale-98 ${isFsk18 ? 'bg-pink-600 hover:bg-pink-500 text-white shadow-lg shadow-pink-600/20' : 'bg-gray-800 text-gray-500 border border-gray-700/50 cursor-not-allowed'}`}
+              className={`w-full font-semibold py-3.5 rounded-2xl transition-all flex items-center justify-center gap-3 active:scale-98 ${isFsk18 ? 'bg-accent text-accent-fg hover:brightness-110 shadow-lg' : 'bg-surface-2 text-fg-muted border border-line cursor-not-allowed'}`}
             >
               <QrCode size={20} /> {t('settings.addChild')}
             </button>
@@ -1724,16 +1724,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <SettingsCard padding="lg" className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
-                <button onClick={() => { setShowAddChild(false); setQrDataUrl(null); }} aria-label="Schließen" className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><X size={20} aria-hidden="true" /></button>
+                <button onClick={() => { setShowAddChild(false); setQrDataUrl(null); }} aria-label="Schließen" className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><X size={20} aria-hidden="true" /></button>
               </div>
-              <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex gap-2">
-                <Shield size={16} className="text-green-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-green-300/80">{t('settings.addChildFskHint')}</p>
-              </div>
+              <NoticeBox tone="accent" icon={<Shield size={16} aria-hidden="true" />}>
+                {t('settings.addChildFskHint')}
+              </NoticeBox>
               {qrDataUrl && (
                 <div className="flex flex-col items-center space-y-3">
-                  <div className="bg-gray-900 p-4 rounded-2xl"><img src={qrDataUrl} alt="Child Link QR" className="w-56 h-56" /></div>
-                  <div className="flex items-center gap-2 text-xs text-gray-400"><QrCode size={14} /><span>{t('settings.addChildScanInstruction')}</span></div>
+                  <div className="bg-surface-2 p-4 rounded-2xl"><img src={qrDataUrl} alt="Child Link QR" className="w-56 h-56" /></div>
+                  <div className="flex items-center gap-2 text-xs text-fg-muted"><QrCode size={14} /><span>{t('settings.addChildScanInstruction')}</span></div>
                 </div>
               )}
               </SettingsCard>
@@ -1742,29 +1741,29 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
           {!(isFsk18 && loadFsk()?.verified) && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.fskParentTitle')}</h3>
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.fskParentTitle')}</h3>
               <SettingsCard className="space-y-3">
                 <div className="flex items-center gap-3">
-                  <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><HeartHandshake size={18} /></div>
-                  <div><p className="font-medium">{t('settings.fskParentTitle')}</p><p className="text-xs text-gray-500">{t('settings.fskParentDesc')}</p></div>
+                  <div className="bg-icon-pink-soft p-2 rounded-lg text-icon-pink"><HeartHandshake size={18} /></div>
+                  <div><p className="font-medium">{t('settings.fskParentTitle')}</p><p className="text-xs text-fg-muted">{t('settings.fskParentDesc')}</p></div>
                 </div>
                 {parentLinked || (loadFsk()?.verified && loadFsk()?.method === "parent") ? (
                   <div className="flex items-center gap-2 justify-center py-2">
-                    <Check size={18} className="text-green-400" />
-                    <p className="text-sm text-green-400">{t('settings.fskParentLinked', { name: parentLinked || t('settings.fskParentDefault') })}</p>
+                    <Check size={18} className="text-accent" />
+                    <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked || t('settings.fskParentDefault') })}</p>
                   </div>
                 ) : parentScanActive ? (
                   <>
                     <div id="parent-scan-region" className="w-full rounded-xl overflow-hidden" />
-                    <button onClick={stopParentScanner} className="w-full bg-gray-700 hover:bg-gray-600 text-gray-300 font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"><X size={18} />{t('common.cancel')}</button>
+                    <Button variant="secondary" onClick={stopParentScanner} block><X size={18} />{t('common.cancel')}</Button>
                   </>
                 ) : (
                   <>
-                    <button onClick={startParentScanner} className="w-full bg-pink-600 hover:bg-pink-500 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"><Camera size={18} />{t('settings.fskParentBtn')}</button>
-                    <p className="text-xs text-gray-500 text-center">{t('settings.fskParentScanHint')}</p>
+                    <Button onClick={startParentScanner} block><Camera size={18} />{t('settings.fskParentBtn')}</Button>
+                    <p className="text-xs text-fg-muted text-center">{t('settings.fskParentScanHint')}</p>
                   </>
                 )}
-                {parentScanError && <p className="text-xs text-red-400 text-center">{parentScanError}</p>}
+                {parentScanError && <p className="text-xs text-danger text-center">{parentScanError}</p>}
               </SettingsCard>
             </div>
           )}

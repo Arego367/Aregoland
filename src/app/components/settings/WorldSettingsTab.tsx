@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Globe, ChevronRight, BookOpenText } from "lucide-react";
 import AppHeader from "../AppHeader";
 import SettingsCard from "../SettingsCard";
+import ChoicePills from "../ChoicePills";
 import {
   listFilters,
   listLists,
@@ -70,7 +71,7 @@ export default function WorldSettingsTab({
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("world.title")}
         onBack={onBack}
@@ -95,43 +96,31 @@ export default function WorldSettingsTab({
             >
               <Globe size={28} />
             </div>
-            <h2 className="text-base font-bold text-white">{t("world.settingsHeaderTitle")}</h2>
-            <p className="text-xs text-gray-400">{t("world.settingsHeaderBody")}</p>
+            <h2 className="text-base font-bold text-fg">{t("world.settingsHeaderTitle")}</h2>
+            <p className="text-xs text-fg-muted">{t("world.settingsHeaderBody")}</p>
           </SettingsCard>
 
           {/* Anzeige-Form */}
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 px-1 mb-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-fg-muted px-1 mb-2">
               {t("world.settingsDisplayMode")}
             </h3>
             <SettingsCard padding="md" className="space-y-2">
-              <p className="text-xs text-gray-400">{t("world.settingsDisplayModeHint")}</p>
-              <div className="flex flex-wrap gap-2">
-                {DISPLAY_MODES.map((m) => {
-                  const active = settings.displayMode === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => updateDisplayMode(m)}
-                      aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                        active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
-                      }`}
-                    >
-                      {t(`world.displayMode_${m}`)}
-                    </button>
-                  );
-                })}
-              </div>
+              <p className="text-xs text-fg-muted">{t("world.settingsDisplayModeHint")}</p>
+              {/* 434c: Segmentierte Auswahl über die kanonischen Auswahl-Pillen —
+                  ausgewählt trägt die EINE Akzent-Rolle. */}
+              <ChoicePills<WorldDisplayMode>
+                ariaLabel={t("world.settingsDisplayMode")}
+                value={settings.displayMode}
+                onChange={updateDisplayMode}
+                options={DISPLAY_MODES.map((m) => ({ value: m, label: t(`world.displayMode_${m}`) }))}
+              />
             </SettingsCard>
           </section>
 
           {/* Start-Ziel beim Öffnen */}
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 px-1 mb-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-fg-muted px-1 mb-2">
               {t("world.settingsStartEntity")}
             </h3>
             <SettingsCard padding="none">
@@ -139,13 +128,13 @@ export default function WorldSettingsTab({
                 type="button"
                 onClick={() => updateStartEntity(undefined)}
                 aria-pressed={settings.startEntityId === undefined}
-                className={`w-full flex items-center justify-between gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] border-b border-gray-700/50 ${
-                  settings.startEntityId === undefined ? "bg-blue-600/20" : "hover:bg-gray-800"
+                className={`w-full flex items-center justify-between gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] border-b border-line ${
+                  settings.startEntityId === undefined ? "bg-accent/10" : "hover:bg-surface-2"
                 }`}
               >
-                <span className="text-sm text-white">{t("world.settingsStartEntityOff")}</span>
+                <span className="text-sm text-fg">{t("world.settingsStartEntityOff")}</span>
                 {settings.startEntityId === undefined && (
-                  <ChevronRight size={16} className="text-blue-400 rtl-mirror" aria-hidden="true" />
+                  <ChevronRight size={16} className="text-accent rtl-mirror" aria-hidden="true" />
                 )}
               </button>
               {entities.map((e, idx) => {
@@ -157,21 +146,21 @@ export default function WorldSettingsTab({
                     type="button"
                     onClick={() => updateStartEntity(e.id)}
                     aria-pressed={active}
-                    className={`w-full flex items-center justify-between gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] ${
-                      last ? "" : "border-b border-gray-700/50"
-                    } ${active ? "bg-blue-600/20" : "hover:bg-gray-800"}`}
+                    className={`w-full flex items-center justify-between gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] ${
+                      last ? "" : "border-b border-line"
+                    } ${active ? "bg-accent/10" : "hover:bg-surface-2"}`}
                   >
-                    <span className="text-sm text-white truncate">
+                    <span className="text-sm text-fg truncate">
                       {entityLabel(e, t)}
                     </span>
                     {active && (
-                      <ChevronRight size={16} className="text-blue-400 rtl-mirror" aria-hidden="true" />
+                      <ChevronRight size={16} className="text-accent rtl-mirror" aria-hidden="true" />
                     )}
                   </button>
                 );
               })}
             </SettingsCard>
-            <p className="text-xs text-gray-500 mt-2 px-1">
+            <p className="text-xs text-fg-muted mt-2 px-1">
               {t("world.settingsStartEntityHint")}
             </p>
           </section>
@@ -179,12 +168,12 @@ export default function WorldSettingsTab({
           {/* Vision-Verweis */}
           <section>
             <SettingsCard padding="md" className="flex items-start gap-3">
-              <div className="shrink-0 w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center" aria-hidden="true">
+              <div className="shrink-0 w-9 h-9 rounded-xl bg-icon-green-soft text-icon-green flex items-center justify-center" aria-hidden="true">
                 <BookOpenText size={18} />
               </div>
               <div className="min-w-0">
-                <h4 className="text-sm font-semibold text-white">{t("world.visionTitle")}</h4>
-                <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                <h4 className="text-sm font-semibold text-fg">{t("world.visionTitle")}</h4>
+                <p className="text-xs text-fg-muted mt-1 leading-relaxed">
                   {t("world.visionBody")}
                 </p>
               </div>

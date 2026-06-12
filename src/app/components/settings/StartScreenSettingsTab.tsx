@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Calendar,
@@ -33,6 +33,7 @@ import { CSS } from "@dnd-kit/utilities";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
 import {
   DASHBOARD_TILE_DEFAULT_ORDER,
   loadDashboardTilePrefs,
@@ -84,8 +85,8 @@ const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> =
 
 function iconBadgeBlue(Icon: IconType) {
   return (
-    <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
-      <Icon size={18} />
+    <div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue">
+      <Icon size={18} aria-hidden="true" />
     </div>
   );
 }
@@ -187,7 +188,7 @@ export default function StartScreenSettingsTab({
     weatherView.every((v, i) => v.visible && v.id === WEATHER_VALUE_DEFAULTS[i]);
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("startScreen.tabTitle")}
         onBack={onBack}
@@ -200,27 +201,29 @@ export default function StartScreenSettingsTab({
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          <AccordionSection
+          <CollapsibleSection
+            variant="card"
             title={t("settings.startScreen")}
+            leading={<SectionTile icon={LayoutGrid} tone="blue" />}
             isOpen={openSection === "startScreen"}
             onToggle={() => toggleSectionOpen("startScreen")}
           >
             <div className="p-4 space-y-2">
-              <p className="text-xs text-gray-400 leading-relaxed">{t("settings.startScreenDesc")}</p>
+              <p className="text-xs text-fg-muted leading-relaxed">{t("settings.startScreenDesc")}</p>
               <div className="relative">
                 <button
                   onClick={() => setDropdownOpen((o) => !o)}
                   aria-haspopup="listbox"
                   aria-expanded={dropdownOpen}
-                  className="w-full flex items-center justify-between p-4 bg-gray-900/60 rounded-2xl border border-gray-700/50 hover:bg-gray-900 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+                  className="w-full flex items-center justify-between p-4 bg-surface-2 rounded-2xl border border-line hover:brightness-110 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
                 >
                   <div className="flex items-center gap-3">
                     {currentOption.leading}
-                    <span className="font-medium text-white">{currentOption.label}</span>
+                    <span className="font-medium text-fg">{currentOption.label}</span>
                   </div>
                   <ChevronDown
                     size={18}
-                    className={`text-gray-400 transition-transform ${dropdownOpen ? "rotate-180" : ""}`}
+                    className={`text-fg-muted transition-transform ${dropdownOpen ? "rotate-180" : ""}`}
                     aria-hidden="true"
                   />
                 </button>
@@ -232,7 +235,7 @@ export default function StartScreenSettingsTab({
                       exit={{ opacity: 0, y: -8 }}
                       transition={{ duration: 0.15 }}
                       role="listbox"
-                      className="absolute z-50 mt-2 w-full max-h-64 overflow-y-auto bg-gray-800 rounded-2xl border border-gray-700/50 shadow-xl outline-none"
+                      className="absolute z-50 mt-2 w-full max-h-64 overflow-y-auto bg-surface-2 rounded-2xl border border-line shadow-xl outline-none"
                     >
                       {startScreenOptions.map((opt) => {
                         const selected = opt.id === startScreen;
@@ -246,26 +249,26 @@ export default function StartScreenSettingsTab({
                             aria-selected={selected}
                             role="option"
                             disabled={opt.disabled}
-                            className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-gray-700/30 last:border-0 min-h-[44px] ${
+                            className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-line last:border-0 min-h-[44px] ${
                               opt.disabled
                                 ? "opacity-40 cursor-not-allowed"
                                 : selected
-                                  ? "bg-blue-900/20"
-                                  : "hover:bg-gray-700/50"
+                                  ? "bg-accent-soft"
+                                  : "hover:brightness-110"
                             }`}
                           >
                             <div className="flex items-center gap-3">
                               {opt.leading}
-                              <span className={`text-sm font-medium ${selected ? "text-blue-400" : "text-white"}`}>
+                              <span className={`text-sm font-medium ${selected ? "text-accent" : "text-fg"}`}>
                                 {opt.label}
                               </span>
                               {opt.disabledHint && (
-                                <span className="text-[10px] text-gray-600 ms-1">{opt.disabledHint}</span>
+                                <span className="text-[10px] text-fg-muted ms-1">{opt.disabledHint}</span>
                               )}
                             </div>
                             {selected && (
-                              <div className="bg-blue-500 rounded-full p-0.5">
-                                <Check size={12} className="text-white" aria-hidden="true" />
+                              <div className="bg-accent rounded-full p-0.5">
+                                <Check size={12} className="text-accent-fg" aria-hidden="true" />
                               </div>
                             )}
                           </button>
@@ -276,21 +279,23 @@ export default function StartScreenSettingsTab({
                 </AnimatePresence>
               </div>
             </div>
-          </AccordionSection>
+          </CollapsibleSection>
 
-          <AccordionSection
+          <CollapsibleSection
+            variant="card"
             title={t("startScreen.tilesTitle")}
+            leading={<SectionTile icon={LayoutGrid} tone="teal" />}
             isOpen={openSection === "tiles"}
             onToggle={() => toggleSectionOpen("tiles")}
           >
             <div className="p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
-                <p className="text-xs text-gray-400 leading-relaxed flex-1">{t("startScreen.tilesDesc")}</p>
+                <p className="text-xs text-fg-muted leading-relaxed flex-1">{t("startScreen.tilesDesc")}</p>
                 {!isDefaultTilePrefs && (
                   <button
                     type="button"
                     onClick={handleTileReset}
-                    className="shrink-0 text-xs text-gray-300 hover:text-white px-2 py-1 rounded-lg hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+                    className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
                   >
                     {t("startScreen.tilesReset")}
                   </button>
@@ -306,21 +311,23 @@ export default function StartScreenSettingsTab({
                 </SortableContext>
               </DndContext>
             </div>
-          </AccordionSection>
+          </CollapsibleSection>
 
-          <AccordionSection
+          <CollapsibleSection
+            variant="card"
             title={t("startScreen.weatherTitle")}
+            leading={<SectionTile icon={CloudSun} tone="cyan" />}
             isOpen={openSection === "weather"}
             onToggle={() => toggleSectionOpen("weather")}
           >
             <div className="p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
-                <p className="text-xs text-gray-400 leading-relaxed flex-1">{t("startScreen.weatherDesc")}</p>
+                <p className="text-xs text-fg-muted leading-relaxed flex-1">{t("startScreen.weatherDesc")}</p>
                 {!isDefaultWeatherView && (
                   <button
                     type="button"
                     onClick={handleWeatherReset}
-                    className="shrink-0 text-xs text-gray-300 hover:text-white px-2 py-1 rounded-lg hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+                    className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
                   >
                     {t("startScreen.weatherReset")}
                   </button>
@@ -336,33 +343,10 @@ export default function StartScreenSettingsTab({
                 </SortableContext>
               </DndContext>
             </div>
-          </AccordionSection>
+          </CollapsibleSection>
         </div>
       </div>
     </div>
-  );
-}
-
-interface AccordionSectionProps {
-  title: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}
-
-// Aufgabe 1338: nur duenner Wrapper auf CollapsibleSection — der Uppercase-
-// Trenner-Stil bleibt erhalten ueber titleClassName.
-function AccordionSection({ title, isOpen, onToggle, children }: AccordionSectionProps) {
-  return (
-    <CollapsibleSection
-      variant="card"
-      title={title}
-      titleClassName="text-sm font-bold text-gray-400 uppercase tracking-wider truncate"
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      {children}
-    </CollapsibleSection>
   );
 }
 
@@ -387,8 +371,8 @@ function TileRow({ pref, onToggle }: TileRowProps) {
     <li
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-2 px-2 py-2 rounded-xl border border-gray-700/60 min-h-[56px] ${
-        isDragging ? "bg-gray-700" : "bg-gray-900/40"
+      className={`flex items-center gap-2 px-2 py-2 rounded-xl border border-line min-h-[56px] ${
+        isDragging ? "bg-surface-2" : "bg-surface"
       }`}
     >
       <button
@@ -396,16 +380,15 @@ function TileRow({ pref, onToggle }: TileRowProps) {
         {...attributes}
         {...listeners}
         aria-label={t("startScreen.dragHandle", { name: label })}
-        className="p-2 -ms-2 text-gray-400 hover:text-gray-200 cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
+        className="p-2 -ms-2 text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
       >
         <GripVertical size={18} aria-hidden="true" />
       </button>
-      <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400 shrink-0">
-        <Icon size={18} />
+      <div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue shrink-0">
+        <Icon size={18} aria-hidden="true" />
       </div>
-      <span className="flex-1 text-sm font-medium text-gray-100 truncate">{label}</span>
+      <span className="flex-1 text-sm font-medium text-fg truncate">{label}</span>
       <Toggle
-        tone="green"
         checked={pref.visible}
         onChange={onToggle}
         aria-label={t(pref.visible ? "startScreen.hideTile" : "startScreen.showTile", { name: label })}
@@ -435,8 +418,8 @@ function WeatherValueRow({ item, onToggle }: WeatherValueRowProps) {
     <li
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-2 px-2 py-2 rounded-xl border border-gray-700/60 min-h-[56px] ${
-        isDragging ? "bg-gray-700" : "bg-gray-900/40"
+      className={`flex items-center gap-2 px-2 py-2 rounded-xl border border-line min-h-[56px] ${
+        isDragging ? "bg-surface-2" : "bg-surface"
       }`}
     >
       <button
@@ -444,16 +427,15 @@ function WeatherValueRow({ item, onToggle }: WeatherValueRowProps) {
         {...attributes}
         {...listeners}
         aria-label={t("startScreen.dragHandle", { name: label })}
-        className="p-2 -ms-2 text-gray-400 hover:text-gray-200 cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
+        className="p-2 -ms-2 text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
       >
         <GripVertical size={18} aria-hidden="true" />
       </button>
-      <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400 shrink-0">
-        <CloudSun size={18} />
+      <div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue shrink-0">
+        <CloudSun size={18} aria-hidden="true" />
       </div>
-      <span className="flex-1 text-sm font-medium text-gray-100 truncate">{label}</span>
+      <span className="flex-1 text-sm font-medium text-fg truncate">{label}</span>
       <Toggle
-        tone="green"
         checked={item.visible}
         onChange={onToggle}
         aria-label={t(item.visible ? "startScreen.hideTile" : "startScreen.showTile", { name: label })}

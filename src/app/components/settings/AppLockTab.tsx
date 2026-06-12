@@ -142,7 +142,7 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title="App-Sperre"
         onBack={onBack}
@@ -157,10 +157,10 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
         <div className="space-y-4 max-w-lg mx-auto">
         <SettingsCard>
           <div className="flex items-start gap-3">
-            <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400 mt-0.5" aria-hidden="true">
+            <div className="bg-accent-soft p-2 rounded-lg text-accent mt-0.5" aria-hidden="true">
               <Lock size={20} />
             </div>
-            <p className="text-sm text-gray-300 leading-relaxed">
+            <p className="text-sm text-fg-muted leading-relaxed">
               Standardmäßig fragt Aregoland niemanden — die App geht direkt rein. Wer eine
               zusätzliche Hürde will, kann hier Biometrie oder eine PIN einschalten. Beide
               Faktoren sind freiwillig und nur auf diesem Gerät aktiv.
@@ -170,15 +170,15 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
 
         <SettingsCard padding="none">
           {/* Biometrie */}
-          <div className="p-4 border-b border-gray-700/50">
+          <div className="p-4 border-b border-line">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400 mt-0.5" aria-hidden="true">
+                <div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue mt-0.5" aria-hidden="true">
                   <Fingerprint size={20} />
                 </div>
                 <div>
-                  <div className="font-medium">Biometrie</div>
-                  <div className="text-sm text-gray-400 mt-0.5">
+                  <div className="font-medium text-fg">Biometrie</div>
+                  <div className="text-sm text-fg-muted mt-0.5">
                     Touch ID, Face ID, Windows Hello oder Android-Biometrie. Funktioniert
                     nur, wenn dein Gerät das anbietet.
                   </div>
@@ -192,19 +192,19 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
               />
             </div>
             {!webAuthnSupported && (
-              <p className="text-xs text-gray-500 mt-2 flex items-start gap-1">
+              <p className="text-xs text-fg-muted mt-2 flex items-start gap-1">
                 <AlertCircle size={14} aria-hidden="true" className="mt-0.5 flex-shrink-0" />
                 Dein Browser unterstützt keine Biometrie-Bestätigung.
               </p>
             )}
             {webAuthnSupported && !platformAvail && (
-              <p className="text-xs text-gray-500 mt-2 flex items-start gap-1">
+              <p className="text-xs text-fg-muted mt-2 flex items-start gap-1">
                 <AlertCircle size={14} aria-hidden="true" className="mt-0.5 flex-shrink-0" />
                 Auf diesem Gerät steht keine eingebaute Biometrie zur Verfügung.
               </p>
             )}
             {bioError && (
-              <p role="alert" className="text-xs text-red-400 mt-2">
+              <p role="alert" className="text-xs text-danger mt-2">
                 {bioError}
               </p>
             )}
@@ -214,12 +214,12 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
           <div className="p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400 mt-0.5" aria-hidden="true">
+                <div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber mt-0.5" aria-hidden="true">
                   <KeyRound size={20} />
                 </div>
                 <div>
-                  <div className="font-medium">PIN</div>
-                  <div className="text-sm text-gray-400 mt-0.5">
+                  <div className="font-medium text-fg">PIN</div>
+                  <div className="text-sm text-fg-muted mt-0.5">
                     Mindestens {PIN_MIN_DIGITS} Ziffern. Wird auf deinem Gerät verschlüsselt
                     gespeichert (PBKDF2-Hash, kein Klartext).
                   </div>
@@ -242,7 +242,7 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
-              className="bg-green-600/20 border border-green-500/40 text-green-200 rounded-xl px-4 py-2 text-sm flex items-center gap-2"
+              className="bg-accent-soft border border-accent/40 text-accent rounded-xl px-4 py-2 text-sm flex items-center gap-2"
             >
               <Check size={16} aria-hidden="true" />
               <span>{savedToast}</span>
@@ -265,12 +265,12 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
         <DialogTitle className="text-lg font-bold mb-1">
           PIN vergeben
         </DialogTitle>
-        <DialogDescription className="text-sm text-gray-400 mb-4">
+        <DialogDescription className="text-sm text-fg-muted mb-4">
           Mindestens {PIN_MIN_DIGITS} Ziffern. Diese PIN brauchst du in Zukunft
           beim Start der App.
         </DialogDescription>
 
-        <label htmlFor="pin1" className="block text-sm font-medium mb-1">
+        <label htmlFor="pin1" className="block text-sm font-medium mb-1 text-fg">
           PIN
         </label>
         <input
@@ -285,10 +285,10 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
             setPinValue(onlyDigits);
             setPinError(null);
           }}
-          className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 mb-3 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
+          className="w-full bg-surface-2 border border-line rounded-lg px-3 py-2 mb-3 text-fg focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
         />
 
-        <label htmlFor="pin2" className="block text-sm font-medium mb-1">
+        <label htmlFor="pin2" className="block text-sm font-medium mb-1 text-fg">
           PIN wiederholen
         </label>
         <input
@@ -303,11 +303,11 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
             setPinValue2(onlyDigits);
             setPinError(null);
           }}
-          className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 mb-2 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
+          className="w-full bg-surface-2 border border-line rounded-lg px-3 py-2 mb-2 text-fg focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
         />
 
         {pinError && (
-          <p role="alert" className="text-sm text-red-400 mb-3">
+          <p role="alert" className="text-sm text-danger mb-3">
             {pinError}
           </p>
         )}

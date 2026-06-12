@@ -77,17 +77,17 @@ function SettingsDropdown({
 
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{title}</h3>
+      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{title}</h3>
       <div className="relative">
         <button
           onClick={onToggle}
-          className="w-full flex items-center justify-between p-4 bg-gray-800/50 rounded-2xl border border-gray-700/50 hover:bg-gray-800 transition-colors"
+          className="w-full flex items-center justify-between p-4 bg-surface-2 rounded-2xl border border-line hover:brightness-110 transition-colors"
         >
           <div className="flex items-center gap-3">
             {current.leading}
-            <span className="font-medium text-white">{current.label}</span>
+            <span className="font-medium text-fg">{current.label}</span>
           </div>
-          <ChevronDown size={18} aria-hidden="true" className={`text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+          <ChevronDown size={18} aria-hidden="true" className={`text-fg-muted transition-transform ${isOpen ? "rotate-180" : ""}`} />
         </button>
         <AnimatePresence>
           {isOpen && (
@@ -99,7 +99,7 @@ function SettingsDropdown({
               ref={containerRef}
               tabIndex={searchable ? 0 : undefined}
               onKeyDown={handleKeyDown}
-              className="mt-2 w-full max-h-64 overflow-y-auto bg-gray-800 rounded-2xl border border-gray-700/50 shadow-xl outline-none"
+              className="mt-2 w-full max-h-64 overflow-y-auto bg-surface-2 rounded-2xl border border-line shadow-xl outline-none"
             >
               {options.map(opt => {
                 const selected = opt.id === currentId;
@@ -110,21 +110,21 @@ function SettingsDropdown({
                       if (opt.disabled) return;
                       onChange(opt.id);
                     }}
-                    className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-gray-700/30 last:border-0 ${
+                    className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-line last:border-0 ${
                       opt.disabled ? "opacity-40 cursor-not-allowed" :
-                      selected ? "bg-blue-900/20" : "hover:bg-gray-700/50"
+                      selected ? "bg-accent/10" : "hover:brightness-110"
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       {opt.leading}
-                      <span className={`text-sm font-medium ${selected ? "text-blue-400" : "text-white"}`}>
+                      <span className={`text-sm font-medium ${selected ? "text-accent" : "text-fg"}`}>
                         {opt.label}
                       </span>
-                      {opt.disabledHint && <span className="text-[10px] text-gray-600 ms-1">{opt.disabledHint}</span>}
+                      {opt.disabledHint && <span className="text-[10px] text-fg-muted ms-1">{opt.disabledHint}</span>}
                     </div>
                     {selected && (
-                      <div className="bg-blue-500 rounded-full p-0.5">
-                        <Check size={12} className="text-white" aria-hidden="true" />
+                      <div className="bg-accent rounded-full p-0.5">
+                        <Check size={12} className="text-accent-fg" aria-hidden="true" />
                       </div>
                     )}
                   </button>
@@ -134,16 +134,16 @@ function SettingsDropdown({
           )}
         </AnimatePresence>
       </div>
-      {description && <p className="text-xs text-gray-500 px-2">{description}</p>}
+      {description && <p className="text-xs text-fg-muted px-2">{description}</p>}
     </div>
   );
 }
 
 function iconBadgeIndigo(Icon: IconType) {
-  return <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400"><Icon size={18} /></div>;
+  return <div className="bg-icon-indigo-soft p-2 rounded-lg text-icon-indigo"><Icon size={18} /></div>;
 }
 function iconBadgeAmber(Icon: IconType) {
-  return <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400"><Icon size={18} /></div>;
+  return <div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><Icon size={18} /></div>;
 }
 
 interface AppSettingsTabProps {
@@ -193,7 +193,7 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
   }));
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.appSettings')}
         onBack={onBack}

@@ -12,6 +12,7 @@ import {
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
+import NoticeBox from "../NoticeBox";
 
 
 interface PrivacyTabProps {
@@ -31,7 +32,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
   const [privacyToastError, setPrivacyToastError] = useState(false);
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       {/* Toast */}
       <AnimatePresence>
         {privacyToast && (
@@ -39,7 +40,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${privacyToastError ? "bg-red-600" : "bg-green-600"} text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium`}
+            className={`fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${privacyToastError ? "bg-danger text-danger-fg" : "bg-accent text-accent-fg"} px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium`}
           >
             {privacyToastError ? <Ban size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
             {privacyToastMsg || t('settings.profileDeleted')}
@@ -58,11 +59,10 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
 
-          {/* Info banner */}
-          <div className="bg-yellow-500/10 border border-yellow-500/20 p-4 rounded-2xl flex gap-3">
-            <Shield className="text-yellow-500 shrink-0" size={20} />
-            <p className="text-sm text-yellow-200/80 leading-relaxed">{t('settings.privacyNote')}</p>
-          </div>
+          {/* Info banner — kanonische Hinweis-Box (Warnung). */}
+          <NoticeBox tone="warning" icon={<Shield size={20} aria-hidden="true" />}>
+            {t('settings.privacyNote')}
+          </NoticeBox>
 
           {/* 358g: „Öffentlich auffindbar" ist nach Einstellungen → Menschen
                 gewandert (MenschenSettingsTab). */}
@@ -74,17 +74,17 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
           {/* Delete data — alle Lösch-Aktionen in einer Sektion (1352).
               Profildaten löschen + Konto zurücksetzen + Lokal löschen. */}
           <div className="space-y-2">
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
             <SettingsCard padding="none">
               <button
                 onClick={() => { localStorage.removeItem("aregoland_profile"); markMyProfileDeleted(); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastError(false); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+                className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors border-b border-line last:border-0 min-h-[44px]"
               >
                 <div className="flex items-center gap-3">
-                  <Users size={16} className="text-gray-400" aria-hidden="true" />
-                  <span className="text-sm">{t('settings.deleteProfile')}</span>
+                  <Users size={16} className="text-fg-muted" aria-hidden="true" />
+                  <span className="text-sm text-fg">{t('settings.deleteProfile')}</span>
                 </div>
-                <Trash2 size={16} className="text-red-400" aria-hidden="true" />
+                <Trash2 size={16} className="text-danger" aria-hidden="true" />
               </button>
               <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
               <DeleteRowLocalDelete t={t} />
@@ -142,27 +142,27 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
         onClick={() => { if (online) setStep('confirm1'); }}
         disabled={!online}
         title={!online ? t('settings.resetOfflineHint') : undefined}
-        className="w-full flex items-center justify-between p-4 hover:bg-red-500/10 transition-colors border-b border-gray-700/50 last:border-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent text-start"
+        className="w-full flex items-center justify-between p-4 hover:bg-danger-soft transition-colors border-b border-line last:border-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent text-start min-h-[44px]"
       >
         <div className="flex items-center gap-3">
-          <Trash2 size={16} className="text-red-400" aria-hidden="true" />
-          <span className="text-sm text-red-400">{t('settings.resetAccount')}</span>
+          <Trash2 size={16} className="text-danger" aria-hidden="true" />
+          <span className="text-sm text-danger">{t('settings.resetAccount')}</span>
         </div>
-        <Trash2 size={16} className="text-red-400" aria-hidden="true" />
+        <Trash2 size={16} className="text-danger" aria-hidden="true" />
       </button>
 
       <CenteredAlertDialog open={open} onOpenChange={setOpen}>
         <div className="flex justify-center mb-4">
-          <div className="bg-red-500/15 p-4 rounded-2xl">
-            <Trash2 size={32} className="text-red-500" />
+          <div className="bg-danger-soft p-4 rounded-2xl">
+            <Trash2 size={32} className="text-danger" />
           </div>
         </div>
         {step === 'confirm1' && (
           <>
-            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
               {t('settings.resetConfirmTitle')}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+            <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
               {t('settings.resetConfirmDesc')}
             </AlertDialogDescription>
             <div className="flex flex-col gap-2">
@@ -170,7 +170,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
                 {t('settings.resetConfirmBtn')}
               </Button>
               <AlertDialogCancel asChild>
-                <Button variant="secondary" block className="border border-gray-700">
+                <Button variant="secondary" block>
                   {t('common.cancel')}
                 </Button>
               </AlertDialogCancel>
@@ -179,10 +179,10 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
         )}
         {step === 'confirm2' && (
           <>
-            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
               {t('settings.resetConfirmFinalTitle')}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+            <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
               {t('settings.resetConfirmFinalDesc')}
             </AlertDialogDescription>
             <div className="flex flex-col gap-2">
@@ -190,7 +190,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
                 {t('settings.resetConfirmFinalBtn')}
               </Button>
               <AlertDialogCancel asChild>
-                <Button variant="secondary" block className="border border-gray-700">
+                <Button variant="secondary" block>
                   {t('common.cancel')}
                 </Button>
               </AlertDialogCancel>
@@ -199,31 +199,31 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
         )}
         {step === 'deleting' && (
           <>
-            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
               {t('settings.resetDeleting')}
             </AlertDialogTitle>
             <div className="flex justify-center py-4">
-              <Loader2 size={32} className="text-red-500 animate-spin" />
+              <Loader2 size={32} className="text-danger animate-spin" />
             </div>
           </>
         )}
         {step === 'failed' && (
           <>
-            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
               {t('settings.resetConfirmFinalTitle')}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-red-300 text-center leading-relaxed mb-2">
+            <AlertDialogDescription className="text-sm text-danger text-center leading-relaxed mb-2">
               {t('settings.resetFailed')}
             </AlertDialogDescription>
             {errorMsg && (
-              <p className="text-xs text-gray-500 text-center mb-4 font-mono break-all">{errorMsg}</p>
+              <p className="text-xs text-fg-muted text-center mb-4 font-mono break-all">{errorMsg}</p>
             )}
             <div className="flex flex-col gap-2">
               <Button variant="danger" onClick={handleFinalConfirm} block>
                 {t('common.retry') ?? 'Erneut versuchen'}
               </Button>
               <AlertDialogCancel asChild>
-                <Button variant="secondary" block className="border border-gray-700">
+                <Button variant="secondary" block>
                   {t('common.cancel')}
                 </Button>
               </AlertDialogCancel>
@@ -249,30 +249,30 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
     <>
       <button
         onClick={() => setOpen(true)}
-        className="w-full flex items-center justify-between p-4 hover:bg-amber-500/10 transition-colors border-b border-gray-700/50 last:border-0 text-start"
+        className="w-full flex items-center justify-between p-4 hover:bg-warning-soft transition-colors border-b border-line last:border-0 text-start min-h-[44px]"
       >
         <div className="flex items-center gap-3">
-          <HardDrive size={16} className="text-amber-400" aria-hidden="true" />
+          <HardDrive size={16} className="text-warning" aria-hidden="true" />
           <div className="flex flex-col">
-            <span className="text-sm text-amber-400">{t('settings.localDeleteAction')}</span>
-            <span className="text-xs text-gray-500">{t('settings.localDeleteHint')}</span>
+            <span className="text-sm text-warning">{t('settings.localDeleteAction')}</span>
+            <span className="text-xs text-fg-muted">{t('settings.localDeleteHint')}</span>
           </div>
         </div>
-        <Trash2 size={16} className="text-amber-400" aria-hidden="true" />
+        <Trash2 size={16} className="text-warning" aria-hidden="true" />
       </button>
 
       <CenteredAlertDialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
         <div className="flex justify-center mb-4">
-          <div className="bg-amber-500/15 p-4 rounded-2xl">
-            <HardDrive size={32} className="text-amber-500" />
+          <div className="bg-warning-soft p-4 rounded-2xl">
+            <HardDrive size={32} className="text-warning" />
           </div>
         </div>
         {!busy ? (
           <>
-            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
               {t('settings.localDeleteConfirmTitle')}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+            <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
               {t('settings.localDeleteConfirmDesc')}
             </AlertDialogDescription>
             <div className="flex flex-col gap-2">
@@ -280,7 +280,7 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
                 {t('settings.localDeleteConfirmBtn')}
               </Button>
               <AlertDialogCancel asChild>
-                <Button variant="secondary" block className="border border-gray-700">
+                <Button variant="secondary" block>
                   {t('common.cancel')}
                 </Button>
               </AlertDialogCancel>
@@ -288,11 +288,11 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
           </>
         ) : (
           <>
-            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
               {t('settings.localDeleteRunning')}
             </AlertDialogTitle>
             <div className="flex justify-center py-4">
-              <Loader2 size={32} className="text-amber-500 animate-spin" />
+              <Loader2 size={32} className="text-warning animate-spin" />
             </div>
           </>
         )}

@@ -114,7 +114,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
 
   // ── Main Settings Menu ──
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.title')}
         onBack={onBack}
@@ -135,9 +135,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
       />
 
       {searchOpen && (
-        <div className="px-3 py-2 bg-gray-900 border-b border-gray-800">
+        <div className="px-3 py-2 bg-background border-b border-line">
           <div className="relative max-w-lg mx-auto">
-            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" />
             <input
               type="search"
               autoFocus
@@ -145,13 +145,13 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('settings.searchPlaceholder')}
               aria-label={t('settings.searchPlaceholder')}
-              className="w-full bg-gray-800/80 border border-gray-700 rounded-xl ps-9 pe-9 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 transition-all"
+              className="w-full bg-surface-2 border border-line rounded-xl ps-9 pe-9 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-all"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
                 aria-label={t('common.clear') || 'Leeren'}
-                className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+                className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full transition-colors"
               >
                 <X size={14} aria-hidden="true" />
               </button>
@@ -168,21 +168,21 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           {/* Gruppe 1: Konto */}
           {groupVisible([t('settings.fskSection'), 'Geräte', 'Profile']) && (
           <div>
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <SettingsCard padding="none">
               {rowVisible(t('settings.fskSection')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("fsk")}
                   icon={<div className={`${loadFsk()?.verified ? moduleColor('money').bgSoft : moduleColor('community').bgSoft} p-2 rounded-lg ${loadFsk()?.verified ? moduleColor('money').text : moduleColor('community').text}`}><Shield size={20} aria-hidden="true" /></div>}
                   label={t('settings.fskSection')}
-                  sublabel={!loadFsk()?.verified ? <span className="text-orange-400">{t('settings.fskNotVerified')}</span> : null}
+                  sublabel={!loadFsk()?.verified ? <span className="text-warning">{t('settings.fskNotVerified')}</span> : null}
                 />
               )}
 
               {rowVisible('Geräte') && (
                 <ListRow
                   onClick={() => setActiveSubmenu("devices")}
-                  icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Smartphone size={20} aria-hidden="true" /></div>}
+                  icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Smartphone size={20} aria-hidden="true" /></div>}
                   label="Geräte"
                 />
               )}
@@ -203,7 +203,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               und App-Sperre. Gefahrenzone lebt in Datenschutz. */}
           {groupVisible([t('settings.privacy'), 'App-Sperre', t('settings.backup')]) && (
           <div>
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
             <SettingsCard padding="none">
               {rowVisible(t('settings.privacy')) && (
                 <ListRow
@@ -217,7 +217,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                 <ListRow
                   onClick={() => setActiveSubmenu("appLock")}
                   ariaLabel="App-Sperre öffnen"
-                  icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Lock size={20} aria-hidden="true" /></div>}
+                  icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Lock size={20} aria-hidden="true" /></div>}
                   label="App-Sperre"
                 />
               )}
@@ -226,7 +226,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                 <ListRow
                   onClick={() => setActiveSubmenu("backup")}
                   ariaLabel={t('settings.backup')}
-                  icon={<div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><HardDrive size={20} aria-hidden="true" /></div>}
+                  icon={<div className="bg-icon-cyan-soft p-2 rounded-lg text-icon-cyan"><HardDrive size={20} aria-hidden="true" /></div>}
                   label={t('settings.backup')}
                 />
               )}
@@ -237,12 +237,12 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           {/* Gruppe 3: App */}
           {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('startScreen.tabTitle'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
           <div>
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
             <SettingsCard padding="none">
               {rowVisible(t('settings.appSettings')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("app")}
-                  icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Smartphone size={20} aria-hidden="true" /></div>}
+                  icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Smartphone size={20} aria-hidden="true" /></div>}
                   label={t('settings.appSettings')}
                 />
               )}
@@ -258,7 +258,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('startScreen.tabTitle')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("startScreen")}
-                  icon={<div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><LayoutDashboard size={20} aria-hidden="true" /></div>}
+                  icon={<div className="bg-icon-cyan-soft p-2 rounded-lg text-icon-cyan"><LayoutDashboard size={20} aria-hidden="true" /></div>}
                   label={t('startScreen.tabTitle')}
                 />
               )}
@@ -326,7 +326,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           {/* Gruppe 4: Familie */}
           {rowVisible(t('settings.familyChildren')) && (
           <div>
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupFamily')}</h3>
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupFamily')}</h3>
             <SettingsCard padding="none">
               <ListRow
                 onClick={() => setActiveSubmenu("family")}
@@ -340,7 +340,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           {/* Gefahrenzone ist nach „Datenschutz & Sicherheit" gewandert (1352). */}
 
           {!q && (
-          <p className="text-center text-xs text-gray-600 mt-4">Version: {__GIT_HASH__} — {__BUILD_DATE__}</p>
+          <p className="text-center text-xs text-fg-muted mt-4">Version: {__GIT_HASH__} — {__BUILD_DATE__}</p>
           )}
         </div>
       </div>
@@ -418,33 +418,33 @@ function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unkno
 
   return (
     <div>
-      <h3 className="text-xs font-bold text-red-300 uppercase tracking-wider px-2 mb-2">{t('settings.softBlocksTitle')}</h3>
-      <div className="bg-red-500/10 border border-red-500/30 rounded-2xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-red-500/20">
-          <p className="text-[11px] text-gray-300 leading-relaxed">{t('settings.softBlocksHint')}</p>
+      <h3 className="text-xs font-bold text-danger uppercase tracking-wider px-2 mb-2">{t('settings.softBlocksTitle')}</h3>
+      <div className="bg-danger-soft border border-danger/30 rounded-2xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-danger/20">
+          <p className="text-[11px] text-fg-muted leading-relaxed">{t('settings.softBlocksHint')}</p>
         </div>
         {bans.map(b => (
-          <div key={b.id} className="px-4 py-3 border-b border-red-500/10 last:border-0 space-y-1">
+          <div key={b.id} className="px-4 py-3 border-b border-danger/10 last:border-0 space-y-1">
             <div className="flex items-center gap-2">
-              <Ban size={14} className="text-red-200 shrink-0" />
-              <span className="text-sm font-semibold text-white">
+              <Ban size={14} className="text-danger shrink-0" aria-hidden="true" />
+              <span className="text-sm font-semibold text-fg">
                 {t('settings.spaceBanLabel', { space: spaceNames[b.space_id] ?? b.space_id })}
               </span>
             </div>
-            <div className="text-[11px] text-gray-400">{t('settings.spaceBanSetAt', { date: formatBlockExpiry(b.set_at) })}</div>
-            <div className="text-[11px] text-gray-300">{t('settings.spaceBanHint')}</div>
+            <div className="text-[11px] text-fg-muted">{t('settings.spaceBanSetAt', { date: formatBlockExpiry(b.set_at) })}</div>
+            <div className="text-[11px] text-fg-muted">{t('settings.spaceBanHint')}</div>
           </div>
         ))}
         {blocks.map(b => (
-          <div key={b.id} className="px-4 py-3 border-b border-red-500/10 last:border-0 space-y-1">
+          <div key={b.id} className="px-4 py-3 border-b border-danger/10 last:border-0 space-y-1">
             <div className="flex items-center gap-2">
-              <Lock size={14} className="text-red-300 shrink-0" />
-              <span className="text-sm font-semibold text-white">{t(`settings.softBlockScope_${b.scope}`)}</span>
+              <Lock size={14} className="text-danger shrink-0" aria-hidden="true" />
+              <span className="text-sm font-semibold text-fg">{t(`settings.softBlockScope_${b.scope}`)}</span>
             </div>
-            <div className="text-[11px] text-gray-400">{t('settings.softBlockExpiresAt', { date: formatBlockExpiry(b.expires_at) })}</div>
+            <div className="text-[11px] text-fg-muted">{t('settings.softBlockExpiresAt', { date: formatBlockExpiry(b.expires_at) })}</div>
             {b.reason && (
-              <div className="text-[11px] text-gray-300 bg-gray-900/40 rounded-md px-2 py-1 mt-1">
-                <span className="text-gray-500">{t('settings.softBlockReason')}: </span>
+              <div className="text-[11px] text-fg-muted bg-surface-2 rounded-md px-2 py-1 mt-1">
+                <span className="text-fg-muted">{t('settings.softBlockReason')}: </span>
                 {b.reason}
               </div>
             )}
@@ -464,7 +464,7 @@ function ProfileChip({ onClick }: { onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-500/15 border border-purple-500/30 text-purple-200 hover:bg-purple-500/25 rounded-full text-xs font-medium transition-colors"
+      className="flex items-center gap-1.5 px-3 py-1.5 bg-icon-violet-soft border border-icon-violet/30 text-icon-violet hover:brightness-110 rounded-full text-xs font-medium transition-colors"
       title="Profil wechseln"
     >
       <Users size={12} aria-hidden="true" />

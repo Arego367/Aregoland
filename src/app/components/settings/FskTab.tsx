@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { ChevronDown, Shield, ShieldCheck, Check, KeyRound } from "lucide-react";
+import { Shield, ShieldCheck, Check, KeyRound } from "lucide-react";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -7,6 +7,10 @@ import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
+import StatusCard from "../StatusCard";
+import NoticeBox from "../NoticeBox";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
 
 interface FskTabProps {
   onBack: () => void;
@@ -21,7 +25,7 @@ interface FskTabProps {
 
 export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FskTabProps) {
   const [fskSelectedLevel, setFskSelectedLevel] = useState<0 | 6 | 12 | 16 | 18 | null>(null);
-  const [fskDropdownOpen, setFskDropdownOpen] = useState(false);
+  const [fskOverviewOpen, setFskOverviewOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
@@ -29,16 +33,18 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
   const identity = useMemo(() => loadIdentity(), []);
 
   const fsk = loadFsk();
+  // 434d: FSK-Stufen-Punkte sind eine inhaltliche Ampel (Alters-Schwere) und
+  // ziehen ihre Farbe aus den Funktions-/Palette-Rollen, nicht aus Sonder-Hex.
   const fskLevels = [
-    { level: 0 as const, dot: "bg-gray-400", key: "fskOverview0", descKey: "fskOverview0Desc" },
-    { level: 6 as const, dot: "bg-green-400", key: "fskOverview6", descKey: "fskOverview6Desc" },
-    { level: 12 as const, dot: "bg-yellow-400", key: "fskOverview12", descKey: "fskOverview12Desc" },
-    { level: 16 as const, dot: "bg-orange-400", key: "fskOverview16", descKey: "fskOverview16Desc" },
-    { level: 18 as const, dot: "bg-red-400", key: "fskOverview18", descKey: "fskOverview18Desc" },
+    { level: 0 as const, dot: "bg-fg-muted", key: "fskOverview0", descKey: "fskOverview0Desc" },
+    { level: 6 as const, dot: "bg-icon-green-solid", key: "fskOverview6", descKey: "fskOverview6Desc" },
+    { level: 12 as const, dot: "bg-icon-amber-solid", key: "fskOverview12", descKey: "fskOverview12Desc" },
+    { level: 16 as const, dot: "bg-warning", key: "fskOverview16", descKey: "fskOverview16Desc" },
+    { level: 18 as const, dot: "bg-danger", key: "fskOverview18", descKey: "fskOverview18Desc" },
   ];
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.fskSection')}
         onBack={onBack}
@@ -51,74 +57,67 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
 
-          {/* Aktueller Status */}
-          <SettingsCard>
-            <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">{t('settings.fskCurrentStatus')}</p>
-            <button
-              onClick={() => setFskDropdownOpen(!fskDropdownOpen)}
-              className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-700/40 hover:bg-gray-700/60 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <div className={`w-3 h-3 rounded-full ${fsk?.verified ? 'bg-green-400' : 'bg-orange-400'}`} />
-                <p className={`font-medium ${fsk?.verified ? 'text-green-400' : 'text-orange-400'}`}>
-                  FSK {fsk?.level ?? 0} — {fsk?.verified ? t('settings.fskVerified') : t('settings.fskNotVerified')}
-                </p>
-              </div>
-              <ChevronDown size={18} aria-hidden="true" className={`text-gray-400 transition-transform ${fskDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
+          {/* Aktueller Status — kanonische Status-Karte (Akzent = verifiziert,
+              Warnung = noch nicht). */}
+          <StatusCard
+            tone={fsk?.verified ? "accent" : "warning"}
+            icon={fsk?.verified ? <ShieldCheck size={20} aria-hidden="true" /> : <Shield size={20} aria-hidden="true" />}
+            title={`FSK ${fsk?.level ?? 0} — ${fsk?.verified ? t('settings.fskVerified') : t('settings.fskNotVerified')}`}
+            description={t('settings.fskCurrentStatus')}
+          />
 
-            {fskDropdownOpen && <div className="mt-3 space-y-1">
+          {/* Stufen-Übersicht — als aufklappbare Karte (Struktur A). */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.fskOverviewTitle', { defaultValue: 'FSK-Stufen' })}
+            leading={<SectionTile icon={Shield} tone="indigo" />}
+            isOpen={fskOverviewOpen}
+            onToggle={() => setFskOverviewOpen((v) => !v)}
+          >
+            <div className="p-3 space-y-1">
               {fskLevels.map(({ level, dot, key, descKey }) => (
                 <div
                   key={level}
                   className={`flex items-start gap-3 p-3 rounded-xl transition-colors ${
-                    fsk?.level === level ? 'bg-white/5 ring-1 ring-white/10' : 'hover:bg-white/[0.02]'
+                    fsk?.level === level ? 'bg-accent/10 ring-1 ring-accent/30' : ''
                   }`}
                 >
-                  <span className={`mt-0.5 shrink-0 inline-block w-2.5 h-2.5 rounded-full ${dot}`} />
+                  <span className={`mt-0.5 shrink-0 inline-block w-2.5 h-2.5 rounded-full ${dot}`} aria-hidden="true" />
                   <div>
-                    <p className="text-sm font-medium text-gray-200">{t(`settings.${key}`)}</p>
-                    <p className="text-xs text-gray-500">{t(`settings.${descKey}`)}</p>
+                    <p className="text-sm font-medium text-fg">{t(`settings.${key}`)}</p>
+                    <p className="text-xs text-fg-muted">{t(`settings.${descKey}`)}</p>
                   </div>
                 </div>
               ))}
-            </div>}
-          </SettingsCard>
-
-          {/* Erklaerung */}
-          <div className="bg-orange-500/10 rounded-2xl p-4 border border-orange-500/20">
-            <div className="flex gap-3">
-              <Shield size={20} className="text-orange-400 shrink-0 mt-0.5" />
-              <div className="space-y-2 text-sm text-gray-300">
-                <p className="text-orange-300 font-semibold">{t('settings.fskWhyTitle')}</p>
-                <p>{t('settings.fskWhyText')}</p>
-              </div>
             </div>
-          </div>
+          </CollapsibleSection>
+
+          {/* Erklaerung — kanonische Hinweis-Box (Warnung). */}
+          <NoticeBox tone="warning" icon={<Shield size={20} aria-hidden="true" />}>
+            <p className="font-semibold">{t('settings.fskWhyTitle')}</p>
+            <p className="mt-1">{t('settings.fskWhyText')}</p>
+          </NoticeBox>
 
           {/* EUDI Verifizierung */}
           <SettingsCard className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
-                <ShieldCheck size={18} />
+              <div className="bg-accent-soft p-2 rounded-lg text-accent">
+                <ShieldCheck size={18} aria-hidden="true" />
               </div>
               <div>
-                <p className="font-medium">{t('settings.fskEudiVerifyTitle')}</p>
-                <p className="text-xs text-gray-500">{t('settings.fskEudiVerifyDesc')}</p>
+                <p className="font-medium text-fg">{t('settings.fskEudiVerifyTitle')}</p>
+                <p className="text-xs text-fg-muted">{t('settings.fskEudiVerifyDesc')}</p>
               </div>
             </div>
 
             {currentEudiHash ? (
-              <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex items-start gap-3">
-                <Check size={16} className="text-green-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs text-green-400 font-medium">{t('settings.fskEudiHashActive')}</p>
-                  <p className="text-xs text-gray-400 font-mono mt-0.5 break-all">{currentEudiHash}</p>
-                </div>
-              </div>
+              <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                <p className="font-medium">{t('settings.fskEudiHashActive')}</p>
+                <p className="text-fg-muted font-mono mt-0.5 break-all">{currentEudiHash}</p>
+              </NoticeBox>
             ) : (
               <div className="space-y-3">
-                <p className="text-xs text-gray-400">{t('settings.fskEudiHashGenerateIntro')}</p>
+                <p className="text-xs text-fg-muted">{t('settings.fskEudiHashGenerateIntro')}</p>
                 <Button
                   variant="secondary"
                   block
@@ -139,27 +138,29 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                   <KeyRound size={18} aria-hidden="true" />
                   {generating ? t('common.loading') : t('settings.fskEudiHashGenerateBtn')}
                 </Button>
-                <p className="text-xs text-gray-500">{t('settings.fskEudiHashOneTimeHint')}</p>
+                <p className="text-xs text-fg-muted">{t('settings.fskEudiHashOneTimeHint')}</p>
               </div>
             )}
 
             {currentEudiHash && (
               <div className="space-y-3">
                 <div>
-                  <p className="text-xs text-gray-500 mb-2">{t('settings.fskEudiSelectLevel')}</p>
-                  <div className="grid grid-cols-4 gap-2">
+                  <p className="text-xs text-fg-muted mb-2">{t('settings.fskEudiSelectLevel')}</p>
+                  <div role="radiogroup" aria-label={t('settings.fskEudiSelectLevel')} className="grid grid-cols-4 gap-2">
                     {([6, 12, 16, 18] as const).map((stufe) => {
                       const selected = fskSelectedLevel ?? fsk?.level ?? 6;
                       const isActive = selected === stufe;
                       return (
                         <button
                           key={stufe}
+                          type="button"
+                          role="radio"
                           onClick={() => setFskSelectedLevel(stufe)}
-                          aria-pressed={isActive}
-                          className={`py-3 rounded-xl font-medium text-sm transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                          aria-checked={isActive}
+                          className={`min-h-[44px] py-3 rounded-xl font-medium text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                             isActive
-                              ? 'bg-blue-600 text-white ring-2 ring-blue-400'
-                              : 'bg-gray-700/60 text-gray-300 hover:bg-gray-600/60'
+                              ? 'bg-accent text-accent-fg ring-1 ring-accent'
+                              : 'bg-surface-2 text-fg-muted hover:brightness-110'
                           }`}
                         >
                           FSK {stufe}
@@ -212,7 +213,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                     saveFsk(updated);
                     onFskUpdated?.();
                     const el = document.createElement('div');
-                    el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium text-white ' + (serverOk ? 'bg-green-600' : 'bg-orange-600');
+                    el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium ' + (serverOk ? 'bg-accent text-accent-fg' : 'bg-warning text-warning-fg');
                     el.textContent = serverOk
                       ? t('settings.fskEudiVerifySuccess', { level })
                       : t('settings.fskEudiVerifyOfflineNote', { level });
@@ -229,7 +230,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
               </div>
             )}
 
-            <p className="text-xs text-gray-500 text-center">
+            <p className="text-xs text-fg-muted text-center">
               {t('settings.fskEudiVerifyHint')}
             </p>
           </SettingsCard>

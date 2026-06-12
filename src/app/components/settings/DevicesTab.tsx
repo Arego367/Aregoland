@@ -39,6 +39,7 @@ import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
+import NoticeBox from "../NoticeBox";
 
 // Aufgabe 1175b: einmalig dismissbarer Hinweis-Banner „Always-Online-Empfehlung"
 // beim ersten Mal-Sehen der Geräte-Liste. Nach Schließen kommt er nicht wieder.
@@ -225,7 +226,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
 
   if (!eudi) {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
         <AppHeader
           title="Geräte"
           onBack={onBack}
@@ -237,10 +238,10 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
         />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto space-y-4">
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 space-y-3">
+            <div className="bg-warning-soft border border-warning/30 rounded-2xl p-5 space-y-3">
               <div className="flex items-start gap-3">
-                <Info size={20} className="text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-sm text-amber-100/90">
+                <Info size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="text-sm text-fg">
                   Multi-Device braucht eine EUDI-Wallet-Verifikation. Bitte erst die Identität in der FSK-Sektion bestätigen.
                 </p>
               </div>
@@ -255,7 +256,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title="Geräte"
         onBack={onBack}
@@ -266,7 +267,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
         rightExtra={
           <button
             onClick={refresh}
-            className="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-fg-muted hover:text-fg hover:bg-fg/10 transition-all focus-visible:ring-2 focus-visible:ring-accent"
             aria-label="Aktualisieren"
             title="Aktualisieren"
           >
@@ -280,18 +281,18 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
         <div className="max-w-lg mx-auto space-y-4">
 
           {error && (
-            <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-3 text-sm text-red-300">
+            <NoticeBox tone="danger" className="text-sm">
               {error}
-            </div>
+            </NoticeBox>
           )}
 
           {loading ? (
-            <div className="flex items-center justify-center py-8 text-gray-400">
+            <div className="flex items-center justify-center py-8 text-fg-muted">
               <Loader2 size={20} className="animate-spin me-2" />
               <span className="text-sm">Lade Geräte …</span>
             </div>
           ) : devices.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-6">
+            <p className="text-sm text-fg-muted text-center py-6">
               Keine verknüpften Geräte. Dieses Gerät hat noch keine EUDI-Verknüpfung.
             </p>
           ) : (
@@ -303,8 +304,8 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                 return (
                   <SettingsCard key={device.deviceId} highlighted={isOwn}>
                     <div className="flex items-start gap-3">
-                      <div className={`p-2 rounded-lg shrink-0 ${device.online ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
-                        <Smartphone size={20} />
+                      <div className={`p-2 rounded-lg shrink-0 ${device.online ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
+                        <Smartphone size={20} aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -316,47 +317,47 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                 onChange={(e) => setRenameValue(e.target.value)}
                                 maxLength={80}
                                 autoFocus
-                                className="flex-1 px-2 py-1 bg-gray-900 border border-gray-700 rounded-lg text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                className="flex-1 px-2 py-1 bg-background border border-line rounded-lg text-sm text-fg focus:outline-none focus:ring-1 focus:ring-accent"
                               />
                               <button
                                 onClick={() => commitRename(device)}
                                 disabled={busy}
                                 aria-label="Speichern"
-                                className="p-1.5 bg-green-600 hover:bg-green-500 rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                className="p-1.5 bg-accent hover:brightness-110 rounded-lg text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                               >
                                 <Check size={14} aria-hidden="true" />
                               </button>
                               <button
                                 onClick={() => setRenamingId(null)}
                                 aria-label="Abbrechen"
-                                className="p-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                className="p-1.5 bg-surface-2 hover:brightness-110 rounded-lg text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                               >
                                 <X size={14} aria-hidden="true" />
                               </button>
                             </div>
                           ) : (
                             <>
-                              <span className="font-medium text-white">
+                              <span className="font-medium text-fg">
                                 {device.deviceName?.trim() || `Gerät ${idSuffix(device.deviceId)}`}
                               </span>
                               {device.isPrimary && (
-                                <span className="inline-flex items-center gap-1 text-xs bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full">
-                                  <Crown size={11} /> Primär
+                                <span className="inline-flex items-center gap-1 text-xs bg-warning-soft text-warning px-2 py-0.5 rounded-full">
+                                  <Crown size={11} aria-hidden="true" /> Primär
                                 </span>
                               )}
                               {/* Aufgabe 1175b: Hauptgerät-Chip — Träger der Sender-Keys (1175c). */}
                               {device.isMainDevice && (
-                                <span className="inline-flex items-center gap-1 text-xs bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full" title="Hauptgerät — trägt die Schlüssel für verschlüsselte Raum-Chats">
-                                  <Star size={11} /> Hauptgerät
+                                <span className="inline-flex items-center gap-1 text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full" title="Hauptgerät — trägt die Schlüssel für verschlüsselte Raum-Chats">
+                                  <Star size={11} aria-hidden="true" /> Hauptgerät
                                 </span>
                               )}
                               {isOwn && (
-                                <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">
+                                <span className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full">
                                   Dieses Gerät
                                 </span>
                               )}
                               {device.keyMaterial === 'hardware-webauthn' ? (
-                                <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full" title="WebAuthn-Hardware-Authenticator (Touch ID / Windows Hello / YubiKey)">
+                                <span className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full" title="WebAuthn-Hardware-Authenticator (Touch ID / Windows Hello / YubiKey)">
                                   WebAuthn
                                 </span>
                               ) : device.keyMaterial === 'hardware-android' ? (
@@ -370,10 +371,10 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                     : level === 'software' ? 'Software-Fallback'
                                     : null;
                                   return (
-                                    <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1" title="Android Keystore — hardware-gebundener Schlüssel">
+                                    <span className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full inline-flex items-center gap-1" title="Android Keystore — hardware-gebundener Schlüssel">
                                       <span>Android-Keystore</span>
                                       {sub && (
-                                        <span className="px-1 rounded bg-green-500/30 text-[10px] uppercase tracking-wide">
+                                        <span className="px-1 rounded bg-accent/20 text-[10px] uppercase tracking-wide">
                                           {sub}
                                         </span>
                                       )}
@@ -381,17 +382,17 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                   );
                                 })()
                               ) : device.hasAttestation ? (
-                                <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full" title="Hardware-gebundener Schlüssel">
+                                <span className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full" title="Hardware-gebundener Schlüssel">
                                   Hardware
                                 </span>
                               ) : (
-                                <span className="text-xs bg-gray-700/40 text-gray-400 px-2 py-0.5 rounded-full" title="Software-Schlüssel im Browser-Storage">
+                                <span className="text-xs bg-surface-2 text-fg-muted px-2 py-0.5 rounded-full" title="Software-Schlüssel im Browser-Storage">
                                   Software
                                 </span>
                               )}
                               <button
                                 onClick={() => startRename(device)}
-                                className="p-1 text-gray-500 hover:text-white"
+                                className="p-1 text-fg-muted hover:text-fg"
                                 aria-label="Umbenennen"
                               >
                                 <Edit2 size={12} aria-hidden="true" />
@@ -399,12 +400,12 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                             </>
                           )}
                         </div>
-                        <div className="mt-1 flex items-center gap-2 text-xs text-gray-500">
-                          <Circle size={8} className={device.online ? "text-green-400 fill-green-400" : "text-gray-600 fill-gray-600"} />
+                        <div className="mt-1 flex items-center gap-2 text-xs text-fg-muted">
+                          <Circle size={8} aria-hidden="true" className={device.online ? "text-accent fill-current" : "text-fg-muted fill-current"} />
                           <span>
                             {device.online ? "online" : `zuletzt ${formatLastSeen(device.lastSeenAt)}`}
                           </span>
-                          <span className="text-gray-600">·</span>
+                          <span className="text-fg-muted">·</span>
                           <span className="font-mono">…{idSuffix(device.deviceId)}</span>
                         </div>
 
@@ -423,10 +424,10 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                   type="button"
                                   onClick={() => requestCloudModeChange(device, nextMode)}
                                   disabled={busy || device.isSeparated}
-                                  className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                                  className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                                     isStorage
-                                      ? 'bg-teal-500/20 border-teal-500/40 text-teal-100 hover:bg-teal-500/30'
-                                      : 'bg-gray-700/40 border-gray-600/60 text-gray-200 hover:bg-teal-500/15 hover:border-teal-500/40 hover:text-teal-100'
+                                      ? 'bg-accent-soft border-accent/40 text-accent hover:brightness-110'
+                                      : 'bg-surface-2 border-line text-fg hover:bg-accent-soft hover:border-accent/40 hover:text-accent'
                                   }`}
                                   aria-pressed={isStorage}
                                   aria-label={isStorage
@@ -436,7 +437,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                     ? "Volle Datei lokal — Wolke-Inhalte werden auf diesem Gerät gespeichert."
                                     : "Nur Vorschau + Metadaten — die Datei liegt anderswo."}
                                 >
-                                  {isStorage ? <Cloud size={12} /> : <CloudOff size={12} />}
+                                  {isStorage ? <Cloud size={12} aria-hidden="true" /> : <CloudOff size={12} aria-hidden="true" />}
                                   {isStorage ? 'Wolke speichern' : 'Nur Abbild'}
                                 </button>
                               );
@@ -450,8 +451,8 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                               disabled={busy || device.isMainDevice || device.isSeparated}
                               className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition-colors ${
                                 device.isMainDevice
-                                  ? 'bg-purple-500/20 border-purple-500/40 text-purple-200 cursor-default'
-                                  : 'bg-gray-700/40 border-gray-600/60 text-gray-200 hover:bg-purple-500/15 hover:border-purple-500/40 hover:text-purple-100 disabled:opacity-50 disabled:hover:bg-gray-700/40 disabled:hover:border-gray-600/60'
+                                  ? 'bg-accent-soft border-accent/40 text-accent cursor-default'
+                                  : 'bg-surface-2 border-line text-fg hover:bg-accent-soft hover:border-accent/40 hover:text-accent disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-line'
                               }`}
                               aria-pressed={device.isMainDevice}
                               role="radio"
@@ -461,11 +462,11 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                               <span
                                 className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border ${
                                   device.isMainDevice
-                                    ? 'border-purple-300 bg-purple-300/30'
-                                    : 'border-gray-400 bg-transparent'
+                                    ? 'border-accent bg-accent/30'
+                                    : 'border-fg-muted bg-transparent'
                                 }`}
                               >
-                                {device.isMainDevice && <span className="w-1.5 h-1.5 rounded-full bg-purple-200" />}
+                                {device.isMainDevice && <span className="w-1.5 h-1.5 rounded-full bg-accent" />}
                               </span>
                               Als Hauptgerät
                             </button>
@@ -473,25 +474,25 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                               <button
                                 onClick={() => promoteToPrimary(device)}
                                 disabled={busy}
-                                className="text-xs bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg flex items-center gap-1"
+                                className="text-xs bg-surface-2 hover:brightness-110 disabled:opacity-50 text-fg px-3 py-1.5 rounded-lg flex items-center gap-1"
                               >
-                                <Crown size={12} /> Primär machen
+                                <Crown size={12} aria-hidden="true" /> Primär machen
                               </button>
                             )}
                             <CenteredAlertDialog
                               trigger={
                                 <button
                                   disabled={busy}
-                                  className="text-xs bg-red-900/40 hover:bg-red-800/60 disabled:opacity-50 text-red-300 px-3 py-1.5 rounded-lg flex items-center gap-1"
+                                  className="text-xs bg-danger-soft hover:brightness-110 disabled:opacity-50 text-danger px-3 py-1.5 rounded-lg flex items-center gap-1"
                                 >
-                                  <Trash2 size={12} /> Entfernen
+                                  <Trash2 size={12} aria-hidden="true" /> Entfernen
                                 </button>
                               }
                             >
-                              <AlertDialogTitle className="text-lg font-bold text-white mb-2">
+                              <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
                                 Gerät entfernen?
                               </AlertDialogTitle>
-                              <AlertDialogDescription className="text-sm text-gray-400 leading-relaxed mb-4">
+                              <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
                                 {isOwn
                                   ? "Dieses Gerät wird vom EUDI-Hash getrennt. Du kannst dich danach hier nicht mehr automatisch identifizieren."
                                   : `„${device.deviceName?.trim() || idSuffix(device.deviceId)}" wird vom EUDI-Hash getrennt. Bestehende Sessions auf jenem Gerät bleiben aktiv, bis es sich wieder anmeldet — dann fliegt es raus.`}
@@ -507,7 +508,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                   </Button>
                                 </AlertDialogAction>
                                 <AlertDialogCancel asChild>
-                                  <Button variant="secondary" className="flex-1 border border-gray-700">
+                                  <Button variant="secondary" className="flex-1 border border-line">
                                     Abbrechen
                                   </Button>
                                 </AlertDialogCancel>
@@ -525,34 +526,31 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
 
           {/* Hinweis-Text für „Neues Gerät hinzufügen". Aras-Linie 1290:
               Geräte oben, Hinweise unter der Liste. */}
-          <div className="bg-blue-500/10 border border-blue-500/30 rounded-2xl p-5 space-y-2">
-            <div className="flex items-start gap-3">
-              <Smartphone size={20} className="text-blue-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-blue-100">Neues Gerät hinzufügen</p>
-                <p className="text-xs text-blue-100/80 leading-relaxed">
-                  Auf dem neuen Gerät die Aregoland-App öffnen, „Konto wiederherstellen" wählen und denselben EUDI-Hash eingeben. Die Wahl „Dieses Gerät hinzufügen" verknüpft es hier in der Liste.
-                </p>
-              </div>
+          <NoticeBox tone="accent" icon={<Smartphone size={20} aria-hidden="true" />} className="p-5">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-fg">Neues Gerät hinzufügen</p>
+              <p className="text-xs leading-relaxed">
+                Auf dem neuen Gerät die Aregoland-App öffnen, „Konto wiederherstellen" wählen und denselben EUDI-Hash eingeben. Die Wahl „Dieses Gerät hinzufügen" verknüpft es hier in der Liste.
+              </p>
             </div>
-          </div>
+          </NoticeBox>
 
           {/* Aufgabe 1175b: Einmalige Empfehlung „Always-Online-Gerät als Hauptgerät".
               Schließbar via X; nach Dismiss kommt der Banner nicht zurück.
               Aufgabe 1290: unter die Geräte-Liste verschoben. */}
           {mainDeviceBannerVisible && (
-            <div className="bg-purple-500/10 border border-purple-500/30 rounded-2xl p-4">
+            <div className="bg-accent-soft border border-accent/30 rounded-2xl p-4">
               <div className="flex items-start gap-3">
-                <Star size={18} className="text-purple-300 shrink-0 mt-0.5" />
+                <Star size={18} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="flex-1 space-y-1">
-                  <p className="text-sm font-medium text-purple-100">Hauptgerät wählen</p>
-                  <p className="text-xs text-purple-100/80 leading-relaxed">
+                  <p className="text-sm font-medium text-fg">Hauptgerät wählen</p>
+                  <p className="text-xs text-fg-muted leading-relaxed">
                     Empfehlung: markiere das Gerät als Hauptgerät, das meistens online ist (z.B. PC zuhause). Das Hauptgerät trägt die Schlüssel für deine verschlüsselten Raum-Chats — wenn es selten online ist, müssen andere Mitglieder länger warten.
                   </p>
                 </div>
                 <button
                   onClick={dismissMainDeviceBanner}
-                  className="p-1 text-purple-300/70 hover:text-purple-100"
+                  className="p-1 text-fg-muted hover:text-fg"
                   aria-label="Hinweis schließen"
                 >
                   <X size={14} aria-hidden="true" />
@@ -575,8 +573,8 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
         }}
       >
         <div className="flex justify-center mb-4">
-          <div className="bg-purple-500/15 p-4 rounded-2xl">
-            <Star size={32} className="text-purple-300" />
+          <div className="bg-accent-soft p-4 rounded-2xl">
+            <Star size={32} className="text-accent" aria-hidden="true" />
           </div>
         </div>
         {(() => {
@@ -585,25 +583,25 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
           const busy = busyId === mainDeviceTarget;
           return (
             <>
-              <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
                 Hauptgerät wechseln?
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+              <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
                 „{label}" wird zum neuen Hauptgerät. Beim nächsten Sender-Keys-Refresh werden die Schlüssel für deine verschlüsselten Raum-Chats neu verteilt. Weiter?
               </AlertDialogDescription>
               <div className="flex flex-col gap-2">
                 <button
                   onClick={confirmMainDeviceChange}
                   disabled={busy}
-                  className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                  className="w-full bg-accent hover:brightness-110 disabled:opacity-50 text-accent-fg font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
                 >
-                  {busy && <Loader2 size={16} className="animate-spin" />}
+                  {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
                   Hauptgerät wechseln
                 </button>
                 <AlertDialogCancel asChild>
                   <button
                     disabled={busy}
-                    className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700"
+                    className="w-full bg-surface-2 hover:brightness-110 disabled:opacity-50 text-fg font-medium py-3 px-4 rounded-xl transition-colors border border-line"
                   >
                     Abbrechen
                   </button>
@@ -627,10 +625,10 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
         }}
       >
         <div className="flex justify-center mb-4">
-          <div className="bg-teal-500/15 p-4 rounded-2xl">
+          <div className="bg-accent-soft p-4 rounded-2xl">
             {cloudModeTarget?.nextMode === 'storage'
-              ? <Cloud size={32} className="text-teal-300" />
-              : <CloudOff size={32} className="text-teal-300" />}
+              ? <Cloud size={32} className="text-accent" aria-hidden="true" />
+              : <CloudOff size={32} className="text-accent" aria-hidden="true" />}
           </div>
         </div>
         {(() => {
@@ -641,10 +639,10 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
           const toStorage = target?.nextMode === 'storage';
           return (
             <>
-              <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
                 {toStorage ? 'Wolke speichern?' : 'Auf „nur Abbild" umstellen?'}
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+              <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
                 {toStorage
                   ? `„${label}" hält ab jetzt die Wolke-Dateien lokal — beim nächsten Lesen sind sie sofort da, auch ohne Internet.`
                   : `„${label}" zeigt nur noch Vorschau und Metadaten. Die Dateien liegen weiter in der Wolke; sie werden vom Gerät runtergeräumt. Beim nächsten Lesen wird wieder aus der Wolke geholt.`}
@@ -653,15 +651,15 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                 <button
                   onClick={confirmCloudModeChange}
                   disabled={busy}
-                  className="w-full bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                  className="w-full bg-accent hover:brightness-110 disabled:opacity-50 text-accent-fg font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  {busy && <Loader2 size={16} className="animate-spin" />}
+                  {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
                   {toStorage ? 'Speichern aktivieren' : 'Auf Abbild umstellen'}
                 </button>
                 <AlertDialogCancel asChild>
                   <button
                     disabled={busy}
-                    className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+                    className="w-full bg-surface-2 hover:brightness-110 disabled:opacity-50 text-fg font-medium py-3 px-4 rounded-xl transition-colors border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg-muted"
                   >
                     Abbrechen
                   </button>

@@ -32,6 +32,7 @@ import {
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
+import StatusCard from "../StatusCard";
 import { ToggleTrack } from "../Toggle";
 
 interface Props {
@@ -160,10 +161,10 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const canFlip = available && !!identity && !busy;
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("dashboard.cloud")}
-        titleIcon={<Cloud size={20} className="text-teal-400" aria-hidden="true" />}
+        titleIcon={<Cloud size={20} className="text-icon-teal" aria-hidden="true" />}
         onBack={onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -179,12 +180,12 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
           <SettingsCard padding="lg">
             <div className="flex items-start gap-3 mb-3">
-              <div className="bg-teal-500/15 text-teal-300 p-2 rounded-xl shrink-0">
+              <div className="bg-icon-teal-soft text-icon-teal p-2 rounded-xl shrink-0">
                 <Camera size={20} aria-hidden="true" />
               </div>
               <div className="flex-1">
                 <h2 className="font-semibold text-base">{t("cloud.photoBackup.settingsHeading")}</h2>
-                <p className="text-gray-400 text-sm mt-1 leading-relaxed">
+                <p className="text-fg-muted text-sm mt-1 leading-relaxed">
                   {t("cloud.photoBackup.settingsDescription")}
                 </p>
               </div>
@@ -199,82 +200,79 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               disabled={!canFlip}
               className={[
                 "w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border transition-all",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                 canFlip
                   ? enabled
-                    ? "bg-teal-500/15 border-teal-500/50 hover:bg-teal-500/20"
-                    : "bg-gray-900 border-gray-700 hover:bg-gray-800"
-                  : "bg-gray-900/60 border-gray-800 text-gray-500 cursor-not-allowed",
+                    ? "bg-accent-soft border-accent/50 hover:brightness-110"
+                    : "bg-surface-2 border-line hover:brightness-110"
+                  : "bg-surface-2/60 border-line text-fg-muted cursor-not-allowed",
                 "min-h-[44px]",
               ].join(" ")}
             >
               <span className="font-medium">{toggleLabel}</span>
-              <ToggleTrack checked={enabled} tone="teal" disabled={!canFlip} />
+              <ToggleTrack checked={enabled} disabled={!canFlip} />
             </button>
 
             {available && enabled && permitted && (
-              <p className="text-xs text-teal-300/90 mt-3 flex items-start gap-1.5">
+              <p className="text-xs text-accent mt-3 flex items-start gap-1.5">
                 <Check size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <span>{t("cloud.photoBackup.folderHint")}</span>
               </p>
             )}
 
             {available && enabled && !permitted && (
-              <div className="mt-3 bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 text-sm">
-                <p className="text-amber-200 mb-2 flex items-start gap-1.5">
+              <div className="mt-3 bg-warning-soft border border-warning/40 rounded-xl p-3 text-sm">
+                <p className="text-warning mb-2 flex items-start gap-1.5">
                   <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <span>{t("cloud.photoBackup.permissionNeeded")}</span>
                 </p>
                 <Button
                   variant="warn"
                   onClick={handleGrantPermission}
-                  className="bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-gray-900"
+                  className="bg-warning hover:brightness-110 active:brightness-95 text-warning-fg"
                 >
                   {t("cloud.photoBackup.permissionGrant")}
                 </Button>
                 {permissionDeniedSeen && (
-                  <p className="text-xs text-amber-200/80 mt-2">{t("cloud.photoBackup.permissionDeniedHint")}</p>
+                  <p className="text-xs text-warning/80 mt-2">{t("cloud.photoBackup.permissionDeniedHint")}</p>
                 )}
               </div>
             )}
 
             {error && (
-              <p className="text-xs text-red-300 mt-3" role="alert">
+              <p className="text-xs text-danger mt-3" role="alert">
                 {error}
               </p>
             )}
           </SettingsCard>
 
           {!available && (
-            <SettingsCard padding="lg">
-              <div className="flex items-start gap-3">
-                <Smartphone size={20} className="text-gray-400 mt-1 shrink-0" aria-hidden="true" />
-                <div className="text-sm text-gray-300 leading-relaxed">
-                  <h3 className="font-medium text-white mb-1">{t("cloud.photoBackup.unavailableTitle")}</h3>
-                  <p>{t("cloud.photoBackup.unavailableBody")}</p>
-                </div>
-              </div>
-            </SettingsCard>
+            <StatusCard
+              tone="neutral"
+              icon={<Smartphone size={20} aria-hidden="true" />}
+              title={t("cloud.photoBackup.unavailableTitle")}
+              description={t("cloud.photoBackup.unavailableBody")}
+            />
           )}
 
           <SettingsCard padding="lg">
             <div className="flex items-start gap-3 mb-3">
-              <div className="bg-blue-500/15 text-blue-300 p-2 rounded-xl shrink-0">
+              <div className="bg-icon-blue-soft text-icon-blue p-2 rounded-xl shrink-0">
                 <History size={20} aria-hidden="true" />
               </div>
               <div className="flex-1">
                 <h2 className="font-semibold text-base">{t("cloud.versions.settings.heading")}</h2>
-                <p className="text-gray-400 text-sm mt-1 leading-relaxed">
+                <p className="text-fg-muted text-sm mt-1 leading-relaxed">
                   {t("cloud.versions.settings.description")}
                 </p>
               </div>
             </div>
             <label className="block text-sm mb-3">
-              <span className="block mb-1 text-gray-300">{t("cloud.versions.modeLabel")}</span>
+              <span className="block mb-1 text-fg-muted">{t("cloud.versions.modeLabel")}</span>
               <select
                 value={retentionMode}
                 onChange={(e) => setRetentionMode(e.target.value as RetentionMode)}
-                className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 <option value="all">{t("cloud.versions.modeAll")}</option>
                 <option value="count">{t("cloud.versions.modeCount")}</option>
@@ -283,7 +281,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             </label>
             {(retentionMode === 'count' || retentionMode === 'days') && (
               <label className="block text-sm mb-3">
-                <span className="block mb-1 text-gray-300">
+                <span className="block mb-1 text-fg-muted">
                   {retentionMode === 'count'
                     ? t("cloud.versions.valueLabelCount")
                     : t("cloud.versions.valueLabelDays")}
@@ -293,7 +291,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   min={1}
                   value={retentionValue}
                   onChange={(e) => setRetentionValue(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                  className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 />
               </label>
             )}
@@ -303,14 +301,14 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 {t("cloud.versions.settings.save")}
               </Button>
               {retentionSaved && (
-                <span className="text-xs text-teal-300 flex items-center gap-1">
+                <span className="text-xs text-accent flex items-center gap-1">
                   <Check size={14} aria-hidden="true" />
                   {t("cloud.versions.settings.saved")}
                 </span>
               )}
             </div>
             {retentionError && (
-              <p className="text-xs text-red-300 mt-3" role="alert">{retentionError}</p>
+              <p className="text-xs text-danger mt-3" role="alert">{retentionError}</p>
             )}
           </SettingsCard>
         </div>
@@ -346,17 +344,17 @@ function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string,
   }, []);
 
   const targets: { key: string; label: string; icon: typeof HardDrive; tone: string; bytes: number | null }[] = [
-    { key: 'thisDevice',     label: t('settings.storageTargetThisDevice'),     icon: Smartphone,       tone: 'text-teal-400',   bytes: items.total },
-    { key: 'otherDevices',   label: t('settings.storageTargetOtherDevices'),   icon: MonitorSmartphone, tone: 'text-gray-400',  bytes: null },
-    { key: 'ownCloud',       label: t('settings.storageTargetOwnCloud'),       icon: HardDrive,        tone: 'text-gray-400',   bytes: null },
-    { key: 'externalService',label: t('settings.storageTargetExternalService'),icon: Cloud,            tone: 'text-gray-400',   bytes: null },
+    { key: 'thisDevice',     label: t('settings.storageTargetThisDevice'),     icon: Smartphone,       tone: 'text-icon-teal',  bytes: items.total },
+    { key: 'otherDevices',   label: t('settings.storageTargetOtherDevices'),   icon: MonitorSmartphone, tone: 'text-fg-muted', bytes: null },
+    { key: 'ownCloud',       label: t('settings.storageTargetOwnCloud'),       icon: HardDrive,        tone: 'text-fg-muted',   bytes: null },
+    { key: 'externalService',label: t('settings.storageTargetExternalService'),icon: Cloud,            tone: 'text-fg-muted',   bytes: null },
   ];
 
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.storageBreakdownTitle')}</h3>
-      <p className="text-xs text-gray-400 px-2">{t('settings.storageBreakdownDesc')}</p>
-      <SettingsCard padding="none" className="divide-y divide-gray-700/50">
+      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.storageBreakdownTitle')}</h3>
+      <p className="text-xs text-fg-muted px-2">{t('settings.storageBreakdownDesc')}</p>
+      <SettingsCard padding="none" className="divide-y divide-line">
         {targets.map(({ key, label, icon: Icon, tone, bytes }) => (
           <div key={key} className="p-4 space-y-2">
             <div className="flex items-center justify-between">
@@ -364,12 +362,12 @@ function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string,
                 <Icon size={18} className={tone} aria-hidden="true" />
                 <span className="text-sm font-medium">{label}</span>
               </div>
-              <span className="text-xs font-mono text-gray-300">
+              <span className="text-xs font-mono text-fg-muted">
                 {bytes === null ? t('settings.storageTargetComingSoon') : formatBytes(bytes)}
               </span>
             </div>
             {key === 'thisDevice' && bytes !== null && (
-              <div className="ps-7 space-y-1 text-xs text-gray-500">
+              <div className="ps-7 space-y-1 text-xs text-fg-muted">
                 <div className="flex justify-between"><span>{t('settings.storageChats')}</span><span className="font-mono">{formatBytes(items.chats)}</span></div>
                 <div className="flex justify-between"><span>{t('settings.storageProfile')}</span><span className="font-mono">{formatBytes(items.profile)}</span></div>
                 <div className="flex justify-between"><span>{t('settings.storageContacts')}</span><span className="font-mono">{formatBytes(items.contacts)}</span></div>

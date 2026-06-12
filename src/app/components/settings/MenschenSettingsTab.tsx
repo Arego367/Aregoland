@@ -25,6 +25,11 @@ import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
+import SectionTile from "../SectionTile";
+import NoticeBox from "../NoticeBox";
+import RadioCardGroup from "../RadioCardGroup";
+import ChoicePills from "../ChoicePills";
+import ActionRow from "../ActionRow";
 
 interface MenschenSettingsTabProps {
   onBack: () => void;
@@ -62,15 +67,9 @@ function loadTabs(): { id: string; label: string }[] {
   ];
 }
 
-// 430: 40×40-Tile mit Gradient + Icon als `leading`-Slot der CollapsibleSection,
-// gleiche Optik wie die Karten im AddContactScreen / den Haus-Akkordeons.
-function SectionTile({ icon: Icon, gradient }: { icon: typeof Eye; gradient: string }) {
-  return (
-    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center text-white`}>
-      <Icon size={20} aria-hidden="true" />
-    </div>
-  );
-}
+// 434d: Die frühere lokale SectionTile (Gradient) ist durch den kanonischen
+// SectionTile-Baustein (Icon-Palette, Auto-Kontrast) ersetzt — pro Sektion EIN
+// Palette-Ton, Glyph bleibt fest.
 
 // 430: Akkordeon-Schlüssel — nur eine Sektion gleichzeitig offen.
 // 432: „Online-Status" aus „App Einstellungen" (AppSettingsTab) hierher gewandert.
@@ -259,7 +258,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       {/* Toast */}
       <AnimatePresence>
         {toast && (
@@ -267,7 +266,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${toastError ? "bg-red-600" : "bg-green-600"} text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium`}
+            className={`fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${toastError ? "bg-danger text-danger-fg" : "bg-accent text-accent-fg"} px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium`}
           >
             {toastError ? <Ban size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
             {toastMsg}
@@ -296,7 +295,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           <CollapsibleSection
             variant="card"
             title={t('settings.onlineStatus')}
-            leading={<SectionTile icon={Eye} gradient="from-teal-600 to-cyan-500" />}
+            leading={<SectionTile icon={Eye} tone="teal" />}
             isOpen={openSection === "onlineStatus"}
             onToggle={() => toggleSection("onlineStatus")}
           >
@@ -304,22 +303,21 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               <SettingsCard className="space-y-3">
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={`p-2 rounded-lg shrink-0 ${showOnlineStatus ? "bg-teal-500/20 text-teal-400" : "bg-gray-700/50 text-gray-500"}`}>
+                    <div className={`p-2 rounded-lg shrink-0 ${showOnlineStatus ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
                       {showOnlineStatus ? <Eye size={18} aria-hidden="true" /> : <EyeOff size={18} aria-hidden="true" />}
                     </div>
                     <div className="min-w-0">
-                      <div className="font-medium text-sm">{t('settings.showOnlineStatus')}</div>
-                      <div className="text-[11px] text-gray-500 mt-0.5">{showOnlineStatus ? t('settings.onlineVisible') : t('settings.onlineHidden')}</div>
+                      <div className="font-medium text-sm text-fg">{t('settings.showOnlineStatus')}</div>
+                      <div className="text-[11px] text-fg-muted mt-0.5">{showOnlineStatus ? t('settings.onlineVisible') : t('settings.onlineHidden')}</div>
                     </div>
                   </div>
                   <Toggle
-                    tone="green"
                     checked={showOnlineStatus}
                     onChange={() => applyOnlineStatus(!showOnlineStatus)}
                     aria-label={t('settings.showOnlineStatus')}
                   />
                 </div>
-                <p className="text-xs text-gray-500">{t('settings.showOnlineStatusDesc')}</p>
+                <p className="text-xs text-fg-muted">{t('settings.showOnlineStatusDesc')}</p>
               </SettingsCard>
             </div>
           </CollapsibleSection>
@@ -328,7 +326,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           <CollapsibleSection
             variant="card"
             title={t('settings.discoverability')}
-            leading={<SectionTile icon={Eye} gradient="from-green-600 to-emerald-500" />}
+            leading={<SectionTile icon={Eye} tone="green" />}
             isOpen={openSection === "discoverability"}
             onToggle={() => toggleSection("discoverability")}
           >
@@ -336,16 +334,15 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
             <SettingsCard className={`space-y-3 ${discoverabilityLocked ? "opacity-60" : ""}`}>
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-2 rounded-lg shrink-0 ${discoverable && !discoverabilityLocked ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
+                  <div className={`p-2 rounded-lg shrink-0 ${discoverable && !discoverabilityLocked ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
                     {discoverable && !discoverabilityLocked ? <Eye size={18} aria-hidden="true" /> : <EyeOff size={18} aria-hidden="true" />}
                   </div>
                   <div className="min-w-0">
-                    <div className="font-medium text-sm">{t('settings.publiclyDiscoverable')}</div>
-                    <div className="text-[11px] text-gray-500 mt-0.5">{t('settings.discoverableShort')}</div>
+                    <div className="font-medium text-sm text-fg">{t('settings.publiclyDiscoverable')}</div>
+                    <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.discoverableShort')}</div>
                   </div>
                 </div>
                 <Toggle
-                  tone="green"
                   checked={discoverable && !discoverabilityLocked}
                   onChange={handleDiscoverableToggle}
                   disabled={discoverabilityLocked || directoryStatus === "loading"}
@@ -357,8 +354,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   mindestens eines bleibt an. Die Aregoland-ID (kurze AL-ID) hat
                   einen erklärenden Untertext, weil ihr Aus nur die Anzeige in der
                   Suche betrifft (Variante A) — erreichbar bleibt man. */}
-              <div className="space-y-2 pt-1 border-t border-gray-700/40">
-                <p className="text-[10px] text-gray-500 font-medium">{t('settings.discoverableDataLabel')}</p>
+              <div className="space-y-2 pt-1 border-t border-line">
+                <p className="text-[10px] text-fg-muted font-medium">{t('settings.discoverableDataLabel')}</p>
                 <div role="group" aria-label={t('settings.discoverableDataLabel')} className="space-y-1">
                   {([
                     { key: "alId", label: t('settings.discoverableFieldAlId'), desc: t('settings.discoverableFieldAlIdDesc') },
@@ -368,11 +365,10 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   ] as { key: DiscoverableField; label: string; desc?: string }[]).map(({ key, label, desc }) => (
                     <div key={key} className="flex items-center justify-between gap-3 py-1.5">
                       <div className="min-w-0">
-                        <div className="text-xs font-medium text-gray-200">{label}</div>
-                        {desc && <div className="text-[10px] text-gray-500 mt-0.5 leading-snug">{desc}</div>}
+                        <div className="text-xs font-medium text-fg">{label}</div>
+                        {desc && <div className="text-[10px] text-fg-muted mt-0.5 leading-snug">{desc}</div>}
                       </div>
                       <Toggle
-                        tone="green"
                         checked={discoverableFields[key]}
                         onChange={() => toggleDiscoverableField(key)}
                         disabled={discoverabilityLocked}
@@ -381,32 +377,29 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     </div>
                   ))}
                 </div>
-                <p className="text-[9px] text-gray-600">{t('settings.discoverableOnlyIfSet')}</p>
+                <p className="text-[9px] text-fg-muted">{t('settings.discoverableOnlyIfSet')}</p>
               </div>
 
-              <div className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5">
-                <Clock size={13} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <p className="text-[10px] text-amber-300/80 leading-relaxed">{t('settings.discoverableExpiry')}</p>
-              </div>
+              <NoticeBox tone="warning" icon={<Clock size={13} aria-hidden="true" />}>
+                {t('settings.discoverableExpiry')}
+              </NoticeBox>
 
               {isChildAccount && (
-                <div className="flex items-center gap-2 text-xs text-pink-400 bg-pink-500/10 border border-pink-500/20 rounded-lg p-2">
-                  <Baby size={14} className="shrink-0" aria-hidden="true" />
+                <NoticeBox tone="accent" icon={<Baby size={14} aria-hidden="true" />}>
                   {t('settings.childNotDiscoverable')}
-                </div>
+                </NoticeBox>
               )}
               {/* 344a: Nicht-Kind-Konten unter FSK 16 — eigene Begründung. */}
               {!isChildAccount && underFsk16 && (
-                <div className="flex items-center gap-2 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2">
-                  <Shield size={14} className="shrink-0" aria-hidden="true" />
+                <NoticeBox tone="warning" icon={<Shield size={14} aria-hidden="true" />}>
                   {t('settings.under16NotDiscoverable')}
-                </div>
+                </NoticeBox>
               )}
               {directoryStatus === "success" && (
-                <p className="text-xs text-green-400">{discoverable ? t('settings.directoryRegister') : t('settings.directoryRemoved')}</p>
+                <p className="text-xs text-accent">{discoverable ? t('settings.directoryRegister') : t('settings.directoryRemoved')}</p>
               )}
               {directoryStatus === "error" && (
-                <p className="text-xs text-red-400">{t('common.error')}</p>
+                <p className="text-xs text-danger">{t('common.error')}</p>
               )}
             </SettingsCard>
             </div>
@@ -419,46 +412,21 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
             <CollapsibleSection
               variant="card"
               title={t('settings.unknownPolicy')}
-              leading={<SectionTile icon={MessageSquareOff} gradient="from-orange-600 to-red-500" />}
+              leading={<SectionTile icon={MessageSquareOff} tone="amber" />}
               isOpen={openSection === "unknownPolicy"}
               onToggle={() => toggleSection("unknownPolicy")}
             >
               <div className="p-3 space-y-3">
-                <p className="text-xs text-gray-400">{t('settings.unknownPolicyDesc')}</p>
-                <SettingsCard padding="none">
-                  <button
-                    onClick={() => updateUnknownPolicy("block")}
-                    aria-pressed={unknownPolicy === "block"}
-                    className={`w-full flex items-start gap-3 p-4 text-start transition-colors border-b border-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${unknownPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
-                  >
-                    <div className={`p-2 rounded-lg shrink-0 ${unknownPolicy === "block" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
-                      <Ban size={18} aria-hidden="true" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <span className={`text-sm font-medium ${unknownPolicy === "block" ? "text-blue-400" : "text-white"}`}>{t('settings.unknownPolicyBlock')}</span>
-                      <div className="text-xs text-gray-500 mt-0.5">{t('settings.unknownPolicyBlockDesc')}</div>
-                    </div>
-                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${unknownPolicy === "block" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                      {unknownPolicy === "block" && <Check size={12} className="text-white" aria-hidden="true" />}
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => updateUnknownPolicy("allow")}
-                    aria-pressed={unknownPolicy === "allow"}
-                    className={`w-full flex items-start gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${unknownPolicy === "allow" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
-                  >
-                    <div className={`p-2 rounded-lg shrink-0 ${unknownPolicy === "allow" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
-                      <DoorOpen size={18} aria-hidden="true" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className={`text-sm font-medium ${unknownPolicy === "allow" ? "text-blue-400" : "text-white"}`}>{t('settings.unknownPolicyAllow')}</div>
-                      <div className="text-xs text-gray-500 mt-0.5">{t('settings.unknownPolicyAllowDesc')}</div>
-                    </div>
-                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${unknownPolicy === "allow" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                      {unknownPolicy === "allow" && <Check size={12} className="text-white" aria-hidden="true" />}
-                    </div>
-                  </button>
-                </SettingsCard>
+                <p className="text-xs text-fg-muted">{t('settings.unknownPolicyDesc')}</p>
+                <RadioCardGroup<UnknownPolicy>
+                  ariaLabel={t('settings.unknownPolicy')}
+                  value={unknownPolicy}
+                  onChange={updateUnknownPolicy}
+                  options={[
+                    { value: "block", label: t('settings.unknownPolicyBlock'), description: t('settings.unknownPolicyBlockDesc'), icon: <Ban size={18} aria-hidden="true" /> },
+                    { value: "allow", label: t('settings.unknownPolicyAllow'), description: t('settings.unknownPolicyAllowDesc'), icon: <DoorOpen size={18} aria-hidden="true" /> },
+                  ]}
+                />
               </div>
             </CollapsibleSection>
           )}
@@ -471,46 +439,21 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
             <CollapsibleSection
               variant="card"
               title={t('settings.contactRequestPolicy')}
-              leading={<SectionTile icon={UserPlus} gradient="from-blue-600 to-cyan-500" />}
+              leading={<SectionTile icon={UserPlus} tone="blue" />}
               isOpen={openSection === "contactRequest"}
               onToggle={() => toggleSection("contactRequest")}
             >
               <div className="p-3 space-y-3">
-              <p className="text-xs text-gray-400">{t('settings.contactRequestPolicyDesc')}</p>
-              <SettingsCard padding="none">
-                <button
-                  onClick={() => updateContactRequestPolicy("block")}
-                  aria-pressed={contactRequestPolicy === "block"}
-                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors border-b border-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${contactRequestPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
-                >
-                  <div className={`p-2 rounded-lg shrink-0 ${contactRequestPolicy === "block" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    <UserX size={18} aria-hidden="true" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className={`text-sm font-medium ${contactRequestPolicy === "block" ? "text-blue-400" : "text-white"}`}>{t('settings.contactRequestPolicyBlock')}</span>
-                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.contactRequestPolicyBlockDesc')}</div>
-                  </div>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${contactRequestPolicy === "block" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                    {contactRequestPolicy === "block" && <Check size={12} className="text-white" aria-hidden="true" />}
-                  </div>
-                </button>
-                <button
-                  onClick={() => updateContactRequestPolicy("allow")}
-                  aria-pressed={contactRequestPolicy === "allow"}
-                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${contactRequestPolicy === "allow" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
-                >
-                  <div className={`p-2 rounded-lg shrink-0 ${contactRequestPolicy === "allow" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    <UserPlus size={18} aria-hidden="true" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className={`text-sm font-medium ${contactRequestPolicy === "allow" ? "text-blue-400" : "text-white"}`}>{t('settings.contactRequestPolicyAllow')}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.contactRequestPolicyAllowDesc')}</div>
-                  </div>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${contactRequestPolicy === "allow" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                    {contactRequestPolicy === "allow" && <Check size={12} className="text-white" aria-hidden="true" />}
-                  </div>
-                </button>
-              </SettingsCard>
+              <p className="text-xs text-fg-muted">{t('settings.contactRequestPolicyDesc')}</p>
+              <RadioCardGroup<ContactRequestPolicy>
+                ariaLabel={t('settings.contactRequestPolicy')}
+                value={contactRequestPolicy}
+                onChange={updateContactRequestPolicy}
+                options={[
+                  { value: "block", label: t('settings.contactRequestPolicyBlock'), description: t('settings.contactRequestPolicyBlockDesc'), icon: <UserX size={18} aria-hidden="true" /> },
+                  { value: "allow", label: t('settings.contactRequestPolicyAllow'), description: t('settings.contactRequestPolicyAllowDesc'), icon: <UserPlus size={18} aria-hidden="true" /> },
+                ]}
+              />
               </div>
             </CollapsibleSection>
           )}
@@ -519,61 +462,46 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           <CollapsibleSection
             variant="card"
             title={t('settings.profileVisibility')}
-            leading={<SectionTile icon={Shield} gradient="from-indigo-600 to-violet-500" />}
+            leading={<SectionTile icon={Shield} tone="indigo" />}
             isOpen={openSection === "profileVisibility"}
             onToggle={() => toggleSection("profileVisibility")}
           >
             <div className="p-3 space-y-3">
-            <p className="text-xs text-gray-400">{t('settings.profileVisibilityDesc')}</p>
+            <p className="text-xs text-fg-muted">{t('settings.profileVisibilityDesc')}</p>
             <SettingsCard padding="none">
               {visCategories.map(({ key, label, desc, icon: Icon }) => {
                 const selectedCats = getSelectedCats(key);
                 return (
-                  <div key={key} className="p-4 border-b border-gray-700/50 last:border-0">
+                  <div key={key} className="p-4 border-b border-line last:border-0">
                     <div className="flex items-center gap-3 mb-3">
-                      <div className="p-1.5 rounded-lg bg-gray-700/50 text-gray-400"><Icon size={16} aria-hidden="true" /></div>
+                      <div className="p-1.5 rounded-lg bg-surface-2 text-fg-muted"><Icon size={16} aria-hidden="true" /></div>
                       <div>
-                        <div className="text-sm font-medium">{label}</div>
-                        <div className="text-xs text-gray-500">{desc}</div>
+                        <div className="text-sm font-medium text-fg">{label}</div>
+                        <div className="text-xs text-fg-muted">{desc}</div>
                       </div>
                     </div>
-                    {/* 1356: min-h-[44px] für EAA-Touch-Ziel.
-                        „Niemand" bleibt rot — Sonderfall, deshalb nicht via Tabs-Komponente. */}
-                    <div role="radiogroup" aria-label={label} className="flex gap-2">
-                      {visOptions.map((opt) => {
-                        const active = privacyVis[key] === opt.value;
-                        const isNone = opt.value === "none";
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => updatePrivacyVis(key, opt.value)}
-                            className={`flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                              active
-                                ? isNone ? "bg-red-500/20 text-red-400 ring-1 ring-red-500/50" : "bg-blue-600/20 text-blue-400 ring-1 ring-blue-500/50"
-                                : "bg-gray-800 text-gray-500 hover:bg-gray-700"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {/* 434d: „Alle / Eigene Liste / Niemand" über die kanonischen
+                        Auswahl-Pillen — ausgewählt trägt jetzt überall die EINE
+                        Akzent-Rolle (kein Sonder-Rot mehr für „Niemand"). */}
+                    <ChoicePills<VisLevel>
+                      ariaLabel={label}
+                      value={privacyVis[key] as VisLevel}
+                      onChange={(v) => updatePrivacyVis(key, v)}
+                      options={visOptions}
+                    />
                     {privacyVis[key] === "custom" && (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {selectedCats.length === 0 ? (
-                          <button onClick={() => setCatPickerKey(key)} className="text-xs text-yellow-400 hover:underline">{t('settings.visSelectCategories')}</button>
+                          <button onClick={() => setCatPickerKey(key)} className="text-xs text-warning hover:underline">{t('settings.visSelectCategories')}</button>
                         ) : (
                           <>
                             {selectedCats.map(catId => {
                               const tab = availableTabs.find(t => t.id === catId);
                               return tab ? (
-                                <span key={catId} className="text-xs bg-blue-600/15 text-blue-400 px-2 py-0.5 rounded-md">{tab.label}</span>
+                                <span key={catId} className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-md">{tab.label}</span>
                               ) : null;
                             })}
-                            <button onClick={() => setCatPickerKey(key)} className="text-xs text-gray-500 hover:text-white ms-1">{t('common.edit')}</button>
+                            <button onClick={() => setCatPickerKey(key)} className="text-xs text-fg-muted hover:text-fg ms-1">{t('common.edit')}</button>
                           </>
                         )}
                       </div>
@@ -590,39 +518,29 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           <CollapsibleSection
             variant="card"
             title={t('settings.blockedUsers')}
-            leading={<SectionTile icon={Ban} gradient="from-rose-600 to-red-500" />}
+            leading={<SectionTile icon={Ban} tone="pink" />}
             isOpen={openSection === "blockedUsers"}
             onToggle={() => toggleSection("blockedUsers")}
           >
             <div className="p-3">
               {blockedList.length === 0 ? (
                 <SettingsCard className="text-center">
-                  <p className="text-sm text-gray-500">{t('settings.noBlockedUsers')}</p>
+                  <p className="text-sm text-fg-muted">{t('settings.noBlockedUsers')}</p>
                 </SettingsCard>
               ) : (
-                <SettingsCard padding="none">
+                <SettingsCard padding="none" className="divide-y divide-line">
                   {blockedList.map((id) => {
                     const contact = loadContacts().find(c => c.deviceId === id);
                     return (
-                      <div key={id} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-full bg-orange-500/20 flex items-center justify-center shrink-0">
-                            <Ban size={16} className="text-orange-400" aria-hidden="true" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium truncate">{contact?.displayName ?? id}</div>
-                            <div className="text-xs text-gray-500 font-mono truncate">{id}</div>
-                          </div>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleUnblock(id)}
-                          className="text-xs text-blue-400 hover:text-blue-300 bg-blue-600/10 hover:bg-blue-600/20 shrink-0"
-                        >
-                          {t('settings.unblock')}
-                        </Button>
-                      </div>
+                      <ActionRow
+                        key={id}
+                        icon={<Ban size={16} aria-hidden="true" />}
+                        iconTone="danger"
+                        title={contact?.displayName ?? id}
+                        subtitle={id}
+                        actionLabel={t('settings.unblock')}
+                        onAction={() => handleUnblock(id)}
+                      />
                     );
                   })}
                 </SettingsCard>
@@ -637,7 +555,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 <DialogTitle className="font-bold text-lg">{t('settings.visSelectCategories')}</DialogTitle>
                 <button
                   onClick={() => setCatPickerKey(null)}
-                  className="min-h-[44px] min-w-[44px] p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-full"
+                  className="min-h-[44px] min-w-[44px] p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-full"
                   aria-label={t('common.close')}
                 >
                   <X size={20} aria-hidden="true" />
@@ -650,11 +568,11 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     <button
                       key={tab.id}
                       onClick={() => toggleCat(catPickerKey, tab.id)}
-                      className={`w-full min-h-[44px] flex items-center justify-between p-3 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${checked ? "bg-blue-600/15 border border-blue-500/30" : "bg-gray-800/50 border border-gray-700/50 hover:bg-gray-800"}`}
+                      className={`w-full min-h-[44px] flex items-center justify-between p-3 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${checked ? "bg-accent-soft border border-accent/30" : "bg-surface-2 border border-line hover:brightness-110"}`}
                     >
-                      <span className={`text-sm font-medium ${checked ? "text-blue-400" : "text-white"}`}>{tab.label}</span>
-                      <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${checked ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                        {checked && <Check size={12} className="text-white" aria-hidden="true" />}
+                      <span className={`text-sm font-medium ${checked ? "text-accent" : "text-fg"}`}>{tab.label}</span>
+                      <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${checked ? "bg-accent border-accent" : "border-fg-muted"}`}>
+                        {checked && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
                       </div>
                     </button>
                   );

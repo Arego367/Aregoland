@@ -25,6 +25,8 @@ import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2 } from "l
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import RadioCardGroup from "../RadioCardGroup";
 import {
   DAY_COLLAPSE_DEFAULT_KEY,
   DAY_COLLAPSE_DEFAULT_EVENT,
@@ -156,7 +158,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   }, []);
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('dashboard.calendar')}
         onBack={onBack}
@@ -172,35 +174,33 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
 
           {/* 1. Kalender-Prioritäten */}
           <AccordionSection
-            icon={<div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><ListOrdered size={18} /></div>}
+            icon={<SectionTile icon={ListOrdered} tone="violet" />}
             title={t('calendar.priorities.title')}
-            subtitle={t('calendarSettings.prioritiesHint')}
             isOpen={openSection === 'priorities'}
             onToggle={() => toggleSection('priorities')}
           >
             <div className="p-3 space-y-3">
-              <p className="text-xs text-gray-400 leading-relaxed">{t('calendar.priorities.hint')}</p>
+              <p className="text-xs text-fg-muted leading-relaxed">{t('calendar.priorities.hint')}</p>
               <CalendarPrioritiesList layers={layers} subscriptions={subscriptions} />
             </div>
           </AccordionSection>
 
           {/* 2. Räume-Termine im Alltag (1174) — Layer-Picker aus dem Alltag-Header umgezogen */}
           <AccordionSection
-            icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Layers size={18} /></div>}
+            icon={<SectionTile icon={Layers} tone="blue" />}
             title={t('calendarSettings.spaceLayersTitle')}
-            subtitle={t('calendarSettings.spaceLayersHint')}
             isOpen={openSection === 'spaceLayers'}
             onToggle={() => toggleSection('spaceLayers')}
           >
             <div className="p-3 space-y-3">
-              <p className="text-xs text-gray-400 leading-relaxed">{t('calendarSettings.spaceLayersDesc')}</p>
+              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.spaceLayersDesc')}</p>
               {layers.length === 0 && subscriptions.length === 0 ? (
-                <p className="text-xs text-gray-500 italic">{t('calendarSettings.spaceLayersEmpty')}</p>
+                <p className="text-xs text-fg-muted italic">{t('calendarSettings.spaceLayersEmpty')}</p>
               ) : (
                 <div className="space-y-1.5">
                   {layers.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('calendar.spaceLayers')}</div>
+                      <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.spaceLayers')}</div>
                       {layers.map((layer) => {
                         const effective = layer.colorOverride ?? layer.color;
                         const isHex = effective.startsWith("#");
@@ -209,13 +209,13 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                         return (
                           <div key={layer.spaceId} className="space-y-1">
                             <div className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
-                              layer.visible ? "bg-gray-800/70" : "bg-gray-800/30 opacity-50"
+                              layer.visible ? "bg-surface-2" : "bg-surface-2/40 opacity-50"
                             }`}>
                               <button
                                 type="button"
                                 onClick={() => setLayerColorPickerId(pickerOpen ? null : layer.spaceId)}
                                 title={t('calendar.layerColorPick')}
-                                className={`w-4 h-4 rounded-full hover:scale-125 transition-transform ${layer.visible ? "" : "opacity-30"} ${isHex ? "" : `bg-${mapped}-500`} ${layer.colorOverride !== undefined ? "ring-2 ring-white/40 ring-offset-1 ring-offset-gray-900" : ""}`}
+                                className={`w-4 h-4 rounded-full hover:scale-125 transition-transform ${layer.visible ? "" : "opacity-30"} ${isHex ? "" : `bg-${mapped}-500`} ${layer.colorOverride !== undefined ? "ring-2 ring-white/40 ring-offset-1 ring-offset-background" : ""}`}
                                 style={isHex ? { backgroundColor: mapped } : undefined}
                               />
                               <button
@@ -225,21 +225,21 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                               >
                                 <span className="text-sm font-medium flex-1 truncate">{layer.spaceName}</span>
                                 <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
-                                  layer.visible ? "bg-blue-600 border-blue-600" : "border-gray-600"
+                                  layer.visible ? "bg-accent border-accent" : "border-fg-muted"
                                 }`}>
-                                  {layer.visible && <span className="text-white text-xs font-bold">✓</span>}
+                                  {layer.visible && <span className="text-accent-fg text-xs font-bold">✓</span>}
                                 </div>
                               </button>
                             </div>
                             {pickerOpen && (
-                              <div className="px-3 py-2 bg-gray-800/50 rounded-xl flex items-center gap-2 flex-wrap">
+                              <div className="px-3 py-2 bg-surface-2 rounded-xl flex items-center gap-2 flex-wrap">
                                 {LAYER_COLORS.map((c) => (
                                   <button
                                     key={c.id}
                                     type="button"
                                     onClick={() => setLayerColorOverride(layer.spaceId, c.id)}
                                     className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
-                                      effective === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900` : "opacity-60 hover:opacity-100"
+                                      effective === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-background` : "opacity-60 hover:opacity-100"
                                     }`}
                                   />
                                 ))}
@@ -254,7 +254,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                                   <button
                                     type="button"
                                     onClick={() => setLayerColorOverride(layer.spaceId, undefined)}
-                                    className="ms-auto text-xs text-gray-300 hover:text-white px-2 py-1 rounded-md bg-gray-700/60 hover:bg-gray-700 transition-colors"
+                                    className="ms-auto text-xs text-fg-muted hover:text-fg px-2 py-1 rounded-md bg-surface-2 hover:brightness-110 transition-colors"
                                   >
                                     {t('calendar.layerColorReset')}
                                   </button>
@@ -268,26 +268,26 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                   )}
                   {subscriptions.length > 0 && (
                     <div className="space-y-1.5 pt-2">
-                      <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('calendar.subscribedLayers')}</div>
+                      <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.subscribedLayers')}</div>
                       {subscriptions.map((sub) => (
                         <div
                           key={sub.spaceId}
                           className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
-                            sub.visible ? "bg-gray-800/70" : "bg-gray-800/30 opacity-50"
+                            sub.visible ? "bg-surface-2" : "bg-surface-2/40 opacity-50"
                           }`}
                         >
                           <button onClick={() => toggleSubscriptionVisibility(sub.spaceId)} className="flex items-center gap-3 flex-1 min-w-0">
                             <div className={`w-3 h-3 rounded-full bg-${mapLayerColor(sub.spaceColor)}-500 ${sub.visible ? "" : "opacity-30"}`} />
                             <span className="text-sm font-medium flex-1 text-start truncate">{sub.spaceName}</span>
                             <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
-                              sub.visible ? "bg-blue-600 border-blue-600" : "border-gray-600"
+                              sub.visible ? "bg-accent border-accent" : "border-fg-muted"
                             }`}>
-                              {sub.visible && <span className="text-white text-xs font-bold">✓</span>}
+                              {sub.visible && <span className="text-accent-fg text-xs font-bold">✓</span>}
                             </div>
                           </button>
                           <button
                             onClick={(e) => { e.stopPropagation(); handleRemoveSubscription(sub.spaceId); }}
-                            className="text-gray-500 hover:text-red-400 transition-colors p-1"
+                            className="text-fg-muted hover:text-danger transition-colors p-1"
                             aria-label={t('calendar.unsubscribe')}
                             title={t('calendar.unsubscribe')}
                           >
@@ -304,45 +304,36 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
 
           {/* 3. Sachen standardmäßig zu/auf (1155c) */}
           <AccordionSection
-            icon={<div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-300"><ChevronsUpDown size={18} /></div>}
+            icon={<SectionTile icon={ChevronsUpDown} tone="cyan" />}
             title={t('calendarSettings.dayCollapseDefaultTitle')}
-            subtitle={t('calendarSettings.dayCollapseDefaultHint')}
             isOpen={openSection === 'dayDefault'}
             onToggle={() => toggleSection('dayDefault')}
           >
             <div className="p-3 space-y-2">
-              <p className="text-xs text-gray-400 leading-relaxed">
+              <p className="text-xs text-fg-muted leading-relaxed">
                 {t('calendarSettings.dayCollapseDefaultDesc')}
               </p>
-              <div className="space-y-2">
-                <DayCollapseOption
-                  value="open"
-                  label={t('calendarSettings.dayCollapseDefaultOpen')}
-                  description={t('calendarSettings.dayCollapseDefaultOpenHint')}
-                  current={dayCollapseDefault}
-                  onSelect={setDayCollapse}
-                />
-                <DayCollapseOption
-                  value="collapsed"
-                  label={t('calendarSettings.dayCollapseDefaultClosed')}
-                  description={t('calendarSettings.dayCollapseDefaultClosedHint')}
-                  current={dayCollapseDefault}
-                  onSelect={setDayCollapse}
-                />
-              </div>
+              <RadioCardGroup<DayCollapseDefault>
+                ariaLabel={t('calendarSettings.dayCollapseDefaultTitle')}
+                value={dayCollapseDefault}
+                onChange={setDayCollapse}
+                options={[
+                  { value: "open", label: t('calendarSettings.dayCollapseDefaultOpen'), description: t('calendarSettings.dayCollapseDefaultOpenHint') },
+                  { value: "collapsed", label: t('calendarSettings.dayCollapseDefaultClosed'), description: t('calendarSettings.dayCollapseDefaultClosedHint') },
+                ]}
+              />
             </div>
           </AccordionSection>
 
           {/* 4. Aus Datei importieren (.ics) */}
           <AccordionSection
-            icon={<div className="bg-green-500/20 p-2 rounded-lg text-green-400"><Upload size={18} /></div>}
+            icon={<SectionTile icon={Upload} tone="green" />}
             title={t('calendar.icsImportMenu')}
-            subtitle={t('calendarSettings.icsHint')}
             isOpen={openSection === 'ics'}
             onToggle={() => toggleSection('ics')}
           >
             <div className="p-3 space-y-3">
-              <p className="text-xs text-gray-400 leading-relaxed">{t('calendarSettings.icsDesc')}</p>
+              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.icsDesc')}</p>
               <Button onClick={() => setShowIcsImport(true)} block>
                 <Upload size={16} aria-hidden="true" />
                 {t('calendarSettings.icsPick')}
@@ -352,14 +343,13 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
 
           {/* 5. In Datei exportieren (.ics) — 1118c */}
           <AccordionSection
-            icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Download size={18} /></div>}
+            icon={<SectionTile icon={Download} tone="teal" />}
             title={t('calendar.icsExportMenu')}
-            subtitle={t('calendarSettings.icsExportHint')}
             isOpen={openSection === 'icsExport'}
             onToggle={() => toggleSection('icsExport')}
           >
             <div className="p-3 space-y-3">
-              <p className="text-xs text-gray-400 leading-relaxed">{t('calendarSettings.icsExportDesc')}</p>
+              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.icsExportDesc')}</p>
               <Button onClick={() => setShowIcsExport(true)} block>
                 <Download size={16} />
                 {t('calendarSettings.icsExportPick')}
@@ -390,53 +380,13 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   );
 }
 
-function DayCollapseOption({
-  value,
-  label,
-  description,
-  current,
-  onSelect,
-}: {
-  value: DayCollapseDefault;
-  label: string;
-  description: string;
-  current: DayCollapseDefault;
-  onSelect: (v: DayCollapseDefault) => void;
-}) {
-  const active = current === value;
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(value)}
-      className={`w-full text-start p-3 rounded-xl border transition-colors flex items-start gap-3 ${
-        active
-          ? "bg-cyan-500/10 border-cyan-400/60"
-          : "bg-gray-800/50 border-gray-700/60 hover:bg-gray-800"
-      }`}
-    >
-      <span
-        className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
-          active ? "border-cyan-400 bg-cyan-400" : "border-gray-500"
-        }`}
-        aria-hidden="true"
-      >
-        {active && <span className="w-1.5 h-1.5 rounded-full bg-gray-900" />}
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className="block text-sm font-medium text-white">{label}</span>
-        <span className="block text-xs text-gray-400 mt-0.5">{description}</span>
-      </span>
-    </button>
-  );
-}
-
 // Aufgabe 1338: nutzt jetzt CollapsibleSection (variant="card").
+// 434d (Struktur A): kein Untertitel im zugeklappten Zustand mehr.
 function AccordionSection({
-  icon, title, subtitle, isOpen, onToggle, children,
+  icon, title, isOpen, onToggle, children,
 }: {
   icon: React.ReactNode;
   title: string;
-  subtitle?: string;
   isOpen: boolean;
   onToggle: () => void;
   children: React.ReactNode;
@@ -445,7 +395,6 @@ function AccordionSection({
     <CollapsibleSection
       variant="card"
       title={title}
-      subtitle={subtitle}
       leading={icon}
       isOpen={isOpen}
       onToggle={onToggle}

@@ -31,9 +31,12 @@ import {
 } from "@/app/lib/space-helper";
 import { getRewardBalance, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import AppHeader from "../AppHeader";
-import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
 import SettingsCard from "../SettingsCard";
+import SettingRow from "../SettingRow";
+import NoticeBox from "../NoticeBox";
+import RadioCardGroup from "../RadioCardGroup";
+import type { SectionTileTone } from "../SectionTile";
 
 const SPACES_KEY = "aregoland_spaces";
 
@@ -82,7 +85,7 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   const mySpaces = spaces.filter(s => s.members?.some(m => m.deviceId === myId));
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('dashboard.spacesLabel')}
         onBack={onBack}
@@ -95,14 +98,14 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          <p className="text-xs text-gray-400 leading-relaxed px-1">
+          <p className="text-xs text-fg-muted leading-relaxed px-1">
             {t('hausSettings.intro')}
           </p>
 
           {mySpaces.length === 0 ? (
             <SettingsCard padding="xl" className="text-center">
-              <Home size={32} className="mx-auto mb-3 text-gray-600" />
-              <p className="text-sm text-gray-400">{t('hausSettings.empty')}</p>
+              <Home size={32} className="mx-auto mb-3 text-fg-muted" aria-hidden="true" />
+              <p className="text-sm text-fg-muted">{t('hausSettings.empty')}</p>
             </SettingsCard>
           ) : (
             mySpaces.map(space => {
@@ -187,26 +190,26 @@ function HouseEditor({
     <div className="p-4 space-y-4">
       {/* Meine Belohnungen — Eigen-Sicht des Kindes (6.34f) */}
       {myBalance && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
+        <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
           <div className="flex items-center gap-1.5 mb-2.5">
             <span aria-hidden="true">⭐</span>
-            <h3 className="text-sm font-semibold text-amber-200">{t('spaces.rewards.title')}</h3>
+            <h3 className="text-sm font-semibold text-warning">{t('spaces.rewards.title')}</h3>
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="bg-gray-900/40 rounded-lg px-1 py-2" aria-label={`${myBalance.stars} ${t('spaces.rewards.stars')}`}>
-              <div className="text-lg font-bold text-amber-300"><span aria-hidden="true">⭐ </span>{myBalance.stars}</div>
-              <div className="text-[10px] text-gray-400 uppercase" aria-hidden="true">{t('spaces.rewards.stars')}</div>
+            <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.stars} ${t('spaces.rewards.stars')}`}>
+              <div className="text-lg font-bold text-warning"><span aria-hidden="true">⭐ </span>{myBalance.stars}</div>
+              <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.stars')}</div>
             </div>
-            <div className="bg-gray-900/40 rounded-lg px-1 py-2" aria-label={`${myBalance.points} ${t('spaces.rewards.points')}`}>
-              <div className="text-lg font-bold text-amber-200">{myBalance.points}</div>
-              <div className="text-[10px] text-gray-400 uppercase" aria-hidden="true">{t('spaces.rewards.points')}</div>
+            <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.points} ${t('spaces.rewards.points')}`}>
+              <div className="text-lg font-bold text-warning">{myBalance.points}</div>
+              <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.points')}</div>
             </div>
-            <div className="bg-gray-900/40 rounded-lg px-1 py-2" aria-label={`${myBalance.streak} ${t('spaces.rewards.streak')}`}>
-              <div className="text-lg font-bold text-orange-300"><span aria-hidden="true">🔥 </span>{myBalance.streak}</div>
-              <div className="text-[10px] text-gray-400 uppercase" aria-hidden="true">{t('spaces.rewards.streak')}</div>
+            <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.streak} ${t('spaces.rewards.streak')}`}>
+              <div className="text-lg font-bold text-warning"><span aria-hidden="true">🔥 </span>{myBalance.streak}</div>
+              <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.streak')}</div>
             </div>
           </div>
-          <p className="text-[11px] text-gray-400 mt-2.5 leading-relaxed">
+          <p className="text-[11px] text-fg-muted mt-2.5 leading-relaxed">
             {t('spaces.rewards.starsHint', { perStar: POINTS_PER_STAR })}
           </p>
         </div>
@@ -215,100 +218,72 @@ function HouseEditor({
       {/* Pro-Nutzer-Anzeige-Optionen (umgezogen aus Haus-Settings → Menschen) */}
 
       {/* 1. In Hauptliste zeigen */}
-      <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-white">{t('spaces.menschenShowInList')}</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenShowInListDesc')}</p>
-        </div>
-        <Toggle
-          tone="blue"
+      <SettingsCard>
+        <SettingRow
+          title={t('spaces.menschenShowInList')}
+          description={t('spaces.menschenShowInListDesc')}
           checked={floating.showInMenschen}
           onChange={(next) => patchFloating({ showInMenschen: next })}
-          aria-label={t('spaces.menschenShowInList')}
         />
-      </div>
+      </SettingsCard>
 
       {/* 2. Benachrichtigungen-Modus */}
       <div className="space-y-1.5">
-        <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-1">{t('spaces.menschenNotifications')}</p>
-        {([
-          { id: "all" as RoomNotificationsMode, label: t('spaces.menschenNotifAll'), desc: t('spaces.menschenNotifAllDesc'), icon: <Bell size={14} /> },
-          { id: "muted" as RoomNotificationsMode, label: t('spaces.menschenNotifMuted'), desc: t('spaces.menschenNotifMutedDesc'), icon: <BellOff size={14} /> },
-        ]).map(opt => {
-          const active = floating.notifications === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => patchFloating({ notifications: opt.id })}
-              aria-pressed={active}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-start transition-all border focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? "bg-blue-600/20 text-blue-400 border-blue-500/50" : "bg-gray-800/50 text-gray-400 border-gray-700/50 hover:bg-gray-800"}`}
-            >
-              <div className={active ? "text-blue-400" : "text-gray-500"}>{opt.icon}</div>
-              <div className="flex-1 min-w-0">
-                <span className="text-xs font-medium block">{opt.label}</span>
-                <span className="text-[10px] opacity-70 block mt-0.5">{opt.desc}</span>
-              </div>
-            </button>
-          );
-        })}
+        <p className="text-[11px] font-semibold text-fg-muted uppercase tracking-wider px-1">{t('spaces.menschenNotifications')}</p>
+        <RadioCardGroup<RoomNotificationsMode>
+          ariaLabel={t('spaces.menschenNotifications')}
+          value={floating.notifications}
+          onChange={(next) => patchFloating({ notifications: next })}
+          options={[
+            { value: "all", label: t('spaces.menschenNotifAll'), description: t('spaces.menschenNotifAllDesc'), icon: <Bell size={18} aria-hidden="true" /> },
+            { value: "muted", label: t('spaces.menschenNotifMuted'), description: t('spaces.menschenNotifMutedDesc'), icon: <BellOff size={18} aria-hidden="true" /> },
+          ]}
+        />
       </div>
 
       {/* 3. Anruf-Knoepfe verbergen */}
-      <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-white">{t('spaces.menschenHideCalls')}</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenHideCallsDesc')}</p>
-        </div>
-        <Toggle
-          tone="blue"
+      <SettingsCard>
+        <SettingRow
+          title={t('spaces.menschenHideCalls')}
+          description={t('spaces.menschenHideCallsDesc')}
           checked={floating.hideCallButtons}
           onChange={(next) => patchFloating({ hideCallButtons: next })}
-          aria-label={t('spaces.menschenHideCalls')}
         />
-      </div>
+      </SettingsCard>
 
       {/* 4. Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
       {isFounderOrAdmin && (
         <>
-          <div className="h-px bg-gray-700/40 my-1" />
-          <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-white">{t('spaces.networkHelperActive')}</p>
-              <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.networkHelperDesc')}</p>
-            </div>
-            <Toggle
-              tone="green"
+          <div className="h-px bg-line my-1" />
+          <SettingsCard>
+            <SettingRow
+              title={t('spaces.networkHelperActive')}
+              description={t('spaces.networkHelperDesc')}
               checked={helper.enabled}
               onChange={toggleHelper}
-              aria-label={t('spaces.networkHelperActive')}
             />
-          </div>
+          </SettingsCard>
 
           {helper.enabled && (
-            <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-white">{t('spaces.useMobileData')}</p>
-                <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.useMobileDataDesc')}</p>
-              </div>
-              <Toggle
-                tone="blue"
+            <SettingsCard>
+              <SettingRow
+                title={t('spaces.useMobileData')}
+                description={t('spaces.useMobileDataDesc')}
                 checked={helper.mobileData}
                 onChange={toggleHelperMobile}
-                aria-label={t('spaces.useMobileData')}
               />
-            </div>
+            </SettingsCard>
           )}
 
           {helper.enabled && onCellular && !helper.mobileData && (
-            <p className="text-[11px] text-amber-400 leading-relaxed">{t('spaces.mobileDataDetected')}</p>
+            <NoticeBox tone="warning">{t('spaces.mobileDataDetected')}</NoticeBox>
           )}
 
-          <p className="text-[11px] text-gray-500 leading-relaxed">{t('spaces.networkHelperProfileHint')}</p>
+          <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.networkHelperProfileHint')}</p>
         </>
       )}
 
-      <p className="text-[11px] text-gray-500 leading-relaxed">
+      <p className="text-[11px] text-fg-muted leading-relaxed">
         {t('hausSettings.tabHint')}
       </p>
     </div>
@@ -316,6 +291,38 @@ function HouseEditor({
 }
 
 // ── Akkordeon-Zeile pro Haus ────────────────────────────────────────────────
+
+// 434d: Die Haus-Kachel zeigt KEIN festes Icon, sondern den Anfangsbuchstaben
+// des Hauses — daher kein generischer `<SectionTile icon=…>`, sondern eine
+// voll-deckende Palette-Kachel im gleichen 40×40-Stil mit dem Initial als
+// Glyph. Die frühere harte `bg-gradient-to-br from-X to-Y`-Fläche ist durch
+// einen Palette-Ton ersetzt; der Ton wird aus der gespeicherten Haus-Farbe
+// abgeleitet, damit die Häuser optisch unterscheidbar bleiben (Auto-Kontrast
+// statt fester Hex-Verläufe).
+const TILE_SOLID: Record<SectionTileTone, string> = {
+  amber: "bg-icon-amber-solid",
+  green: "bg-icon-green-solid",
+  teal: "bg-icon-teal-solid",
+  cyan: "bg-icon-cyan-solid",
+  blue: "bg-icon-blue-solid",
+  indigo: "bg-icon-indigo-solid",
+  violet: "bg-icon-violet-solid",
+  pink: "bg-icon-pink-solid",
+};
+
+// Bildet das gespeicherte Tailwind-Gradient-Suffix ("from-blue-600 …") auf
+// einen Palette-Ton ab — am `from-`-Farbton orientiert (vgl. Spec-Mapping).
+function toneFromColor(color?: string): SectionTileTone {
+  const c = color ?? "";
+  if (c.includes("from-amber") || c.includes("from-yellow") || c.includes("from-orange")) return "amber";
+  if (c.includes("from-emerald") || c.includes("from-green") || c.includes("from-lime")) return "green";
+  if (c.includes("from-teal")) return "teal";
+  if (c.includes("from-cyan") || c.includes("from-sky")) return "cyan";
+  if (c.includes("from-indigo")) return "indigo";
+  if (c.includes("from-violet") || c.includes("from-purple") || c.includes("from-fuchsia")) return "violet";
+  if (c.includes("from-pink") || c.includes("from-rose") || c.includes("from-red")) return "pink";
+  return "blue";
+}
 
 // Aufgabe 1338: HouseAccordion ist jetzt ein duenner Wrapper auf
 // CollapsibleSection (variant="card"). Das Tile-Icon links wird als
@@ -337,11 +344,11 @@ function HouseAccordion({
   onToggle: () => void;
   children: React.ReactNode;
 }) {
-  // `color` ist im Bestand entweder ein Tailwind-Gradient-Suffix ("from-blue-600 to-cyan-500")
-  // oder leer. Fallback: neutraler grauer Verlauf.
-  const gradient = color && color.includes("from-") ? color : "from-gray-600 to-gray-500";
   const tile = (
-    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center text-base font-bold text-white`}>
+    <div
+      className={`w-10 h-10 rounded-xl ${TILE_SOLID[toneFromColor(color)]} flex items-center justify-center text-base font-bold text-white`}
+      aria-hidden="true"
+    >
       {initial}
     </div>
   );

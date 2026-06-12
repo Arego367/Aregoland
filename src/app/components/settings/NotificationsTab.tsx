@@ -4,6 +4,7 @@ import { isChildAccount } from "@/app/lib/child-lock";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
+import NoticeBox from "../NoticeBox";
 import {
   CHILD_ALLOWED_TRIGGERS,
   loadPushTriggerSettings,
@@ -98,7 +99,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   const effectiveChecked = (key: keyof NotifSettings) => (key === "push" ? masterOn : notif[key]);
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("settings.notifications")}
         onBack={onBack}
@@ -112,18 +113,17 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
         <div className="space-y-4 max-w-lg mx-auto">
           <SettingsCard padding="none">
             {toggleItems.map(({ key, icon: Icon, label, desc }) => (
-              <div key={key} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
+              <div key={key} className="flex items-center justify-between p-4 border-b border-line last:border-0">
                 <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${effectiveChecked(key) ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/50 text-gray-500"}`}>
+                  <div className={`p-2 rounded-lg ${effectiveChecked(key) ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
                     <Icon size={18} aria-hidden="true" />
                   </div>
                   <div>
-                    <div className="font-medium text-sm">{label}</div>
-                    <div className="text-xs text-gray-500">{desc}</div>
+                    <div className="font-medium text-sm text-fg">{label}</div>
+                    <div className="text-xs text-fg-muted">{desc}</div>
                   </div>
                 </div>
                 <Toggle
-                  tone="blue"
                   checked={effectiveChecked(key)}
                   onChange={() => toggleNotif(key)}
                   aria-label={label}
@@ -133,22 +133,21 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
           </SettingsCard>
 
           <div>
-            <h2 className="text-sm font-semibold text-gray-300 px-1 mb-2">{t("settings.notifTaskTriggersTitle")}</h2>
-            <p className="text-xs text-gray-500 px-1 mb-3">{t("settings.notifTaskTriggersDesc")}</p>
+            <h2 className="text-sm font-semibold text-fg-muted px-1 mb-2">{t("settings.notifTaskTriggersTitle")}</h2>
+            <p className="text-xs text-fg-muted px-1 mb-3">{t("settings.notifTaskTriggersDesc")}</p>
             <SettingsCard padding="none" className={masterOn ? "" : "opacity-50"}>
               {visibleTriggerItems.map(({ key, icon: Icon, label, desc }) => (
-                <div key={key} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
+                <div key={key} className="flex items-center justify-between p-4 border-b border-line last:border-0">
                   <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg ${triggers[key] && masterOn ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/50 text-gray-500"}`}>
+                    <div className={`p-2 rounded-lg ${triggers[key] && masterOn ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
                       <Icon size={18} aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="font-medium text-sm">{label}</div>
-                      <div className="text-xs text-gray-500">{desc}</div>
+                      <div className="font-medium text-sm text-fg">{label}</div>
+                      <div className="text-xs text-fg-muted">{desc}</div>
                     </div>
                   </div>
                   <Toggle
-                    tone="blue"
                     checked={triggers[key]}
                     onChange={() => toggleTrigger(key)}
                     disabled={!masterOn}
@@ -158,14 +157,14 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
               ))}
             </SettingsCard>
             {child && (
-              <p className="text-xs text-gray-500 px-1 mt-2">{t("settings.notifTaskTriggersChildHint")}</p>
+              <p className="text-xs text-fg-muted px-1 mt-2">{t("settings.notifTaskTriggersChildHint")}</p>
             )}
           </div>
 
           {("Notification" in window && Notification.permission === "denied") && (
-            <div className="bg-red-500/10 border border-red-500/20 p-3 rounded-xl text-xs text-red-300">
+            <NoticeBox tone="danger">
               {t("settings.notifBlocked")}
-            </div>
+            </NoticeBox>
           )}
         </div>
       </div>

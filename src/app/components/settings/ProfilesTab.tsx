@@ -38,6 +38,7 @@ import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
+import NoticeBox from "../NoticeBox";
 
 interface ProfilesTabProps {
   onBack: () => void;
@@ -162,7 +163,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
 
   if (!eudi) {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
         <AppHeader
           title="Profile"
           onBack={onBack}
@@ -174,17 +175,14 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto space-y-4">
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 space-y-3">
-              <div className="flex items-start gap-3">
-                <Info size={20} className="text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-sm text-amber-100/90">
-                  Mehrere Profile brauchen eine EUDI-Wallet-Verifikation. Bitte erst die Identität in der FSK-Sektion bestätigen.
-                </p>
-              </div>
-              <Button variant="warn" onClick={onNavigateFsk} block>
+            <NoticeBox tone="warning" icon={<Info size={20} aria-hidden="true" />}>
+              <p>
+                Mehrere Profile brauchen eine EUDI-Wallet-Verifikation. Bitte erst die Identität in der FSK-Sektion bestätigen.
+              </p>
+              <Button variant="warn" onClick={onNavigateFsk} block className="mt-3">
                 Zur FSK-Sektion
               </Button>
-            </div>
+            </NoticeBox>
           </div>
         </div>
       </div>
@@ -192,7 +190,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
         title="Profile"
         onBack={onBack}
@@ -212,12 +210,12 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         {unhideTarget && (
           <>
             <div className="flex items-center gap-3 mb-3">
-              <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
-                <ShieldCheck size={22} />
+              <div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet">
+                <ShieldCheck size={22} aria-hidden="true" />
               </div>
-              <DialogTitle className="text-lg font-bold text-white">Verstecktes Profil reaktivieren</DialogTitle>
+              <DialogTitle className="text-lg font-bold text-fg">Verstecktes Profil reaktivieren</DialogTitle>
             </div>
-            <p className="text-sm text-gray-400 mb-4 leading-relaxed">
+            <p className="text-sm text-fg-muted mb-4 leading-relaxed">
               Zur Reaktivierung von „{unhideTarget.name}" bitte den EUDI-Hash dieses Geräts eingeben. Aregoland prüft lokal — der Hash wird nirgends gesendet.
             </p>
             <input
@@ -226,23 +224,26 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
               onChange={(e) => { setUnhideEudiInput(e.target.value); setUnhideError(null); }}
               placeholder="EUDI-Hash"
               autoFocus
-              className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-purple-500 mb-3"
+              className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus:ring-1 focus:ring-accent mb-3"
             />
-            {unhideError && <p className="text-sm text-red-400 mb-3">{unhideError}</p>}
+            {unhideError && <p className="text-sm text-danger mb-3">{unhideError}</p>}
             <div className="flex gap-2">
-              <button
+              <Button
                 onClick={handleConfirmUnhide}
                 disabled={!unhideEudiInput.trim()}
-                className="flex-1 min-h-[44px] bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+                block
+                className="flex-1"
               >
-                <Eye size={14} /> Sichtbar machen
-              </button>
-              <button
+                <Eye size={14} aria-hidden="true" /> Sichtbar machen
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={() => { setUnhideTarget(null); setUnhideError(null); setUnhideEudiInput(""); }}
-                className="flex-1 min-h-[44px] bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 rounded-xl border border-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                block
+                className="flex-1 border border-line"
               >
                 Abbrechen
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -251,22 +252,17 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
 
-          <div className="bg-blue-500/10 border border-blue-500/30 rounded-2xl p-5 space-y-2">
-            <div className="flex items-start gap-3">
-              <Users size={20} className="text-blue-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-blue-100">Mehrere Profile</p>
-                <p className="text-xs text-blue-100/80 leading-relaxed">
-                  Trenne Privates und Arbeit oder erstelle ein zusätzliches Konto. Nach außen wirkt jedes Profil wie eine eigenständige Identität — niemand sieht den Zusammenhang. Wechsel zwischen Profilen lädt die App neu.
-                </p>
-              </div>
-            </div>
-          </div>
+          <NoticeBox tone="accent" icon={<Users size={20} aria-hidden="true" />}>
+            <p className="text-sm font-medium text-fg">Mehrere Profile</p>
+            <p className="mt-1 leading-relaxed">
+              Trenne Privates und Arbeit oder erstelle ein zusätzliches Konto. Nach außen wirkt jedes Profil wie eine eigenständige Identität — niemand sieht den Zusammenhang. Wechsel zwischen Profilen lädt die App neu.
+            </p>
+          </NoticeBox>
 
           {error && (
-            <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-3 text-sm text-red-300">
+            <NoticeBox tone="danger">
               {error}
-            </div>
+            </NoticeBox>
           )}
 
           <div className="space-y-2">
@@ -276,8 +272,8 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
               return (
                 <SettingsCard key={p.id} highlighted={isActive}>
                   <div className="flex items-start gap-3">
-                    <div className={`p-2 rounded-lg shrink-0 ${isActive ? "bg-blue-500/20 text-blue-400" : p.isHidden ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/50 text-gray-400"}`}>
-                      {p.isHidden ? <EyeOff size={20} /> : <Users size={20} />}
+                    <div className={`p-2 rounded-lg shrink-0 ${isActive ? "bg-accent-soft text-accent" : p.isHidden ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
+                      {p.isHidden ? <EyeOff size={20} aria-hidden="true" /> : <Users size={20} aria-hidden="true" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -289,44 +285,44 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                               onChange={(e) => setRenameValue(e.target.value)}
                               maxLength={80}
                               autoFocus
-                              className="flex-1 px-2 py-1 bg-gray-900 border border-gray-700 rounded-lg text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              className="flex-1 px-2 py-1 bg-surface-2 border border-line rounded-lg text-sm text-fg focus:outline-none focus:ring-1 focus:ring-accent"
                             />
                             <button
                               onClick={() => commitRename(p)}
                               aria-label="Speichern"
-                              className="p-1.5 bg-green-600 hover:bg-green-500 rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                              className="p-1.5 bg-accent hover:brightness-110 rounded-lg text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             >
                               <Check size={14} aria-hidden="true" />
                             </button>
                             <button
                               onClick={() => setRenamingId(null)}
                               aria-label="Abbrechen"
-                              className="p-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                              className="p-1.5 bg-surface-2 hover:brightness-110 rounded-lg text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             >
                               <X size={14} aria-hidden="true" />
                             </button>
                           </div>
                         ) : (
                           <>
-                            <span className="font-medium text-white">{p.name}</span>
+                            <span className="font-medium text-fg">{p.name}</span>
                             {isActive && (
-                              <span className="inline-flex items-center gap-1 text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">
-                                <CheckCircle2 size={11} /> Aktiv
+                              <span className="inline-flex items-center gap-1 text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full">
+                                <CheckCircle2 size={11} aria-hidden="true" /> Aktiv
                               </span>
                             )}
                             {p.isSeparated && (
-                              <span className="text-xs bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full">
+                              <span className="text-xs bg-icon-violet-soft text-icon-violet px-2 py-0.5 rounded-full">
                                 Abgespalten
                               </span>
                             )}
                             {p.isHidden && (
-                              <span className="inline-flex items-center gap-1 text-xs bg-purple-700/40 text-purple-200 px-2 py-0.5 rounded-full">
-                                <EyeOff size={11} /> Versteckt
+                              <span className="inline-flex items-center gap-1 text-xs bg-icon-violet-soft text-icon-violet px-2 py-0.5 rounded-full">
+                                <EyeOff size={11} aria-hidden="true" /> Versteckt
                               </span>
                             )}
                             <button
                               onClick={() => startRename(p)}
-                              className="p-1 text-gray-500 hover:text-white"
+                              className="p-1 text-fg-muted hover:text-fg"
                               aria-label="Umbenennen"
                             >
                               <Edit2 size={12} aria-hidden="true" />
@@ -334,13 +330,13 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                           </>
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-gray-500 font-mono truncate">…{(p.deviceId ?? "").slice(-12)}</p>
+                      <p className="mt-1 text-xs text-fg-muted font-mono truncate">…{(p.deviceId ?? "").slice(-12)}</p>
 
                       {!isRenaming && (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {!isActive && (
                             <Button size="sm" onClick={() => handleSwitch(p)} disabled={busy} className="text-xs">
-                              <ArrowRightLeft size={12} /> Zu diesem Profil wechseln
+                              <ArrowRightLeft size={12} aria-hidden="true" /> Zu diesem Profil wechseln
                             </Button>
                           )}
                           {p.isSeparated && (
@@ -349,10 +345,10 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                               size="sm"
                               onClick={() => handleToggleHidden(p)}
                               disabled={busy}
-                              className="bg-gray-700 hover:bg-gray-600 text-xs"
+                              className="text-xs"
                               title={p.isHidden ? "Im UI wieder zeigen" : "Profil hier verstecken (Geheim-Modus)"}
                             >
-                              {p.isHidden ? <Eye size={12} /> : <EyeOff size={12} />}
+                              {p.isHidden ? <Eye size={12} aria-hidden="true" /> : <EyeOff size={12} aria-hidden="true" />}
                               {p.isHidden ? "Sichtbar machen" : "Verstecken"}
                             </Button>
                           )}
@@ -360,18 +356,19 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                             <CenteredAlertDialog
                               trigger={
                                 <Button
+                                  variant="danger"
                                   size="sm"
                                   disabled={busy}
-                                  className="bg-red-900/40 hover:bg-red-800/60 text-red-300 focus-visible:ring-red-500 text-xs"
+                                  className="text-xs"
                                 >
-                                  <Trash2 size={12} /> Löschen
+                                  <Trash2 size={12} aria-hidden="true" /> Löschen
                                 </Button>
                               }
                             >
-                              <AlertDialogTitle className="text-lg font-bold text-white mb-2">
+                              <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
                                 Profil „{p.name}" löschen?
                               </AlertDialogTitle>
-                              <AlertDialogDescription className="text-sm text-gray-400 leading-relaxed mb-4">
+                              <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
                                 Das Profil wird vom Server entfernt und alle lokalen Daten dazu gelöscht. Externe Kontakte verlieren ihre Verbindung zu dieser Identität — unwiderruflich.
                               </AlertDialogDescription>
                               <div className="flex gap-2">
@@ -381,7 +378,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                                   </Button>
                                 </AlertDialogAction>
                                 <AlertDialogCancel asChild>
-                                  <Button variant="secondary" className="flex-1 border border-gray-700">
+                                  <Button variant="secondary" className="flex-1 border border-line">
                                     Abbrechen
                                   </Button>
                                 </AlertDialogCancel>
@@ -401,7 +398,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
           <SettingsCard>
             {creating ? (
               <div className="space-y-3">
-                <p className="text-sm font-medium text-white">Neues Profil erstellen</p>
+                <p className="text-sm font-medium text-fg">Neues Profil erstellen</p>
                 <input
                   type="text"
                   value={newName}
@@ -409,32 +406,32 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                   placeholder="Profilname (intern, z.B. Arbeit)"
                   maxLength={80}
                   autoFocus
-                  className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus:ring-1 focus:ring-accent"
                 />
                 <div className="flex gap-2">
                   <Button size="sm" onClick={handleCreate} disabled={busy || !newName.trim()} className="flex-1">
-                    {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                    {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
                     Erstellen
                   </Button>
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() => { setCreating(false); setNewName(""); }}
-                    className="border border-gray-700"
+                    className="border border-line"
                   >
                     Abbrechen
                   </Button>
                 </div>
-                <p className="text-xs text-gray-500 leading-relaxed">
+                <p className="text-xs text-fg-muted leading-relaxed">
                   Aregoland erzeugt einen eigenen Schlüssel und eine eigene AL-ID. Nach außen wirkt es wie ein eigenes Konto. Nach Erstellung lädt die App neu.
                 </p>
               </div>
             ) : (
               <button
                 onClick={() => setCreating(true)}
-                className="w-full flex items-center justify-center gap-2 text-blue-400 hover:text-blue-300 font-medium py-2"
+                className="w-full flex items-center justify-center gap-2 text-accent hover:brightness-110 font-medium py-2"
               >
-                <Plus size={16} /> Neues Profil erstellen
+                <Plus size={16} aria-hidden="true" /> Neues Profil erstellen
               </button>
             )}
           </SettingsCard>
