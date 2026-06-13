@@ -4,6 +4,7 @@ import { getSigningKey } from "@/app/auth/identity";
 import { syncWeatherWidgetOnce } from "@/app/lib/weather";
 import { ensureWebPushSubscription, disableWebPushSubscription } from "@/app/lib/web-push";
 import { syncReminderSchedule } from "@/app/lib/reminder-sync";
+import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
 
 /**
  * Native shell push integration:
@@ -87,4 +88,16 @@ export function usePushRouting(opts: {
     window.addEventListener("aregolandnative:open-weather", onOpenWeather);
     return () => window.removeEventListener("aregolandnative:open-weather", onOpenWeather);
   }, [onOpenWeather]);
+
+  // 446f: Ruhezeit-Fenster beim Start in die Hintergrund-Pfade spiegeln
+  // (Android-Hülle + Service-Worker), damit sie auch bei geschlossener App
+  // greifen. Änderungen feuern QUIET_HOURS_CHANGED_EVENT und syncen selbst;
+  // dieser Effekt deckt den frischen Start (z.B. vom Verwalter vorgesetzte
+  // Ruhezeiten aus einer früheren Sitzung) und die SW-Neuregistrierung ab.
+  useEffect(() => {
+    syncQuietHoursToBackground();
+    const onChanged = () => syncQuietHoursToBackground();
+    window.addEventListener(QUIET_HOURS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(QUIET_HOURS_CHANGED_EVENT, onChanged);
+  }, []);
 }

@@ -48,6 +48,10 @@ interface NativeBridgeApi {
   // Sperrbildschirm-Deckblatt + die System-Anruf-Benachrichtigung melden, damit
   // dort steht, WER anruft — nicht nur „Eingehender Anruf".
   setIncomingCallerName?(name: string): void;
+  // Aufgabe 446f: Ruhezeit-Fenster in die Hülle spiegeln (SharedPreferences),
+  // damit der FCM-Dienst die Nachrichten-Benachrichtigung am gesperrten Gerät
+  // während einer Ruhezeit unterdrückt. JSON-Array [{start,end,days}].
+  setQuietHours?(windowsJson: string): void;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
@@ -186,6 +190,18 @@ export function nativeSetIncomingCallerName(name: string): void {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.setIncomingCallerName || !name) return;
   try { api.setIncomingCallerName(name); } catch { /* ignore */ }
+}
+
+/**
+ * Meldet die aktiven Ruhezeit-Fenster an die native Hülle (Aufgabe 446f).
+ * Die Hülle speichert sie und der FCM-Dienst unterdrückt die Nachrichten-
+ * Benachrichtigung am gesperrten Gerät, solange ein Fenster läuft. Inhaltsfrei
+ * — nur Zeitfenster + Wochentage, keine Kontakte. No-Op im Browser.
+ */
+export function nativeSetQuietHours(windowsJson: string): void {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.setQuietHours) return;
+  try { api.setQuietHours(windowsJson); } catch { /* ignore */ }
 }
 
 // ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────────

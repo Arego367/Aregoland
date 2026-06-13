@@ -16,6 +16,8 @@ import type {
   DndNotificationMode,
   BlockType,
 } from "@/app/types";
+import { isChatMuted } from "@/app/lib/chat-mute";
+import { isQuietHoursActive } from "@/app/lib/quiet-hours";
 
 const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
 const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
@@ -198,4 +200,23 @@ export function getActiveBlockDndForSender(
   if (!active) return null;
   if (isInBlockWhitelist(deviceId, active.whitelist)) return null;
   return active.mode;
+}
+
+/**
+ * Effektiver Ruhe-Modus für eine eingehende Nachricht/einen Anruf von
+ * `deviceId` — kombiniert alle drei Quellen (Aufgabe 446f), stärkste gewinnt:
+ *  1. Pro-Chat stummgeschaltet → `'silent'` (kein Ton/Banner für diesen Chat).
+ *  2. Ruhezeit aktiv (eigen oder vom Verwalter, Kinderschutz) → `'silent'`.
+ *  3. sonst der Kalender-Block-DND-Modus (Stumm/Vibration/Normal) wie bisher.
+ *
+ * `'silent'` unterdrückt in den Aufrufern Ton, Vibration und die System-
+ * Benachrichtigung; ein Anruf zeigt weiterhin sein Banner, aber lautlos.
+ */
+export function getEffectiveDndForSender(
+  deviceId: string | null | undefined,
+  now: Date = new Date(),
+): DndNotificationMode | null {
+  if (isChatMuted(deviceId)) return "silent";
+  if (isQuietHoursActive(now)) return "silent";
+  return getActiveBlockDndForSender(deviceId, now);
 }

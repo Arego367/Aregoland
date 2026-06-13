@@ -64,7 +64,8 @@ import { deriveRoomId } from "@/app/auth/share";
 import { sendMessageWakeup } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { getActiveBlockDndForSender } from "@/app/lib/block-dnd";
+import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
+import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
@@ -264,8 +265,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             : msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
             ? `📋 ${msg.relatedTaskTitle}: ${msg.text.length > 40 ? msg.text.slice(0, 40) + '...' : msg.text}`
             : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
-          setToast({ text: `${name}: ${preview}`, type: 'info' });
-          const blockDnd = getActiveBlockDndForSender(chat?.id ?? null);
+          // 446f: Ein stummgeschalteter Chat meldet sich GAR NICHT — auch nicht
+          // mit dem In-App-Toast (der Ungelesen-Zähler oben läuft still weiter).
+          const muted = isChatMuted(chat?.id ?? null);
+          if (!muted) setToast({ text: `${name}: ${preview}`, type: 'info' });
+          // 446f: getEffectiveDndForSender bündelt Stummschaltung, Ruhezeiten
+          // (eigen + Verwalter) und Kalender-Block-DND — 'silent' unterdrückt
+          // Ton, Vibration und System-Benachrichtigung.
+          const blockDnd = getEffectiveDndForSender(chat?.id ?? null);
           if ('Notification' in window && Notification.permission === 'granted') {
             const ns = readNotifSettings();
             if (ns.push && ns.messages && blockDnd !== 'silent') {
@@ -515,7 +522,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Vibration; 'vibration' → lautlos, nur Pulse + Vibration; 'silent' → rein
           // visuell (kein Ton, keine Vibration). Wer absolute Ruhe will, nutzt den
           // Flugmodus des Geräts. Ton + Vibration steuert der IncomingCallBanner selbst.
-          const blockDnd = getActiveBlockDndForSender(chat.id);
+          const blockDnd = getEffectiveDndForSender(chat.id);
           // 424h: Der Chat-Eintrag trägt als Name oft nur die rohe Aregoland-ID
           // (z.B. ein Kind, dessen Profilname nie zum Verwalter geflossen ist) —
           // dann stand im Banner die Geräte-ID statt eines Namens. Erst den besten

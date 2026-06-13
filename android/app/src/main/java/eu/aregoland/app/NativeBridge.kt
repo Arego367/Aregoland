@@ -213,6 +213,23 @@ class NativeBridge(private val ctx: Context) {
         }
     }
 
+    // ── Ruhezeiten / „Nicht stören" (Aufgabe 446f) ───────────────────────────
+    //
+    // Die WebView spiegelt die aktuell scharfen Ruhezeit-Fenster hierher in
+    // app-private SharedPreferences (QuietHoursStore). Der FCM-Dienst prüft beim
+    // Eintreffen eines Nachrichten-Wecksignals, ob gerade eine Ruhezeit greift,
+    // und unterdrückt dann die Benachrichtigung am gesperrten Gerät. Inhaltsfrei
+    // — nur Zeitfenster + Wochentage, keine Kontakte.
+
+    @JavascriptInterface
+    fun setQuietHours(windowsJson: String?) {
+        try {
+            QuietHoursStore.save(ctx, windowsJson)
+        } catch (t: Throwable) {
+            Log.w(TAG, "setQuietHours failed", t)
+        }
+    }
+
     // ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────
     //
     // ECDSA-P-256-Schluessel im AndroidKeyStore — der private Teil verlaesst die

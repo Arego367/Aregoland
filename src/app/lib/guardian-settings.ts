@@ -11,6 +11,7 @@ import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk } from "@/app/auth/fsk";
+import { saveGuardianQuietHours, type QuietHoursSettings } from "@/app/lib/quiet-hours";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -49,6 +50,7 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "language",
   "start_screen",
   "notifications",
+  "quiet_hours",
   "visibility",
   "visible_spaces",
   "fsk",
@@ -88,6 +90,20 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
         };
         localStorage.setItem("aregoland_notifications", JSON.stringify(next));
         window.dispatchEvent(new Event("aregoland-notifications-changed"));
+        return true;
+      }
+      case "quiet_hours": {
+        // Aufgabe 446f: Der Verwalter setzt Ruhezeiten fürs Kind (Schule, Schlaf).
+        // Das Kind kann sie sehen, aber nicht abschalten. saveGuardianQuietHours
+        // schreibt in den separaten Verwalter-Schlüssel und stößt die Hintergrund-
+        // Synchronisation (Android-Hülle / Service-Worker) an.
+        const parsed = JSON.parse(payload);
+        if (!parsed || typeof parsed !== "object") return false;
+        const settings: QuietHoursSettings = {
+          enabled: !!parsed.enabled,
+          windows: Array.isArray(parsed.windows) ? parsed.windows : [],
+        };
+        saveGuardianQuietHours(settings);
         return true;
       }
       case "visibility": {
@@ -170,6 +186,8 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat deinen Start-Bildschirm geändert.";
     case "notifications":
       return "Dein Verwalter hat deine Benachrichtigungen angepasst.";
+    case "quiet_hours":
+      return "Dein Verwalter hat deine Ruhezeiten angepasst.";
     case "visibility":
       return "Dein Verwalter hat deine Sichtbarkeit angepasst.";
     case "visible_spaces":

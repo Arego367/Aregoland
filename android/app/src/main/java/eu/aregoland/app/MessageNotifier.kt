@@ -51,6 +51,11 @@ object MessageNotifier {
      * zeigt der WebView sein eigenes In-App-Banner (kein Doppel, wie beim Anruf).
      */
     fun show(ctx: Context) {
+        // 446f: Läuft gerade eine Ruhezeit (eigen oder vom Verwalter gesetzt),
+        // KEINE sichtbare/hörbare Nachrichten-Benachrichtigung am gesperrten
+        // Gerät. Der Wakeup-Broadcast (P2P-Reconnect) ist schon raus; die
+        // Nachricht wartet still, bis der Nutzer die App öffnet.
+        if (QuietHoursStore.isQuietNow(ctx)) return
         ensureMessageChannel(ctx)
 
         // Tippen öffnet die App. Payload markiert die Quelle, damit der WebView

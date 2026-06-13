@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, Moon } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
@@ -50,6 +50,8 @@ import {
   type ChildNotifSettings,
   type ChildVisibility,
 } from "@/app/lib/guardian-settings";
+import { QUIET_HOURS_DEFAULTS, type QuietHoursSettings } from "@/app/lib/quiet-hours";
+import QuietHoursEditor from "./QuietHoursEditor";
 
 // Verwalter-Einstellungen fürs Kinderkonto (Aufgabe 80): parent-seitig zuletzt
 // gesetzte Werte je Kind, damit die Auswahl-Zeile den aktuellen Wert zeigt und
@@ -60,6 +62,7 @@ interface ChildGuardianSettings {
   start_screen?: string;
   notifications?: ChildNotifSettings;
   visibility?: ChildVisibility;
+  quiet_hours?: QuietHoursSettings;
 }
 const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
 
@@ -122,7 +125,7 @@ function auditEntryLabel(kategorie: string, aktion: string): string {
   }
 }
 
-type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "visibility" | null;
+type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "visibility" | "quiet_hours" | null;
 
 interface FamilyTabProps {
   onBack: () => void;
@@ -620,7 +623,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'visibility',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'visibility' | 'quiet_hours',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -709,6 +712,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const setChildHideOnline = (hideOnline: boolean) => {
       const next: ChildVisibility = { ...currentVisibility, hideOnline };
       pushGuardianSetting('visibility', JSON.stringify(next), { visibility: next }, 'Sichtbarkeit ans Kind übernommen');
+    };
+    // 446f: Verwalter setzt Ruhezeiten fürs Kind (Schule, Schlaf). Das Kind sieht
+    // sie, kann sie aber nicht abschalten — sie kommen E2E über den Verwalter-Kanal.
+    const currentQuietHours: QuietHoursSettings = childGuardianSettings.quiet_hours ?? QUIET_HOURS_DEFAULTS;
+    const setChildQuietHours = (next: QuietHoursSettings) => {
+      pushGuardianSetting('quiet_hours', JSON.stringify(next), { quiet_hours: next }, 'Ruhezeiten ans Kind übernommen');
     };
 
     const loadAuditLog = async () => {
@@ -1148,6 +1157,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="flex items-center gap-3"><div className="bg-icon-blue-soft p-2 rounded-lg"><Bell size={16} className="text-icon-blue" aria-hidden="true" /></div><div><p className="text-sm font-medium">Benachrichtigungen</p><p className="text-xs text-fg-muted">{[currentNotif.push && 'Push', currentNotif.messages && 'Nachrichten', currentNotif.calls && 'Anrufe', currentNotif.sounds && 'Töne'].filter(Boolean).join(', ') || 'Alle aus'}</p></div></div>
                   <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
                 </button>
+                <button onClick={() => setSettingDialog('quiet_hours')} disabled={childSettingSaving} aria-label={`Ruhezeiten für ${childDisplayName} ändern`} className="w-full p-4 border-b border-line flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                  <div className="flex items-center gap-3"><div className="bg-icon-indigo-soft p-2 rounded-lg"><Moon size={16} className="text-icon-indigo" aria-hidden="true" /></div><div><p className="text-sm font-medium">Ruhezeiten</p><p className="text-xs text-fg-muted">{currentQuietHours.enabled && currentQuietHours.windows.length > 0 ? `${currentQuietHours.windows.length} Zeitfenster aktiv` : 'Aus'}</p></div></div>
+                  <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
+                </button>
                 <button onClick={() => setSettingDialog('visibility')} disabled={childSettingSaving} aria-label={`Sichtbarkeit für ${childDisplayName} ändern`} className="w-full p-4 border-b border-line flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                   <div className="flex items-center gap-3"><div className="bg-icon-violet-soft p-2 rounded-lg"><Eye size={16} className="text-icon-violet" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sichtbarkeit</p><p className="text-xs text-fg-muted">{currentVisibility.hideOnline ? 'Online-Status verborgen' : 'Online-Status sichtbar'}</p></div></div>
                   <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
@@ -1348,6 +1361,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </div>
             ))}
           </div>
+          <div className="mt-4 flex justify-end">
+            <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
+          </div>
+        </CenteredDialog>
+
+        {/* Aufgabe 446f: Ruhezeiten fürs Kind setzen (Kinderschutz) */}
+        <CenteredDialog open={settingDialog === 'quiet_hours'} onClose={() => setSettingDialog(null)} size="md" ariaLabel="Ruhezeiten fürs Kind">
+          <DialogTitle className="text-lg font-bold mb-1">Ruhezeiten</DialogTitle>
+          <DialogDescription className="text-sm text-fg-muted mb-3">Zeitfenster, in denen dein Kind nicht benachrichtigt wird (z.B. Schule, Schlaf). Dein Kind sieht die Ruhezeiten, kann sie aber nicht abschalten.</DialogDescription>
+          <QuietHoursEditor value={currentQuietHours} onChange={setChildQuietHours} disabled={childSettingSaving} t={t} />
           <div className="mt-4 flex justify-end">
             <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
           </div>

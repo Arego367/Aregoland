@@ -113,6 +113,80 @@ async function getAllReminders(): Promise<ScheduledReminder[]> {
   });
 }
 
+// ── Ruhezeiten / „Nicht stören" (Aufgabe 446f) ──────────────────────────────
+//
+// Der Client (quiet-hours.ts) spiegelt die aktuell scharfen Fenster per
+// postMessage hierher; sie liegen in einer eigenen kleinen IndexedDB, damit der
+// Push-Handler sie auch ohne offene App lesen kann. Inhaltsfrei — nur Start-/
+// End-Uhrzeit + Wochentage (0 = Mo … 6 = So), keine Kontakte. Läuft gerade ein
+// Fenster, wird die inhaltsfreie Nachrichten-Benachrichtigung unterdrückt.
+
+interface QuietWindowLite { start: string; end: string; days: number[] }
+
+const QH_DB_NAME = "aregoland_quiet_hours";
+const QH_STORE = "windows";
+const QH_KEY = "current";
+
+function openQhDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(QH_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(QH_STORE)) db.createObjectStore(QH_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveQuietWindows(windows: QuietWindowLite[]): Promise<void> {
+  const db = await openQhDB();
+  const tx = db.transaction(QH_STORE, "readwrite");
+  tx.objectStore(QH_STORE).put(windows, QH_KEY);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadQuietWindows(): Promise<QuietWindowLite[]> {
+  try {
+    const db = await openQhDB();
+    const tx = db.transaction(QH_STORE, "readonly");
+    return await new Promise((resolve, reject) => {
+      const req = tx.objectStore(QH_STORE).get(QH_KEY);
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+function qhTimeToMinutes(t: string): number {
+  const [h, m] = (t ?? "").split(":").map((n) => parseInt(n, 10));
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function isQuietWindowActive(w: QuietWindowLite, now: Date): boolean {
+  if (!w.days || w.days.length === 0) return false;
+  const start = qhTimeToMinutes(w.start);
+  const end = qhTimeToMinutes(w.end);
+  if (start === end) return false;
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const jsDay = now.getDay();
+  const today = jsDay === 0 ? 6 : jsDay - 1;
+  const yesterday = (today + 6) % 7;
+  if (start < end) return w.days.includes(today) && mins >= start && mins < end;
+  return (w.days.includes(today) && mins >= start) || (w.days.includes(yesterday) && mins < end);
+}
+
+async function isQuietNow(): Promise<boolean> {
+  const windows = await loadQuietWindows();
+  const now = new Date();
+  return windows.some((w) => isQuietWindowActive(w, now));
+}
+
 // ── Fire Due Reminders ──────────────────────────────────────────────────────
 
 async function fireDueReminders(): Promise<number> {
@@ -188,6 +262,17 @@ self.addEventListener("message", (event) => {
   // für den Fall, dass eine SW zwischen install und claim hängt.
   if (data.type === "SKIP_WAITING") {
     self.skipWaiting();
+  }
+
+  // 446f: Aktive Ruhezeit-Fenster cachen, damit der Push-Handler sie auch ohne
+  // offene App lesen kann. `windows` ist ein JSON-String [{start,end,days}].
+  if (data.type === "SET_QUIET_HOURS") {
+    try {
+      const parsed = JSON.parse(data.windows ?? "[]");
+      event.waitUntil(saveQuietWindows(Array.isArray(parsed) ? parsed : []));
+    } catch {
+      /* ungültige Nutzlast — ignorieren */
+    }
   }
 });
 
@@ -281,11 +366,17 @@ self.addEventListener("push", (event) => {
       // von /push/wakeup) zeigt — inhaltsfrei — „neue Nachricht"; sonst der
       // generische Wecktext. Tippen öffnet die App, die per P2P nachzieht.
       const isMessage = data.kind === "message";
+      // 446f: Läuft gerade eine Ruhezeit, die Nachrichten-Benachrichtigung NICHT
+      // sichtbar/hörbar zeigen. userVisibleOnly verlangt zwar eine Notification —
+      // deshalb still und tag-überschreibend (kein Ton, kein Vibrieren, keine
+      // Aufmerksamkeit), statt den Push ganz zu verschlucken.
+      const quiet = isMessage && (await isQuietNow());
       await self.registration.showNotification("Aregoland", {
         body: isMessage ? "Du hast eine neue Nachricht." : "Es liegt etwas für dich an.",
         icon: "/favicon.ico",
         badge: "/pwa-192x192.png",
         tag: isMessage ? "message" : "wakeup",
+        silent: quiet,
         data: { type: isMessage ? "message" : "wakeup" },
       });
     }

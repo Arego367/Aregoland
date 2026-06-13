@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, CheckCheck, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, ShieldCheck, Wifi, WifiOff, Loader2, Clock, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed } from "lucide-react";
+import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, CheckCheck, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, ShieldCheck, Wifi, WifiOff, Loader2, Clock, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -18,7 +18,8 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
 import { CallManager, type CallState, type CallType } from '@/app/lib/call-manager';
-import { getActiveBlockDndForSender } from '@/app/lib/block-dnd';
+import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
+import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
 import { ContactDetailModal } from './ContactDetailModal';
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
@@ -337,6 +338,8 @@ export default function ChatScreen({
   const [showMediaGallery, setShowMediaGallery] = useState(false);
   const [chatBg, setChatBg] = useState<string>(() => localStorage.getItem(`aregoland_chatbg_${roomId}`) ?? '');
   const [showBgPicker, setShowBgPicker] = useState(false);
+  // 446f: Pro-Chat stummschalten — kein Ton/Banner für diesen Chat.
+  const [muted, setMuted] = useState(() => isChatMuted(chatId));
   const [showContactDetail, setShowContactDetail] = useState(false);
   // 63b: editierbarer Detail-Kontakt mit eigenen lokalen Notiz-Feldern.
   const [contactDetailData, setContactDetailData] = useState<Contact | null>(null);
@@ -632,7 +635,7 @@ export default function ChatScreen({
   // (Gruppen-Calls: kein 1:1-Ruhe-Kontext → Ton an.)
   const callSoundEnabled = isGroup
     ? true
-    : (() => { const m = getActiveBlockDndForSender(chatId); return m === null || m === 'normal'; })();
+    : (() => { const m = getEffectiveDndForSender(chatId); return m === null || m === 'normal'; })();
 
   // 440ae: Beendeten Anruf als Verlaufs-Zeile in den Chat + ins Anruf-Log
   // schreiben. Aus Sicht dieses Geräts: ausgehend (egal ob angenommen), bei
@@ -1243,6 +1246,7 @@ export default function ChatScreen({
                 <DropdownMenu.Item onSelect={() => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Search size={16} className="text-gray-400" /><span>Suchen</span></DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={() => setShowMediaGallery(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><FolderOpen size={16} className="text-gray-400" /><span>Medien und Dokumente</span></DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={() => setShowBgPicker((v) => !v)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Palette size={16} className="text-gray-400" /><span>Hintergrund ändern</span></DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => { const next = !muted; setMuted(next); setChatMuted(chatId, next); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer">{muted ? <Bell size={16} className="text-gray-400" /> : <BellOff size={16} className="text-gray-400" />}<span>{muted ? 'Stummschaltung aufheben' : 'Stummschalten'}</span></DropdownMenu.Item>
                 <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
                 <DropdownMenu.Item onSelect={() => setIsClearDialogOpen(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Chatverlauf löschen</span></DropdownMenu.Item>
                 {!isGroup && !isBlocked(chatId) && (

@@ -19,6 +19,13 @@ import {
   type NotifContentKey,
   type NotifContentSettings,
 } from "@/app/lib/notif-content";
+import {
+  loadQuietHours,
+  saveQuietHours,
+  loadGuardianQuietHours,
+  type QuietHoursSettings,
+} from "@/app/lib/quiet-hours";
+import QuietHoursEditor from "./QuietHoursEditor";
 
 const NOTIF_KEY = "aregoland_notifications";
 
@@ -50,6 +57,9 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   const [notif, setNotif] = useState<NotifSettings>(loadNotifSettings);
   const [triggers, setTriggers] = useState<PushTriggerSettings>(loadPushTriggerSettings);
   const [content, setContent] = useState<NotifContentSettings>(loadNotifContentSettings);
+  // 446f: Eigene Ruhezeiten + (nur Kind) die vom Verwalter gesetzten, schreibgeschützt.
+  const [quiet, setQuiet] = useState<QuietHoursSettings>(loadQuietHours);
+  const guardianQuiet = isChildAccount() ? loadGuardianQuietHours() : null;
   // 446e: Beim Einschalten eines Inhalts-Schalters erst den Forensik-Hinweis
   // bestätigen lassen — diese Stelle merkt sich, welcher Schalter ansteht.
   const [confirmKey, setConfirmKey] = useState<NotifContentKey | null>(null);
@@ -216,6 +226,35 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
             <NoticeBox tone="warning" className="mt-2" icon={<ShieldAlert size={16} />}>
               {t("settings.notifContentForensicHint")}
             </NoticeBox>
+          </div>
+
+          <div>
+            <h2 className="text-sm font-semibold text-fg-muted px-1 mb-2">{t("settings.quietHoursTitle")}</h2>
+            <p className="text-xs text-fg-muted px-1 mb-3">{t("settings.quietHoursDesc")}</p>
+            <SettingsCard padding="md">
+              <QuietHoursEditor
+                value={quiet}
+                onChange={(next) => { setQuiet(next); saveQuietHours(next); }}
+                t={t}
+              />
+            </SettingsCard>
+            {guardianQuiet && guardianQuiet.enabled && guardianQuiet.windows.length > 0 && (
+              <div className="mt-2">
+                <NoticeBox tone="info" icon={<Moon size={16} />}>
+                  {t("settings.quietHoursGuardianHint")}
+                </NoticeBox>
+                <SettingsCard padding="md" className="mt-2">
+                  <ul className="space-y-1.5">
+                    {guardianQuiet.windows.map((w) => (
+                      <li key={w.id} className="text-sm text-fg">
+                        <span className="font-medium">{w.label || t("settings.quietHoursUnnamed")}</span>
+                        <span className="text-fg-muted"> · {w.start}–{w.end} · {w.days.map((d) => t("settings.quietDaysShort").split(",")[d]).join(" ")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </SettingsCard>
+              </div>
+            )}
           </div>
 
           {("Notification" in window && Notification.permission === "denied") && (
