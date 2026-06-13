@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, CheckCheck, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, ShieldCheck, Wifi, WifiOff, Loader2, Clock, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus } from "lucide-react";
+import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, CheckCheck, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, ShieldCheck, Wifi, WifiOff, Loader2, Clock, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -26,6 +26,7 @@ import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
+import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { getCallPermitFor } from "@/app/lib/call-permits";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -126,6 +127,16 @@ function P2PBadge({ status, error }: { status: P2PStatus; error: string | null }
     );
   }
   return null;
+}
+
+// 440ae: Gesprächsdauer als m:ss (z.B. „1:05"); ab einer Stunde h:mm:ss.
+function formatCallDuration(totalSeconds: number): string {
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  return h > 0
+    ? `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+    : `${m}:${s.toString().padStart(2, '0')}`;
 }
 
 // ── Audio-Player für Sprachnachrichten ───────────────────────────────────────
@@ -501,6 +512,17 @@ export default function ChatScreen({
   // angenommen → wir räumen dessen klingelnde Benachrichtigung per Push weg.
   const outgoingWakeRef = useRef(false);
 
+  // 440ae: Meta-Daten des laufenden Anrufs, um beim Ende einen Anruf-Verlaufs-
+  // Eintrag zu protokollieren (Richtung, Start, ob jemals verbunden, Dauer).
+  // Richtung wird beim Starten (ausgehend) bzw. beim Eintreffen des Offers
+  // (eingehend) gesetzt; `wasActive`/`activeAt` beim Übergang nach 'active'.
+  const callMetaRef = useRef<{
+    direction: 'incoming' | 'outgoing';
+    startedAt: number;
+    activeAt: number;
+    wasActive: boolean;
+  } | null>(null);
+
   // Arego-IDs fuer Glare-Resolution setzen
   useEffect(() => {
     const identity = loadIdentity();
@@ -562,6 +584,9 @@ export default function ChatScreen({
       showToast?.(msg, 'warning');
       return;
     }
+    // 440ae: ausgehenden Anruf vormerken — die genaue Richtung/Dauer wird beim
+    // Anruf-Ende protokolliert.
+    callMetaRef.current = { direction: 'outgoing', startedAt: Date.now(), activeAt: 0, wasActive: false };
     await cm.startCall(type, (signal) => sendCallSignalRef.current(signal));
   }, [p2pStatus, p2pError, chatLockReason, cm, showToast]);
 
@@ -609,11 +634,53 @@ export default function ChatScreen({
     ? true
     : (() => { const m = getActiveBlockDndForSender(chatId); return m === null || m === 'normal'; })();
 
+  // 440ae: Beendeten Anruf als Verlaufs-Zeile in den Chat + ins Anruf-Log
+  // schreiben. Aus Sicht dieses Geräts: ausgehend (egal ob angenommen), bei
+  // eingehend → „eingehend" wenn verbunden, sonst „verpasst". Dauer nur bei
+  // tatsächlichem Gespräch. Gruppen haben (noch) keine 1:1-Anrufe → kein Log.
+  const logEndedCall = useCallback(() => {
+    const meta = callMetaRef.current;
+    callMetaRef.current = null;
+    if (!meta || isGroup) return;
+    const direction: CallDirection =
+      meta.direction === 'outgoing' ? 'outgoing' : meta.wasActive ? 'incoming' : 'missed';
+    const durationSeconds = meta.wasActive
+      ? Math.max(0, Math.round((Date.now() - meta.activeAt) / 1000))
+      : null;
+    const ts = meta.startedAt || Date.now();
+    const callMsg = buildCallChatMessage({ callType, direction, durationSeconds, timestamp: ts });
+    setMessages((prev) => [...prev, callMsg]);
+    saveCallLogEntry({
+      id: callMsg.id,
+      contactId: chatId,
+      contactName: chatName,
+      contactAvatar: chatAvatar ?? '',
+      callType,
+      direction,
+      timestamp: ts,
+      durationSeconds,
+    });
+    window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
+  }, [isGroup, callType, chatId, chatName, chatAvatar]);
+
   // Aufnahme aufräumen wenn Anruf endet
   const prevCallStateRef = useRef(callState);
   useEffect(() => {
-    if (prevCallStateRef.current !== 'idle' && callState === 'idle') {
+    const prev = prevCallStateRef.current;
+    // 440ae: Beim Eintreffen eines eingehenden Anrufs (Übergang nach 'incoming')
+    // die Meta-Daten frisch als „eingehend" setzen — überschreibt auch eine
+    // vorherige ausgehende Vormerkung (Glare: wir wurden zum Angerufenen).
+    if (callState === 'incoming' && prev !== 'incoming') {
+      callMetaRef.current = { direction: 'incoming', startedAt: Date.now(), activeAt: 0, wasActive: false };
+    }
+    // Verbunden → Gesprächsdauer ab hier zählen.
+    if (callState === 'active' && prev !== 'active' && callMetaRef.current && !callMetaRef.current.wasActive) {
+      callMetaRef.current.activeAt = Date.now();
+      callMetaRef.current.wasActive = true;
+    }
+    if (prev !== 'idle' && callState === 'idle') {
       recordingActions.cleanup();
+      logEndedCall();
       // 424n: Anruf vorbei. War es ein ausgehender Anruf, den der Empfänger nie
       // angenommen hat (outgoingWakeRef noch gesetzt), die bei ihm noch klingelnde
       // Benachrichtigung per Push wegräumen.
@@ -1328,6 +1395,48 @@ export default function ChatScreen({
         </div>
 
         {messages.map((msg) => {
+          // 440ae: Anruf-Verlaufs-Zeile (zentrierte Pille mit Telefon-Icon,
+          // Richtung, Medium, Dauer und Uhrzeit) — wie eine normale Anrufliste.
+          if (msg.type === 'call') {
+            const dir = msg.callDirection ?? 'incoming';
+            const isVideo = msg.callMediaType === 'video';
+            const isMissed = dir === 'missed';
+            const CallIcon = dir === 'outgoing' ? PhoneOutgoing : isMissed ? PhoneMissed : PhoneIncoming;
+            const label =
+              dir === 'outgoing'
+                ? (isVideo ? t('call.logOutgoingVideo') : t('call.logOutgoing'))
+                : isMissed
+                  ? (isVideo ? t('call.logMissedVideo') : t('call.logMissed'))
+                  : (isVideo ? t('call.logIncomingVideo') : t('call.logIncoming'));
+            const detail =
+              msg.callDurationSeconds != null
+                ? formatCallDuration(msg.callDurationSeconds)
+                : dir === 'outgoing'
+                  ? t('call.logNoAnswer')
+                  : null;
+            return (
+              <div key={msg.id} data-msg-id={msg.id} className="flex justify-center">
+                <div
+                  className={`max-w-[85%] flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[13px] ${
+                    isMissed
+                      ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                      : 'bg-gray-800/70 border-gray-700 text-gray-200'
+                  }`}
+                >
+                  <CallIcon size={15} className={isMissed ? 'text-red-300' : 'text-gray-300'} aria-hidden="true" />
+                  <span className="font-medium">{label}</span>
+                  {detail && (
+                    <>
+                      <span className="text-gray-500" aria-hidden="true">·</span>
+                      <span className="text-gray-400">{detail}</span>
+                    </>
+                  )}
+                  <span className="text-gray-500" aria-hidden="true">·</span>
+                  <span className="text-[11px] text-gray-500">{msg.timestamp}</span>
+                </div>
+              </div>
+            );
+          }
           // 1155d: task_discussion_marker → Pille statt Bubble. Klick springt
           // zur Container-Bubble im Alltag-Tab.
           if (msg.type === 'task_discussion_marker' && msg.relatedTaskId) {

@@ -1702,7 +1702,14 @@
     "recordConsentReject": "Ablehnen",
     "recordConsentWaiting": "Warte auf Zustimmung…",
     "recordConsentRejected": "Aufnahme abgelehnt",
-    "recordSaved": "Aufnahme gespeichert"
+    "recordSaved": "Aufnahme gespeichert",
+    "logIncoming": "Eingehender Anruf",
+    "logIncomingVideo": "Eingehender Videoanruf",
+    "logOutgoing": "Ausgehender Anruf",
+    "logOutgoingVideo": "Ausgehender Videoanruf",
+    "logMissed": "Verpasster Anruf",
+    "logMissedVideo": "Verpasster Videoanruf",
+    "logNoAnswer": "Keine Antwort"
   },
   "qrScreen": {
     "title": "QR-Code",

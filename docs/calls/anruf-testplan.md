@@ -19,9 +19,14 @@ wirklich zustande.
 
 **CI:** `.forgejo/workflows/call-tests.yml` — laeuft auf Push, wenn Anruf-/Chat-Code
 geaendert wurde (`call-manager`, `p2p-manager`, `p2p-webrtc`, `media-stream-manager`,
-`call-tone`, `use-p2p-handlers`). Bei Rot wird automatisch eine KZ-Aufgabe an den
-Developer angelegt — bevor Aras es auf dem Handy merkt. Nicht-blockierend (haelt den
-Deploy nicht auf), geteilte Concurrency mit `deploy.yml` (kein git-Wettlauf).
+`call-tone`, `calls`, `chats`, `use-p2p-handlers`, `ChatScreen`). Bei Rot wird automatisch
+eine KZ-Aufgabe an den Developer angelegt — bevor Aras es auf dem Handy merkt.
+Nicht-blockierend (haelt den Deploy nicht auf), geteilte Concurrency mit `deploy.yml`
+(kein git-Wettlauf).
+
+**Zusaetzlicher Smoke (440ae):** `tests/call-log.smoke.mjs` (`npm run test:calls`) prueft
+die In-Chat-Anrufverlauf-Helfer (`buildCallChatMessage`/`appendCallToHistory`/geteilte ID).
+Laeuft im CI vor dem Browser-Lauf.
 
 **Lokal ausfuehren:**
 ```
@@ -45,6 +50,18 @@ mit zwei Profilen durch. Read-only fuer den Code, nur Bedienung:
 4. A ruft an, B lehnt ab → bei A "abgelehnt", beide sauber zurueck.
 5. B nimmt nicht ab → nach 30 s Klingel-Timeout beenden beide Seiten.
 6. Mic-/Kamera-Toggle im aktiven Anruf wirkt auf der Gegenseite.
+
+**In-Chat-Anrufverlauf (440ae) — nach jedem Anruf den Chat oeffnen und pruefen:**
+7. Voller Anruf A→B: bei A erscheint im Chat eine Zeile "Ausgehender Anruf · Dauer" mit
+   Pfeil-raus-Icon; bei B "Eingehender Anruf · Dauer". Dauer plausibel (Gespraechszeit).
+8. Video-Anruf: Zeile zeigt "Ausgehender/Eingehender Videoanruf".
+9. A ruft an, B lehnt ab ODER A legt vor Annahme auf: bei B eine ROTE Zeile
+   "Verpasster Anruf" (kein Dauer-Wert); bei A "Ausgehender Anruf · Keine Antwort".
+10. Verpasster Anruf bei GESCHLOSSENEM Chat von B (Chat war nicht offen): nach dem
+    Oeffnen steht die rote "Verpasster Anruf"-Zeile trotzdem im Verlauf; in der
+    Menschen-Liste der rote Verpasst-Marker. (Chat offen vs. zu beide pruefen.)
+11. Reihenfolge: die Anruf-Zeile steht chronologisch zwischen den Nachrichten,
+    Uhrzeit stimmt. Chatverlauf loeschen entfernt auch die Anruf-Zeilen.
 
 ## 3. Letzter Check auf echtem Handy (nur Aras — Computer kann das nicht)
 

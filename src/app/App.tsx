@@ -78,7 +78,7 @@ import {
   loadContactStatuses, setContactStatus, deleteContactStatus,
   type ContactStatus,
 } from "@/app/lib/chats";
-import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/lib/calls";
+import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
@@ -1154,10 +1154,24 @@ export default function App() {
 
   const rejectIncomingCall = useCallback(() => {
     if (!incomingCall) return;
-    manager.sendCallSignal(incomingCall.roomId, { _t: 'call', action: 'hangup', callType: incomingCall.callType });
+    const { roomId, chatId, chatName, chatAvatar, callType } = incomingCall;
+    manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType });
     pendingCallOfferRef.current = null;
     pendingCallIceRef.current = [];
     setIncomingCall(null);
+    // 440ae: Ein abgelehnter (oder über die Benachrichtigung weggetippter)
+    // eingehender Anruf bei geschlossenem Chat → als verpasst protokollieren.
+    // Der Banner erscheint nur bei geschlossenem Chat (bei offenem Chat läuft
+    // der Anruf direkt im ChatScreen, der dort selbst protokolliert), daher ist
+    // ein Direkt-Schreiben in den Verlauf hier kollisionsfrei.
+    const ts = Date.now();
+    const callMsg = buildCallChatMessage({ callType, direction: 'missed', durationSeconds: null, timestamp: ts });
+    appendCallToHistory(roomId, callMsg);
+    saveCallLogEntry({
+      id: callMsg.id, contactId: chatId, contactName: chatName, contactAvatar: chatAvatar,
+      callType, direction: 'missed', timestamp: ts, durationSeconds: null,
+    });
+    window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
   }, [incomingCall, manager]);
 
   // 84b: Annehmen/Ablehnen aus der nativen Anruf-Benachrichtigung. Die native

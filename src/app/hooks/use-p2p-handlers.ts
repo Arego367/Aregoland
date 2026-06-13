@@ -76,6 +76,7 @@ import {
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { nativeSetIncomingCallerName } from "@/app/lib/native/bridge";
+import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import i18n from "@/i18n/i18n";
 
 /**
@@ -533,6 +534,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
         pendingCallIceRef.current.push(signal);
       } else if (signal.action === 'hangup') {
+        // 440ae: Anrufer hat aufgelegt, BEVOR der eingehende Anruf angenommen
+        // wurde (Chat geschlossen → der Anruf lief nie im ChatScreen). Als
+        // verpassten Anruf protokollieren. Nur wenn ein Offer offen war (sonst
+        // ist es ein Hangup ohne sichtbaren eingehenden Anruf).
+        if (pendingCallOfferRef.current) {
+          const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+          if (chat) {
+            const ct = pendingCallOfferRef.current.callType;
+            const me = loadIdentity();
+            const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
+            const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
+            const nm = resolved && resolved !== senderId ? resolved : chat.name;
+            const ts = Date.now();
+            const callMsg = buildCallChatMessage({ callType: ct, direction: 'missed', durationSeconds: null, timestamp: ts });
+            appendCallToHistory(roomId, callMsg);
+            saveCallLogEntry({
+              id: callMsg.id, contactId: chat.id, contactName: nm, contactAvatar: chat.avatarUrl,
+              callType: ct, direction: 'missed', timestamp: ts, durationSeconds: null,
+            });
+            window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
+          }
+        }
         pendingCallOfferRef.current = null;
         pendingCallIceRef.current = [];
         setIncomingCall(null);

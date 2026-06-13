@@ -255,12 +255,16 @@ export default function MenschenScreen({
     // 417u: Kind-Namen werden über linked_children überlagert — bei Namens-Änderung
     // (FamilyTab → reapplyChildProfilesToCache) die Liste neu aufbauen.
     window.addEventListener("aregoland-linked-children-updated", refresh);
+    // 440ae: Neuer Anruf-Verlaufseintrag (auch bei geschlossenem Chat) → Liste
+    // neu aufbauen, damit der zuletzt-Anruf-Marker / Verpasst-Zähler stimmt.
+    window.addEventListener("aregoland-call-logged", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-contact-requests-changed", refresh);
       window.removeEventListener("aregoland-contact-shares-changed", refresh);
       window.removeEventListener("aregoland-linked-children-updated", refresh);
+      window.removeEventListener("aregoland-call-logged", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);

@@ -100,7 +100,7 @@ export interface StoredMessage {
   sender: 'me' | 'them';
   timestamp: string;
   status: 'sent' | 'delivered' | 'read' | 'pending';
-  type: 'text' | 'image' | 'audio' | 'file' | 'task_discussion_marker';
+  type: 'text' | 'image' | 'audio' | 'file' | 'task_discussion_marker' | 'call';
   replyTo?: { id: string; text: string; sender: string };
   isEdited?: boolean;
   /** Base64-Daten für Bilder / Dateien */
@@ -128,6 +128,18 @@ export interface StoredMessage {
   senderLabel?: string;
   /** Optional: Aregoland-ID des Senders bei Gruppen-Nachrichten. */
   senderDeviceId?: string;
+  /**
+   * Anruf-Verlaufseintrag im Chat (440ae). Gesetzt bei `type === 'call'`.
+   * Ein Anruf-Ereignis ist rein LOKAL — es wird nie über P2P verschickt,
+   * jede Seite protokolliert ihren eigenen Anruf aus ihrer Sicht. Wird als
+   * zentrierte Anruf-Zeile im Chat-Verlauf gerendert (wie eine normale
+   * Telefon-Anrufliste), parallel zum Anruf-Log (`calls.ts`) für die
+   * Menschen-Liste.
+   */
+  callMediaType?: 'audio' | 'video';
+  callDirection?: 'incoming' | 'outgoing' | 'missed';
+  /** Gesprächsdauer in Sekunden; null bei verpasst / keine Antwort. */
+  callDurationSeconds?: number | null;
 }
 
 /** Lädt den Nachrichtenverlauf eines speicherbaren Rooms (1:1-Pair oder Gruppen-Room). */
