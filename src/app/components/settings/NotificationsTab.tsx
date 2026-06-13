@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, Moon, MessageSquare, ListPlus, Sparkles, ArrowUpCircle } from "lucide-react";
+import { Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, Moon, MessageSquare, ListPlus, Sparkles, ArrowUpCircle, PhoneIncoming, User, Eye, ShieldAlert } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import {
   CHILD_ALLOWED_TRIGGERS,
   loadPushTriggerSettings,
@@ -12,6 +13,12 @@ import {
   type PushTriggerKey,
   type PushTriggerSettings,
 } from "@/app/lib/push-triggers";
+import {
+  loadNotifContentSettings,
+  saveNotifContentSettings,
+  type NotifContentKey,
+  type NotifContentSettings,
+} from "@/app/lib/notif-content";
 
 const NOTIF_KEY = "aregoland_notifications";
 
@@ -42,6 +49,10 @@ interface NotificationsTabProps {
 export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: NotificationsTabProps) {
   const [notif, setNotif] = useState<NotifSettings>(loadNotifSettings);
   const [triggers, setTriggers] = useState<PushTriggerSettings>(loadPushTriggerSettings);
+  const [content, setContent] = useState<NotifContentSettings>(loadNotifContentSettings);
+  // 446e: Beim Einschalten eines Inhalts-Schalters erst den Forensik-Hinweis
+  // bestätigen lassen — diese Stelle merkt sich, welcher Schalter ansteht.
+  const [confirmKey, setConfirmKey] = useState<NotifContentKey | null>(null);
   const child = isChildAccount();
 
   const toggleNotif = (key: keyof NotifSettings) => {
@@ -71,6 +82,18 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     savePushTriggerSettings(next);
   };
 
+  // 446e: Inhalts-Schalter. AUSschalten ist sofort; EINschalten geht über die
+  // Bestätigung mit Forensik-Hinweis (setConfirmKey), erst danach setContentKey.
+  const setContentKey = (key: NotifContentKey, value: boolean) => {
+    const next = { ...content, [key]: value };
+    setContent(next);
+    saveNotifContentSettings(next);
+  };
+  const toggleContent = (key: NotifContentKey) => {
+    if (!content[key]) setConfirmKey(key);
+    else setContentKey(key, false);
+  };
+
   const toggleItems: { key: keyof NotifSettings; icon: typeof Bell; label: string; desc: string }[] = [
     { key: "push", icon: BellRing, label: t("settings.notifPush"), desc: t("settings.notifPushDesc") },
     { key: "messages", icon: MessageCircle, label: t("settings.notifMessages"), desc: t("settings.notifMessagesDesc") },
@@ -86,6 +109,12 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { key: "task_comment", icon: MessageSquare, label: t("settings.notifTaskComment"), desc: t("settings.notifTaskCommentDesc") },
     { key: "task_threshold_reached", icon: Sparkles, label: t("settings.notifTaskThresholdReached"), desc: t("settings.notifTaskThresholdReachedDesc") },
     { key: "task_parent_auto_done", icon: ArrowUpCircle, label: t("settings.notifTaskParentAutoDone"), desc: t("settings.notifTaskParentAutoDoneDesc") },
+  ];
+
+  const contentItems: { key: NotifContentKey; icon: typeof Bell; label: string; desc: string }[] = [
+    { key: "caller_name", icon: PhoneIncoming, label: t("settings.notifContentCallerName"), desc: t("settings.notifContentCallerNameDesc") },
+    { key: "chat_sender", icon: User, label: t("settings.notifContentChatSender"), desc: t("settings.notifContentChatSenderDesc") },
+    { key: "chat_content", icon: Eye, label: t("settings.notifContentChatContent"), desc: t("settings.notifContentChatContentDesc") },
   ];
 
   const visibleTriggerItems = child
@@ -161,6 +190,34 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
             )}
           </div>
 
+          <div>
+            <h2 className="text-sm font-semibold text-fg-muted px-1 mb-2">{t("settings.notifContentTitle")}</h2>
+            <p className="text-xs text-fg-muted px-1 mb-3">{t("settings.notifContentDesc")}</p>
+            <SettingsCard padding="none">
+              {contentItems.map(({ key, icon: Icon, label, desc }) => (
+                <div key={key} className="flex items-center justify-between p-4 border-b border-line last:border-0">
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2 rounded-lg ${content[key] ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
+                      <Icon size={18} aria-hidden="true" />
+                    </div>
+                    <div>
+                      <div className="font-medium text-sm text-fg">{label}</div>
+                      <div className="text-xs text-fg-muted">{desc}</div>
+                    </div>
+                  </div>
+                  <Toggle
+                    checked={content[key]}
+                    onChange={() => toggleContent(key)}
+                    aria-label={label}
+                  />
+                </div>
+              ))}
+            </SettingsCard>
+            <NoticeBox tone="warning" className="mt-2" icon={<ShieldAlert size={16} />}>
+              {t("settings.notifContentForensicHint")}
+            </NoticeBox>
+          </div>
+
           {("Notification" in window && Notification.permission === "denied") && (
             <NoticeBox tone="danger">
               {t("settings.notifBlocked")}
@@ -168,6 +225,15 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmKey !== null}
+        onOpenChange={(o) => { if (!o) setConfirmKey(null); }}
+        title={t("settings.notifContentConfirmTitle")}
+        description={t("settings.notifContentConfirmBody")}
+        confirmLabel={t("settings.notifContentConfirmOk")}
+        onConfirm={() => { if (confirmKey) setContentKey(confirmKey, true); setConfirmKey(null); }}
+      />
     </div>
   );
 }

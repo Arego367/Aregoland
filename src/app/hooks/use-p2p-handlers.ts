@@ -76,6 +76,7 @@ import {
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { nativeSetIncomingCallerName } from "@/app/lib/native/bridge";
+import { loadNotifContentSettings, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import i18n from "@/i18n/i18n";
 
@@ -268,8 +269,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           if ('Notification' in window && Notification.permission === 'granted') {
             const ns = readNotifSettings();
             if (ns.push && ns.messages && blockDnd !== 'silent') {
-              new Notification(name, {
-                body: msg.text,
+              // 446e: Was in der System-Benachrichtigung steht, richtet sich nach
+              // den Inhalts-Schaltern. Default (beide aus): generisch „Neue
+              // Nachricht" / „Du hast eine neue Nachricht" — kein Name, kein
+              // Inhalt (forensik-sicher, übersteht Deinstallation/Selbstlöschung).
+              // Name und Vorschau sind hier bereits REIN LOKAL aufgelöst
+              // (resolveSenderDisplayName / msg-Vorschau), nie über Push.
+              const cc = loadNotifContentSettings();
+              new Notification(cc.chat_sender ? name : i18n.t('settings.notifContentGenericTitle'), {
+                body: cc.chat_content ? preview : i18n.t('settings.notifContentGenericBody'),
                 icon: '/favicon.ico',
                 tag: `aregoland-msg-${chatId}`,
                 silent: !ns.sounds || blockDnd === 'vibration',
@@ -537,7 +545,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 440y: Den jetzt feststehenden Namen (inkl. Chat-Eintrag-Fallback) auch
           // ans native Sperrbildschirm-Deckblatt melden — verfeinert die frühe
           // Auflösung aus dem call-incoming-Event, falls die nun mehr weiß.
-          nativeSetIncomingCallerName(chatName);
+          // 446e: nur, wenn der Anrufer-Name-Schalter an ist; sonst bleibt die
+          // Anruf-Benachrichtigung generisch („Eingehender Anruf").
+          if (showCallerName()) nativeSetIncomingCallerName(chatName);
         }
       } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
         pendingCallIceRef.current.push(signal);
@@ -1226,7 +1236,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // 440y: Schon BEVOR das Anruf-Offer ankommt den lokal bekannten Namen ans
         // native Sperrbildschirm-Deckblatt melden — bei gesperrtem/kaltem Gerät
         // erscheint der Name dann sofort, nicht erst nach dem P2P-Verbindungsaufbau.
-        nativeSetIncomingCallerName(resolveCallerNameForRoom(room));
+        // 446e: nur, wenn der Anrufer-Name-Schalter an ist.
+        if (showCallerName()) nativeSetIncomingCallerName(resolveCallerNameForRoom(room));
       }
     };
     const onNativePushWakeup = (ev: Event) => {
