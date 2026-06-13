@@ -423,7 +423,9 @@
     "requestFrom": "Kontakt-Anfrage an {{name}} senden",
     "unnamed": "Unbekannt",
     "requestSent": "Anfrage gesendet",
-    "requestDisabled": "Nimmt keine Anfragen an"
+    "requestDisabled": "Nimmt keine Anfragen an",
+    "inPersonOnlyHint": "Freunde fügst du hinzu, indem ihr zusammen seid und du den QR-Code des anderen scannst. Einen Kurzcode eintippen oder suchen geht für dich noch nicht — so kann dich niemand von weit weg erreichen.",
+    "searchInPersonOnly": "Suchen ist für dich noch aus. Freunde fügst du hinzu, indem ihr zusammen seid und du den QR-Code des anderen scannst."
   },
   "contactDetail": {
     "groupDetails": "Gruppen Details",

@@ -101,6 +101,25 @@ export function isChildLocked(): boolean {
 }
 
 /**
+ * Harte Schranke für die Art der Kontakt-Aufnahme nach FSK-Stufe (Aufgabe 441k —
+ * Aras-Entscheidung). True heißt: dieses Konto darf Kontakte NUR per QR-Scan in
+ * Person aufnehmen (beide Geräte vor Ort) — Kurzcode-Einlösen und Verzeichnis-
+ * Suche sind gesperrt. Gilt für FSK 6 und 12; ab FSK 16 sind Kurzcode, Suche und
+ * QR frei.
+ *
+ * Sinn (Threat-Model-Außenschutz): ein Internet-Fremder müsste leibhaftig daneben
+ * stehen, um an ein Kind zu kommen — ein vorgesagter Kurzcode oder ein Treffer in
+ * der Suche reicht nicht. Hängt an der FSK-STUFE, NICHT an is_child: auch ein
+ * selbstständiges FSK-6/12-Konto bekommt die Schranke. FSK 0 ist ohnehin durch die
+ * harte Mauer ({@link isAccountUnverified}) stumm; der Schwellwert < 16 deckt es
+ * mit ab. Gilt nur für die AKTIONS-Pfade (Scan/Einlösen/Suche); die Anzeige-Sperre
+ * des eigenen Codes (< FSK 12) lebt unverändert in QRCodeScreen/AddContactScreen.
+ */
+export function isInPersonContactOnly(): boolean {
+  return loadFskLevel() < 16;
+}
+
+/**
  * True wenn unaufgeforderte Fremd-Nachrichten/-Anrufe (von Nicht-Kontakten) für
  * dieses Kind-Konto an die Verwalter weitergereicht werden (302-Bridge), statt
  * direkt beim Kind aufzuschlagen. Gilt für alle Kind-Konten unter FSK 16 — also

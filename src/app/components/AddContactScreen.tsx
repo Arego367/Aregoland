@@ -12,7 +12,7 @@ import CollapsibleSection from './CollapsibleSection';
 import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
-import { isChildLocked, isAccountUnverified } from '@/app/lib/child-lock';
+import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
 import { loadFsk } from '@/app/auth/fsk';
 import { sendSymPairing, sendContactRequest } from '@/app/lib/contact-pairing';
 import Button from './Button';
@@ -544,7 +544,10 @@ function SearchView({
 
 function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; onContactAdded: (c: StoredContact) => void }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<AddTab>('shortcode');
+  // 441k: FSK 6/12 dürfen Kontakte nur per QR-Scan in Person aufnehmen — kein
+  // Kurzcode-Einlösen. Dann gibt es nur den QR-Pfad; Standard-Tab ist 'qr'.
+  const inPersonOnly = isInPersonContactOnly();
+  const [tab, setTab] = useState<AddTab>(inPersonOnly ? 'qr' : 'shortcode');
   const [shortCodeInput, setShortCodeInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -607,6 +610,8 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
   };
 
   const handleShortCode = async () => {
+    // 441k: Kurzcode-Einlösen ist für FSK 6/12 gesperrt (nur QR in Person).
+    if (inPersonOnly) { setError(t('addContact.inPersonOnlyHint')); return; }
     if (shortCodeInput.replace(/\s/g, '').length < 6) return;
     setLoading(true);
     setError('');
@@ -705,19 +710,27 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
 
   return (
     <div className="space-y-4">
-      {/* Sub-Tabs — Tabs-Komponente aus 1356 */}
-      <Tabs<AddTab>
-        value={tab}
-        onChange={(v) => { setTab(v); setError(''); }}
-        ariaLabel={t('addContact.title')}
-        options={[
-          { value: 'shortcode', label: t('addContact.shortCode'), icon: Hash },
-          { value: 'qr', label: 'QR-Code', icon: QrCode },
-        ]}
-      />
+      {/* 441k: Bei FSK 6/12 nur QR-in-Person — kein Kurzcode-Tab, dafür ein
+          freundlicher Hinweis. Ab FSK 16 beide Wege per Tabs. */}
+      {inPersonOnly ? (
+        <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
+          <ShieldCheck size={15} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-xs text-blue-200/80 leading-relaxed">{t('addContact.inPersonOnlyHint')}</p>
+        </div>
+      ) : (
+        <Tabs<AddTab>
+          value={tab}
+          onChange={(v) => { setTab(v); setError(''); }}
+          ariaLabel={t('addContact.title')}
+          options={[
+            { value: 'shortcode', label: t('addContact.shortCode'), icon: Hash },
+            { value: 'qr', label: 'QR-Code', icon: QrCode },
+          ]}
+        />
+      )}
 
       <AnimatePresence mode="wait">
-        {tab === 'shortcode' && (
+        {!inPersonOnly && tab === 'shortcode' && (
           <motion.div
             key="shortcode"
             initial={{ opacity: 0, x: -10 }}
@@ -827,6 +840,8 @@ export function AddContactScreen({
   const { t } = useTranslation();
   const [openSection, setOpenSection] = useState<MainTab | null>(initialView);
   const childLocked = isChildLocked();
+  // 441k: FSK 6/12 → keine Verzeichnis-Suche (nur QR in Person). Ab FSK 16 frei.
+  const inPersonOnly = isInPersonContactOnly();
 
   // 358e: Öffentliche-Kontakte-Liste wird hier gehalten (nicht in SearchView),
   // damit der einmalige signierte Verzeichnis-Abruf das Auf-/Zuklappen der Karte
@@ -834,7 +849,7 @@ export function AddContactScreen({
   const [dir, setDir] = useState<DirectoryState>(EMPTY_DIRECTORY);
 
   const loadDirectory = useCallback(async () => {
-    if (!identity || isChildLocked() || isAccountUnverified()) return;
+    if (!identity || isChildLocked() || isAccountUnverified() || isInPersonContactOnly()) return;
     setDir((d) => ({ ...d, loading: true, error: '' }));
     try {
       // Leere Query = Browse-Modus: Server listet alle öffentlich auffindbaren
@@ -933,7 +948,14 @@ export function AddContactScreen({
               onToggle={() => toggle('search')}
             >
               <div className="p-4">
-                <SearchView identity={identity} dir={dir} onReload={loadDirectory} />
+                {inPersonOnly ? (
+                  <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
+                    <ShieldCheck size={15} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="text-xs text-blue-200/80 leading-relaxed">{t('addContact.searchInPersonOnly')}</p>
+                  </div>
+                ) : (
+                  <SearchView identity={identity} dir={dir} onReload={loadDirectory} />
+                )}
               </div>
             </CollapsibleSection>
           </div>
