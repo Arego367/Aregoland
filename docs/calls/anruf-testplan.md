@@ -7,6 +7,10 @@ und was ein Mensch (Tester, zuletzt Aras) pruefen muss. **Regel: nach jeder
 Aenderung am Anruf-/Chat-Code laeuft erst dieser Plan, bevor eine Version auf ein
 echtes Handy geht.**
 
+Deckt seit 446 auch die **Nachrichten-Benachrichtigungen** ab (gleiche Weck-Technik
+wie der Anruf): Weck-Push, lokale Benachrichtigung, Inhalts-Schalter, Pro-Chat-Stumm,
+Ruhezeiten. Die entsprechenden Faelle stehen in Abschnitt 2 und 3.
+
 ## Status
 `aktiv`
 
@@ -40,6 +44,14 @@ npx playwright test tests/call-e2e.spec.ts
 - Angerufener lehnt ab → Anrufer hoert auf zu klingeln
 - Signal faellt in eine Luecke (`send` liefert kurz `false`) → Outgoing-Warteschlange holt es nach, Anruf verbindet doch — die 440-Klasse "Antwort geht verloren"
 
+**Nachrichten — automatisch abgedeckt:** Die reine Weck-Mechanik teilt sich den Pfad mit
+dem Anruf (`use-p2p-handlers`, `push-wakeup`) und laeuft im selben CI-Lauf. Fuer die
+**Anzeige**-Logik der Nachrichten-Benachrichtigung (Inhalts-Schalter, Pro-Chat-Stumm,
+Ruhezeiten-Fenster) gibt es noch keinen eigenen Browser-Test; diese Faelle stehen
+darum manuell in Abschnitt 2. Reine Logik-Helfer eignen sich fuer einen kuenftigen
+Smoke (`quiet-hours.ts` → ist-jetzt-Ruhezeit). Das Tester-Skript aus 446g
+(`tests/test-446g-tester.mjs`) ist ein Einmal-Lauf gegen den Dev-Build, kein CI-Test.
+
 ## 2. Manuelle Pruefung (Tester, auf dem Dev-Build)
 
 Der Tester spielt am laufenden Dev-Build (`dev.aregoland.eu`, signaling-dev:3002)
@@ -63,6 +75,26 @@ mit zwei Profilen durch. Read-only fuer den Code, nur Bedienung:
 11. Reihenfolge: die Anruf-Zeile steht chronologisch zwischen den Nachrichten,
     Uhrzeit stimmt. Chatverlauf loeschen entfernt auch die Anruf-Zeilen.
 
+**Nachrichten-Benachrichtigung (446) — B hat den Chat ZU, A schreibt:**
+12. A schreibt an B → bei B erscheint eine Benachrichtigung. Default (alle
+    Inhalts-Schalter AUS): generisch "Du hast eine neue Nachricht" — KEIN Name,
+    KEIN Text. Tippen darauf → genau dieser Chat oeffnet sich.
+13. Inhalts-Schalter "Wer schreibt" EIN (Mein Konto → Benachrichtigungen) → der
+    Absender-Name steht im Titel. Schalter wieder AUS → wieder generisch.
+14. Inhalts-Schalter "Inhalt" EIN → eine Vorschau des Texts steht im Body.
+    (Absender/Inhalt werden NUR lokal aufgeloest, nie ueber den Push — pruefbar
+    daran, dass es nur erscheint, wenn die App den Chat lokal kennt.)
+15. Forensik-Hinweis: beim EINschalten eines Inhalts-Schalters erscheint der
+    Hinweis, dass Name/Inhalt bei forensischer Geraete-Pruefung auslesbar sein
+    koennen (ueberlebt Deinstallation/selbstloeschende Nachrichten).
+16. Chat stumm (im Chat-Menue) → A schreibt → KEINE Benachrichtigung; der
+    Ungelesen-Zaehler/Marker in der Menschen-Liste laeuft trotzdem still mit.
+17. Buendelung: A schickt mehrere Nachrichten kurz nacheinander → bei B EINE
+    gebuendelte Benachrichtigung (selber Tag), nicht 10 einzelne Popups.
+18. Ruhezeiten ("Nicht stoeren"-Fenster aktiv) → waehrend des Fensters kommt kein
+    Ton/Banner; danach wieder normal. Bei Kind-Konto: vom Verwalter gesetzte
+    Ruhezeit wirkt ebenso (Kinderschutz).
+
 ## 3. Letzter Check auf echtem Handy (nur Aras — Computer kann das nicht)
 
 Selten, nur wenn Tester + Automat schon gruen sind:
@@ -71,8 +103,22 @@ Selten, nur wenn Tester + Automat schon gruen sind:
   NICHT die ganze App bedienbar (440l, Sicherheit).
 - **Doppel-Klingeln:** es klingelt nur EINS, nicht App-Ton + System-Ton gleichzeitig (440l).
 
+**Nachrichten — nur am echten Handy pruefbar (446):**
+- **Gesperrt geweckt:** Handy gesperrt/App beendet, A schreibt → das Handy wacht
+  ueber den Weck-Push auf und zeigt die Benachrichtigung. Im gesperrten/beendeten
+  Zustand bleibt sie generisch "Du hast eine neue Nachricht" (kein lebender WebView
+  zum lokalen Aufloesen) — Tippen oeffnet die App, die P2P reconnectet und den
+  echten Chat zeigt.
+- **Nachrichten-TON-Klang:** kurzer Nachrichten-Ton, NICHT der Anruf-Klingelton.
+- **Sperrbildschirm-Banner:** die Benachrichtigung erscheint am Sperrbildschirm.
+- **App-Icon-Zaehler:** ungelesene Nachrichten erscheinen als Badge am App-Icon.
+
 ## Code-Anker
 - **Test:** `tests/call-e2e.spec.ts`
 - **CI:** `.forgejo/workflows/call-tests.yml`
 - **State-Machine:** `src/app/lib/call-manager.ts`
+- **Nachrichten-Notif (Android):** `android/.../MessageNotifier.kt`,
+  `AregolandFirebaseMessagingService.kt`; (Web) `src/sw.ts`
+- **Anzeige-Logik:** `src/app/hooks/use-push-routing.ts`,
+  `src/app/components/settings/NotificationsTab.tsx`, `src/app/lib/quiet-hours.ts`
 - Siehe auch `docs/calls/voice-video.md`
