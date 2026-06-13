@@ -1,0 +1,114 @@
+// Regression Aufgabe 441l — Rück-Sperre beim Lösen der Kind-Verknüpfung.
+//
+// Löst der Verwalter das Kind und bleibt KEIN Verwalter übrig, fällt das Konto
+// serverseitig auf FSK 0 zurück (stummer, unbestätigter Zustand) — sonst behielte
+// ein gelöstes Kind seine vom Verwalter gesetzte Stufe und damit vollen sozialen
+// Zugang (Schlupfloch). Eine eigenständige EUDI-Bestätigung (eudi_hash gesetzt)
+// bliebe unberührt; dieser Smoke deckt den Verwalter-Fall ohne EUDI ab.
+//
+// Geprüft:
+//   1. Kind an Verwalter verknüpft + per WS-auth auf FSK 6 → /whoami meldet 6.
+//   2. Verwalter löst → /child-unlink 200, /whoami meldet wieder 0 (Rück-Sperre).
+//   3. Zweiter Verwalter da, nur einer löst → Stufe BLEIBT (noch beaufsichtigt).
+//
+// Lauf: node signaling-server/child-unlink-relock.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+import { makeIdentityWide, signChildLink, signChildUnlink } from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-child-unlink-relock-smoke.db';
+const TEST_PORT = '33898';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function whoamiFsk(id) {
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`);
+  const j = await r.json().catch(() => null);
+  return j?.fsk_stufe;
+}
+// Kind per WS-auth auf eine FSK-Stufe heben (server schreibt user_auth.fsk_stufe).
+async function setFskViaWs(id, fsk) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+  ws.send(JSON.stringify({ type: 'auth', deviceId: id, fsk_stufe: fsk }));
+  await new Promise((r) => setTimeout(r, 300));
+  try { ws.close(); } catch {}
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  // ── 1) Verknüpfen + FSK 6 setzen ────────────────────────────────────────────
+  const guardian = await makeIdentityWide();
+  const kid = await makeIdentityWide();
+  const link = await post('/child-link', await signChildLink(kid, guardian.id));
+  assertEq(link.status, 200, '1 /child-link akzeptiert');
+  await setFskViaWs(kid.id, 6);
+  assertEq(await whoamiFsk(kid.id), 6, '1 Kind auf FSK 6');
+
+  // ── 2) Letzter Verwalter löst → Rück-Sperre auf FSK 0 ───────────────────────
+  const r2 = await post('/child-unlink', await signChildUnlink(guardian, kid.id, { withKey: true }));
+  assertEq(r2.status, 200, '2 /child-unlink akzeptiert');
+  assertEq(await whoamiFsk(kid.id), 0, '2 Rück-Sperre: Kind zurück auf FSK 0');
+
+  // ── 3) Zwei Verwalter, nur einer löst → Stufe bleibt ────────────────────────
+  const kid2 = await makeIdentityWide();
+  const g1 = await makeIdentityWide();
+  const g2 = await makeIdentityWide();
+  await post('/child-link', await signChildLink(kid2, g1.id));
+  await post('/child-link', await signChildLink(kid2, g2.id));
+  await setFskViaWs(kid2.id, 6);
+  assertEq(await whoamiFsk(kid2.id), 6, '3 Kind mit zwei Verwaltern auf FSK 6');
+  const r3 = await post('/child-unlink', await signChildUnlink(g1, kid2.id, { withKey: true }));
+  assertEq(r3.status, 200, '3 erster Verwalter löst (Status)');
+  assertEq(await whoamiFsk(kid2.id), 6, '3 Stufe bleibt — zweiter Verwalter beaufsichtigt noch');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  child.kill('SIGKILL');
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

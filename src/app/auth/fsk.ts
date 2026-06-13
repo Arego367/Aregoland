@@ -95,6 +95,31 @@ export function applyGuardianFsk(level: 0 | 6): FskStatus {
   return next;
 }
 
+/**
+ * Rück-Sperre (Aufgabe 441l). Verliert ein Konto seinen letzten Verwalter
+ * (Verwalter löst die Kind-Verknüpfung), fällt es zurück in den stummen,
+ * unbestätigten Zustand: FSK 0, verified=false, method=null. Damit greift die
+ * harte Mauer ({@link isAccountUnverified}) wieder und das Zwei-Türen-Onboarding
+ * erscheint erneut — kein Schlupfloch, über das ein gelöstes Kind seine vom
+ * Verwalter gesetzte Stufe behält.
+ *
+ * AUSNAHME: Eine EIGENSTÄNDIGE EUDI-Bestätigung (Tür A) bleibt unberührt — sie
+ * hängt nicht am Verwalter. Erkennbar an method "eudi" MIT echtem eudiHash; ein
+ * bloßes method "eudi" ohne Hash (z.B. aus einem Geräte-Sync übernommen) zählt
+ * NICHT als eigene Bestätigung und wird mit zurückgesetzt.
+ *
+ * Gibt true zurück, wenn etwas zurückgesetzt wurde (saveFsk feuert dann das
+ * `aregoland-fsk-updated`-Event, worauf App/Onboarding live reagieren).
+ */
+export function relockAfterGuardianLoss(): boolean {
+  const current = loadFsk();
+  if (!current) return false;
+  if (current.method === "eudi" && current.eudiHash) return false;
+  if (!current.verified && current.level === 0) return false; // schon stumm
+  saveFsk({ level: 0, verified: false, verifiedAt: null, method: null });
+  return true;
+}
+
 /** Gibt true zurueck wenn der Nutzer verifiziert ist. */
 export function isFskVerified(fsk: FskStatus | null): boolean {
   if (!fsk) return false; // Kein FSK-Status = nicht verifiziert → initFsk() aufrufen

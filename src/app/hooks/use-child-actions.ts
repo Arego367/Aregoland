@@ -14,6 +14,7 @@ import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/chil
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { readNotifSettings } from "@/app/lib/app-helpers";
 import { isMyChild, getChildDisplayName, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
+import { relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 
 /**
@@ -264,6 +265,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     if (msg.parent_id) {
       removeVerwalter(msg.parent_id);
+      // Rück-Sperre (441l): War das der letzte Verwalter, fällt das Konto zurück
+      // in den stummen, unbestätigten Zustand (verified=false) — sonst behielte
+      // ein gelöstes Kind seine vom Verwalter gesetzte FSK-Stufe. Eine eigene
+      // EUDI-Bestätigung bleibt erhalten (relockAfterGuardianLoss prüft das).
+      if (getVerwalter().length === 0) relockAfterGuardianLoss();
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
       showFlashToast('Ein Verwalter hat die Verknüpfung gelöst.', 'blue');
     }

@@ -19078,6 +19078,18 @@ const server = createServer(async (req, res) => {
       if (slot1Match) db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE device_id = ?`, [child_id]);
       if (slot2Match) db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE device_id = ?`, [child_id]);
 
+      // Rück-Sperre (441l): War das der LETZTE Verwalter, fällt das Kind-Konto
+      // serverseitig auf FSK 0 zurück (stummer Zustand). Schließt das Schlupfloch
+      // für den Fall, dass der child_unlinked-Push verpasst wurde — beim nächsten
+      // /whoami liefert der Server die Stufe 0. AUSNAHME: eine eigenständige
+      // EUDI-Bestätigung (eudi_hash gesetzt) bleibt unberührt — sie hängt nicht
+      // am Verwalter (Tür A).
+      const remaining1 = slot1Match ? null : v1;
+      const remaining2 = slot2Match ? null : v2;
+      if (remaining1 == null && remaining2 == null) {
+        db.run(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ? AND eudi_hash IS NULL`, [child_id]);
+      }
+
       // Beide Seiten benachrichtigen: alle Geräte des Verwalters (Liste auffrischen)
       // und das Kind selbst (es ist nicht länger an diesen Verwalter gebunden).
       pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));

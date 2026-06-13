@@ -391,7 +391,15 @@ export default function App() {
   // feuert `aregoland-fsk-updated`. Hier neu rendern, damit das Feature-Gating
   // ohne Reload aufschließt.
   useEffect(() => {
-    const refresh = () => setFskStatus(loadFsk());
+    const refresh = () => {
+      const fsk = loadFsk();
+      setFskStatus(fsk);
+      // Rück-Sperre (441l): Fällt das Konto zurück auf unbestätigt (der Verwalter
+      // hat die Kind-Verknüpfung gelöst, relockAfterGuardianLoss), erscheint das
+      // Zwei-Türen-Onboarding wieder — ohne Reload. Verifizierte oder noch an
+      // einen Verwalter gekoppelte Konten bleiben in der App.
+      if (fsk && !fsk.verified && !isChildAccount()) setShowOnboarding(true);
+    };
     window.addEventListener('aregoland-fsk-updated', refresh);
     return () => window.removeEventListener('aregoland-fsk-updated', refresh);
   }, []);

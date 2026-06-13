@@ -3,7 +3,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey, saveAlId, getVerwalter } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
-import { loadFsk, applyAccountFsk } from "@/app/auth/fsk";
+import { loadFsk, applyAccountFsk, relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
@@ -300,6 +300,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                     id.guardians = msg.guardians ?? [];
                   }
                   localStorage.setItem('aregoland_identity', JSON.stringify(id));
+                  // Rück-Sperre (441l): Der Server meldet das Konto nicht mehr als
+                  // Kind — der (letzte) Verwalter hat gelöst. Greift den Fall ab, in
+                  // dem der child_unlinked-Push verpasst wurde (Gerät war offline,
+                  // Zweitgerät). Zurück in den stummen Zustand, eigene EUDI-
+                  // Bestätigung bleibt (relockAfterGuardianLoss prüft das).
+                  if (!serverIstKind) relockAfterGuardianLoss();
                 }
               }
             } catch {}
