@@ -47,7 +47,34 @@ object IncomingCallNotifier {
     private const val REQ_ACCEPT = 0x21
     private const val REQ_DECLINE = 0x22
 
+    // 440y: Daten des aktuell klingelnden Anrufs, damit updateCaller() die
+    // Benachrichtigung mit dem (lokal aufgelösten) Anrufer-Namen neu bauen kann,
+    // ohne dass der Aufrufer room/callType erneut kennen muss.
+    private var currentRoom: String? = null
+    private var currentCallType: String = "audio"
+    private var currentCallerName: String? = null
+
     fun show(ctx: Context, room: String, callType: String) {
+        currentRoom = room
+        currentCallType = callType
+        currentCallerName = null
+        buildAndNotify(ctx, room, callType, null)
+    }
+
+    /**
+     * 440y: Anrufer-Namen nachreichen. Die WebView löst ihn REIN lokal auf
+     * (Kontakt/Profil) und meldet ihn über die NativeBridge — er steht nie im
+     * Push. Greift nur, solange ein Anruf klingelt; baut die Benachrichtigung mit
+     * dem Namen als Titel neu, damit dort steht, WER anruft.
+     */
+    fun updateCaller(ctx: Context, name: String) {
+        val room = currentRoom ?: return
+        if (name.isBlank() || name == currentCallerName) return
+        currentCallerName = name
+        buildAndNotify(ctx, room, currentCallType, name)
+    }
+
+    private fun buildAndNotify(ctx: Context, room: String, callType: String, callerName: String?) {
         ensureCallChannel(ctx)
 
         // Full-Screen / Anzeige: App im neutralen "eingehend"-Zustand oeffnen.
@@ -57,21 +84,29 @@ object IncomingCallNotifier {
         // Ablehnen → Broadcast (kein Activity-Start), schickt Auflegen-Signal.
         val declinePi = declinePendingIntent(ctx, room, callType)
 
+        // 440y: Ist ein lokal aufgelöster Anrufer-Name da, steht ER als Titel/
+        // Person (also WER anruft); sonst der generische „Eingehender Anruf".
+        val displayName = callerName?.takeIf { it.isNotBlank() }
+            ?: ctx.getString(R.string.call_incoming_title)
         val caller = Person.Builder()
-            .setName(ctx.getString(R.string.call_incoming_title))
+            .setName(displayName)
             .setImportant(true)
             .build()
 
         val builder = NotificationCompat.Builder(ctx, CALL_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setColor(ContextCompat.getColor(ctx, R.color.aregoland_blue))
-            .setContentTitle(ctx.getString(R.string.call_incoming_title))
+            .setContentTitle(displayName)
             .setContentText(roomLabel(ctx, room))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            // 440y: Nur beim ERSTEN Anzeigen klingeln/vibrieren. updateCaller()
+            // baut die Benachrichtigung mit dem Anrufer-Namen neu (gleiche ID) —
+            // ohne dieses Flag würde dabei der Klingelton neu starten (Stottern).
+            .setOnlyAlertOnce(true)
             // Aufgabe 424n: Sicherheitsnetz — sollte der „Anrufer hat aufgelegt"-
             // Wegräum-Push verloren gehen, verstummt die Benachrichtigung nach 35s
             // von selbst (etwas über dem 30s-Klingel-Timeout der App), statt endlos
@@ -98,6 +133,9 @@ object IncomingCallNotifier {
     }
 
     fun cancel(ctx: Context) {
+        currentRoom = null
+        currentCallType = "audio"
+        currentCallerName = null
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(CALL_NOTIFICATION_ID)
     }

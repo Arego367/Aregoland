@@ -190,6 +190,29 @@ class NativeBridge(private val ctx: Context) {
         try { RingtonePlayer.stop() } catch (t: Throwable) { Log.w(TAG, "stopRingtone failed", t) }
     }
 
+    // ── Anrufer-Name am Sperrbildschirm/Benachrichtigung (Aufgabe 440y) ──────
+    //
+    // Die WebView löst den Anrufer-Namen REIN lokal auf (Kontakt/Profil, gleiche
+    // Quelle wie das In-App-Banner) — er steht NIE im Push und läuft nie über
+    // Firebase. Hier reicht die Hülle ihn an die System-Anruf-Benachrichtigung
+    // UND (über LocalBroadcast) an das native Sperrbildschirm-Deckblatt in
+    // MainActivity durch, damit dort steht, WER anruft, statt nur „Eingehender
+    // Anruf". Greift nur, solange ein Anruf klingelt.
+
+    @JavascriptInterface
+    fun setIncomingCallerName(name: String) {
+        if (name.isBlank()) return
+        try {
+            IncomingCallNotifier.updateCaller(ctx, name)
+            LocalBroadcastManager.getInstance(ctx).sendBroadcast(
+                Intent(MainActivity.ACTION_CALL_CALLER_NAME)
+                    .putExtra(MainActivity.EXTRA_CALLER_NAME, name)
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "setIncomingCallerName failed", t)
+        }
+    }
+
     // ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────
     //
     // ECDSA-P-256-Schluessel im AndroidKeyStore — der private Teil verlaesst die

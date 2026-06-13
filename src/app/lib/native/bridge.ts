@@ -44,6 +44,10 @@ interface NativeBridgeApi {
   // Aufgabe 440f: Standard-Geräte-Klingelton im Vordergrund (geloopt) abspielen/stoppen.
   startRingtone?(): void;
   stopRingtone?(): void;
+  // Aufgabe 440y: Anrufer-Name (lokal aufgelöst, NIE aus dem Push) ans native
+  // Sperrbildschirm-Deckblatt + die System-Anruf-Benachrichtigung melden, damit
+  // dort steht, WER anruft — nicht nur „Eingehender Anruf".
+  setIncomingCallerName?(name: string): void;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
@@ -168,6 +172,20 @@ export function nativeStopRingtone(): void {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.stopRingtone) return;
   try { api.stopRingtone(); } catch { /* ignore */ }
+}
+
+/**
+ * Meldet den lokal aufgelösten Anrufer-Namen an die native Hülle (Aufgabe 440y).
+ * Das native Sperrbildschirm-Deckblatt und die System-Anruf-Benachrichtigung
+ * zeigen damit, WER anruft, statt nur „Eingehender Anruf". Der Name kommt
+ * ausschließlich aus den lokalen Kontakt-/Profil-Daten der WebView (gleiche
+ * Quelle wie das In-App-Banner) — er steht NIE im Push und läuft nie über
+ * Firebase. No-Op im Browser oder wenn die Hülle die Methode nicht kennt.
+ */
+export function nativeSetIncomingCallerName(name: string): void {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.setIncomingCallerName || !name) return;
+  try { api.setIncomingCallerName(name); } catch { /* ignore */ }
 }
 
 // ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────────

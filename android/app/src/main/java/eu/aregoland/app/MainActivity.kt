@@ -56,6 +56,12 @@ class MainActivity : ComponentActivity() {
     // gesperrtem Gerät die ganze WebView verdeckt. null = nicht sichtbar.
     private var lockCallOverlay: View? = null
     private var lockCallTimeout: Runnable? = null
+    // 440y: Titelzeile des Sperrbildschirm-Deckblatts — wird auf den (lokal
+    // aufgelösten) Anrufer-Namen aktualisiert, sobald die WebView ihn meldet.
+    private var lockCallTitle: TextView? = null
+    // 440y: Anrufer-Name, falls er VOR dem Bau des Deckblatts eintrifft — dann
+    // startet das Deckblatt gleich mit dem Namen statt „Eingehender Anruf".
+    private var pendingCallerName: String? = null
     private var initialUrl: String? = null
     private var pageReady = false
     private val pendingScripts = ArrayDeque<String>()
@@ -146,6 +152,15 @@ class MainActivity : ComponentActivity() {
                         dismissLockCallOverlay()
                         moveTaskToBack(true)
                     }
+                }
+                ACTION_CALL_CALLER_NAME -> {
+                    // 440y: Die WebView hat den lokal aufgelösten Anrufer-Namen
+                    // gemeldet → das Sperrbildschirm-Deckblatt zeigt jetzt, WER
+                    // anruft. Auch merken, falls das Deckblatt erst gleich gebaut wird.
+                    val name = intent.getStringExtra(EXTRA_CALLER_NAME)?.takeIf { it.isNotBlank() }
+                        ?: return
+                    pendingCallerName = name
+                    lockCallTitle?.text = name
                 }
                 PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS -> {
                     launchPhotoBackupPermissionRequest()
@@ -277,6 +292,7 @@ class MainActivity : ComponentActivity() {
             addAction(AregolandFirebaseMessagingService.ACTION_WAKEUP)
             addAction(AregolandFirebaseMessagingService.ACTION_CALL_CANCELLED)
             addAction(CallActionReceiver.ACTION_CALL_REJECTED)
+            addAction(ACTION_CALL_CALLER_NAME)
             addAction(PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS)
         }
         LocalBroadcastManager.getInstance(this).registerReceiver(fcmReceiver, filter)
@@ -446,12 +462,15 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(24), dp(24), dp(24), dp(24))
         }
         val title = TextView(this).apply {
-            text = getString(R.string.call_incoming_title)
+            // 440y: Steht der (lokal aufgelöste) Anrufer-Name schon fest, gleich
+            // damit starten — sonst der generische Titel, bis die WebView meldet.
+            text = pendingCallerName ?: getString(R.string.call_incoming_title)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(8))
         }
+        lockCallTitle = title
         val hint = TextView(this).apply {
             text = getString(R.string.call_locked_hint)
             setTextColor(Color.WHITE)
@@ -533,6 +552,9 @@ class MainActivity : ComponentActivity() {
         lockCallTimeout = null
         lockCallOverlay?.let { rootContainer?.removeView(it) }
         lockCallOverlay = null
+        // 440y: Titel-Referenz und gemerkten Namen für den nächsten Anruf zurücksetzen.
+        lockCallTitle = null
+        pendingCallerName = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(false)
             setTurnScreenOn(false)
@@ -749,6 +771,13 @@ class MainActivity : ComponentActivity() {
         val isAppVisible = java.util.concurrent.atomic.AtomicBoolean(false)
         /** Name des JS-Interfaces des Foto-Backup-Observers (Aufgabe 1228b). */
         const val NAME_PHOTO_BACKUP = "AregoPhotoBackup"
+        /**
+         * 440y: Die WebView hat den (lokal aufgelösten) Anrufer-Namen gemeldet —
+         * das native Sperrbildschirm-Deckblatt soll ihn anzeigen, statt nur
+         * „Eingehender Anruf". Kommt über NativeBridge.setIncomingCallerName.
+         */
+        const val ACTION_CALL_CALLER_NAME = "eu.aregoland.app.CALL_CALLER_NAME"
+        const val EXTRA_CALLER_NAME = "caller_name"
         /** SharedPreferences für native Hüllen-Flags (435a). */
         private const val PREFS_NAME = "aregoland_shell"
         /** Nutzer hat die Akku-Optimierungs-Ausnahme einmal weggetippt (435a). */

@@ -75,7 +75,23 @@ import {
   resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
+import { nativeSetIncomingCallerName } from "@/app/lib/native/bridge";
 import i18n from "@/i18n/i18n";
+
+/**
+ * Anrufer-Anzeigename aus der Anruf-Room-ID auflösen (Aufgabe 440y) — REIN
+ * lokal: aus Kontakt/geteiltem Profil/Kind-Name, gleiche Quelle wie das
+ * In-App-Banner. Liefert „Unbekannt" statt einer nackten Geräte-ID. Damit kann
+ * die native Hülle bei gesperrtem Gerät anzeigen, WER anruft, ohne dass ein
+ * Name jemals im Push über Firebase läuft.
+ */
+function resolveCallerNameForRoom(roomId: string): string {
+  const me = loadIdentity();
+  const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
+  const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
+  if (resolved && resolved !== senderId) return resolved;
+  return i18n.t('call.unknownCaller');
+}
 
 export interface IncomingCallInfo {
   roomId: string;
@@ -509,6 +525,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             soundEnabled: blockDnd === null || blockDnd === 'normal',
             vibrationEnabled: blockDnd !== 'silent',
           });
+          // 440y: Den jetzt feststehenden Namen (inkl. Chat-Eintrag-Fallback) auch
+          // ans native Sperrbildschirm-Deckblatt melden — verfeinert die frühe
+          // Auflösung aus dem call-incoming-Event, falls die nun mehr weiß.
+          nativeSetIncomingCallerName(chatName);
         }
       } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
         pendingCallIceRef.current.push(signal);
@@ -1170,7 +1190,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // mich anruft, war nur der Ton da").
     const onNativeCallIncoming = (ev: Event) => {
       const room = (ev as CustomEvent<{ room?: string }>).detail?.room;
-      if (room) manager.ensureFreshConnection(room);
+      if (room) {
+        manager.ensureFreshConnection(room);
+        // 440y: Schon BEVOR das Anruf-Offer ankommt den lokal bekannten Namen ans
+        // native Sperrbildschirm-Deckblatt melden — bei gesperrtem/kaltem Gerät
+        // erscheint der Name dann sofort, nicht erst nach dem P2P-Verbindungsaufbau.
+        nativeSetIncomingCallerName(resolveCallerNameForRoom(room));
+      }
     };
     const onNativePushWakeup = (ev: Event) => {
       const detail = (ev as CustomEvent<{ _t?: string; room?: string }>).detail;
