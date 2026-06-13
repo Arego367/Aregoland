@@ -2215,9 +2215,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const myLevel = userFsk?.level ?? 0;
     const myId = identity?.deviceId;
 
-    // 1258d: eigene Räume (Founder) sind immer sichtbar, unabhängig vom Raum-FSK.
-    // Sonst: nur Räume anzeigen, deren FSK <= eigene Stufe.
-    const passesFsk = (s: Space) => (myId && s.founderId === myId) || (s.fsk ?? 18) <= myLevel;
+    // 441j: Mitgliedschaft schlägt den Inhalts-FSK-Filter. Ein Verwalter kann ein
+    // Kind in ein höher eingestuftes Haus aufnehmen (z.B. FSK-18-Familienhaus); als
+    // Mitglied sieht das Kind genau dieses Haus trotz Stufen-Lücke. Founder ist immer
+    // Mitglied, deckt den früheren Founder-Sonderfall (Selbst-Lock-Out) mit ab.
+    // Nicht-Mitglieder (öffentliche Räume in der Such-Discovery unten, offenes
+    // Discover-Listing) bleiben streng nach eigener Stufe gefiltert — keine Anhebung.
+    const isMember = (s: Space) => !!(myId && s.members.some(m => m.deviceId === myId));
+    const passesFsk = (s: Space) => isMember(s) || (s.fsk ?? 18) <= myLevel;
 
     result = result.filter(passesFsk);
 
