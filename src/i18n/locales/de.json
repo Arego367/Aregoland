@@ -95,7 +95,21 @@
     "eudiBody2": "Du kannst Aregoland auch ohne EUDI nutzen. Dann bleibst du bei FSK 6 — passt für die meisten. Später kannst du EUDI jederzeit in den Einstellungen verbinden.",
     "eudiLater": "Später erledigen",
     "eudiConnectNow": "Jetzt verbinden",
-    "subStepTitle": "Abo aktivieren"
+    "subStepTitle": "Abo aktivieren",
+    "welcomeTitle": "Willkommen bei Aregoland",
+    "welcomeBody": "Schön, dass du da bist! Wähle, wie es losgeht. Beide Wege dauern nur einen Moment.",
+    "doorEudiTitle": "Mit EUDI bestätigen",
+    "doorEudiDesc": "Dein Alter mit der EU-Wallet bestätigen. Funktioniert ab 6 Jahren — und du kannst es allein machen.",
+    "doorGuardianTitle": "Dieses Gerät gehört einem Kind",
+    "doorGuardianDesc": "Einen Verwalter (z.B. ein Elternteil) hinzufügen. Du scannst den Code vom Gerät des Verwalters.",
+    "doorFootnote": "Beide Wege schützen dich. Ein Verwalter passt zusätzlich mit auf.",
+    "backToChoice": "Zurück zur Auswahl",
+    "eudiPickAge": "Welches Alter bestätigst du?",
+    "eudiHint": "Solange die echte EU-Wallet noch nicht angebunden ist, bestätigst du dein Alter hier zum Testen selbst.",
+    "eudiConfirm": "Alter bestätigen",
+    "doorEudiOffline": "FSK {{level}} ist gesetzt — der Server war kurz nicht erreichbar und holt die Stufe gleich nach.",
+    "guardianScanHint": "Bitte deinen Verwalter, auf seinem Gerät den Verknüpfungs-Code zu öffnen, und scanne ihn hier.",
+    "guardianScanBtn": "Code scannen"
   },
   "registration": {
     "createAccount": "Konto erstellen",

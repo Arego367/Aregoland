@@ -30,6 +30,7 @@ import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
+import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
   loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing, getSigningKey, saveAlId,
@@ -132,6 +133,10 @@ export default function App() {
   // entsperrt — wenn keine Sperre aktiv ist, direkt offen.
   const [appLocked, setAppLocked] = useState<boolean>(() => isAppLockActive());
   const [, setFskStatus] = useState(() => loadFsk());
+  // Zwei-Türen-Onboarding (441h): blockt die App, bis ein frisches Konto durch
+  // eine Tür ist (EUDI oder Verwalter). Beim Boot gesetzt — nicht für bereits
+  // verifizierte Konten und nicht für schon gekoppelte Kind-Konten.
+  const [showOnboarding, setShowOnboarding] = useState(false);
   // Multi-Profile (1070 Sub c): Profil-Picker beim App-Start wenn mehrere Profile existieren.
   const [profilePicker, setProfilePicker] = useState<{ profiles: ProfileMeta[]; activeId: string | null } | null>(null);
   // Sub f (1070): Selbst-Lock — Modal blockiert App bis EUDI bestätigt
@@ -552,6 +557,11 @@ export default function App() {
       if (!fsk) fsk = initFsk();
       setFskStatus(fsk);
 
+      // 441h: Onboarding zeigen, solange das Konto unbestätigt UND noch nicht an
+      // einen Verwalter gekoppelt ist. Verifizierte Konten und bestehende
+      // Kind-Konten laufen direkt in die App (sonst sperrt man sie aus).
+      setShowOnboarding(!fsk.verified && !isChildAccount());
+
       // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status.
       // 1137a: 410 = Konto wurde gelöscht → Auto-Reset triggern.
       fetch(`/whoami/${encodeURIComponent(existing.deviceId)}`)
@@ -573,6 +583,8 @@ export default function App() {
             };
             saveFsk(updatedFsk);
             setFskStatus(updatedFsk);
+            // 441h: Server kennt das Konto schon als verifiziert → Onboarding weg.
+            if (updatedFsk.verified) setShowOnboarding(false);
 
             // Aufgabe 280: guardian_1/2 sind sensibel und kommen nur noch gegen
             // Eigentümer-Nachweis. Der Kind-/Verwalter-Status wird ohnehin
@@ -1206,6 +1218,11 @@ export default function App() {
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
     {appLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
+    {showOnboarding && identity && !appLocked && !profilePicker && (
+      <OnboardingScreen
+        onComplete={() => { setShowOnboarding(false); setFskStatus(loadFsk()); }}
+      />
+    )}
     <div className="size-full flex flex-col">
       <div className="flex-1 min-h-0 relative">
       {profilePicker && (

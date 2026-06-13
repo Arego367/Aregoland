@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
-import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
+import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
+import { loadFsk } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
+import { linkToGuardian } from "@/app/lib/fsk-actions";
 import { buildCallPermit, loadCallGrants, markGrantIssued, PERMIT_RENEW_AFTER_MS, approveContactForChild } from "@/app/lib/call-permits";
 import {
   loadPendingChildRequests,
@@ -402,41 +403,21 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           // Kind-Status + FSK-0-Abstufung werden ERST nach bestätigter
           // Verknüpfung gesetzt, sonst verwaister Zustand (Aufgabe 316c,
           // Befund Audit 99/3.2).
-          let resp: Response;
-          try {
-            const ts = new Date().toISOString();
-            const sig = await signData(getSigningKey(identity!), childId + 'child_link' + parentId + ts);
-            resp = await fetch('/child-link', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                child_id: childId,
-                parent_id: parentId,
-                child_public_key_jwk: identity!.publicKeyJwk,
-                signature: sig,
-                timestamp: ts,
-              }),
-            });
-          } catch (err) {
-            console.error('child-link Netzwerkfehler:', err);
-            setParentScanActive(false);
-            setParentScanError(t('qrScreen.childLinkNetworkError'));
-            return;
-          }
-          if (!resp.ok) {
-            console.error('child-link fehlgeschlagen:', resp.status);
-            let errCode = "";
-            try { errCode = (await resp.json())?.error ?? ""; } catch { /* kein JSON-Body */ }
-            setParentScanActive(false);
-            setParentScanError(childLinkErrorMessage(t, resp.status, errCode));
-            return;
-          }
-          // Server hat bestätigt → jetzt lokal als Kind einrichten.
-          setKindStatus(parentId);
-          const fskUpdate: FskStatus = { level: 0, verified: false, verifiedAt: null, method: null };
-          saveFsk(fskUpdate);
-          onFskUpdated?.();
+          // Gemeinsame Kern-Aktion (441h): signiert die Verknüpfung, fragt den
+          // Server und richtet bei Bestätigung Kind-Status + FSK-0-Default ein
+          // (verified bleibt false — die Stufe setzt der Verwalter).
+          const res = await linkToGuardian(identity!, parentId);
           setParentScanActive(false);
+          if (!res.ok) {
+            if (res.errorCode === 'network') {
+              setParentScanError(t('qrScreen.childLinkNetworkError'));
+            } else {
+              console.error('child-link fehlgeschlagen:', res.status);
+              setParentScanError(childLinkErrorMessage(t, res.status, res.errorCode));
+            }
+            return;
+          }
+          onFskUpdated?.();
           setParentLinked(parentId);
         },
         () => {}

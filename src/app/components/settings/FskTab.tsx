@@ -1,9 +1,9 @@
 import { useState, useMemo } from "react";
 import { Shield, ShieldCheck, Check, KeyRound } from "lucide-react";
-import { loadIdentity, getSigningKey } from "@/app/auth/identity";
-import { signData } from "@/app/auth/crypto";
-import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
+import { loadIdentity } from "@/app/auth/identity";
+import { loadFsk } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/auth/identity";
+import { upgradeFskViaEudi } from "@/app/lib/fsk-actions";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -177,40 +177,14 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                     if (!hash) return;
                     const level = (fskSelectedLevel ?? fsk?.level ?? 6) as 6 | 12 | 16 | 18;
                     setVerifying(true);
+                    // Gemeinsame Kern-Aktion (441h): signiert den Eigentümer-
+                    // Nachweis (`<id>eudi_upgrade<level><ts>`, Aufgabe 284), meldet
+                    // die Stufe an /fsk/eudi-upgrade und schreibt den verifizierten
+                    // FSK-Status. serverOk=false → lokal gesetzt, Server holt nach.
                     let serverOk = false;
-                    // Server-Hochstufung: /fsk/eudi-upgrade akzeptiert verified_age,
-                    // berechnet daraus die FSK-Stufe (>=18→18, >=16→16, >=12→12, sonst 6).
-                    // Wir senden die gewählte Stufe direkt als verified_age — passt 1:1.
-                    // Der Server verlangt einen kryptografischen Nachweis, dass der
-                    // Kontoinhaber selbst hochstuft (Aufgabe 284): wir signieren
-                    // `<id>eudi_upgrade<level><ts>` mit dem eigenen Schlüssel. Public-
-                    // Key wird mitgeschickt, da Kind-IDs nicht im Verzeichnis stehen.
                     if (identity) {
-                      try {
-                        const ts = new Date().toISOString();
-                        const sig = await signData(getSigningKey(identity), identity.deviceId + 'eudi_upgrade' + level + ts);
-                        const resp = await fetch('/fsk/eudi-upgrade', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            device_id: identity.deviceId,
-                            verified_age: level,
-                            signature: sig,
-                            timestamp: ts,
-                            public_key_jwk: identity.publicKeyJwk,
-                          }),
-                        });
-                        serverOk = resp.ok;
-                      } catch { serverOk = false; }
+                      ({ serverOk } = await upgradeFskViaEudi(identity, level, hash));
                     }
-                    const updated: FskStatus = {
-                      level,
-                      verified: true,
-                      verifiedAt: new Date().toISOString(),
-                      method: 'eudi',
-                      eudiHash: hash,
-                    };
-                    saveFsk(updated);
                     onFskUpdated?.();
                     const el = document.createElement('div');
                     el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium ' + (serverOk ? 'bg-accent text-accent-fg' : 'bg-warning text-warning-fg');
