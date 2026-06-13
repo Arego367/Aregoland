@@ -151,6 +151,23 @@ export function updateContactDisplayName(deviceId: string, displayName: string):
   return true;
 }
 
+/**
+ * Aufgabe 442 (Forgejo #24): Trägt die öffentliche AL-ID eines bestehenden
+ * Kontakts nach. Bestandskontakte vor 359 haben keine AL-ID gespeichert — ohne
+ * sie zeigte das Kontakt-Profil die interne Geräte-ID als „Name". Quelle ist
+ * `GET /whoami/:deviceId` (Feld `al_id`). Kein device-sync-Broadcast: jedes
+ * eigene Gerät füllt seinen Kontakt-Schnappschuss über denselben /whoami-Weg.
+ */
+export function updateContactAlId(deviceId: string, alId: string): boolean {
+  if (!deviceId || !alId) return false;
+  const all = loadContacts();
+  const idx = all.findIndex((c) => c.deviceId === deviceId);
+  if (idx < 0 || all[idx].alId === alId) return false;
+  all[idx] = { ...all[idx], alId };
+  persistContacts(all);
+  return true;
+}
+
 // ── Blocklist ──
 
 const BLOCKED_KEY = 'aregoland_blocked';

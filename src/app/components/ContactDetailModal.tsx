@@ -19,7 +19,7 @@ import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import Button from "@/app/components/Button";
 import Toggle from "@/app/components/Toggle";
 import { Contact, Tab } from "@/app/types";
-import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
+import { blockContact, isBlocked, loadContacts, updateContactAlId } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren, getChildPublicKey, type CachedLinkedChild } from "@/app/lib/guardian-children";
@@ -48,6 +48,9 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [comingSoon, setComingSoon] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [idCopied, setIdCopied] = useState(false);
+  // 442 (Forgejo #24): erzwingt ein Neu-Rendern (und damit Neu-Lesen des Kontakt-
+  // Schnappschusses), sobald die AL-ID via /whoami nachgeladen wurde.
+  const [, setContactTick] = useState(0);
   // 1021t: Pro-Gruppe Toggle Anruf-Knöpfe verstecken in Listen-Ansichten.
   const [groupHideCalls, setGroupHideCalls] = useState(false);
   // 63c: Vom-Kontakt-geteiltes Profil (Name/Bild/Status) — read-only Quelle für den oberen Bereich.
@@ -131,6 +134,26 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     return () => { cancelled = true; };
   }, [contact, safetyTick]);
 
+  // 442 (Forgejo #24): AL-ID des Kontakts nachladen, falls noch nicht lokal.
+  // Bestandskontakte (vor 359) tragen keine AL-ID — ohne sie zeigte das Profil
+  // den Krypto-Fingerabdruck (Geräte-ID) als Namen. /whoami ist die Server-
+  // Wahrheitsquelle (liefert `al_id` ohne Eigentümer-Nachweis). Nur Einzel-
+  // kontakte ohne gespeicherte AL-ID.
+  useEffect(() => {
+    if (!contact || contact.type === 'group') return;
+    const stored = loadContacts().find((c) => c.deviceId === contact.id);
+    if (!stored || stored.alId) return;
+    let cancelled = false;
+    fetch(`/whoami/${encodeURIComponent(contact.id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.al_id) return;
+        if (updateContactAlId(contact.id, data.al_id)) setContactTick((n) => n + 1);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [contact]);
+
   const handleCopyId = () => {
     if (!contact) return;
     // 377: die kopierte Kennung ist die AL-ID des Kontakts, nie seine Geräte-ID.
@@ -146,9 +169,26 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
   const isGroup = contact.type === "group";
 
+  // 377/442: lokaler Kontakt-Schnappschuss + öffentliche AL-ID. Früh berechnet,
+  // weil schon der Anzeige-Name auf die AL-ID zurückfällt; nach dem /whoami-
+  // Nachladen erzwingt setContactTick ein Neu-Lesen.
+  const storedForInsert = !isGroup ? loadContacts().find((c) => c.deviceId === contact.id) : undefined;
+  // 377: sichtbare Personen-Kennung ist die AL-ID (aus dem Kontakt-/QR-Austausch,
+  // Aufgabe 359). contact.id ist die interne Geräte-ID und wird nie als „seine ID"
+  // gezeigt. Liegt keine AL-ID vor (Bestandskontakt vor 359), Block ganz weglassen.
+  const contactAlId = storedForInsert?.alId;
+
   // 63c: Anzeige-Werte für den „Was [Name] teilt"-Bereich. Vorrang hat das aktuell
   // vom Kontakt geteilte Profil; Fallback ist der lokale Kontakt-Schnappschuss.
-  const sharedName = (!isGroup && sharedProfile?.displayName) || contact.name;
+  // 442 (Forgejo #24): die interne Geräte-ID wird NIE als Name gezeigt — ist der
+  // einzige vorhandene „Name" nur der Krypto-Fingerabdruck (Bestandskontakt ohne
+  // echten Namen), tritt die AL-ID bzw. ein neutraler Platzhalter an seine Stelle.
+  const rawSharedName = (!isGroup && sharedProfile?.displayName) || contact.name;
+  const sharedName = isGroup
+    ? contact.name
+    : rawSharedName && !isDeviceId(rawSharedName)
+      ? rawSharedName
+      : contactAlId || t('people.unnamed');
   const sharedAvatar = (!isGroup && sharedProfile?.avatarBase64) || contact.avatar;
   const sharedStatus = !isGroup ? sharedProfile?.status?.trim() : undefined;
 
@@ -171,8 +211,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   };
 
   // 81: „Beim Kind einfügen" — nur für echte P2P-Einzelkontakte (mit Public-Key)
-  // und nur wenn der Nutzer mindestens ein Kind verwaltet.
-  const storedForInsert = !isGroup ? loadContacts().find((c) => c.deviceId === contact.id) : undefined;
+  // und nur wenn der Nutzer mindestens ein Kind verwaltet. storedForInsert ist
+  // oben (für den Anzeige-Namen) bereits berechnet.
   // 437i: Direktes Einfügen nur bei Kindern unter FSK 12 (gelockt) — dort
   // bestimmt der Verwalter. Ab FSK 12 entscheidet das Kind selbst; der Verwalter
   // teilt den Kontakt dann ganz normal („Teilen", weiter unten) und das Kind
@@ -181,11 +221,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const insertableChildren = managedChildren.filter((c) => (c.fsk_stufe ?? 0) < 12);
   const hasOlderChildren = managedChildren.length > insertableChildren.length;
   const canInsertAtChild = !isGroup && insertableChildren.length > 0 && !!storedForInsert?.publicKeyJwk;
-
-  // 377: sichtbare Personen-Kennung ist die AL-ID (aus dem Kontakt-/QR-Austausch,
-  // Aufgabe 359). contact.id ist die interne Geräte-ID und wird nie als „seine ID"
-  // gezeigt. Liegt keine AL-ID vor (Bestandskontakt vor 359), Block ganz weglassen.
-  const contactAlId = storedForInsert?.alId;
 
   // 81: Kontakt direkt beim gewählten Kind als freigegeben einsetzen — derselbe
   // signierte Verwalter-Pfad wie beim Annehmen einer Inbox-Anfrage, ohne Umweg
@@ -202,7 +237,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         guardianId: id.deviceId,
         childId: child.childId,
         contactDeviceId: contact.id,
-        contactDisplayName: stored.displayName || contact.name,
+        contactDisplayName: stored.displayName || sharedName,
         contactPublicKeyJwk: stored.publicKeyJwk,
         childPublicKeyJwk: child.publicKeyJwk ?? getChildPublicKey(child.childId),
       });
@@ -232,7 +267,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     try {
       const ok = await sendContactShare(id, targetDeviceId, {
         deviceId: contact.id,
-        displayName: storedForInsert?.displayName || contact.name,
+        displayName: storedForInsert?.displayName || sharedName,
       });
       if (ok) {
         const target = shareTargets.find((c) => c.deviceId === targetDeviceId);
@@ -260,7 +295,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         {isGroup ? t('contactDetail.groupDetails') : t('contactDetail.contactDetails')}
       </DialogTitle>
       <DialogDescription className="sr-only">
-            {t('contactDetail.detailsFor', { name: contact.name })}
+            {t('contactDetail.detailsFor', { name: sharedName })}
           </DialogDescription>
           
           {/* Header */}
@@ -388,8 +423,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 </div>
                 <p className="text-[11px] text-gray-400 leading-relaxed mb-3">
                   {safetyStatus === 'changed'
-                    ? t('safetyNumber.cardHintChanged', { name: contact.name })
-                    : t('safetyNumber.cardHint', { name: contact.name })}
+                    ? t('safetyNumber.cardHintChanged', { name: sharedName })
+                    : t('safetyNumber.cardHint', { name: sharedName })}
                 </p>
                 <Button
                   onClick={() => setSafetyOpen(true)}
@@ -752,7 +787,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         <SafetyNumberDialog
           open={safetyOpen}
           onClose={() => { setSafetyOpen(false); setSafetyTick((n) => n + 1); }}
-          contactName={contact.name}
+          contactName={sharedName}
           contactDeviceId={contact.id}
           onStatusChange={() => setSafetyTick((n) => n + 1)}
         />
@@ -765,7 +800,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
             <div>
               <AlertDialogTitle className="text-lg font-semibold text-white">
-                {t('people.removeConfirmTitle', { name: contact.name })}
+                {t('people.removeConfirmTitle', { name: sharedName })}
               </AlertDialogTitle>
               <AlertDialogDescription className="text-sm text-gray-400 mt-1">
                 {t('people.removeConfirmDesc')}
@@ -803,10 +838,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               <div className="p-3 bg-green-500/10 rounded-full text-green-400"><Check size={24} aria-hidden="true" /></div>
               <div>
                 <AlertDialogTitle className="text-lg font-semibold text-white">
-                  {t('contactDetail.insertAtChildSuccess', { contact: contact.name, child: insertDoneChild })}
+                  {t('contactDetail.insertAtChildSuccess', { contact: sharedName, child: insertDoneChild })}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="text-sm text-gray-300 mt-1">
-                  {t('contactDetail.insertAtChildSuccessHint', { contact: contact.name })}
+                  {t('contactDetail.insertAtChildSuccessHint', { contact: sharedName })}
                 </AlertDialogDescription>
               </div>
             </div>
@@ -825,7 +860,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   {t('contactDetail.insertAtChildTitle')}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="text-sm text-gray-400 mt-1">
-                  {t('contactDetail.insertAtChildBody', { name: contact.name })}
+                  {t('contactDetail.insertAtChildBody', { name: sharedName })}
                 </AlertDialogDescription>
               </div>
             </div>
@@ -840,7 +875,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     onClick={() => handleInsertAtChild(child)}
                     disabled={!!insertingChildId}
                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-start text-white transition-colors focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-60"
-                    aria-label={t('contactDetail.insertAtChildConfirm', { contact: contact.name, child: child.displayName || child.childId })}
+                    aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: child.displayName || child.childId })}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <Baby size={16} className="text-teal-300 shrink-0" aria-hidden="true" />
@@ -884,7 +919,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               <div className="p-3 bg-green-500/10 rounded-full text-green-400"><Check size={24} aria-hidden="true" /></div>
               <div>
                 <AlertDialogTitle className="text-lg font-semibold text-white">
-                  {t('contactDetail.shareContactSuccess', { contact: contact.name, target: shareDoneTo })}
+                  {t('contactDetail.shareContactSuccess', { contact: sharedName, target: shareDoneTo })}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="text-sm text-gray-300 mt-1">
                   {t('contactDetail.shareContactSuccessHint', { target: shareDoneTo })}
@@ -906,7 +941,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   {t('contactDetail.shareContactTitle')}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="text-sm text-gray-400 mt-1">
-                  {t('contactDetail.shareContactBody', { name: contact.name })}
+                  {t('contactDetail.shareContactBody', { name: sharedName })}
                 </AlertDialogDescription>
               </div>
             </div>
@@ -920,7 +955,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     onClick={() => handleShareToContact(target.deviceId)}
                     disabled={!!sharingToId}
                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-start text-white transition-colors focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-60"
-                    aria-label={t('contactDetail.shareContactConfirm', { contact: contact.name, target: target.displayName || target.alId || t('people.unnamed') })}
+                    aria-label={t('contactDetail.shareContactConfirm', { contact: sharedName, target: target.displayName || target.alId || t('people.unnamed') })}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
