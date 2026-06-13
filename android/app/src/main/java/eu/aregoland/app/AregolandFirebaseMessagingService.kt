@@ -85,9 +85,24 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             val body  = notification?.body  ?: data["body"]  ?: ""
             showNotification(title, body, payload)
         } else {
-            // Stiller Wakeup — Bruecke in die WebView triggern.
+            // Stiller Wakeup — Bruecke in die WebView triggern. Ein lebender
+            // (sichtbarer) WebView verbindet P2P neu und zieht die Nachricht
+            // verschluesselt nach; dann zeigt die App ihr eigenes In-App-Banner.
             val intent = Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
             LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(intent)
+
+            // Aufgabe 446d: Ist die App NICHT sichtbar (Hintergrund/gesperrt/
+            // beendet), laeuft der WAKEUP-Broadcast ins Leere (MainActivity meldet
+            // den Empfaenger in onStop ab) — der Nutzer saehe sonst gar nichts.
+            // Bei einem NACHRICHTEN-Wakeup (kind=='message', gesetzt vom
+            // /push/wakeup-Endpoint) postet der Dienst dann SELBST eine
+            // inhaltsfreie Benachrichtigung. Genau wie bei der Anruf-Variante
+            // (IncomingCallNotifier) braucht der gesperrte/beendete Fall so keinen
+            // lebenden WebView, um wenigstens sichtbar zu wecken; Tippen oeffnet
+            // die App, die dann P2P verbindet und den echten Chat zeigt.
+            if (data["kind"] == "message" && !MainActivity.isAppVisible.get()) {
+                MessageNotifier.show(applicationContext)
+            }
         }
     }
 

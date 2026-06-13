@@ -6227,12 +6227,20 @@ async function fetchFcmAccessToken() {
 /**
  * Sendet einen leeren FCM-Wakeup-Push (kein Titel, kein Body, kein Inhalt).
  * Nutzt FCM HTTP v1 API — Daten-Message mit hoher Priorität, kein Notification-Block.
+ *
+ * @param kind Optionaler Typ-Hinweis OHNE Inhalt (446d). 'message' markiert ein
+ *   Nachrichten-Wecksignal, damit die native Hülle bei gesperrtem/beendetem
+ *   Gerät selbst eine inhaltsfreie „Du hast eine neue Nachricht"-Benachrichtigung
+ *   zeigen kann (der WAKEUP-Broadcast erreicht die App dort nicht mehr). Trägt
+ *   weiterhin KEINEN Absender und KEINEN Text — nur „dies war eine Nachricht".
  */
-async function sendFcmWakeup(token) {
+async function sendFcmWakeup(token, kind = null) {
   if (!fcmServiceAccount) return;
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return;
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
+  // Leerer Trigger — kein Nachrichteninhalt; optional nur der Typ-Hinweis.
+  const data = kind ? { _t: 'wakeup', kind } : { _t: 'wakeup' };
   const resp = await fetch(url, {
     method: 'POST',
     headers: {
@@ -6242,7 +6250,7 @@ async function sendFcmWakeup(token) {
     body: JSON.stringify({
       message: {
         token,
-        data: { _t: 'wakeup' }, // Leerer Trigger — kein Nachrichteninhalt
+        data,
         android: { priority: 'HIGH' },
       },
     }),
@@ -21592,15 +21600,20 @@ const server = createServer(async (req, res) => {
         pushWakeupRateLimit.set(device_id, timestamps);
         return;
       }
-      // Leere Wakeup-Pushes versenden (kein Nachrichteninhalt — P2P-Prinzip)
+      // Leere Wakeup-Pushes versenden (kein Nachrichteninhalt — P2P-Prinzip).
+      // 446d: /push/wakeup wird ausschliesslich von sendMessageWakeup angestossen
+      // (eingehende Chat-Nachricht, deren Live-Zustellung ueber P2P nicht griff).
+      // Daher als 'message' markieren — das erlaubt der nativen Huelle / dem
+      // Service Worker, bei gesperrtem/beendetem Geraet eine inhaltsfreie
+      // „neue Nachricht"-Benachrichtigung zu zeigen. Weiterhin OHNE Absender/Text.
       let pushed = 0;
       for (const [token, provider] of rows[0].values) {
         try {
           if (provider === 'fcm') {
-            await sendFcmWakeup(token);
+            await sendFcmWakeup(token, 'message');
             pushed++;
           } else if (provider === 'webpush' && vapidKeys) {
-            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
+            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'message' }, vapidKeys);
             if (r.ok) pushed++;
             // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
             else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);

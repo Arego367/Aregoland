@@ -1,0 +1,121 @@
+package eu.aregoland.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+
+/**
+ * Baut die lokale Nachrichten-Benachrichtigung (Aufgabe 446d).
+ *
+ * Gegenstück zur Anruf-Benachrichtigung ([IncomingCallNotifier]), aber für
+ * eingehende Chat-Nachrichten und mit anderem Verhalten:
+ *  - Eigener Kanal IMPORTANCE_HIGH mit kurzem NACHRICHTEN-Ton
+ *    (RingtoneManager.TYPE_NOTIFICATION, NICHT der Klingelton) und kurzer
+ *    Vibration → meldet sich auch bei gesperrtem/geschlossenem Gerät, klingelt
+ *    aber nicht durchgehend wie ein Anruf.
+ *  - App-Icon-Zähler (setShowBadge) → ungelesene Nachrichten als Badge-Punkt.
+ *  - Sperrbildschirm-Banner (VISIBILITY_PUBLIC), aber INHALTSFREI.
+ *
+ * Datensparsamkeit (446e, konsistent zur Anruf-Variante A): Im gesperrten/
+ * beendeten Zustand gibt es keinen lebenden WebView, der Absender/Inhalt LOKAL
+ * auflösen könnte — über Google/FCM läuft ohnehin nie ein Inhalt. Diese
+ * Benachrichtigung ist daher bewusst generisch („Du hast eine neue Nachricht").
+ * Tippen öffnet die App, die dann P2P neu verbindet, lokal entschlüsselt und den
+ * echten Chat mit ungelesenen Nachrichten zeigt.
+ *
+ * Mehrere Nachrichten-Wecksignale in Folge fallen über die konstante
+ * [MESSAGE_NOTIFICATION_ID] zu EINER Benachrichtigung zusammen (keine 10
+ * einzelnen) — die genaue Bündelung pro Chat passiert in der App, sobald der
+ * WebView wieder lebt.
+ */
+object MessageNotifier {
+    const val MESSAGE_CHANNEL_ID = "aregoland_messages"
+    // Konstant: alle inhaltsfreien Nachrichten-Wecksignale teilen sich eine
+    // Benachrichtigung, damit nicht pro Push eine neue Zeile entsteht.
+    const val MESSAGE_NOTIFICATION_ID = 0x05E7
+
+    private const val REQ_OPEN = 0x30
+
+    /**
+     * Zeigt die inhaltsfreie Nachrichten-Benachrichtigung. Aufruf nur, wenn die
+     * App NICHT sichtbar ist (Hintergrund/gesperrt/beendet) — bei sichtbarer App
+     * zeigt der WebView sein eigenes In-App-Banner (kein Doppel, wie beim Anruf).
+     */
+    fun show(ctx: Context) {
+        ensureMessageChannel(ctx)
+
+        // Tippen öffnet die App. Payload markiert die Quelle, damit der WebView
+        // (sobald er lebt) zur Nachrichten-Ansicht navigieren kann — Inhalt steht
+        // nicht im Push, der echte Chat entsteht erst nach dem P2P-Reconnect.
+        val payload = JSONObject().put("type", "message").toString()
+        val click = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(AregolandFirebaseMessagingService.EXTRA_NOTIFICATION_PAYLOAD, payload)
+        }
+        val pi = PendingIntent.getActivity(
+            ctx, REQ_OPEN, click,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val notif = NotificationCompat.Builder(ctx, MESSAGE_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setColor(ContextCompat.getColor(ctx, R.color.aregoland_blue))
+            .setContentTitle(ctx.getString(R.string.app_name))
+            .setContentText(ctx.getString(R.string.msg_notification_body))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            // Folge-Wecksignale sollen nicht erneut tönen/vibrieren — eine
+            // gesammelte Meldung reicht, bis der Nutzer sie öffnet.
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .build()
+
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(MESSAGE_NOTIFICATION_ID, notif)
+    }
+
+    /** Räumt die Nachrichten-Benachrichtigung weg (z. B. wenn der Nutzer die App öffnet). */
+    fun cancel(ctx: Context) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(MESSAGE_NOTIFICATION_ID)
+    }
+
+    private fun ensureMessageChannel(ctx: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(MESSAGE_CHANNEL_ID) != null) return
+
+        // Kurzer NACHRICHTEN-Ton (TYPE_NOTIFICATION) — bewusst NICHT der
+        // Klingelton (TYPE_RINGTONE), den der Anruf-Kanal nutzt.
+        val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val attrs = AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .build()
+        val channel = NotificationChannel(
+            MESSAGE_CHANNEL_ID,
+            ctx.getString(R.string.msg_channel_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = ctx.getString(R.string.msg_channel_desc)
+            setSound(tone, attrs)
+            enableVibration(true)
+            // Kurzer Doppel-Impuls — deutlich kürzer als das Anruf-Muster.
+            vibrationPattern = longArrayOf(0, 250, 150, 250)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
+        }
+        nm.createNotificationChannel(channel)
+    }
+}

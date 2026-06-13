@@ -223,7 +223,7 @@ async function notifyOpenClients(message: unknown): Promise<boolean> {
 }
 
 self.addEventListener("push", (event) => {
-  let data: { _t?: string; room?: string } = {};
+  let data: { _t?: string; room?: string; kind?: string } = {};
   try {
     if (event.data) data = event.data.json();
   } catch {
@@ -277,12 +277,16 @@ self.addEventListener("push", (event) => {
     const firedReminders = await fireDueReminders();
     const visible = await notifyOpenClients({ type: "push-wakeup" });
     if (firedReminders === 0 && !visible) {
+      // 446d: Ein als Nachricht markiertes Wecksignal (kind:'message', gesetzt
+      // von /push/wakeup) zeigt — inhaltsfrei — „neue Nachricht"; sonst der
+      // generische Wecktext. Tippen öffnet die App, die per P2P nachzieht.
+      const isMessage = data.kind === "message";
       await self.registration.showNotification("Aregoland", {
-        body: "Es liegt etwas für dich an.",
+        body: isMessage ? "Du hast eine neue Nachricht." : "Es liegt etwas für dich an.",
         icon: "/favicon.ico",
         badge: "/pwa-192x192.png",
-        tag: "wakeup",
-        data: { type: "wakeup" },
+        tag: isMessage ? "message" : "wakeup",
+        data: { type: isMessage ? "message" : "wakeup" },
       });
     }
   })());

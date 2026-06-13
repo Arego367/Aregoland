@@ -12,6 +12,11 @@
     <!-- 440r: Sperrbildschirm-Deckblatt — bei gesperrtem Gerät nur der Anruf, Rest erst nach Entsperren -->
     <string name="call_locked_hint">Zum Annehmen das Gerät entsperren.</string>
 
+    <!-- Eingehende Nachricht (Aufgabe 446d) — inhaltsfrei, kurzer Nachrichten-Ton -->
+    <string name="msg_channel_name">Nachrichten</string>
+    <string name="msg_channel_desc">Meldet eingehende Nachrichten — auch auf dem Sperrbildschirm.</string>
+    <string name="msg_notification_body">Du hast eine neue Nachricht.</string>
+
     <!-- Akku-Optimierung-Ausnahme für zuverlässige Anrufe bei gesperrtem Handy (Aufgabe 435a) -->
     <string name="battery_opt_title">Anrufe auch bei gesperrtem Handy</string>
     <string name="battery_opt_message">Damit ein Anruf auch durchklingelt, wenn der Bildschirm aus oder gesperrt ist, darf Android Aregoland nicht in den Energiesparmodus schicken. Im nächsten Fenster bitte „Zulassen" wählen.</string>

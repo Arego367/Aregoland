@@ -170,7 +170,10 @@ try {
   assert(received !== null, '5 mock endpoint received POST');
   assertEq(received.headers['content-encoding'], 'aes128gcm', '5 content-encoding aes128gcm');
   assert(String(received.headers['authorization'] || '').startsWith('vapid t='), '5 vapid authorization header');
-  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup' }), '5 decrypted payload is wakeup signal');
+  // 446d: /push/wakeup markiert das Wecksignal als 'message' (inhaltsfrei, nur der
+  // Typ) — die native Hülle / der Service Worker zeigt damit bei gesperrtem Gerät
+  // „neue Nachricht". Weiterhin KEIN Absender, KEIN Text in der Nutzlast.
+  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message' }), '5 decrypted payload is message wakeup signal');
 
   console.log('\nALL PASS');
 } catch (e) {

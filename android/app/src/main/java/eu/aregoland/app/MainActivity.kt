@@ -287,6 +287,11 @@ class MainActivity : ComponentActivity() {
         // 440: App ist sichtbar — der FCM-Dienst unterdrückt jetzt die native
         // Anruf-Notification und überlässt dem In-App-Banner den Vortritt.
         isAppVisible.set(true)
+        // 446d: App ist offen — eine evtl. stehende inhaltsfreie Nachrichten-
+        // Benachrichtigung wegräumen. Der WebView verbindet P2P neu und zeigt den
+        // echten Chat samt ungelesener Nachrichten; das generische Banner hat sich
+        // damit erledigt.
+        MessageNotifier.cancel(applicationContext)
         val filter = IntentFilter().apply {
             addAction(AregolandFirebaseMessagingService.ACTION_NEW_TOKEN)
             addAction(AregolandFirebaseMessagingService.ACTION_WAKEUP)
