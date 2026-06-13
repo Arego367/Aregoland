@@ -8,7 +8,7 @@ import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadContactRequests } from "@/app/lib/contact-requests";
-import { resolveContactRequestName } from "@/app/lib/app-helpers";
+import { resolveContactRequestName, resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
 import i18n from "@/i18n/i18n";
 
@@ -240,6 +240,18 @@ export function buildMenschenEntries(): MenschenEntry[] {
   // Floating-Räume aus Pro-Raum-Setting (siehe Aufgabe 1021h) hinzufügen.
   for (const room of loadFloatingRoomEntries()) {
     byId.set(room.id, room);
+  }
+
+  // 445 (Forgejo #25): Letztes Sicherheitsnetz gegen die nackte Geräte-ID als
+  // Listen-Name. Trägt ein Person-Eintrag nach allen Überlagerungen noch seine
+  // rohe Geräte-ID als Namen (Kontakt ohne gepflegten Namen, kein geteiltes
+  // Profil, kein Verwalter-Name), löst ihn derselbe Resolver wie Chat-Kopf und
+  // Anruf-Banner auf: AL-ID als lesbare Notlösung, sonst „Unbekannt" — NIE die
+  // rohe ID. Greift am Lese-Pfad ohne Migration/Reset: ein bei Bestands-Nutzern
+  // gespeicherter Geräte-ID-Name verschwindet so beim nächsten Listen-Aufbau.
+  for (const entry of byId.values()) {
+    if (entry.kind !== "person" || entry.name !== entry.id) continue;
+    entry.name = resolveSenderDisplayName(entry.id);
   }
 
   // 293: Blockierte Einträge dauerhaft aus der Liste filtern. Der Block-Speicher
