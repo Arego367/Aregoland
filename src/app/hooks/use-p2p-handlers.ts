@@ -249,7 +249,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!isOpen) {
           incrementChatUnread(chatId);
           setTotalUnread(getTotalUnread());
-          const name = chat?.name ?? chatId;
+          // 444: Im Toast (und der System-Benachrichtigung) den lesbaren Namen
+          // zeigen, nie die rohe Geräte-ID. Für 1:1-Chats über den vollen
+          // Auflöser (verknüpftes Kind → Kontakt → geteiltes Profil → Chat →
+          // AL-ID → „Unbekannt", siehe resolveSenderDisplayName) — ein als
+          // Geräte-ID gespeicherter Chat-Name fällt damit auf AL-ID/Name zurück.
+          // Gruppen behalten ihren Gruppen-Namen.
+          const name = chat
+            ? (chat.isGroup ? chat.name : resolveSenderDisplayName(chat.id))
+            : chatId;
           const preview = msg.type === 'image' ? 'Bild'
             : msg.type === 'file' ? (msg.fileName ?? 'Datei')
             : msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
