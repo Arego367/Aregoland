@@ -12,7 +12,7 @@ import CollapsibleSection from './CollapsibleSection';
 import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
-import { isChildLocked } from '@/app/lib/child-lock';
+import { isChildLocked, isAccountUnverified } from '@/app/lib/child-lock';
 import { loadFsk } from '@/app/auth/fsk';
 import { sendSymPairing, sendContactRequest } from '@/app/lib/contact-pairing';
 import Button from './Button';
@@ -572,6 +572,10 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
       setError(t('childLock.addContactBlocked'));
       return;
     }
+    if (isAccountUnverified()) {
+      setError(t('verifyWall.socialBlocked'));
+      return;
+    }
     if (payload.exp < Date.now()) {
       setError(t('addContact.codeExpired'));
       return;
@@ -830,7 +834,7 @@ export function AddContactScreen({
   const [dir, setDir] = useState<DirectoryState>(EMPTY_DIRECTORY);
 
   const loadDirectory = useCallback(async () => {
-    if (!identity || isChildLocked()) return;
+    if (!identity || isChildLocked() || isAccountUnverified()) return;
     setDir((d) => ({ ...d, loading: true, error: '' }));
     try {
       // Leere Query = Browse-Modus: Server listet alle öffentlich auffindbaren

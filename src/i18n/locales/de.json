@@ -3718,6 +3718,9 @@
     "addContactTitle": "Geschütztes Konto",
     "addContactBlocked": "Neue Kontakte kann nur dein Verwalter für dich hinzufügen. Bitte ihn, den Kontakt für dich freizuschalten."
   },
+  "verifyWall": {
+    "socialBlocked": "Bestätige zuerst dein Konto — dann kannst du Kontakte hinzufügen, suchen und Häusern beitreten."
+  },
   "tasks": {
     "nudge": {
       "title1": "Kurzer Push",

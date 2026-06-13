@@ -40,6 +40,7 @@ import {
   getContactOutboxForTarget,
   loadContactOutbox,
 } from "@/app/lib/contact-outbox";
+import { isAccountUnverified } from "@/app/lib/child-lock";
 
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
 
@@ -269,6 +270,9 @@ export async function sendContactRequest(
   targetDeviceId: string,
 ): Promise<ContactRequestResult> {
   if (!identity) return { ok: false, reason: "failed" };
+  // Harte Mauer (441i): ein unbestätigtes Konto darf keine Kontakt-Anfragen
+  // senden — keine soziale Aktion vor dem Onboarding-Durchgang.
+  if (isAccountUnverified()) return { ok: false, reason: "failed" };
   // 374 (Punkt 2): Empfänger-Schlüssel kommt jetzt aus dem live gelernten
   // Identitäts-Schlüssel-Speicher (Anwesenheits-Signal, self-zertifizierend) —
   // NICHT mehr aus dem Server-Verzeichnis (`/directory/public-key` entfällt).

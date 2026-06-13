@@ -16,6 +16,7 @@ import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { getActiveAbsences } from "@/app/lib/member-absence";
+import { isAccountUnverified } from "@/app/lib/child-lock";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1938,10 +1939,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // damit der Beitritt überall identisch (und identisch kindgeschützt) läuft.
   const joinFromCode = useCallback(async (code: string): Promise<boolean> => {
     if (!code.trim()) return false;
+    // Harte Mauer (441i): ein unbestätigtes Konto tritt keinem Haus bei. Meldung
+    // setzen und als „erledigt" (true) zurückgeben, damit der Aufrufer nicht die
+    // generische „Code ungültig"-Meldung drüberschreibt.
+    if (isAccountUnverified()) {
+      setInviteScanError(t('verifyWall.socialBlocked'));
+      onShowToast?.(t('verifyWall.socialBlocked'), 'warning');
+      return true;
+    }
     const redeemed = await redeemInviteCode(code);
     if (redeemed) return true;
     return processInvitePayload(code);
-  }, [redeemInviteCode, processInvitePayload]);
+  }, [redeemInviteCode, processInvitePayload, t, onShowToast]);
 
   const handleScanInvite = async () => {
     if (!scanInput.trim()) return;
@@ -1987,9 +1996,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             scanner.stop().catch(() => {});
             inviteScannerRef.current = null;
             setInviteScanning(false);
-            // Registry-Lookup zuerst, dann Base64-Fallback
-            const redeemed = await redeemInviteCode(decoded);
-            if (!redeemed && !processInvitePayload(decoded)) {
+            // Registry-Lookup zuerst, dann Base64-Fallback — über joinFromCode,
+            // damit die harte Mauer (441i) auch beim Kamera-Scan greift.
+            if (!(await joinFromCode(decoded))) {
               setInviteScanError(t('spaces.inviteCodeInvalid'));
             }
           },
@@ -2005,7 +2014,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
       setInviteScanError("Kamera konnte nicht gestartet werden");
     }
-  }, [processInvitePayload]);
+  }, [joinFromCode, t]);
 
   const stopInviteScanner = useCallback(() => {
     inviteScannerRef.current?.stop().catch(() => {});

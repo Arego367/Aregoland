@@ -37,6 +37,7 @@ interface IdentityShape {
 
 interface FskShape {
   level?: number;
+  verified?: boolean;
 }
 
 /** True wenn das aktuelle Konto ein Kind-Konto ist (is_child=true oder accountType=child). */
@@ -56,6 +57,30 @@ export function loadFskLevel(): number {
     return typeof f.level === "number" ? f.level : 0;
   } catch {
     return 0;
+  }
+}
+
+/**
+ * Harte Mauer für UNbestätigte Konten (Aufgabe 441i — Aras-Entscheidung).
+ *
+ * Ein frisch erstelltes Konto trägt `verified=false`, solange es nicht durch
+ * eine der zwei Onboarding-Türen gegangen ist (EUDI-Verifikation → verified=true,
+ * oder Verwalter-Anbindung → der Verwalter setzt die FSK-Stufe). Bis dahin ist es
+ * „stumm": keine sozialen Aktionen (Kontakt einfügen, Suche, Anfragen, Haus-
+ * Beitritt). Die Sperre hängt am `verified`-Anker, NICHT an `is_child` — ein
+ * frisches Konto trägt das Kind-Flag nie, sickerte also bisher komplett durch
+ * (Befund Audit 441b). Auch die Rück-Sperre (Verwalter löst Kind) landet hier:
+ * das Konto fällt zurück auf verified=false und ist wieder stumm.
+ *
+ * Getrennt von {@link isChildLocked}: jenes regelt die Verwalter-Kontrolle eines
+ * bereits bestätigten Kind-Kontos; dieses hier ist die Grund-Mauer davor.
+ */
+export function isAccountUnverified(): boolean {
+  try {
+    const f: FskShape = JSON.parse(localStorage.getItem(FSK_KEY) ?? "{}");
+    return f.verified !== true;
+  } catch {
+    return true; // Unlesbarer Status = sicherheitshalber stumm
   }
 }
 

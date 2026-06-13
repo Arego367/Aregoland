@@ -12,7 +12,7 @@ import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
-import { isChildLocked } from "@/app/lib/child-lock";
+import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { Html5Qrcode } from "html5-qrcode";
 
@@ -268,6 +268,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const handleAddContact = () => {
     if (!identity || scanResult?.type !== "contact") return;
     if (isChildLocked()) { setScanError(t('childLock.addContactBlocked')); return; }
+    if (isAccountUnverified()) { setScanError(t('verifyWall.socialBlocked')); return; }
     const p = scanResult.payload;
     if (Date.now() > p.exp) { setScanError(t('addContact.codeExpired')); return; }
     if (isNonceUsed(p.n)) { setScanError(t('addContact.codeUsed')); return; }

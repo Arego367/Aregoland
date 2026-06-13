@@ -25,9 +25,6 @@ export interface FskStatus {
 
 const STORAGE_KEY = "aregoland_fsk";
 
-/** Gesperrte Features bei unverifiziertem FSK-Status. */
-export const FSK_LOCKED_FEATURES = ["menschen", "community", "world"] as const;
-
 /** Erstellt den initialen FSK-Status (FSK 0, nicht verifiziert). */
 export function initFsk(): FskStatus {
   const fsk: FskStatus = {
@@ -104,9 +101,9 @@ export function isFskVerified(fsk: FskStatus | null): boolean {
   return fsk.verified;
 }
 
-/** Prueft ob ein bestimmtes Feature durch FSK gesperrt ist. */
-export function isFeatureLocked(fsk: FskStatus | null, featureId: string): boolean {
-  if (!fsk) return true; // Kein FSK-Status = alles gesperrt
-  if (fsk.verified) return false;
-  return (FSK_LOCKED_FEATURES as readonly string[]).includes(featureId);
-}
+// Die harte Mauer für unbestätigte Konten (Aufgabe 441i) hängt am `verified`-
+// Anker und lebt als `isAccountUnverified()` in lib/child-lock.ts (dort, wo auch
+// die soziale Kind-Sperre wohnt und die Screens sie bereits beziehen). Die
+// frühere, nie verdrahtete `isFeatureLocked`/`FSK_LOCKED_FEATURES`-Logik (Kachel-
+// Sperre) wurde entfernt — Aras-Entscheidung: keine Kachel-Schlösser, nur die
+// Aktionen werden gegated.
