@@ -31,7 +31,7 @@ const ROOM_ID = [ID_A.deviceId, ID_B.deviceId].sort().join(':');
     localStorage.setItem('aregoland_chats', JSON.stringify(s.chats));
     localStorage.setItem('aregoland_fsk', JSON.stringify(s.fsk));
   }, {
-    identity: { deviceId: ID_A.deviceId, displayName: ID_A.displayName, publicKeyJwk: ID_A.publicKeyJwk, privateKeyJwk: ID_A.privateKeyJwk, createdAt: ID_A.createdAt, keyType: 'jwk', keyMaterial: 'software' },
+    identity: { deviceId: ID_A.deviceId, displayName: ID_A.displayName, publicKeyJwk: ID_A.publicKeyJwk, privateKeyJwk: ID_A.privateKeyJwk, createdAt: ID_A.createdAt, keyType: 'jwk', keyMaterial: 'software', is_child: false },
     contacts: [{ deviceId: ID_B.deviceId, displayName: ID_B.displayName, publicKeyJwk: ID_B.publicKeyJwk, addedAt: '2026-01-01T00:00:00.000Z' }],
     contactStatuses: { [ID_B.deviceId]: 'mutual' },
     chats: [{ id: ID_B.deviceId, name: ID_B.displayName, avatarUrl: '', isGroup: false, lastMessage: 'Test', time: '10:00', sortKey: 1700000000000, unreadCount: 0, roomId: ROOM_ID }],

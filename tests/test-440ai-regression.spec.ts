@@ -8,6 +8,7 @@
  * Echte ECDSA-P-256-Schlüssel, DeviceId = 24-hex-char SHA-256-Fingerabdruck.
  */
 
+import { webcrypto } from 'node:crypto';
 import { test, expect, chromium } from '@playwright/test';
 
 const DEV_URL = 'https://dev.aregoland.eu/';
@@ -18,30 +19,54 @@ const LAUNCH_ARGS = [
   '--ignore-certificate-errors',
 ];
 
-// ── Frisch generierte ECDSA-P-256-Schlüsselpaare (noch nie auf dem Dev-Server) ─
-// DeviceId = SHA-256(rawPublicKey).slice(0,12) als Hex (24 chars).
+// ── Identitäten: pro Testlauf frisch erzeugt ────────────────────────────────
+// Befund 440ak: feste, hartcodierte Geräte-IDs hinterlassen auf dem Signaling-
+// Server Alt-Signale (z.B. ein „hangup" aus einem früheren Lauf). Ein neuer Lauf
+// mit denselben IDs zieht dann das Alt-Signal und der Anrufer-Screen bricht
+// sofort mit „Keine Antwort" ab. Darum erzeugen wir je Anruf-Paar ein frisches
+// ECDSA-P-256-Schlüsselpaar.
+//
+// Die Geräte-ID ist NICHT frei wählbar: der Server zertifiziert sie selbst als
+// SHA-256(rawPublicKey).slice(0,12) in Hex (siehe src/app/auth/crypto.ts
+// deriveDeviceId + server.js deviceIdSelfCertifies). Eine reine Zufalls-ID würde
+// abgelehnt — wir müssen sie deshalb aus dem echten Schlüssel ableiten.
 
-const ID_A = {
-  deviceId: 'e8c281e46b12ae181da0e191',
-  displayName: 'Tester Alice',
-  publicKeyJwk: {"key_ops":["verify"],"ext":true,"kty":"EC","x":"3jimg1uWqu1nmLexOQwp-FltUOLHpq5hzOvfACBaSE8","y":"fETocWSBxDDFheafrFw9Xw1X2Yl58-wu2mXXFvGK0v8","crv":"P-256"},
-  privateKeyJwk: {"key_ops":["sign"],"ext":true,"kty":"EC","x":"3jimg1uWqu1nmLexOQwp-FltUOLHpq5hzOvfACBaSE8","y":"fETocWSBxDDFheafrFw9Xw1X2Yl58-wu2mXXFvGK0v8","crv":"P-256","d":"QkL-NuYW7IKqINxaWY8yfHr-FqJ5e9Ynlofud1D1o5k"},
-  createdAt: '2026-01-01T00:00:00.000Z',
-};
+const DEVICE_ID_BYTES = 12;
 
-const ID_B = {
-  deviceId: '6eab0f15c88315faf66fcaf8',
-  displayName: 'Tester Bob',
-  publicKeyJwk: {"key_ops":["verify"],"ext":true,"kty":"EC","x":"GPBOYzEQjm6ZoVmeV0Ti9Ej4jP_5Zh4m_rs8AFkfOp8","y":"wBQNHq_UVdGeQQIFJrGALiqrnzqsTy4GFuS3Ux0AGT8","crv":"P-256"},
-  privateKeyJwk: {"key_ops":["sign"],"ext":true,"kty":"EC","x":"GPBOYzEQjm6ZoVmeV0Ti9Ej4jP_5Zh4m_rs8AFkfOp8","y":"wBQNHq_UVdGeQQIFJrGALiqrnzqsTy4GFuS3Ux0AGT8","crv":"P-256","d":"cYwiIv9xm50FxSAuqXQdfPWlK06BEtk2kSBsQMgOvBo"},
-  createdAt: '2026-01-01T00:00:00.000Z',
-};
+interface Identity {
+  deviceId: string;
+  displayName: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+  createdAt: string;
+}
 
-const ROOM_ID = [ID_A.deviceId, ID_B.deviceId].sort().join(':');
+async function generateIdentity(displayName: string): Promise<Identity> {
+  const keyPair = await webcrypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const publicKeyJwk = await webcrypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const privateKeyJwk = await webcrypto.subtle.exportKey('jwk', keyPair.privateKey);
+  const raw = new Uint8Array(await webcrypto.subtle.exportKey('raw', keyPair.publicKey));
+  const hash = new Uint8Array(await webcrypto.subtle.digest('SHA-256', raw));
+  const deviceId = Array.from(hash.slice(0, DEVICE_ID_BYTES))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return {
+    deviceId,
+    displayName,
+    publicKeyJwk: publicKeyJwk as JsonWebKey,
+    privateKeyJwk: privateKeyJwk as JsonWebKey,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
+}
 
 // ── Shared Helpers ──────────────────────────────────────────────────────────
 
-function makeStorage(self: typeof ID_A, peer: typeof ID_B) {
+function makeStorage(self: Identity, peer: Identity) {
+  const roomId = [self.deviceId, peer.deviceId].sort().join(':');
   return {
     identity: {
       deviceId: self.deviceId,
@@ -51,6 +76,7 @@ function makeStorage(self: typeof ID_A, peer: typeof ID_B) {
       createdAt: self.createdAt,
       keyType: 'jwk',
       keyMaterial: 'software',
+      is_child: false,
     },
     contacts: [{
       deviceId: peer.deviceId,
@@ -68,7 +94,7 @@ function makeStorage(self: typeof ID_A, peer: typeof ID_B) {
       time: '10:00',
       sortKey: 1700000000000,
       unreadCount: 0,
-      roomId: ROOM_ID,
+      roomId,
     }],
     fsk: {
       level: 18,
@@ -79,7 +105,7 @@ function makeStorage(self: typeof ID_A, peer: typeof ID_B) {
   };
 }
 
-async function makeCtx(browser: import('@playwright/test').Browser, self: typeof ID_A, peer: typeof ID_B) {
+async function makeCtx(browser: import('@playwright/test').Browser, self: Identity, peer: Identity) {
   const ctx = await browser.newContext({
     ignoreHTTPSErrors: true,
     httpCredentials: HTTP_CREDS,
@@ -123,18 +149,27 @@ async function openAppAndChat(page: import('@playwright/test').Page, peerName: s
   const chatEntry = page.getByText(peerName, { exact: true }).first();
   await chatEntry.waitFor({ timeout: 15000 });
   await chatEntry.click();
-  await page.waitForTimeout(1000);
+
+  // Auf P2P-Verbindung warten (max 30s) — ohne die schlägt sendCallSignal fehl
+  const p2pReady = page.getByText('P2P · Ende-zu-Ende verschlüsselt').first();
+  await p2pReady.waitFor({ timeout: 30000 }).catch(() => {
+    console.warn('[TEST] P2P-Verbindung nach 30s noch nicht bereit');
+  });
+  await page.waitForTimeout(500);
 }
 
 async function setupBoth(browser: import('@playwright/test').Browser) {
-  const a = await makeCtx(browser, ID_A, ID_B);
-  const b = await makeCtx(browser, ID_B, ID_A);
+  // Frische Identitäten je Lauf — keine Alt-Signale auf dem Signaling-Server.
+  const idA = await generateIdentity('Tester Alice');
+  const idB = await generateIdentity('Tester Bob');
+  const a = await makeCtx(browser, idA, idB);
+  const b = await makeCtx(browser, idB, idA);
   const errors: string[] = [];
   a.page.on('console', m => { if (m.type() === 'error') errors.push('A: ' + m.text()); });
   b.page.on('console', m => { if (m.type() === 'error') errors.push('B: ' + m.text()); });
   await Promise.all([
-    openAppAndChat(a.page, ID_B.displayName),
-    openAppAndChat(b.page, ID_A.displayName),
+    openAppAndChat(a.page, idB.displayName),
+    openAppAndChat(b.page, idA.displayName),
   ]);
   return { a, b, errors };
 }
@@ -153,7 +188,7 @@ test('Fall 1+7: Audio-Anruf durch — beide aktiv, Anruf-Zeile im Chat', async (
     await a.page.waitForTimeout(2000);
 
     // B sieht Klingeln
-    const answerBtn = b.page.locator('[aria-label*="annehmen"]').or(b.page.getByText('Annehmen')).first();
+    const answerBtn = b.page.getByRole('button', { name: 'Annehmen' }).or(b.page.getByText('Annehmen')).first();
     await answerBtn.waitFor({ timeout: 20000 });
     await answerBtn.click();
 
@@ -164,7 +199,7 @@ test('Fall 1+7: Audio-Anruf durch — beide aktiv, Anruf-Zeile im Chat', async (
     expect(aActive || bActive, 'Anruf-Ansicht nach Annehmen').toBeTruthy();
 
     // A legt auf
-    const hangupA = a.page.locator('[aria-label*="auflegen"]').or(a.page.getByText('Auflegen')).or(a.page.locator('button[class*="red"]')).first();
+    const hangupA = a.page.getByRole('button', { name: 'Auflegen' }).or(a.page.getByText('Auflegen')).or(a.page.locator('button[class*="red"]')).first();
     await hangupA.click({ timeout: 10000 }).catch(() => {});
     await a.page.waitForTimeout(2000);
 
@@ -193,7 +228,7 @@ test('Fall 2+8: Video-Anruf — beide aktiv, Local-PiP vorhanden', async () => {
     await videoBtn.click();
     await a.page.waitForTimeout(2000);
 
-    const answerBtn = b.page.locator('[aria-label*="annehmen"]').or(b.page.getByText('Annehmen')).first();
+    const answerBtn = b.page.getByRole('button', { name: 'Annehmen' }).or(b.page.getByText('Annehmen')).first();
     await answerBtn.waitFor({ timeout: 20000 });
     await answerBtn.click();
 
@@ -203,7 +238,7 @@ test('Fall 2+8: Video-Anruf — beide aktiv, Local-PiP vorhanden', async () => {
     const pipVisible = await pip.isVisible({ timeout: 5000 }).catch(() => false);
     expect(pipVisible, 'Video-Element sichtbar').toBeTruthy();
 
-    const hangup = a.page.locator('[aria-label*="auflegen"]').or(a.page.getByText('Auflegen')).first();
+    const hangup = a.page.getByRole('button', { name: 'Auflegen' }).or(a.page.getByText('Auflegen')).first();
     await hangup.click({ timeout: 10000 }).catch(() => {});
   } finally {
     await browser.close();
@@ -221,11 +256,11 @@ test('Fall 3: A legt auf BEVOR B rangeht → B klingelt nicht mehr', async () =>
     await a.page.waitForTimeout(2000);
 
     // B klingelt
-    const ring = b.page.locator('[aria-label*="annehmen"]').or(b.page.getByText('Annehmen')).first();
+    const ring = b.page.getByRole('button', { name: 'Annehmen' }).or(b.page.getByText('Annehmen')).first();
     await ring.waitFor({ timeout: 20000 });
 
     // A legt auf (vor Annahme)
-    const hangupA = a.page.locator('[aria-label*="auflegen"]').or(a.page.getByText('Auflegen')).or(a.page.getByText('Abbrechen')).first();
+    const hangupA = a.page.getByRole('button', { name: 'Auflegen' }).or(a.page.getByText('Auflegen')).or(a.page.getByText('Abbrechen')).first();
     await hangupA.click({ timeout: 10000 });
     await a.page.waitForTimeout(3000);
 
@@ -247,13 +282,13 @@ test('Fall 4+9: B lehnt ab → A sieht "abgelehnt", Chat-Zeile bei B rot', async
     await audioBtn.click();
     await a.page.waitForTimeout(2000);
 
-    const rejectBtn = b.page.locator('[aria-label*="ablehnen"]').or(b.page.getByText('Ablehnen')).first();
+    const rejectBtn = b.page.getByRole('button', { name: 'Ablehnen' }).or(b.page.getByText('Ablehnen')).first();
     await rejectBtn.waitFor({ timeout: 20000 });
     await rejectBtn.click();
     await a.page.waitForTimeout(3000);
 
     // A: soll "abgelehnt" oder "Keine Antwort" zeigen oder zurück im Chat sein
-    const aIdle = !(await a.page.locator('[aria-label*="auflegen"]').isVisible({ timeout: 3000 }).catch(() => false));
+    const aIdle = !(await a.page.getByRole('button', { name: 'Auflegen' }).isVisible({ timeout: 3000 }).catch(() => false));
     expect(aIdle, 'A: noch im aktiven Anruf nach Ablehnung').toBeTruthy();
   } finally {
     await browser.close();
@@ -270,14 +305,14 @@ test('Fall 5: B nimmt nicht ab → Timeout nach ~30s, beide zurück', async () =
     await audioBtn.click();
 
     // B klingelt
-    const ring = b.page.locator('[aria-label*="annehmen"]').or(b.page.getByText('Annehmen')).first();
+    const ring = b.page.getByRole('button', { name: 'Annehmen' }).or(b.page.getByText('Annehmen')).first();
     await ring.waitFor({ timeout: 20000 });
 
     // 35s warten (Timeout ~30s)
     await a.page.waitForTimeout(35000);
 
     // A: kein Klingeln mehr
-    const aStillCalling = await a.page.locator('[aria-label*="auflegen"]').or(a.page.getByText('Auflegen')).isVisible({ timeout: 3000 }).catch(() => false);
+    const aStillCalling = await a.page.getByRole('button', { name: 'Auflegen' }).or(a.page.getByText('Auflegen')).isVisible({ timeout: 3000 }).catch(() => false);
     expect(aStillCalling, 'A: klingelt noch nach 35s').toBeFalsy();
 
     // B: kein Klingeln mehr
@@ -298,7 +333,7 @@ test('Fall 6: Mic-Toggle im aktiven Anruf', async () => {
     await audioBtn.click();
     await a.page.waitForTimeout(2000);
 
-    const answerBtn = b.page.locator('[aria-label*="annehmen"]').or(b.page.getByText('Annehmen')).first();
+    const answerBtn = b.page.getByRole('button', { name: 'Annehmen' }).or(b.page.getByText('Annehmen')).first();
     await answerBtn.waitFor({ timeout: 20000 });
     await answerBtn.click();
     await a.page.waitForTimeout(2000);
@@ -316,7 +351,7 @@ test('Fall 6: Mic-Toggle im aktiven Anruf', async () => {
     const stillActive = await a.page.locator('[class*="call"]').or(a.page.getByText(/\d:\d\d/)).isVisible({ timeout: 3000 }).catch(() => false);
     expect(stillActive, 'Nach Mic-Toggle kein aktiver Anruf mehr').toBeTruthy();
 
-    const hangup = a.page.locator('[aria-label*="auflegen"]').or(a.page.getByText('Auflegen')).first();
+    const hangup = a.page.getByRole('button', { name: 'Auflegen' }).or(a.page.getByText('Auflegen')).first();
     await hangup.click({ timeout: 10000 }).catch(() => {});
   } finally {
     await browser.close();
@@ -333,7 +368,7 @@ test('440ah-Regression: Verbindung 10s stabil nach Annahme', async () => {
     await audioBtn.click();
     await a.page.waitForTimeout(2000);
 
-    const answerBtn = b.page.locator('[aria-label*="annehmen"]').or(b.page.getByText('Annehmen')).first();
+    const answerBtn = b.page.getByRole('button', { name: 'Annehmen' }).or(b.page.getByText('Annehmen')).first();
     await answerBtn.waitFor({ timeout: 20000 });
     await answerBtn.click();
 
@@ -346,7 +381,7 @@ test('440ah-Regression: Verbindung 10s stabil nach Annahme', async () => {
       expect(bActive, `B: Verbindung nach ${(i+1)*2}s verloren`).toBeTruthy();
     }
 
-    const hangup = a.page.locator('[aria-label*="auflegen"]').or(a.page.getByText('Auflegen')).first();
+    const hangup = a.page.getByRole('button', { name: 'Auflegen' }).or(a.page.getByText('Auflegen')).first();
     await hangup.click({ timeout: 10000 }).catch(() => {});
   } finally {
     await browser.close();

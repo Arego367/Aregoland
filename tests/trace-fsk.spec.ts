@@ -43,6 +43,7 @@ const ROOM_ID = [ID_A_DEVICE_ID, ID_B_DEVICE_ID].sort().join(':');
       createdAt: '2026-01-01T00:00:00.000Z',
       keyType: 'jwk',
       keyMaterial: 'software',
+      is_child: false,
     },
     fsk: { level: 18, verified: true, verifiedAt: '2026-01-01T00:00:00.000Z', method: 'eudi', eudiHash: 'test-eudi-440ai' },
     contacts: [{ deviceId: ID_B_DEVICE_ID, displayName: 'Tester Bob', publicKeyJwk: {}, addedAt: '2026-01-01T00:00:00.000Z' }],
