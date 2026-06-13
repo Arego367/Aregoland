@@ -699,19 +699,31 @@ export default function ChatScreen({
     prevCallStateRef.current = callState;
   });
 
-  // Call-Signal Handler registrieren
+  // Call-Signal Handler registrieren.
+  // WICHTIG (440ah): Dieser Effekt darf während eines laufenden Anrufs NICHT
+  // ab- und neu registrieren. `recordingActions` wird vom useCallRecording-Hook
+  // bei jeder Änderung von callType/localStream/remoteStream/chatName neu erzeugt
+  // — alles Dinge, die sich MITTEN im Anruf ändern (Stream kommt an, Name löst
+  // spät auf). Stünde `recordingActions` in der Dep-Liste, würde der Handler in
+  // genau dieser Lücke kurz abgemeldet — und der eingehende ANSWER bzw. eine
+  // ICE-Kandidaten fielen durch (App-Fallback kennt nur offer/ice/hangup). Genau
+  // das ist der 440c-Fehler, nur von der ChatScreen-Seite. Darum hält ein Ref den
+  // jeweils aktuellen recordingActions, und der Effekt hängt nur an stabilen
+  // Werten (roomId, die memoisierten Register-Callbacks, der stabile CallManager).
+  const recordingActionsRef = useRef(recordingActions);
+  useEffect(() => { recordingActionsRef.current = recordingActions; }, [recordingActions]);
   useEffect(() => {
     const handler = (signal: CallSignal) => {
-      // Recording-Signale an den Hook weiterleiten
+      // Recording-Signale an den Hook weiterleiten (über Ref → kein Re-Subscribe)
       if (['record-request', 'record-accept', 'record-reject', 'record-stop'].includes(signal.action)) {
-        recordingActions.handleRecordingSignal(signal.action);
+        recordingActionsRef.current.handleRecordingSignal(signal.action);
         return;
       }
       cm.handleSignal(signal, (s) => sendCallSignalRef.current(s));
     };
     registerCallSignalHandler(handler);
     return () => unregisterCallSignalHandler();
-  }, [roomId, registerCallSignalHandler, unregisterCallSignalHandler, cm, recordingActions]);
+  }, [roomId, registerCallSignalHandler, unregisterCallSignalHandler, cm]);
 
   // Auto-Start Anruf (aus Kontakt-Detail oder MenschenScreen).
   // 1337: P2P-Verbindung kann bei frisch geöffnetem Chat noch nicht stehen.
