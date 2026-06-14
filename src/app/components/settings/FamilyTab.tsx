@@ -40,7 +40,7 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { recordGuardianAudit, getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
-import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
 import { resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
@@ -814,6 +814,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           ? { ...c, firstName: profile.firstName, lastName: profile.lastName, nickname: profile.nickname, displayName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') }
           : c
       ));
+      // 448ay: Das Kind steht auch als normaler Kontakt in der Menschen-Liste.
+      // Bisher aktualisierte das Profil-Speichern nur die Familien-Anzeige
+      // (linkedChildren), nicht den Kontakt-Eintrag — dort blieb die AL-ID/
+      // Geräte-ID als Name stehen. Den Anzeigenamen des Kontakts mitziehen, damit
+      // der eingetippte Name auch unter Menschen erscheint.
+      const childContactName = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim() || profile.nickname.trim();
+      if (childContactName) updateContactDisplayName(activeChild.child_id, childContactName);
       setChildNameSaving(false);
       setChildNameToast(true);
       setTimeout(() => setChildNameToast(false), 2500);
