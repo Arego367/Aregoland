@@ -222,6 +222,19 @@ export interface CallSignal {
   callType: 'audio' | 'video';
   sdp?: string;
   candidate?: RTCIceCandidateInit;
+  /**
+   * 448bs: Dedup-Kennung. Ein Anruf-Signal geht über ZWEI Wege raus — den
+   * direkten DataChannel UND den versiegelten Notweg-Relay über den Server. Beide
+   * tragen denselben Nonce; der Empfänger verarbeitet nur den ersten und verwirft
+   * jeden Doppelgänger (auch die 400-ms-Wiederholungen der Sende-Warteschlange).
+   */
+  nonce?: string;
+}
+
+/** 448bs: eindeutige Dedup-Kennung pro Anruf-Signal. */
+function genCallSignalNonce(): string {
+  try { return crypto.randomUUID(); }
+  catch { return `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 }
 
 type MessageCb = (roomId: string, msg: P2PIncomingMessage) => void;
@@ -522,6 +535,10 @@ export class P2PManager {
   private statusCb: StatusCb | null = null;
   private contactCb: ContactCb | null = null;
   private callSignalCb: CallSignalCb | null = null;
+  // 448bs: bereits verarbeitete Anruf-Signal-Nonces pro Room. Ein Signal kommt
+  // über zwei Wege (direkter DataChannel + versiegelter Notweg-Relay) und ggf.
+  // mehrfach (Sende-Wiederholungen) — nur der erste Doppelgänger wird verarbeitet.
+  private seenCallNonces = new Map<string, Set<string>>();
   private contactRemovedCb: ContactRemovedCb | null = null;
   private readReceiptCb: ReadReceiptCb | null = null;
   // 448ag: Zustell-Quittung. deliveryAckCb feuert, wenn der Empfänger den Empfang
@@ -1108,22 +1125,75 @@ export class P2PManager {
     } catch { return false; }
   }
 
-  /** Sendet ein Anruf-Signal verschlüsselt über den DataChannel */
+  /**
+   * Sendet ein Anruf-Signal Ende-zu-Ende versiegelt über ZWEI Wege (448bs):
+   *   1. den direkten verschlüsselten DataChannel (schnell, wenn die Leitung lebt),
+   *   2. den server-vermittelten Notweg-Relay über den Pair-Room-WS.
+   *
+   * Warum beides: Das Anruf-Aufbau-Signal (offer/answer/ice) ritt bisher NUR auf
+   * dem Chat-DataChannel. Friert Android die Hintergrund-WebView ein, meldet der
+   * Kanal sekundenlang „offen", ist aber tot — das Annehmen-Signal kam beim
+   * Anrufer nie an, der Anruf verschwand (448au/ay/bd). Der Notweg reicht dasselbe,
+   * mit der Pair-Session VERSIEGELTE Paket zusätzlich über den Server; der Server
+   * leitet nur den unlesbaren Block weiter und sieht NIE Klartext-SDP/ICE. Das
+   * Gespräch selbst bleibt direktes P2P. Der Empfänger dedupliziert über den Nonce,
+   * sodass der Doppelgänger genau einmal verarbeitet wird.
+   */
   async sendCallSignal(roomId: string, signal: CallSignal): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) {
-      console.warn('[P2P] sendCallSignal BLOCKED — channel:', c?.channel?.readyState, 'encryption:', !!c?.sessionKey || !!c?.signalSession);
+    if (!c) return false;
+    if (!signal.nonce) signal.nonce = genCallSignalNonce();
+    const haveSession = !!c.sessionKey || !!c.signalSession;
+    if (!haveSession) {
+      console.warn('[P2P] sendCallSignal BLOCKED — keine Pair-Session:', signal.action);
       return false;
     }
+
+    // Einmal versiegeln, denselben Block über beide Wege schicken — gleiche Bytes,
+    // damit der Empfänger ein Doppel sauber erkennt und der Krypto-Ratchet pro
+    // Signal nur einen Schritt macht.
+    let sealed: string;
     try {
       console.log('[P2P] sendCallSignal:', signal.action, 'callType:', signal.callType, 'sdp:', signal.sdp ? `${signal.sdp.length} chars` : 'none');
-      const encrypted = await this.encryptForConn(c, JSON.stringify(signal), 'call');
-      c.channel.send(encrypted);
-      return true;
+      sealed = await this.encryptForConn(c, JSON.stringify(signal), 'call');
     } catch (err) {
-      console.error('[P2P] sendCallSignal FEHLER:', err);
+      console.error('[P2P] sendCallSignal Versiegeln FEHLER:', err);
       return false;
     }
+
+    // Notweg: versiegelt über den Pair-Room-WS relayen. Greift auch, wenn der
+    // DataChannel gar nicht (mehr) offen ist — die Session lebt im Conn weiter.
+    if (c.ws?.readyState === WebSocket.OPEN) {
+      try { c.ws.send(JSON.stringify({ type: 'call_relay', payload: sealed })); }
+      catch (err) { console.warn('[P2P] sendCallSignal Notweg-Relay FEHLER:', err); }
+    }
+
+    // Direkter Weg: über den DataChannel, wenn er offen ist.
+    if (this.isEncryptionReady(c)) {
+      try {
+        c.channel.send(sealed);
+        return true;
+      } catch (err) {
+        console.error('[P2P] sendCallSignal DataChannel FEHLER:', err);
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 448bs: Anruf-Signal-Dedup. Liefert true, wenn der Nonce NEU ist (verarbeiten),
+   * false bei einem bereits gesehenen Doppelgänger (verwerfen) — deckt direkter
+   * DataChannel, Notweg-Relay und Sende-Wiederholungen gemeinsam ab.
+   */
+  private isNewCallSignal(roomId: string, nonce: string | undefined): boolean {
+    if (!nonce) return true; // alter Client ohne Nonce → nicht deduplizieren
+    let seen = this.seenCallNonces.get(roomId);
+    if (!seen) { seen = new Set(); this.seenCallNonces.set(roomId, seen); }
+    if (seen.has(nonce)) return false;
+    seen.add(nonce);
+    // Begrenzen — ein Anruf trägt ~15 Signale; 128 deckt mehrere Anrufe hintereinander.
+    if (seen.size > 128) seen.delete(seen.values().next().value as string);
+    return true;
   }
 
   // ── Gruppen-Fanout (1188) ──────────────────────────────────────────────────
@@ -1410,6 +1480,7 @@ export class P2PManager {
     c.pc?.close();
     c.ws?.close();
     this.conns.delete(roomId);
+    this.seenCallNonces.delete(roomId); // 448bs
   }
 
   /** Alle Verbindungen trennen */
@@ -1481,6 +1552,24 @@ export class P2PManager {
         if (msg.type === 'peer_left') {
           this.teardownPeer(c);
           this.setStatus(c, 'waiting');
+        }
+
+        // 448bs: versiegeltes Anruf-Signal über den Notweg-Relay. Der Server hat
+        // nur das unlesbare Paket weitergereicht (nie Klartext-SDP/ICE). Mit der
+        // Pair-Session entsiegeln und — wie der DataChannel-Weg — an den Anruf-
+        // Handler geben. Dedup per Nonce verhindert Doppel-Verarbeitung.
+        if (msg.type === 'call_relay') {
+          if (!c.sessionKey && !c.signalSession) return;
+          try {
+            const { text, innerMsg } = await this.decryptForConn(c, String(msg.payload ?? ''));
+            if (innerMsg?.t === 'call') {
+              const signal = JSON.parse(text) as CallSignal;
+              if (signal?._t === 'call' && this.isNewCallSignal(c.roomId, signal.nonce)) {
+                console.log('[P2P] Call-Signal empfangen (Notweg-Relay):', signal.action, 'callType:', signal.callType);
+                this.callSignalCb?.(c.roomId, signal);
+              }
+            }
+          } catch { /* Doppel einer Signal-Nachricht oder Session-Race → verwerfen */ }
         }
       };
 
@@ -1771,7 +1860,10 @@ export class P2PManager {
         } else if (msg.t === 'call') {
           try {
             const signal = JSON.parse(text) as CallSignal;
-            console.log('[P2P] Call-Signal empfangen:', signal.action, 'callType:', signal.callType, 'hasCb:', !!this.callSignalCb);
+            // 448bs: dasselbe Signal kommt evtl. auch über den Notweg-Relay —
+            // nur den ersten Doppelgänger verarbeiten.
+            if (!this.isNewCallSignal(c.roomId, signal.nonce)) return;
+            console.log('[P2P] Call-Signal empfangen (DataChannel):', signal.action, 'callType:', signal.callType, 'hasCb:', !!this.callSignalCb);
             this.callSignalCb?.(c.roomId, signal);
           } catch (err) { console.error('[P2P] Call-Signal parse Fehler:', err); }
         } else if (msg.t === 'contact_remove') {

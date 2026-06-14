@@ -309,4 +309,63 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
       }
     }
   });
+
+  /**
+   * 448bs — Notweg-Relay: Der direkte DataChannel ist tot (eingefrorene Android-
+   * WebView meldet „offen", verschluckt aber jeden Send), TROTZDEM verbindet der
+   * Anruf — über den server-vermittelten, Ende-zu-Ende versiegelten Notweg. Genau
+   * Aras' Symptom (448au/ay/bd): Kanal scheinbar offen, Annehmen-Signal verschwindet.
+   *
+   * Test-Trick (rein test-seitig, kein Produkt-Code): Nachdem P2P steht (Session
+   * etabliert), wird auf BEIDEN Seiten `RTCDataChannel.prototype.send` zu einem
+   * No-Op — jeder DataChannel-Send geht ins Leere, ohne zu werfen, exakt wie eine
+   * eingefrorene WebView. Der WS-Relay (WebSocket.send) bleibt unberührt. Käme das
+   * Signal NUR über den DataChannel, bliebe der Anruf hängen; er verbindet hier
+   * ausschließlich dank des Notwegs.
+   */
+  async function freezeDataChannel(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      // Sends ins Leere laufen lassen (kein Wurf) — wie eine eingefrorene WebView.
+      (RTCDataChannel.prototype as any).send = function () { /* verschluckt */ };
+    });
+  }
+
+  test('Notweg-Relay: DataChannel tot → Anruf verbindet trotzdem über den versiegelten Server-Relay (Aras 448au)', async ({ browser }) => {
+    const room = ['AC-CALLER-RLY', 'AC-CALLEE-RLY'].sort().join(':');
+    const caller = await setupParticipant(browser, { deviceId: 'AC-CALLER-RLY', displayName: 'Anrufer' }, 'AC-CALLEE-RLY', room);
+    const callee = await setupParticipant(browser, { deviceId: 'AC-CALLEE-RLY', displayName: 'Angerufener' }, 'AC-CALLER-RLY', room);
+
+    try {
+      // 1. P2P muss erst sauber stehen — die Session (Versiegelung) entsteht im
+      //    DataChannel-Handshake; der Notweg nutzt SIE, nicht den Kanal selbst.
+      expect(await waitP2PConnected(caller.page, 25_000), 'Anrufer-P2P verbindet').toBe(true);
+      expect(await waitP2PConnected(callee.page, 25_000), 'Angerufener-P2P verbindet').toBe(true);
+
+      // 2. Beide DataChannels „einfrieren": ab jetzt kommt KEIN Anruf-Signal mehr
+      //    über den direkten Kanal durch — nur noch der Notweg-Relay kann liefern.
+      await freezeDataChannel(caller.page);
+      await freezeDataChannel(callee.page);
+
+      // 3. Anrufen — der Offer kann nur über den Relay ankommen.
+      await startCall(caller.page, 'audio');
+      expect(await waitForState(callee.page, 'incoming', 15_000), 'Offer kommt über den Notweg-Relay an').toBe(true);
+
+      // 4. Annehmen — die Answer kann nur über den Relay zurück.
+      expect(await acceptCall(callee.page, 12_000), 'Annehmen greift').toBe(true);
+
+      // 5. KERN: beide Seiten werden aktiv, OBWOHL der direkte Kanal tot ist.
+      //    Der Anruf verschwindet NICHT mehr beim Anrufer.
+      expect(await waitForState(caller.page, 'active', 30_000), 'Anrufer wird aktiv (über Notweg)').toBe(true);
+      expect(await waitForState(callee.page, 'active', 30_000), 'Angerufener wird aktiv (über Notweg)').toBe(true);
+
+      // 6. Auflegen läuft ebenfalls über den Notweg.
+      await caller.page.evaluate(() => (window as any).__cm.hangup());
+      await sleep(1500);
+      expect(await getState(caller.page)).toBe('idle');
+      expect(await getState(callee.page)).toBe('idle');
+    } finally {
+      await caller.ctx.close();
+      await callee.ctx.close();
+    }
+  });
 });

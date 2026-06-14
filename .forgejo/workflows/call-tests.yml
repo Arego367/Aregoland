@@ -50,6 +50,8 @@ on:
       - 'src/app/components/ChatScreen.tsx'
       - 'tests/call-e2e.spec.ts'
       - 'tests/call-2ctx-e2e.spec.ts'
+      # 448bs: Gruppen-Anruf SDP/ICE-Versiegelung (zwei echte Kontexte + Server).
+      - 'tests/group-call-seal.spec.ts'
       - 'tests/call-log.smoke.mjs'
       - '.forgejo/workflows/call-tests.yml'
   workflow_dispatch:
@@ -97,7 +99,9 @@ jobs:
               #    eigenen Signaling-Server-Subprozess + WebRTC (WS-Signaling,
               #    DataChannel-Aufbau, Krypto-Konvergenz, Eltern-Kind, Banner-Annehmen).
               #    Genau die Schicht, die der Smoke umgeht und in der es real brach.
-              npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts --reporter=line
+              #  - group-call-seal.spec.ts : 448bs — Gruppen-Anruf, SDP/ICE versiegelt
+              #    über den echten Server (Server sieht keine IP), Mesh verbindet.
+              npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts --reporter=line
             ' 2>&1 | tee /tmp/call-e2e.log
 
       - name: Test rot → KZ-Aufgabe an Developer

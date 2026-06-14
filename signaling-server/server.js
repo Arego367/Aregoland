@@ -23362,7 +23362,13 @@ wss.on('connection', (ws, req) => {
         spaceId,
         fromId: session.device_id,
         targetId,
+        // 448bs: Der Server reicht den Aufbau-Zettel nur durch. `sealedSdp` ist
+        // Ende-zu-Ende versiegelt (AES-GCM unter dem Call-Sender-Key des Absenders)
+        // — der Server kann SDP/IP NICHT lesen. `sdp` (Klartext) bleibt für
+        // Alt-Clients; nach dem Rollout senden alle nur noch `sealedSdp`.
+        // undefined-Felder fallen bei JSON.stringify automatisch weg.
         sdp: msg.sdp,
+        sealedSdp: msg.sealedSdp,
         sdpType: msg.sdpType, // 'offer' | 'answer'
       });
       const targetWs = call.participants.get(targetId);
@@ -23385,7 +23391,10 @@ wss.on('connection', (ws, req) => {
         spaceId,
         fromId: session.device_id,
         targetId,
+        // 448bs: nur durchreichen. `sealedCandidate` ist versiegelt (IP/Port für
+        // den Server unlesbar); `candidate` (Klartext) nur noch für Alt-Clients.
         candidate: msg.candidate,
+        sealedCandidate: msg.sealedCandidate,
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);

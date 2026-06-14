@@ -26,6 +26,44 @@
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 
+// ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
+// Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
+// Gruppen-Anruf darf er die Aufbau-Zettel (SDP/ICE mit z.B. IP-Adressen) NICHT
+// mehr im Klartext sehen. Wir versiegeln sie mit AES-256-GCM unter dem Call-
+// Sender-Key des ABSENDERS (`call:<spaceId>`, 6.24-Verteilung). Der Empfänger
+// entsiegelt mit dem bereits Ende-zu-Ende verteilten Sender-Key des Absenders —
+// denselben Schlüssel, mit dem er ohnehin schon dessen Bild/Ton-Frames liest.
+// Der Server hat KEINEN Sender-Key → kann SDP/ICE nicht lesen. Das Gespräch
+// bleibt direktes P2P-Mesh zwischen den Geräten.
+interface SealedCallSignal { v: 1; iv: string; ct: string }
+
+function bytesToB64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function b64ToBytes(b64: string) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function sealCallSignal(keyBytes: Uint8Array, plaintext: string): Promise<SealedCallSignal> {
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(keyBytes), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plaintext));
+  return { v: 1, iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ct)) };
+}
+
+async function unsealCallSignal(keyBytes: Uint8Array, sealed: SealedCallSignal): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(keyBytes), 'AES-GCM', false, ['decrypt']);
+  const iv = b64ToBytes(sealed.iv);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, b64ToBytes(sealed.ct));
+  return new TextDecoder().decode(pt);
+}
+
 // ── Typen ───────────────────────────────────────────────────────────────────
 
 export type SpaceCallState = 'idle' | 'joining' | 'active' | 'leaving';
@@ -150,6 +188,12 @@ export class SpaceCallManager {
   private e2ee: SpaceCallE2EE | null = null;
   private e2eeUnsubscribe: (() => void) | null = null;
 
+  // 448bs: versiegelte SDP/ICE-Pakete, die noch nicht entsiegelt werden konnten,
+  // weil der Sender-Key des Absenders noch nicht eingetrudelt ist. Sobald ein
+  // Key-Wechsel kommt (subscribeKeyChanges → flushPendingSealedSignals), erneut
+  // versucht. Begrenzt, damit ein dauerhaft fehlender Key nicht unbegrenzt wächst.
+  private pendingSealedSignals: any[] = [];
+
   // 202g: liefert den Eigentums-Nachweis für die Call-WS-auth (Mitglieds-Gate).
   private authProvider: (() => Promise<CallAuthProof | null>) | null = null;
 
@@ -207,6 +251,57 @@ export class SpaceCallManager {
     return this.spaceId ? `call:${this.spaceId}` : null;
   }
 
+  // ── 448bs: SDP/ICE versiegeln/entsiegeln ──────────────────────────────────
+
+  /**
+   * Versiegelt einen Klartext (SDP oder ICE-Kandidat) mit unserem eigenen Call-
+   * Sender-Key. Liefert null, wenn (noch) kein Key da ist (z.B. E2EE aus) — der
+   * Aufrufer fällt dann auf Klartext zurück, damit der Anruf nie an der
+   * Versiegelung scheitert.
+   */
+  private async sealOutgoing(plaintext: string): Promise<SealedCallSignal | null> {
+    const ownKey = this.e2ee ? await this.e2ee.loadOwnKey().catch(() => null) : null;
+    if (!ownKey) return null;
+    try { return await sealCallSignal(ownKey, plaintext); }
+    catch { return null; }
+  }
+
+  /**
+   * Entsiegelt ein eingehendes SDP/ICE. Rückgabe:
+   *   - { text }      → Klartext liegt vor (entsiegelt oder Alt-Client-Klartext).
+   *   - 'buffer'      → versiegelt, aber Sender-Key des Absenders fehlt noch →
+   *                     der Aufrufer puffert und versucht es beim Key-Wechsel erneut.
+   *   - null          → nichts Brauchbares (verwerfen).
+   */
+  private async resolveIncoming(fromId: string, sealed: unknown, plain: unknown): Promise<{ text: string } | 'buffer' | null> {
+    if (sealed && typeof sealed === 'object') {
+      const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(fromId).catch(() => null) : null;
+      if (!peerKey) return 'buffer';
+      try { return { text: await unsealCallSignal(peerKey, sealed as SealedCallSignal) }; }
+      catch { return null; } // mit dem Key nicht entsiegelbar → verwerfen
+    }
+    // Abwärtskompatibel / degradiert (E2EE aus): unversiegelter Klartext.
+    if (typeof plain === 'string') return { text: plain };
+    return null;
+  }
+
+  /** 448bs: einen versiegelten SDP/ICE-Block puffern, bis der Sender-Key da ist. */
+  private bufferSealedSignal(msg: any): void {
+    if (this.pendingSealedSignals.length >= 200) this.pendingSealedSignals.shift();
+    this.pendingSealedSignals.push(msg);
+  }
+
+  /** 448bs: gepufferte versiegelte SDP/ICE erneut zustellen (nach Key-Wechsel). */
+  private flushPendingSealedSignals(): void {
+    if (!this.pendingSealedSignals.length) return;
+    const pending = this.pendingSealedSignals;
+    this.pendingSealedSignals = [];
+    for (const msg of pending) {
+      if (msg.type === 'space_call_sdp') void this.handleSdp(msg);
+      else if (msg.type === 'space_call_ice') void this.handleIce(msg);
+    }
+  }
+
   // ── State-Machine ─────────────────────────────────────────────────────
 
   private setState(s: SpaceCallState) {
@@ -258,6 +353,9 @@ export class SpaceCallManager {
       this.e2eeUnsubscribe = this.e2ee.subscribeKeyChanges((changedChannel) => {
         if (changedChannel != null && changedChannel !== myChannel) return;
         void this.refreshAllPeerKeys();
+        // 448bs: ein neu eingetroffener Sender-Key kann gepufferte, bisher nicht
+        // entsiegelbare SDP/ICE-Pakete jetzt verwertbar machen.
+        this.flushPendingSealedSignals();
       });
     }
 
@@ -545,23 +643,30 @@ export class SpaceCallManager {
     // E2EE: per-Peer keying ueber Insertable Streams
     await this.setupInsertableStreams(meshPeer);
 
-    // Offer erstellen und senden
+    // Offer erstellen und senden — 448bs: SDP versiegelt, Server sieht keine IP.
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
 
+    const sealedSdp = await this.sealOutgoing(offer.sdp ?? '');
     this.wsSend({
       type: 'space_call_sdp',
       spaceId: this.spaceId,
       targetId: peerId,
-      sdp: offer.sdp,
       sdpType: 'offer',
+      ...(sealedSdp ? { sealedSdp } : { sdp: offer.sdp }),
     });
   }
 
   private async handleSdp(msg: any) {
     const fromId = msg.fromId as string;
     const sdpType = msg.sdpType as 'offer' | 'answer';
-    const sdp = msg.sdp as string;
+
+    // 448bs: SDP entsiegeln (oder Alt-Client-Klartext). Fehlt der Sender-Key des
+    // Absenders noch, puffern und beim nächsten Key-Wechsel erneut versuchen.
+    const resolved = await this.resolveIncoming(fromId, msg.sealedSdp, msg.sdp);
+    if (resolved === 'buffer') { this.bufferSealedSignal(msg); return; }
+    if (!resolved) return;
+    const sdp = resolved.text;
 
     if (sdpType === 'offer') {
       // Incoming Offer — erstelle Answer
@@ -600,12 +705,13 @@ export class SpaceCallManager {
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
 
+      const sealedSdp = await this.sealOutgoing(answer.sdp ?? '');
       this.wsSend({
         type: 'space_call_sdp',
         spaceId: this.spaceId,
         targetId: fromId,
-        sdp: answer.sdp,
         sdpType: 'answer',
+        ...(sealedSdp ? { sealedSdp } : { sdp: answer.sdp }),
       });
 
       this.emitParticipants();
@@ -625,7 +731,15 @@ export class SpaceCallManager {
 
   private async handleIce(msg: any) {
     const fromId = msg.fromId as string;
-    const candidate = msg.candidate as RTCIceCandidateInit;
+
+    // 448bs: ICE-Kandidat entsiegeln (oder Alt-Client-Klartext); fehlt der
+    // Sender-Key des Absenders, puffern und beim Key-Wechsel erneut versuchen.
+    const resolved = await this.resolveIncoming(fromId, msg.sealedCandidate, msg.candidate);
+    if (resolved === 'buffer') { this.bufferSealedSignal(msg); return; }
+    if (!resolved) return;
+    let candidate: RTCIceCandidateInit;
+    try { candidate = msg.sealedCandidate ? JSON.parse(resolved.text) : (msg.candidate as RTCIceCandidateInit); }
+    catch { return; }
 
     const peer = this.meshPeers.get(fromId);
     if (!peer) return;
@@ -668,12 +782,17 @@ export class SpaceCallManager {
 
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) {
-        this.wsSend({
-          type: 'space_call_ice',
-          spaceId: this.spaceId,
-          targetId: deviceId,
-          candidate: candidate.toJSON(),
-        });
+        // 448bs: ICE-Kandidat versiegeln — er trägt IP/Port, die der Server nicht
+        // sehen soll. JSON-String wird versiegelt; fehlt der eigene Key, Klartext.
+        void (async () => {
+          const sealedCandidate = await this.sealOutgoing(JSON.stringify(candidate.toJSON()));
+          this.wsSend({
+            type: 'space_call_ice',
+            spaceId: this.spaceId,
+            targetId: deviceId,
+            ...(sealedCandidate ? { sealedCandidate } : { candidate: candidate.toJSON() }),
+          });
+        })();
       }
     };
 
@@ -1002,15 +1121,16 @@ export class SpaceCallManager {
       // PC-Aufbau-Sender — sonst geht er unverschluesselt raus und die Gegenseite
       // verwirft den Frame (AES-GCM-Auth-Fehler).
       this.attachEncryptWorker(peer, sender, ownKey);
-      // Renegotiation noetig — neuen Offer erstellen
+      // Renegotiation noetig — neuen Offer erstellen (448bs: SDP versiegelt)
       const offer = await peer.pc.createOffer();
       await peer.pc.setLocalDescription(offer);
+      const sealedSdp = await this.sealOutgoing(offer.sdp ?? '');
       this.wsSend({
         type: 'space_call_sdp',
         spaceId: this.spaceId,
         targetId: peer.deviceId,
-        sdp: offer.sdp,
         sdpType: 'offer',
+        ...(sealedSdp ? { sealedSdp } : { sdp: offer.sdp }),
       });
     }
   }
