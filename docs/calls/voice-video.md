@@ -9,7 +9,7 @@ Echtzeit-Sprach- und Videoanrufe ueber WebRTC mit Kamera- und Mikrofon-Steuerung
 ## Code-Anker
 - **UI:** `src/app/components/CallOverlay.tsx` — Anruf-Overlay mit Controls (Mikrofon, Kamera, Auflegen)
 - **P2P:** `src/app/lib/p2p-manager.ts` — MediaStream-Handling, ICE-Server-Config
-- **WebRTC:** `src/app/lib/p2p-webrtc.ts` — `sendCallSignal()` im useP2PChat-Hook
+- **Anruf-Logik:** `src/app/lib/call-manager.ts` — `CallManager` State-Machine; `src/app/lib/p2p-manager.ts` — `sendCallSignal()` (Signale ueber den verschluesselten DataChannel)
 - **Chat-Integration:** `src/app/components/ChatScreen.tsx` — Anruf-Buttons im Chat
 
 ## Datenfluss

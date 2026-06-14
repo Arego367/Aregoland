@@ -8,7 +8,7 @@ WebSocket-basierter Signaling-Dienst fuer den Aufbau von WebRTC-Verbindungen. Ve
 
 ## Code-Anker
 - **Client-Logik:** `src/app/lib/p2p-manager.ts` — WebSocket-Verbindung zu `/ws-signal`
-- **Hook:** `src/app/lib/p2p-webrtc.ts` — Signaling-Integration in `useP2PChat()`
+- **Komponenten-Integration:** `src/app/hooks/use-inbox-listener.ts` — verarbeitet die Signaling-/Presence-Events des Servers (auth_ok, contact_reverse u.a.)
 - **Server:** Node.js Signaling-Server (Docker-Container auf Hetzner VPS)
 
 ## Datenfluss

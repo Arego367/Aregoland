@@ -8,7 +8,7 @@ Austausch von Dateien zwischen Kontakten ueber P2P-Verbindung.
 
 ## Code-Anker
 - **UI:** `src/app/components/DocumentsScreen.tsx` — Platzhalter-UI mit Upload-Button (noch nicht funktional)
-- **P2P-Transfer:** `src/app/lib/p2p-webrtc.ts` — `sendP2PFile()` (Grundinfrastruktur vorhanden)
+- **P2P-Transfer:** `src/app/lib/p2p-manager.ts` — `sendFile()` (Chunk-Uebertragung, Grundinfrastruktur vorhanden)
 
 ## Geplante Features
 - Dateiverwaltung mit Ordnerstruktur

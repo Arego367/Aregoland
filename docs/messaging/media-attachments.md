@@ -8,7 +8,7 @@ Versand von Bildern und Dateien innerhalb von Chat-Nachrichten ueber P2P.
 
 ## Code-Anker
 - **UI:** `src/app/components/ChatScreen.tsx` — Datei-Upload-Button, Medien-Vorschau im Chat
-- **P2P-Transfer:** `src/app/lib/p2p-webrtc.ts` — `sendP2PFile()` Funktion im useP2PChat-Hook
+- **P2P-Transfer:** `src/app/lib/p2p-manager.ts` — `sendFile()` (Chunk-Uebertragung ueber den DataChannel)
 - **Verschluesselung:** `src/app/lib/p2p-crypto.ts` — Dateien werden wie Nachrichten E2E verschluesselt
 
 ## Datenfluss

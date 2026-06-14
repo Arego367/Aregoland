@@ -8,8 +8,8 @@ Verwaltet den Lebenszyklus von WebRTC-Verbindungen zwischen Peers fuer Echtzeit-
 
 ## Code-Anker
 - **Logik:** `src/app/lib/p2p-manager.ts` — P2PManager-Klasse, Multi-Connection-Architektur (eine RTCPeerConnection pro Kontakt)
-- **React-Hook:** `src/app/lib/p2p-webrtc.ts` — `useP2PChat()` Hook fuer Komponenten-Integration
-- **Typen:** `src/app/types.ts` — P2PStatus, P2PIncomingMessage, P2PIdentityInfo
+- **Komponenten-Integration:** `src/app/hooks/use-p2p-handlers.ts`, `src/app/hooks/use-inbox-listener.ts` — registrieren die Handler am `P2PManager`-Singleton
+- **Typen:** `src/app/lib/p2p-manager.ts` — `P2PStatus`, `P2PIncomingMessage`, `P2PIdentityInfo`, `CallSignal`
 
 ## Datenfluss
 1. Client verbindet per WebSocket zu `/ws-signal` (Signaling-Server)
@@ -24,7 +24,7 @@ Verwaltet den Lebenszyklus von WebRTC-Verbindungen zwischen Peers fuer Echtzeit-
 ## Schluessel-Exports
 - `P2PManager` — Klasse: verwaltet mehrere gleichzeitige Peer-Verbindungen
 - `buildIceServers()` — TURN-Server-Konfiguration (coturn, Port 3478/5349)
-- `useP2PChat()` — React-Hook: Status, sendMessage, sendFile, registerHandler
+- `P2PManager`-Methoden: `send()`, `sendFile()`, `sendCallSignal()`, `onCallSignal()` — Nachrichten/Dateien/Anruf-Signale ueber den DataChannel
 
 ## Abhaengigkeiten
 - Nutzt: [E2E-Verschluesselung](e2e-encryption.md), [Signaling](signaling.md)
