@@ -387,7 +387,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                     sortKey: Date.now(), unreadCount: 0,
                   });
                 }
-                manager.connect(rid);
+                manager.ensureFreshConnection(rid);
                 changed = true;
               } else if (existing && (!existing.displayName?.trim() || existing.displayName === fc.deviceId) && familyName !== fc.deviceId) {
                 // 417k: Bestands-Kontakt nachbessern. Ein zuvor (z.B. über
@@ -1633,7 +1633,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   sortKey: Date.now(), unreadCount: 0,
                 });
               }
-              manager.connect(rid);
+              manager.ensureFreshConnection(rid);
             }
 
             setContactsVersion((v) => v + 1);
@@ -1888,7 +1888,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   sortKey: Date.now(), unreadCount: 0,
                 });
               }
-              manager.connect(rid);
+              manager.ensureFreshConnection(rid);
             }
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
@@ -1905,14 +1905,32 @@ export function useInboxListener(args: InboxListenerArgs) {
         const prevStatus = getContactStatus(p.deviceId);
         const rid = identity ? deriveRoomId(identity.deviceId, p.deviceId) : null;
         // 417n: rohe Geräte-ID als „Name" → AL-ID statt langer Hex-ID anzeigen.
-        const pName = shareDisplayName(p);
+        // 448bd: saveContact ist Last-Write-Wins über addedAt — jeder
+        // contact_reverse trägt „jetzt" und gewinnt damit IMMER, und der volle
+        // Record-Ersatz verlöre auch eine bereits bekannte AL-ID. Ein eintreffender
+        // Payload OHNE echten Namen (z.B. Verwalter/Kind ohne gesetzten Namen, der
+        // seine Geräte-ID als displayName trägt) darf einen schon gesetzten echten
+        // Namen NICHT überschreiben (Aras: „eine weile vorher war der Name dran,
+        // dann wurde er zur Geräte-ID"). Bekannte AL-ID erhalten.
+        const existingReverseContact = loadContacts().find((c) => c.deviceId === p.deviceId);
+        const mergedAlId = p.al_id?.trim() || existingReverseContact?.alId;
+        const incomingName = shareDisplayName(p);
+        const existingRealName =
+          existingReverseContact?.displayName?.trim() &&
+          existingReverseContact.displayName !== p.deviceId
+            ? existingReverseContact.displayName
+            : '';
+        const pName =
+          incomingName !== p.deviceId
+            ? incomingName
+            : existingRealName || mergedAlId || p.deviceId;
 
         saveContact({
           deviceId: p.deviceId,
           displayName: pName,
           publicKeyJwk: p.publicKeyJwk,
           addedAt: new Date().toISOString(),
-          ...(p.al_id ? { alId: p.al_id } : {}),
+          ...(mergedAlId ? { alId: mergedAlId } : {}),
         });
 
         if (isFamily) {
@@ -1936,7 +1954,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 sortKey: Date.now(), unreadCount: 0,
               });
             }
-            manager.connect(rid);
+            manager.ensureFreshConnection(rid);
           }
         } else if (prevStatus === 'removed') {
           updateContactStatus(p.deviceId, 'pending');
@@ -1950,7 +1968,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               status: 'read', type: 'text',
             });
             saveHistory(rid, history);
-            manager.connect(rid);
+            manager.ensureFreshConnection(rid);
           }
         } else if (prevStatus === 'mutual') {
           // Bereits gegenseitig → nichts ändern
@@ -1969,7 +1987,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 sortKey: Date.now(), unreadCount: 0,
               });
             }
-            manager.connect(rid);
+            manager.ensureFreshConnection(rid);
           }
         }
 

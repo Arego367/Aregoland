@@ -219,24 +219,33 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     return;
   }
   const profiles = loadChildProfiles();
+  // 448bd: bisher gecachte Kinder, um einen zuvor bekannten echten Namen / eine
+  // bekannte AL-ID / einen gelernten Schlüssel NICHT zurückzustufen, wenn der
+  // Server sie (A3-Privacy) nicht mehr liefert und der lokale Profil-Cache gerade
+  // leer ist (z.B. nach Konto-Reset oder auf einem Zweitgerät).
+  const previous = loadLinkedChildren();
   const cleaned: CachedLinkedChild[] = [];
   for (const raw of rawList as RawLinkedChild[]) {
     if (!raw || typeof raw.child_id !== 'string' || !raw.child_id) continue;
     const childId = raw.child_id;
+    const prev = previous.find((c) => c.childId === childId);
     const serverName = resolveServerName(raw);
     const profileName = profiles[childId] ? deriveProfileName(profiles[childId]) : '';
+    const prevRealName =
+      prev?.displayName?.trim() && prev.displayName !== childId ? prev.displayName : '';
     // 417: ohne Name fällt die Anzeige auf die öffentliche AL-ID, erst zuletzt
-    // auf die interne Geräte-ID (childId).
-    const fallbackName = serverName || profileName || raw.al_id || childId;
+    // auf die interne Geräte-ID (childId). 448bd: ein vorher gesetzter echter Name
+    // gewinnt vor dem Fallback auf AL-ID/Geräte-ID.
+    const fallbackName = serverName || profileName || prevRealName || raw.al_id || prev?.alId || childId;
     cleaned.push({
       childId,
       displayName: fallbackName,
-      firstName: raw.firstName ?? profiles[childId]?.firstName,
-      lastName: raw.lastName ?? profiles[childId]?.lastName,
-      nickname: raw.nickname ?? profiles[childId]?.nickname,
-      alId: raw.al_id ?? null,
-      publicKeyJwk: raw.public_key_jwk ?? null,
-      fsk_stufe: typeof raw.fsk_stufe === 'number' ? raw.fsk_stufe : undefined,
+      firstName: raw.firstName ?? profiles[childId]?.firstName ?? prev?.firstName,
+      lastName: raw.lastName ?? profiles[childId]?.lastName ?? prev?.lastName,
+      nickname: raw.nickname ?? profiles[childId]?.nickname ?? prev?.nickname,
+      alId: raw.al_id ?? prev?.alId ?? null,
+      publicKeyJwk: raw.public_key_jwk ?? prev?.publicKeyJwk ?? null,
+      fsk_stufe: typeof raw.fsk_stufe === 'number' ? raw.fsk_stufe : prev?.fsk_stufe,
     });
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));

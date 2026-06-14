@@ -1,12 +1,25 @@
 import { useState, useEffect, forwardRef } from "react";
 import type { ButtonHTMLAttributes } from "react";
+import { loadAlId } from "@/app/auth/identity";
 
 function loadAvatar(): { avatarBase64: string | null; initials: string } {
   try {
     const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
     const identity = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-    const firstName = profile.firstName ?? identity.displayName?.split(" ")[0] ?? "";
-    const lastName = profile.lastName ?? identity.displayName?.split(" ").slice(1).join(" ") ?? "";
+    // 448bd: Ohne gesetzten Namen trägt identity.displayName die rohe Geräte-ID
+    // (Hex) — die Initialen wären dann Hex-Zeichen (Aras: „zeigt Anfang der
+    // Geräte-ID, nicht die AL-ID"). Stattdessen die öffentliche AL-ID nehmen,
+    // wie überall sonst, wo früher die Geräte-ID stand.
+    const hasRealName =
+      !!profile.firstName ||
+      (!!identity.displayName && identity.displayName !== identity.deviceId);
+    const nameSource = hasRealName
+      ? (profile.firstName
+          ? `${profile.firstName} ${profile.lastName ?? ""}`
+          : identity.displayName)
+      : (loadAlId() ?? "");
+    const firstName = nameSource.split(" ")[0] ?? "";
+    const lastName = nameSource.split(" ").slice(1).join(" ") ?? "";
     const i1 = (firstName[0] ?? "").toUpperCase();
     const i2 = (lastName[0] ?? firstName[1] ?? "").toUpperCase();
     return { avatarBase64: profile.avatarBase64 ?? null, initials: i1 + i2 };
@@ -28,7 +41,15 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
     useEffect(() => {
       const refresh = () => setAvatar(loadAvatar());
       window.addEventListener("storage", refresh);
-      return () => window.removeEventListener("storage", refresh);
+      // 448bd: same-tab Aktualisierung — die AL-ID/das Profil kommt oft erst nach
+      // dem ersten Server-Kontakt rein (`storage` feuert nicht im selben Tab).
+      window.addEventListener("aregoland-al-id-updated", refresh);
+      window.addEventListener("aregoland-profile-updated", refresh);
+      return () => {
+        window.removeEventListener("storage", refresh);
+        window.removeEventListener("aregoland-al-id-updated", refresh);
+        window.removeEventListener("aregoland-profile-updated", refresh);
+      };
     }, []);
 
     return (

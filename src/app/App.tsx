@@ -215,6 +215,9 @@ export default function App() {
   useEffect(() => { activeChatDataRef.current = activeChatData; }, [activeChatData]);
   const currentScreenRef = useRef(currentScreen);
   useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
+  // 448bd: Ref auf openChat, damit der „neue Nachricht"-Toast (use-p2p-handlers,
+  // vor openChat instanziiert) beim Antippen direkt in den Chat führen kann.
+  const openChatRef = useRef<((chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => void) | null>(null);
 
   // 440: Stabile Identitäten für die Handler-Registrierung des ChatScreen.
   // Diese Funktionen schreiben nur in einen Ref — als Inline-Pfeilfunktionen wären
@@ -298,6 +301,7 @@ export default function App() {
     setP2PStatuses, setToast, setChatListVersion, setContactsVersion,
     setIncomingCall, setTotalUnread,
     handleContactRemovedByPeer, updateContactStatus,
+    openChatRef,
   });
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
@@ -751,6 +755,8 @@ export default function App() {
       }
     }
   };
+  // 448bd: Ref laufend aktuell halten (Toast-Klick → Chat öffnen).
+  openChatRef.current = openChat;
 
   const handleStartChat = (contact: import("@/app/types").Contact) => {
     const currentIdentity = identity ?? loadIdentity();

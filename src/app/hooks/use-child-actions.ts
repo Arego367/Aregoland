@@ -194,7 +194,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         sortKey: Date.now(), unreadCount: 0,
       });
     }
-    manager.connect(rid);
+    // 448bd: frische Verbindung erzwingen — ein toter Pair-Room-Socket (häufig
+    // direkt nach Verknüpfen/Reset) würde sonst von connect() per Early-Return
+    // übersprungen, der Anruf-/Chat-Kanal käme nie hoch.
+    manager.ensureFreshConnection(rid);
     setContactsVersion(v => v + 1);
     setChatListVersion(v => v + 1);
     return true;

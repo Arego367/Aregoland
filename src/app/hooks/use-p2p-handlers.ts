@@ -142,6 +142,9 @@ export interface UseP2PHandlersArgs {
   setTotalUnread: (n: number) => void;
   handleContactRemovedByPeer: (deviceId: string, displayName: string, roomId: string | null) => void;
   updateContactStatus: (deviceId: string, status: ContactStatus) => void;
+  // 448bd: Tippen auf den „neue Nachricht"-Toast soll direkt in den Chat führen.
+  // Über einen Ref, weil openChat in App.tsx erst nach diesem Hook definiert wird.
+  openChatRef: MutableRefObject<((chatId: string, data: ActiveChatData) => void) | null>;
 }
 
 /**
@@ -173,6 +176,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     setTotalUnread,
     handleContactRemovedByPeer,
     updateContactStatus,
+    openChatRef,
   } = args;
 
   useEffect(() => {
@@ -269,7 +273,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 446f: Ein stummgeschalteter Chat meldet sich GAR NICHT — auch nicht
           // mit dem In-App-Toast (der Ungelesen-Zähler oben läuft still weiter).
           const muted = isChatMuted(chat?.id ?? null);
-          if (!muted) setToast({ text: `${name}: ${preview}`, type: 'info' });
+          // 448bd: Tippen auf den Toast öffnet direkt den passenden Chat.
+          const openThisChat = chat
+            ? () => {
+                openChatRef.current?.(chat.id, {
+                  id: chat.id,
+                  name: chat.isGroup ? chat.name : name,
+                  avatarUrl: chat.avatarUrl ?? '',
+                  isGroup: chat.isGroup,
+                  roomId: chat.roomId,
+                });
+                setToast(null);
+              }
+            : undefined;
+          if (!muted) setToast({ text: `${name}: ${preview}`, type: 'info', onClick: openThisChat });
           // 446f: getEffectiveDndForSender bündelt Stummschaltung, Ruhezeiten
           // (eigen + Verwalter) und Kalender-Block-DND — 'silent' unterdrückt
           // Ton, Vibration und System-Benachrichtigung.
@@ -925,7 +942,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const preview = msg.type === 'image' ? 'Bild'
           : msg.type === 'file' ? (msg.fileName ?? 'Datei')
           : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
-        setToast({ text: `${groupName} · ${senderLabel}: ${preview}`, type: 'info' });
+        // 448bd: Tippen auf den Gruppen-Toast öffnet die Gruppe.
+        setToast({
+          text: `${groupName} · ${senderLabel}: ${preview}`,
+          type: 'info',
+          onClick: () => {
+            openChatRef.current?.(groupRoomId, {
+              id: groupRoomId,
+              name: groupName,
+              avatarUrl: metaNow?.avatar ?? msg.groupMeta?.avatar ?? '',
+              isGroup: true,
+              roomId: groupRoomId,
+            });
+            setToast(null);
+          },
+        });
       }
 
       updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`);
