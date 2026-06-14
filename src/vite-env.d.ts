@@ -3,8 +3,8 @@
 import type { JSX as ReactJSX } from "react";
 
 interface ImportMetaEnv {
-  readonly VITE_TURN_SECRET?: string;
-  readonly VITE_TURN_HOST?: string;
+  // 449c: VITE_TURN_SECRET/VITE_TURN_HOST entfernt — TURN-Zugangsdaten kommen
+  // jetzt server-seitig vom /turn-credentials-Endpoint (Geheimnis nie im Bundle).
   readonly VITE_SIGNALING_URL?: string;
   readonly VITE_SIGNALING_HTTP_URL?: string;
 }

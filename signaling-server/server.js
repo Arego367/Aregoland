@@ -208,6 +208,17 @@ function reconcileFskApprovals() {
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
+
+// 449c: TURN-Zugangsdaten werden server-seitig ausgegeben (Endpoint
+// GET /turn-credentials). HMAC-SHA1 über das coturn static-auth-secret wird HIER
+// gerechnet — das Geheimnis bleibt in der Server-Env (TURN_SECRET, KEIN
+// VITE_-Prefix) und landet nie im Browser-Bundle. Früher lag es als
+// VITE_TURN_SECRET im Bundle (auslesbar → Fremd-Nutzung des Relays).
+// TTL 1h (DSGVO Auflage 3). Fehlt das Secret, liefert der Endpoint eine leere
+// urls-Liste → Client fällt auf reines STUN zurück.
+const TURN_SECRET = process.env.TURN_SECRET || '';
+const TURN_HOST = process.env.TURN_HOST || '';
+const TURN_TTL = 60 * 60;
 const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
 
 // Aufgabe 375: Cache für /api/downloads (Forgejo-Release-Assets). Releases sind
@@ -6400,6 +6411,32 @@ const server = createServer(async (req, res) => {
       'Cache-Control': 'no-store',
     });
     res.end(body);
+    return;
+  }
+
+  // 449c: GET /turn-credentials — kurzlebige TURN-Zugangsdaten.
+  // Das HMAC-Geheimnis (TURN_SECRET) verlässt nie den Server. Antwort:
+  // {username, credential, ttl, urls[]}. Ohne konfiguriertes Secret/Host →
+  // 200 mit leerer urls-Liste, der Client nutzt dann nur STUN (kein Crash).
+  if (req.method === 'GET' && req.url === '/turn-credentials') {
+    if (!TURN_SECRET || !TURN_HOST) {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ urls: [], ttl: 0 }));
+      return;
+    }
+    const expiry = Math.floor(Date.now() / 1000) + TURN_TTL;
+    // coturn erwartet "timestamp:beliebiger-string" — Nonce statt fester ID
+    // (DSGVO: nicht rückverfolgbar).
+    const nonce = nodeRandomBytes(8).toString('hex');
+    const username = `${expiry}:${nonce}`;
+    const credential = createHmac('sha1', TURN_SECRET).update(username).digest('base64');
+    const urls = [
+      `turn:${TURN_HOST}:3478`,
+      `turn:${TURN_HOST}:3478?transport=tcp`,
+      `turns:${TURN_HOST}:5349`,
+    ];
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ username, credential, ttl: TURN_TTL, urls }));
     return;
   }
 

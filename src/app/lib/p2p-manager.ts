@@ -119,24 +119,40 @@ export interface P2PGroupEvent {
   ts: string;
 }
 
-// ── TURN Credential-Generierung (HMAC-SHA1, time-limited) ────────────────────
+// ── TURN Credential-Beschaffung (server-seitig, 449c) ────────────────────────
+// Das HMAC-Geheimnis lebt nur noch im Signaling-Server (TURN_SECRET, kein
+// VITE_-Prefix) — früher steckte es als VITE_TURN_SECRET im Bundle (auslesbar).
+// Der Browser holt kurzlebige Zugangsdaten per fetch vom /turn-credentials-
+// Endpoint und cached sie bis kurz vor Ablauf, damit nicht jeder Anruf einen
+// Request macht. Bei Fetch-Fehler: nur STUN (graceful degrade, kein Crash).
 
-const TURN_SECRET = import.meta.env.VITE_TURN_SECRET;
-const TURN_HOST = import.meta.env.VITE_TURN_HOST;
-const TURN_TTL = 60 * 60; // 1h gültig (DSGVO Auflage 3)
+const SIGNALING_HTTP_BASE = import.meta.env.VITE_SIGNALING_HTTP_URL ?? '';
+const TURN_REFRESH_MARGIN_MS = 5 * 60 * 1000; // 5 Min vor Ablauf erneuern
 
-async function generateTurnCredentials(): Promise<{ username: string; credential: string }> {
-  const timestamp = Math.floor(Date.now() / 1000) + TURN_TTL;
-  // coturn erwartet "timestamp:beliebiger-string" — Nonce statt fester ID (DSGVO: nicht rückverfolgbar)
-  const nonce = crypto.getRandomValues(new Uint8Array(8)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
-  const username = `${timestamp}:${nonce}`;
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw', enc.encode(TURN_SECRET!), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign'],
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(username));
-  const credential = btoa(String.fromCharCode(...new Uint8Array(sig)));
-  return { username, credential };
+interface TurnCredentials {
+  username?: string;
+  credential?: string;
+  ttl: number;
+  urls: string[];
+}
+
+let _turnCache: { creds: TurnCredentials; expiresAt: number } | null = null;
+
+async function fetchTurnCredentials(): Promise<TurnCredentials | null> {
+  const now = Date.now();
+  if (_turnCache && _turnCache.expiresAt - TURN_REFRESH_MARGIN_MS > now) {
+    return _turnCache.creds;
+  }
+  try {
+    const res = await fetch(`${SIGNALING_HTTP_BASE}/turn-credentials`);
+    if (!res.ok) return null;
+    const creds = (await res.json()) as TurnCredentials;
+    if (!Array.isArray(creds.urls)) return null;
+    _turnCache = { creds, expiresAt: now + (creds.ttl || 0) * 1000 };
+    return creds;
+  } catch {
+    return null;
+  }
 }
 
 export async function buildIceServers(): Promise<RTCIceServer[]> {
@@ -144,13 +160,9 @@ export async function buildIceServers(): Promise<RTCIceServer[]> {
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
   ];
-  if (TURN_SECRET && TURN_HOST) {
-    const { username, credential } = await generateTurnCredentials();
-    servers.push(
-      { urls: `turn:${TURN_HOST}:3478`, username, credential },
-      { urls: `turn:${TURN_HOST}:3478?transport=tcp`, username, credential },
-      { urls: `turns:${TURN_HOST}:5349`, username, credential },
-    );
+  const turn = await fetchTurnCredentials();
+  if (turn && turn.urls.length && turn.username && turn.credential) {
+    servers.push({ urls: turn.urls, username: turn.username, credential: turn.credential });
   }
   return servers;
 }
