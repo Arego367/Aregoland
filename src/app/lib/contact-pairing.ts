@@ -46,6 +46,14 @@ type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
 
 const BACKOFF_MS = [500, 1500, 4500];
 
+/** 448bw — Lücken (ms) zwischen den Hintergrund-Wiederholungen der Reverse-
+ *  Pairing-Zustellung (`sym_pairing`), analog zum 448az-contact_reverse-Retry.
+ *  Summe ~22 s; absolute Zeitpunkte ab dem ersten (sofortigen) Versand: 1.5/4/
+ *  9/16/22 s. Greift, wenn der erste Versand nicht live zugestellt wurde, OHNE
+ *  auf einen Presence-Weckruf oder Reconnect zu warten — beide fallen aus, wenn
+ *  das Ziel bereits online ist und seinen Status verbirgt (der Standard). */
+const SYM_PAIRING_RETRY_GAPS_MS = [1500, 2500, 5000, 7000, 6000];
+
 interface PostResult {
   ok: boolean;
   /** HTTP-Status der letzten Antwort (0 = nie geantwortet / Netz-Fehler). */
@@ -232,14 +240,64 @@ function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
   }
 }
 
+/**
+ * 448bw — Reverse-Pairing zuverlässig nachzustellen. Ein einzelner `sym_pairing`-
+ * POST verfehlt die Gegenseite, wenn deren Inbox-Socket im Einlöse-Moment kurz
+ * weg ist (Reconnect-Fenster) ODER — der häufige Fall — wenn sie bereits online
+ * ist und ihren Status verbirgt (Standard): dann feuert weder der Presence-
+ * Weckruf (kein Online-Übergang; bei verstecktem Status ohnehin kein Watcher)
+ * noch der Drain (kein Reconnect). Der erste Versand bleibt dann für immer
+ * „angenommen (202), aber nicht live zugestellt (delivered:false)". Wie der
+ * 448az-contact_reverse-Retry stellen wir hier über ~22 s best-effort nach, bis
+ * der Server `delivered:true` meldet. Idempotent — der Empfänger dedupliziert/
+ * überschreibt (saveContact). Läuft im Hintergrund (blockiert die Erfolgs-Ansicht
+ * des Einlösers nicht); die Sender-Outbox bleibt das Netz für den ganz-offline-
+ * Fall (Drain beim nächsten (Re-)Auth). Wird NUR bei `delivered:false` gestartet
+ * (Server erreicht, Ziel nicht): 4xx (Ablehnung) und delivered:true lösen keinen
+ * Retry aus.
+ */
+async function retrySymPairingDelivery(
+  identity: UserIdentity,
+  targetDeviceId: string,
+  recipientPublicKeyJwk: JsonWebKey | null,
+): Promise<void> {
+  for (const gap of SYM_PAIRING_RETRY_GAPS_MS) {
+    await new Promise((r) => setTimeout(r, gap));
+    // Hat ein anderer Pfad (früherer Versuch / Presence-Weckruf / Drain)
+    // inzwischen zugestellt, ist der Outbox-Auftrag bei `delivered:true` entfernt
+    // → nichts mehr offen → fertig. (Der Auftrag IST eingereiht: ein Retry läuft
+    // nur nach `delivered:false`, und genau dieser Zweig reiht ihn ein.)
+    const stillPending = getContactOutboxForTarget(targetDeviceId).some(
+      (i) => i.kind === "sym-pairing",
+    );
+    if (!stillPending) return;
+    const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
+    if (result.delivered === true) {
+      removeContactOutbox("sym-pairing", targetDeviceId);
+      return;
+    }
+    if (result.status >= 400 && result.status < 500) {
+      // Server lehnt ab (z.B. rate_limit / invalid) — Wiederholen zwecklos.
+      removeContactOutbox("sym-pairing", targetDeviceId);
+      return;
+    }
+    // sonst (delivered:false / Netz-Fehler): im Fenster weiter wiederholen.
+  }
+}
+
 /** Sym-Pairing-Handshake (4.17) — Empfänger wird sofort gegenseitiger Kontakt.
  *  `recipientPublicKeyJwk`: der Pubkey des Ziels, der beim Sym-Pairing immer in
  *  der Hand ist (gescannter QR / eingelöster Kurzcode / angenommene Anfrage) —
- *  366x sealt den eigenen Namen damit für das Ziel. */
+ *  366x sealt den eigenen Namen damit für das Ziel.
+ *  `activeRetry` (448bw): beim ersten Versand (QR/Kurzcode/Anfrage-Annahme)
+ *  `true` → bei `delivered:false` läuft die zeitlich gestaffelte Nachzustellung
+ *  (~22 s) im Hintergrund. Aus dem Outbox-Drain heraus `false` — der Drain ist
+ *  selbst der Wiederholungs-Kontext, kein geschachtelter Loop. */
 export async function sendSymPairing(
   identity: UserIdentity | null,
   targetDeviceId: string,
   recipientPublicKeyJwk?: JsonWebKey | null,
+  activeRetry = true,
 ): Promise<boolean> {
   const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
   if (identity) {
@@ -250,6 +308,14 @@ export async function sendSymPairing(
       recipientPublicKeyJwk: recipientPublicKeyJwk ?? null,
       queuedAt: Date.now(),
     });
+    // 448bw: Server hat angenommen, aber das Ziel nicht live erreicht
+    // (delivered:false) → über ~22 s nachzustellen, ohne auf Presence/Reconnect
+    // zu warten. reconcileOutbox hat den Auftrag bereits eingereiht.
+    if (activeRetry && result.delivered === false) {
+      void retrySymPairingDelivery(identity, targetDeviceId, recipientPublicKeyJwk ?? null).catch(
+        () => { /* best-effort — Outbox-Drain bleibt das Netz */ },
+      );
+    }
   }
   return result.ok;
 }
@@ -418,7 +484,10 @@ export async function sendContactShare(
 async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxItem): Promise<void> {
   try {
     if (item.kind === "sym-pairing") {
-      await sendSymPairing(identity, item.targetDeviceId, item.recipientPublicKeyJwk ?? null);
+      // 448bw: activeRetry=false — der Drain iteriert selbst über die Aufträge
+      // und läuft erneut beim nächsten (Re-)Auth/Presence; kein geschachtelter
+      // 22-s-Hintergrund-Loop pro Drain-Durchlauf.
+      await sendSymPairing(identity, item.targetDeviceId, item.recipientPublicKeyJwk ?? null, false);
     } else if (item.kind === "contact-request") {
       await sendContactRequest(identity, item.targetDeviceId);
     } else if (item.kind === "contact-share" && item.recommended) {
