@@ -6290,16 +6290,18 @@ async function sendFcmWakeup(token, kind = null) {
  * Fall, in dem das Ablehnen-Signal über den P2P-Kanal nicht ankam und der Anrufer
  * endlos weiterklingelte). Symmetrisch zur 440m-Klasse „aufgelegt → sofort weg".
  */
-async function sendFcmCall(token, room, action = 'ring') {
+async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
   if (!fcmServiceAccount) return;
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return;
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
+  // 448ab: Beim Klingeln (action 'ring') die Anruf-Art mitschicken, damit die
+  // native Hülle „Eingehender Videoanruf" statt nur „Eingehender Anruf" zeigt.
   const data = action === 'cancel'
     ? { _t: 'callcancel', room: String(room) }
     : action === 'reject'
       ? { _t: 'callreject', room: String(room) }
-      : { _t: 'call', room: String(room) };
+      : { _t: 'call', room: String(room), callType: callType === 'video' ? 'video' : 'audio' };
   const resp = await fetch(url, {
     method: 'POST',
     headers: {
@@ -21687,7 +21689,11 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/call') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, room, permit, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const { device_id, target_device_id, room, permit, signature, timestamp, public_key_jwk, callType: rawCallType } = JSON.parse(body);
+      // 448ab: Anruf-Art durchreichen (audio/video), damit die native
+      // Benachrichtigung des Empfängers „Eingehender Videoanruf" zeigt. Nur
+      // Routing-Metadatum, NICHT signiert — Fremdwert auf 'audio' normalisieren.
+      const callType = rawCallType === 'video' ? 'video' : 'audio';
       if (!device_id || !target_device_id || !room || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -21767,10 +21773,10 @@ const server = createServer(async (req, res) => {
       for (const [token, provider] of rows[0].values) {
         try {
           if (provider === 'fcm') {
-            await sendFcmCall(token, room);
+            await sendFcmCall(token, room, 'ring', callType);
             pushed++;
           } else if (provider === 'webpush' && vapidKeys) {
-            const r = await sendWebPush(JSON.parse(token), { _t: 'call', room: String(room) }, vapidKeys);
+            const r = await sendWebPush(JSON.parse(token), { _t: 'call', room: String(room), callType }, vapidKeys);
             if (r.ok) pushed++;
             // token ist global eindeutig (Endpoint+Keys) → Löschen nach Endpoint genügt.
             else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);

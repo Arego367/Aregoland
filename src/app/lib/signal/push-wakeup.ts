@@ -56,6 +56,13 @@ export async function sendCallPush(
   room: string,
   publicKeyJwk: JsonWebKey,
   permit?: unknown,
+  // 448ab: Anruf-Art mitgeben, damit die geschlossene/gesperrte App des
+  // Empfängers schon in der nativen Anruf-Benachrichtigung sieht, ob es ein
+  // Video-Anruf ist (vorher stand dort immer „Eingehender Anruf"). callType ist
+  // KEINE schützenswerte Information (nur Routing-Metadatum wie room) und geht
+  // daher NICHT in die Signatur ein — der Server prüft weiterhin nur
+  // device_id + target_device_id + room + timestamp.
+  callType: 'audio' | 'video' = 'audio',
 ): Promise<void> {
   try {
     const timestamp = new Date().toISOString();
@@ -68,6 +75,7 @@ export async function sendCallPush(
         device_id: deviceId,
         target_device_id: targetDeviceId,
         room,
+        callType,
         permit: permit ?? null,
         signature,
         timestamp,

@@ -101,6 +101,7 @@ import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { sendMessageWakeup, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
+import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 
@@ -189,6 +190,10 @@ export default function App() {
   // Raum vor und wenden die Entscheidung an, sobald das Offer eintrifft.
   const nativeAcceptedRoomsRef = useRef<Set<string>>(new Set());
   const nativeRejectedRoomsRef = useRef<Set<string>>(new Set());
+  // 448ab: Räume, die nativ „mit Nachricht ablehnen" (Sperrbildschirm-Knopf)
+  // gewählt haben — beim Anwenden wird die Standard-Vorlage als Chat-Nachricht
+  // mitgesendet statt nur abgelehnt.
+  const nativeRejectWithMsgRoomsRef = useRef<Set<string>>(new Set());
 
   /** Setzt Contact-Status in localStorage + React State gleichzeitig */
   const updateContactStatus = useCallback((deviceId: string, status: ContactStatus) => {
@@ -1238,17 +1243,23 @@ export default function App() {
       }
     };
     const onRejected = (e: Event) => {
-      const detail = (e as CustomEvent<{ room?: string; callType?: 'audio' | 'video' }>).detail;
+      const detail = (e as CustomEvent<{ room?: string; callType?: 'audio' | 'video'; rejectMessage?: boolean }>).detail;
       const room = detail?.room;
       const callType = detail?.callType ?? 'audio';
       if (!room) return;
+      // 448ab: „Mit Nachricht ablehnen" vom Sperrbildschirm — Standard-Vorlage
+      // (call.rejectMsgDefault) als Chat-Nachricht mitsenden.
+      const withMessage = detail?.rejectMessage === true;
       nativeAcceptedRoomsRef.current.delete(room);
       if (incomingCallRef.current?.roomId === room) {
-        rejectIncomingCall();
+        if (withMessage) void rejectIncomingCallWithMessage(defaultRejectTemplate().text);
+        else rejectIncomingCall();
       } else {
         // Offer noch nicht da → Auflegen-Signal trotzdem senden und ein
         // spaeter eintreffendes Offer für diesen Raum direkt abweisen.
         nativeRejectedRoomsRef.current.add(room);
+        // 448ab: Beim späteren Offer die Nachricht nachschicken (Auto-Apply unten).
+        if (withMessage) nativeRejectWithMsgRoomsRef.current.add(room);
         manager.sendCallSignal(room, { _t: 'call', action: 'hangup', callType });
         // 440an: Da der P2P-Kanal hier i.d.R. noch nicht steht (Offer fehlt), das
         // Ablehnen zusätzlich per Server-Push an den Anrufer zustellen — sonst
@@ -1268,7 +1279,7 @@ export default function App() {
       window.removeEventListener('aregolandnative:call-accepted', onAccepted);
       window.removeEventListener('aregolandnative:call-rejected', onRejected);
     };
-  }, [acceptIncomingCall, rejectIncomingCall, manager]);
+  }, [acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage, manager]);
 
   // 84b: Auto-Apply einer nativen Entscheidung, sobald das P2P-Offer das
   // incomingCall-Banner gesetzt hat (Race: Annehmen/Ablehnen kam zuerst).
@@ -1277,12 +1288,19 @@ export default function App() {
     const room = incomingCall.roomId;
     if (nativeRejectedRoomsRef.current.has(room)) {
       nativeRejectedRoomsRef.current.delete(room);
-      rejectIncomingCall();
+      // 448ab: War es „mit Nachricht ablehnen", jetzt (mit gesetztem Offer) die
+      // Standard-Vorlage an den Anrufer schicken statt nur abzulehnen.
+      if (nativeRejectWithMsgRoomsRef.current.has(room)) {
+        nativeRejectWithMsgRoomsRef.current.delete(room);
+        void rejectIncomingCallWithMessage(defaultRejectTemplate().text);
+      } else {
+        rejectIncomingCall();
+      }
     } else if (nativeAcceptedRoomsRef.current.has(room)) {
       nativeAcceptedRoomsRef.current.delete(room);
       acceptIncomingCall();
     }
-  }, [incomingCall, acceptIncomingCall, rejectIncomingCall]);
+  }, [incomingCall, acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage]);
 
   // ── Kalender/Aufgaben-Sync-Outbox (CalendarScreen → P2P) ──────────────────
   useCalendarSyncOutbox({ identity, manager });

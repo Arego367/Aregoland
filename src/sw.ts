@@ -308,7 +308,7 @@ async function notifyOpenClients(message: unknown): Promise<boolean> {
 }
 
 self.addEventListener("push", (event) => {
-  let data: { _t?: string; room?: string; kind?: string } = {};
+  let data: { _t?: string; room?: string; kind?: string; callType?: string } = {};
   try {
     if (event.data) data = event.data.json();
   } catch {
@@ -353,7 +353,11 @@ self.addEventListener("push", (event) => {
       // weil eine sichtbare App als sichtbare Reaktion zählt.
       const visible = await notifyOpenClients({ type: "push-call", room });
       if (!visible) {
-        await self.registration.showNotification("Eingehender Anruf", {
+        // 448ab: Anruf-Art aus dem Push lesen → Video-Anruf sichtbar machen.
+        const isVideo = data.callType === "video";
+        await self.registration.showNotification(
+          isVideo ? "Eingehender Videoanruf" : "Eingehender Anruf",
+          {
           body: "Jemand möchte mit dir sprechen.",
           icon: "/favicon.ico",
           badge: "/pwa-192x192.png",

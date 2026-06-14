@@ -81,13 +81,23 @@ object IncomingCallNotifier {
         val fullScreenPi = activityPendingIntent(ctx, REQ_FULLSCREEN, ACTION_CALL_INCOMING, room, callType)
         // Annehmen → App oeffnen und in den Anruf springen.
         val acceptPi = activityPendingIntent(ctx, REQ_ACCEPT, ACTION_CALL_ACCEPT, room, callType)
-        // Ablehnen → Broadcast (kein Activity-Start), schickt Auflegen-Signal.
-        val declinePi = declinePendingIntent(ctx, room, callType)
+        // 448ab: Ablehnen → wie Annehmen ein Activity-Start (frueher ein
+        // LocalBroadcast). Der Broadcast erreichte die WebView NUR, solange die
+        // App im Vordergrund lief — genau dann wird diese Benachrichtigung aber gar
+        // nicht gezeigt. Folge: bei geschlossener/gesperrter App lief das Ablehnen
+        // ins Leere, der Anrufer bekam nichts mit (Aras 448ab). Als Activity-Start
+        // bringt MainActivity die WebView hoch, die das Ablehnen samt Reject-Push
+        // an den Anrufer sendet — und schickt sich danach selbst in den Hintergrund.
+        val declinePi = activityPendingIntent(ctx, REQ_DECLINE, ACTION_CALL_DECLINE, room, callType)
 
         // 440y: Ist ein lokal aufgelöster Anrufer-Name da, steht ER als Titel/
-        // Person (also WER anruft); sonst der generische „Eingehender Anruf".
+        // Person (also WER anruft); sonst der generische „Eingehender Anruf" —
+        // 448ab: bei Video-Anruf „Eingehender Videoanruf".
+        val isVideo = callType == "video"
         val displayName = callerName?.takeIf { it.isNotBlank() }
-            ?: ctx.getString(R.string.call_incoming_title)
+            ?: ctx.getString(
+                if (isVideo) R.string.call_incoming_title_video else R.string.call_incoming_title
+            )
         val caller = Person.Builder()
             .setName(displayName)
             .setImportant(true)
@@ -97,7 +107,12 @@ object IncomingCallNotifier {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setColor(ContextCompat.getColor(ctx, R.color.aregoland_blue))
             .setContentTitle(displayName)
-            .setContentText(roomLabel(ctx, room))
+            // 448ab: Bei Video-Anruf die Art im Untertitel zeigen, sonst die
+            // technische Raum-Kennung (Variante A, datensparsam).
+            .setContentText(
+                if (isVideo) ctx.getString(R.string.call_incoming_video_label)
+                else roomLabel(ctx, room)
+            )
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -151,18 +166,6 @@ object IncomingCallNotifier {
         }
         return PendingIntent.getActivity(
             ctx, requestCode, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun declinePendingIntent(ctx: Context, room: String, callType: String): PendingIntent {
-        val intent = Intent(ctx, CallActionReceiver::class.java).apply {
-            action = ACTION_CALL_DECLINE
-            putExtra(EXTRA_CALL_ROOM, room)
-            putExtra(EXTRA_CALL_TYPE, callType)
-        }
-        return PendingIntent.getBroadcast(
-            ctx, REQ_DECLINE, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }

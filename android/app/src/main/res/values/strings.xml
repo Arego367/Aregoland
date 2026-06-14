@@ -6,9 +6,14 @@
     <string name="call_channel_name">Anrufe</string>
     <string name="call_channel_desc">Klingelt bei eingehenden Anrufen — auch auf dem Sperrbildschirm.</string>
     <string name="call_incoming_title">Eingehender Anruf</string>
+    <!-- 448ab: Video-Anruf in der Benachrichtigung erkennbar machen -->
+    <string name="call_incoming_title_video">Eingehender Videoanruf</string>
+    <string name="call_incoming_video_label">Videoanruf</string>
     <string name="call_incoming_room">Raum %1$s</string>
     <string name="call_accept">Annehmen</string>
     <string name="call_decline">Ablehnen</string>
+    <!-- 448ab: Dritter Knopf am Sperrbildschirm-Anruf — ablehnen UND eine kurze Nachricht senden -->
+    <string name="call_decline_message">Mit Nachricht ablehnen</string>
     <!-- 440am: Sperrbildschirm-Deckblatt — Anruf ohne Entsperren annehmen/ablehnen, danach wieder gesperrt -->
     <string name="call_locked_hint">Annehmen oder ablehnen — ohne das Gerät zu entsperren.</string>
     <!-- 440am: Abdeckung nach dem Annehmen über dem Sperrbildschirm, bis der Anruf-Screen steht -->

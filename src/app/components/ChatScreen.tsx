@@ -801,7 +801,9 @@ export default function ChatScreen({
       const identity = loadIdentity();
       if (identity) {
         const permit = getCallPermitFor(chatId) ?? undefined;
-        void sendCallPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk, permit);
+        // 448ab: callType (audio/video) mitgeben → native Anruf-Benachrichtigung
+        // des geschlossenen Empfänger-Geräts zeigt „Eingehender Videoanruf".
+        void sendCallPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk, permit, type);
         // 424n: Merken, dass wir den Empfänger geweckt haben. Legt der Anrufer
         // auf, BEVOR der Empfänger annimmt, müssen wir dessen klingelnde
         // Benachrichtigung wieder wegräumen (sonst klingelt ein geschlossenes

@@ -405,6 +405,30 @@ class MainActivity : ComponentActivity() {
     private fun consumeCallIntent(intent: Intent?) {
         if (intent == null) return
         val action = intent.action
+
+        // 448ab: „Ablehnen" aus der Anruf-Benachrichtigung. Frueher ein
+        // LocalBroadcast (CallActionReceiver), der die WebView aber nur im
+        // Vordergrund erreichte — bei geschlossener/gesperrter App lief das
+        // Ablehnen ins Leere und der Anrufer bekam nichts mit. Jetzt startet das
+        // Ablehnen MainActivity: die WebView kommt hoch, lehnt ab und sendet den
+        // Reject-Push an den Anrufer (App.tsx). Das Ereignis wird bis pageReady
+        // gepuffert, greift also auch beim frisch gestarteten Prozess. Danach
+        // schickt sich die App selbst in den Hintergrund — sie soll nicht die
+        // ganze App zeigen, nur ablehnen.
+        if (action == IncomingCallNotifier.ACTION_CALL_DECLINE) {
+            val room = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_ROOM) ?: ""
+            val callType = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_TYPE) ?: "audio"
+            intent.action = null
+            IncomingCallNotifier.cancel(applicationContext)
+            if (lockCallOverlay != null) dismissLockCallOverlay()
+            dispatchEvent(
+                "aregolandnative:call-rejected",
+                JSONObject().put("room", room).put("callType", callType),
+            )
+            moveTaskToBack(true)
+            return
+        }
+
         if (action != IncomingCallNotifier.ACTION_CALL_INCOMING &&
             action != IncomingCallNotifier.ACTION_CALL_ACCEPT
         ) return
@@ -512,10 +536,17 @@ class MainActivity : ComponentActivity() {
         val decline = lockCallButton(
             getString(R.string.call_decline), 0xFFB91C1C.toInt(),
         ) { declineFromLock(room, callType) }
+        // 448ab: Dritter Knopf — ablehnen UND eine kurze Nachricht an den Anrufer
+        // senden (Standard-Vorlage „Ich kann jetzt nicht reden", 448t). Den Text
+        // setzt die WebView (i18n) — die Hülle signalisiert nur „mit Nachricht".
+        val declineMsg = lockCallButton(
+            getString(R.string.call_decline_message), 0xFF374151.toInt(),
+        ) { declineWithMessageFromLock(room, callType) }
         layout.addView(title)
         layout.addView(hint)
         layout.addView(accept)
         layout.addView(decline)
+        layout.addView(declineMsg)
         return layout
     }
 
@@ -616,6 +647,22 @@ class MainActivity : ComponentActivity() {
         dispatchEvent(
             "aregolandnative:call-rejected",
             JSONObject().put("room", room).put("callType", callType),
+        )
+        moveTaskToBack(true)
+    }
+
+    /**
+     * 448ab: Mit Nachricht ablehnen vom Sperrbildschirm — wie declineFromLock,
+     * aber mit dem Marker rejectMessage=true. Die WebView (App.tsx) lehnt damit
+     * ab UND sendet die Standard-Vorlage als Chat-Nachricht an den Anrufer. Den
+     * Vorlagentext kennt nur die WebView (i18n), nicht die native Hülle.
+     */
+    private fun declineWithMessageFromLock(room: String, callType: String) {
+        dismissLockCallOverlay()
+        IncomingCallNotifier.cancel(applicationContext)
+        dispatchEvent(
+            "aregolandnative:call-rejected",
+            JSONObject().put("room", room).put("callType", callType).put("rejectMessage", true),
         )
         moveTaskToBack(true)
     }
