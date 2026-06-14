@@ -16,17 +16,32 @@ Ruhezeiten. Die entsprechenden Faelle stehen in Abschnitt 2 und 3.
 
 ## 1. Automatischer Test (laeuft bei jeder Version)
 
-**Datei:** `tests/call-e2e.spec.ts` — spielt einen ganzen Anruf zwischen zwei
-echten `CallManager`-Instanzen durch (echter `RTCPeerConnection`, Fake-Media,
-echter Signal-Pfad via `handleSignal`). Die WebRTC-Verbindung kommt per Loopback
-wirklich zustande.
+Zwei Netze, beide im CI (448bn):
+
+**(a) Schneller Smoke — `tests/call-e2e.spec.ts`** — spielt einen ganzen Anruf
+zwischen zwei `CallManager`-Instanzen im SELBEN Browser-Kontext durch (echter
+`RTCPeerConnection`, Fake-Media, Signale synchron via `handleSignal`). Faengt grobe
+Logik-Brueche frueh. Umgeht aber bewusst die Etablierungs-Schicht (WS, DataChannel,
+Krypto) — dafuer gibt es Netz (b).
+
+**(b) Echter Zwei-Kontext-Anruf — `tests/call-2ctx-e2e.spec.ts` (448bn)** — schliesst
+die Luecke, in der 440/446/447/448 real brachen (Tester 448ax). ZWEI echte Browser-
+Kontexte verbinden ihre echten `P2PManager` ueber einen ECHTEN Signaling-Server
+(eigener `signaling-server/server.js`-Subprozess auf eigenem Port + temp-DB, wie die
+`signaling-server/*.smoke.mjs`) und WebRTC. Der Anruf laeuft komplett ueber den
+verschluesselten Chat-DataChannel (`sendCallSignal` → `onCallSignal`), genau wie im
+Betrieb. Hermetisch: der Browser-WebSocket wird per Init-Skript-Shim auf den Test-
+Server gelenkt (rein test-seitig, KEINE Produkt-Aenderung); `/turn-credentials` → 404
+(STUN-only, Loopback verbindet ueber Host-Kandidaten).
 
 **CI:** `.forgejo/workflows/call-tests.yml` — laeuft auf Push, wenn Anruf-/Chat-Code
-geaendert wurde (`call-manager`, `p2p-manager`, `p2p-webrtc`, `media-stream-manager`,
-`call-tone`, `calls`, `chats`, `use-p2p-handlers`, `ChatScreen`). Bei Rot wird automatisch
-eine KZ-Aufgabe an den Developer angelegt — bevor Aras es auf dem Handy merkt.
-Nicht-blockierend (haelt den Deploy nicht auf), geteilte Concurrency mit `deploy.yml`
-(kein git-Wettlauf).
+geaendert wurde (`call-manager`, `space-call-manager`, `p2p-manager`,
+`media-stream-manager`, `call-tone`, `calls`, `chats`, `use-p2p-handlers`,
+`ChatScreen`) **sowie die Etablierungs-Dateien `use-inbox-listener`,
+`use-child-actions`, `signal/**`** — genau die loesten den Anruf-Test bisher NICHT
+aus, brachen aber real (448bn). Bei Rot wird automatisch eine KZ-Aufgabe an den
+Developer angelegt — bevor Aras es auf dem Handy merkt. Nicht-blockierend (haelt den
+Deploy nicht auf), geteilte Concurrency mit `deploy.yml` (kein git-Wettlauf).
 
 **Zusaetzlicher Smoke (440ae):** `tests/call-log.smoke.mjs` (`npm run test:calls`) prueft
 die In-Chat-Anrufverlauf-Helfer (`buildCallChatMessage`/`appendCallToHistory`/geteilte ID).
@@ -34,15 +49,21 @@ Laeuft im CI vor dem Browser-Lauf.
 
 **Lokal ausfuehren:**
 ```
-npx playwright test tests/call-e2e.spec.ts
+npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts
 ```
 
-**Abgedeckte Faelle:**
+**Abgedeckte Faelle (a) Smoke:**
 - Voller Anruf Audio: anrufen → klingeln → annehmen → aktiv (beide sehen Remote-Stream) → auflegen → beide idle
 - Voller Anruf Video erreicht aktiv
 - Anrufer legt auf, BEVOR der Angerufene rangeht → Angerufener muss zurueck auf idle (kein Endlos-Klingeln) — Aras-Fall aus 440l
 - Angerufener lehnt ab → Anrufer hoert auf zu klingeln
 - Signal faellt in eine Luecke (`send` liefert kurz `false`) → Outgoing-Warteschlange holt es nach, Anruf verbindet doch — die 440-Klasse "Antwort geht verloren"
+
+**Abgedeckte Faelle (b) Zwei-Kontext (echter Server + WebRTC):**
+- Voller Audio-Anruf: beide Seiten erreichen `active`, auflegen → beide idle. Empfaenger ist NICHT in einem offenen Chat — der Offer kommt ueber den DataChannel an (`onCallSignal`), also genau das "Annehmen uebers Banner".
+- Video-Anruf erreicht `active` auf beiden Seiten.
+- Angerufener lehnt ab → der `hangup` geht ueber den echten Kanal → Anrufer zurueck auf idle.
+- Eltern-Kind, frische Konten (Kind mit `is_child` + `guardians`): Anruf bleibt auf BEIDEN Seiten aktiv, in beide Richtungen — Aras' 448au-Symptom (verschwindet beim Anrufer) wuerde hier rot.
 
 **Nachrichten — automatisch abgedeckt:** Die reine Weck-Mechanik teilt sich den Pfad mit
 dem Anruf (`use-p2p-handlers`, `push-wakeup`) und laeuft im selben CI-Lauf. Fuer die
@@ -119,7 +140,8 @@ Selten, nur wenn Tester + Automat schon gruen sind:
 - **App-Icon-Zaehler:** ungelesene Nachrichten erscheinen als Badge am App-Icon.
 
 ## Code-Anker
-- **Test:** `tests/call-e2e.spec.ts`
+- **Test (Smoke):** `tests/call-e2e.spec.ts`
+- **Test (Zwei-Kontext, echter Server):** `tests/call-2ctx-e2e.spec.ts`
 - **CI:** `.forgejo/workflows/call-tests.yml`
 - **State-Machine:** `src/app/lib/call-manager.ts`
 - **Nachrichten-Notif (Android):** `android/.../MessageNotifier.kt`,

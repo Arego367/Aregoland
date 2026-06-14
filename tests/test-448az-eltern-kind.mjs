@@ -1,9 +1,12 @@
 /**
- * 448az — Verifikation der 448ax-Fixe:
+ * 448az — Verifikation der 448ax/ay/bd-Fixe. Prüft durchweg VERHALTEN über die
+ * echten Funktionen (kein Quelltext-/Konstanten-Grep mehr — 448bn): solche
+ * Asserts brachen bei jedem minifizierten Build, obwohl der Code lief.
+ *
  * 1) auth_ok-Guardian-Lernen: Kind lernt Verwalter aus auth_ok, auch ohne child_linked
- * 2) contact_reverse-Retry-Delays: [0, 1500, 4000, 9000, 16000, 22000]
+ * 2) Guardian-Store: idempotent, kein falsches Re-Locken bei leeren guardians
  * 3) In-Page-Eltern-Kind-Anruf: beide Seiten bleiben aktiv
- * 4) Namen-Anzeige: Verwalter erscheint als Name, nicht rohe Geräte-ID
+ * 4) Namen-Anzeige: echter Name gewinnt, AL-ID als Fallback, NIE die rohe Geräte-ID
  */
 import { chromium } from 'playwright';
 
@@ -85,35 +88,45 @@ try {
   check('Vor Fix: getVerwalter() leer (Kind hat child_linked verpasst)', t1.vorFix, []);
   check('Nach Fix: getVerwalter() enthält Verwalter-ID aus auth_ok', t1.nachFix, [t1.parentId]);
 
-  // ── TEST 2: contact_reverse Retry-Delays ──────────────────────────
-  log('\n=== TEST 2: contact_reverse Retry-Delays (448ax Fix 2) ===');
-  log('Prüfe: use-child-actions.ts hat Delays [0, 1500, 4000, 9000, 16000, 22000]');
+  // ── TEST 2: Guardian-Store — idempotent + kein falsches Re-Locken ─────────
+  log('\n=== TEST 2: Guardian-Store-Verhalten (448ax Fix 1, idempotent) ===');
+  log('Szenario: der auth_ok-Handler ruft setKindStatus pro Verwalter nur, wenn unbekannt; leere guardians fügen nichts hinzu');
 
   const t2 = await page.evaluate(async () => {
-    const src = await fetch('/src/app/hooks/use-child-actions.ts').then(r => r.text()).catch(() => null);
-    if (!src) return { found: false };
-    
-    const hasRetry = src.includes('448ax');
-    const hasDelays = src.includes('1500') && src.includes('4000') && src.includes('9000') && 
-                      src.includes('16000') && src.includes('22000');
-    const hasAttemptDelays = src.includes('attemptDelays');
-    const hasIdempotent = src.includes('Idempotent') || src.includes('dedupliziert') || src.includes('Nonce');
-    
-    // Delays direkt aus dem Code lesen
-    const delayMatch = src.match(/attemptDelays\s*=\s*\[([^\]]+)\]/);
-    const delaysStr = delayMatch ? delayMatch[1] : null;
-    
-    return { found: true, hasRetry, hasDelays, hasAttemptDelays, hasIdempotent, delaysStr };
+    const { getVerwalter, setKindStatus } = await import('/src/app/auth/identity.ts');
+    const STORAGE_KEY = 'aregoland_identity';
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      deviceId: 'test-kind-t2', displayName: 'Kind', is_child: true, guardians: [],
+      createdAt: new Date().toISOString(),
+    }));
+
+    // Exakt die Logik des auth_ok-Handlers (server-autoritative guardians):
+    // pro Verwalter nur setKindStatus, wenn noch nicht bekannt.
+    const applyAuthOk = (serverGuardians) => {
+      if (Array.isArray(serverGuardians)) {
+        for (const pid of serverGuardians) {
+          if (typeof pid === 'string' && pid && !getVerwalter().includes(pid)) setKindStatus(pid);
+        }
+      }
+    };
+
+    applyAuthOk(['parent-A']);
+    const afterFirst = getVerwalter();
+    applyAuthOk(['parent-A']);            // dasselbe auth_ok erneut → idempotent
+    const afterRepeat = getVerwalter();
+    applyAuthOk([]);                       // leere guardians (gelöster Link) → nichts hinzufügen
+    const afterEmpty = getVerwalter();
+    applyAuthOk(['parent-A', 'parent-B']); // zweiter Verwalter dazu
+    const afterSecond = getVerwalter();
+
+    localStorage.removeItem(STORAGE_KEY);
+    return { afterFirst, afterRepeat, afterEmpty, afterSecond };
   });
 
-  checkTruthy('use-child-actions.ts hat 448ax Kommentar', t2.hasRetry);
-  checkTruthy('attemptDelays Array vorhanden', t2.hasAttemptDelays);
-  checkTruthy('Delays 1500/4000/9000/16000/22000 eingetragen', t2.hasDelays);
-  checkTruthy('Idempotenz-Hinweis im Code', t2.hasIdempotent);
-  if (t2.delaysStr) {
-    log(`    Gefundene Delays: [${t2.delaysStr.trim()}]`);
-    check('Delays korrekt', t2.delaysStr.replace(/\s/g,''), '0,1500,4000,9000,16000,22000');
-  }
+  check('Verwalter aus auth_ok gelernt', t2.afterFirst, ['parent-A']);
+  check('Wiederholtes auth_ok bleibt idempotent (kein Duplikat)', t2.afterRepeat, ['parent-A']);
+  check('Leere guardians fügen keinen Verwalter hinzu (kein falsches Re-Locken)', t2.afterEmpty, ['parent-A']);
+  check('Zweiter Verwalter wird gelernt', t2.afterSecond, ['parent-A', 'parent-B']);
 
   // ── TEST 3: In-Page Eltern-Kind Anruf (beide Richtungen) ──────────
   log('\n=== TEST 3: In-Page Eltern-Kind Anruf ===');
@@ -167,29 +180,44 @@ try {
   check('Kind→Eltern: Kind bleibt aktiv nach Annehmen', t3['child->parent']?.callerFinal, 'active');
   check('Kind→Eltern: Eltern aktiv nach Annehmen', t3['child->parent']?.calleeFinal, 'active');
 
-  // ── TEST 4: Namen-Anzeige (nicht rohe Geräte-ID) ──────────────────
-  log('\n=== TEST 4: Familien-Kontakt Namen-Logik ===');
-  log('Prüfe: family_contacts-Sync zeigt Name/AL-ID, nicht rohe Geräte-ID');
+  // ── TEST 4: Namen-Anzeige — nie die rohe Geräte-ID ───────────────────────
+  log('\n=== TEST 4: Namen-Anzeige-Verhalten (448ay/bd, nie rohe Geräte-ID) ===');
+  log('Prüfe über resolveSenderDisplayName + Kontakt-Store: echter Name > AL-ID > Platzhalter, nie die Geräte-ID');
 
   const t4 = await page.evaluate(async () => {
-    const src = await fetch('/src/app/hooks/use-inbox-listener.ts').then(r => r.text()).catch(() => null);
-    if (!src) return { found: false };
-    
-    // Zeile 363 aus 448ax-Ergebnis: familyName = fc.displayName || fc.al_id || fc.deviceId
-    // Prüfe ob die Fallback-Kette existiert
-    const hasDisplayNameFallback = src.includes('displayName') && src.includes('al_id') && src.includes('deviceId');
-    const hasFamilyNameLogic = src.match(/displayName.*\|\|.*al_id.*\|\|.*deviceId/) || 
-                                src.match(/displayName[^=]*\|\|[^=]*al_id[^=]*\|\|[^=]*deviceId/);
-    
-    // Namen-Korrektur beim zweiten auth_ok (Zeile 392)
-    const hasNameCorrection = src.includes('updateContactDisplayName') || src.includes('displayName');
-    
-    return { found: true, hasDisplayNameFallback, hasFamilyNameLogic: !!hasFamilyNameLogic, hasNameCorrection };
+    const { saveContact, updateContactDisplayName, loadContacts } = await import('/src/app/auth/contacts.ts');
+    const { resolveSenderDisplayName } = await import('/src/app/lib/app-helpers.ts');
+    const STORAGE_KEY = 'aregoland_identity';
+    const DEV = 'AC-EMMA-DEVID-XYZ';
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ deviceId: 'AC-SELF-t4', displayName: 'Self', createdAt: new Date().toISOString() }));
+    localStorage.removeItem('aregoland_contacts');
+    localStorage.removeItem('aregoland_linked_children');
+    localStorage.removeItem('aregoland_chats');
+
+    // Frischer Kontakt OHNE echten Namen (displayName = Geräte-ID), aber mit AL-ID.
+    saveContact({ deviceId: DEV, displayName: DEV, alId: 'emma-al-id', addedAt: new Date().toISOString() });
+    const beforeName = resolveSenderDisplayName(DEV);   // muss AL-ID sein, NICHT die Geräte-ID
+
+    // Verwalter vergibt einen echten Namen (FamilyTab → updateContactDisplayName, 448ay).
+    const updated = updateContactDisplayName(DEV, 'Emma');
+    const stored = loadContacts().find((c) => c.deviceId === DEV)?.displayName;
+    const afterName = resolveSenderDisplayName(DEV);     // echter Name gewinnt über AL-ID
+
+    // Unbekanntes Gerät: weder Name noch AL-ID → lesbarer Platzhalter, nie die rohe ID.
+    const unknown = resolveSenderDisplayName('AC-UNKNOWN-NOSTATE');
+
+    localStorage.removeItem('aregoland_contacts');
+    localStorage.removeItem(STORAGE_KEY);
+    return { DEV, beforeName, updated, stored, afterName, unknown };
   });
 
-  checkTruthy('use-inbox-listener.ts verarbeitet family_contacts Namen', t4.hasDisplayNameFallback);
-  checkTruthy('Fallback-Kette: displayName → al_id → deviceId', t4.hasFamilyNameLogic);
-  checkTruthy('Korrektur des Namens bei nachfolgendem auth_ok vorhanden', t4.hasNameCorrection);
+  checkTruthy('Kontakt ohne echten Namen zeigt NICHT die rohe Geräte-ID', t4.beforeName !== t4.DEV);
+  check('Fallback ist die lesbare AL-ID', t4.beforeName, 'emma-al-id');
+  checkTruthy('updateContactDisplayName setzt den Namen', t4.updated);
+  check('Name steht im Kontakt-Store (Menschen-Liste)', t4.stored, 'Emma');
+  check('Echter Name gewinnt über AL-ID', t4.afterName, 'Emma');
+  checkTruthy('Unbekanntes Gerät → Platzhalter, nie die rohe Geräte-ID', t4.unknown !== 'AC-UNKNOWN-NOSTATE' && !!t4.unknown);
 
   await ctx.close();
 } catch(e) {

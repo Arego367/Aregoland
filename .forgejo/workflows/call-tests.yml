@@ -4,11 +4,18 @@ name: Anruf-Regressionstest
 #
 # Hintergrund: Das Telefonieren ist wiederholt bei kleinen Aenderungen leise
 # gebrochen und erst auf Aras' Handy aufgefallen. Dieser Workflow spielt bei JEDER
-# anruf-/chat-relevanten Aenderung einen ganzen Anruf zwischen zwei echten
-# CallManager-Instanzen durch (tests/call-e2e.spec.ts) — anrufen, klingeln,
-# annehmen, aktiv, auflegen; dazu "Anrufer legt auf bevor angenommen", "ablehnen"
-# und "Signal faellt in eine Luecke". Bricht etwas, faellt es hier auf und der
-# Developer bekommt eine Aufgabe — bevor Aras es auf dem Handy merkt.
+# anruf-/chat-relevanten Aenderung einen ganzen Anruf durch — anrufen, klingeln,
+# annehmen, aktiv, auflegen; dazu "ablehnen" und "Signal faellt in eine Luecke".
+# Bricht etwas, faellt es hier auf und der Developer bekommt eine Aufgabe — bevor
+# Aras es auf dem Handy merkt.
+#
+# Zwei Netze (448bn):
+#   - tests/call-e2e.spec.ts      : schneller Smoke (zwei CallManager in EINEM
+#     Browser-Kontext, Signale synchron) — faengt grobe Logik-Brueche frueh.
+#   - tests/call-2ctx-e2e.spec.ts : ECHTER Zwei-Kontext-Anruf ueber einen eigenen
+#     Signaling-Server-Subprozess + WebRTC. Deckt die Schicht ab, die der Smoke
+#     umgeht und in der 440/446/447/448 real brachen: WS-Signaling, Aufbau des
+#     verschluesselten DataChannels, Krypto-Konvergenz, Eltern-Kind, Banner-Annehmen.
 #
 # Bewusst NICHT-BLOCKIEREND und getrennt von deploy.yml: ein eigener Workflow, der
 # den Deploy nicht aufhaelt. Falsch-blockierende Test-Gates waeren genau die Art
@@ -29,14 +36,20 @@ on:
       - 'src/app/lib/call-manager.ts'
       - 'src/app/lib/space-call-manager.ts'
       - 'src/app/lib/p2p-manager.ts'
-      - 'src/app/lib/p2p-webrtc.ts'
       - 'src/app/lib/media-stream-manager.ts'
       - 'src/app/lib/call-tone.ts'
       - 'src/app/lib/calls.ts'
       - 'src/app/lib/chats.ts'
       - 'src/app/hooks/use-p2p-handlers.ts'
+      # 448bn: die Etablierungs-Dateien, in denen 440/446/447/448 real brachen
+      # (Eltern-Kind-Verbindung, Verschlüsselungs-Konvergenz). Genau die lösten
+      # bisher den Anruf-Regressionstest NICHT aus.
+      - 'src/app/hooks/use-inbox-listener.ts'
+      - 'src/app/hooks/use-child-actions.ts'
+      - 'src/app/lib/signal/**'
       - 'src/app/components/ChatScreen.tsx'
       - 'tests/call-e2e.spec.ts'
+      - 'tests/call-2ctx-e2e.spec.ts'
       - 'tests/call-log.smoke.mjs'
       - '.forgejo/workflows/call-tests.yml'
   workflow_dispatch:
@@ -77,7 +90,14 @@ jobs:
               # Vite-Dienst (5173) laeuft als systemd-Unit; der Test nutzt ihn
               # (reuseExistingServer). Nur fuer den Fall, dass er nicht laeuft,
               # startet Playwright ihn selbst aus der webServer-Config.
-              npx playwright test tests/call-e2e.spec.ts --reporter=line
+              #
+              # ZWEI Netze (448bn):
+              #  - call-e2e.spec.ts        : schneller Smoke (zwei CallManager, ein Kontext)
+              #  - call-2ctx-e2e.spec.ts   : echter Zwei-Kontext-Anruf ueber einen
+              #    eigenen Signaling-Server-Subprozess + WebRTC (WS-Signaling,
+              #    DataChannel-Aufbau, Krypto-Konvergenz, Eltern-Kind, Banner-Annehmen).
+              #    Genau die Schicht, die der Smoke umgeht und in der es real brach.
+              npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts --reporter=line
             ' 2>&1 | tee /tmp/call-e2e.log
 
       - name: Test rot → KZ-Aufgabe an Developer
@@ -105,7 +125,7 @@ jobs:
               f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Branch:** `{os.environ['REF']}`\n\n"
-              "Der automatische Anruf-Test (`tests/call-e2e.spec.ts`) ist rot. Eine "
+              "Der automatische Anruf-Test (`call-e2e` / `call-2ctx-e2e`) ist rot. Eine "
               "Aenderung am Anruf-/Chat-Code hat das Telefonieren gebrochen. Bitte VOR "
               "der naechsten Handy-Version fixen — genau dafuer ist dieses Netz da.\n\n"
               "**Test-Ausgabe:**\n\n"

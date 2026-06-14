@@ -168,8 +168,10 @@ async function setupUserPage(
   await page.reload();
   await page.waitForTimeout(2000);
 
-  // Dismiss welcome modal if visible
-  const verstandenBtn = page.locator('text=Verstanden').first();
+  // Dismiss welcome modal if visible.
+  // 448bn: Rollen-Selektor statt roher Text-Suche — trifft gezielt den Knopf,
+  // nicht irgendeinen Text mit „Verstanden", und ist robuster gegen Layout.
+  const verstandenBtn = page.getByRole('button', { name: 'Verstanden' }).first();
   if (await verstandenBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
     await verstandenBtn.click();
     await page.waitForTimeout(500);
@@ -197,8 +199,9 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     const { page: pageAras, context: ctxAras } = await setupUserPage(browser, accounts[0], accounts, 0);
 
     try {
-      // Navigate to people/contacts screen - click the "Menschen" tile on dashboard
-      const kontakteTile = pageAras.locator('text=Menschen').first();
+      // Navigate to people/contacts screen — click the "Menschen" tile on dashboard.
+      // 448bn: Rollen-Selektor (Kachel ist ein <button> mit Label), nicht roher Text.
+      const kontakteTile = pageAras.getByRole('button', { name: 'Menschen' }).first();
       await kontakteTile.click({ timeout: 10000 });
       await pageAras.waitForTimeout(2000);
 
@@ -228,8 +231,8 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     const { page: pageAras, context: ctxAras } = await setupUserPage(browser, accounts[0], accounts, 0);
 
     try {
-      // Navigate to Spaces - click the "Haus" tile on dashboard
-      const spacesTile = pageAras.locator('text=Haus').first();
+      // Navigate to Spaces — click the "Haus" tile on dashboard (448bn: Rollen-Selektor).
+      const spacesTile = pageAras.getByRole('button', { name: 'Haus' }).first();
       await spacesTile.click({ timeout: 10000 });
       await pageAras.waitForTimeout(2000);
 
@@ -264,7 +267,7 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     try {
       // Navigate all 3 to Spaces
       for (const { page } of [userAras, userEmma, userMia]) {
-        const spacesTile = page.locator('text=Haus').first();
+        const spacesTile = page.getByRole('button', { name: 'Haus' }).first();
         await spacesTile.click({ timeout: 10000 });
         await page.waitForTimeout(2000);
       }
@@ -364,13 +367,13 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     const { page: pageAras, context: ctxAras } = await setupUserPage(browser, accounts[0], accounts, 0);
 
     try {
-      // Navigate to chat - look for the Chat icon tile (speech bubble icon, top-left)
-      // The Chat tile has an icon but may not have visible "Chat" text on the dashboard
-      const chatTile = pageAras.locator('text=Chat').first();
+      // Navigate to chat: 1:1-Chats leben unter der "Menschen"-Kachel (eigene
+      // Chat-Kachel gibt es nicht mehr). 448bn: Rollen-Selektor statt Text-Suche.
+      const chatTile = pageAras.getByRole('button', { name: 'Menschen' }).first();
       if (await chatTile.isVisible({ timeout: 5000 }).catch(() => false)) {
         await chatTile.click();
       } else {
-        // Try clicking the first tile on the dashboard (Chat is top-left)
+        // Fallback: erste Kachel auf dem Dashboard.
         const firstTile = pageAras.locator('[class*="rounded-2xl"][class*="cursor-pointer"]').first();
         await firstTile.click({ timeout: 5000 });
       }
