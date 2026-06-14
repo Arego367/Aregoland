@@ -48,6 +48,11 @@ interface NativeBridgeApi {
   // Sperrbildschirm-Deckblatt + die System-Anruf-Benachrichtigung melden, damit
   // dort steht, WER anruft — nicht nur „Eingehender Anruf".
   setIncomingCallerName?(name: string): void;
+  // Aufgabe 448aq: Lokal aufgelösten Absender-Namen/Vorschau-Text an die bereits
+  // gezeigte native Nachrichten-Benachrichtigung nachreichen (Gegenstück zu
+  // setIncomingCallerName). Inhalt läuft NIE über Push/Firebase — er entsteht
+  // rein lokal in der WebView. Leere Strings = nichts nachreichen.
+  setIncomingMessageContent?(title: string, body: string): void;
   // Aufgabe 446f: Ruhezeit-Fenster in die Hülle spiegeln (SharedPreferences),
   // damit der FCM-Dienst die Nachrichten-Benachrichtigung am gesperrten Gerät
   // während einer Ruhezeit unterdrückt. JSON-Array [{start,end,days}].
@@ -200,6 +205,21 @@ export function nativeSetIncomingCallerName(name: string): void {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.setIncomingCallerName || !name) return;
   try { api.setIncomingCallerName(name); } catch { /* ignore */ }
+}
+
+/**
+ * Reicht den REIN LOKAL aufgelösten Absender-Namen + Vorschau-Text an die bereits
+ * gezeigte native Nachrichten-Benachrichtigung nach (Aufgabe 448aq, Gegenstück zu
+ * nativeSetIncomingCallerName). Nur aufrufen, wenn der Nutzer die Chat-Vorschau
+ * bewusst hochgestellt hat; leere Strings = die jeweilige Stufe nicht zeigen.
+ * Inhalt läuft NIE über Push/Firebase — er entsteht lokal in der WebView. Die
+ * Hülle aktualisiert nur eine bereits sichtbare Benachrichtigung (Vordergrund =
+ * No-Op, da dort das In-App-Banner greift). No-Op im Browser.
+ */
+export function nativeSetIncomingMessageContent(title: string, body: string): void {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.setIncomingMessageContent) return;
+  try { api.setIncomingMessageContent(title, body); } catch { /* ignore */ }
 }
 
 /**

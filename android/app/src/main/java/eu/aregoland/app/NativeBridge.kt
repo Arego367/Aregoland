@@ -213,6 +213,26 @@ class NativeBridge(private val ctx: Context) {
         }
     }
 
+    // ── Nachrichten-Inhalt am Sperrbildschirm (Aufgabe 448aq) ────────────────
+    //
+    // Gegenstück zu setIncomingCallerName, aber für die Nachrichten-
+    // Benachrichtigung. Die kurz geweckte WebView löst Absender-Namen und
+    // Vorschau REIN LOKAL auf (Kontakt/Profil, gleiche Quelle wie das In-App-
+    // Banner) — beides steht NIE im Push und läuft nie über Firebase. Hier
+    // reicht die Hülle es an die bereits gezeigte generische Meldung nach. Nur
+    // wenn der Nutzer die Chat-Vorschau bewusst hochgestellt hat (sonst kommen
+    // leere Strings). Bei sichtbarer App No-Op — dort greift das In-App-Banner.
+
+    @JavascriptInterface
+    fun setIncomingMessageContent(title: String, body: String) {
+        try {
+            if (MainActivity.isAppVisible.get()) return
+            MessageNotifier.update(ctx, title, body)
+        } catch (t: Throwable) {
+            Log.w(TAG, "setIncomingMessageContent failed", t)
+        }
+    }
+
     // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────
     //
     // Ein bei gesperrtem Gerät angenommener Anruf läuft über dem Sperrbildschirm

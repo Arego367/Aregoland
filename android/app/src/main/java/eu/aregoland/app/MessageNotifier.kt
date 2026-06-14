@@ -65,6 +65,45 @@ object MessageNotifier {
         val channelId = if (sound) MESSAGE_CHANNEL_ID else MESSAGE_CHANNEL_SILENT_ID
         ensureMessageChannel(ctx, sound)
 
+        // Inhaltsfreie Erst-Meldung — Absender/Inhalt stehen nicht im Push. Hat
+        // der Nutzer die Chat-Vorschau (448aq) hochgestellt, reicht der kurz
+        // geweckte WebView sie über update() nach.
+        val notif = build(
+            ctx, channelId,
+            ctx.getString(R.string.app_name),
+            ctx.getString(R.string.msg_notification_body),
+        )
+
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(MESSAGE_NOTIFICATION_ID, notif)
+    }
+
+    /**
+     * 448aq: Reicht den REIN LOKAL aufgelösten Absender-Namen + Vorschau-Text an
+     * die bereits gezeigte Nachrichten-Benachrichtigung nach (Gegenstück zu
+     * [IncomingCallNotifier.updateCaller]). Aktualisiert NUR eine schon sichtbare
+     * Meldung — wurde keine gezeigt (Master-Schalter aus, Ruhezeit), bleibt es
+     * dabei. Leere Felder fallen auf den generischen Text zurück, sodass „nur
+     * Name" (Stufe `sender`) den Inhalt weiterhin auslässt. `setOnlyAlertOnce`
+     * sorgt dafür, dass das Nachreichen nicht erneut tönt/vibriert.
+     */
+    fun update(ctx: Context, sender: String, preview: String) {
+        if (sender.isBlank() && preview.isBlank()) return
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // Nichts nachreichen, wenn die generische Meldung gar nicht (mehr) hängt.
+        if (nm.activeNotifications.none { it.id == MESSAGE_NOTIFICATION_ID }) return
+
+        val sound = NotifPrefsStore.soundsEnabled(ctx)
+        val channelId = if (sound) MESSAGE_CHANNEL_ID else MESSAGE_CHANNEL_SILENT_ID
+        ensureMessageChannel(ctx, sound)
+
+        val title = if (sender.isNotBlank()) sender else ctx.getString(R.string.app_name)
+        val text = if (preview.isNotBlank()) preview else ctx.getString(R.string.msg_notification_body)
+        nm.notify(MESSAGE_NOTIFICATION_ID, build(ctx, channelId, title, text))
+    }
+
+    /** Baut die Nachrichten-Benachrichtigung mit gegebenem Titel/Text. */
+    private fun build(ctx: Context, channelId: String, title: String, text: String): Notification {
         // Tippen öffnet die App. Payload markiert die Quelle, damit der WebView
         // (sobald er lebt) zur Nachrichten-Ansicht navigieren kann — Inhalt steht
         // nicht im Push, der echte Chat entsteht erst nach dem P2P-Reconnect.
@@ -78,23 +117,21 @@ object MessageNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notif = NotificationCompat.Builder(ctx, channelId)
+        return NotificationCompat.Builder(ctx, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setColor(ContextCompat.getColor(ctx, R.color.aregoland_blue))
-            .setContentTitle(ctx.getString(R.string.app_name))
-            .setContentText(ctx.getString(R.string.msg_notification_body))
+            .setContentTitle(title)
+            .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
-            // Folge-Wecksignale sollen nicht erneut tönen/vibrieren — eine
-            // gesammelte Meldung reicht, bis der Nutzer sie öffnet.
+            // Folge-Wecksignale (und das Inhalt-Nachreichen) sollen nicht erneut
+            // tönen/vibrieren — eine gesammelte Meldung reicht, bis der Nutzer sie
+            // öffnet.
             .setOnlyAlertOnce(true)
             .setContentIntent(pi)
             .build()
-
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(MESSAGE_NOTIFICATION_ID, notif)
     }
 
     /** Räumt die Nachrichten-Benachrichtigung weg (z. B. wenn der Nutzer die App öffnet). */

@@ -77,7 +77,7 @@ import {
   resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
-import { nativeSetIncomingCallerName } from "@/app/lib/native/bridge";
+import { nativeSetIncomingCallerName, nativeSetIncomingMessageContent } from "@/app/lib/native/bridge";
 import { loadNotifContentSettings, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import i18n from "@/i18n/i18n";
@@ -274,23 +274,43 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // (eigen + Verwalter) und Kalender-Block-DND — 'silent' unterdrückt
           // Ton, Vibration und System-Benachrichtigung.
           const blockDnd = getEffectiveDndForSender(chat?.id ?? null);
+          // 446e/448aq: Was in der Benachrichtigung steht, richtet sich nach der
+          // Chat-Vorschau-Stufe. Default („none"): generisch „Neue Nachricht" /
+          // „Du hast eine neue Nachricht" — kein Name, kein Inhalt (forensik-
+          // sicher, übersteht Deinstallation/Selbstlöschung). „sender" zeigt den
+          // Namen, „full" zusätzlich die Vorschau. Name und Vorschau sind hier
+          // bereits REIN LOKAL aufgelöst (resolveSenderDisplayName / msg-
+          // Vorschau), nie über Push.
+          const cc = loadNotifContentSettings();
+          const previewTitle = cc.chat_preview !== 'none' ? name : i18n.t('settings.notifContentGenericTitle');
+          const previewBody = cc.chat_preview === 'full' ? preview : i18n.t('settings.notifContentGenericBody');
           if ('Notification' in window && Notification.permission === 'granted') {
             const ns = readNotifSettings();
             if (ns.push && ns.messages && blockDnd !== 'silent') {
-              // 446e: Was in der System-Benachrichtigung steht, richtet sich nach
-              // den Inhalts-Schaltern. Default (beide aus): generisch „Neue
-              // Nachricht" / „Du hast eine neue Nachricht" — kein Name, kein
-              // Inhalt (forensik-sicher, übersteht Deinstallation/Selbstlöschung).
-              // Name und Vorschau sind hier bereits REIN LOKAL aufgelöst
-              // (resolveSenderDisplayName / msg-Vorschau), nie über Push.
-              const cc = loadNotifContentSettings();
-              new Notification(cc.chat_sender ? name : i18n.t('settings.notifContentGenericTitle'), {
-                body: cc.chat_content ? preview : i18n.t('settings.notifContentGenericBody'),
+              new Notification(previewTitle, {
+                body: previewBody,
                 icon: '/favicon.ico',
                 tag: `aregoland-msg-${chatId}`,
                 silent: !ns.sounds || blockDnd === 'vibration',
               });
             }
+          }
+          // 448aq: Auf dem gesperrten/Hintergrund-Handy hat der FCM-Dienst schon
+          // die generische native Nachrichten-Benachrichtigung gezeigt. Hat der
+          // Nutzer die Vorschau bewusst hochgestellt, reichen wir Name/Text jetzt
+          // lokal nach (wie der Anrufer-Name, 440y) — die Hülle aktualisiert nur
+          // eine bereits sichtbare Meldung. Nur im Hintergrund (sichtbare App
+          // zeigt ihr In-App-Banner) und nicht bei 'silent' (Stumm/Ruhezeit).
+          if (
+            cc.chat_preview !== 'none' &&
+            blockDnd !== 'silent' &&
+            typeof document !== 'undefined' &&
+            document.visibilityState === 'hidden'
+          ) {
+            nativeSetIncomingMessageContent(
+              previewTitle,
+              cc.chat_preview === 'full' ? previewBody : '',
+            );
           }
           if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
             navigator.vibrate([200]);

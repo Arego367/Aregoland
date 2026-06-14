@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, Moon, MessageSquare, ListPlus, Sparkles, ArrowUpCircle, PhoneIncoming, User, Eye, ShieldAlert } from "lucide-react";
+import { Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, Moon, MessageSquare, ListPlus, Sparkles, ArrowUpCircle, PhoneIncoming, ShieldAlert } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import RadioCardGroup, { type RadioCardOption } from "../RadioCardGroup";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import {
   CHILD_ALLOWED_TRIGGERS,
@@ -16,7 +17,8 @@ import {
 import {
   loadNotifContentSettings,
   saveNotifContentSettings,
-  type NotifContentKey,
+  CHAT_PREVIEW_ORDER,
+  type ChatPreviewLevel,
   type NotifContentSettings,
 } from "@/app/lib/notif-content";
 import {
@@ -49,9 +51,12 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   // 446f: Eigene Ruhezeiten + (nur Kind) die vom Verwalter gesetzten, schreibgeschützt.
   const [quiet, setQuiet] = useState<QuietHoursSettings>(loadQuietHours);
   const guardianQuiet = isChildAccount() ? loadGuardianQuietHours() : null;
-  // 446e: Beim Einschalten eines Inhalts-Schalters erst den Forensik-Hinweis
-  // bestätigen lassen — diese Stelle merkt sich, welcher Schalter ansteht.
-  const [confirmKey, setConfirmKey] = useState<NotifContentKey | null>(null);
+  // 446e/448aq: Beim HOCHstellen (Anruf-Name an, oder Chat-Vorschau auf eine
+  // mehr verratende Stufe) erst den Forensik-Hinweis bestätigen lassen. Diese
+  // Stelle merkt sich, was ansteht.
+  const [pendingConfirm, setPendingConfirm] = useState<
+    { kind: "caller" } | { kind: "preview"; level: ChatPreviewLevel } | null
+  >(null);
   const child = isChildAccount();
 
   const toggleNotif = (key: keyof NotifSettings) => {
@@ -81,16 +86,29 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     savePushTriggerSettings(next);
   };
 
-  // 446e: Inhalts-Schalter. AUSschalten ist sofort; EINschalten geht über die
-  // Bestätigung mit Forensik-Hinweis (setConfirmKey), erst danach setContentKey.
-  const setContentKey = (key: NotifContentKey, value: boolean) => {
-    const next = { ...content, [key]: value };
+  // 446e/448aq: Inhalts-Auswahl persistieren.
+  const persistContent = (next: NotifContentSettings) => {
     setContent(next);
     saveNotifContentSettings(next);
   };
-  const toggleContent = (key: NotifContentKey) => {
-    if (!content[key]) setConfirmKey(key);
-    else setContentKey(key, false);
+  // Anruf-Name: AUSschalten sofort; EINschalten über den Forensik-Hinweis.
+  const toggleCallerName = () => {
+    if (!content.caller_name) setPendingConfirm({ kind: "caller" });
+    else persistContent({ ...content, caller_name: false });
+  };
+  // Chat-Vorschau: auf eine MEHR verratende Stufe geht über den Forensik-Hinweis;
+  // gleich bleiben oder runterstufen (weniger verraten) ist sofort.
+  const chooseChatPreview = (level: ChatPreviewLevel) => {
+    const raising =
+      CHAT_PREVIEW_ORDER.indexOf(level) > CHAT_PREVIEW_ORDER.indexOf(content.chat_preview);
+    if (raising) setPendingConfirm({ kind: "preview", level });
+    else persistContent({ ...content, chat_preview: level });
+  };
+  const applyConfirm = () => {
+    if (!pendingConfirm) return;
+    if (pendingConfirm.kind === "caller") persistContent({ ...content, caller_name: true });
+    else persistContent({ ...content, chat_preview: pendingConfirm.level });
+    setPendingConfirm(null);
   };
 
   const toggleItems: { key: keyof NotifSettings; icon: typeof Bell; label: string; desc: string }[] = [
@@ -110,10 +128,10 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { key: "task_parent_auto_done", icon: ArrowUpCircle, label: t("settings.notifTaskParentAutoDone"), desc: t("settings.notifTaskParentAutoDoneDesc") },
   ];
 
-  const contentItems: { key: NotifContentKey; icon: typeof Bell; label: string; desc: string }[] = [
-    { key: "caller_name", icon: PhoneIncoming, label: t("settings.notifContentCallerName"), desc: t("settings.notifContentCallerNameDesc") },
-    { key: "chat_sender", icon: User, label: t("settings.notifContentChatSender"), desc: t("settings.notifContentChatSenderDesc") },
-    { key: "chat_content", icon: Eye, label: t("settings.notifContentChatContent"), desc: t("settings.notifContentChatContentDesc") },
+  const chatPreviewOptions: RadioCardOption<ChatPreviewLevel>[] = [
+    { value: "none", label: t("settings.notifChatPreviewNone"), description: t("settings.notifChatPreviewNoneDesc") },
+    { value: "sender", label: t("settings.notifChatPreviewSender"), description: t("settings.notifChatPreviewSenderDesc") },
+    { value: "full", label: t("settings.notifChatPreviewFull"), description: t("settings.notifChatPreviewFullDesc") },
   ];
 
   const visibleTriggerItems = child
@@ -192,26 +210,37 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
           <div>
             <h2 className="text-sm font-semibold text-fg-muted px-1 mb-2">{t("settings.notifContentTitle")}</h2>
             <p className="text-xs text-fg-muted px-1 mb-3">{t("settings.notifContentDesc")}</p>
+
+            {/* Anruf-Name bleibt EIN Schalter (an/aus). */}
             <SettingsCard padding="none">
-              {contentItems.map(({ key, icon: Icon, label, desc }) => (
-                <div key={key} className="flex items-center justify-between p-4 border-b border-line last:border-0">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg ${content[key] ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
-                      <Icon size={18} aria-hidden="true" />
-                    </div>
-                    <div>
-                      <div className="font-medium text-sm text-fg">{label}</div>
-                      <div className="text-xs text-fg-muted">{desc}</div>
-                    </div>
+              <div className="flex items-center justify-between p-4">
+                <div className="flex items-center gap-3">
+                  <div className={`p-2 rounded-lg ${content.caller_name ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
+                    <PhoneIncoming size={18} aria-hidden="true" />
                   </div>
-                  <Toggle
-                    checked={content[key]}
-                    onChange={() => toggleContent(key)}
-                    aria-label={label}
-                  />
+                  <div>
+                    <div className="font-medium text-sm text-fg">{t("settings.notifContentCallerName")}</div>
+                    <div className="text-xs text-fg-muted">{t("settings.notifContentCallerNameDesc")}</div>
+                  </div>
                 </div>
-              ))}
+                <Toggle
+                  checked={content.caller_name}
+                  onChange={toggleCallerName}
+                  aria-label={t("settings.notifContentCallerName")}
+                />
+              </div>
             </SettingsCard>
+
+            {/* Chat-Vorschau als 3-Stufen-Auswahl (448aq). */}
+            <h3 className="text-sm font-medium text-fg px-1 mt-4 mb-1">{t("settings.notifChatPreviewTitle")}</h3>
+            <p className="text-xs text-fg-muted px-1 mb-2">{t("settings.notifChatPreviewDesc")}</p>
+            <RadioCardGroup
+              options={chatPreviewOptions}
+              value={content.chat_preview}
+              onChange={chooseChatPreview}
+              ariaLabel={t("settings.notifChatPreviewTitle")}
+            />
+
             <NoticeBox tone="warning" className="mt-2" icon={<ShieldAlert size={16} />}>
               {t("settings.notifContentForensicHint")}
             </NoticeBox>
@@ -255,12 +284,12 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       </div>
 
       <ConfirmDialog
-        open={confirmKey !== null}
-        onOpenChange={(o) => { if (!o) setConfirmKey(null); }}
+        open={pendingConfirm !== null}
+        onOpenChange={(o) => { if (!o) setPendingConfirm(null); }}
         title={t("settings.notifContentConfirmTitle")}
         description={t("settings.notifContentConfirmBody")}
         confirmLabel={t("settings.notifContentConfirmOk")}
-        onConfirm={() => { if (confirmKey) setContentKey(confirmKey, true); setConfirmKey(null); }}
+        onConfirm={applyConfirm}
       />
     </div>
   );
