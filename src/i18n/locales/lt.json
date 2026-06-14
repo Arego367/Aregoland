@@ -212,14 +212,6 @@
     "addBirthday": "Pridėti gimtadienį",
     "addManager": "Pridėti valdytoją"
   },
-  "tabModal": {
-    "title": "Redaguoti skirtukus",
-    "placeholder": "Pavadinimas",
-    "show": "Rodyti",
-    "hide": "Slėpti",
-    "newCategory": "Nauja kategorija...",
-    "allStaysTop": "\"Visi\" visada lieka viršuje"
-  },
   "profile": {
     "title": "Mano profilis",
     "savedLocally": "Profilis išsaugotas vietinai!",

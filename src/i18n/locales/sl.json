@@ -211,14 +211,6 @@
     "addBirthday": "Dodaj rojstni dan",
     "addManager": "Dodaj upravitelja"
   },
-  "tabModal": {
-    "title": "Uredi zavihke",
-    "placeholder": "Ime",
-    "show": "Prikaži",
-    "hide": "Skrij",
-    "newCategory": "Nova kategorija...",
-    "allStaysTop": "\"Vse\" ostane vedno na vrhu"
-  },
   "profile": {
     "title": "Moj profil",
     "savedLocally": "Profil lokalno shranjen!",

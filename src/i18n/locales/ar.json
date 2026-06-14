@@ -211,14 +211,6 @@
     "addBirthday": "إضافة تاريخ الميلاد",
     "addManager": "إضافة مدير"
   },
-  "tabModal": {
-    "title": "تعديل التبويبات",
-    "placeholder": "الاسم",
-    "show": "إظهار",
-    "hide": "إخفاء",
-    "newCategory": "فئة جديدة...",
-    "allStaysTop": "\"الكل\" يبقى دائماً في الأعلى"
-  },
   "profile": {
     "title": "ملفي الشخصي",
     "savedLocally": "تم حفظ الملف الشخصي محلياً!",

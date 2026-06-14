@@ -211,14 +211,6 @@
     "addBirthday": "Dodaj rođendan",
     "addManager": "Dodaj upravitelja"
   },
-  "tabModal": {
-    "title": "Uredi kartice",
-    "placeholder": "Naziv",
-    "show": "Prikaži",
-    "hide": "Sakrij",
-    "newCategory": "Nova kategorija...",
-    "allStaysTop": "\"Sve\" ostaje uvijek na vrhu"
-  },
   "profile": {
     "title": "Moj profil",
     "savedLocally": "Profil lokalno spremljen!",

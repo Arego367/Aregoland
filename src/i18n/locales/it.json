@@ -211,14 +211,6 @@
     "addBirthday": "Aggiungi compleanno",
     "addManager": "Aggiungi gestore"
   },
-  "tabModal": {
-    "title": "Modifica schede",
-    "placeholder": "Nome",
-    "show": "Mostra",
-    "hide": "Nascondi",
-    "newCategory": "Nuova categoria...",
-    "allStaysTop": "\"Tutti\" rimane sempre in cima"
-  },
   "profile": {
     "title": "Il mio profilo",
     "savedLocally": "Profilo salvato localmente!",

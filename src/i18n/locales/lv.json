@@ -211,14 +211,6 @@
     "addBirthday": "Pievienot dzimšanas dienu",
     "addManager": "Pievienot pārvaldnieku"
   },
-  "tabModal": {
-    "title": "Rediģēt cilnes",
-    "placeholder": "Nosaukums",
-    "show": "Rādīt",
-    "hide": "Slēpt",
-    "newCategory": "Jauna kategorija...",
-    "allStaysTop": "\"Visi\" vienmēr paliek augšā"
-  },
   "profile": {
     "title": "Mans profils",
     "savedLocally": "Profils saglabāts lokāli!",

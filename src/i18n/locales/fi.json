@@ -211,14 +211,6 @@
     "addBirthday": "Lisää syntymäpäivä",
     "addManager": "Lisää hallinnoija"
   },
-  "tabModal": {
-    "title": "Muokkaa välilehtiä",
-    "placeholder": "Nimi",
-    "show": "Näytä",
-    "hide": "Piilota",
-    "newCategory": "Uusi kategoria...",
-    "allStaysTop": "\"Kaikki\" pysyy aina ylimpänä"
-  },
   "profile": {
     "title": "Oma profiili",
     "savedLocally": "Profiili tallennettu paikallisesti!",

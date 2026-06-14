@@ -211,14 +211,6 @@
     "addBirthday": "Lägg till födelsedag",
     "addManager": "Lägg till förvaltare"
   },
-  "tabModal": {
-    "title": "Redigera flikar",
-    "placeholder": "Namn",
-    "show": "Visa",
-    "hide": "Dölj",
-    "newCategory": "Ny kategori...",
-    "allStaysTop": "\"Alla\" stannar alltid överst"
-  },
   "profile": {
     "title": "Min profil",
     "savedLocally": "Profil sparad lokalt!",

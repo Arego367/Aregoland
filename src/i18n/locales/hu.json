@@ -211,14 +211,6 @@
     "addBirthday": "Születésnap hozzáadása",
     "addManager": "Kezelő hozzáadása"
   },
-  "tabModal": {
-    "title": "Fülek szerkesztése",
-    "placeholder": "Név",
-    "show": "Megjelenítés",
-    "hide": "Elrejtés",
-    "newCategory": "Új kategória...",
-    "allStaysTop": "Az \"Összes\" mindig felül marad"
-  },
   "profile": {
     "title": "Profilom",
     "savedLocally": "Profil helyileg mentve!",

@@ -211,14 +211,6 @@
     "addBirthday": "Żid għeluq snin",
     "addManager": "Żid maniġer"
   },
-  "tabModal": {
-    "title": "Editja t-tabs",
-    "placeholder": "Isem",
-    "show": "Uri",
-    "hide": "Aħbi",
-    "newCategory": "Kategorija ġdida...",
-    "allStaysTop": "\"Kollha\" dejjem tibqa' fuq nett"
-  },
   "profile": {
     "title": "Il-Profil Tiegħi",
     "savedLocally": "Profil issejvjat lokalment!",

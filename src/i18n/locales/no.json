@@ -211,14 +211,6 @@
     "addBirthday": "Legg til bursdag",
     "addManager": "Legg til forvalter"
   },
-  "tabModal": {
-    "title": "Rediger faner",
-    "placeholder": "Navn",
-    "show": "Vis",
-    "hide": "Skjul",
-    "newCategory": "Ny kategori...",
-    "allStaysTop": "\"Alle\" forblir alltid øverst"
-  },
   "profile": {
     "title": "Min profil",
     "savedLocally": "Profil lagret lokalt!",

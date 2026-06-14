@@ -211,14 +211,6 @@
     "addBirthday": "Verjaardag toevoegen",
     "addManager": "Beheerder toevoegen"
   },
-  "tabModal": {
-    "title": "Tabbladen bewerken",
-    "placeholder": "Naam",
-    "show": "Tonen",
-    "hide": "Verbergen",
-    "newCategory": "Nieuwe categorie...",
-    "allStaysTop": "\"Alle\" blijft altijd bovenaan"
-  },
   "profile": {
     "title": "Mijn profiel",
     "savedLocally": "Profiel lokaal opgeslagen!",

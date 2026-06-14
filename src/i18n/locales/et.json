@@ -211,14 +211,6 @@
     "addBirthday": "Lisa sünnipäev",
     "addManager": "Lisa haldur"
   },
-  "tabModal": {
-    "title": "Muuda vahekaarte",
-    "placeholder": "Nimi",
-    "show": "Näita",
-    "hide": "Peida",
-    "newCategory": "Uus kategooria...",
-    "allStaysTop": "\"Kõik\" jääb alati üles"
-  },
   "profile": {
     "title": "Minu profiil",
     "savedLocally": "Profiil salvestatud lokaalselt!",

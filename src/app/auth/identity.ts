@@ -512,32 +512,6 @@ export function decodeChildLinkPayload(scanned: string): string | null {
   return isDeviceId(id) ? id : null;
 }
 
-/** Erstellt ein Kind-Konto und speichert es lokal (auf dem Kind-Gerät) */
-export async function createChildIdentity(
-  displayName: string,
-  parentId: string,
-  fsk: 0 | 6 | 12 | 16 | 18 = 0
-): Promise<UserIdentity & { accountType: 'child'; parentId: string; fsk: number }> {
-  // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
-  const { deviceId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
-
-  const identity = {
-    deviceId,
-    displayName: displayName.trim() || deviceId,
-    publicKeyJwk,
-    privateKeyJwk,
-    createdAt: new Date().toISOString(),
-    keyMaterial: 'software' as KeyMaterial,
-    keyType: 'jwk' as IdentityKeyType,
-    accountType: 'child' as const,
-    parentId,
-    fsk,
-  };
-
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
-  return identity;
-}
-
 // ── EUDI Hash ──────────────────────────────────────────────────────────────
 
 const EUDI_HASH_KEY = "aregoland_eudi_hash";

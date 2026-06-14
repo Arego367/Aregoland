@@ -211,14 +211,6 @@
     "addBirthday": "Ajouter un anniversaire",
     "addManager": "Ajouter un gestionnaire"
   },
-  "tabModal": {
-    "title": "Modifier les onglets",
-    "placeholder": "Nom",
-    "show": "Afficher",
-    "hide": "Masquer",
-    "newCategory": "Nouvelle catégorie...",
-    "allStaysTop": "\"Tous\" reste toujours en haut"
-  },
   "profile": {
     "title": "Mon profil",
     "savedLocally": "Profil enregistré localement !",

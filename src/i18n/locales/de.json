@@ -511,14 +511,6 @@
     "openButton": "Sicherheit prüfen",
     "openButtonVerified": "Sicherheitsnummer ansehen"
   },
-  "tabModal": {
-    "title": "Reiter bearbeiten",
-    "placeholder": "Name",
-    "show": "Einblenden",
-    "hide": "Ausblenden",
-    "newCategory": "Neue Kategorie...",
-    "allStaysTop": "\"Alle\" bleibt immer oben"
-  },
   "profile": {
     "title": "Mein Profil",
     "savedLocally": "Profil lokal gespeichert!",

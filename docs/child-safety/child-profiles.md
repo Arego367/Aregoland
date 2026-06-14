@@ -8,18 +8,17 @@ Erstellung und Verwaltung von Kinderprofilen mit Verknuepfung zum Eltern-/Verwal
 
 ## Code-Anker
 - **UI:** `src/app/components/ChildProfileScreen.tsx` — QR-Code-Generierung fuer Parent-Linking
-- **Logik:** `src/app/auth/identity.ts` — `createChildIdentity()`, `createChildLinkPayload()`, `decodeChildLinkPayload()`
+- **Logik:** `src/app/auth/identity.ts` — `createChildLinkPayload()`, `decodeChildLinkPayload()`
 - **Verwalter:** `src/app/auth/identity.ts` — `isChildAccount()`, `getVerwalter()`, `setKindStatus()`
 
 ## Datenfluss
 1. Elternteil oeffnet ChildProfileScreen
 2. `createChildLinkPayload()` erzeugt signierten QR-Code
 3. Kind scannt QR-Code → `decodeChildLinkPayload()`
-4. `createChildIdentity()` erstellt Kind-Account mit Verwalter-Referenz
+4. Nach Server-Bestaetigung markiert `setKindStatus()` das bestehende Konto als Kind (`is_child` + Verwalter-Referenz, max. 2 Verwalter)
 5. Kind-Account hat eingeschraenkte Features (FSK-Level des Kindes)
 
 ## Schluessel-Exports
-- `createChildIdentity()` — Erstellt neuen Kind-Account
 - `createChildLinkPayload()` — Erzeugt Linking-Payload fuer QR
 - `decodeChildLinkPayload()` — Dekodiert empfangenen Link
 - `isChildAccount()` — Prueft ob aktueller Account ein Kind ist

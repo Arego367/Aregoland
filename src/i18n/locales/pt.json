@@ -211,14 +211,6 @@
     "addBirthday": "Adicionar aniversário",
     "addManager": "Adicionar gestor"
   },
-  "tabModal": {
-    "title": "Editar separadores",
-    "placeholder": "Nome",
-    "show": "Mostrar",
-    "hide": "Ocultar",
-    "newCategory": "Nova categoria...",
-    "allStaysTop": "\"Todos\" permanece sempre no topo"
-  },
   "profile": {
     "title": "O meu perfil",
     "savedLocally": "Perfil guardado localmente!",

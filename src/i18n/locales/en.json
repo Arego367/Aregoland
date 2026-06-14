@@ -225,14 +225,6 @@
     "addBirthday": "Add birthday",
     "addManager": "Add manager"
   },
-  "tabModal": {
-    "title": "Edit Tabs",
-    "placeholder": "Name",
-    "show": "Show",
-    "hide": "Hide",
-    "newCategory": "New Category...",
-    "allStaysTop": "\"All\" always stays on top"
-  },
   "profile": {
     "title": "My Profile",
     "savedLocally": "Profile saved locally!",

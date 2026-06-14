@@ -211,14 +211,6 @@
     "addBirthday": "Adaugă zi de naștere",
     "addManager": "Adaugă manager"
   },
-  "tabModal": {
-    "title": "Editează filele",
-    "placeholder": "Nume",
-    "show": "Arată",
-    "hide": "Ascunde",
-    "newCategory": "Categorie nouă...",
-    "allStaysTop": "\"Toate\" rămâne întotdeauna sus"
-  },
   "profile": {
     "title": "Profilul meu",
     "savedLocally": "Profil salvat local!",

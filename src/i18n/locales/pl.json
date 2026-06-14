@@ -211,14 +211,6 @@
     "addBirthday": "Dodaj urodziny",
     "addManager": "Dodaj zarządcę"
   },
-  "tabModal": {
-    "title": "Edytuj zakładki",
-    "placeholder": "Nazwa",
-    "show": "Pokaż",
-    "hide": "Ukryj",
-    "newCategory": "Nowa kategoria...",
-    "allStaysTop": "\"Wszystkie\" zawsze pozostaje na górze"
-  },
   "profile": {
     "title": "Mój profil",
     "savedLocally": "Profil zapisany lokalnie!",

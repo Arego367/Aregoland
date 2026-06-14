@@ -211,14 +211,6 @@
     "addBirthday": "Añadir cumpleaños",
     "addManager": "Añadir gestor"
   },
-  "tabModal": {
-    "title": "Editar pestañas",
-    "placeholder": "Nombre",
-    "show": "Mostrar",
-    "hide": "Ocultar",
-    "newCategory": "Nueva categoría...",
-    "allStaysTop": "\"Todos\" siempre permanece arriba"
-  },
   "profile": {
     "title": "Mi perfil",
     "savedLocally": "¡Perfil guardado localmente!",

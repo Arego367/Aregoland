@@ -211,14 +211,6 @@
     "addBirthday": "Pridať narodeniny",
     "addManager": "Pridať správcu"
   },
-  "tabModal": {
-    "title": "Upraviť záložky",
-    "placeholder": "Názov",
-    "show": "Zobraziť",
-    "hide": "Skryť",
-    "newCategory": "Nová kategória...",
-    "allStaysTop": "\"Všetky\" zostáva vždy hore"
-  },
   "profile": {
     "title": "Môj profil",
     "savedLocally": "Profil uložený lokálne!",

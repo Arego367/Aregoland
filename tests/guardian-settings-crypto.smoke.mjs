@@ -10,7 +10,7 @@
 // das Feld trotz Namen Klartext — der Server konnte mitlesen, welche Raum-IDs
 // ein Verwalter freigibt. Jetzt echt Ende-zu-Ende.
 //
-//   1) Das Kind hat eine ECDSA-P-256-Identität (wie `createChildIdentity`).
+//   1) Das Kind hat eine ECDSA-P-256-Identität (wie `createIdentity`).
 //      Der Verwalter verschlüsselt mit dem Public-Key des Kindes, das Kind
 //      entschlüsselt mit seinem eigenen Private-Key (Re-Import ECDSA→ECDH,
 //      gleiche Kurve — der Trick aus Aufgabe 1226b/283).
