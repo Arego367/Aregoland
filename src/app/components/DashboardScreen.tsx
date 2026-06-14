@@ -236,6 +236,13 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
               return (
               <motion.button
                 key={tile.id}
+                // 448cc: Unsichtbarer Test-Anker an der Start-Kachel. Tests hängen
+                // an der stabilen Kachel-ID (`menschen`/`community`/…) statt am
+                // deutschen Knopf-Namen — eine Kachel-Beschriftung darf einen Test
+                // nie wieder fälschlich rot färben (Test-Härtung aus Audit 448be,
+                // Punkt C). Für Nutzer unsichtbar: data-testid ist nur ein DOM-
+                // Attribut ohne Optik/Verhalten (kein Text, kein a11y-Effekt).
+                data-testid={`dashboard-tile-${tile.id}`}
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: index * 0.1 }}

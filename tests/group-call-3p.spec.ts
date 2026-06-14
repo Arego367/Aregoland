@@ -25,19 +25,31 @@ interface TestAccount {
 }
 
 const SPACE_ID = `test-space-groupcall-${Date.now()}`;
-const BASE_URL = 'https://aregoland.de';
 
-async function generateAccount(name: string, suffix: string): Promise<TestAccount> {
-  const keyPair = await (crypto.webcrypto as any).subtle.generateKey(
+async function generateAccount(name: string): Promise<TestAccount> {
+  const subtle = (crypto.webcrypto as any).subtle;
+  const keyPair = await subtle.generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' },
     true,
     ['sign', 'verify'],
   );
-  const publicKeyJwk = await (crypto.webcrypto as any).subtle.exportKey('jwk', keyPair.publicKey);
-  const privateKeyJwk = await (crypto.webcrypto as any).subtle.exportKey('jwk', keyPair.privateKey);
+  const publicKeyJwk = await subtle.exportKey('jwk', keyPair.publicKey);
+  const privateKeyJwk = await subtle.exportKey('jwk', keyPair.privateKey);
+
+  // 448cc: Geräte-ID wie der echte Client aus dem öffentlichen Schlüssel ableiten
+  // (Hex der ersten 12 Byte des SHA-256 über den rohen Schlüssel — vgl.
+  // auth/crypto.ts deriveDeviceId/formatDeviceId). Eine frei erfundene ID
+  // (`AC-TEST-…`) passt nicht zum Schlüssel: der App-Bootstrap behandelt das
+  // Seed als ungültig und erzeugt still eine frische Identität (App.tsx
+  // createIdentity("")), wodurch der Test im Onboarding statt im Dashboard landet.
+  const rawPub = await subtle.exportKey('raw', keyPair.publicKey);
+  const hash = await subtle.digest('SHA-256', rawPub);
+  const deviceId = Array.from(new Uint8Array(hash).slice(0, 12))
+    .map((b: number) => b.toString(16).padStart(2, '0'))
+    .join('');
 
   return {
-    deviceId: `AC-TEST-GC${suffix}`,
+    deviceId,
     displayName: name,
     publicKeyJwk,
     privateKeyJwk,
@@ -134,10 +146,6 @@ async function setupUserPage(
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
     },
   } as any);
-  const page = await context.newPage();
-
-  await page.goto(BASE_URL);
-  await page.waitForLoadState('domcontentloaded');
 
   // Inject identity, FSK, contacts, space
   const space = buildSpaceData(allAccounts);
@@ -145,7 +153,11 @@ async function setupUserPage(
   const contactStatuses = buildContactStatuses(allAccounts, selfIndex);
   const chats = buildChatsData(allAccounts, selfIndex);
 
-  await page.evaluate(
+  // 448cc: Seed per addInitScript VOR dem ersten Laden setzen — nicht erst nach
+  // goto + reload. Sonst erzeugt der App-Bootstrap still eine frische Identität
+  // (App.tsx createIdentity(""), Aufgabe 19) und überschreibt das Seed, bevor es
+  // greift → unbestätigte FSK → Onboarding statt Dashboard.
+  await context.addInitScript(
     ({ identity, fsk, contacts, contactStatuses, chats, space }) => {
       localStorage.setItem('aregoland_identity', JSON.stringify(identity));
       localStorage.setItem('aregoland_fsk', JSON.stringify(fsk));
@@ -165,7 +177,12 @@ async function setupUserPage(
     },
   );
 
-  await page.reload();
+  const page = await context.newPage();
+
+  // 448cc: gegen den Test-Build (playwright.config baseURL = 127.0.0.1:5173),
+  // nicht mehr gegen die Live-Seite. Relativer Pfad löst gegen baseURL auf.
+  await page.goto('/');
+  await page.waitForLoadState('domcontentloaded');
   await page.waitForTimeout(2000);
 
   // Dismiss welcome modal if visible.
@@ -187,9 +204,9 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
 
   test.beforeAll(async () => {
     accounts = await Promise.all([
-      generateAccount('Aras', 'ARAS1'),
-      generateAccount('Emma', 'EMMA1'),
-      generateAccount('Mia', 'MIA01'),
+      generateAccount('Aras'),
+      generateAccount('Emma'),
+      generateAccount('Mia'),
     ]);
   });
 
@@ -200,8 +217,9 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
 
     try {
       // Navigate to people/contacts screen — click the "Menschen" tile on dashboard.
-      // 448bn: Rollen-Selektor (Kachel ist ein <button> mit Label), nicht roher Text.
-      const kontakteTile = pageAras.getByRole('button', { name: 'Menschen' }).first();
+      // 448cc: Stabiler data-testid-Anker statt deutschem Knopf-Namen — eine
+      // Kachel-Umbenennung färbt den Test nicht mehr fälschlich rot.
+      const kontakteTile = pageAras.getByTestId('dashboard-tile-menschen');
       await kontakteTile.click({ timeout: 10000 });
       await pageAras.waitForTimeout(2000);
 
@@ -231,8 +249,9 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     const { page: pageAras, context: ctxAras } = await setupUserPage(browser, accounts[0], accounts, 0);
 
     try {
-      // Navigate to Spaces — click the "Haus" tile on dashboard (448bn: Rollen-Selektor).
-      const spacesTile = pageAras.getByRole('button', { name: 'Haus' }).first();
+      // Navigate to Spaces — click the "Haus" tile on dashboard.
+      // 448cc: stabiler data-testid-Anker (Kachel-ID `community`) statt Knopf-Name.
+      const spacesTile = pageAras.getByTestId('dashboard-tile-community');
       await spacesTile.click({ timeout: 10000 });
       await pageAras.waitForTimeout(2000);
 
@@ -265,9 +284,9 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     ]);
 
     try {
-      // Navigate all 3 to Spaces
+      // Navigate all 3 to Spaces (448cc: stabiler data-testid-Anker).
       for (const { page } of [userAras, userEmma, userMia]) {
-        const spacesTile = page.getByRole('button', { name: 'Haus' }).first();
+        const spacesTile = page.getByTestId('dashboard-tile-community');
         await spacesTile.click({ timeout: 10000 });
         await page.waitForTimeout(2000);
       }
@@ -368,8 +387,8 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
 
     try {
       // Navigate to chat: 1:1-Chats leben unter der "Menschen"-Kachel (eigene
-      // Chat-Kachel gibt es nicht mehr). 448bn: Rollen-Selektor statt Text-Suche.
-      const chatTile = pageAras.getByRole('button', { name: 'Menschen' }).first();
+      // Chat-Kachel gibt es nicht mehr). 448cc: stabiler data-testid-Anker.
+      const chatTile = pageAras.getByTestId('dashboard-tile-menschen');
       if (await chatTile.isVisible({ timeout: 5000 }).catch(() => false)) {
         await chatTile.click();
       } else {
