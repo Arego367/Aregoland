@@ -197,8 +197,8 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     const { page: pageAras, context: ctxAras } = await setupUserPage(browser, accounts[0], accounts, 0);
 
     try {
-      // Navigate to people/contacts screen - click the "Kontakte" tile on dashboard
-      const kontakteTile = pageAras.locator('text=Kontakte').first();
+      // Navigate to people/contacts screen - click the "Menschen" tile on dashboard
+      const kontakteTile = pageAras.locator('text=Menschen').first();
       await kontakteTile.click({ timeout: 10000 });
       await pageAras.waitForTimeout(2000);
 
@@ -228,8 +228,8 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     const { page: pageAras, context: ctxAras } = await setupUserPage(browser, accounts[0], accounts, 0);
 
     try {
-      // Navigate to Spaces - click the "Spaces" tile on dashboard
-      const spacesTile = pageAras.locator('text=Spaces').first();
+      // Navigate to Spaces - click the "Haus" tile on dashboard
+      const spacesTile = pageAras.locator('text=Haus').first();
       await spacesTile.click({ timeout: 10000 });
       await pageAras.waitForTimeout(2000);
 
@@ -264,7 +264,7 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
     try {
       // Navigate all 3 to Spaces
       for (const { page } of [userAras, userEmma, userMia]) {
-        const spacesTile = page.locator('text=Spaces').first();
+        const spacesTile = page.locator('text=Haus').first();
         await spacesTile.click({ timeout: 10000 });
         await page.waitForTimeout(2000);
       }
