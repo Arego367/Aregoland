@@ -159,12 +159,31 @@ export async function sendCallRejectPush(
   }
 }
 
-// Pro Empfänger gedrosselt: mehrere Nachrichten an dieselbe offline Person in
-// kurzer Folge lösen nur EIN Wecksignal aus — ein Reconnect holt ohnehin alle
-// gepufferten Nachrichten über den P2P-Kanal nach. Hält zugleich das
-// server-seitige Rate-Limit von /push/wakeup (5/min pro Absender) locker ein.
-const MESSAGE_WAKEUP_THROTTLE_MS = 60_000;
+// Pro Empfänger gedrosselt, damit eine schnelle Nachrichten-Folge an dieselbe
+// offline Person das server-seitige Rate-Limit von /push/wakeup (5/min pro
+// Absender = 1 alle 12 s) nicht ausreizt.
+//
+// 448s — Fenster von 60 s auf 20 s verkürzt: 60 s war zu grob. Weckte der erste
+// Push das Gerät nur kurz (Doze/OEM-Akku-Manager) und es schlief wieder ein,
+// BEVOR die P2P-Verbindung stand, blieb jede weitere Nachricht innerhalb der
+// 60 s ohne Weckruf — das Gerät schlief durch und der Nutzer sah nichts (genau
+// Aras' Schmerz „kommt nichts an"). 20 s (server erlaubt 12 s) gibt mehr
+// Weckversuche, solange das Ziel offline bleibt. Folge-Wecksignale bündelt die
+// native Hülle über MessageNotifier (`setOnlyAlertOnce`, konstante ID) zu EINER
+// stillen Benachrichtigung — also kein Ton-/Vibrations-Spam.
+const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
 const lastMessageWakeupByTarget = new Map<string, number>();
+
+/**
+ * Löscht die Wakeup-Drossel für ein Ziel (448s). Aufzurufen, sobald die
+ * P2P-Verbindung zu diesem Gerät steht (Status 'connected') — dann sind die
+ * wartenden Nachrichten ohnehin per Flush zugestellt. Geht das Ziel SPÄTER
+ * wieder offline, weckt die nächste Nachricht es SOFORT, statt ein veraltetes
+ * Drossel-Fenster aus der vorigen Offline-Phase abzuwarten.
+ */
+export function clearMessageWakeupThrottle(targetDeviceId: string): void {
+  lastMessageWakeupByTarget.delete(targetDeviceId);
+}
 
 /**
  * Weckt den Empfänger einer neuen Nachricht, wenn die Live-Zustellung über den

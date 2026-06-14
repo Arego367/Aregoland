@@ -61,7 +61,7 @@ import { loadAbsencePending, removeAbsencePending } from "@/app/lib/absence-pend
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
 import { deriveRoomId } from "@/app/auth/share";
-import { sendMessageWakeup } from "@/app/lib/signal/push-wakeup";
+import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
@@ -303,6 +303,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       setP2PStatuses((prev) => ({ ...prev, [roomId]: { status, error } }));
 
       if (status === 'connected') {
+        // 448s: Ziel ist online → Wakeup-Drossel für diesen Kontakt zurücksetzen,
+        // damit eine spätere Offline-Phase sofort wieder weckt, statt ein altes
+        // Drossel-Fenster abzuwarten.
+        if (roomId.includes(':')) {
+          const me = loadIdentity();
+          const peerId = getPeerIdFromRoomId(roomId, me?.deviceId);
+          if (peerId) clearMessageWakeupThrottle(peerId);
+        }
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingTasks(roomId);
