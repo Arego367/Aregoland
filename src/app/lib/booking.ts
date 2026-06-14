@@ -134,12 +134,6 @@ export function updateSlotStatus(
   saveTemplates(all);
 }
 
-export function countMemberBookings(templateId: string, memberId: string): number {
-  const tmpl = getTemplate(templateId);
-  if (!tmpl) return 0;
-  return tmpl.slots.filter((s) => s.bookedBy === memberId).length;
-}
-
 // ── Requests CRUD ──
 
 export function loadRequests(): BookingRequest[] {

@@ -861,14 +861,6 @@ export function isInvitedTask(task: Task): boolean {
   return Array.isArray(task.invitedMembers) && task.invitedMembers.length > 0;
 }
 
-/** Findet den eigenen Mitglieder-Eintrag (oder undefined). */
-export function getOwnInvitedMember(
-  task: Task,
-  deviceId: string,
-): TaskInvitedMember | undefined {
-  return task.invitedMembers?.find((m) => m.deviceId === deviceId);
-}
-
 /**
  * Spiegelt den eigenen Status in `invitedMembers` und in `task.status`. Wird
  * lokal aufgerufen, wenn der Nutzer eine eingeladene Aufgabe abhakt / snoozt.

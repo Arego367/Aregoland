@@ -58,10 +58,6 @@ export function getContactRequest(deviceId: string): IncomingContactRequest | un
   return loadContactRequests().find((r) => r.deviceId === deviceId);
 }
 
-export function hasContactRequest(deviceId: string): boolean {
-  return loadContactRequests().some((r) => r.deviceId === deviceId);
-}
-
 /**
  * Speichert eine eingehende Anfrage. Mehrfach-Anfragen vom selben Absender
  * werden zusammengefasst (jüngste gewinnt) — kein Duplikat in der Liste.

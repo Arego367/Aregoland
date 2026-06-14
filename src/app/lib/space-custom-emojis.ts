@@ -100,14 +100,6 @@ export function loadCustomEmojis(spaceId: string): SpaceCustomEmoji[] {
   return readAll()[spaceId] ?? [];
 }
 
-/** Findet ein Emoji per Shortcode in einer vorher geladenen Liste. */
-export function findEmojiByShortcode(
-  list: SpaceCustomEmoji[],
-  shortcode: string,
-): SpaceCustomEmoji | undefined {
-  return list.find(e => e.shortcode === shortcode);
-}
-
 export function addCustomEmoji(emoji: SpaceCustomEmoji): boolean {
   if (!EMOJI_SHORTCODE_PATTERN.test(emoji.shortcode)) return false;
   const all = readAll();
