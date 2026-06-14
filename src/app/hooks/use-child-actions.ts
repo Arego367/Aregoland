@@ -217,14 +217,38 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       const targetId = msg.role === 'parent' ? msg.child_id : msg.parent_id;
       if (targetId) {
         const myPayload = createSharePayload(currentId, 24 * 60 * 60 * 1000);
+        const encoded = encodePayload(myPayload);
         const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+        // 448ax: contact_reverse zuverlaessig zustellen. Frueher genau EIN Versuch
+        // ueber eine sofort wieder geschlossene WebSocket — verfehlte die Gegenseite,
+        // wenn deren Inbox-WS im Verknuepfungs-Moment kurz weg war (Reconnect-Fenster
+        // nach Konto-Reset) ODER beim Kind setKindStatus (aus child_linked) noch nicht
+        // gelaufen war (dann verwirft das Kind den Schluessel → kein P2P → Anruf
+        // verschwindet beim Anrufer). Jetzt mehrfach ueber ~22s erneut senden: der
+        // Relay leitet bei jedem (Wieder-)Join der Gegenseite weiter, und ein spaeterer
+        // Versuch trifft das Kind erst nach gesetztem Verwalter. Idempotent — der
+        // Empfaenger dedupliziert ueber die Nonce des Payloads (markNonceUsed).
         const reverseWs = new WebSocket(`${proto}://${location.host}/ws-signal`);
+        const attemptDelays = [0, 1500, 4000, 9000, 16000, 22000];
+        const timers: ReturnType<typeof setTimeout>[] = [];
+        const sendReverse = () => {
+          try {
+            if (reverseWs.readyState === WebSocket.OPEN) {
+              reverseWs.send(JSON.stringify({ type: 'contact_reverse', payload: encoded, family: true }));
+            }
+          } catch {}
+        };
         reverseWs.onopen = () => {
           reverseWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${targetId}` }));
-          reverseWs.send(JSON.stringify({ type: 'contact_reverse', payload: encodePayload(myPayload), family: true }));
-          setTimeout(() => reverseWs.close(), 3000);
+          for (const delay of attemptDelays) {
+            timers.push(setTimeout(sendReverse, delay));
+          }
+          timers.push(setTimeout(() => { try { reverseWs.close(); } catch {} }, attemptDelays[attemptDelays.length - 1] + 1500));
         };
-        reverseWs.onerror = () => reverseWs.close();
+        reverseWs.onerror = () => {
+          for (const t of timers) clearTimeout(t);
+          try { reverseWs.close(); } catch {}
+        };
       }
     }
 

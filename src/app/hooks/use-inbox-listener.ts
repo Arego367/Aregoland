@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey, saveAlId, getVerwalter } from "@/app/auth/identity";
+import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { loadFsk, applyAccountFsk, relockAfterGuardianLoss } from "@/app/auth/fsk";
@@ -439,6 +439,24 @@ export function useInboxListener(args: InboxListenerArgs) {
           // den geräte-synchron gepflegten Kind-Profil-Speicher zurück.
           if (msg.linked_children !== undefined) {
             saveLinkedChildrenFromServer(msg.linked_children);
+          }
+
+          // 448ax: Verwalter-Liste (guardians) aus dem auth_ok server-autoritativ
+          // lokal nachziehen. Bisher wurde der Verwalter NUR beim live empfangenen
+          // `child_linked`-Event gesetzt (setKindStatus). Verpasste das Kind dieses
+          // Event (WebSocket-Reconnect-Fenster direkt nach Konto-Reset/Verknüpfen),
+          // blieb getVerwalter() leer → der contact_reverse des Elternteils wurde
+          // dauerhaft verworfen (Zeile 1829) → kein P2P → Anruf verschwindet beim
+          // Anrufer. Der Server liefert die guardians ownership-geprüft in JEDEM
+          // auth_ok; wir spiegeln sie, damit das Kind seinen Verwalter auch ohne das
+          // Live-Event kennt. Ein gelöster Link liefert serverseitig leere guardians
+          // → kein fälschliches Re-Locken (setKindStatus läuft dann nicht).
+          if (msg.is_child && Array.isArray(msg.guardians)) {
+            for (const parentId of msg.guardians as string[]) {
+              if (typeof parentId === 'string' && parentId && !getVerwalter().includes(parentId)) {
+                setKindStatus(parentId);
+              }
+            }
           }
 
           // Synchroner Erst-Lauf der Familien-Kontakt-Anlage (Schlüssel aus
