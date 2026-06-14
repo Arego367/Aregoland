@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { Phone, PhoneOff, Video } from "lucide-react";
+import { Phone, PhoneOff, Video, MessageSquare } from "lucide-react";
 import Button from "@/app/components/Button";
 import i18n from "@/i18n/i18n";
 import { CallTone } from "@/app/lib/call-tone";
+import { loadRejectTemplates, type RejectTemplate } from "@/app/lib/reject-templates";
 
 export interface IncomingCallInfo {
   roomId: string;
@@ -27,17 +28,28 @@ interface Props {
   incomingCall: IncomingCallInfo | null;
   onAccept: () => void;
   onReject: () => void;
+  /** 448t: Ablehnen UND eine kurze Chat-Nachricht an den Anrufer senden. */
+  onRejectWithMessage: (text: string) => void;
 }
 
 // Vibrations-Muster (Hör-Alternative, EAA) — wiederholt, solange das Banner steht.
 const VIBRATION_PATTERN = [400, 200, 400];
 const VIBRATION_INTERVAL_MS = 1600;
 
-export default function IncomingCallBanner({ incomingCall, onAccept, onReject }: Props) {
+export default function IncomingCallBanner({ incomingCall, onAccept, onReject, onRejectWithMessage }: Props) {
   const reduceMotion = useReducedMotion();
   const roomId = incomingCall?.roomId;
   const soundEnabled = incomingCall?.soundEnabled ?? true;
   const vibrationEnabled = incomingCall?.vibrationEnabled ?? true;
+
+  // 448t: Auswahl der Ablehn-Vorlagen (Default + selbst angelegte).
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [templates, setTemplates] = useState<RejectTemplate[]>([]);
+  useEffect(() => {
+    if (showTemplates) setTemplates(loadRejectTemplates());
+  }, [showTemplates]);
+  // Banner wechselt den Anruf → Vorlagen-Auswahl wieder einklappen.
+  useEffect(() => { setShowTemplates(false); }, [roomId]);
 
   // ── Hör-Variante: schleifender Klingelton (nur wenn erlaubt) ───────────────
   const toneRef = useRef<CallTone | null>(null);
@@ -75,47 +87,85 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject }:
           role="alert"
           className="fixed top-0 inset-x-0 z-[200] p-4 bg-gray-900/95 backdrop-blur-xl border-b border-gray-700 shadow-2xl"
         >
-          <div className="flex items-center gap-4 max-w-lg mx-auto">
-            {/* Icon mit visuellem Puls (Seh-/Hör-Alternative) — bei reduzierter Bewegung statisch. */}
-            <div className="relative p-3 rounded-full bg-blue-600/20 text-blue-400">
-              {!reduceMotion && (
-                <motion.span
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-blue-500/40"
-                  initial={{ opacity: 0.6, scale: 1 }}
-                  animate={{ opacity: 0, scale: 1.9 }}
-                  transition={{ duration: 1.4, repeat: Infinity, ease: 'easeOut' }}
-                />
+          <div className="max-w-lg mx-auto">
+            <div className="flex items-center gap-4">
+              {/* Icon mit visuellem Puls (Seh-/Hör-Alternative) — bei reduzierter Bewegung statisch. */}
+              <div className="relative p-3 rounded-full bg-blue-600/20 text-blue-400">
+                {!reduceMotion && (
+                  <motion.span
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-blue-500/40"
+                    initial={{ opacity: 0.6, scale: 1 }}
+                    animate={{ opacity: 0, scale: 1.9 }}
+                    transition={{ duration: 1.4, repeat: Infinity, ease: 'easeOut' }}
+                  />
+                )}
+                <span className="relative">
+                  {incomingCall.callType === 'video' ? <Video size={24} aria-hidden="true" /> : <Phone size={24} aria-hidden="true" />}
+                </span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-white font-bold truncate">{incomingCall.chatName}</p>
+                <p className="text-gray-300 text-sm">
+                  {incomingCall.callType === 'video' ? 'Eingehender Videoanruf …' : 'Eingehender Anruf …'}
+                </p>
+              </div>
+              <div className="flex gap-3">
+                {/* 448t: Mit Nachricht ablehnen — öffnet die Vorlagen-Auswahl. */}
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  onClick={() => setShowTemplates((v) => !v)}
+                  aria-label={i18n.t('call.rejectWithMessage')}
+                  aria-expanded={showTemplates}
+                  className="shadow-lg"
+                >
+                  <MessageSquare size={20} aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="danger"
+                  size="icon"
+                  onClick={onReject}
+                  aria-label={i18n.t('common.reject', { defaultValue: 'Ablehnen' })}
+                  className="shadow-lg"
+                >
+                  <PhoneOff size={20} aria-hidden="true" />
+                </Button>
+                <Button
+                  size="icon"
+                  onClick={onAccept}
+                  aria-label={i18n.t('common.accept', { defaultValue: 'Annehmen' })}
+                  className="bg-green-600 hover:bg-green-500 active:bg-green-700 focus-visible:ring-green-500 shadow-lg"
+                >
+                  <Phone size={20} aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+
+            {/* 448t: Vorlagen-Auswahl — Tippen lehnt ab UND sendet die Nachricht. */}
+            <AnimatePresence>
+              {showTemplates && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div role="group" aria-label={i18n.t('call.rejectWithMessage')} className="mt-3 space-y-2">
+                    {templates.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        onClick={() => { setShowTemplates(false); onRejectWithMessage(tpl.text); }}
+                        className="w-full min-h-[44px] flex items-center gap-2 px-4 py-2.5 rounded-xl text-left text-sm font-medium text-white bg-gray-800 hover:bg-gray-700 active:bg-gray-700 border border-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      >
+                        <MessageSquare size={16} aria-hidden="true" className="shrink-0 text-gray-400" />
+                        <span className="truncate">{tpl.text}</span>
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
               )}
-              <span className="relative">
-                {incomingCall.callType === 'video' ? <Video size={24} aria-hidden="true" /> : <Phone size={24} aria-hidden="true" />}
-              </span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-white font-bold truncate">{incomingCall.chatName}</p>
-              <p className="text-gray-300 text-sm">
-                {incomingCall.callType === 'video' ? 'Eingehender Videoanruf …' : 'Eingehender Anruf …'}
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <Button
-                variant="danger"
-                size="icon"
-                onClick={onReject}
-                aria-label={i18n.t('common.reject', { defaultValue: 'Ablehnen' })}
-                className="shadow-lg"
-              >
-                <PhoneOff size={20} aria-hidden="true" />
-              </Button>
-              <Button
-                size="icon"
-                onClick={onAccept}
-                aria-label={i18n.t('common.accept', { defaultValue: 'Annehmen' })}
-                className="bg-green-600 hover:bg-green-500 active:bg-green-700 focus-visible:ring-green-500 shadow-lg"
-              >
-                <Phone size={20} aria-hidden="true" />
-              </Button>
-            </div>
+            </AnimatePresence>
           </div>
         </motion.div>
       )}

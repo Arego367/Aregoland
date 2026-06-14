@@ -73,7 +73,7 @@ import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
   removePersistedChat, clearChatUnread, getTotalUnread,
   loadHistory, saveHistory, type StoredMessage,
-  savePendingMessage,
+  savePendingMessage, updateMessagesStatus,
   savePendingChatClear, clearChatLocal,
   loadContactStatuses, setContactStatus, deleteContactStatus,
   type ContactStatus,
@@ -1184,6 +1184,44 @@ export default function App() {
     window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
   }, [incomingCall, manager]);
 
+  // 448t: „Mit Nachricht ablehnen" — lehnt den Anruf normal ab UND schickt dem
+  // Anrufer eine kurze Chat-Nachricht. Da der Chat hier i.d.R. NICHT offen ist,
+  // wird direkt über den Manager gesendet (nicht über sendP2PMessage, das am
+  // aktiven Chat hängt) und in den Verlauf + ggf. die Offline-Warteschlange
+  // geschrieben — gleiche Mechanik wie eine normal getippte Nachricht.
+  const rejectIncomingCallWithMessage = useCallback(async (text: string) => {
+    const call = incomingCall;
+    if (!call) return;
+    const { roomId, chatId } = call;
+    // Erst regulär ablehnen (Hangup-Signal, Reject-Push, als verpasst loggen).
+    rejectIncomingCall();
+    const trimmed = text.trim();
+    if (!trimmed || !roomId.includes(':')) return;
+    const me = identity ?? loadIdentity();
+    if (!me) return;
+    const msgId = `rej-${Date.now()}`;
+    const history = loadHistory(roomId);
+    history.push({
+      id: msgId,
+      text: trimmed,
+      sender: 'me',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      status: 'sent',
+      type: 'text',
+    });
+    saveHistory(roomId, history);
+    updateChatLastMessage(chatId, trimmed);
+    setChatListVersion((v) => v + 1);
+    const sent = await manager.send(roomId, trimmed, msgId);
+    if (sent) {
+      updateMessagesStatus(roomId, [msgId], 'delivered');
+    } else {
+      // P2P steht nicht → in Pending-Queue und Empfänger wecken (wie 350c).
+      savePendingMessage(roomId, msgId, trimmed);
+      void sendMessageWakeup(me.deviceId, getSigningKey(me), chatId);
+    }
+  }, [incomingCall, rejectIncomingCall, manager, identity]);
+
   // 84b: Annehmen/Ablehnen aus der nativen Anruf-Benachrichtigung. Die native
   // Hülle dispatcht 'aregolandnative:call-accepted' bzw. '-rejected' mit dem
   // Raum. Ist das Offer schon als Banner sichtbar → direkt anwenden; sonst Raum
@@ -1798,6 +1836,7 @@ export default function App() {
         incomingCall={incomingCall}
         onAccept={acceptIncomingCall}
         onReject={rejectIncomingCall}
+        onRejectWithMessage={rejectIncomingCallWithMessage}
       />
 
       </div>

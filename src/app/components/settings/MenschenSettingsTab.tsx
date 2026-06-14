@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff } from "lucide-react";
+import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel } from "@/app/lib/child-lock";
@@ -30,6 +30,12 @@ import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
+import {
+  loadRejectTemplates,
+  addRejectTemplate,
+  removeRejectTemplate,
+  type RejectTemplate,
+} from "@/app/lib/reject-templates";
 
 interface MenschenSettingsTabProps {
   onBack: () => void;
@@ -73,7 +79,7 @@ function loadTabs(): { id: string; label: string }[] {
 
 // 430: Akkordeon-Schlüssel — nur eine Sektion gleichzeitig offen.
 // 432: „Online-Status" aus „App Einstellungen" (AppSettingsTab) hierher gewandert.
-type SectionKey = "onlineStatus" | "discoverability" | "unknownPolicy" | "contactRequest" | "profileVisibility" | "blockedUsers";
+type SectionKey = "onlineStatus" | "discoverability" | "unknownPolicy" | "contactRequest" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
 
 // Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
 // (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
@@ -114,6 +120,23 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   // Sektion klappt sie wieder zu; Klick auf eine andere schließt die vorige.
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
+
+  // 448t: „Ablehnen mit Nachricht"-Vorlagen (Default + selbst angelegte).
+  const [rejectTemplates, setRejectTemplates] = useState<RejectTemplate[]>(() => loadRejectTemplates());
+  const [newTemplate, setNewTemplate] = useState("");
+  const handleAddTemplate = () => {
+    const text = newTemplate.trim();
+    if (!text) return;
+    addRejectTemplate(text);
+    setRejectTemplates(loadRejectTemplates());
+    setNewTemplate("");
+    showToast(t('settings.rejectTemplateAdded'));
+  };
+  const handleRemoveTemplate = (id: string) => {
+    removeRejectTemplate(id);
+    setRejectTemplates(loadRejectTemplates());
+    showToast(t('settings.rejectTemplateRemoved'));
+  };
 
   useEffect(() => {
     const refresh = () => {
@@ -545,6 +568,63 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   })}
                 </SettingsCard>
               )}
+            </div>
+          </CollapsibleSection>
+
+          {/* 448t: „Ablehnen mit Nachricht" — Vorlagen verwalten. Beim eingehenden
+                Anruf bietet das Banner einen dritten Knopf, der ablehnt UND eine
+                dieser Vorlagen als Chat-Nachricht an den Anrufer sendet. Eine feste
+                Default-Vorlage plus selbst angelegte. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.rejectTemplates')}
+            leading={<SectionTile icon={MessageSquare} tone="violet" />}
+            isOpen={openSection === "rejectTemplates"}
+            onToggle={() => toggleSection("rejectTemplates")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.rejectTemplatesDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {rejectTemplates.map((tpl) => (
+                  <div key={tpl.id} className="flex items-center gap-3 p-3">
+                    <MessageSquare size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
+                    <span className="flex-1 min-w-0 text-sm text-fg break-words">{tpl.text}</span>
+                    {tpl.isDefault ? (
+                      <span className="shrink-0 text-[10px] font-medium text-fg-muted bg-surface-2 px-2 py-0.5 rounded-md">
+                        {t('settings.rejectTemplateDefaultBadge')}
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => handleRemoveTemplate(tpl.id)}
+                        className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-danger rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        aria-label={t('settings.rejectTemplateRemove')}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </SettingsCard>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newTemplate}
+                  onChange={(e) => setNewTemplate(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddTemplate(); } }}
+                  maxLength={200}
+                  placeholder={t('settings.rejectTemplatePlaceholder')}
+                  aria-label={t('settings.rejectTemplateAdd')}
+                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                />
+                <Button
+                  onClick={handleAddTemplate}
+                  disabled={!newTemplate.trim()}
+                  size="icon"
+                  aria-label={t('settings.rejectTemplateAdd')}
+                >
+                  <Plus size={20} aria-hidden="true" />
+                </Button>
+              </div>
             </div>
           </CollapsibleSection>
 
