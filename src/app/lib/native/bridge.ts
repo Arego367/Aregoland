@@ -52,6 +52,11 @@ interface NativeBridgeApi {
   // damit der FCM-Dienst die Nachrichten-Benachrichtigung am gesperrten Gerät
   // während einer Ruhezeit unterdrückt. JSON-Array [{start,end,days}].
   setQuietHours?(windowsJson: string): void;
+  // Aufgabe 448aj: Master-Schalter der Benachrichtigungen (push/messages/calls/
+  // sounds) in die Hülle spiegeln, damit der FCM-Dienst die native Anruf-/
+  // Nachrichten-Benachrichtigung am gesperrten Gerät nur zeigt, wenn erlaubt.
+  // JSON-Objekt { push, messages, calls, sounds }.
+  setNotifPrefs?(prefsJson: string): void;
   // Aufgabe 440am: Ein über dem Sperrbildschirm angenommener Anruf. Die WebView
   // meldet, wann ihr Anruf-Screen sichtbar ist (native Abdeckung entfernen) und
   // wann der Anruf endet (Gerät wieder sperren). No-Op im Browser.
@@ -207,6 +212,17 @@ export function nativeSetQuietHours(windowsJson: string): void {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.setQuietHours) return;
   try { api.setQuietHours(windowsJson); } catch { /* ignore */ }
+}
+
+/**
+ * 448aj: Master-Schalter der Benachrichtigungen (push/messages/calls/sounds) in
+ * die Hülle spiegeln. Der FCM-Dienst liest sie, bevor er am gesperrten Gerät
+ * eine Anruf-/Nachrichten-Benachrichtigung zeigt. No-Op im Browser.
+ */
+export function nativeSetNotifPrefs(prefsJson: string): void {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.setNotifPrefs) return;
+  try { api.setNotifPrefs(prefsJson); } catch { /* ignore */ }
 }
 
 // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────

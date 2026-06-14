@@ -21,6 +21,8 @@
 
     <!-- Eingehende Nachricht (Aufgabe 446d) — inhaltsfrei, kurzer Nachrichten-Ton -->
     <string name="msg_channel_name">Nachrichten</string>
+    <!-- 448aj: stiller Schwester-Kanal, genutzt wenn der Nutzer „Töne" aus hat -->
+    <string name="msg_channel_silent_name">Nachrichten (stumm)</string>
     <string name="msg_channel_desc">Meldet eingehende Nachrichten — auch auf dem Sperrbildschirm.</string>
     <string name="msg_notification_body">Du hast eine neue Nachricht.</string>
 

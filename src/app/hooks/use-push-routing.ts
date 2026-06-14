@@ -5,6 +5,7 @@ import { syncWeatherWidgetOnce } from "@/app/lib/weather";
 import { ensureWebPushSubscription, disableWebPushSubscription } from "@/app/lib/web-push";
 import { syncReminderSchedule } from "@/app/lib/reminder-sync";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
+import { syncNotifSettingsToBackground } from "@/app/lib/notif-settings";
 
 /**
  * Native shell push integration:
@@ -99,5 +100,13 @@ export function usePushRouting(opts: {
     const onChanged = () => syncQuietHoursToBackground();
     window.addEventListener(QUIET_HOURS_CHANGED_EVENT, onChanged);
     return () => window.removeEventListener(QUIET_HOURS_CHANGED_EVENT, onChanged);
+  }, []);
+
+  // 448aj: Die Master-Schalter (push/messages/calls/sounds) beim Start ebenso in
+  // die Hintergrund-Pfade spiegeln, damit der FCM-Dienst / SW-Push-Handler sie
+  // auch bei geschlossener App kennt. Änderungen syncen schon beim Speichern
+  // (saveNotifSettings); dieser Effekt deckt den frischen Start ab.
+  useEffect(() => {
+    syncNotifSettingsToBackground();
   }, []);
 }

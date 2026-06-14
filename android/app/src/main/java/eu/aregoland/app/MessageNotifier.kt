@@ -39,6 +39,9 @@ import org.json.JSONObject
  */
 object MessageNotifier {
     const val MESSAGE_CHANNEL_ID = "aregoland_messages"
+    // 448aj: Stiller Schwester-Kanal — genutzt, wenn der Nutzer „Töne" aus hat.
+    // Kanäle können ihren Ton nach dem Anlegen nicht ändern, daher zwei Kanäle.
+    const val MESSAGE_CHANNEL_SILENT_ID = "aregoland_messages_silent"
     // Konstant: alle inhaltsfreien Nachrichten-Wecksignale teilen sich eine
     // Benachrichtigung, damit nicht pro Push eine neue Zeile entsteht.
     const val MESSAGE_NOTIFICATION_ID = 0x05E7
@@ -49,14 +52,18 @@ object MessageNotifier {
      * Zeigt die inhaltsfreie Nachrichten-Benachrichtigung. Aufruf nur, wenn die
      * App NICHT sichtbar ist (Hintergrund/gesperrt/beendet) — bei sichtbarer App
      * zeigt der WebView sein eigenes In-App-Banner (kein Doppel, wie beim Anruf).
+     *
+     * @param sound Töne-Schalter (448aj): false → stiller Kanal (kein Ton/keine
+     *   Vibration), die Meldung erscheint aber weiterhin auf dem Sperrbildschirm.
      */
-    fun show(ctx: Context) {
+    fun show(ctx: Context, sound: Boolean = true) {
         // 446f: Läuft gerade eine Ruhezeit (eigen oder vom Verwalter gesetzt),
         // KEINE sichtbare/hörbare Nachrichten-Benachrichtigung am gesperrten
         // Gerät. Der Wakeup-Broadcast (P2P-Reconnect) ist schon raus; die
         // Nachricht wartet still, bis der Nutzer die App öffnet.
         if (QuietHoursStore.isQuietNow(ctx)) return
-        ensureMessageChannel(ctx)
+        val channelId = if (sound) MESSAGE_CHANNEL_ID else MESSAGE_CHANNEL_SILENT_ID
+        ensureMessageChannel(ctx, sound)
 
         // Tippen öffnet die App. Payload markiert die Quelle, damit der WebView
         // (sobald er lebt) zur Nachrichten-Ansicht navigieren kann — Inhalt steht
@@ -71,7 +78,7 @@ object MessageNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notif = NotificationCompat.Builder(ctx, MESSAGE_CHANNEL_ID)
+        val notif = NotificationCompat.Builder(ctx, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setColor(ContextCompat.getColor(ctx, R.color.aregoland_blue))
             .setContentTitle(ctx.getString(R.string.app_name))
@@ -96,28 +103,36 @@ object MessageNotifier {
         nm.cancel(MESSAGE_NOTIFICATION_ID)
     }
 
-    private fun ensureMessageChannel(ctx: Context) {
+    private fun ensureMessageChannel(ctx: Context, sound: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (nm.getNotificationChannel(MESSAGE_CHANNEL_ID) != null) return
+        val channelId = if (sound) MESSAGE_CHANNEL_ID else MESSAGE_CHANNEL_SILENT_ID
+        if (nm.getNotificationChannel(channelId) != null) return
 
-        // Kurzer NACHRICHTEN-Ton (TYPE_NOTIFICATION) — bewusst NICHT der
-        // Klingelton (TYPE_RINGTONE), den der Anruf-Kanal nutzt.
-        val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val attrs = AudioAttributes.Builder()
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-            .build()
         val channel = NotificationChannel(
-            MESSAGE_CHANNEL_ID,
-            ctx.getString(R.string.msg_channel_name),
+            channelId,
+            ctx.getString(if (sound) R.string.msg_channel_name else R.string.msg_channel_silent_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = ctx.getString(R.string.msg_channel_desc)
-            setSound(tone, attrs)
-            enableVibration(true)
-            // Kurzer Doppel-Impuls — deutlich kürzer als das Anruf-Muster.
-            vibrationPattern = longArrayOf(0, 250, 150, 250)
+            if (sound) {
+                // Kurzer NACHRICHTEN-Ton (TYPE_NOTIFICATION) — bewusst NICHT der
+                // Klingelton (TYPE_RINGTONE), den der Anruf-Kanal nutzt.
+                val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val attrs = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .build()
+                setSound(tone, attrs)
+                enableVibration(true)
+                // Kurzer Doppel-Impuls — deutlich kürzer als das Anruf-Muster.
+                vibrationPattern = longArrayOf(0, 250, 150, 250)
+            } else {
+                // 448aj: „Töne aus" → kein Ton, keine Vibration; die Meldung
+                // erscheint trotzdem sichtbar auf dem Sperrbildschirm.
+                setSound(null, null)
+                enableVibration(false)
+            }
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(true)
         }

@@ -71,7 +71,13 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             // (Aras: „Handy-Toast zeigt Anruf, aber nicht in der App wenn offen").
             // Nur bei nicht sichtbarer App (Hintergrund/gesperrt) die native
             // Anruf-Benachrichtigung zeigen.
-            if (!MainActivity.isAppVisible.get()) {
+            // 448aj: …und nur, wenn der Nutzer Push UND Anrufe nicht abgeschaltet
+            // hat. Der Wakeup-Broadcast unten läuft trotzdem, damit eine offene
+            // App den Anruf weiterhin über ihr eigenes Banner annehmen kann.
+            if (!MainActivity.isAppVisible.get()
+                && NotifPrefsStore.pushEnabled(applicationContext)
+                && NotifPrefsStore.callsEnabled(applicationContext)
+            ) {
                 IncomingCallNotifier.show(applicationContext, room, callType)
             }
             // Zusaetzlich die (ggf. lebende) WebView wecken, damit P2P sich neu
@@ -100,8 +106,14 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             // (IncomingCallNotifier) braucht der gesperrte/beendete Fall so keinen
             // lebenden WebView, um wenigstens sichtbar zu wecken; Tippen oeffnet
             // die App, die dann P2P verbindet und den echten Chat zeigt.
-            if (data["kind"] == "message" && !MainActivity.isAppVisible.get()) {
-                MessageNotifier.show(applicationContext)
+            // 448aj: Master-Schalter beachten — nur wecken/anzeigen, wenn Push UND
+            // Nachrichten an sind. „Töne aus" macht die Meldung still
+            // (MessageNotifier.show(sound=false)); Ruhezeiten prüft show() selbst.
+            if (data["kind"] == "message" && !MainActivity.isAppVisible.get()
+                && NotifPrefsStore.pushEnabled(applicationContext)
+                && NotifPrefsStore.messagesEnabled(applicationContext)
+            ) {
+                MessageNotifier.show(applicationContext, NotifPrefsStore.soundsEnabled(applicationContext))
             }
         }
     }

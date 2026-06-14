@@ -1,0 +1,80 @@
+/**
+ * Master-Schalter der Benachrichtigungen (448aj) — push / messages / calls /
+ * sounds. Bisher wirkten diese Schalter NUR auf das In-App-Banner der lebenden
+ * WebView bzw. das Web-Push-Abo; die native Anruf-/Nachrichten-Benachrichtigung
+ * am gesperrten/geschlossenen Gerät (IncomingCallNotifier/MessageNotifier aus
+ * dem FCM-Dienst) ignorierte sie komplett — der „Anrufe"-Schalter wurde sogar
+ * nirgends gelesen. Aras erlebte sie deshalb als funktionslos.
+ *
+ * Wie die Ruhezeiten (446f) werden die Schalter jetzt in die Hintergrund-Pfade
+ * gespiegelt: Android-Hülle (SharedPreferences via NativeBridge) und
+ * Web-Service-Worker (IndexedDB). Der FCM-Dienst / Push-Handler prüft sie, bevor
+ * er eine Benachrichtigung zeigt — so wirkt jeder Schalter wirklich auch am
+ * gesperrten Gerät.
+ *
+ * Inhaltsfrei: nur vier Wahr/Falsch-Werte, keine Kontakte. Die Inhalts-Schalter
+ * (Name/Vorschau) liegen weiterhin in `notif-content.ts` (446e).
+ */
+
+import { nativeSetNotifPrefs } from "@/app/lib/native/bridge";
+
+export interface NotifSettings {
+  /** Master: ohne Push gar keine Benachrichtigungen (auch nicht nativ). */
+  push: boolean;
+  /** Nachrichten-Benachrichtigungen zeigen. */
+  messages: boolean;
+  /** Anruf-Benachrichtigungen zeigen. */
+  calls: boolean;
+  /** Benachrichtigungstöne abspielen (Nachrichten still, wenn aus). */
+  sounds: boolean;
+}
+
+export const NOTIF_SETTINGS_KEY = "aregoland_notifications";
+
+export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
+  push: true,
+  messages: true,
+  calls: true,
+  sounds: true,
+};
+
+export function loadNotifSettings(): NotifSettings {
+  if (typeof localStorage === "undefined") return { ...NOTIF_SETTINGS_DEFAULTS };
+  try {
+    return { ...NOTIF_SETTINGS_DEFAULTS, ...JSON.parse(localStorage.getItem(NOTIF_SETTINGS_KEY) ?? "{}") };
+  } catch {
+    return { ...NOTIF_SETTINGS_DEFAULTS };
+  }
+}
+
+export function saveNotifSettings(settings: NotifSettings): void {
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem(NOTIF_SETTINGS_KEY, JSON.stringify(settings));
+  }
+  syncNotifSettingsToBackground();
+}
+
+/**
+ * Schiebt die aktuellen Master-Schalter in die Hintergrund-Pfade:
+ *  - Android-Hülle (SharedPreferences via NativeBridge) → der FCM-Dienst zeigt
+ *    Anruf-/Nachrichten-Benachrichtigung am gesperrten Gerät nur, wenn erlaubt.
+ *  - Web-Service-Worker (IndexedDB) → derselbe Effekt für Desktop/PWA.
+ * No-Op, wo es die jeweilige Hülle nicht gibt.
+ */
+export function syncNotifSettingsToBackground(): void {
+  const payload = JSON.stringify(loadNotifSettings());
+  try {
+    nativeSetNotifPrefs(payload);
+  } catch {
+    /* keine native Hülle */
+  }
+  try {
+    if (typeof navigator !== "undefined" && navigator.serviceWorker) {
+      void navigator.serviceWorker.ready.then((reg) => {
+        reg.active?.postMessage({ type: "SET_NOTIF_PREFS", prefs: payload });
+      });
+    }
+  } catch {
+    /* kein Service-Worker */
+  }
+}

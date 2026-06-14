@@ -20,28 +20,17 @@ import {
   type NotifContentSettings,
 } from "@/app/lib/notif-content";
 import {
+  loadNotifSettings,
+  saveNotifSettings,
+  type NotifSettings,
+} from "@/app/lib/notif-settings";
+import {
   loadQuietHours,
   saveQuietHours,
   loadGuardianQuietHours,
   type QuietHoursSettings,
 } from "@/app/lib/quiet-hours";
 import QuietHoursEditor from "./QuietHoursEditor";
-
-const NOTIF_KEY = "aregoland_notifications";
-
-interface NotifSettings {
-  push: boolean;
-  messages: boolean;
-  calls: boolean;
-  sounds: boolean;
-}
-
-function loadNotifSettings(): NotifSettings {
-  try { return { push: true, messages: true, calls: true, sounds: true, ...JSON.parse(localStorage.getItem(NOTIF_KEY) ?? "{}") }; }
-  catch { return { push: true, messages: true, calls: true, sounds: true }; }
-}
-
-function saveNotifSettings(s: NotifSettings) { localStorage.setItem(NOTIF_KEY, JSON.stringify(s)); }
 
 interface NotificationsTabProps {
   onBack: () => void;

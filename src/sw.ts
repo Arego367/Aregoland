@@ -187,6 +187,58 @@ async function isQuietNow(): Promise<boolean> {
   return windows.some((w) => isQuietWindowActive(w, now));
 }
 
+// ── Master-Schalter der Benachrichtigungen (448aj) ───────────────────────────
+// Die Seite spiegelt push/messages/calls/sounds hierher (IndexedDB), damit der
+// Push-Handler sie auch ohne offene App liest. Web-Push verlangt zu JEDEM Push
+// eine sichtbare Notification (userVisibleOnly) — anders als der native FCM-
+// Dienst kann der SW eine Benachrichtigung also nicht ganz verschlucken. Ist ein
+// Typ abgeschaltet, zeigt er deshalb eine STILLE, generische Meldung statt der
+// Anruf-/Nachrichten-Variante. Inhaltsfrei — nur vier Wahr/Falsch-Werte.
+
+interface NotifPrefsLite { push: boolean; messages: boolean; calls: boolean; sounds: boolean }
+
+const NP_DB_NAME = "aregoland_notif_prefs";
+const NP_STORE = "prefs";
+const NP_KEY = "current";
+
+const NP_DEFAULTS: NotifPrefsLite = { push: true, messages: true, calls: true, sounds: true };
+
+function openNpDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(NP_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(NP_STORE)) db.createObjectStore(NP_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveNotifPrefs(prefs: NotifPrefsLite): Promise<void> {
+  const db = await openNpDB();
+  const tx = db.transaction(NP_STORE, "readwrite");
+  tx.objectStore(NP_STORE).put(prefs, NP_KEY);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadNotifPrefs(): Promise<NotifPrefsLite> {
+  try {
+    const db = await openNpDB();
+    const tx = db.transaction(NP_STORE, "readonly");
+    return await new Promise((resolve, reject) => {
+      const req = tx.objectStore(NP_STORE).get(NP_KEY);
+      req.onsuccess = () => resolve({ ...NP_DEFAULTS, ...(req.result ?? {}) });
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return { ...NP_DEFAULTS };
+  }
+}
+
 // ── Fire Due Reminders ──────────────────────────────────────────────────────
 
 async function fireDueReminders(): Promise<number> {
@@ -274,6 +326,23 @@ self.addEventListener("message", (event) => {
       /* ungültige Nutzlast — ignorieren */
     }
   }
+
+  // 448aj: Master-Schalter der Benachrichtigungen cachen (push/messages/calls/
+  // sounds), damit der Push-Handler sie auch ohne offene App lesen kann.
+  // `prefs` ist ein JSON-String { push, messages, calls, sounds }.
+  if (data.type === "SET_NOTIF_PREFS") {
+    try {
+      const parsed = JSON.parse(data.prefs ?? "{}");
+      event.waitUntil(saveNotifPrefs({
+        push: parsed.push !== false,
+        messages: parsed.messages !== false,
+        calls: parsed.calls !== false,
+        sounds: parsed.sounds !== false,
+      }));
+    } catch {
+      /* ungültige Nutzlast — ignorieren */
+    }
+  }
 });
 
 // ── Lifecycle Events ────────────────────────────────────────────────────────
@@ -353,6 +422,22 @@ self.addEventListener("push", (event) => {
       // weil eine sichtbare App als sichtbare Reaktion zählt.
       const visible = await notifyOpenClients({ type: "push-call", room });
       if (!visible) {
+        // 448aj: Master-Schalter prüfen. Hat der Nutzer Anrufe (oder Push ganz)
+        // abgeschaltet, KEINE Anruf-Benachrichtigung zeigen. Web-Push verlangt
+        // dennoch eine sichtbare Reaktion (userVisibleOnly) — daher eine stille,
+        // generische Meldung statt des Anruf-Banners.
+        const prefs = await loadNotifPrefs();
+        if (!prefs.push || !prefs.calls) {
+          await self.registration.showNotification("Aregoland", {
+            body: "Es liegt etwas für dich an.",
+            icon: "/favicon.ico",
+            badge: "/pwa-192x192.png",
+            tag: "wakeup",
+            silent: true,
+            data: { type: "wakeup" },
+          });
+          return;
+        }
         // 448ab: Anruf-Art aus dem Push lesen → Video-Anruf sichtbar machen.
         const isVideo = data.callType === "video";
         await self.registration.showNotification(
@@ -363,6 +448,7 @@ self.addEventListener("push", (event) => {
           badge: "/pwa-192x192.png",
           tag: room ? `call-${room}` : "call",
           requireInteraction: true,
+          silent: !prefs.sounds,
           data: { type: "call", room },
         });
       }
@@ -389,12 +475,17 @@ self.addEventListener("push", (event) => {
       // deshalb still und tag-überschreibend (kein Ton, kein Vibrieren, keine
       // Aufmerksamkeit), statt den Push ganz zu verschlucken.
       const quiet = isMessage && (await isQuietNow());
+      // 448aj: Master-Schalter prüfen. Sind Nachrichten (oder Push ganz) bzw.
+      // Töne abgeschaltet, die Meldung still zeigen (verschlucken geht wegen
+      // userVisibleOnly nicht).
+      const prefs = await loadNotifPrefs();
+      const muted = isMessage && (quiet || !prefs.push || !prefs.messages || !prefs.sounds);
       await self.registration.showNotification("Aregoland", {
         body: isMessage ? "Du hast eine neue Nachricht." : "Es liegt etwas für dich an.",
         icon: "/favicon.ico",
         badge: "/pwa-192x192.png",
         tag: isMessage ? "message" : "wakeup",
-        silent: quiet,
+        silent: muted,
         data: { type: isMessage ? "message" : "wakeup" },
       });
     }

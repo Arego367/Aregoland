@@ -261,6 +261,23 @@ class NativeBridge(private val ctx: Context) {
         }
     }
 
+    // ── Master-Schalter der Benachrichtigungen (Aufgabe 448aj) ───────────────
+    //
+    // Die WebView spiegelt push/messages/calls/sounds hierher in app-private
+    // SharedPreferences (NotifPrefsStore). Der FCM-Dienst liest sie, bevor er am
+    // gesperrten/geschlossenen Gerät eine Anruf-/Nachrichten-Benachrichtigung
+    // zeigt — so wirken die Ein/Aus-Schalter wirklich auch ohne lebende WebView.
+    // Inhaltsfrei — nur vier Wahr/Falsch-Werte, keine Kontakte.
+
+    @JavascriptInterface
+    fun setNotifPrefs(prefsJson: String?) {
+        try {
+            NotifPrefsStore.save(ctx, prefsJson)
+        } catch (t: Throwable) {
+            Log.w(TAG, "setNotifPrefs failed", t)
+        }
+    }
+
     // ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────
     //
     // ECDSA-P-256-Schluessel im AndroidKeyStore — der private Teil verlaesst die
