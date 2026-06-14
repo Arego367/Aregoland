@@ -6,7 +6,7 @@ import {
   incrementChatUnread, getTotalUnread,
   type ContactStatus,
   type StoredMessage,
-  loadPendingMessages, removePendingMessages, updateMessagesStatus,
+  loadPendingMessages, removePendingMessages, savePendingMessage, updateMessagesStatus,
   getRoomsWithPending,
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
@@ -1105,6 +1105,33 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           activeChatStatusRef.current(msgId, 'read');
         }
       }
+    });
+
+    // 448ag: Empfangs-Quittung bestätigt → die optimistisch auf 'delivered'
+    // gesetzte Nachricht bleibt zugestellt; ein evtl. vorgemerkter Nachsende-
+    // Eintrag wird wieder entfernt (die Live-Zustellung hat ja gegriffen).
+    manager.onDeliveryAck((roomId, msgIds) => {
+      removePendingMessages(roomId, msgIds);
+      updateMessagesStatus(roomId, msgIds, 'delivered');
+      if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+        for (const msgId of msgIds) activeChatStatusRef.current(msgId, 'delivered');
+      }
+    });
+
+    // 448ag: KEINE Empfangs-Quittung binnen Frist → der (scheinbar offene) Kanal
+    // ist tot/eingefroren. Genau Aras' Bild „Nachrichten kommen gar nicht an":
+    // der Absender hielt sie für zugestellt, der gesperrte Empfänger bekam nie
+    // etwas. Jetzt: Nachricht zum Nachsenden vormerken (Reconnect-Flush reicht sie
+    // nach), Status zurück auf 'pending', und den Empfänger per Push wecken — so
+    // erscheint die native „neue Nachricht"-Benachrichtigung auf dem gesperrten Gerät.
+    manager.onDeliveryAckTimeout((roomId, msgId, text, peerDeviceId) => {
+      savePendingMessage(roomId, msgId, text);
+      updateMessagesStatus(roomId, [msgId], 'pending');
+      if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+        activeChatStatusRef.current(msgId, 'pending');
+      }
+      const me = loadIdentity();
+      if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId);
     });
 
     // Edit-Signal vom Peer empfangen → Nachricht in History + ChatScreen aktualisieren

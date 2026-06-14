@@ -178,6 +178,15 @@ const SIGNALING_URL =
 // der Backoff greift nur bei laufendem Betrieb, wenn die WS einzeln wegbricht.
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
 
+// 448ag: Zustell-Quittung. Nach dem Senden einer 1:1-Nachricht über den
+// (scheinbar offenen) DataChannel wartet der Absender so lange auf die
+// automatische Empfangs-Quittung des Empfängers. Bleibt sie aus, gilt der Kanal
+// als tot/eingefroren — der Empfänger wird per Push geweckt und die Nachricht
+// zum Nachsenden vorgemerkt. Großzügig genug, dass eine lebende Gegenseite (RTT
+// im Millisekunden-Bereich) IMMER vorher quittiert; kurz genug, dass ein totes
+// Gerät zügig erkannt wird.
+const DELIVERY_ACK_TIMEOUT_MS = 6_000;
+
 // ── Interner Verbindungstyp ──────────────────────────────────────────────────
 
 interface Conn {
@@ -515,6 +524,14 @@ export class P2PManager {
   private callSignalCb: CallSignalCb | null = null;
   private contactRemovedCb: ContactRemovedCb | null = null;
   private readReceiptCb: ReadReceiptCb | null = null;
+  // 448ag: Zustell-Quittung. deliveryAckCb feuert, wenn der Empfänger den Empfang
+  // bestätigt (Status → 'delivered' bleibt). deliveryAckTimeoutCb feuert, wenn
+  // binnen DELIVERY_ACK_TIMEOUT_MS KEINE Quittung kam (Kanal tot/eingefroren) →
+  // Empfänger wecken + Nachricht nachsenden. pendingDeliveryAcks hält die
+  // laufenden Timer pro Nachrichten-ID, damit eine eintreffende Quittung sie löscht.
+  private deliveryAckCb: ((roomId: string, msgIds: string[]) => void) | null = null;
+  private deliveryAckTimeoutCb: ((roomId: string, msgId: string, text: string, peerDeviceId: string) => void) | null = null;
+  private pendingDeliveryAcks = new Map<string, ReturnType<typeof setTimeout>>();
   private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => void) | null = null;
   private calendarInviteCancelCb: ((roomId: string, msg: CalendarInviteCancelMessage) => void) | null = null;
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
@@ -610,6 +627,9 @@ export class P2PManager {
   onCallSignal(cb: CallSignalCb) { this.callSignalCb = cb; }
   onContactRemoved(cb: ContactRemovedCb) { this.contactRemovedCb = cb; }
   onReadReceipt(cb: ReadReceiptCb) { this.readReceiptCb = cb; }
+  // 448ag: Zustell-Quittung bestätigt / blieb aus.
+  onDeliveryAck(cb: (roomId: string, msgIds: string[]) => void) { this.deliveryAckCb = cb; }
+  onDeliveryAckTimeout(cb: (roomId: string, msgId: string, text: string, peerDeviceId: string) => void) { this.deliveryAckTimeoutCb = cb; }
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => void) { this.calendarInviteCb = cb; }
   onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => void) { this.calendarInviteCancelCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
@@ -695,10 +715,50 @@ export class P2PManager {
       const payload = msgId ? JSON.stringify({ _t: 'msg', id: msgId, text }) : text;
       const encrypted = await this.encryptForConn(c, payload);
       c.channel.send(encrypted);
+      // 448ag: Auf die Empfangs-Quittung des 1:1-Empfängers warten. Der
+      // readyState 'open' beweist NICHT, dass die Gegenseite die Nachricht wirklich
+      // bekommt — ein gesperrtes/beendetes Android-Gerät lässt den Kanal sekundenlang
+      // „offen" erscheinen, während die WebView eingefroren/tot ist. Ohne Quittung
+      // weckt der Timeout den Empfänger per Push und merkt die Nachricht zum
+      // Nachsenden vor (genau Aras' „Nachrichten kommen gar nicht an", 448ag).
+      if (msgId && roomId.includes(':')) this.armDeliveryAck(roomId, msgId, text);
       return true;
     } catch {
       return false;
     }
+  }
+
+  /**
+   * 448ag: Bewaffnet den Zustell-Quittungs-Timer für eine gesendete 1:1-Nachricht.
+   * Quittiert der Empfänger nicht binnen DELIVERY_ACK_TIMEOUT_MS, gilt der Kanal
+   * als tot — deliveryAckTimeoutCb weckt den Empfänger und merkt die Nachricht vor.
+   */
+  private armDeliveryAck(roomId: string, msgId: string, text: string): void {
+    const peer = this.peerForRoom(roomId);
+    if (!peer) return;
+    const existing = this.pendingDeliveryAcks.get(msgId);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(() => {
+      this.pendingDeliveryAcks.delete(msgId);
+      this.deliveryAckTimeoutCb?.(roomId, msgId, text, peer);
+    }, DELIVERY_ACK_TIMEOUT_MS);
+    this.pendingDeliveryAcks.set(msgId, timer);
+  }
+
+  /**
+   * 448ag: Sendet die automatische Empfangs-Quittung für 1:1-Nachrichten-IDs
+   * zurück an den Absender (eigener Umschlag-Typ 'msg_ack', NICHT die manuelle
+   * Lesebestätigung 'msg_read'). Bestätigt, dass eine LEBENDE Gegenseite die
+   * Nachricht entgegengenommen hat — der Absender löscht daraufhin seinen
+   * Quittungs-Timer und unterlässt den Weck-Push. Best-effort.
+   */
+  private async sendDeliveryAck(roomId: string, msgIds: string[]): Promise<void> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c) || msgIds.length === 0) return;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msgIds), 'msg_ack');
+      c.channel.send(encrypted);
+    } catch { /* Quittung ist best-effort */ }
   }
 
   /**
@@ -1724,6 +1784,19 @@ export class P2PManager {
             const msgIds = JSON.parse(text) as string[];
             if (Array.isArray(msgIds)) this.readReceiptCb?.(c.roomId, msgIds);
           } catch { /* ignorieren */ }
+        } else if (msg.t === 'msg_ack') {
+          // 448ag: Empfangs-Quittung des Empfängers — laufende Weck-Push-Timer für
+          // diese IDs löschen (Zustellung bestätigt) und Status festschreiben.
+          try {
+            const ids = JSON.parse(text) as string[];
+            if (Array.isArray(ids)) {
+              for (const id of ids) {
+                const t = this.pendingDeliveryAcks.get(id);
+                if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(id); }
+              }
+              this.deliveryAckCb?.(c.roomId, ids);
+            }
+          } catch { /* ignorieren */ }
         } else if (msg.t === 'msg_edit') {
           try {
             const { msgId, text: newText } = JSON.parse(text) as { msgId: string; text: string };
@@ -1964,6 +2037,10 @@ export class P2PManager {
                 incoming.relatedTaskTitle = parsed.relatedTaskTitle;
               }
               this.messageCb?.(c.roomId, incoming);
+              // 448ag: Automatische Empfangs-Quittung zurück an den Absender —
+              // beweist, dass diese (lebende) Gegenseite die Nachricht hat, sodass
+              // der Absender seinen Weck-Push-Timer löscht.
+              void this.sendDeliveryAck(c.roomId, [parsed.id]);
             } else {
               this.messageCb?.(c.roomId, { text, timestamp: ts });
             }
