@@ -1291,6 +1291,9 @@ export class P2PManager {
         if (peer) {
           const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
           c.signalSession = getSessionCipher(this.signalStore, peer);
+          // 449d: Beleg, dass der Responder aus der eingehenden Signal-Nachricht
+          // konvergiert (statt auf ECDH zu bleiben).
+          console.debug(`[P2P] Signal-Session als Responder aus eingehender {t:'sig'}-Nachricht abgeleitet (${c.roomId})`);
         }
       }
       if (c.signalSession) {
@@ -1470,9 +1473,13 @@ export class P2PManager {
           await import('@/app/lib/signal/session-manager');
         if (await hasSignalSession(this.signalStore, peerDeviceId)) {
           c.signalSession = getSessionCipher(this.signalStore, peerDeviceId);
+          console.debug(`[P2P] Signal-Session als Initiator wiederverwendet (${c.roomId})`);
         } else {
           const session = await establishSession(this.signalStore, peerDeviceId);
-          if (session) c.signalSession = session;
+          if (session) {
+            c.signalSession = session;
+            console.debug(`[P2P] Signal-Session als Initiator aus gelerntem Bundle aufgebaut (${c.roomId})`);
+          }
         }
       } catch {
         // X3DH fehlgeschlagen → Fallback auf ECDH (bzw. später via Handshake-Bundle)
@@ -1543,45 +1550,65 @@ export class P2PManager {
     }
   }
 
+  /**
+   * Sendet den Identitäts-Handshake (`{t:'id'}`) über den aktuellen Kanal —
+   * verschlüsselt mit der besten verfügbaren Schicht (Signal-Session, sonst
+   * ECDH). Wird beim Kanal-Öffnen gerufen UND vom Initiator erneut, sobald er
+   * seine Signal-Session aus dem im Handshake gelernten Peer-Bundle aufgebaut
+   * hat (449d).
+   *
+   * Warum das zweite Senden: Beim Erstkontakt kennt der Initiator das Bundle der
+   * Gegenseite beim `onopen` noch nicht → das erste id geht über ECDH, und danach
+   * sendet der Initiator von sich aus nichts mehr. Der Responder baut SEINE
+   * Signal-Session aber nur lazy aus einer eingehenden `{t:'sig'}`-Nachricht auf
+   * (er darf, X3DH-bedingt, keine eigene aufbauen). Ohne ein zweites, jetzt über
+   * Signal verschlüsseltes id bliebe der Responder also auf ECDH hängen, bis
+   * zufällig eine App-Nachricht des Initiators kommt — bei reinen Anrufen oft nie.
+   * Das zweite id ist eine `PreKeyWhisperMessage` (`type 3`); damit leitet der
+   * Responder seine Session ab und beide reden durchgängig Signal.
+   */
+  private async sendIdHandshake(c: Conn): Promise<void> {
+    const ch = c.channel;
+    if (!ch || ch.readyState !== 'open') return;
+    if ((!c.sessionKey && !c.signalSession) || !c.identityPayload) return;
+    try {
+      // signalCapable + eigenes signiertes Live-Bundle (379e) in den
+      // Identity-Payload einbetten. Das Bundle geht über die ECDH-Schicht
+      // (oder eine bestehende Signal-Session) verschlüsselt raus; die
+      // Gegenseite prüft es self-zertifizierend gegen die Geräte-ID.
+      const payload = JSON.parse(c.identityPayload);
+      payload.signalCapable = !!this.signalStore;
+      if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
+      // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
+      // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
+      // konsumiert die Gegenseite eines, sodass dieses Gerät mehreren Gruppen
+      // nacheinander beitreten kann. `mlsKeyPackage` (Einzelwert) bleibt für
+      // alte Clients während des Rollouts gesetzt.
+      try {
+        const rawPool = localStorage.getItem('aregoland_mls_handshake_pool');
+        const pool = rawPool ? (JSON.parse(rawPool) as unknown) : null;
+        if (Array.isArray(pool) && pool.length) {
+          payload.mlsKeyPackages = pool;
+          payload.mlsKeyPackage = pool[0];
+        } else {
+          // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
+          const legacy = localStorage.getItem('aregoland_mls_handshake_keypackage');
+          if (legacy) { payload.mlsKeyPackages = [legacy]; payload.mlsKeyPackage = legacy; }
+        }
+      } catch { /* kein localStorage */ }
+      const payloadStr = JSON.stringify(payload);
+      const encrypted = await this.encryptForConn(c, payloadStr, 'id');
+      ch.send(encrypted);
+    } catch { /* ignorieren */ }
+  }
+
   private bindChannel(c: Conn, ch: RTCDataChannel) {
     c.channel = ch;
 
     ch.onopen = () => {
       if (!c.destroyed) { c.reconnectAttempts = 0; this.setStatus(c, 'connected'); }
       // Identitäts-Handshake → gegenseitiger Kontakt-Austausch
-      const sendIdHandshake = async () => {
-        if ((!c.sessionKey && !c.signalSession) || !c.identityPayload || ch.readyState !== 'open') return;
-        try {
-          // signalCapable + eigenes signiertes Live-Bundle (379e) in den
-          // Identity-Payload einbetten. Das Bundle geht über die ECDH-Schicht
-          // (oder eine bestehende Signal-Session) verschlüsselt raus; die
-          // Gegenseite prüft es self-zertifizierend gegen die Geräte-ID.
-          const payload = JSON.parse(c.identityPayload);
-          payload.signalCapable = !!this.signalStore;
-          if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
-          // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
-          // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
-          // konsumiert die Gegenseite eines, sodass dieses Gerät mehreren Gruppen
-          // nacheinander beitreten kann. `mlsKeyPackage` (Einzelwert) bleibt für
-          // alte Clients während des Rollouts gesetzt.
-          try {
-            const rawPool = localStorage.getItem('aregoland_mls_handshake_pool');
-            const pool = rawPool ? (JSON.parse(rawPool) as unknown) : null;
-            if (Array.isArray(pool) && pool.length) {
-              payload.mlsKeyPackages = pool;
-              payload.mlsKeyPackage = pool[0];
-            } else {
-              // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
-              const legacy = localStorage.getItem('aregoland_mls_handshake_keypackage');
-              if (legacy) { payload.mlsKeyPackages = [legacy]; payload.mlsKeyPackage = legacy; }
-            }
-          } catch { /* kein localStorage */ }
-          const payloadStr = JSON.stringify(payload);
-          const encrypted = await this.encryptForConn(c, payloadStr, 'id');
-          ch.send(encrypted);
-        } catch { /* ignorieren */ }
-      };
-      sendIdHandshake();
+      void this.sendIdHandshake(c);
     };
 
     ch.onclose = () => {
@@ -1647,7 +1674,17 @@ export class P2PManager {
                   if (verified && c.isInitiator && !c.signalSession) {
                     const { establishSessionFromBundle } = await import('@/app/lib/signal/session-manager');
                     const session = await establishSessionFromBundle(this.signalStore, info.deviceId, verified);
-                    if (session) c.signalSession = session;
+                    if (session) {
+                      c.signalSession = session;
+                      console.debug(`[P2P] Signal-Session als Initiator aus Live-Bundle aufgebaut (${c.roomId}) — id erneut über Signal senden, damit der Responder konvergiert`);
+                      // 449d: id JETZT erneut senden — diesmal über die frische
+                      // Signal-Session. Das erste id (beim onopen) ging über ECDH,
+                      // weil das Bundle erst mit DIESER Nachricht kam. Dieses zweite
+                      // id ist eine PreKeyWhisperMessage; der Responder leitet daraus
+                      // SEINE Session ab → beide durchgängig Signal statt der
+                      // Responder bleibt auf ECDH (Punkt 1 aus 449).
+                      void this.sendIdHandshake(c);
+                    }
                   }
                 } catch { /* ignorieren → ECDH-Fallback */ }
               }
