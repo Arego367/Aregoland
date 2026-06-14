@@ -223,11 +223,17 @@ class NativeBridge(private val ctx: Context) {
     // wenn der Nutzer die Chat-Vorschau bewusst hochgestellt hat (sonst kommen
     // leere Strings). Bei sichtbarer App No-Op — dort greift das In-App-Banner.
 
+    // 448bx: chatId zusätzlich durchreichen — die Hülle merkt sie für den Tap auf
+    // die Nachrichten-Benachrichtigung (öffnet exakt diesen Chat). Sie läuft nie
+    // über Push/Firebase und steht nicht auf dem Sperrbildschirm. Web + Hülle
+    // werden gemeinsam ausgeliefert und rufen immer mit 3 Argumenten; ein neuer
+    // Web-Stand auf einer noch alten Hülle (2-Arg-Methode) fällt über das
+    // try/catch in bridge.ts sauber zurück (kein Crash, nur kein Nachreichen).
     @JavascriptInterface
-    fun setIncomingMessageContent(title: String, body: String) {
+    fun setIncomingMessageContent(title: String, body: String, chatId: String) {
         try {
             if (MainActivity.isAppVisible.get()) return
-            MessageNotifier.update(ctx, title, body)
+            MessageNotifier.update(ctx, title, body, chatId)
         } catch (t: Throwable) {
             Log.w(TAG, "setIncomingMessageContent failed", t)
         }

@@ -52,6 +52,9 @@ on:
       - 'tests/call-2ctx-e2e.spec.ts'
       # 448bs: Gruppen-Anruf SDP/ICE-Versiegelung (zwei echte Kontexte + Server).
       - 'tests/group-call-seal.spec.ts'
+      # 448bx: Tippen auf die Nachrichten-Benachrichtigung führt in den Chat
+      # (use-p2p-handlers — Notification-Klick-Navigation).
+      - 'tests/test-448bx-notification-click.spec.ts'
       - 'tests/call-log.smoke.mjs'
       - '.forgejo/workflows/call-tests.yml'
   workflow_dispatch:
@@ -101,7 +104,9 @@ jobs:
               #    Genau die Schicht, die der Smoke umgeht und in der es real brach.
               #  - group-call-seal.spec.ts : 448bs — Gruppen-Anruf, SDP/ICE versiegelt
               #    über den echten Server (Server sieht keine IP), Mesh verbindet.
-              npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts --reporter=line
+              #  - test-448bx-notification-click.spec.ts : 448bx — Tippen auf die
+              #    Nachrichten-Benachrichtigung navigiert in den Chat (Klick-Handler).
+              npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/test-448bx-notification-click.spec.ts --reporter=line
             ' 2>&1 | tee /tmp/call-e2e.log
 
       - name: Test rot → KZ-Aufgabe an Developer

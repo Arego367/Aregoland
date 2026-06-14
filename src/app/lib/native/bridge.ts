@@ -52,7 +52,9 @@ interface NativeBridgeApi {
   // gezeigte native Nachrichten-Benachrichtigung nachreichen (Gegenstück zu
   // setIncomingCallerName). Inhalt läuft NIE über Push/Firebase — er entsteht
   // rein lokal in der WebView. Leere Strings = nichts nachreichen.
-  setIncomingMessageContent?(title: string, body: string): void;
+  // 448bx: chatId markiert den Chat für den Tap auf die Meldung (öffnet exakt
+  // diesen Chat). Steht nie auf dem Sperrbildschirm, läuft nie über Push.
+  setIncomingMessageContent?(title: string, body: string, chatId: string): void;
   // Aufgabe 446f: Ruhezeit-Fenster in die Hülle spiegeln (SharedPreferences),
   // damit der FCM-Dienst die Nachrichten-Benachrichtigung am gesperrten Gerät
   // während einer Ruhezeit unterdrückt. JSON-Array [{start,end,days}].
@@ -215,11 +217,15 @@ export function nativeSetIncomingCallerName(name: string): void {
  * Inhalt läuft NIE über Push/Firebase — er entsteht lokal in der WebView. Die
  * Hülle aktualisiert nur eine bereits sichtbare Benachrichtigung (Vordergrund =
  * No-Op, da dort das In-App-Banner greift). No-Op im Browser.
+ *
+ * 448bx: `chatId` markiert den Chat für den Tap auf die Meldung — die Hülle merkt
+ * ihn auch bei Stufe „none" (Name/Text dann leer), damit ein Tap exakt diesen Chat
+ * öffnet. Er steht nie auf dem Sperrbildschirm und läuft nie über Push/Firebase.
  */
-export function nativeSetIncomingMessageContent(title: string, body: string): void {
+export function nativeSetIncomingMessageContent(title: string, body: string, chatId = ''): void {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.setIncomingMessageContent) return;
-  try { api.setIncomingMessageContent(title, body); } catch { /* ignore */ }
+  try { api.setIncomingMessageContent(title, body, chatId); } catch { /* ignore */ }
 }
 
 /**

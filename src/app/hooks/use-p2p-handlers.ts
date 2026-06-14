@@ -145,6 +145,10 @@ export interface UseP2PHandlersArgs {
   // 448bd: Tippen auf den „neue Nachricht"-Toast soll direkt in den Chat führen.
   // Über einen Ref, weil openChat in App.tsx erst nach diesem Hook definiert wird.
   openChatRef: MutableRefObject<((chatId: string, data: ActiveChatData) => void) | null>;
+  // 448bx: Tippen auf die native Nachrichten-Benachrichtigung ohne (bekannte)
+  // Chat-Kennung → in die Menschen-Liste führen (Sammel-Meldung). Stabil
+  // memoisiert in App.tsx, daher als Callback statt Ref.
+  openMessageList: () => void;
 }
 
 /**
@@ -177,6 +181,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     handleContactRemovedByPeer,
     updateContactStatus,
     openChatRef,
+    openMessageList,
   } = args;
 
   useEffect(() => {
@@ -312,21 +317,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               });
             }
           }
-          // 448aq: Auf dem gesperrten/Hintergrund-Handy hat der FCM-Dienst schon
-          // die generische native Nachrichten-Benachrichtigung gezeigt. Hat der
-          // Nutzer die Vorschau bewusst hochgestellt, reichen wir Name/Text jetzt
-          // lokal nach (wie der Anrufer-Name, 440y) — die Hülle aktualisiert nur
-          // eine bereits sichtbare Meldung. Nur im Hintergrund (sichtbare App
-          // zeigt ihr In-App-Banner) und nicht bei 'silent' (Stumm/Ruhezeit).
-          if (
-            cc.chat_preview !== 'none' &&
-            blockDnd !== 'silent' &&
-            typeof document !== 'undefined' &&
-            document.visibilityState === 'hidden'
-          ) {
+          // 448aq/448bx: Auf dem gesperrten/Hintergrund-Handy hat der FCM-Dienst
+          // schon die generische native Nachrichten-Benachrichtigung gezeigt. Wir
+          // reichen jetzt lokal nach (wie der Anrufer-Name, 440y) — die Hülle
+          // aktualisiert nur eine bereits sichtbare Meldung:
+          //  • chatId IMMER (auch bei Stufe 'none'): markiert den Chat für den Tap
+          //    auf die Meldung, steht nie auf dem Sperrbildschirm, läuft nie über
+          //    Push (448bx — behebt „Tippen auf die Meldung tut nichts").
+          //  • Name/Text NUR wenn die Vorschau hochgestellt UND nicht 'silent'
+          //    (Stumm/Ruhezeit) ist — sonst leer, die Meldung bleibt generisch.
+          // Nur im Hintergrund (sichtbare App zeigt ihr In-App-Banner).
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            const revealContent = cc.chat_preview !== 'none' && blockDnd !== 'silent';
             nativeSetIncomingMessageContent(
-              previewTitle,
-              cc.chat_preview === 'full' ? previewBody : '',
+              revealContent ? previewTitle : '',
+              revealContent && cc.chat_preview === 'full' ? previewBody : '',
+              chatId,
             );
           }
           if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -1417,6 +1423,37 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const onUserUnlocked = () => flushAllPending();
     window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
 
+    // 448bx: Tippen auf die native Nachrichten-Benachrichtigung (Android) führt
+    // jetzt in den Chat. Die Hülle feuert 'aregolandnative:notification-clicked'
+    // mit dem Payload {type:'message', chatId?}. Den chatId reicht die kurz
+    // geweckte WebView beim lokalen Nachfüllen (nativeSetIncomingMessageContent)
+    // nach: kennt die Hülle ihn (Hintergrund-Reconnect lieferte die Nachricht
+    // schon), öffnet der Tap exakt diesen Chat; sonst (Nachricht noch nicht da)
+    // führt er in die Menschen-Liste (Sammel-Meldung). Andere Notification-Typen
+    // (z.B. Erinnerungen über showNotification) ignorieren wir hier bewusst.
+    const onNotificationClicked = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ type?: string; chatId?: string }>).detail;
+      if (detail?.type !== 'message') return;
+      const chatId = detail.chatId;
+      if (chatId) {
+        const chat = loadPersistedChats().find((c) => c.id === chatId);
+        if (chat) {
+          openChatRef.current?.(chat.id, {
+            id: chat.id,
+            name: chat.isGroup ? chat.name : resolveSenderDisplayName(chat.id),
+            avatarUrl: chat.avatarUrl ?? '',
+            isGroup: chat.isGroup,
+            roomId: chat.roomId,
+          });
+          return;
+        }
+      }
+      // Kein (bekannter) Chat → die Nachrichten-Liste öffnen, dort laufen die
+      // ungelesenen Chats mit Badge auf; der Nutzer ist einen Tipp vom Ziel weg.
+      openMessageList();
+    };
+    window.addEventListener('aregolandnative:notification-clicked', onNotificationClicked);
+
     return () => {
       swContainer?.removeEventListener('message', onSwMessage);
       window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
@@ -1425,6 +1462,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
+      window.removeEventListener('aregolandnative:notification-clicked', onNotificationClicked);
       manager.disconnectAll();
     };
   }, [manager]);

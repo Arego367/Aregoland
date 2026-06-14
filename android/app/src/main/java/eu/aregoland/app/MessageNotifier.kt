@@ -49,6 +49,18 @@ object MessageNotifier {
     private const val REQ_OPEN = 0x30
 
     /**
+     * 448bx: Chat-Kennung für den Tap auf die Nachrichten-Benachrichtigung. Steht
+     * NICHT im Push (datensparsam) und NICHT auf dem Sperrbildschirm — die kurz
+     * geweckte WebView reicht sie über [update] nach, sobald sie die Nachricht im
+     * Hintergrund empfangen hat. Tippen trägt sie dann im Klick-Payload ans Web,
+     * das exakt diesen Chat öffnet. Bleibt sie leer (Nachricht noch nicht da),
+     * führt der Tap in die Menschen-Liste. @Volatile: gesetzt vom JS-Interface-
+     * Thread ([update]), gelesen beim Bauen der Meldung.
+     */
+    @Volatile
+    private var pendingChatId: String? = null
+
+    /**
      * Zeigt die inhaltsfreie Nachrichten-Benachrichtigung. Aufruf nur, wenn die
      * App NICHT sichtbar ist (Hintergrund/gesperrt/beendet) — bei sichtbarer App
      * zeigt der WebView sein eigenes In-App-Banner (kein Doppel, wie beim Anruf).
@@ -64,6 +76,12 @@ object MessageNotifier {
         if (QuietHoursStore.isQuietNow(ctx)) return
         val channelId = if (sound) MESSAGE_CHANNEL_ID else MESSAGE_CHANNEL_SILENT_ID
         ensureMessageChannel(ctx, sound)
+
+        // 448bx: Frische generische Wecke — die Chat-Kennung der vorigen Meldung
+        // verfällt; die WebView reicht für DIESE Welle eine neue über update() nach,
+        // sobald sie die Nachricht empfangen hat. So öffnet ein Tap nie versehentlich
+        // einen alten Chat, bevor der echte feststeht.
+        pendingChatId = null
 
         // Inhaltsfreie Erst-Meldung — Absender/Inhalt stehen nicht im Push. Hat
         // der Nutzer die Chat-Vorschau (448aq) hochgestellt, reicht der kurz
@@ -86,11 +104,17 @@ object MessageNotifier {
      * dabei. Leere Felder fallen auf den generischen Text zurück, sodass „nur
      * Name" (Stufe `sender`) den Inhalt weiterhin auslässt. `setOnlyAlertOnce`
      * sorgt dafür, dass das Nachreichen nicht erneut tönt/vibriert.
+     *
+     * 448bx: `chatId` wird — sofern gesetzt — für den Tap gemerkt, AUCH bei Stufe
+     * „none" (wo Name/Text leer bleiben). Sie steht nie auf dem Sperrbildschirm,
+     * nur im Klick-Payload, damit der Tap exakt diesen Chat öffnet.
      */
-    fun update(ctx: Context, sender: String, preview: String) {
-        if (sender.isBlank() && preview.isBlank()) return
+    fun update(ctx: Context, sender: String, preview: String, chatId: String = "") {
+        if (sender.isBlank() && preview.isBlank() && chatId.isBlank()) return
         // Nichts nachreichen, wenn die generische Meldung gar nicht (mehr) hängt.
         if (!isShowing(ctx)) return
+        // 448bx: Chat-Kennung für den Tap merken (auch wenn Name/Text leer sind).
+        if (chatId.isNotBlank()) pendingChatId = chatId
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val sound = NotifPrefsStore.soundsEnabled(ctx)
@@ -107,7 +131,13 @@ object MessageNotifier {
         // Tippen öffnet die App. Payload markiert die Quelle, damit der WebView
         // (sobald er lebt) zur Nachrichten-Ansicht navigieren kann — Inhalt steht
         // nicht im Push, der echte Chat entsteht erst nach dem P2P-Reconnect.
-        val payload = JSONObject().put("type", "message").toString()
+        // 448bx: Chat-Kennung mitgeben, sofern die WebView sie schon nachgereicht
+        // hat (pendingChatId) — App.tsx öffnet damit exakt diesen Chat. Ohne sie
+        // (Nachricht noch nicht empfangen) bleibt es bei {type:message}; der Tap
+        // führt dann in die Menschen-Liste.
+        val payload = JSONObject().put("type", "message").apply {
+            pendingChatId?.takeIf { it.isNotBlank() }?.let { put("chatId", it) }
+        }.toString()
         val click = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(AregolandFirebaseMessagingService.EXTRA_NOTIFICATION_PAYLOAD, payload)
@@ -136,6 +166,8 @@ object MessageNotifier {
 
     /** Räumt die Nachrichten-Benachrichtigung weg (z. B. wenn der Nutzer die App öffnet). */
     fun cancel(ctx: Context) {
+        // 448bx: Mit der Meldung verfällt auch die gemerkte Chat-Kennung.
+        pendingChatId = null
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(MESSAGE_NOTIFICATION_ID)
     }

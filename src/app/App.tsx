@@ -292,6 +292,11 @@ export default function App() {
   // ── P2P-Manager-Callbacks registrieren ─────────────────────────────────────
   // P2P-Messages, Calls, Calendar-Invites, Tasks, Groups, Contact-Discover/-Removed.
   // Refs werden reingereicht, damit der ChatScreen seine live-Handler registrieren kann.
+  // 448bx: Fallback-Ziel für den Tap auf die Nachrichten-Benachrichtigung, wenn
+  // (noch) keine Chat-Kennung feststeht — die Menschen-Liste. Stabil memoisiert,
+  // damit der P2P-Handler-Effekt nicht neu aufsetzt.
+  const openMessageList = useCallback(() => setCurrentScreen("menschen"), []);
+
   useP2PHandlers({
     manager,
     activeChatHandlerRef, activeChatStatusRef, activeChatCallRef,
@@ -302,6 +307,7 @@ export default function App() {
     setIncomingCall, setTotalUnread,
     handleContactRemovedByPeer, updateContactStatus,
     openChatRef,
+    openMessageList,
   });
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
