@@ -62,6 +62,11 @@ class MainActivity : ComponentActivity() {
     // 440y: Anrufer-Name, falls er VOR dem Bau des Deckblatts eintrifft — dann
     // startet das Deckblatt gleich mit dem Namen statt „Eingehender Anruf".
     private var pendingCallerName: String? = null
+    // 440am: Ein bei gesperrtem Gerät angenommener Anruf läuft jetzt ÜBER dem
+    // Sperrbildschirm (ohne Entsperr-Zwang). Solange das gilt, muss nach dem
+    // Auflegen wieder gesperrt werden (setShowWhenLocked(false) + moveTaskToBack),
+    // damit der Rest der App geschützt bleibt — das Loch aus 440l bleibt zu.
+    private var callOverLockscreen = false
     private var initialUrl: String? = null
     private var pageReady = false
     private val pendingScripts = ArrayDeque<String>()
@@ -161,6 +166,19 @@ class MainActivity : ComponentActivity() {
                         ?: return
                     pendingCallerName = name
                     lockCallTitle?.text = name
+                }
+                ACTION_CALL_SCREEN_VISIBLE -> {
+                    // 440am: Die WebView zeigt jetzt ihren eigenen Anruf-Screen
+                    // (Ton/Bild) — die native „Verbindung wird aufgebaut"-Abdeckung
+                    // entfernen, damit der Anruf über dem Sperrbildschirm sichtbar
+                    // wird. Das Über-Sperrbildschirm-Flag bleibt, bis aufgelegt wird.
+                    if (callOverLockscreen) removeLockCallOverlayView()
+                }
+                ACTION_CALL_ENDED -> {
+                    // 440am: Anruf beendet (aufgelegt/abgebrochen) — war er über dem
+                    // Sperrbildschirm angenommen, wieder sperren: Rest-Abdeckung weg,
+                    // Flag zurück, App in den Hintergrund → Sperrbildschirm erscheint.
+                    relockAfterCall()
                 }
                 PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS -> {
                     launchPhotoBackupPermissionRequest()
@@ -298,6 +316,8 @@ class MainActivity : ComponentActivity() {
             addAction(AregolandFirebaseMessagingService.ACTION_CALL_CANCELLED)
             addAction(CallActionReceiver.ACTION_CALL_REJECTED)
             addAction(ACTION_CALL_CALLER_NAME)
+            addAction(ACTION_CALL_SCREEN_VISIBLE)
+            addAction(ACTION_CALL_ENDED)
             addAction(PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS)
         }
         LocalBroadcastManager.getInstance(this).registerReceiver(fcmReceiver, filter)
@@ -367,16 +387,19 @@ class MainActivity : ComponentActivity() {
      *    Bildschirm.
      *  - ACTION_CALL_ACCEPT: "Annehmen"-Knopf der Benachrichtigung.
      *
-     * 440r — Sperrbildschirm-Sicherheit: Frueher machte sich die Activity per
+     * 440r/440am — Sperrbildschirm-Sicherheit: Frueher machte sich die Activity per
      * setShowWhenLocked(true) ueber dem Sperrbildschirm sichtbar und zeigte die
      * GANZE WebView-App; das Flag wurde nie zurueckgenommen. Ein Fremder konnte
      * so bei gesperrtem Geraet durch die ganze App. Jetzt:
      *  - Bei gesperrtem Geraet wird NUR ein natives Anruf-Deckblatt (Annehmen/
      *    Ablehnen) ueber den Sperrbildschirm gelegt, das die WebView verdeckt.
-     *  - Die WebView (und damit die ganze App) wird erst sichtbar, nachdem das
-     *    Geraet wirklich entsperrt ist (requestDismissKeyguard erst bei Annehmen).
-     *  - Danach wird setShowWhenLocked wieder auf false gesetzt, sodass die App
-     *    nicht "ueber dem Sperrbildschirm erlaubt" haengen bleibt.
+     *  - Annehmen entsperrt NICHT mehr (440am korrigiert 440r/440x): Die Knoepfe
+     *    weichen einer „Verbindung wird aufgebaut"-Abdeckung, das Geraet bleibt
+     *    ueber setShowWhenLocked(true) sichtbar und die WebView nimmt den Anruf an —
+     *    der Anruf laeuft ueber dem Sperrbildschirm wie bei einem normalen Telefon.
+     *  - Erst nach dem Auflegen (ACTION_CALL_ENDED aus der WebView) wird wieder
+     *    gesperrt: setShowWhenLocked(false) + moveTaskToBack, der Rest der App
+     *    bleibt geschuetzt (Loch aus 440l bleibt zu).
      * Intent-Action wird konsumiert, damit ein erneutes onResume nicht wiederholt.
      */
     private fun consumeCallIntent(intent: Intent?) {
@@ -430,11 +453,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 440r: Natives Anruf-Deckblatt ueber dem Sperrbildschirm. Verdeckt die ganze
-     * WebView und bietet nur Annehmen/Ablehnen. Annehmen entsperrt zuerst das
-     * Geraet (requestDismissKeyguard) und gibt die WebView erst nach Erfolg frei.
-     * autoAccept=true (Tap auf "Annehmen" in der Benachrichtigung) stoesst den
-     * Entsperr-Dialog sofort an, zeigt aber das Deckblatt, bis entsperrt ist.
+     * 440r/440am: Natives Anruf-Deckblatt ueber dem Sperrbildschirm. Verdeckt die
+     * ganze WebView und bietet nur Annehmen/Ablehnen. Annehmen entsperrt NICHT —
+     * der Anruf laeuft ueber dem Sperrbildschirm (acceptFromLock). autoAccept=true
+     * (Tap auf "Annehmen" in der Benachrichtigung) nimmt sofort an.
      */
     private fun showLockCallOverlay(room: String, callType: String, autoAccept: Boolean) {
         val container = rootContainer ?: return
@@ -449,7 +471,7 @@ class MainActivity : ComponentActivity() {
             lockCallTimeout = timeout
             webView.postDelayed(timeout, 35_000L)
         }
-        if (autoAccept) requestUnlockThenAccept(room, callType)
+        if (autoAccept) acceptFromLock(room, callType)
     }
 
     private fun buildLockCallOverlay(room: String, callType: String): View {
@@ -486,7 +508,7 @@ class MainActivity : ComponentActivity() {
         // WCAG-AA: weisser Text auf gruen/rot ueber 4.5:1; Touch-Ziel >= 44dp.
         val accept = lockCallButton(
             getString(R.string.call_accept), 0xFF15803D.toInt(),
-        ) { requestUnlockThenAccept(room, callType) }
+        ) { acceptFromLock(room, callType) }
         val decline = lockCallButton(
             getString(R.string.call_decline), 0xFFB91C1C.toInt(),
         ) { declineFromLock(room, callType) }
@@ -520,24 +542,71 @@ class MainActivity : ComponentActivity() {
         }
 
     /**
-     * Annehmen vom Sperrbildschirm: erst das Geraet entsperren, dann die WebView
-     * freigeben und den Anruf annehmen. Schlaegt das Entsperren fehl/wird
-     * abgebrochen, bleibt das Deckblatt stehen — die App bleibt verborgen.
+     * 440am: Annehmen vom Sperrbildschirm — OHNE Entsperr-Zwang. Der Anruf laeuft
+     * ueber dem Sperrbildschirm wie bei einem normalen Telefon: Die Annehmen/
+     * Ablehnen-Knoepfe weichen einer „Verbindung wird aufgebaut …"-Abdeckung, das
+     * Geraet bleibt per setShowWhenLocked(true) sichtbar (KEIN requestDismissKeyguard),
+     * und die WebView nimmt den Anruf an. Sobald ihr Anruf-Screen steht
+     * (ACTION_CALL_SCREEN_VISIBLE), faellt die Abdeckung — Ton/Bild sind sichtbar.
+     * Nach dem Auflegen (ACTION_CALL_ENDED) wird wieder gesperrt (relockAfterCall).
+     * KORRIGIERT 440r/440x: dort erzwang Annehmen ein Entsperren und brach den
+     * Anruf ab (Aras 440al). Sicherheits-Eigenschaft bleibt: am gesperrten Geraet
+     * geht NUR der Anruf, danach sofort wieder gesperrt (Loch aus 440l zu).
      */
-    private fun requestUnlockThenAccept(room: String, callType: String) {
-        val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || km == null || !km.isKeyguardLocked) {
-            dismissLockCallOverlay()
-            acceptCall(room, callType)
-            return
+    private fun acceptFromLock(room: String, callType: String) {
+        callOverLockscreen = true
+        showConnectingCover()
+        acceptCall(room, callType)
+    }
+
+    /**
+     * 440am: Die Klingel-Knoepfe durch eine knopflose „Verbindung wird aufgebaut …"-
+     * Abdeckung ersetzen. Sie verdeckt die WebView weiter (kein Aufblitzen der App
+     * ueber dem Sperrbildschirm), bis die WebView ihren Anruf-Screen meldet. Ein
+     * 45-s-Sicherheitsnetz sperrt wieder, falls die Verbindung nie zustande kommt
+     * und die WebView weder „Screen sichtbar" noch „beendet" meldet.
+     */
+    private fun showConnectingCover() {
+        val container = rootContainer ?: return
+        removeLockCallOverlayView()
+        val cover = buildConnectingCover()
+        lockCallOverlay = cover
+        container.addView(cover)
+        val timeout = Runnable { relockAfterCall() }
+        lockCallTimeout = timeout
+        webView.postDelayed(timeout, 45_000L)
+    }
+
+    private fun buildConnectingCover(): View {
+        val layout = LinearLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            // Touches nicht an die verdeckte WebView durchreichen.
+            isClickable = true
+            isFocusable = true
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.aregoland_blue))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
         }
-        km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() {
-                dismissLockCallOverlay()
-                acceptCall(room, callType)
-            }
-            // onDismissCancelled/onDismissError: Deckblatt bleibt, App bleibt verborgen.
-        })
+        val title = TextView(this).apply {
+            text = pendingCallerName ?: getString(R.string.call_incoming_title)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        val sub = TextView(this).apply {
+            text = getString(R.string.call_connecting)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+        }
+        layout.addView(title)
+        layout.addView(sub)
+        return layout
     }
 
     /** Ablehnen/verpasst vom Sperrbildschirm: Deckblatt weg, Auflegen-Signal, zurueck zum Sperrbildschirm. */
@@ -551,19 +620,44 @@ class MainActivity : ComponentActivity() {
         moveTaskToBack(true)
     }
 
-    /** Deckblatt entfernen und das Ueber-Sperrbildschirm-Flag wieder zuruecknehmen. */
-    private fun dismissLockCallOverlay() {
+    /** Nur die Deckblatt-/Abdeckungs-View entfernen (Timeout + Refs), ohne das Sperr-Flag zu ändern. */
+    private fun removeLockCallOverlayView() {
         lockCallTimeout?.let { webView.removeCallbacks(it) }
         lockCallTimeout = null
         lockCallOverlay?.let { rootContainer?.removeView(it) }
         lockCallOverlay = null
-        // 440y: Titel-Referenz und gemerkten Namen für den nächsten Anruf zurücksetzen.
+        // 440y: Titel-Referenz für den nächsten Anruf zurücksetzen.
         lockCallTitle = null
+    }
+
+    /** Deckblatt entfernen und das Ueber-Sperrbildschirm-Flag wieder zuruecknehmen (Abbruch VOR der Annahme). */
+    private fun dismissLockCallOverlay() {
+        removeLockCallOverlayView()
         pendingCallerName = null
+        callOverLockscreen = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(false)
             setTurnScreenOn(false)
         }
+    }
+
+    /**
+     * 440am: Nach dem Auflegen eines ueber dem Sperrbildschirm angenommenen Anrufs
+     * wieder sperren — eine evtl. Rest-Abdeckung weg, Flag zurueck, App in den
+     * Hintergrund schicken, sodass der Sperrbildschirm wieder erscheint und die
+     * restliche App geschuetzt bleibt. No-Op, wenn der Anruf nicht ueber dem
+     * Sperrbildschirm lief (normaler entsperrter Anruf).
+     */
+    private fun relockAfterCall() {
+        if (!callOverLockscreen) return
+        removeLockCallOverlayView()
+        pendingCallerName = null
+        callOverLockscreen = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(false)
+            setTurnScreenOn(false)
+        }
+        moveTaskToBack(true)
     }
 
     // 435a: Einmal pro Prozess gemerkt, damit der Dialog nicht bei jedem
@@ -783,6 +877,17 @@ class MainActivity : ComponentActivity() {
          */
         const val ACTION_CALL_CALLER_NAME = "eu.aregoland.app.CALL_CALLER_NAME"
         const val EXTRA_CALLER_NAME = "caller_name"
+        /**
+         * 440am: Die WebView zeigt jetzt ihren Anruf-Screen — die native
+         * „Verbindung wird aufgebaut"-Abdeckung über dem Sperrbildschirm entfernen.
+         * Kommt über NativeBridge.notifyCallScreenVisible.
+         */
+        const val ACTION_CALL_SCREEN_VISIBLE = "eu.aregoland.app.CALL_SCREEN_VISIBLE"
+        /**
+         * 440am: Anruf beendet — wurde er über dem Sperrbildschirm angenommen,
+         * wieder sperren. Kommt über NativeBridge.notifyCallEnded.
+         */
+        const val ACTION_CALL_ENDED = "eu.aregoland.app.CALL_ENDED"
         /** SharedPreferences für native Hüllen-Flags (435a). */
         private const val PREFS_NAME = "aregoland_shell"
         /** Nutzer hat die Akku-Optimierungs-Ausnahme einmal weggetippt (435a). */

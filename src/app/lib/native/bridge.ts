@@ -52,6 +52,11 @@ interface NativeBridgeApi {
   // damit der FCM-Dienst die Nachrichten-Benachrichtigung am gesperrten Gerät
   // während einer Ruhezeit unterdrückt. JSON-Array [{start,end,days}].
   setQuietHours?(windowsJson: string): void;
+  // Aufgabe 440am: Ein über dem Sperrbildschirm angenommener Anruf. Die WebView
+  // meldet, wann ihr Anruf-Screen sichtbar ist (native Abdeckung entfernen) und
+  // wann der Anruf endet (Gerät wieder sperren). No-Op im Browser.
+  notifyCallScreenVisible?(): void;
+  notifyCallEnded?(): void;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
@@ -202,6 +207,32 @@ export function nativeSetQuietHours(windowsJson: string): void {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.setQuietHours) return;
   try { api.setQuietHours(windowsJson); } catch { /* ignore */ }
+}
+
+// ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────
+
+/**
+ * Meldet der nativen Hülle, dass der Anruf-Screen der WebView jetzt sichtbar ist.
+ * Bei einem über dem Sperrbildschirm angenommenen Anruf entfernt die Hülle damit
+ * ihre „Verbindung wird aufgebaut"-Abdeckung — Ton/Bild werden über dem
+ * Sperrbildschirm sichtbar. No-Op im Browser/auf entsperrtem Gerät (die Hülle
+ * prüft selbst, ob der Anruf über dem Sperrbildschirm lief).
+ */
+export function nativeNotifyCallScreenVisible(): void {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.notifyCallScreenVisible) return;
+  try { api.notifyCallScreenVisible(); } catch { /* ignore */ }
+}
+
+/**
+ * Meldet der nativen Hülle, dass der Anruf beendet ist. Wurde der Anruf über dem
+ * Sperrbildschirm angenommen, sperrt die Hülle das Gerät wieder (Sperrbildschirm
+ * erscheint, restliche App bleibt geschützt). No-Op im Browser.
+ */
+export function nativeNotifyCallEnded(): void {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.notifyCallEnded) return;
+  try { api.notifyCallEnded(); } catch { /* ignore */ }
 }
 
 // ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────────

@@ -9,8 +9,10 @@
     <string name="call_incoming_room">Raum %1$s</string>
     <string name="call_accept">Annehmen</string>
     <string name="call_decline">Ablehnen</string>
-    <!-- 440r: Sperrbildschirm-Deckblatt — bei gesperrtem Gerät nur der Anruf, Rest erst nach Entsperren -->
-    <string name="call_locked_hint">Zum Annehmen das Gerät entsperren.</string>
+    <!-- 440am: Sperrbildschirm-Deckblatt — Anruf ohne Entsperren annehmen/ablehnen, danach wieder gesperrt -->
+    <string name="call_locked_hint">Annehmen oder ablehnen — ohne das Gerät zu entsperren.</string>
+    <!-- 440am: Abdeckung nach dem Annehmen über dem Sperrbildschirm, bis der Anruf-Screen steht -->
+    <string name="call_connecting">Verbindung wird aufgebaut …</string>
 
     <!-- Eingehende Nachricht (Aufgabe 446d) — inhaltsfrei, kurzer Nachrichten-Ton -->
     <string name="msg_channel_name">Nachrichten</string>

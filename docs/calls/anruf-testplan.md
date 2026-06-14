@@ -101,6 +101,11 @@ Selten, nur wenn Tester + Automat schon gruen sind:
 - **Klingelton-KLANG:** normaler Telefon-Klang, KEIN Alarm-/Warnton (440d/440f).
 - **Sperrbildschirm:** bei gesperrtem Handy nur Anruf annehmen/ablehnen moeglich,
   NICHT die ganze App bedienbar (440l, Sicherheit).
+- **Sperrbildschirm-Annehmen OHNE Entsperren (440am):** bei gesperrtem Handy ruft
+  jemand an → `Annehmen` tippen, OHNE das Handy zu entsperren. Der Anruf (Ton/Bild)
+  kommt durch und laeuft ueber dem Sperrbildschirm. Nach dem Auflegen ist das Handy
+  wieder gesperrt (Sperrbildschirm erscheint, restliche App NICHT bedienbar).
+  `Ablehnen` raeumt ebenfalls sauber weg, ohne Entsperren.
 - **Doppel-Klingeln:** es klingelt nur EINS, nicht App-Ton + System-Ton gleichzeitig (440l).
 
 **Nachrichten — nur am echten Handy pruefbar (446):**

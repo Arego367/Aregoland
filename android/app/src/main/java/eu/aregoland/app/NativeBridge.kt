@@ -213,6 +213,37 @@ class NativeBridge(private val ctx: Context) {
         }
     }
 
+    // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────
+    //
+    // Ein bei gesperrtem Gerät angenommener Anruf läuft über dem Sperrbildschirm
+    // (ohne Entsperren). Die WebView meldet der Hülle, wann ihr Anruf-Screen
+    // wirklich sichtbar ist (native „Verbindung wird aufgebaut"-Abdeckung
+    // entfernen) und wann der Anruf endet (Gerät wieder sperren). MainActivity
+    // prüft selbst, ob der Anruf über dem Sperrbildschirm lief — auf entsperrtem
+    // Gerät/im Browser ist beides ein No-Op.
+
+    @JavascriptInterface
+    fun notifyCallScreenVisible() {
+        try {
+            LocalBroadcastManager.getInstance(ctx).sendBroadcast(
+                Intent(MainActivity.ACTION_CALL_SCREEN_VISIBLE)
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "notifyCallScreenVisible failed", t)
+        }
+    }
+
+    @JavascriptInterface
+    fun notifyCallEnded() {
+        try {
+            LocalBroadcastManager.getInstance(ctx).sendBroadcast(
+                Intent(MainActivity.ACTION_CALL_ENDED)
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "notifyCallEnded failed", t)
+        }
+    }
+
     // ── Ruhezeiten / „Nicht stören" (Aufgabe 446f) ───────────────────────────
     //
     // Die WebView spiegelt die aktuell scharfen Ruhezeit-Fenster hierher in

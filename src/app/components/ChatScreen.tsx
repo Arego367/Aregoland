@@ -28,6 +28,7 @@ import type { Contact } from "@/app/types";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
+import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getCallPermitFor } from "@/app/lib/call-permits";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -676,6 +677,13 @@ export default function ChatScreen({
     if (callState === 'incoming' && prev !== 'incoming') {
       callMetaRef.current = { direction: 'incoming', startedAt: Date.now(), activeAt: 0, wasActive: false };
     }
+    // 440am: Sobald der Anruf-Screen (CallOverlay) erscheint, der nativen Hülle
+    // melden — bei einem über dem Sperrbildschirm angenommenen Anruf entfernt sie
+    // damit ihre „Verbindung wird aufgebaut"-Abdeckung, sodass Ton/Bild sichtbar
+    // werden. Auf entsperrtem Gerät/im Browser ein No-Op.
+    if (prev === 'idle' && callState !== 'idle') {
+      nativeNotifyCallScreenVisible();
+    }
     // Verbunden → Gesprächsdauer ab hier zählen.
     if (callState === 'active' && prev !== 'active' && callMetaRef.current && !callMetaRef.current.wasActive) {
       callMetaRef.current.activeAt = Date.now();
@@ -684,6 +692,10 @@ export default function ChatScreen({
     if (prev !== 'idle' && callState === 'idle') {
       recordingActions.cleanup();
       logEndedCall();
+      // 440am: Anruf vorbei → der nativen Hülle melden. Lief er über dem
+      // Sperrbildschirm (ohne Entsperren angenommen), sperrt sie das Gerät jetzt
+      // wieder. No-Op auf entsperrtem Gerät/im Browser.
+      nativeNotifyCallEnded();
       // 424n: Anruf vorbei. War es ein ausgehender Anruf, den der Empfänger nie
       // angenommen hat (outgoingWakeRef noch gesetzt), die bei ihm noch klingelnde
       // Benachrichtigung per Push wegräumen.
