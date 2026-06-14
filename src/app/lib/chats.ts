@@ -75,10 +75,6 @@ export function getTotalUnread(): number {
   return loadPersistedChats().reduce((sum, c) => sum + c.unreadCount, 0);
 }
 
-export function deletePersistedChats(): void {
-  localStorage.removeItem(CHATS_KEY);
-}
-
 // ── Nachrichtenverlauf ────────────────────────────────────────────────────────
 
 const HISTORY_PREFIX = 'aregoland_msg_';
@@ -166,13 +162,6 @@ export function clearHistory(roomId: string): void {
   localStorage.removeItem(HISTORY_PREFIX + roomId);
 }
 
-/** Löscht alle Verläufe — für vollständigen Account-Reset */
-export function deleteAllHistory(): void {
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(HISTORY_PREFIX)) localStorage.removeItem(key);
-  }
-}
-
 /** Aktualisiert den Status bestimmter Nachrichten in der History */
 export function updateMessagesStatus(
   roomId: string,
@@ -243,13 +232,6 @@ export function getRoomsWithPending(): string[] {
   return rooms;
 }
 
-/** Löscht alle Pending-Queues — für Account-Reset */
-export function deleteAllPending(): void {
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(PENDING_PREFIX)) localStorage.removeItem(key);
-  }
-}
-
 // ── Pending-Chat-Clear (Outbox für 'Für beide löschen' wenn Peer offline) ────
 
 const PENDING_CLEAR_PREFIX = 'aregoland_pend_clear_';
@@ -266,12 +248,6 @@ export function hasPendingChatClear(roomId: string): boolean {
 
 export function clearPendingChatClear(roomId: string): void {
   localStorage.removeItem(PENDING_CLEAR_PREFIX + roomId);
-}
-
-export function deleteAllPendingChatClears(): void {
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(PENDING_CLEAR_PREFIX)) localStorage.removeItem(key);
-  }
 }
 
 /**
@@ -323,10 +299,6 @@ export function deleteContactStatus(deviceId: string): void {
   const all = loadContactStatuses();
   delete all[deviceId];
   localStorage.setItem(STATUS_KEY, JSON.stringify(all));
-}
-
-export function deleteAllContactStatuses(): void {
-  localStorage.removeItem(STATUS_KEY);
 }
 
 /** Entfernt einen einzelnen Chat aus der persistierten Chat-Liste */

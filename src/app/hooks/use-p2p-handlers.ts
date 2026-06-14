@@ -32,7 +32,6 @@ import {
 import {
   addInvitation,
   removeInvitation,
-  addCalendarPending,
   removeCalendarPending,
   loadCalendarPending,
 } from "@/app/lib/calendar-invitations";

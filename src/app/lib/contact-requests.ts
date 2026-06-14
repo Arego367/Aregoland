@@ -80,8 +80,3 @@ export function removeContactRequest(deviceId: string): void {
   localStorage.setItem(KEY, JSON.stringify(after));
   emitChanged();
 }
-
-export function clearAllContactRequests(): void {
-  localStorage.removeItem(KEY);
-  emitChanged();
-}

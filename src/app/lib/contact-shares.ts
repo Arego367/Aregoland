@@ -76,8 +76,3 @@ export function removeContactShare(recommendedDeviceId: string): void {
   localStorage.setItem(KEY, JSON.stringify(after));
   emitChanged();
 }
-
-export function clearAllContactShares(): void {
-  localStorage.removeItem(KEY);
-  emitChanged();
-}

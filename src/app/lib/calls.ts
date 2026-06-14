@@ -33,10 +33,6 @@ export function saveCallLogEntry(entry: CallLogEntry): void {
   localStorage.setItem(CALL_LOG_KEY, JSON.stringify(log));
 }
 
-export function clearCallLog(): void {
-  localStorage.removeItem(CALL_LOG_KEY);
-}
-
 // ── In-Chat-Anrufverlauf (440ae) ─────────────────────────────────────────────
 // Ein beendeter Anruf erscheint zusätzlich als zentrierte Anruf-Zeile im
 // Chat-Verlauf — wie eine normale Telefon-Anrufliste, nur im Chat des Profils.
@@ -111,10 +107,6 @@ export function markMissedCallsSeen(contactId: string): void {
   const all = loadCallsSeen();
   all[contactId] = Date.now();
   localStorage.setItem(CALLS_SEEN_KEY, JSON.stringify(all));
-}
-
-export function clearAllCallsSeen(): void {
-  localStorage.removeItem(CALLS_SEEN_KEY);
 }
 
 /** Entfernt den Seen-Timestamp eines Kontakts (Aufgabe 1299: Cleanup beim Kontakt-Entfernen). */

@@ -89,11 +89,6 @@ export function replaceAbsencesForSpace(spaceId: string, records: MemberAbsenceS
   notifyAbsenceChanged();
 }
 
-export function deleteAllAbsenceStatuses(): void {
-  localStorage.removeItem(STATUS_KEY);
-  notifyAbsenceChanged();
-}
-
 // ── Queries ──
 
 export function getAbsencesBySpace(spaceId: string): MemberAbsenceStatus[] {

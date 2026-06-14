@@ -88,12 +88,6 @@ export function saveGuardianQuietHours(settings: QuietHoursSettings): void {
   notifyChanged();
 }
 
-export function deleteAllQuietHours(): void {
-  if (typeof localStorage === "undefined") return;
-  localStorage.removeItem(QUIET_HOURS_KEY);
-  localStorage.removeItem(QUIET_HOURS_GUARDIAN_KEY);
-}
-
 function timeToMinutes(t: string): number {
   const [h, m] = (t ?? "").split(":").map((n) => parseInt(n, 10));
   return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);

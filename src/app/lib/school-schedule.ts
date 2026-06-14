@@ -7,7 +7,6 @@ import type {
   ChildScheduleConfig,
   SchoolHoliday,
   DayPlanEntry,
-  TimetableEntry,
 } from "@/app/types";
 import { getEntriesForDay } from "@/app/lib/timetable";
 

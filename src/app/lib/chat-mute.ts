@@ -38,9 +38,3 @@ export function setChatMuted(chatId: string, muted: boolean): void {
   else all.delete(chatId);
   localStorage.setItem(MUTED_CHATS_KEY, JSON.stringify([...all]));
 }
-
-/** Entfernt alle Stummschaltungen — für vollständigen Konto-Reset. */
-export function deleteAllChatMutes(): void {
-  if (typeof localStorage === "undefined") return;
-  localStorage.removeItem(MUTED_CHATS_KEY);
-}

@@ -25,10 +25,6 @@ function presetOffsetMs(preset: EventReminderPreset, customMinutes?: number): nu
   }
 }
 
-function reminderOffsetMs(reminder: CalendarEvent["reminder"], customMinutes?: number): number {
-  return presetOffsetMs(reminder, customMinutes);
-}
-
 async function getSW(): Promise<ServiceWorker | null> {
   if (!("serviceWorker" in navigator)) return null;
   const reg = await navigator.serviceWorker.ready;

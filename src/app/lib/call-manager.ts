@@ -24,7 +24,7 @@
  *   cm.destroy();
  */
 
-import { MediaStreamManager, type MediaKind } from '@/app/lib/media-stream-manager';
+import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
