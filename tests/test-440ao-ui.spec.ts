@@ -198,8 +198,8 @@ test.describe('440ao — Anruf-Ablauf UI', () => {
       try {
         const lib = await import('/src/app/lib/calls.ts') as any;
         if (!lib.buildCallChatMessage) return { skip: true };
-        const msg = lib.buildCallChatMessage('outgoing', 'audio', null, 'room:test', Date.now());
-        return { type: msg?.typ, direction: msg?.direction, duration: msg?.duration, skip: false };
+        const msg = lib.buildCallChatMessage({ direction: 'outgoing', callType: 'audio', durationSeconds: null, timestamp: Date.now() });
+        return { type: msg?.type, direction: msg?.callDirection, duration: msg?.callDurationSeconds, skip: false };
       } catch { return { skip: true }; }
     });
     if (!result.skip) {
