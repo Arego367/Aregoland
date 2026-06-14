@@ -26,7 +26,7 @@ import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
-import { sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
+import { sendCallPush, sendCallCancelPush, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getCallPermitFor } from "@/app/lib/call-permits";
@@ -621,7 +621,17 @@ export default function ChatScreen({
 
   const rejectCall = useCallback(() => {
     cm.reject();
-  }, [cm]);
+    // 440an: Ablehnen zusätzlich per Server-Push an den Anrufer zustellen — der
+    // P2P-Kanal liefert das hangup zwar normalerweise (Chat offen), aber der Push
+    // schließt die Lücke, falls die Verbindung gerade nicht trägt: der Anrufer
+    // verstummt sofort und sieht „Anruf abgelehnt", ohne „versuch nochmal"-Toast.
+    if (!isGroup) {
+      const identity = loadIdentity();
+      if (identity) {
+        void sendCallRejectPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
+      }
+    }
+  }, [cm, isGroup, chatId, roomId]);
 
   // ── Call-Recording ──────────────────────────────────────────────────────────
   const sendRecordSignal = useCallback(
@@ -830,6 +840,24 @@ export default function ChatScreen({
     window.addEventListener('aregoland-start-call', handler);
     return () => window.removeEventListener('aregoland-start-call', handler);
   }, [initiateCall]);
+
+  // 440an: Der Angerufene hat ABGELEHNT (Server-Relay, P2P-unabhängig zugestellt
+  // über use-p2p-handlers). Den ausgehenden Wähl-/Klingel-Zustand sofort beenden:
+  // Wähl-Bildschirm schließen + den 20s-Pending-Timer löschen (unterdrückt den
+  // „versuch nochmal"-Toast) + einen ggf. schon laufenden Klingel-Anruf beenden.
+  // Klare Rückmeldung statt stummem Verschwinden: „Anruf abgelehnt".
+  useEffect(() => {
+    const onPeerRejected = (e: Event) => {
+      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
+      if (!room || room !== roomId) return;
+      endOutgoingDialing(false);
+      const s = cm.getState();
+      if (s === 'ringing' || s === 'connecting') cm.hangup();
+      showToastRef.current?.('Anruf abgelehnt.', 'info');
+    };
+    window.addEventListener('aregoland-call-rejected-by-peer', onPeerRejected);
+    return () => window.removeEventListener('aregoland-call-rejected-by-peer', onPeerRejected);
+  }, [roomId, endOutgoingDialing, cm]);
 
   // Sobald die Verbindung steht und ein Anruf vorgemerkt ist → sofort starten.
   useEffect(() => {

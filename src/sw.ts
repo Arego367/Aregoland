@@ -329,6 +329,20 @@ self.addEventListener("push", (event) => {
       return;
     }
 
+    if (data._t === "callreject") {
+      // 440an: Der Angerufene hat ABGELEHNT. Beim Anrufer eine ggf. noch offene
+      // Anruf-Notification wegräumen und die offene App informieren, damit ihr
+      // Wähl-/Klingel-Bildschirm sofort verstummt und „Anruf abgelehnt" zeigt —
+      // ohne „versuch nochmal"-Toast. Schließen einer Notification ist von
+      // userVisibleOnly ausgenommen.
+      const room = typeof data.room === "string" ? data.room : "";
+      const tag = room ? `call-${room}` : "call";
+      const open = await self.registration.getNotifications({ tag });
+      for (const n of open) n.close();
+      await notifyOpenClients({ type: "push-call-reject", room });
+      return;
+    }
+
     if (data._t === "call") {
       const room = typeof data.room === "string" ? data.room : "";
       // Ist die App sichtbar offen, zeigt sie das eigene Klingel-Banner sobald der

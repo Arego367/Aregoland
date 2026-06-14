@@ -39,6 +39,7 @@
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
  *  POST /push/call              → High-Priority-Anruf-Push an Arego-ID (Kinderschutz)
  *  POST /push/cancel            → Anruf zurücknehmen, klingelnde Notification wegräumen (424n)
+ *  POST /push/reject            → Anruf abgelehnt → Anrufer-Wählbildschirm verstummen (440an)
  *  POST /push/reminders         → Reminder-Feuerzeiten synchronisieren (350b, inhaltsfrei)
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
@@ -6270,6 +6271,13 @@ async function sendFcmWakeup(token, kind = null) {
  * Anrufer hat aufgelegt, BEVOR der Angerufene angenommen hat. Die native Hülle
  * (bzw. der Service Worker) räumt die noch klingelnde Benachrichtigung weg, so
  * dass das Gerät des Angerufenen nicht endlos weiterklingelt.
+ *
+ * action='reject' (440an): Gegenstück in die andere Richtung — der Angerufene hat
+ * ABGELEHNT. Schickt { _t:'callreject', room } an die Geräte des ANRUFERS, damit
+ * dessen Wähl-/Klingel-Bildschirm sofort verstummt und „Anruf abgelehnt" zeigt,
+ * auch wenn die P2P-Verbindung zwischen beiden noch gar nicht stand (genau der
+ * Fall, in dem das Ablehnen-Signal über den P2P-Kanal nicht ankam und der Anrufer
+ * endlos weiterklingelte). Symmetrisch zur 440m-Klasse „aufgelegt → sofort weg".
  */
 async function sendFcmCall(token, room, action = 'ring') {
   if (!fcmServiceAccount) return;
@@ -6278,7 +6286,9 @@ async function sendFcmCall(token, room, action = 'ring') {
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
   const data = action === 'cancel'
     ? { _t: 'callcancel', room: String(room) }
-    : { _t: 'call', room: String(room) };
+    : action === 'reject'
+      ? { _t: 'callreject', room: String(room) }
+      : { _t: 'call', room: String(room) };
   const resp = await fetch(url, {
     method: 'POST',
     headers: {
@@ -21786,6 +21796,70 @@ const server = createServer(async (req, res) => {
               pushed++;
             } else if (provider === 'webpush' && vapidKeys) {
               const r = await sendWebPush(JSON.parse(token), { _t: 'callcancel', room: String(room) }, vapidKeys);
+              if (r.ok) pushed++;
+              else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+            }
+          } catch {
+            // Token/Abo evtl. ungültig — Cleanup erledigt das
+          }
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, pushed }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
+  // ── POST /push/reject — Anruf abgelehnt, Anrufer verstummen lassen (440an) ──
+  // Gegenstück zu /push/cancel: Der ANGERUFENE hat abgelehnt. Schickt einen
+  // High-Priority { _t:'callreject', room } an alle Geräte des ANRUFERS, damit
+  // dessen Wähl-/Klingel-Bildschirm sofort aufhört und „Anruf abgelehnt" zeigt —
+  // zuverlässig auch dann, wenn die P2P-Verbindung zwischen beiden noch nicht
+  // stand und das Ablehnen-Signal über den P2P-Kanal nicht durchkam (Aras 440al:
+  // beim Anrufer klingelte es weiter + „versuch nochmal"-Toast). KEIN
+  // Kinderschutz-Gate (harmlos, soll immer durchgehen). Signatur-Vertrag identisch
+  // zu /push/call (device_id + target_device_id + room + timestamp); device_id ist
+  // hier der Angerufene, target_device_id der Anrufer.
+  if (req.method === 'POST' && req.url === '/push/reject') {
+    try {
+      const body = await readBody(req);
+      const { device_id, target_device_id, room, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !target_device_id || !room || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Angerufenen-Signatur prüfen (424l: WS-unabhängig, identisch zu /push/call).
+      const dataToVerify = device_id + target_device_id + room + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const targetIds = [...getLinkedDeviceIds(target_device_id)];
+      const placeholders = targetIds.map(() => '?').join(',');
+      const rows = db.exec(
+        `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
+        targetIds
+      );
+      let pushed = 0;
+      if (rows.length && rows[0].values.length) {
+        for (const [token, provider] of rows[0].values) {
+          try {
+            if (provider === 'fcm') {
+              await sendFcmCall(token, room, 'reject');
+              pushed++;
+            } else if (provider === 'webpush' && vapidKeys) {
+              const r = await sendWebPush(JSON.parse(token), { _t: 'callreject', room: String(room) }, vapidKeys);
               if (r.ok) pushed++;
               else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
             }

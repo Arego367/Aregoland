@@ -1211,6 +1211,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!data || typeof data !== 'object') return;
       if (data.type === 'push-call' && typeof data.room === 'string' && data.room) {
         manager.ensureFreshConnection(data.room);
+      } else if (data.type === 'push-call-reject' && typeof data.room === 'string' && data.room) {
+        // 440an: Der Angerufene hat abgelehnt (Server-Relay, P2P-unabhängig). An die
+        // offene App weiterreichen — der wählende ChatScreen verstummt damit sofort.
+        window.dispatchEvent(new CustomEvent('aregoland-call-rejected-by-peer', { detail: { room: data.room } }));
       } else if (
         data.type === 'notification-click' &&
         data.payload?.type === 'call' &&
@@ -1250,6 +1254,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const onNativePushWakeup = (ev: Event) => {
       const detail = (ev as CustomEvent<{ _t?: string; room?: string }>).detail;
       if (detail?._t === 'call' && detail.room) manager.ensureFreshConnection(detail.room);
+      // 440an: Auf dem nativen Gerät kommt das Ablehnen des Angerufenen als
+      // FCM-Broadcast (kein Service Worker). An die offene App weiterreichen, damit
+      // der wählende ChatScreen sofort verstummt und „Anruf abgelehnt" zeigt.
+      else if (detail?._t === 'callreject' && detail.room) {
+        window.dispatchEvent(new CustomEvent('aregoland-call-rejected-by-peer', { detail: { room: detail.room } }));
+      }
     };
     window.addEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
     window.addEventListener('aregolandnative:push-wakeup', onNativePushWakeup);

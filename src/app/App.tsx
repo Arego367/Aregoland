@@ -100,9 +100,9 @@ import {
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
-import { sendMessageWakeup } from "@/app/lib/signal/push-wakeup";
+import { sendMessageWakeup, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 
-import { buildGroupRecipients, resolveContactRequestName } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
@@ -1156,6 +1156,16 @@ export default function App() {
     if (!incomingCall) return;
     const { roomId, chatId, chatName, chatAvatar, callType } = incomingCall;
     manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType });
+    // 440an: Ablehnen zuverlässig + sofort beim Anrufer ankommen lassen — auch wenn
+    // der P2P-Kanal (oben) noch nicht stand. Der Server-Push verstummt den
+    // Wähl-/Klingel-Bildschirm des Anrufers und zeigt „Anruf abgelehnt", ohne
+    // „versuch nochmal"-Toast. chatId ist die Arego-ID des Anrufers.
+    {
+      const identity = loadIdentity();
+      if (identity) {
+        void sendCallRejectPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
+      }
+    }
     pendingCallOfferRef.current = null;
     pendingCallIceRef.current = [];
     setIncomingCall(null);
@@ -1202,6 +1212,14 @@ export default function App() {
         // spaeter eintreffendes Offer für diesen Raum direkt abweisen.
         nativeRejectedRoomsRef.current.add(room);
         manager.sendCallSignal(room, { _t: 'call', action: 'hangup', callType });
+        // 440an: Da der P2P-Kanal hier i.d.R. noch nicht steht (Offer fehlt), das
+        // Ablehnen zusätzlich per Server-Push an den Anrufer zustellen — sonst
+        // klingelt es bei ihm weiter und er bekommt einen „versuch nochmal"-Toast.
+        const identity = loadIdentity();
+        const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
+        if (identity && callerId) {
+          void sendCallRejectPush(identity.deviceId, getSigningKey(identity), callerId, room, identity.publicKeyJwk);
+        }
         pendingCallOfferRef.current = null;
         pendingCallIceRef.current = [];
       }

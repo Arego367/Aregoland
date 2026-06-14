@@ -118,6 +118,47 @@ export async function sendCallCancelPush(
   }
 }
 
+/**
+ * Lehnt einen eingehenden Anruf gegenüber dem ANRUFER ab (440an): Gegenstück zu
+ * {@link sendCallCancelPush}. Schickt ein { _t:'callreject', room } an alle Geräte
+ * des Anrufers, damit dessen Wähl-/Klingel-Bildschirm sofort verstummt und „Anruf
+ * abgelehnt" zeigt — zuverlässig auch dann, wenn die P2P-Verbindung zwischen
+ * beiden noch nicht stand und das Ablehnen-Signal über den P2P-Kanal nicht ankam.
+ *
+ * @param targetDeviceId  Die Arego-ID des ANRUFERS (Empfänger der Absage).
+ *
+ * Signatur-Vertrag identisch zu sendCallPush (deviceId + targetDeviceId + room +
+ * timestamp). Best-effort — Fehler werden geschluckt (der P2P-Kanal liefert das
+ * hangup-Signal parallel, sobald die Verbindung steht).
+ */
+export async function sendCallRejectPush(
+  deviceId: string,
+  signingKey: SigningKey,
+  targetDeviceId: string,
+  room: string,
+  publicKeyJwk: JsonWebKey,
+): Promise<void> {
+  try {
+    const timestamp = new Date().toISOString();
+    const dataToSign = deviceId + targetDeviceId + room + timestamp;
+    const signature = await signData(signingKey, dataToSign);
+    await fetch(`${SIGNALING_BASE_URL}/push/reject`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+        target_device_id: targetDeviceId,
+        room,
+        signature,
+        timestamp,
+        public_key_jwk: publicKeyJwk,
+      }),
+    });
+  } catch {
+    /* Ablehnen-Push ist best-effort — Netzfehler nicht eskalieren. */
+  }
+}
+
 // Pro Empfänger gedrosselt: mehrere Nachrichten an dieselbe offline Person in
 // kurzer Folge lösen nur EIN Wecksignal aus — ein Reconnect holt ohnehin alle
 // gepufferten Nachrichten über den P2P-Kanal nach. Hält zugleich das
