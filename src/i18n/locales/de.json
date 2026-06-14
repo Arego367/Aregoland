@@ -2,6 +2,12 @@
   "common": {
     "save": "Speichern",
     "cancel": "Abbrechen",
+    "confirm": "Bestätigen",
+    "accept": "Annehmen",
+    "reject": "Ablehnen",
+    "clear": "Leeren",
+    "more": "Mehr",
+    "previous": "Vorheriger",
     "delete": "Entfernen",
     "back": "Zurück",
     "next": "Weiter",
