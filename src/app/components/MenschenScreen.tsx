@@ -470,9 +470,14 @@ export default function MenschenScreen({
                   // Akzent-Linie + dezent roter Hintergrund + Counter-Badge.
                   // Rot gewinnt gegenüber Orange (Fremd-Markierung) wenn beides
                   // zutrifft — dringender Status.
-                  const unseenCount = entry.unreadCount + entry.missedCallCount;
-                  const hasUnseen = unseenCount > 0;
-                  const badgeLabel = unseenCount > 99 ? "99+" : String(unseenCount);
+                  // 448u: Verpasste Anrufe als EIGENE Anzeige, nicht mehr im
+                  // Ungelesen-Zähler versteckt. Zähler-Badge = nur Nachrichten,
+                  // Telefon-Marker (unten am Avatar) = verpasste Anrufe. Beide
+                  // lassen die rote Zeilen-Markierung greifen und verschwinden
+                  // beim Öffnen des Chats (clearChatUnread + markMissedCallsSeen).
+                  const hasMissedCall = entry.missedCallCount > 0;
+                  const hasUnseen = entry.unreadCount > 0 || hasMissedCall;
+                  const badgeLabel = entry.unreadCount > 99 ? "99+" : String(entry.unreadCount);
                   const rowBg = isRequest
                     ? "bg-violet-500/5"
                     : isShare
@@ -532,14 +537,28 @@ export default function MenschenScreen({
                             <BellOff size={8} className="text-gray-300" aria-hidden="true" />
                           </span>
                         )}
-                        {/* 1201: Counter-Badge mit 99+-Cap — Ungelesen-Nachrichten + Verpasste-Anrufe summiert. */}
-                        {hasUnseen && (
+                        {/* 1201/448u: Counter-Badge mit 99+-Cap — nur ungelesene Nachrichten. */}
+                        {entry.unreadCount > 0 && (
                           <span
                             className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 border-2 border-gray-900 text-white text-[10px] font-bold leading-none flex items-center justify-center"
-                            aria-label={t("menschen.unseenBadge", { n: unseenCount })}
-                            title={t("menschen.unseenBadge", { n: unseenCount })}
+                            aria-label={t("menschen.unseenBadge", { n: entry.unreadCount })}
+                            title={t("menschen.unseenBadge", { n: entry.unreadCount })}
                           >
                             {badgeLabel}
+                          </span>
+                        )}
+                        {/* 448u: Eigener Verpasst-Anruf-Marker (Telefon-Icon, rot) am
+                            unteren Avatar-Rand — getrennt vom Nachrichten-Zähler, damit
+                            ein verpasster Anruf als Anruf erkennbar bleibt. Nur Personen
+                            haben verpasste Anrufe; Räume belegen die Ecke (Users-Icon)
+                            ohnehin nicht mit Anruf-Markern. */}
+                        {hasMissedCall && (
+                          <span
+                            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-red-500 border-2 border-gray-900 flex items-center justify-center"
+                            aria-label={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
+                            title={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
+                          >
+                            <PhoneMissed size={10} className="text-white" aria-hidden="true" />
                           </span>
                         )}
                       </div>
