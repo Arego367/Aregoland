@@ -13,6 +13,17 @@ import { test, expect } from '@playwright/test';
  * prueft das Verhalten isoliert (kein echter Server). Es gibt keinen weiteren
  * Mesh-Teilnehmer, daher entsteht keine RTCPeerConnection — der reine
  * Signaling-/State-Pfad wird getestet.
+ *
+ * 448cf — Harness an den aktuellen Code angepasst (vorher faelschlich rot):
+ *  1. Ziel ist die EIGENE Socket des Managers (`mgr.ws`). `page.goto('/')` startet
+ *     die ganze App, und deren Inbox-Listener (use-inbox-listener.ts) oeffnet
+ *     selbst eine `/ws-signal`-Socket. `signalSockets()[0]` war daher die
+ *     Inbox-Socket, nicht die des Space-Calls — `space_call_joined` lief ins Leere.
+ *  2. 202g-Handshake nachgebildet: auth → auth_ok → join → space_call_joined.
+ *     Erst nach `auth_ok` sendet der Manager das `join`.
+ *  3. `MockWS.OPEN` auch auf der Instanz (wie beim echten WebSocket), sonst greift
+ *     der `ws.readyState !== ws.OPEN`-Guard in `onopen` und es geht kein `auth` raus.
+ *  4. Reconnect-Callback heisst `onReconnectingChange` (frueher onSignalingReconnecting).
  */
 
 test('aktiver Call ueberlebt WS-Abbruch und tritt automatisch wieder bei', async ({ page }) => {
@@ -28,14 +39,20 @@ test('aktiver Call ueberlebt WS-Abbruch und tritt automatisch wieder bei', async
       startTime: 1,
       mode: 'mesh',
     };
+    const AUTH_OK = { type: 'auth_ok' };
 
     // ── Mock-WebSocket, manuell steuerbar ────────────────────────────────
-    const instances: any[] = [];
+    // OPEN/CLOSED auch als Instanz-Felder: der echte WebSocket stellt sie ueber
+    // die Prototype-Kette auf der Instanz bereit, der Manager liest `ws.OPEN`.
     class MockWS {
       static CONNECTING = 0;
       static OPEN = 1;
       static CLOSING = 2;
       static CLOSED = 3;
+      CONNECTING = 0;
+      OPEN = 1;
+      CLOSING = 2;
+      CLOSED = 3;
       url: string;
       readyState = 0;
       sent: string[] = [];
@@ -43,22 +60,19 @@ test('aktiver Call ueberlebt WS-Abbruch und tritt automatisch wieder bei', async
       onmessage: ((ev: any) => void) | null = null;
       onerror: ((ev: any) => void) | null = null;
       onclose: ((ev: any) => void) | null = null;
-      constructor(url: string) {
-        this.url = url;
-        instances.push(this);
-      }
+      constructor(url: string) { this.url = url; }
       send(d: string) { this.sent.push(d); }
       close() { this.readyState = 3; } // gewollter Schluss durch Manager
     }
     (window as any).WebSocket = MockWS;
 
-    // Nur die Signaling-Sockets des Managers betrachten.
-    const signalSockets = () => instances.filter((w) => w.url.includes('/ws-signal'));
-    const hasJoinFor = (ws: any, room: string) =>
+    const hasFrame = (ws: any, pred: (m: any) => boolean) =>
       ws.sent.some((s: string) => {
-        try { const m = JSON.parse(s); return m.type === 'join' && m.room === room; }
-        catch { return false; }
+        try { return pred(JSON.parse(s)); } catch { return false; }
       });
+    const hasAuth = (ws: any) => hasFrame(ws, (m) => m.type === 'auth');
+    const hasJoinFor = (ws: any, room: string) =>
+      hasFrame(ws, (m) => m.type === 'join' && m.room === room);
 
     const { SpaceCallManager } = await import('/src/app/lib/space-call-manager.ts');
 
@@ -73,21 +87,39 @@ test('aktiver Call ueberlebt WS-Abbruch und tritt automatisch wieder bei', async
       onKicked: () => {},
       onMutedByModerator: () => {},
       onScreenShareChange: () => {},
-      onSignalingReconnecting: (r: boolean) => reconnectEvents.push(r),
+      onReconnectingChange: (r: boolean) => reconnectEvents.push(r),
     });
+
+    // Die EIGENE Signaling-Socket des Managers holen (nicht die der App).
+    const waitMgrSocket = async (prev: any): Promise<any> => {
+      for (let i = 0; i < 150; i++) {
+        const w = (mgr as any).ws;
+        if (w && w !== prev && w instanceof MockWS) return w;
+        await sleep(20);
+      }
+      return null;
+    };
+
+    // Eine Socket durch den vollen 202g-Handshake bis 'active' treiben.
+    const driveToActive = async (ws: any) => {
+      ws.readyState = 1;
+      ws.onopen?.({});
+      // onopen ist async (holt den Eigentums-Nachweis) → auf das 'auth' warten.
+      for (let i = 0; i < 60 && !hasAuth(ws); i++) await sleep(10);
+      const authSent = hasAuth(ws);
+      ws.onmessage?.({ data: JSON.stringify(AUTH_OK) }); // Server bestaetigt auth
+      await sleep(20);
+      const joinSent = hasJoinFor(ws, 'space-call:space-1');
+      ws.onmessage?.({ data: JSON.stringify(JOINED) });  // Server bestaetigt Raum-Join
+      await sleep(40);
+      return { authSent, joinSent };
+    };
 
     // join() resolved erst nach `space_call_joined` — daher nicht awaiten.
     void mgr.join('space-1', 'AC-ME', 'audio');
 
-    // Erste Signaling-Verbindung abwarten und Join bestaetigen.
-    for (let i = 0; i < 100 && signalSockets().length < 1; i++) await sleep(20);
-    const ws1 = signalSockets()[0];
-    ws1.readyState = 1;
-    ws1.onopen?.({});
-    await sleep(20);
-    const joinFrame1 = hasJoinFor(ws1, 'space-call:space-1');
-    ws1.onmessage?.({ data: JSON.stringify(JOINED) });
-    await sleep(50);
+    const ws1 = await waitMgrSocket(null);
+    const h1 = await driveToActive(ws1);
     const stateAfterJoin = mgr.getState();
 
     // ── Server-Neustart: WS schliesst unerwartet ─────────────────────────
@@ -96,38 +128,37 @@ test('aktiver Call ueberlebt WS-Abbruch und tritt automatisch wieder bei', async
     await sleep(50);
     const stateAfterDrop = mgr.getState(); // muss 'active' bleiben
 
-    // Reconnect mit Backoff abwarten (erste Verzoegerung ~1000ms).
-    for (let i = 0; i < 80 && signalSockets().length < 2; i++) await sleep(50);
-    const reconnected = signalSockets().length >= 2;
+    // Reconnect mit Backoff abwarten (erste Verzoegerung ~500ms).
+    const ws2 = await waitMgrSocket(ws1);
+    const reconnected = !!ws2;
 
     let joinFrame2 = false;
     let stateAfterReconnect: string | null = null;
-    if (reconnected) {
-      const ws2 = signalSockets()[1];
-      ws2.readyState = 1;
-      ws2.onopen?.({});
-      await sleep(20);
-      joinFrame2 = hasJoinFor(ws2, 'space-call:space-1');
-      ws2.onmessage?.({ data: JSON.stringify(JOINED) });
-      await sleep(50);
+    if (ws2) {
+      const h2 = await driveToActive(ws2);
+      joinFrame2 = h2.joinSent;
       stateAfterReconnect = mgr.getState();
     }
 
+    // Vor dem Teardown festhalten — destroy() laeuft regulaer ueber 'idle'.
+    const statesDuringCall = [...states];
     mgr.destroy();
     return {
+      authFrame1: h1.authSent,
+      joinFrame1: h1.joinSent,
       stateAfterJoin,
-      joinFrame1,
       stateAfterDrop,
       reconnected,
       joinFrame2,
       stateAfterReconnect,
       reconnectEvents,
-      states,
+      statesDuringCall,
     };
   });
 
-  expect(result.stateAfterJoin).toBe('active');
+  expect(result.authFrame1).toBe(true);
   expect(result.joinFrame1).toBe(true);
+  expect(result.stateAfterJoin).toBe('active');
   // KERN: WS-Abbruch raeumt den Call NICHT ab.
   expect(result.stateAfterDrop).toBe('active');
   // Manager baut die Verbindung neu auf und tritt dem Raum erneut bei.
@@ -136,6 +167,6 @@ test('aktiver Call ueberlebt WS-Abbruch und tritt automatisch wieder bei', async
   expect(result.stateAfterReconnect).toBe('active');
   // UI bekommt erst „reconnecting", nach Erfolg „wiederhergestellt".
   expect(result.reconnectEvents).toEqual([true, false]);
-  // Call ging nie durch 'idle' (kein Cleanup).
-  expect(result.states).not.toContain('idle');
+  // Call ging waehrend Abbruch+Reconnect nie durch 'idle' (kein Cleanup).
+  expect(result.statesDuringCall).not.toContain('idle');
 });

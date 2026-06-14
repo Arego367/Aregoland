@@ -52,6 +52,9 @@ on:
       - 'tests/call-2ctx-e2e.spec.ts'
       # 448bs: Gruppen-Anruf SDP/ICE-Versiegelung (zwei echte Kontexte + Server).
       - 'tests/group-call-seal.spec.ts'
+      # 448cf: laufender Space-Call ueberlebt einen Signaling-WS-Abbruch (Reconnect
+      # + Re-Join). War vorher nicht im CI und durch veralteten Harness faelschlich rot.
+      - 'tests/space-call-reconnect.spec.ts'
       # 448bx: Tippen auf die Nachrichten-Benachrichtigung führt in den Chat
       # (use-p2p-handlers — Notification-Klick-Navigation).
       - 'tests/test-448bx-notification-click.spec.ts'
@@ -106,7 +109,9 @@ jobs:
               #    über den echten Server (Server sieht keine IP), Mesh verbindet.
               #  - test-448bx-notification-click.spec.ts : 448bx — Tippen auf die
               #    Nachrichten-Benachrichtigung navigiert in den Chat (Klick-Handler).
-              npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/test-448bx-notification-click.spec.ts --reporter=line
+              #  - space-call-reconnect.spec.ts : 448cf — laufender Space-Call
+              #    ueberlebt einen Signaling-WS-Abbruch und tritt automatisch wieder bei.
+              npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/test-448bx-notification-click.spec.ts tests/space-call-reconnect.spec.ts --reporter=line
             ' 2>&1 | tee /tmp/call-e2e.log
 
       - name: Test rot → KZ-Aufgabe an Developer
