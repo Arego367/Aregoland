@@ -1408,6 +1408,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     window.addEventListener('online', onBackOnline);
     document.addEventListener('visibilitychange', onVisible);
 
+    // 448bv: Handy entsperrt (native ACTION_USER_PRESENT) — wie der Foreground
+    // (onVisible) die wartenden AUSGEHENDEN Nachrichten nachreichen. Aras' eigentlicher
+    // Wunsch (Name/Text der EINGEHENDEN Nachricht in die Sperrbildschirm-Meldung)
+    // läuft über den WS-Reconnect im use-inbox-listener (gleiches Event): der Absender
+    // sendet nach → onMessage oben → nativeSetIncomingMessageContent. Hier nur die
+    // Symmetrie zum Foreground, damit „Entsperren" sich verhält wie „App nach vorn".
+    const onUserUnlocked = () => flushAllPending();
+    window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
+
     return () => {
       swContainer?.removeEventListener('message', onSwMessage);
       window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
@@ -1415,6 +1424,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       manager.disconnectAll();
     };
   }, [manager]);

@@ -187,6 +187,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // 448bv: Entsperr-Empfaenger (System-Broadcast ACTION_USER_PRESENT). Anders als
+    // der fcmReceiver (nur zwischen onStart/onStop registriert, also im Hintergrund
+    // weg) lebt dieser ueber die ganze Activity-Lebensdauer (onCreate→onDestroy) —
+    // genau dann, wenn die App im Hintergrund/gesperrt ist. Beim Entsperren ist das
+    // Geraet wach (kein Doze); haengt eine generische Nachrichten-Benachrichtigung
+    // und ist die App nicht sichtbar, wecken wir die WebView LOKAL: sie zieht P2P
+    // frisch hoch, empfaengt die wartende Nachricht und fuellt Name/Text in die
+    // Meldung nach (use-p2p-handlers onMessage → nativeSetIncomingMessageContent →
+    // MessageNotifier.update). Es laeuft dabei NIE Inhalt ueber Google/Push — analog
+    // zum Anrufer-Namen (440y). Ist der Prozess tot, gibt es keinen Empfaenger und
+    // die Meldung bleibt generisch (bewusste, dokumentierte Grenze).
+    private val userPresentReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_USER_PRESENT) return
+            if (isAppVisible.get()) return
+            if (!MessageNotifier.isShowing(applicationContext)) return
+            dispatchEvent("aregolandnative:user-unlocked", JSONObject())
+        }
+    }
+
     // 1228b: PhotoBackupObserver-Instanz fuer die Lebensdauer der Activity. Wird
     // im onCreate gebaut, in onDestroy nicht aktiv abgemeldet — der
     // ContentObserver klemmt sich an den Application-Context, somit auch wenn
@@ -296,6 +316,16 @@ class MainActivity : ComponentActivity() {
         consumeWidgetIntent(intent)
         consumeCallIntent(intent)
 
+        // 448bv: Entsperr-Empfaenger ueber die ganze Activity-Lebensdauer registrieren
+        // (nicht onStart/onStop — er muss im Hintergrund leben). NOT_EXPORTED: nur das
+        // System sendet ACTION_USER_PRESENT.
+        ContextCompat.registerReceiver(
+            this,
+            userPresentReceiver,
+            IntentFilter(Intent.ACTION_USER_PRESENT),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+
         // Hintergrund-Update gegen den konfigurierten Endpoint.
         ota.triggerBackgroundUpdate()
     }
@@ -329,6 +359,13 @@ class MainActivity : ComponentActivity() {
         isAppVisible.set(false)
         LocalBroadcastManager.getInstance(this).unregisterReceiver(fcmReceiver)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        // 448bv: Entsperr-Empfaenger abmelden (in onCreate registriert, lebt ueber
+        // die ganze Activity-Lebensdauer hinweg).
+        try { unregisterReceiver(userPresentReceiver) } catch (_: Throwable) { /* nie registriert */ }
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

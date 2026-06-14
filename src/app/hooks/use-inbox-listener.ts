@@ -2083,6 +2083,22 @@ export function useInboxListener(args: InboxListenerArgs) {
       document.addEventListener('visibilitychange', onVisibilityChange);
     }
 
+    // 448bv: Handy entsperrt (native ACTION_USER_PRESENT → 'aregolandnative:user-unlocked').
+    // Anders als der Foreground (onVisibilityChange) bleibt die App dabei evtl. im
+    // Hintergrund — visibilityState bleibt 'hidden', der Foreground-Reconnect greift
+    // also nicht. Trotzdem die (im eingefrorenen Hintergrund oft tote, aber als 'offen'
+    // erscheinende) WS frisch hochziehen: connect() schließt den alten Socket sauber
+    // (310) und ein neues auth_ok zieht alle Kontakt-P2P-Verbindungen frisch
+    // (ensureFreshConnection) — der Absender sieht den Empfänger wieder und sendet die
+    // wartende Nachricht nach, die dann die generische Sperrbildschirm-Meldung mit
+    // Name/Text nachfüllt (use-p2p-handlers onMessage). Greift nur, wenn die Hülle
+    // weckt (es hängt eine ungelesene Nachrichten-Meldung) — also selten, kein Akku-Dauerlauf.
+    const onUserUnlocked = () => {
+      reconnectAttempt = 0;
+      connect();
+    };
+    window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
+
     // 371c: Wird ein neuer Kontakt-Sender-Outbox-Auftrag eingereiht (Ziel war
     // offline), muss der Server dieses Ziel ab sofort mit-beobachten — sonst
     // bliebe der Presence-Weckruf aus. Wir schicken die volle Watch-Liste
@@ -2108,6 +2124,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
+      window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);

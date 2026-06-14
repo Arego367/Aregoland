@@ -89,9 +89,9 @@ object MessageNotifier {
      */
     fun update(ctx: Context, sender: String, preview: String) {
         if (sender.isBlank() && preview.isBlank()) return
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         // Nichts nachreichen, wenn die generische Meldung gar nicht (mehr) hängt.
-        if (nm.activeNotifications.none { it.id == MESSAGE_NOTIFICATION_ID }) return
+        if (!isShowing(ctx)) return
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val sound = NotifPrefsStore.soundsEnabled(ctx)
         val channelId = if (sound) MESSAGE_CHANNEL_ID else MESSAGE_CHANNEL_SILENT_ID
@@ -138,6 +138,17 @@ object MessageNotifier {
     fun cancel(ctx: Context) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(MESSAGE_NOTIFICATION_ID)
+    }
+
+    /**
+     * 448bv: Hängt gerade die Nachrichten-Benachrichtigung (generisch oder schon
+     * nachgefüllt)? Der Entsperr-Empfänger (MainActivity, ACTION_USER_PRESENT)
+     * weckt die WebView nur dann zum lokalen Nachreichen von Name/Text — hängt
+     * keine Meldung, gäbe es nichts zu aktualisieren.
+     */
+    fun isShowing(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return nm.activeNotifications.any { it.id == MESSAGE_NOTIFICATION_ID }
     }
 
     private fun ensureMessageChannel(ctx: Context, sound: Boolean) {
