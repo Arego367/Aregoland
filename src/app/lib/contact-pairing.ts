@@ -49,9 +49,13 @@ const BACKOFF_MS = [500, 1500, 4500];
 /** 448bw — Lücken (ms) zwischen den Hintergrund-Wiederholungen der Reverse-
  *  Pairing-Zustellung (`sym_pairing`), analog zum 448az-contact_reverse-Retry.
  *  Summe ~22 s; absolute Zeitpunkte ab dem ersten (sofortigen) Versand: 1.5/4/
- *  9/16/22 s. Greift, wenn der erste Versand nicht live zugestellt wurde, OHNE
- *  auf einen Presence-Weckruf oder Reconnect zu warten — beide fallen aus, wenn
- *  das Ziel bereits online ist und seinen Status verbirgt (der Standard). */
+ *  9/16/22 s. Greift, wenn der erste Versand nicht live zugestellt wurde
+ *  (`delivered:false`), OHNE auf einen Presence-Weckruf oder Reconnect zu warten.
+ *  Das ist das Offline-/Reconnect-Fenster: der Inbox-Socket des Ziels ist im
+ *  Einlöse-Moment kurz weg (Tab im Hintergrund, direkt nach Konto-Reset +
+ *  Verknüpfen, WS-Reconnect-Lücke). Ein bloß online-verstecktes Ziel ist NICHT
+ *  betroffen — seit 1332 steht es trotzdem in `onlineUsers`, `deliverLiveOnly`
+ *  liefert dann `delivered:true` (siehe 4.20). */
 const SYM_PAIRING_RETRY_GAPS_MS = [1500, 2500, 5000, 7000, 6000];
 
 interface PostResult {
@@ -243,10 +247,15 @@ function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
 /**
  * 448bw — Reverse-Pairing zuverlässig nachzustellen. Ein einzelner `sym_pairing`-
  * POST verfehlt die Gegenseite, wenn deren Inbox-Socket im Einlöse-Moment kurz
- * weg ist (Reconnect-Fenster) ODER — der häufige Fall — wenn sie bereits online
- * ist und ihren Status verbirgt (Standard): dann feuert weder der Presence-
- * Weckruf (kein Online-Übergang; bei verstecktem Status ohnehin kein Watcher)
- * noch der Drain (kein Reconnect). Der erste Versand bleibt dann für immer
+ * weg ist — das Offline-/Reconnect-Fenster (Tab im Hintergrund, direkt nach
+ * Konto-Reset + Verknüpfen, WS-Reconnect-Lücke): `deliverLiveOnly` findet keinen
+ * Socket → `delivered:false`. (Ein bloß online-verstecktes Ziel ist NICHT die
+ * Ursache — seit 1332 steht ein online Ziel auch bei verstecktem Status in
+ * `onlineUsers` → `delivered:true`; siehe 4.20.) In diesem Fenster greifen die
+ * zwei Auffangnetze oft nicht: der Presence-Weckruf braucht einen SICHTBAREN
+ * Online-Übergang des Ziels (ein per Default verstecktes Ziel erzeugt für den
+ * Sender keinen Watcher/Übergang), und der Drain läuft nur beim nächsten (Re-)Auth
+ * des Senders (kein Reconnect im Fenster). Der erste Versand bliebe dann
  * „angenommen (202), aber nicht live zugestellt (delivered:false)". Wie der
  * 448az-contact_reverse-Retry stellen wir hier über ~22 s best-effort nach, bis
  * der Server `delivered:true` meldet. Idempotent — der Empfänger dedupliziert/
