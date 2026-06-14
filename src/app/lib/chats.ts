@@ -226,6 +226,23 @@ export function clearPendingMessages(roomId: string): void {
   localStorage.removeItem(PENDING_PREFIX + roomId);
 }
 
+/**
+ * Alle Rooms mit wartenden (noch nicht zugestellten) Nachrichten. Quelle der
+ * Wahrheit ist localStorage — überlebt App-Neustart und Frieren im Hintergrund.
+ * Genutzt vom zentralen Wieder-Online-Flush (use-p2p-handlers), damit beim
+ * Zurückkehren der Verbindung JEDE wartende Nachricht rausgeht, nicht nur die
+ * Rooms, die zufällig gerade ein Status-Ereignis feuern.
+ */
+export function getRoomsWithPending(): string[] {
+  const rooms: string[] = [];
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(PENDING_PREFIX)) continue;
+    const roomId = key.slice(PENDING_PREFIX.length);
+    if (loadPendingMessages(roomId).length > 0) rooms.push(roomId);
+  }
+  return rooms;
+}
+
 /** Löscht alle Pending-Queues — für Account-Reset */
 export function deleteAllPending(): void {
   for (const key of Object.keys(localStorage)) {

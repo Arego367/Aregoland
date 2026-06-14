@@ -7,6 +7,7 @@ import {
   type ContactStatus,
   type StoredMessage,
   loadPendingMessages, removePendingMessages, updateMessagesStatus,
+  getRoomsWithPending,
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
 } from "@/app/lib/chats";
@@ -465,31 +466,58 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
+    // Pro Room höchstens EIN Flush gleichzeitig. Ohne diesen Riegel könnten zwei
+    // gleichzeitige Auslöser (z.B. 'connected'-Status UND das 'online'-Ereignis)
+    // dieselbe Warteschlange parallel laden und jede Nachricht doppelt schicken.
+    const flushingRooms = new Set<string>();
+
     async function flushPending(roomId: string) {
-      if (hasPendingChatClear(roomId)) {
-        const ok = await manager.sendChatClear(roomId);
-        if (ok) clearPendingChatClear(roomId);
-      }
-
-      const pending = loadPendingMessages(roomId);
-      if (pending.length === 0) return;
-
-      const delivered: string[] = [];
-      for (const { msgId, text } of pending) {
-        const ok = await manager.send(roomId, text, msgId);
-        if (ok) delivered.push(msgId);
-        else break;
-      }
-
-      if (delivered.length === 0) return;
-
-      updateMessagesStatus(roomId, delivered, 'delivered');
-      removePendingMessages(roomId, delivered);
-
-      if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
-        for (const msgId of delivered) {
-          activeChatStatusRef.current(msgId, 'delivered');
+      if (flushingRooms.has(roomId)) return;
+      flushingRooms.add(roomId);
+      try {
+        if (hasPendingChatClear(roomId)) {
+          const ok = await manager.sendChatClear(roomId);
+          if (ok) clearPendingChatClear(roomId);
         }
+
+        const pending = loadPendingMessages(roomId);
+        if (pending.length === 0) return;
+
+        // Reihenfolge wahren: bricht eine Nachricht ab, stoppen wir — der nächste
+        // Auslöser (Reconnect, App-Vordergrund, 'online') reicht den Rest nach.
+        const delivered: string[] = [];
+        for (const { msgId, text } of pending) {
+          const ok = await manager.send(roomId, text, msgId);
+          if (ok) delivered.push(msgId);
+          else break;
+        }
+
+        if (delivered.length === 0) return;
+
+        updateMessagesStatus(roomId, delivered, 'delivered');
+        removePendingMessages(roomId, delivered);
+
+        if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+          for (const msgId of delivered) {
+            activeChatStatusRef.current(msgId, 'delivered');
+          }
+        }
+      } finally {
+        flushingRooms.delete(roomId);
+      }
+    }
+
+    // 448w: Zentraler Wieder-Online-Flush. Der per-Room-Flush oben hängt am
+    // 'connected'-Status — der feuert nur, wenn GENAU dieser Room neu verbindet.
+    // Wartet eine Nachricht in einem Room, dessen Verbindung gerade still steht
+    // (App war eingefroren, Socket tot, oder Nachricht stammt aus einer früheren
+    // Sitzung im localStorage), gäbe es ohne dies keinen Anstoß. Hier gehen wir
+    // ALLE Rooms mit wartenden Nachrichten durch: verbundene sofort flushen,
+    // unverbundene frisch anstoßen — deren 'connected' löst dann den Flush aus.
+    function flushAllPending() {
+      for (const roomId of getRoomsWithPending()) {
+        if (manager.isConnected(roomId)) flushPending(roomId);
+        else manager.ensureFreshConnection(roomId);
       }
     }
 
@@ -1293,11 +1321,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     window.addEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
 
+    // 448w: Wieder-Online → wartende Nachrichten nachreichen. 'online' feuert,
+    // wenn das Gerät wieder Netz hat; 'visibilitychange' fängt das Android-Muster
+    // ab, bei dem die App aus dem eingefrorenen Hintergrund zurückkommt (Sockets
+    // dann oft tot — ensureFreshConnection im Flush zieht sie hoch).
+    const onBackOnline = () => flushAllPending();
+    const onVisible = () => { if (document.visibilityState === 'visible') flushAllPending(); };
+    window.addEventListener('online', onBackOnline);
+    document.addEventListener('visibilitychange', onVisible);
+
     return () => {
       swContainer?.removeEventListener('message', onSwMessage);
       window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
       window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
+      window.removeEventListener('online', onBackOnline);
+      document.removeEventListener('visibilitychange', onVisible);
       manager.disconnectAll();
     };
   }, [manager]);
