@@ -7,13 +7,14 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square } from 'lucide-react';
+import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, ShieldCheck, ShieldAlert, ShieldQuestion } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import Button from '@/app/components/Button';
 import { CallTone } from '@/app/lib/call-tone';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
+import type { CallSecurityLevel } from '@/app/lib/call-security';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
 // diesem State weiter, bis der Eltern-Container es ausblendet.
@@ -44,6 +45,12 @@ interface CallOverlayProps {
    * Gilt nur fuer den 'incoming'-Zustand; der Rufton beim Anrufen ist immer hoerbar.
    */
   soundEnabled?: boolean;
+  /**
+   * 454g — Sichtbare Verschlüsselungs-/Verifikations-Stufe der Anruf-Leitung.
+   * 'unprotected'/'changed' werden als Warnung gezeigt; 'encrypted'/'verified'
+   * grün; 'unknown' neutral, solange die Leitung noch ausgehandelt wird.
+   */
+  security?: CallSecurityLevel;
 }
 
 // ── Control-Button ──────────────────────────────────────────────────────────
@@ -196,11 +203,36 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
   );
 }
 
+// ── Sicherheits-Badge (454g) ────────────────────────────────────────────────
+// Macht im Anruf-Bildschirm sichtbar, welcher Schutz gerade greift: geprüfte
+// Ende-zu-Ende-Leitung (grün) vs. das ungeprüfte Erstkontakt-Fenster bzw. ein
+// Schlüsselwechsel (Warnung). role="status" → Screenreader liest den Zustand vor.
+function CallSecurityBadge({ level }: { level: CallSecurityLevel }) {
+  const { t } = useTranslation();
+  const map = {
+    verified: { Icon: ShieldCheck, cls: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30', key: 'call.security.verified' },
+    encrypted: { Icon: ShieldCheck, cls: 'bg-green-500/15 text-green-200 border-green-400/25', key: 'call.security.encrypted' },
+    unprotected: { Icon: ShieldAlert, cls: 'bg-red-500/25 text-red-100 border-red-400/50', key: 'call.security.unprotected' },
+    changed: { Icon: ShieldAlert, cls: 'bg-amber-500/25 text-amber-100 border-amber-400/50', key: 'call.security.changed' },
+    unknown: { Icon: ShieldQuestion, cls: 'bg-white/10 text-gray-200 border-white/15', key: 'call.security.unknown' },
+  } as const;
+  const { Icon, cls, key } = map[level];
+  return (
+    <span
+      role="status"
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold backdrop-blur-sm ${cls}`}
+    >
+      <Icon size={13} aria-hidden="true" />
+      <span>{t(key)}</span>
+    </span>
+  );
+}
+
 export default function CallOverlay({
   callState, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
   cameraUnavailable, onAddParticipant,
-  recording, recordingActions, soundEnabled = true,
+  recording, recordingActions, soundEnabled = true, security,
 }: CallOverlayProps) {
   const { t } = useTranslation();
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -342,11 +374,12 @@ export default function CallOverlay({
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="absolute top-0 inset-x-0 z-20 pt-12 pb-4 flex justify-center gap-2 bg-gradient-to-b from-gray-950/70 to-transparent"
+                className="absolute top-0 inset-x-0 z-20 pt-12 pb-4 flex flex-wrap justify-center items-center gap-2 bg-gradient-to-b from-gray-950/70 to-transparent"
               >
                 <span className="text-white/80 text-sm font-medium bg-black/30 px-4 py-1 rounded-full backdrop-blur-sm">
                   {formatTime(elapsed)}
                 </span>
+                {security && <CallSecurityBadge level={security} />}
                 {recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
                 {recording?.consent === 'requesting' && (
                   <span className="text-xs text-yellow-400 bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
@@ -431,6 +464,7 @@ export default function CallOverlay({
             {callState === 'connecting' && t('call.connecting')}
             {callState === 'active' && formatTime(elapsed)}
           </p>
+          {security && <CallSecurityBadge level={security} />}
           {callState === 'active' && recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
           {callState === 'active' && recording?.consent === 'requesting' && (
             <span className="text-xs text-yellow-400">{t('call.recordConsentWaiting')}</span>

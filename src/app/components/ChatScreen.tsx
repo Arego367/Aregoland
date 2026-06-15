@@ -30,6 +30,8 @@ import { sendCallPush, sendCallCancelPush, sendCallRejectPush } from "@/app/lib/
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getCallPermitFor } from "@/app/lib/call-permits";
+import { isChildAccount } from "@/app/lib/child-lock";
+import { resolveCallSecurity, type CallSecurityLevel, type CallTransport } from "@/app/lib/call-security";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import data from '@emoji-mart/data';
@@ -79,6 +81,12 @@ interface ChatScreenProps {
   sendCallSignal: (signal: CallSignal) => Promise<boolean>;
   registerCallSignalHandler: (handler: (signal: CallSignal) => void) => void;
   unregisterCallSignalHandler: () => void;
+  /**
+   * 454g — Transport-Sicherheit der Anruf-Leitung (geprüfte Signal-Sitzung vs.
+   * ungeprüfter ECDH-Schlüssel). Quelle für den sichtbaren Sicherheits-Status im
+   * Anruf-Bildschirm und die Kind-fail-closed-Sperre beim Starten.
+   */
+  getCallChannelSecurity?: () => CallTransport;
   onChatCleared?: () => void;
   /** 1021s: Wenn gesetzt, springt der Chat beim Öffnen zur Nachricht und hebt sie kurz hervor. */
   deepLinkMessageId?: string | null;
@@ -311,6 +319,7 @@ export default function ChatScreen({
   registerDeleteHandler, unregisterDeleteHandler,
   registerClearHandler, unregisterClearHandler,
   sendCallSignal, registerCallSignalHandler, unregisterCallSignalHandler,
+  getCallChannelSecurity,
   onChatCleared,
   deepLinkMessageId,
   onDeepLinkConsumed,
@@ -506,6 +515,8 @@ export default function ChatScreen({
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
+  // 454g — sichtbare Verschlüsselungs-/Verifikations-Stufe der Anruf-Leitung.
+  const [callSecurity, setCallSecurity] = useState<CallSecurityLevel>('unknown');
 
   const callManagerRef = useRef<CallManager | null>(null);
   if (!callManagerRef.current) callManagerRef.current = new CallManager();
@@ -588,11 +599,19 @@ export default function ChatScreen({
       showToast?.(msg, 'warning');
       return;
     }
+    // 454g — Kind-Konto fail-closed: kein Anruf über die ungeprüfte Erstkontakt-
+    // Leitung. Steht die geprüfte sichere Linie (Signal) noch nicht, lieber gar
+    // nicht anrufen — mit klarer Meldung statt stummem Fehlschlag. Der harte
+    // Backstop sitzt zusätzlich im P2PManager (sendCallSignal).
+    if (isChildAccount() && getCallChannelSecurity?.() !== 'signal') {
+      showToast?.(t('call.security.childBlockedToast'), 'warning');
+      return;
+    }
     // 440ae: ausgehenden Anruf vormerken — die genaue Richtung/Dauer wird beim
     // Anruf-Ende protokolliert.
     callMetaRef.current = { direction: 'outgoing', startedAt: Date.now(), activeAt: 0, wasActive: false };
     await cm.startCall(type, (signal) => sendCallSignalRef.current(signal));
-  }, [p2pStatus, p2pError, chatLockReason, cm, showToast]);
+  }, [p2pStatus, p2pError, chatLockReason, cm, showToast, getCallChannelSecurity, t]);
 
   const acceptCall = useCallback(async () => {
     await cm.acceptCall();
@@ -632,6 +651,33 @@ export default function ChatScreen({
       }
     }
   }, [cm, isGroup, chatId, roomId]);
+
+  // 454g — Sichtbarer Verschlüsselungs-Status im Anruf-Bildschirm. Solange ein
+  // Anruf-Overlay sichtbar ist, die Transport-Tatsache (Signal vs. ECDH) lesen
+  // und mit der Sicherheitsnummer zur Anzeige-Stufe auflösen. Leichtes Polling,
+  // weil die Signal-Konvergenz (ECDH→Signal) kein eigenes Event feuert; der
+  // Status flippt so von selbst auf grün, sobald die geprüfte Linie steht.
+  useEffect(() => {
+    const overlayVisible = callState !== 'idle' || outgoingDialing;
+    if (!overlayVisible) { setCallSecurity('unknown'); return; }
+    let cancelled = false;
+    const peerId = isGroup ? null : chatId;
+    // Nur neu auflösen, wenn sich die Transport-Tatsache wirklich ändert
+    // (null→ecdh→signal). So läuft die teure Sicherheitsnummer-Berechnung höchstens
+    // einmal pro Übergang, nicht bei jedem Tick.
+    let lastTransport: CallTransport | 'init' = 'init';
+    const tick = () => {
+      const transport = getCallChannelSecurity?.() ?? null;
+      if (transport === lastTransport) return;
+      lastTransport = transport;
+      void resolveCallSecurity(transport, peerId).then((lvl) => {
+        if (!cancelled) setCallSecurity(lvl);
+      });
+    };
+    tick();
+    const id = setInterval(tick, 1500);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [callState, outgoingDialing, getCallChannelSecurity, isGroup, chatId]);
 
   // ── Call-Recording ──────────────────────────────────────────────────────────
   const sendRecordSignal = useCallback(
@@ -1797,6 +1843,7 @@ export default function ChatScreen({
             recording={recordingState}
             recordingActions={recordingActions}
             soundEnabled={callSoundEnabled}
+            security={callSecurity}
           />
         )}
       </AnimatePresence>

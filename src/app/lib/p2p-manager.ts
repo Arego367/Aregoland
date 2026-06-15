@@ -35,6 +35,7 @@ import type {
 import { isBlocked } from '@/app/auth/contacts';
 import { shouldDropFromUnknown } from '@/app/lib/menschen-unknown';
 import { loadIdentity } from '@/app/auth/identity';
+import { isChildAccount } from '@/app/lib/child-lock';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 
@@ -725,6 +726,24 @@ export class P2PManager {
     return this.conns.get(roomId)?.error ?? null;
   }
 
+  /**
+   * 454g — Transport-Sicherheit des Anruf-Kanals einer Pair-Room:
+   *  - 'signal' = geprüfte, ID-gebundene Signal-Sitzung (Server kann nicht
+   *    mithören) — der Normalweg.
+   *  - 'ecdh'   = nur server-vermittelter ECDH-Schlüssel (ungeprüft, das schwache
+   *    Erstkontakt-Fenster, MITM-fähig).
+   *  - null     = noch keine Session ausgehandelt.
+   * Quelle für den sichtbaren Verschlüsselungs-Status im Anruf-Bildschirm und für
+   * die Kind-fail-closed-Sperre (siehe sendCallSignal / dispatchCallSignal).
+   */
+  getCallChannelSecurity(roomId: string): 'signal' | 'ecdh' | null {
+    const c = this.conns.get(roomId);
+    if (!c) return null;
+    if (c.signalSession) return 'signal';
+    if (c.sessionKey) return 'ecdh';
+    return null;
+  }
+
   async send(roomId: string, text: string, msgId?: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
@@ -1143,9 +1162,19 @@ export class P2PManager {
     const c = this.conns.get(roomId);
     if (!c) return false;
     if (!signal.nonce) signal.nonce = genCallSignalNonce();
-    const haveSession = !!c.sessionKey || !!c.signalSession;
-    if (!haveSession) {
+    const transport: 'signal' | 'ecdh' | null =
+      c.signalSession ? 'signal' : (c.sessionKey ? 'ecdh' : null);
+    if (!transport) {
       console.warn('[P2P] sendCallSignal BLOCKED — keine Pair-Session:', signal.action);
+      return false;
+    }
+    // 454g — Kind-Konto fail-closed: NIEMALS ein Anruf über die ungeprüfte
+    // ECDH-Leitung (server-vermittelter Schlüssel, kein ID-Beweis). Lieber kein
+    // Anruf als ein mithörbarer. Greift ausgehend hier, eingehend in
+    // dispatchCallSignal. Erwachsene laufen weiter, sehen aber den Warnstatus im
+    // Anruf-Bildschirm (getCallChannelSecurity → 'unprotected').
+    if (transport === 'ecdh' && isChildAccount()) {
+      console.warn('[P2P] sendCallSignal BLOCKED — Kind-Konto über ungeprüfte ECDH-Leitung (454g, fail-closed):', signal.action);
       return false;
     }
 
@@ -1194,6 +1223,24 @@ export class P2PManager {
     // Begrenzen — ein Anruf trägt ~15 Signale; 128 deckt mehrere Anrufe hintereinander.
     if (seen.size > 128) seen.delete(seen.values().next().value as string);
     return true;
+  }
+
+  /**
+   * 454g — Eingehendes Anruf-Signal an den Handler geben, mit Kind-fail-closed.
+   * Ein Kind-Konto nimmt einen Anruf NIE über die ungeprüfte ECDH-Leitung
+   * entgegen: Trifft das Anruf-ERÖFFNENDE Signal (offer) ein, bevor die geprüfte
+   * Signal-Sitzung steht, wird es verworfen — kein Klingeln, kein Banner, keine
+   * Annahme. Erwachsene bekommen den Anruf, sehen aber den Warnstatus im
+   * Anruf-Bildschirm. Folge-Signale (answer/ice/hangup) eines bereits laufenden
+   * Anrufs tragen dann ohnehin die Signal-Sitzung. Einziger Dispatch-Pfad —
+   * gilt für direkten DataChannel UND Notweg-Relay.
+   */
+  private dispatchCallSignal(c: Conn, signal: CallSignal): void {
+    if (signal.action === 'offer' && !c.signalSession && isChildAccount()) {
+      console.warn('[P2P] eingehender Anruf verworfen — Kind-Konto über ungeprüfte ECDH-Leitung (454g, fail-closed)');
+      return;
+    }
+    this.callSignalCb?.(c.roomId, signal);
   }
 
   // ── Gruppen-Fanout (1188) ──────────────────────────────────────────────────
@@ -1566,7 +1613,7 @@ export class P2PManager {
               const signal = JSON.parse(text) as CallSignal;
               if (signal?._t === 'call' && this.isNewCallSignal(c.roomId, signal.nonce)) {
                 console.log('[P2P] Call-Signal empfangen (Notweg-Relay):', signal.action, 'callType:', signal.callType);
-                this.callSignalCb?.(c.roomId, signal);
+                this.dispatchCallSignal(c, signal);
               }
             }
           } catch { /* Doppel einer Signal-Nachricht oder Session-Race → verwerfen */ }
@@ -1864,7 +1911,7 @@ export class P2PManager {
             // nur den ersten Doppelgänger verarbeiten.
             if (!this.isNewCallSignal(c.roomId, signal.nonce)) return;
             console.log('[P2P] Call-Signal empfangen (DataChannel):', signal.action, 'callType:', signal.callType, 'hasCb:', !!this.callSignalCb);
-            this.callSignalCb?.(c.roomId, signal);
+            this.dispatchCallSignal(c, signal);
           } catch (err) { console.error('[P2P] Call-Signal parse Fehler:', err); }
         } else if (msg.t === 'contact_remove') {
           try {

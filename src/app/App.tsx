@@ -1429,6 +1429,7 @@ export default function App() {
           registerClearHandler={registerClearHandlerCb}
           unregisterClearHandler={unregisterClearHandlerCb}
           sendCallSignal={async (signal) => manager.sendCallSignal(activeChatData.roomId, signal)}
+          getCallChannelSecurity={() => manager.getCallChannelSecurity(activeChatData.roomId)}
           registerCallSignalHandler={registerCallSignalHandlerCb}
           unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
           onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}

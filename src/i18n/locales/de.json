@@ -1751,7 +1751,15 @@
     "logOutgoingVideo": "Ausgehender Videoanruf",
     "logMissed": "Verpasster Anruf",
     "logMissedVideo": "Verpasster Videoanruf",
-    "logNoAnswer": "Keine Antwort"
+    "logNoAnswer": "Keine Antwort",
+    "security": {
+      "verified": "Geprüft & sicher",
+      "encrypted": "Sicher verschlüsselt",
+      "unprotected": "Noch nicht gesichert",
+      "changed": "Sicherheit neu prüfen",
+      "unknown": "Leitung wird gesichert …",
+      "childBlockedToast": "Sichere Leitung steht noch nicht — Anruf gerade nicht möglich. Gleich nochmal versuchen."
+    }
   },
   "qrScreen": {
     "title": "QR-Code",
