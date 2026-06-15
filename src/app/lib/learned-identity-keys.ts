@@ -88,8 +88,10 @@ export function getLearnedIdentityName(deviceId: string): string | null {
 }
 
 /** Normalisiert eine Geräte-ID auf reines Kleinbuchstaben-Hex (ohne `AC-`/Trenner),
- *  damit alte (`AC-…`, 48-Bit) und neue (24-Hex, 96-Bit) IDs vergleichbar sind. */
-function deviceIdHex(id: string): string {
+ *  damit alte (`AC-…`, 48-Bit) und neue (24-Hex, 96-Bit) IDs vergleichbar sind.
+ *  Exportiert, damit andere ID↔Schlüssel-Prüfungen (z.B. der Verwalter-Freigabe-
+ *  Pfad in `applyApprovedContact`, 454af) dieselbe Normalisierung nutzen. */
+export function deviceIdHex(id: string): string {
   return (id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
 }
 

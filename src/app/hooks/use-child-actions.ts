@@ -1,7 +1,7 @@
 import { saveContact, loadContacts } from "@/app/auth/contacts";
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
 import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, type UserIdentity } from "@/app/auth/identity";
-import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -16,6 +16,7 @@ import { readNotifSettings } from "@/app/lib/app-helpers";
 import { isMyChild, getChildDisplayName, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
 import { relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
+import { deviceIdHex } from "@/app/lib/learned-identity-keys";
 
 /**
  * 297 / 374c: Holt den Public-Key eines Verwalters für die Signaturprüfung —
@@ -162,6 +163,33 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     const publicKeyJwk = (payload.contact_public_key_jwk && typeof payload.contact_public_key_jwk === 'object')
       ? payload.contact_public_key_jwk as JsonWebKey : null;
+
+    // 454af / 454r: ID↔Schlüssel-Bindung auch im Verwalter-Freigabe-Pfad nachrechnen.
+    // Die oben geprüfte Verwalter-Signatur deckt nur child_id + contact_device_id +
+    // timestamp — NICHT den mitgelieferten contact_public_key_jwk. Ein bösartiger
+    // Server könnte den Schein also behalten und unter der echten Arego-ID des
+    // freigegebenen Kontakts seinen EIGENEN Schlüssel unterschieben (das
+    // Erstkontakt-/ECDH-Fenster aus 454e/g/p, hier schon beim Anlegen). Da die
+    // Arego-ID der Fingerabdruck des Schlüssels ist (deriveDeviceIdFromJwk), fällt
+    // genau das auf: stimmt der Fingerabdruck nicht mit der ID überein, die ganze
+    // Freigabe verwerfen (fail-closed) statt den falschen Schlüssel zu speichern.
+    // Spiegelt learnIdentityKeyFromPresence (nur volle 96-Bit-IDs gelten als
+    // selbst-zertifizierend) — rein lokale Rechnung, Gegenseite muss nicht online
+    // sein. Fehlt der Schlüssel ganz, bleibt es beim bisherigen Lazy-Lernen (§4.18).
+    if (publicKeyJwk) {
+      try {
+        const derived = deviceIdHex(await deriveDeviceIdFromJwk(publicKeyJwk));
+        const claimed = deviceIdHex(contactId);
+        if (!derived || claimed.length !== 24 || derived !== claimed) {
+          console.warn('[454af] child_contact_approved: Kontakt-Schlüssel passt nicht zur Arego-ID — Freigabe verworfen');
+          return false;
+        }
+      } catch {
+        console.warn('[454af] child_contact_approved: Kontakt-Schlüssel nicht prüfbar — Freigabe verworfen');
+        return false;
+      }
+    }
+
     markVerwalterApproved(contactId);
     const existingContacts = loadContacts();
     const alreadyKnown = existingContacts.some(c => c.deviceId === contactId);
