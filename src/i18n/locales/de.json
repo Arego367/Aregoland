@@ -360,7 +360,27 @@
     "groupMembers_other": "{{n}} Mitglieder · tippen für Profil",
     "blockedBanner": "Du hast diesen Nutzer blockiert",
     "onlineStatus": "Online",
-    "offlineStatus": "Offline"
+    "offlineStatus": "Offline",
+    "security": {
+      "iconLabel": {
+        "verified": "Sicherheit: geprüft. Tippen, um die Sicherheitsnummer anzusehen.",
+        "encrypted": "Sicherheit: verschlüsselt, noch nicht geprüft. Tippen, um zu prüfen.",
+        "unprotected": "Sicherheit: sichere Verbindung steht noch nicht. Tippen für mehr.",
+        "changed": "Achtung: Sicherheitsnummer hat sich geändert. Tippen, um zu prüfen.",
+        "unknown": "Sichere Verbindung wird aufgebaut. Tippen, um die Sicherheit zu prüfen."
+      },
+      "banner": {
+        "changed": {
+          "title": "Sicherheitsnummer hat sich geändert",
+          "text": "Der Schlüssel von {{name}} ist neu. Das passiert bei einem neuen Gerät — kann aber auch heißen, dass jemand mithören will. Vergleicht die Sicherheitsnummer, bevor ihr weiterschreibt.",
+          "action": "Prüfen"
+        },
+        "unprotected": {
+          "title": "Sichere Verbindung steht noch nicht",
+          "text": "Eure Nachrichten sind schon verschlüsselt, aber die geprüfte Verbindung zu {{name}} wird gerade erst aufgebaut. Meist ist sie nach einem Moment da."
+        }
+      }
+    }
   },
   "people": {
     "addContact": "Kontakt hinzufügen",
