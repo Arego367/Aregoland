@@ -411,6 +411,7 @@
     "codeNotFound": "Code nicht gefunden oder bereits abgelaufen.",
     "connectionError": "Server nicht erreichbar. Prüfe deine Verbindung.",
     "invalidQR": "Ungültiger QR-Code Inhalt.",
+    "keyMismatch": "Diese Kontakt-Karte passt nicht zu ihrer Kennung — sie wurde möglicherweise verändert. Bitte nicht hinzufügen und die Person direkt fragen.",
     "contactAdded": "Kontakt wurde hinzugefügt.",
     "enterShortCode": "6-stelligen Code eingeben — per SMS, Telefon oder Messenger erhalten",
     "checking": "Wird geprüft...",

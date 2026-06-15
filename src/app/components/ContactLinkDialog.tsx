@@ -6,6 +6,7 @@ import Button from './Button';
 import type { ContactSharePayload } from '@/app/auth/share';
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from '@/app/auth/contacts';
 import { isChildLocked } from '@/app/lib/child-lock';
+import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 
 interface ContactLinkDialogProps {
   /** Über `?qr=` geöffnete Kontaktkarte, oder null wenn der Dialog geschlossen ist. */
@@ -35,11 +36,17 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
   const [error, setError] = useState('');
   const locked = isChildLocked();
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!payload) return;
     if (locked) { setError(t('childLock.addContactBlocked')); return; }
     if (Date.now() > payload.exp) { setError(t('addContact.codeExpired')); return; }
     if (isNonceUsed(payload.n)) { setError(t('addContact.codeUsed')); return; }
+    // 454r: ID↔Schlüssel-Bindung nachrechnen (Fingerabdruck == Arego-ID), bevor
+    // der über einen weitergeleiteten Link erhaltene Kontakt gespeichert wird.
+    if (!(await isKeySelfCertifying(payload.deviceId, payload.publicKeyJwk))) {
+      setError(t('addContact.keyMismatch'));
+      return;
+    }
     markNonceUsed(payload.n);
     const contact: StoredContact = {
       deviceId: payload.deviceId,

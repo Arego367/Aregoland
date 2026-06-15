@@ -45,7 +45,7 @@ import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
 import { onContactTargetOnline, flushContactOutbox, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
-import { learnIdentityKeyFromPresence, getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
+import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { applyGuardianSettingEncrypted } from "@/app/lib/guardian-settings";
 
@@ -1591,6 +1591,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           const symSealedRaw = (msg as { sealed?: unknown }).sealed;
           const symSealed = typeof symSealedRaw === 'string' ? symSealedRaw : null;
           void (async () => {
+            // 454r: ID↔Schlüssel-Bindung nachrechnen, bevor der Kontakt
+            // gespeichert wird. Ein bösartiger Server könnte sonst ein
+            // Sym-Pairing mit echter ID, aber fremdem Schlüssel ausliefern.
+            if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) {
+              console.warn('[454r] sym_pairing: Kontakt-Schlüssel passt nicht zur Arego-ID — verworfen');
+              return;
+            }
             let displayName = p.displayName;
             let alId = p.al_id;
             if (symSealed && identity?.privateKeyJwk) {
@@ -1673,6 +1680,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           const reqSealedRaw = (msg as { sealed?: unknown }).sealed;
           const reqSealed = typeof reqSealedRaw === 'string' ? reqSealedRaw : null;
           void (async () => {
+            // 454r: ID↔Schlüssel-Bindung nachrechnen, bevor die Anfrage gezeigt
+            // ODER (bei gelocktem Kind) an die Verwalter weitergereicht wird —
+            // ein fremder Schlüssel unter echter ID wird so verworfen.
+            if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) {
+              console.warn('[454r] contact_request: Anfrage-Schlüssel passt nicht zur Arego-ID — verworfen');
+              return;
+            }
             let displayName = p.displayName;
             let alId = p.al_id;
             if (reqSealed && identity?.privateKeyJwk) {
@@ -1909,6 +1923,17 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         if (isNonceUsed(p.n)) return;
         if (isBlocked(p.deviceId)) return;
+        // 454r: ID↔Schlüssel-Bindung (async) prüfen, BEVOR der Kontakt aus dem
+        // contact_reverse gespeichert wird — ein manipulierter Relay könnte sonst
+        // unter echter ID einen fremden Schlüssel ausliefern. Der (synchrone) Rest
+        // läuft gated in der IIFE; der innere try/catch spiegelt das „ignorieren"
+        // des Handlers, damit ein Fehler im gated Teil keine offene Rejection wird.
+        void (async () => {
+        if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) {
+          console.warn('[454r] contact_reverse: Kontakt-Schlüssel passt nicht zur Arego-ID — verworfen');
+          return;
+        }
+        try {
         markNonceUsed(p.n);
 
         const isFamily = !!msg.family;
@@ -2021,6 +2046,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             });
           }
         }
+        } catch { /* 454r: wie der Handler — Fehler im gated Rest ignorieren */ }
+        })();
       } catch { /* ignorieren */ }
     };
 

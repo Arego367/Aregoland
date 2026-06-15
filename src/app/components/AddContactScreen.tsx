@@ -13,6 +13,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
+import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 import { loadFsk } from '@/app/auth/fsk';
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from '@/app/lib/contact-pairing';
 import Button from './Button';
@@ -570,7 +571,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
   ): Promise<boolean> =>
     sendSymPairing(identity, targetDeviceId, recipientPublicKeyJwk);
 
-  const processPayload = (payload: ContactSharePayload) => {
+  const processPayload = async (payload: ContactSharePayload) => {
     if (isChildLocked()) {
       setError(t('childLock.addContactBlocked'));
       return;
@@ -585,6 +586,14 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     }
     if (isNonceUsed(payload.n)) {
       setError(t('addContact.codeUsed'));
+      return;
+    }
+    // 454r: ID↔Schlüssel-Bindung nachrechnen, BEVOR der Kontakt gespeichert (und
+    // der Nonce verbraucht) wird. Die Arego-ID ist der Fingerabdruck des
+    // Schlüssels — passt er nicht zur ID, hat ein bösartiger Server die Karte
+    // manipuliert (fremder Schlüssel unter echter ID). Rein lokale Rechnung.
+    if (!(await isKeySelfCertifying(payload.deviceId, payload.publicKeyJwk))) {
+      setError(t('addContact.keyMismatch'));
       return;
     }
     markNonceUsed(payload.n);
@@ -626,7 +635,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         setError(t('addContact.codeNotFound'));
         return;
       }
-      processPayload(payload);
+      await processPayload(payload);
     } catch {
       setError(t('addContact.connectionError'));
     } finally {
@@ -663,7 +672,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
             return;
           }
           stopScanner();
-          processPayload(payload);
+          void processPayload(payload);
         },
         () => { /* ignore scan failures */ }
       );

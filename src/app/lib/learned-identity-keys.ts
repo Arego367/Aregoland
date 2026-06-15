@@ -96,19 +96,22 @@ export function deviceIdHex(id: string): string {
 }
 
 /**
- * 374 (Punkt 2): Einen Identitäts-Schlüssel lernen, der LIVE im Anwesenheits-
- * Signal mitkam (Server reicht den Anker-Schlüssel eines beobachteten, online
- * Ziels durch). Self-zertifizierend geprüft: der Fingerabdruck des Schlüssels
- * MUSS die behauptete Geräte-ID ergeben (`deriveDeviceIdFromJwk`), sonst wird er
- * verworfen — so kann ein bösartiger Server keinen fremden Schlüssel
- * unterschieben und damit den Erstkontakt-Namen mitlesen. Liefert true, wenn
- * gelernt wurde.
+ * 454r: Prüft self-zertifizierend, ob `jwk` zur behaupteten Arego-ID `deviceId`
+ * gehört — der Fingerabdruck des Schlüssels MUSS die ID ergeben
+ * (`deriveDeviceIdFromJwk`), normalisiert über `deviceIdHex`, und nur volle
+ * 96-Bit-IDs (24 Hex) gelten als selbst-zertifizierend (spiegelt server.js
+ * `deviceIdSelfCertifies`). Rein lokale Rechnung — kein Netz, die Gegenseite
+ * muss nicht online sein. Liefert false bei Abweichung, zu kurzer/legacy-ID
+ * (48-Bit / `AC-`) oder nicht-importierbarem Schlüssel.
+ *
+ * Die EINE Stelle, die „passt dieser Schlüssel zu dieser ID?" beantwortet —
+ * genutzt vom Live-Lernen (`learnIdentityKeyFromPresence`) UND vom Anlegen eines
+ * Kontakts aus einer Kontakt-Karte (QR / Kurzcode / Sym-Pairing / Anfrage / Link
+ * / contact_reverse, 454r). Da die Arego-ID der Fingerabdruck des Schlüssels ist,
+ * kann ein bösartiger Server so keinen fremden Schlüssel unter fremder ID
+ * unterschieben (Erstkontakt-/ECDH-Fenster aus 454e/g/p, hier schon beim Anlegen).
  */
-export async function learnIdentityKeyFromPresence(
-  deviceId: string,
-  jwk: JsonWebKey,
-  name?: string,
-): Promise<boolean> {
+export async function isKeySelfCertifying(deviceId: string, jwk: JsonWebKey): Promise<boolean> {
   if (!deviceId || !jwk || typeof jwk !== 'object') return false;
   try {
     const { deriveDeviceIdFromJwk } = await import('@/app/auth/crypto');
@@ -117,10 +120,27 @@ export async function learnIdentityKeyFromPresence(
     // 374: Nur noch volle 96-Bit-IDs (24 Hex) gelten als selbst-zertifizierend —
     // exakte Gleichheit (spiegelt server.js deviceIdSelfCertifies). Die früheren
     // 48-Bit-IDs sind mit dem Wegfall des Server-Ankers abgeschaltet.
-    if (!derived || claimed.length !== 24 || derived !== claimed) return false;
-    storeLearnedIdentityKey(deviceId, jwk, name);
-    return true;
+    return !!derived && claimed.length === 24 && derived === claimed;
   } catch {
     return false;
   }
+}
+
+/**
+ * 374 (Punkt 2): Einen Identitäts-Schlüssel lernen, der LIVE im Anwesenheits-
+ * Signal mitkam (Server reicht den Anker-Schlüssel eines beobachteten, online
+ * Ziels durch). Self-zertifizierend geprüft (`isKeySelfCertifying`): der
+ * Fingerabdruck des Schlüssels MUSS die behauptete Geräte-ID ergeben, sonst wird
+ * er verworfen — so kann ein bösartiger Server keinen fremden Schlüssel
+ * unterschieben und damit den Erstkontakt-Namen mitlesen. Liefert true, wenn
+ * gelernt wurde.
+ */
+export async function learnIdentityKeyFromPresence(
+  deviceId: string,
+  jwk: JsonWebKey,
+  name?: string,
+): Promise<boolean> {
+  if (!(await isKeySelfCertifying(deviceId, jwk))) return false;
+  storeLearnedIdentityKey(deviceId, jwk, name);
+  return true;
 }

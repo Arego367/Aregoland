@@ -13,6 +13,7 @@ import { createSharePayload, encodePayload, decodePayload, type ContactSharePayl
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
+import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { Html5Qrcode } from "html5-qrcode";
 
@@ -265,13 +266,19 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     return () => stopScanner();
   }, [mode]);
 
-  const handleAddContact = () => {
+  const handleAddContact = async () => {
     if (!identity || scanResult?.type !== "contact") return;
     if (isChildLocked()) { setScanError(t('childLock.addContactBlocked')); return; }
     if (isAccountUnverified()) { setScanError(t('verifyWall.socialBlocked')); return; }
     const p = scanResult.payload;
     if (Date.now() > p.exp) { setScanError(t('addContact.codeExpired')); return; }
     if (isNonceUsed(p.n)) { setScanError(t('addContact.codeUsed')); return; }
+    // 454r: ID↔Schlüssel-Bindung nachrechnen (Fingerabdruck == Arego-ID), bevor
+    // gespeichert wird — fremder Schlüssel unter echter ID wird so verworfen.
+    if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) {
+      setScanError(t('addContact.keyMismatch'));
+      return;
+    }
     markNonceUsed(p.n);
     const contact: StoredContact = {
       deviceId: p.deviceId,
