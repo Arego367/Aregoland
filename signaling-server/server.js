@@ -19639,7 +19639,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/revoke-contact') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, rid, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, rid, signature, timestamp, parent_public_key_jwk } = JSON.parse(body);
       if (!parent_id || !child_id || !rid || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, rid, signature, timestamp erforderlich' }));
@@ -19652,8 +19652,15 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Verwalter-Signatur prüfen (deckt child_id + rid + timestamp ab).
+      // 417r-Muster (wie /child-unlink, /child-link): nicht nur über den live im WS
+      // bewiesenen Schlüssel (verifyEcdsaSignature), sondern auch über den vom
+      // Verwalter MITGELIEFERTEN selbst-zertifizierenden Public-Key. Sonst schlägt
+      // der Widerruf mit invalid_signature fehl, sobald der Verwalter-Schlüssel
+      // gerade nicht in onlineIdentityKeys liegt — genau der Offline-Nachhol-Pfad
+      // (Wiederhol-Puffer beim App-Start, BEVOR der WS-Login durch ist, 454bg),
+      // den 454ar zuverlässig schließen soll.
       const dataToVerify = child_id + 'revoke_contact' + rid + timestamp;
-      const valid = await verifyEcdsaSignature(parent_id, signature, dataToVerify);
+      const valid = await verifyIdentityOwnership(parent_id, signature, dataToVerify, parent_public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));

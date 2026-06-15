@@ -248,16 +248,38 @@ function savePendingRevokes(list: PendingRevoke[]): void {
 }
 
 /** Schickt EINEN Widerruf-Code an den Server. true = erledigt (Erfolg ODER dauerhaft
- *  sinnlos, z.B. 4xx/Alt-Server ohne Endpoint) → nicht erneut versuchen. */
-async function postRevoke(signingKey: SigningKey, guardianId: string, childId: string, rid: string): Promise<boolean> {
+ *  sinnlos) → nicht erneut versuchen; false = nur VORÜBERGEHEND gescheitert → im
+ *  Wiederhol-Puffer behalten (454bg). */
+async function postRevoke(
+  signingKey: SigningKey, guardianId: string, childId: string, rid: string, publicKeyJwk: JsonWebKey,
+): Promise<boolean> {
   const ts = new Date().toISOString();
   const sig = await signData(signingKey, childId + "revoke_contact" + rid + ts);
   const resp = await fetch("/child-settings/revoke-contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ parent_id: guardianId, child_id: childId, rid, signature: sig, timestamp: ts }),
+    // 417r-Muster: den selbst-zertifizierenden Public-Key mitschicken, damit der
+    // Server den Verwalter auch dann bestätigt, wenn dessen Schlüssel gerade nicht
+    // live im WS bewiesen ist (Nachhol-Lauf beim App-Start vor dem WS-Login, 454bg).
+    body: JSON.stringify({
+      parent_id: guardianId, child_id: childId, rid, signature: sig, timestamp: ts,
+      parent_public_key_jwk: publicKeyJwk,
+    }),
   });
-  return resp.ok || (resp.status >= 400 && resp.status < 500);
+  if (resp.ok) return true;
+  if (resp.status >= 400 && resp.status < 500) {
+    // 454bg: NICHT jeden 4xx als „erledigt" werten. invalid_signature (Schlüssel
+    // gerade nicht prüfbar), timestamp_expired und 429 (Rate-Limit) sind
+    // VORÜBERGEHEND und lösen sich beim nächsten Lauf — sonst ginge der Widerruf
+    // still verloren und das Offline-Fenster bliebe offen. Alles andere
+    // (child_not_found, not_guardian, Alt-Server ohne Endpoint) ist dauerhaft.
+    const code = await resp.json()
+      .then((e) => (e && typeof e === "object" ? (e as { error?: string }).error : null))
+      .catch(() => null);
+    const transient = resp.status === 429 || code === "invalid_signature" || code === "timestamp_expired";
+    return !transient;
+  }
+  return false; // 5xx → erneut versuchen
 }
 
 /**
@@ -293,7 +315,7 @@ export async function revokeCallGrantsOnServer(
   const stillPending: PendingRevoke[] = [];
   for (const q of unique) {
     try {
-      const done = await postRevoke(signingKey, id.deviceId, q.childId, q.rid);
+      const done = await postRevoke(signingKey, id.deviceId, q.childId, q.rid, id.publicKeyJwk);
       if (!done) stillPending.push(q);
     } catch {
       stillPending.push(q);
