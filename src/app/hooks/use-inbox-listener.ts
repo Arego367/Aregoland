@@ -13,7 +13,7 @@ import { isChildLocked, markVerwalterApproved } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
-import { storeCallPermit, type CallPermit } from "@/app/lib/call-permits";
+import { storeCallPermit, removeCallPermitsForChild, type CallPermit } from "@/app/lib/call-permits";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
@@ -957,6 +957,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Kind: Verwalter hat einen Kontakt zurückgenommen/entfernt/blockiert (454z, Weg B).
+        // Kind prüft die Verwalter-Signatur und entfernt den Kontakt sofort → das
+        // Empfänger-Gate verwirft danach jeden Anruf/jede Nachricht dieses Kontakts.
+        if (msg.type === 'child_contact_revoked' && typeof msg.contact_device_id === 'string') {
+          child.handleChildContactRevoked(msg);
+          return;
+        }
+
         // Kind: Verwalter hat einen Kalender-Abo-Wunsch freigegeben (154q). Das
         // Kind verifiziert die Verwalter-Signatur und legt dann das Abo an.
         if (msg.type === 'child_calendar_sub_approved' && typeof msg.space_id === 'string') {
@@ -996,6 +1004,16 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Schein speichern — wird beim Anruf an dieses Kind vorgelegt.
         if (msg.type === 'call_permit_granted' && msg.permit && typeof msg.permit === 'object') {
           try { storeCallPermit(msg.permit as CallPermit); } catch { /* defekter Schein ignorieren */ }
+          return;
+        }
+
+        // Anrufer: Verwalter hat die Anruf-Freigabe für dieses Kind zurückgenommen (454z, Weg B).
+        // Den gespeicherten Schein für dieses Kind löschen — ein ehrlicher Anrufer
+        // versucht danach nicht mehr zu wecken. contact_device_id == eigene ID
+        // (der Relay zielt auf die Anrufer-Inbox). Stiller Cleanup, keine Anzeige.
+        if (msg.type === 'call_permit_revoked' && typeof msg.child_id === 'string'
+            && (typeof msg.contact_device_id !== 'string' || msg.contact_device_id === identity?.deviceId)) {
+          try { removeCallPermitsForChild(msg.child_id); } catch { /* ignore */ }
           return;
         }
 

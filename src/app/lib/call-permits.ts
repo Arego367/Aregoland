@@ -127,6 +127,20 @@ export function getCallPermitFor(childId: string): CallPermit | null {
   return valid.find((p) => p.child === childId) ?? null;
 }
 
+/**
+ * 454z (Weg B, Anrufer-Seite): Löscht alle gespeicherten Anruf-Scheine für dieses
+ * Kind. Empfängt der Anrufer den Widerruf des Verwalters (`call_permit_revoked`),
+ * ist sein Schein ungültig — er räumt ihn lokal weg, sodass er das Kind nicht mehr
+ * zu wecken versucht. Stiller Cleanup (keine Anzeige). Der harte Fall (bösartiger
+ * Anrufer behält den Schein) ist über die Server-Sofort-Sperre (rid, 454ar) gedeckt.
+ */
+export function removeCallPermitsForChild(childId: string): void {
+  if (!childId) return;
+  const list = loadCallPermits();
+  const filtered = list.filter((p) => p.child !== childId);
+  if (filtered.length !== list.length) localStorage.setItem(PERMITS_KEY, JSON.stringify(filtered));
+}
+
 // ── Verwalter-Seite: erteilte Freigaben merken (Basis für Erneuerung) ────────
 
 export interface CallGrant {
@@ -328,6 +342,98 @@ export async function revokeCallGrantsOnServer(
 export async function flushPendingCallRevokes(): Promise<void> {
   if (!loadPendingRevokes().length) return;
   await revokeCallGrantsOnServer([]);
+}
+
+// ── Sofort-Wirkung per Relay-Nachricht (454z, Weg B) ─────────────────────────
+//
+// Ergänzt die Server-Sofort-Sperre (rid, 454ar) um den ONLINE-Alltag, OHNE dass
+// der Server etwas speichert. Beim Zurücknehmen/Entfernen/Blockieren schickt das
+// Verwalter-Gerät zwei reine Relay-Nachrichten über `inbox:<id>` (derselbe Weg
+// wie contact_reverse/contact_request — der Server leitet nur an online-Geräte
+// weiter, puffert nichts):
+//  (a) ans Kind-Gerät „child_contact_revoked" — ein online erreichbares Kind
+//      entfernt den Kontakt sofort; sein Empfänger-Gate (shouldDropIncomingFrom)
+//      verwirft danach jeden Anruf/jede Nachricht dieses Kontakts.
+//  (b) an den Anrufer „call_permit_revoked" — ein ehrlicher Anrufer löscht den
+//      Erlaubnis-Schein und versucht nicht mehr zu wecken.
+// Der harte Offline-Fall (bösartiger Anrufer behält den Schein, Kind aus) bleibt
+// bei der Server-rid-Sperre (454ar). Die Linie „Server weiß nicht, wer mit wem"
+// bleibt gewahrt: der Relay speichert nichts, die rid-Sperrliste ist unkenntlich.
+
+/**
+ * Schickt EINE typisierte Nachricht über den Server-Relay an `inbox:<targetId>`.
+ * Reine Vermittlung wie contact_reverse: der Server speichert nichts, leitet nur
+ * an online-Geräte weiter (+ Multi-Device-Fallback/Weckruf). Best-effort mit ein
+ * paar Wiederholungen über ~9s, falls das Ziel im Widerruf-Moment kurz weg ist.
+ */
+function relayToInbox(targetId: string, message: Record<string, unknown>): void {
+  if (!targetId) return;
+  if (typeof WebSocket === "undefined" || typeof location === "undefined") return;
+  try {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws-signal`);
+    const text = JSON.stringify(message);
+    const delays = [0, 1500, 4000, 9000];
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const send = () => {
+      try { if (ws.readyState === WebSocket.OPEN) ws.send(text); } catch { /* ignore */ }
+    };
+    ws.onopen = () => {
+      try { ws.send(JSON.stringify({ type: "join", roomId: `inbox:${targetId}` })); } catch { /* ignore */ }
+      for (const d of delays) timers.push(setTimeout(send, d));
+      timers.push(setTimeout(() => { try { ws.close(); } catch { /* ignore */ } }, delays[delays.length - 1] + 1500));
+    };
+    ws.onerror = () => {
+      for (const t of timers) clearTimeout(t);
+      try { ws.close(); } catch { /* ignore */ }
+    };
+  } catch { /* best-effort */ }
+}
+
+/**
+ * 454z (Weg B): Meldet einen Widerruf SOFORT per Relay an Kind- und Anrufer-Gerät.
+ * Pro Freigabe (child+contact) eine vom Verwalter signierte Kind-Nachricht (das
+ * Kind prüft die Signatur gegen den Verwalter-Schlüssel und entfernt den Kontakt)
+ * und eine Anrufer-Nachricht (Schein für dieses Kind löschen). Best-effort —
+ * ergänzt `revokeCallGrantsOnServer` (rid), ersetzt es nicht.
+ */
+export async function notifyContactRevoked(
+  grants: Array<{ childId: string; contactId?: string }>,
+): Promise<void> {
+  const id = loadIdentity();
+  if (!id?.deviceId) return;
+  let signingKey: SigningKey;
+  try { signingKey = getSigningKey(id); } catch { return; }
+  const seen = new Set<string>();
+  for (const g of grants) {
+    const childId = g.childId;
+    const contactId = g.contactId;
+    if (!childId || !contactId) continue;
+    const k = childId + "|" + contactId;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const ts = new Date().toISOString();
+    let sig: string;
+    // Signatur deckt child + Aktion + Kontakt + Zeit — das Kind kann den Widerruf
+    // so eindeutig auf genau diesen Kontakt binden und Fälschungen verwerfen.
+    try { sig = await signData(signingKey, childId + "revoke_contact_child" + contactId + ts); }
+    catch { continue; }
+    // (a) Kind: signierter Widerruf → entfernt den Kontakt nach Signaturprüfung.
+    relayToInbox(childId, {
+      type: "child_contact_revoked",
+      parent_id: id.deviceId,
+      child_id: childId,
+      contact_device_id: contactId,
+      signature: sig,
+      timestamp: ts,
+    });
+    // (b) Anrufer: Schein für dieses Kind löschen (stiller Cleanup).
+    relayToInbox(contactId, {
+      type: "call_permit_revoked",
+      child_id: childId,
+      contact_device_id: contactId,
+    });
+  }
 }
 
 // ── Verwalter-Freigabe ans Kind pushen (gemeinsamer Pfad) ────────────────────

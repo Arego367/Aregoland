@@ -6,7 +6,7 @@ import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
-import { removeCallGrantsForContact, revokeCallGrantsOnServer } from "@/app/lib/call-permits";
+import { removeCallGrantsForContact, revokeCallGrantsOnServer, notifyContactRevoked } from "@/app/lib/call-permits";
 import {
   markTombstone,
   clearTombstone,
@@ -120,7 +120,11 @@ function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombs
   // 454ar: zusätzlich SOFORT serverseitig sperren (unkenntlicher rid je Freigabe),
   // damit auch ein offline Kind nicht mehr von diesem Kontakt geweckt werden kann.
   const removedGrants = removeCallGrantsForContact(deviceId);
-  if (removedGrants.length) void revokeCallGrantsOnServer(removedGrants);
+  if (removedGrants.length) {
+    void revokeCallGrantsOnServer(removedGrants);
+    // 454z (Weg B): Online-Sofort-Wirkung — Kind entfernt den Kontakt, Anrufer löscht den Schein.
+    void notifyContactRevoked(removedGrants);
+  }
   const all = loadContacts();
   const filtered = all.filter((c) => c.deviceId !== deviceId);
   if (filtered.length === all.length) return;
@@ -224,7 +228,11 @@ function internalBlockContact(deviceId: string, blockTsMs?: number): boolean {
   // blockierter Kontakt soll ein Kind nicht weiter anrufen/wecken dürfen.
   // 454ar: zusätzlich SOFORT serverseitig sperren (auch fürs offline Kind).
   const blockedGrants = removeCallGrantsForContact(deviceId);
-  if (blockedGrants.length) void revokeCallGrantsOnServer(blockedGrants);
+  if (blockedGrants.length) {
+    void revokeCallGrantsOnServer(blockedGrants);
+    // 454z (Weg B): Online-Sofort-Wirkung — Kind entfernt den Kontakt, Anrufer löscht den Schein.
+    void notifyContactRevoked(blockedGrants);
+  }
   return true;
 }
 

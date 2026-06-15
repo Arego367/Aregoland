@@ -1,9 +1,9 @@
-import { saveContact, loadContacts } from "@/app/auth/contacts";
+import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
 import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, type UserIdentity } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app/lib/chats";
-import { markVerwalterApproved } from "@/app/lib/child-lock";
+import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
+import { markVerwalterApproved, unmarkVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -84,6 +84,7 @@ export interface ChildActionHandlers {
   handleChildProfileSelfEdit: (msg: any) => void;
   handleChildDetached: (msg: any) => void;
   handleChildContactApproved: (msg: any) => void;
+  handleChildContactRevoked: (msg: any) => void;
   handleChildSettingsUpdate: (msg: any) => void;
   handleGuardianAccessChanged: (msg: any) => void;
   handleStrangerRequest: (msg: any) => void;
@@ -229,6 +230,52 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     setContactsVersion(v => v + 1);
     setChatListVersion(v => v + 1);
     return true;
+  };
+
+  // 454z (Weg B): Gegenstück zu applyApprovedContact — der Verwalter nimmt einen
+  // Kontakt für dieses Kind zurück (Freigabe widerrufen / Kontakt entfernt /
+  // blockiert). Das Kind prüft dieselbe Verwalter-Signatur-Echtheit wie bei der
+  // Freigabe (der offene Inbox-Relay authentifiziert den Absender nicht) und
+  // entfernt den Kontakt dann lokal: damit fällt er aus `aregoland_contacts`, und
+  // das Empfänger-Gate (shouldDropIncomingFrom) verwirft jeden weiteren Anruf/jede
+  // Nachricht dieses Kontakts SOFORT. Still — Kind-Konten zeigen keine Anzeige (454ay).
+  const handleChildContactRevoked = (msg: any): void => {
+    void (async () => {
+      if (!identity) return;
+      const contactId = typeof msg?.contact_device_id === 'string' ? msg.contact_device_id : null;
+      if (!contactId || contactId === identity.deviceId) return;
+      const parentId = typeof msg?.parent_id === 'string' ? msg.parent_id : null;
+      const signature = typeof msg?.signature === 'string' ? msg.signature : null;
+      const timestamp = typeof msg?.timestamp === 'string' ? msg.timestamp : null;
+      if (typeof msg?.child_id === 'string' && msg.child_id !== identity.deviceId) return;
+      if (!parentId || !signature || !timestamp) {
+        console.warn('[454z] child_contact_revoked ohne Signatur verworfen');
+        return;
+      }
+      if (!getVerwalter().includes(parentId)) {
+        console.warn('[454z] child_contact_revoked von Nicht-Verwalter verworfen');
+        return;
+      }
+      const guardianKey = await resolveGuardianPublicKey(parentId);
+      if (!guardianKey) {
+        console.warn('[454z] Verwalter-Public-Key nicht auflösbar — Widerruf verworfen');
+        return;
+      }
+      const dataToVerify = identity.deviceId + 'revoke_contact_child' + contactId + timestamp;
+      const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
+      if (!valid) {
+        console.warn('[454z] child_contact_revoked mit ungültiger Signatur verworfen');
+        return;
+      }
+      // Echt: Kontakt + Genehmigung + Chat lokal entfernen. removeContact räumt
+      // Verifikation/Notizen mit weg und meldet die Entfernung per device-sync an
+      // die eigenen Geräte des Kindes.
+      unmarkVerwalterApproved(contactId);
+      removeContact(contactId);
+      removePersistedChat(contactId);
+      setContactsVersion(v => v + 1);
+      setChatListVersion(v => v + 1);
+    })();
   };
 
   // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
@@ -789,6 +836,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildProfileSelfEdit,
     handleChildDetached,
     handleChildContactApproved,
+    handleChildContactRevoked,
     handleChildSettingsUpdate,
     handleGuardianAccessChanged,
     handleStrangerRequest,
