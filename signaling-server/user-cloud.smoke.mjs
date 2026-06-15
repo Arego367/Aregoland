@@ -161,7 +161,9 @@ async function run() {
   const top = (await res.json()).folder;
   assertTrue(top && top.id.startsWith('cf-'), 'folder.id format');
   assertEq(top.parent_folder_id, null, 'top folder parent null');
-  assertEq(top.storage_provider, 'aregoland-hetzner', 'top folder default provider');
+  // 451y: kein Aregoland-eigener Default-Speicher mehr — ein frisch angelegter
+  // Top-Ordner ohne explizite Wahl bleibt Speicher-los (leeres Feld).
+  assertEq(top.storage_provider, '', 'top folder has no default provider (451y)');
   console.log('  ✓ Top-Ordner anlegen');
 
   // ── 1b) GET listet Top-Ebene ────────────────────────────────────────────
@@ -204,8 +206,8 @@ async function run() {
   assertEq(res.status, 200, 'POST subfolder status');
   const sub = (await res.json()).folder;
   assertEq(sub.parent_folder_id, top.id, 'subfolder parent');
-  assertEq(sub.storage_provider, 'aregoland-hetzner', 'subfolder inherits provider');
-  console.log('  ✓ Unterordner anlegen (Provider geerbt)');
+  assertEq(sub.storage_provider, '', 'subfolder inherits empty provider (451y)');
+  console.log('  ✓ Unterordner anlegen (Provider geerbt — leer)');
 
   // GET pro Eltern-Ordner
   res = await fetch(`${BASE}/user-cloud-folder?parent=${encodeURIComponent(top.id)}`, {
@@ -229,19 +231,14 @@ async function run() {
     }),
   });
   assertJsonContentType(res, 'POST upload-url');
-  // Null-Adapter (S3_BUCKET leer) → 500 mit `upload_url_failed`. Wir prüfen
-  // den Pfad bis zum Adapter — Auth war erfolgreich.
+  // 451y: Ein frisch angelegter Ordner hat KEINEN Default-Provider mehr
+  // (Aregoland-Speicher abgeschafft) → upload-url meldet `adapter_unavailable`,
+  // weil die Provider-Chain leer ist. Auth-Pfad war erfolgreich. Commit/
+  // Download testen wir darunter mit einem manuellen storage_key weiter.
   const uploadResp = await res.json();
-  if (res.status === 500) {
-    assertEq(uploadResp.error, 'upload_url_failed', 'upload-url null-adapter path');
-    console.log('  ✓ Upload-URL (Null-Adapter — Auth-Pfad ok)');
-    // Wir können dann nicht weiter testen mit echtem Upload. Wir simulieren
-    // den Pfad mit einem direkten DB-Eintrag via einem 2. Endpoint? Nein —
-    // wir testen commit + download-url separat mit einem manuellen storage_key.
-  } else {
-    assertEq(res.status, 200, 'upload-url status');
-    assertTrue(typeof uploadResp.upload_url === 'string', 'upload_url string');
-  }
+  assertEq(res.status, 500, 'upload-url no-provider status (451y)');
+  assertEq(uploadResp.error, 'adapter_unavailable', 'upload-url no-provider error (451y)');
+  console.log('  ✓ Upload-URL ohne Anbieter → adapter_unavailable (451y)');
 
   // commit: wir simulieren einen erfolgreichen Upload (Storage-Inhalt egal).
   // 1224b: kanonische Signatur enthält jetzt einen Provider-Slot (leer = Server-Default).
@@ -472,15 +469,15 @@ async function run() {
 
   // ── 8) Provider-Chain pro Top-Ordner (1224b) ────────────────────────────
   //
-  // Migrierter Top-Ordner hat genau einen Eintrag (`aregoland-hetzner`,
-  // Position 0) — der Server-interne Default-Provider aus 1217e bleibt
-  // Migration-Default. Wir setzen die Chain dann auf zwei `custom-s3`-
-  // Einträge (1224d-Protokoll-Adapter; mit leerer Config = Null-Adapter)
-  // und prüfen das Chain-Verhalten.
+  // 451y: Ein frisch angelegter Top-Ordner hat KEINE Default-Chain mehr —
+  // Aregoland stellt keinen Default-Speicher (kein `aregoland-hetzner`). Die
+  // Chain ist leer, bis der Nutzer seinen eigenen Anbieter setzt. Wir setzen
+  // die Chain dann auf zwei `custom-s3`-Einträge (1224d-Protokoll-Adapter; mit
+  // leerer Config = Null-Adapter) und prüfen das Chain-Verhalten.
   //
   // 1227b: `aregoland-hetzner` ist nicht mehr in `ACCEPTED_STORAGE_PROVIDERS`,
-  // bleibt aber als Migration-Default und in `KNOWN_STORAGE_PROVIDERS`
-  // (server-interner Adapter). PUT mit `aregoland-hetzner` muss 400
+  // bleibt aber in `KNOWN_STORAGE_PROVIDERS` (server-interner Adapter — Raum-
+  // Anhänge/Backups). PUT mit `aregoland-hetzner` muss 400
   // `provider_not_accepted` zurückliefern.
 
   // Top-Ordner neu anlegen (alles vorher wurde gelöscht).
@@ -495,20 +492,18 @@ async function run() {
   assertEq(res.status, 200, 'chain top folder create');
   const chainTop = (await res.json()).folder;
 
-  // 8a) GET liefert Migration-Default-Chain (1 Eintrag, aregoland-hetzner).
+  // 8a) GET liefert für einen frisch angelegten Ordner eine LEERE Chain (451y).
   res = await fetch(`${BASE}/user-cloud-folder/${chainTop.id}/providers`, {
     headers: { 'x-aregoland-id': OWNER },
   });
   assertJsonContentType(res, 'GET chain initial');
   assertEq(res.status, 200, 'GET chain initial status');
   let chainBody = await res.json();
-  assertEq(chainBody.providers.length, 1, 'initial chain has one entry');
-  assertEq(chainBody.providers[0].provider, 'aregoland-hetzner', 'initial chain provider (migration default)');
-  assertEq(chainBody.providers[0].position, 0, 'initial chain position');
-  // 1227b: aregoland-hetzner NICHT in accepted (Endkunden-Sicht), aber Bestand bleibt.
+  assertEq(chainBody.providers.length, 0, 'fresh folder has empty chain (451y — no Aregoland default)');
+  // 1227b: aregoland-hetzner NICHT in accepted (Endkunden-Sicht).
   assertTrue(!chainBody.accepted_providers.includes('aregoland-hetzner'), 'accepted excludes hetzner (1227b)');
   assertTrue(chainBody.accepted_providers.includes('custom-s3'), 'accepted includes custom-s3');
-  console.log('  ✓ Chain: Migration-Default sichtbar (1227b: hetzner internal-only)');
+  console.log('  ✓ Chain: frisch angelegter Ordner ohne Anbieter (451y)');
 
   // 8a2) PUT mit aregoland-hetzner → seit 1227b 400 (Endkunden-Auswahl gesperrt).
   cts = Date.now();

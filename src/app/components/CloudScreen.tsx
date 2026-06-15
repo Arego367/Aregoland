@@ -599,6 +599,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // Der Nutzer wiederholt den Upload selbst, sobald der PC erreichbar ist.
       if (err instanceof DesktopOfflineError) {
         setError(t('cloud.desktopOffline'));
+      } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
+        // 451y: Ordner ohne eigenen Speicher-Anbieter — kein Aregoland-Default
+        // mehr. Klar sagen, dass der Nutzer zuerst seinen eigenen Speicher
+        // anbinden muss, statt den rohen Server-Fehler zu zeigen.
+        setError(t('cloud.noProviderYet'));
       } else {
         setError(err instanceof Error ? err.message : 'upload_failed');
       }
@@ -811,6 +816,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } catch (err) {
       if (err instanceof DesktopOfflineError) {
         setVersionsError(t('cloud.desktopOffline'));
+      } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
+        // 451y: Ordner ohne eigenen Speicher-Anbieter (z.B. Anbieter wurde
+        // nachträglich entfernt). Klarer Hinweis statt rohem Server-Fehler.
+        setVersionsError(t('cloud.noProviderYet'));
       } else {
         setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');
       }

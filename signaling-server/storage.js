@@ -1268,8 +1268,11 @@ export function persistAccountTokens(db, accountId, updates) {
 // Geordnete Provider-Liste pro Top-Ordner. Schreib-Pfad probiert die Liste in
 // Reihenfolge: Erfolg ist „erste Adapter, die nicht voll meldet". Fallback-
 // Reihenfolge wenn kein Chain-Eintrag vorhanden:
-//   1) Bei Haus-Wolke: Haus-Binding aus `space_storage_providers` (Sub e)
-//   2) Sonst: Server-Default (`aregoland-hetzner`)
+//   1) Bei Haus-Wolke: Haus-Binding aus `space_storage_providers` (Sub e),
+//      sonst Server-Default (`aregoland-hetzner`).
+//   2) Bei Nutzer-Wolke: KEIN Fallback mehr (451y) — ein Ordner ohne eigene
+//      Bindung liefert eine leere Chain (`[]`). Aregoland stellt keinen
+//      Default-Speicher (Aras-Strategie): jeder bindet seinen eigenen an.
 //
 // Rückgabe: `[{ position, provider, config, adapter }, …]`.
 //
@@ -1310,7 +1313,13 @@ export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackConte
       if (r.length && r[0].values.length) walletOwner = String(r[0].values[0][0]);
     } catch {}
   }
-  // Fallback: Legacy-Binding aus Sub e (Haus-Wolke) oder Server-Default
+  // Fallback: Legacy-Binding aus Sub e (Haus-Wolke) oder Server-Default.
+  // 451y: Die Nutzer-Wolke hat KEINEN Aregoland-eigenen Default-Speicher mehr
+  // (Aras-Strategie — Aregoland verkauft/vermietet keinen Speicher). Ein
+  // Nutzer-Top-Ordner ohne eigene Chain bleibt leer; die Schreib-Pfade melden
+  // „kein Anbieter" (`adapter_unavailable`) statt still auf `aregoland-hetzner`
+  // zu fallen. Der Server-interne Default-Fallback gilt nur noch für Nicht-
+  // Nutzer-Pfade (Haus-Wolke ohne Binding, Raum-Anhänge, Backups).
   if (!rows.length) {
     if (kind === 'space' && fallbackContext.spaceId) {
       try {
@@ -1323,7 +1332,7 @@ export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackConte
         }
       } catch {}
     }
-    if (!rows.length) {
+    if (!rows.length && kind !== 'user') {
       rows = [[0, DEFAULT_STORAGE_PROVIDER, '{}']];
     }
   }

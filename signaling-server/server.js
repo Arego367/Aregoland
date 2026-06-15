@@ -1804,9 +1804,17 @@ async function initDb() {
     `);
     if (orphanUserTops.length && orphanUserTops[0].values.length) {
       for (const [folderId, provider, configJson] of orphanUserTops[0].values) {
+        // 451y: Nur eine *echte* Provider-Wahl aus Phase 1 in die Chain
+        // übernehmen. Der frühere stille Default `aregoland-hetzner` (und ein
+        // leeres Feld) wird NICHT mehr geseedet — sonst bekäme jeder Nutzer-
+        // Ordner ohne eigene Bindung beim nächsten Server-Start wieder einen
+        // Aregoland-Speicher. Solche Ordner bleiben bewusst Chain-los
+        // (kein Default — der Nutzer bindet seinen eigenen Anbieter an).
+        const prov = String(provider || '');
+        if (!prov || prov === 'aregoland-hetzner') continue;
         db.run(
           `INSERT INTO user_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, 0, ?, ?)`,
-          [folderId, provider || 'aregoland-hetzner', configJson || '{}'],
+          [folderId, prov, configJson || '{}'],
         );
       }
     }
@@ -10531,17 +10539,18 @@ const server = createServer(async (req, res) => {
       const parentFolderId = parentFolderIdRaw ? String(parentFolderIdRaw) : null;
       const signature = parsed.signature;
       const timestamp = parsed.timestamp;
-      // 1227b: Unterscheidung explizite Endkunden-Wahl vs. Server-interner
-      // Default-Fallback. Bei expliziter Wahl muss der Provider in ACCEPTED
-      // stehen (aregoland-hetzner ist seit 1227b ausgeschlossen); ohne
-      // explizite Wahl fällt der Top-Ordner auf den Server-internen Default
-      // (DEFAULT_STORAGE_PROVIDER = aregoland-hetzner) zurück — Übergang bis
-      // der Erst-Setup-Wizard (1227e, Folge-Aufgabe) live ist.
+      // 1227b/451y: Bei expliziter Endkunden-Wahl muss der Provider in ACCEPTED
+      // stehen (aregoland-hetzner ist seit 1227b ausgeschlossen). Ohne explizite
+      // Wahl bleibt der Top-Ordner OHNE Speicher-Bindung (leeres Feld) — kein
+      // Aregoland-eigener Default mehr (Aras-Strategie: Aregoland verkauft/
+      // vermietet keinen Speicher). Der Nutzer bindet seinen eigenen Anbieter
+      // über die Provider-Chain an; bis dahin melden die Schreib-Pfade
+      // „kein Anbieter" (`adapter_unavailable`).
       const providerExplicit =
         typeof parsed.storage_provider === 'string' && parsed.storage_provider.trim() !== '';
       const providerRaw = providerExplicit
         ? String(parsed.storage_provider).trim()
-        : DEFAULT_STORAGE_PROVIDER;
+        : '';
       if (!owner || !name) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'owner und name erforderlich' }));
@@ -10591,11 +10600,10 @@ const server = createServer(async (req, res) => {
           storageConfig = JSON.stringify(top.storage_config || {});
         }
       } else {
-        // 1227b: Explizite Endkunden-Wahl gegen ACCEPTED validieren. Server-
-        // interner Default-Fallback (providerExplicit=false → storageProvider
-        // == DEFAULT_STORAGE_PROVIDER) bleibt erlaubt, damit Bestand-Code-Pfade
-        // und Übergangs-Setups (vor 1227e-Wizard) den internen Default ziehen
-        // dürfen, ohne dass der Client einen Provider angeben muss.
+        // 1227b/451y: Explizite Endkunden-Wahl gegen ACCEPTED validieren. Ohne
+        // explizite Wahl bleibt der Top-Ordner Speicher-los (storageProvider
+        // == '') — kein Aregoland-Default. Der Nutzer bindet seinen eigenen
+        // Anbieter nachträglich über die Provider-Chain an.
         if (providerExplicit && !ACCEPTED_STORAGE_PROVIDERS.includes(storageProvider)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
@@ -10604,7 +10612,6 @@ const server = createServer(async (req, res) => {
           }));
           return;
         }
-        // Phase 1: für 'aregoland-hetzner' immer '{}' (S3-Creds aus Env).
         storageConfig = '{}';
       }
       const id = generateCloudFolderId();
