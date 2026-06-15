@@ -234,7 +234,16 @@ export async function getRoomsWithPending(): Promise<string[]> {
     }
   }
   // Datei-Queue (IndexedDB, 454by) — getAllKeys liefert nur nicht-leere Rooms.
-  for (const roomId of await idbAllRoomIdsWithFiles()) rooms.add(roomId);
+  // 454cb: Ein IndexedDB-Ausfall (Storage hart deaktiviert / bestimmte
+  // Privatmodi, indexedDB.open lehnt ab) darf NICHT die bereits gesammelten
+  // Text-Rooms mit verschlucken — sonst überspränge der globale Online-/
+  // Sichtbar-Flush auch wartenden Text. Bei IDB-Fehler auf 'nur Text-Rooms'
+  // degradieren (der per-Room 'connected'-Pfad flusht Text ohnehin direkt).
+  try {
+    for (const roomId of await idbAllRoomIdsWithFiles()) rooms.add(roomId);
+  } catch {
+    // IndexedDB nicht verfügbar — Text-Rooms bleiben erhalten.
+  }
   return [...rooms];
 }
 
@@ -256,6 +265,28 @@ export interface PendingFile {
   fileMime: string;
 }
 
+// Per-Room-Serialisierung der Datei-Queue-Mutationen (454cb): savePendingFile und
+// removePendingFiles machen read-modify-write mit einem await zwischen Lesen und
+// Schreiben. Liefen zwei davon gleichzeitig auf DENSELBEN Room, läsen beide
+// denselben Stand und der zweite Put überschriebe den ersten (Lost Update — genau
+// die 454br/454by-Fehlerklasse). Eine kleine Promise-Kette pro Room serialisiert
+// die Mutationen; Lese-Zugriffe (loadPendingFiles) bleiben ungebremst (eine
+// IDB-Transaktion liefert ohnehin einen konsistenten Schnappschuss).
+const fileQueueLocks = new Map<string, Promise<unknown>>();
+
+function withFileQueueLock<T>(roomId: string, op: () => Promise<T>): Promise<T> {
+  const prev = fileQueueLocks.get(roomId) ?? Promise.resolve();
+  // op() läuft erst, wenn der Vorgänger fertig ist — auch nach dessen Fehler.
+  const run = prev.then(op, op);
+  const tail = run.catch(() => {});
+  fileQueueLocks.set(roomId, tail);
+  // Lock-Eintrag aufräumen, sobald niemand mehr dahinter angehängt hat.
+  void tail.then(() => {
+    if (fileQueueLocks.get(roomId) === tail) fileQueueLocks.delete(roomId);
+  });
+  return run;
+}
+
 /** Lädt die Datei-Wiederhol-Queue für einen Room */
 export function loadPendingFiles(roomId: string): Promise<PendingFile[]> {
   return idbGetFiles(roomId);
@@ -267,27 +298,31 @@ export function loadPendingFiles(roomId: string): Promise<PendingFile[]> {
  * erlaubte Datei (5 MB) — ein false tritt nur noch bei echter Speicher-Erschöpfung
  * auf; dann bleibt es beim alten Verhalten (Datei-Bubble auf 'pending').
  */
-export async function savePendingFile(roomId: string, file: PendingFile): Promise<boolean> {
-  try {
-    const all = await idbGetFiles(roomId);
-    all.push(file);
-    await idbPutFiles(roomId, all);
-    return true;
-  } catch {
-    return false;
-  }
+export function savePendingFile(roomId: string, file: PendingFile): Promise<boolean> {
+  return withFileQueueLock(roomId, async () => {
+    try {
+      const all = await idbGetFiles(roomId);
+      all.push(file);
+      await idbPutFiles(roomId, all);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** Entfernt zugestellte Dateien aus der Wiederhol-Queue */
-export async function removePendingFiles(roomId: string, deliveredIds: string[]): Promise<void> {
-  const idSet = new Set(deliveredIds);
-  const remaining = (await idbGetFiles(roomId)).filter((p) => !idSet.has(p.msgId));
-  await idbPutFiles(roomId, remaining);
+export function removePendingFiles(roomId: string, deliveredIds: string[]): Promise<void> {
+  return withFileQueueLock(roomId, async () => {
+    const idSet = new Set(deliveredIds);
+    const remaining = (await idbGetFiles(roomId)).filter((p) => !idSet.has(p.msgId));
+    await idbPutFiles(roomId, remaining);
+  });
 }
 
 /** Löscht die gesamte Datei-Wiederhol-Queue eines Rooms */
 export function clearPendingFiles(roomId: string): Promise<void> {
-  return idbPutFiles(roomId, []);
+  return withFileQueueLock(roomId, () => idbPutFiles(roomId, []));
 }
 
 // ── Pending-Chat-Clear (Outbox für 'Für beide löschen' wenn Peer offline) ────
