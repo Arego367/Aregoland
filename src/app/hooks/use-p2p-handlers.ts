@@ -559,7 +559,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Leitung ODER offline gesendet). Eigene Queue, weil Dateien chunked über
         // sendFile laufen — sonst ginge eine vom Kind-Schutz blockierte Datei still
         // verloren. Gleiche Break-on-Fail-Semantik wie beim Text.
-        const pendingFiles = loadPendingFiles(roomId);
+        const pendingFiles = await loadPendingFiles(roomId);
         if (pendingFiles.length > 0) {
           const fileDelivered: string[] = [];
           for (const f of pendingFiles) {
@@ -569,7 +569,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           }
           if (fileDelivered.length > 0) {
             updateMessagesStatus(roomId, fileDelivered, 'delivered');
-            removePendingFiles(roomId, fileDelivered);
+            await removePendingFiles(roomId, fileDelivered);
             if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
               for (const msgId of fileDelivered) {
                 activeChatStatusRef.current(msgId, 'delivered');
@@ -589,8 +589,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Sitzung im localStorage), gäbe es ohne dies keinen Anstoß. Hier gehen wir
     // ALLE Rooms mit wartenden Nachrichten durch: verbundene sofort flushen,
     // unverbundene frisch anstoßen — deren 'connected' löst dann den Flush aus.
-    function flushAllPending() {
-      for (const roomId of getRoomsWithPending()) {
+    async function flushAllPending() {
+      for (const roomId of await getRoomsWithPending()) {
         if (manager.isConnected(roomId)) flushPending(roomId);
         else manager.ensureFreshConnection(roomId);
       }

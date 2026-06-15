@@ -1,5 +1,7 @@
 /** Persistente Chat-Liste + Nachrichtenverlauf — localStorage, kein Server */
 
+import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file-store';
+
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
 
 const CHATS_KEY = 'aregoland_chats';
@@ -222,18 +224,17 @@ export function clearPendingMessages(roomId: string): void {
  * Zurückkehren der Verbindung JEDE wartende Nachricht rausgeht, nicht nur die
  * Rooms, die zufällig gerade ein Status-Ereignis feuern.
  */
-export function getRoomsWithPending(): string[] {
+export async function getRoomsWithPending(): Promise<string[]> {
   const rooms = new Set<string>();
+  // Text-Queue (localStorage)
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(PENDING_FILE_PREFIX)) {
-      // 454br: auch Rooms mit wartenden Dateien anstoßen.
-      const roomId = key.slice(PENDING_FILE_PREFIX.length);
-      if (loadPendingFiles(roomId).length > 0) rooms.add(roomId);
-    } else if (key.startsWith(PENDING_PREFIX)) {
+    if (key.startsWith(PENDING_PREFIX)) {
       const roomId = key.slice(PENDING_PREFIX.length);
       if (loadPendingMessages(roomId).length > 0) rooms.add(roomId);
     }
   }
+  // Datei-Queue (IndexedDB, 454by) — getAllKeys liefert nur nicht-leere Rooms.
+  for (const roomId of await idbAllRoomIdsWithFiles()) rooms.add(roomId);
   return [...rooms];
 }
 
@@ -242,8 +243,10 @@ export function getRoomsWithPending(): string[] {
 // `sendFile` `false` liefert — P2P gerade nicht verbunden ODER Kind-fail-closed
 // (Datei über die ungeprüfte ECDH-Leitung blockiert). Ohne diese Queue ginge eine
 // vom Kind-Schutz blockierte Datei still verloren (kein Nachsenden, keine Anzeige).
-
-const PENDING_FILE_PREFIX = 'aregoland_pendfile_';
+//
+// 454by: Speicher ist jetzt IndexedDB statt localStorage — eine Base64-Datei bis
+// 5 MB (~6,7 MB Text) sprengt sonst das localStorage-Kontingent und ging still
+// verloren. Die Funktionen sind dadurch async; die Queue-Semantik bleibt gleich.
 
 export interface PendingFile {
   msgId: string;
@@ -254,25 +257,21 @@ export interface PendingFile {
 }
 
 /** Lädt die Datei-Wiederhol-Queue für einen Room */
-export function loadPendingFiles(roomId: string): PendingFile[] {
-  try {
-    return JSON.parse(localStorage.getItem(PENDING_FILE_PREFIX + roomId) ?? '[]');
-  } catch {
-    return [];
-  }
+export function loadPendingFiles(roomId: string): Promise<PendingFile[]> {
+  return idbGetFiles(roomId);
 }
 
 /**
- * Legt eine Datei in die Wiederhol-Queue (454br). Anders als Text kann eine Datei
- * groß sein (bis 5 MB) — übersteigt sie zusammen mit dem Verlauf das localStorage-
- * Kontingent, wird sie NICHT gequeued (kein Absturz; degradiert auf das alte
- * „einmal versucht"-Verhalten). Gibt true zurück, wenn das Vormerken geklappt hat.
+ * Legt eine Datei in die Wiederhol-Queue (454br/454by). Gibt true zurück, wenn das
+ * Vormerken geklappt hat. Mit IndexedDB (454by) fasst der Speicher auch die größte
+ * erlaubte Datei (5 MB) — ein false tritt nur noch bei echter Speicher-Erschöpfung
+ * auf; dann bleibt es beim alten Verhalten (Datei-Bubble auf 'pending').
  */
-export function savePendingFile(roomId: string, file: PendingFile): boolean {
+export async function savePendingFile(roomId: string, file: PendingFile): Promise<boolean> {
   try {
-    const all = loadPendingFiles(roomId);
+    const all = await idbGetFiles(roomId);
     all.push(file);
-    localStorage.setItem(PENDING_FILE_PREFIX + roomId, JSON.stringify(all));
+    await idbPutFiles(roomId, all);
     return true;
   } catch {
     return false;
@@ -280,16 +279,15 @@ export function savePendingFile(roomId: string, file: PendingFile): boolean {
 }
 
 /** Entfernt zugestellte Dateien aus der Wiederhol-Queue */
-export function removePendingFiles(roomId: string, deliveredIds: string[]): void {
+export async function removePendingFiles(roomId: string, deliveredIds: string[]): Promise<void> {
   const idSet = new Set(deliveredIds);
-  const remaining = loadPendingFiles(roomId).filter((p) => !idSet.has(p.msgId));
-  if (remaining.length === 0) localStorage.removeItem(PENDING_FILE_PREFIX + roomId);
-  else localStorage.setItem(PENDING_FILE_PREFIX + roomId, JSON.stringify(remaining));
+  const remaining = (await idbGetFiles(roomId)).filter((p) => !idSet.has(p.msgId));
+  await idbPutFiles(roomId, remaining);
 }
 
 /** Löscht die gesamte Datei-Wiederhol-Queue eines Rooms */
-export function clearPendingFiles(roomId: string): void {
-  localStorage.removeItem(PENDING_FILE_PREFIX + roomId);
+export function clearPendingFiles(roomId: string): Promise<void> {
+  return idbPutFiles(roomId, []);
 }
 
 // ── Pending-Chat-Clear (Outbox für 'Für beide löschen' wenn Peer offline) ────
@@ -319,7 +317,7 @@ export function clearPendingChatClear(roomId: string): void {
 export function clearChatLocal(roomId: string): void {
   clearHistory(roomId);
   clearPendingMessages(roomId);
-  clearPendingFiles(roomId);  // 454br
+  void clearPendingFiles(roomId);  // 454br/454by — async (IndexedDB), Cleanup
 }
 
 /** Prüft, ob ein Room speicherbar ist (1:1 oder Gruppe). */

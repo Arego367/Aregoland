@@ -1092,7 +1092,7 @@ export default function App() {
     // sobald die (geprüfte) Leitung steht. Klappt das Vormerken nicht (Datei zu groß
     // fürs Kontingent), bleibt es beim alten Verhalten — die Datei-Bubble steht dann
     // weiter auf 'pending'.
-    savePendingFile(roomId, { msgId, fileData, fileName, fileMime });
+    await savePendingFile(roomId, { msgId, fileData, fileName, fileMime });
     void sendMessageWakeup(me.deviceId, getSigningKey(me), data.id);
     return false;
   }, [manager, identity]);
