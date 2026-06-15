@@ -77,6 +77,10 @@ async function setupParticipant(
   identity: Identity,
   peerId: string,
   room: string,
+  // 454v: optional einen bekannten Kontakt vorab in den Kontakt-Store legen.
+  // Nötig, damit beim Kind das 454ar-Empfänger-Gate (Unbekannte werden verworfen)
+  // NICHT greift und allein das 454g-ECDH-Gate den Anruf fail-closed verwirft.
+  seedContacts: { deviceId: string; displayName: string }[] = [],
 ): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ permissions: ['camera', 'microphone'], ignoreHTTPSErrors: true });
 
@@ -104,11 +108,17 @@ async function setupParticipant(
   );
   await page.goto('/e2e-2ctx-blank');
 
-  await page.evaluate(async ({ identity, peerId, room }) => {
+  await page.evaluate(async ({ identity, peerId, room, seedContacts }) => {
     const { P2PManager } = await import('/src/app/lib/p2p-manager.ts');
     const { CallManager } = await import('/src/app/lib/call-manager.ts');
 
     localStorage.setItem('aregoland_identity', JSON.stringify({ ...identity, createdAt: new Date().toISOString() }));
+    if (seedContacts.length) {
+      // Minimaler Kontakt-Eintrag — für isUnknownSender (454ar) zählt nur die deviceId.
+      localStorage.setItem('aregoland_contacts', JSON.stringify(
+        seedContacts.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName, publicKeyJwk: {}, addedAt: new Date().toISOString() })),
+      ));
+    }
 
     const p2p = new P2PManager();
     p2p.setIdentityPayload(JSON.stringify(identity));
@@ -130,7 +140,7 @@ async function setupParticipant(
     w.__room = room;
     w.__send = (s: any) => p2p.sendCallSignal(room, s);
     p2p.connect(room);
-  }, { identity, peerId, room });
+  }, { identity, peerId, room, seedContacts });
 
   return { ctx, page };
 }
@@ -255,54 +265,67 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
     }
   });
 
-  test('Eltern-Kind frische Konten: Anruf bleibt auf BEIDEN Seiten aktiv (Aras 448au — verschwindet nicht beim Anrufer)', async ({ browser }) => {
-    // Frisches Eltern- + Kind-Konto. Das Kind trägt is_child + den Verwalter
-    // (guardians) — der Account-Stand nach dem Verknüpfen. Geprüft wird Aras'
-    // Symptom: Kind nimmt an, beim Anrufer verschwindet der Anruf. Hier muss er
-    // auf BEIDEN Seiten aktiv bleiben — in beide Anruf-Richtungen.
+  test('Eltern-Kind 454g: Kind klingelt NICHT über die ungeprüfte ECDH-Leitung (fail-closed, ein- UND ausgehend)', async ({ browser }) => {
+    // 454v — an 454g angepasst (vorher: „Anruf bleibt auf beiden Seiten aktiv",
+    // 448au). 454g (Kind-fail-closed) lässt ein Kind-Konto einen 1:1-Anruf NUR
+    // über die geprüfte Signal-Sitzung annehmen bzw. tätigen. Über die schwache
+    // ECDH-Erstkontakt-Leitung wird der Anruf-Offer fail-closed verworfen —
+    // eingehend in dispatchCallSignal, ausgehend in sendCallSignal. Der Harness
+    // baut bewusst nur eine ECDH-Sitzung auf (keine geprüfte Signal-Sitzung), also
+    // greift hier exakt dieser Schutz. Im echten Betrieb steht die geprüfte Linie
+    // dank 454k schon beim Kontakt-Pairing → das Kind klingelt dann normal (separat
+    // live bestätigt: 454s/454ab/454am). Die aktive-beidseitig-Anruf-Mechanik
+    // selbst (Aras 448au, „verschwindet nicht beim Anrufer") deckt der Erwachsenen-
+    // Audio-/Video-Test über GENAU denselben Code-Pfad weiter ab.
+    //
+    // Damit hier wirklich 454g (ECDH) der Grund ist und nicht das 454ar-Gate
+    // (Unbekannte werden beim Kind verworfen): das Kind trägt den Verwalter als
+    // bekannten Kontakt (seedContacts) → das 454ar-Gate lässt durch, allein das
+    // ECDH-Gate hält den Anruf zurück.
     const parentId = 'AC-ELTERN-EK';
     const childId = 'AC-KIND-EK';
     const room = [parentId, childId].sort().join(':');
 
-    // Richtung 1: Eltern ruft Kind an.
+    // Richtung 1: Eltern (Erwachsen) ruft Kind an → Offer kommt am Kind an, wird
+    // beim Empfangen aber fail-closed verworfen (dispatchCallSignal, 454g).
     {
       const parent = await setupParticipant(browser, { deviceId: parentId, displayName: 'Eltern' }, childId, room);
-      const child = await setupParticipant(browser, { deviceId: childId, displayName: 'Emma', is_child: true, guardians: [parentId] }, parentId, room);
+      const child = await setupParticipant(browser, { deviceId: childId, displayName: 'Emma', is_child: true, guardians: [parentId] }, parentId, room, [{ deviceId: parentId, displayName: 'Eltern' }]);
       try {
         expect(await waitP2PConnected(parent.page, 25_000), 'Eltern-Kind-P2P verbindet').toBe(true);
         expect(await waitP2PConnected(child.page, 25_000)).toBe(true);
 
         await startCall(parent.page, 'audio');
-        expect(await waitForState(child.page, 'incoming', 15_000)).toBe(true);
-        expect(await acceptCall(child.page, 12_000)).toBe(true);
-
-        expect(await waitForState(parent.page, 'active', 30_000), 'Eltern (Anrufer) bleibt aktiv').toBe(true);
-        expect(await waitForState(child.page, 'active', 30_000), 'Kind aktiv').toBe(true);
+        // Positiv-Signal: der Anruf wurde wirklich gestartet (Anrufer klingelt) …
+        expect(await waitForState(parent.page, 'ringing', 5_000), 'Eltern (Anrufer) startet den Anruf').toBe(true);
+        // … aber das Kind erreicht NIE 'incoming' — der Offer wird fail-closed verworfen.
+        expect(await waitForState(child.page, 'incoming', 6_000), 'Kind klingelt NICHT über ECDH (454g fail-closed)').toBe(false);
+        expect(await getState(child.page), 'Kind bleibt idle').toBe('idle');
 
         await parent.page.evaluate(() => (window as any).__cm.hangup());
-        await sleep(1200);
-        expect(await getState(parent.page)).toBe('idle');
-        expect(await getState(child.page)).toBe('idle');
       } finally {
         await parent.ctx.close();
         await child.ctx.close();
       }
     }
 
-    // Richtung 2: Kind ruft Eltern an.
+    // Richtung 2: Kind ruft Eltern an → der Offer wird schon beim SENDEN blockiert
+    // (sendCallSignal, 454g) → die Eltern bekommen nie ein 'incoming'.
     {
       const parent = await setupParticipant(browser, { deviceId: parentId, displayName: 'Eltern' }, childId, room);
-      const child = await setupParticipant(browser, { deviceId: childId, displayName: 'Emma', is_child: true, guardians: [parentId] }, parentId, room);
+      const child = await setupParticipant(browser, { deviceId: childId, displayName: 'Emma', is_child: true, guardians: [parentId] }, parentId, room, [{ deviceId: parentId, displayName: 'Eltern' }]);
       try {
         expect(await waitP2PConnected(parent.page, 25_000)).toBe(true);
         expect(await waitP2PConnected(child.page, 25_000)).toBe(true);
 
         await startCall(child.page, 'audio');
-        expect(await waitForState(parent.page, 'incoming', 15_000)).toBe(true);
-        expect(await acceptCall(parent.page, 12_000)).toBe(true);
+        // Das Kind startet den Anruf lokal (geht in 'ringing') …
+        expect(await waitForState(child.page, 'ringing', 5_000), 'Kind (Anrufer) startet den Anruf lokal').toBe(true);
+        // … aber der Offer geht nicht raus → die Eltern klingeln NICHT.
+        expect(await waitForState(parent.page, 'incoming', 6_000), 'Eltern klingeln NICHT — Kind-Offer über ECDH blockiert (454g)').toBe(false);
+        expect(await getState(parent.page), 'Eltern bleiben idle').toBe('idle');
 
-        expect(await waitForState(child.page, 'active', 30_000), 'Kind (Anrufer) bleibt aktiv').toBe(true);
-        expect(await waitForState(parent.page, 'active', 30_000), 'Eltern aktiv').toBe(true);
+        await child.page.evaluate(() => (window as any).__cm.hangup());
       } finally {
         await parent.ctx.close();
         await child.ctx.close();
