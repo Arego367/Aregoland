@@ -240,7 +240,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         activeChatHandlerRef.current!(stored);
         if (msg.senderMsgId) manager.sendReadReceipt(roomId, [msg.senderMsgId]);
       } else {
+        // 454n: Eine nachgesendete 1:1-Nachricht (ausgebliebene Empfangs-Quittung
+        // → Reconnect-Flush, 448ag) trägt DIESELBE msgId. Steht sie schon im
+        // Verlauf, ist sie ein Doppel — nicht erneut anhängen und keine Folge-
+        // Effekte (Ungelesen-Zähler, Toast, Benachrichtigung) auslösen. Der OFFENE
+        // Chat entdoppelt analog über die id-Prüfung im ChatScreen-Handler; nur der
+        // GESCHLOSSENE Pfad hatte diese Prüfung bisher nicht. Die Empfangs-Quittung
+        // an den Absender schickt der P2PManager unabhängig hiervon (sendDeliveryAck
+        // direkt nach messageCb), der Nachsende-Zyklus endet also trotzdem.
         const history = loadHistory(roomId);
+        if (history.some((m) => m.id === msgId)) return;
         history.push(stored);
         saveHistory(roomId, history);
       }
