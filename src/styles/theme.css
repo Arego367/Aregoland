@@ -362,16 +362,17 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* Light mode: remap hardcoded dark Tailwind utilities */
-html.light {
-  --bg-gray-900: #f9fafb;
-  --bg-gray-800: #f3f4f6;
-  --bg-gray-700: #e5e7eb;
-  --text-primary: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
-  --border-color: #e5e7eb;
-}
+/* Hinweis (454at): Hier stand früher ein html.light-Block, der 7 Legacy-Variablen
+   (--bg-gray-900/800/700, --text-primary, --text-secondary, --text-muted,
+   --border-color) auf feste Hell-Hex-Werte setzte. KEINE davon wird über var()
+   gelesen — die Hell-Modus-Umrechnung der hartkodierten Tailwind-Klassen läuft
+   ausschließlich über die `.bg-gray-*`/`.text-*`-Regeln im @layer base unten. Der
+   Block war also tot bis auf EINE schädliche Namens-Kollision: `--text-muted` (hell
+   #6b7280) überschrieb im Hell-Theme die aktive Farb-Rolle `--text-muted`
+   (Auto-Kontrast oklch, oben), die `--color-fg-muted` → `text-fg-muted` nutzt.
+   Folge: text-fg-muted lag im Hellen fest bei #6b7280 und fiel auf bg-surface-2
+   auf 4,24:1 (unter WCAG-AA 4,5:1). Block entfernt → die Rolle greift wieder
+   (hell oklch L 0.45 ≈ 5,7:1 auf bg-surface-2). Dunkel-Theme unberührt. */
 
 @layer base {
   * {
