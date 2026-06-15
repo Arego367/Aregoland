@@ -7,6 +7,7 @@ import {
   type ContactStatus,
   type StoredMessage,
   loadPendingMessages, removePendingMessages, savePendingMessage, updateMessagesStatus,
+  loadPendingFiles, removePendingFiles,
   getRoomsWithPending,
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
@@ -532,25 +533,48 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
 
         const pending = loadPendingMessages(roomId);
-        if (pending.length === 0) return;
+        if (pending.length > 0) {
+          // Reihenfolge wahren: bricht eine Nachricht ab, stoppen wir — der nächste
+          // Auslöser (Reconnect, App-Vordergrund, 'online') reicht den Rest nach.
+          const delivered: string[] = [];
+          for (const { msgId, text } of pending) {
+            const ok = await manager.send(roomId, text, msgId);
+            if (ok) delivered.push(msgId);
+            else break;
+          }
 
-        // Reihenfolge wahren: bricht eine Nachricht ab, stoppen wir — der nächste
-        // Auslöser (Reconnect, App-Vordergrund, 'online') reicht den Rest nach.
-        const delivered: string[] = [];
-        for (const { msgId, text } of pending) {
-          const ok = await manager.send(roomId, text, msgId);
-          if (ok) delivered.push(msgId);
-          else break;
+          if (delivered.length > 0) {
+            updateMessagesStatus(roomId, delivered, 'delivered');
+            removePendingMessages(roomId, delivered);
+
+            if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+              for (const msgId of delivered) {
+                activeChatStatusRef.current(msgId, 'delivered');
+              }
+            }
+          }
         }
 
-        if (delivered.length === 0) return;
-
-        updateMessagesStatus(roomId, delivered, 'delivered');
-        removePendingMessages(roomId, delivered);
-
-        if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
-          for (const msgId of delivered) {
-            activeChatStatusRef.current(msgId, 'delivered');
+        // 454br: Wartende Dateien nachreichen (Kind-fail-closed über ungeprüfte
+        // Leitung ODER offline gesendet). Eigene Queue, weil Dateien chunked über
+        // sendFile laufen — sonst ginge eine vom Kind-Schutz blockierte Datei still
+        // verloren. Gleiche Break-on-Fail-Semantik wie beim Text.
+        const pendingFiles = loadPendingFiles(roomId);
+        if (pendingFiles.length > 0) {
+          const fileDelivered: string[] = [];
+          for (const f of pendingFiles) {
+            const ok = await manager.sendFile(roomId, f.fileData, f.fileName, f.fileMime, f.msgId);
+            if (ok) fileDelivered.push(f.msgId);
+            else break;
+          }
+          if (fileDelivered.length > 0) {
+            updateMessagesStatus(roomId, fileDelivered, 'delivered');
+            removePendingFiles(roomId, fileDelivered);
+            if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+              for (const msgId of fileDelivered) {
+                activeChatStatusRef.current(msgId, 'delivered');
+              }
+            }
           }
         }
       } finally {

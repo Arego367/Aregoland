@@ -759,6 +759,19 @@ export class P2PManager {
     return level === 'changed';
   }
 
+  /**
+   * 454br: ECDH→Signal-Konvergenz ist KEIN neues 'connected'-Ereignis — der Kanal
+   * war schon offen, der Reconnect-Flush in use-p2p-handlers feuert also nicht. Eine
+   * über die ungeprüfte ECDH-Leitung still zurückgehaltene Kind-Nachricht/-Datei
+   * (childChatFailClosed) bliebe sonst hängen, bis ein unabhängiges Online-/Sichtbar-
+   * Ereignis flusht. Beim Hochstufen auf die geprüfte Signal-Linie stoßen wir den
+   * bestehenden 'connected'-Flush-Pfad daher selbst an — deferred, um die laufende
+   * Nachrichten-/Handshake-Verarbeitung nicht zu unterbrechen.
+   */
+  private flushAfterSignalConverged(roomId: string): void {
+    setTimeout(() => this.statusCb?.(roomId, 'connected', null), 0);
+  }
+
   async send(roomId: string, text: string, msgId?: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
@@ -1484,6 +1497,7 @@ export class P2PManager {
           // 449d: Beleg, dass der Responder aus der eingehenden Signal-Nachricht
           // konvergiert (statt auf ECDH zu bleiben).
           console.debug(`[P2P] Signal-Session als Responder aus eingehender {t:'sig'}-Nachricht abgeleitet (${c.roomId})`);
+          this.flushAfterSignalConverged(c.roomId);  // 454br
         }
       }
       if (c.signalSession) {
@@ -1910,6 +1924,8 @@ export class P2PManager {
                       // SEINE Session ab → beide durchgängig Signal statt der
                       // Responder bleibt auf ECDH (Punkt 1 aus 449).
                       void this.sendIdHandshake(c);
+                      this.flushAfterSignalConverged(c.roomId);  // 454br
+
                     }
                   }
                 } catch { /* ignorieren → ECDH-Fallback */ }

@@ -73,7 +73,7 @@ import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
   removePersistedChat, clearChatUnread, getTotalUnread,
   loadHistory, saveHistory, type StoredMessage,
-  savePendingMessage, updateMessagesStatus,
+  savePendingMessage, savePendingFile, updateMessagesStatus,
   savePendingChatClear, clearChatLocal,
   loadContactStatuses, setContactStatus, deleteContactStatus,
   type ContactStatus,
@@ -1083,7 +1083,18 @@ export default function App() {
     }
     const roomId = data.roomId;
     if (!roomId.includes(':')) return false;
-    return manager.sendFile(roomId, fileData, fileName, fileMime, msgId);
+    const sent = await manager.sendFile(roomId, fileData, fileName, fileMime, msgId);
+    if (sent) return true;
+    // 454br: Datei NICHT still verlieren — wie eine Text-Nachricht in die Wiederhol-
+    // Queue legen und den Empfänger wecken. Greift im Kind-fail-closed-Fall (Datei
+    // über die ungeprüfte ECDH-Leitung blockiert) UND wenn P2P gerade nicht
+    // verbunden ist. Der Reconnect-/Online-/Signal-Konvergenz-Flush sendet sie nach,
+    // sobald die (geprüfte) Leitung steht. Klappt das Vormerken nicht (Datei zu groß
+    // fürs Kontingent), bleibt es beim alten Verhalten — die Datei-Bubble steht dann
+    // weiter auf 'pending'.
+    savePendingFile(roomId, { msgId, fileData, fileName, fileMime });
+    void sendMessageWakeup(me.deviceId, getSigningKey(me), data.id);
+    return false;
   }, [manager, identity]);
 
   /** Sendet ein Edit-Signal an den Peer */

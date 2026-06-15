@@ -223,13 +223,73 @@ export function clearPendingMessages(roomId: string): void {
  * Rooms, die zufällig gerade ein Status-Ereignis feuern.
  */
 export function getRoomsWithPending(): string[] {
-  const rooms: string[] = [];
+  const rooms = new Set<string>();
   for (const key of Object.keys(localStorage)) {
-    if (!key.startsWith(PENDING_PREFIX)) continue;
-    const roomId = key.slice(PENDING_PREFIX.length);
-    if (loadPendingMessages(roomId).length > 0) rooms.push(roomId);
+    if (key.startsWith(PENDING_FILE_PREFIX)) {
+      // 454br: auch Rooms mit wartenden Dateien anstoßen.
+      const roomId = key.slice(PENDING_FILE_PREFIX.length);
+      if (loadPendingFiles(roomId).length > 0) rooms.add(roomId);
+    } else if (key.startsWith(PENDING_PREFIX)) {
+      const roomId = key.slice(PENDING_PREFIX.length);
+      if (loadPendingMessages(roomId).length > 0) rooms.add(roomId);
+    }
   }
-  return rooms;
+  return [...rooms];
+}
+
+// ── Pending-Datei-Queue (Sender-seitige Offline/blockiert-Warteschlange, 454br) ──
+// Wie die Text-Queue, aber für Dateien/Bilder/Sprachnachrichten. Greift, wenn
+// `sendFile` `false` liefert — P2P gerade nicht verbunden ODER Kind-fail-closed
+// (Datei über die ungeprüfte ECDH-Leitung blockiert). Ohne diese Queue ginge eine
+// vom Kind-Schutz blockierte Datei still verloren (kein Nachsenden, keine Anzeige).
+
+const PENDING_FILE_PREFIX = 'aregoland_pendfile_';
+
+export interface PendingFile {
+  msgId: string;
+  /** Base64-Daten ohne data:-Präfix — genau wie an `sendFile` übergeben. */
+  fileData: string;
+  fileName: string;
+  fileMime: string;
+}
+
+/** Lädt die Datei-Wiederhol-Queue für einen Room */
+export function loadPendingFiles(roomId: string): PendingFile[] {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_FILE_PREFIX + roomId) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Legt eine Datei in die Wiederhol-Queue (454br). Anders als Text kann eine Datei
+ * groß sein (bis 5 MB) — übersteigt sie zusammen mit dem Verlauf das localStorage-
+ * Kontingent, wird sie NICHT gequeued (kein Absturz; degradiert auf das alte
+ * „einmal versucht"-Verhalten). Gibt true zurück, wenn das Vormerken geklappt hat.
+ */
+export function savePendingFile(roomId: string, file: PendingFile): boolean {
+  try {
+    const all = loadPendingFiles(roomId);
+    all.push(file);
+    localStorage.setItem(PENDING_FILE_PREFIX + roomId, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Entfernt zugestellte Dateien aus der Wiederhol-Queue */
+export function removePendingFiles(roomId: string, deliveredIds: string[]): void {
+  const idSet = new Set(deliveredIds);
+  const remaining = loadPendingFiles(roomId).filter((p) => !idSet.has(p.msgId));
+  if (remaining.length === 0) localStorage.removeItem(PENDING_FILE_PREFIX + roomId);
+  else localStorage.setItem(PENDING_FILE_PREFIX + roomId, JSON.stringify(remaining));
+}
+
+/** Löscht die gesamte Datei-Wiederhol-Queue eines Rooms */
+export function clearPendingFiles(roomId: string): void {
+  localStorage.removeItem(PENDING_FILE_PREFIX + roomId);
 }
 
 // ── Pending-Chat-Clear (Outbox für 'Für beide löschen' wenn Peer offline) ────
@@ -259,6 +319,7 @@ export function clearPendingChatClear(roomId: string): void {
 export function clearChatLocal(roomId: string): void {
   clearHistory(roomId);
   clearPendingMessages(roomId);
+  clearPendingFiles(roomId);  // 454br
 }
 
 /** Prüft, ob ein Room speicherbar ist (1:1 oder Gruppe). */
