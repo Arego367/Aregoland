@@ -767,10 +767,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 bestehen (also nur auf dem Verwalter-Gerät). */}
             {revocableChildren.length > 0 && (
               <div className="mt-6">
-                <p className="text-xs font-medium text-gray-300 px-1 mb-1.5">
+                <p className="text-xs font-medium text-fg-muted px-1 mb-1.5">
                   {t('contactDetail.revokeAtChildSection')}
                 </p>
-                <div className="rounded-xl bg-gray-800/60 border border-gray-700 divide-y divide-gray-700 overflow-hidden">
+                <div className="rounded-xl bg-surface-2 border border-line divide-y divide-line overflow-hidden">
                   {revocableChildren.map((rc) => (
                     <ActionRow
                       key={rc.childId}
@@ -778,7 +778,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                       iconTone="accent"
                       title={rc.name}
                       subtitle={t('contactDetail.revokeAtChildAllowed', { contact: sharedName })}
-                      actionLabel={t('contactDetail.revokeAtChildAction')}
+                      actionLabel={t('contactDetail.revokeAtChildActionShort')}
                       actionAriaLabel={t('contactDetail.revokeAtChildActionFor', { child: rc.name })}
                       actionVariant="danger"
                       onAction={() => setRevokeTarget({ childId: rc.childId, name: rc.name })}

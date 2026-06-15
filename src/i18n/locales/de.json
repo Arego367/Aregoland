@@ -481,6 +481,7 @@
     "revokeAtChildAllowed": "{{contact}} darf anrufen",
     "revokeAtChildHint": "Du hast diesem Kontakt erlaubt, dein Kind anzurufen. Hier kannst du die Erlaubnis wieder zurücknehmen.",
     "revokeAtChildAction": "Freigabe zurücknehmen",
+    "revokeAtChildActionShort": "Zurücknehmen",
     "revokeAtChildActionFor": "Freigabe für {{child}} zurücknehmen",
     "revokeAtChildConfirmTitle": "Freigabe zurücknehmen?",
     "revokeAtChildConfirmBody": "{{contact}} wird als erlaubter Anrufer für {{child}} zurückgenommen. Die Erlaubnis wird nicht mehr verlängert und läuft aus.",
