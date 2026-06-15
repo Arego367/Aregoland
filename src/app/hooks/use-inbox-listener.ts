@@ -347,15 +347,33 @@ export function useInboxListener(args: InboxListenerArgs) {
           const familyContactsList = (Array.isArray(msg.family_contacts) ? msg.family_contacts : []) as Array<{
             deviceId?: string; displayName?: string; publicKeyJwk?: JsonWebKey; al_id?: string;
           }>;
-          const syncFamilyContacts = () => {
+          const syncFamilyContacts = async () => {
             if (!identity || familyContactsList.length === 0) return;
             const existingContacts = loadContacts();
             let changed = false;
             for (const fc of familyContactsList) {
               if (!fc.deviceId || fc.deviceId === identity.deviceId) continue;
               // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als guardians-genehmigt (Aufgabe 1021k).
+              // markVerwalterApproved hängt an der Arego-ID (nicht am Schlüssel) und
+              // bleibt unberührt — die FSK-Berechtigung ist die ID-basierte Server-Linie.
               markVerwalterApproved(fc.deviceId);
-              const familyKey = fc.publicKeyJwk ?? getLearnedIdentityKey(fc.deviceId);
+              // 454ax: Der vom Server gelieferte Verwalter-/Familien-Schlüssel wird
+              // NICHT mehr ungeprüft übernommen. Da die Arego-ID der Fingerabdruck des
+              // Identitäts-Schlüssels ist, lokal nachrechnen (isKeySelfCertifying) —
+              // sonst könnte ein gekaperter Server unter der echten ID des Verwalters
+              // seinen EIGENEN Schlüssel unterschieben und damit die Wurzel der
+              // Kind-Vertrauenskette fälschen (454af prüft den freigegebenen Kontakt
+              // gegen die Verwalter-Signatur; ein gefälschter Verwalter-Schlüssel
+              // höhlte das aus). fail-closed wie 454af: ein server-gelieferter
+              // Schlüssel zählt nur, wenn er self-zertifiziert; sonst greift der beim
+              // Lernen bereits geprüfte gelernte Schlüssel, und fehlt auch der, wird
+              // KEIN Kontakt/Chat angelegt (Legacy-48-Bit fällt hier ebenfalls durch).
+              const serverKeyOk = fc.publicKeyJwk
+                ? await isKeySelfCertifying(fc.deviceId, fc.publicKeyJwk)
+                : false;
+              const familyKey = serverKeyOk
+                ? fc.publicKeyJwk
+                : getLearnedIdentityKey(fc.deviceId);
               // 417k: Anzeige-Name → echter Name, sonst öffentliche AL-ID, erst
               // zuletzt die interne Geräte-ID. So sieht das Kind seinen Verwalter
               // als „AL-…" statt als langer Hex-Geräte-ID, bis der echte Name über
@@ -427,7 +445,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 417d: Nach dem Lernen einen zweiten Familien-Kontakt-Lauf — ein
               // Verwalter, dessen Schlüssel erst in diesem auth_ok kam, erscheint
               // jetzt sofort statt erst beim nächsten Reconnect.
-              syncFamilyContacts();
+              await syncFamilyContacts();
             })();
           }
 
@@ -462,7 +480,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Synchroner Erst-Lauf der Familien-Kontakt-Anlage (Schlüssel aus
           // früheren Sitzungen). Der zweite Lauf nach dem `msg.keys`-Lernen oben
           // fängt Schlüssel ab, die erst in diesem auth_ok kamen (417d).
-          syncFamilyContacts();
+          void syncFamilyContacts();
 
           // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
           if (identity && msg.is_child) {

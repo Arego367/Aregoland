@@ -1851,15 +1851,32 @@ export class P2PManager {
         if (msg.t === 'id') {
           try {
             const info = JSON.parse(text) as P2PIdentityInfo;
-            if (info.deviceId && info.displayName && info.publicKeyJwk)
+            // 454ax: Bevor irgendetwas aus dem id-Handshake als Kontakt gespeichert
+            // (contactCb → onContactDiscovered → saveContact) oder der Identitäts-
+            // Schlüssel gelernt wird, self-zertifizierend nachrechnen, dass der
+            // gelieferte Schlüssel wirklich zur behaupteten Arego-ID gehört
+            // (Fingerabdruck == ID). Solange die Sitzung noch die schwache ECDH-
+            // Erstkontakt-Leitung ist, könnte ein gekaperter Server sonst einen
+            // fremden Schlüssel unter fremder ID unterschieben — gleiche Klasse wie
+            // 454r (Karten-Pfade) / 454af (Verwalter-Freigabe). fail-closed: bei
+            // Abweichung oder Legacy-48-Bit-ID weder Kontakt speichern noch lernen.
+            // (Der starke Signal-Bündel-Pfad unten prüft separat über verifyPeerBundle.)
+            let idSelfCertified = false;
+            if (info.deviceId && info.publicKeyJwk) {
+              try {
+                const { isKeySelfCertifying } = await import('@/app/lib/learned-identity-keys');
+                idSelfCertified = await isKeySelfCertifying(info.deviceId, info.publicKeyJwk);
+              } catch { idSelfCertified = false; }
+            }
+            if (idSelfCertified && info.deviceId && info.displayName && info.publicKeyJwk)
               this.contactCb?.(info);
             // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
             // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
             // Cloud braucht ihn, um eine Datei verschlüsselt für ein Haus-
             // Mitglied abzulegen, ohne ihn aus dem Server-Verzeichnis zu ziehen.
-            // Nur lernen, wenn die behauptete ID die erwartete Pair-Room-
-            // Gegenseite ist; der Schlüssel self-zertifiziert ohnehin an die ID.
-            if (info.deviceId && info.publicKeyJwk) {
+            // Nur lernen, wenn der Schlüssel self-zertifiziert (454ax) UND die
+            // behauptete ID die erwartete Pair-Room-Gegenseite ist.
+            if (idSelfCertified && info.deviceId && info.publicKeyJwk) {
               const peerId = this.peerForRoom(c.roomId) || info.deviceId;
               if (peerId === info.deviceId) {
                 try {
