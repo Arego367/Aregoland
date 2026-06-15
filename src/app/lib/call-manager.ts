@@ -10,8 +10,18 @@
  * ICE Candidates laufen ueber den verschluesselten DataChannel,
  * NICHT ueber den Signaling-Server.
  *
- * State-Machine: idle → ringing → connecting → active → ended
+ * State-Machine:
+ *   Anrufer:    idle → ringing → connecting → active → ended
+ *   Angerufener: idle → incoming → connecting → active → ended
+ * 'active' wird erst beim ECHTEN Verbindungs-Ereignis bestätigt
+ * (connectionState 'connected' bzw. iceConnectionState 'connected'/'completed'),
+ * NICHT schon beim SDP-Austausch — sonst zeigt die Oberfläche „verbunden",
+ * während ICE/DTLS noch laufen (454d, Befund 2).
  * 30s Klingel-Timeout: kein Abnehmen → ended + hangup senden.
+ * Reconnect (454d, Befund 1): 'disconnected' ist meist nur ein kurzer Aussetzer
+ * (Paketverlust, WLAN↔Mobilfunk). Wir legen NICHT sofort auf, sondern geben eine
+ * Frist + stoßen anrufer-seitig einen ICE-Neustart an. Nur 'failed' und das
+ * Verstreichen der Frist sind endgültig.
  *
  * Nutzung:
  *   const cm = new CallManager();
@@ -44,6 +54,15 @@ type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
 export const RING_TIMEOUT_MS = 30_000;
+// 454d — Verbindungsaufbau-Watchdog: So lange warten wir nach dem SDP-Austausch
+// auf das echte 'connected', bevor der Aufbau als gescheitert gilt. Schützt vor
+// einem ewigen Hängen in 'connecting', falls ICE/DTLS nie zustande kommt.
+const CONNECT_TIMEOUT_MS = 30_000;
+// 454d — Reconnect-Frist: Meldet die Medienverbindung 'disconnected', legen wir
+// NICHT sofort auf, sondern geben dem ICE-Stack — plus einem ICE-Neustart auf
+// Anrufer-Seite — so lange Zeit, sich zu erholen. Verstreicht die Frist ohne
+// 'connected', gilt der Anruf als verloren.
+const RECONNECT_GRACE_MS = 15_000;
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
@@ -67,6 +86,15 @@ export class CallManager {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private localDeviceId: string | null = null;
   private peerDeviceId: string | null = null;
+  // 454d — Watchdog für den Verbindungsaufbau ('connecting' → 'active') und die
+  // Reconnect-Frist bei 'disconnected'. Beide laufen nie gleichzeitig: der
+  // Connect-Watchdog vor dem ersten 'connected', die Reconnect-Frist erst danach.
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  // 454d — true, wenn wir den Anruf gestartet haben (Anrufer). Nur der Anrufer
+  // stößt bei einem Verbindungsabbruch den ICE-Neustart an — so kann es keine
+  // gleichzeitigen Neustarts beider Seiten (Glare) geben.
+  private isCaller = false;
 
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
@@ -125,6 +153,7 @@ export class CallManager {
 
     this.sendSignal = send;
     this.type = type;
+    this.isCaller = true; // 454d — nur der Anrufer macht den ICE-Neustart
     this.cameraUnavailable = false;
     this.setState('ringing');
 
@@ -192,6 +221,24 @@ export class CallManager {
   }
 
   private async handleOffer(signal: CallSignal): Promise<void> {
+    // 454d — Renegotiation (Antwort auf einen ICE-Neustart nach Netzwechsel):
+    // Läuft bereits ein Anruf mit bestehendem PC, ist dieser Offer KEIN neuer
+    // Anruf, sondern ein erneuter SDP-Austausch zur Wiederherstellung der
+    // Medienverbindung. Nur Remote-Description aktualisieren und mit einer Answer
+    // antworten — kein Klingeln, kein State-Wechsel, kein Busy-Hangup.
+    if (this.pc && (this.state === 'active' || this.state === 'connecting')) {
+      try {
+        await this.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp! });
+        const answer = await this.pc.createAnswer();
+        await this.pc.setLocalDescription(answer);
+        console.log('[CallManager] Renegotiation — Answer auf ICE-Neustart-Offer');
+        this.enqueueSignal({ _t: 'call', action: 'answer', callType: this.type, sdp: answer.sdp });
+      } catch (err) {
+        console.warn('[CallManager] Renegotiation (Offer) fehlgeschlagen:', err);
+      }
+      return;
+    }
+
     if (this.state === 'ringing' && this.localDeviceId && this.peerDeviceId) {
       // Glare: beide Seiten rufen gleichzeitig an.
       // Niedrigere Arego-ID gewinnt als Caller, hoehere wird Callee.
@@ -219,6 +266,7 @@ export class CallManager {
     }
 
     this.type = signal.callType;
+    this.isCaller = false; // 454d — wir nehmen entgegen, sind also Angerufener
     this.setState('incoming');
     this.pendingIceCandidates = [];
 
@@ -276,7 +324,11 @@ export class CallManager {
       console.log('[CallManager] Answer erstellt — SDP:', answer.sdp?.length, 'chars');
       this.enqueueSignal({ _t: 'call', action: 'answer', callType: this.type, sdp: answer.sdp });
 
-      this.setState('active');
+      // 454d (Befund 2): NICHT sofort 'active' — die Medienverbindung steht erst
+      // nach ICE/DTLS. Im 'connecting' bleiben (aus dem setState oben); das echte
+      // Verbindungs-Ereignis stuft in onMediaConnected auf 'active'. Watchdog
+      // beendet einen ewig hängenden Aufbau.
+      this.startConnectTimeout();
       this.emitStreams();
     } catch (err) {
       console.error('[CallManager] acceptCall FEHLER:', err);
@@ -286,20 +338,42 @@ export class CallManager {
   }
 
   private async handleAnswer(signal: CallSignal): Promise<void> {
-    if (!this.pc || this.state !== 'ringing') {
-      console.warn('[CallManager] Answer ignoriert — State:', this.state);
+    if (!this.pc) {
+      console.warn('[CallManager] Answer ignoriert — kein PC');
       return;
     }
 
-    this.clearRingTimeout();
-
-    try {
-      console.log('[CallManager] Answer empfangen — SDP:', signal.sdp?.length, 'chars');
-      await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
-      this.setState('active');
-    } catch (err) {
-      console.error('[CallManager] Answer verarbeiten FEHLER:', err);
+    // Initialer Answer (Anrufer wartet im 'ringing'): Die Aushandlung ist
+    // abgeschlossen, aber die Medienverbindung steht noch NICHT — auf das echte
+    // 'connected' warten (onMediaConnected stuft auf 'active'). Vorher wurde hier
+    // sofort 'active' gesetzt, wodurch die Oberfläche „verbunden" zeigte, bevor
+    // ICE/DTLS fertig waren (454d, Befund 2).
+    if (this.state === 'ringing') {
+      this.clearRingTimeout();
+      try {
+        console.log('[CallManager] Answer empfangen — SDP:', signal.sdp?.length, 'chars');
+        await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
+        this.setState('connecting');
+        this.startConnectTimeout();
+      } catch (err) {
+        console.error('[CallManager] Answer verarbeiten FEHLER:', err);
+      }
+      return;
     }
+
+    // 454d — Renegotiation-Answer (Antwort der Gegenseite auf unseren ICE-Neustart):
+    // PC steht bereits, nur die Remote-Description aktualisieren — kein State-Wechsel.
+    if (this.state === 'connecting' || this.state === 'active') {
+      try {
+        await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
+        console.log('[CallManager] Renegotiation-Answer angewandt');
+      } catch (err) {
+        console.warn('[CallManager] Renegotiation (Answer) fehlgeschlagen:', err);
+      }
+      return;
+    }
+
+    console.warn('[CallManager] Answer ignoriert — State:', this.state);
   }
 
   private async handleIce(signal: CallSignal): Promise<void> {
@@ -444,21 +518,104 @@ export class CallManager {
       }
     };
 
-    // Verbindungsstatus ueberwachen
+    // Verbindungsstatus ueberwachen. connectionState ist der maßgebliche Layer
+    // für Auf-/Abbau (wie p2p-manager.ts); iceConnectionState dient zusätzlich
+    // als plattform-robustes 'verbunden'-Signal.
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       console.log('[CallManager] PC connectionState:', s);
-      if (s === 'connected' && this.state === 'connecting') {
-        this.setState('active');
-      }
-      if (s === 'disconnected' || s === 'failed') {
+      if (s === 'connected') {
+        this.onMediaConnected();
+      } else if (s === 'failed') {
+        // 454d (Befund 1): 'failed' ist endgültig — beenden.
+        console.log('[CallManager] Verbindung endgültig fehlgeschlagen — beenden');
         this.cleanup();
+      } else if (s === 'disconnected') {
+        // 454d (Befund 1): 'disconnected' ist meist nur ein kurzer Aussetzer.
+        // NICHT sofort auflegen — Frist + ICE-Neustart (Anrufer).
+        this.beginReconnect();
       }
     };
 
     pc.oniceconnectionstatechange = () => {
-      console.log('[CallManager] PC iceConnectionState:', pc.iceConnectionState);
+      const ice = pc.iceConnectionState;
+      console.log('[CallManager] PC iceConnectionState:', ice);
+      // 454d (Befund 2): Zusätzliches, plattform-robustes 'verbunden'-Signal —
+      // manche Umgebungen melden iceConnection zuverlässiger als connectionState.
+      // NUR Aufstufung; Abbau/Reconnect entscheidet allein connectionState oben.
+      if (ice === 'connected' || ice === 'completed') this.onMediaConnected();
     };
+  }
+
+  /**
+   * 454d — Echte Medienverbindung steht (ICE/DTLS fertig). Stuft einen noch
+   * laufenden Aufbau ('connecting') auf 'active' und räumt beide Watchdogs ab.
+   * Mehrfach-Aufrufe (connectionState + iceConnectionState, Reconnect-Erholung)
+   * sind unschädlich.
+   */
+  private onMediaConnected(): void {
+    this.clearConnectTimeout();
+    this.clearReconnect();
+    if (this.state === 'connecting') this.setState('active');
+  }
+
+  /**
+   * 454d — Reconnect bei 'disconnected'. Startet eine einmalige Frist; erholt
+   * sich die Verbindung bis dahin nicht (kein 'connected'), wird aufgelegt. Der
+   * Anrufer stößt zusätzlich sofort einen ICE-Neustart an — der holt bei einem
+   * echten Pfadwechsel (WLAN↔Mobilfunk) neue Kandidaten, die ein bloßes Warten
+   * nicht liefern würde. Der Anruf bleibt währenddessen optimistisch 'active'
+   * (die meisten Aussetzer erholen sich in 1-2 s — kein UI-Flackern).
+   */
+  private beginReconnect(): void {
+    if (this.state === 'idle' || this.state === 'ended') return;
+    if (this.reconnectTimer) return; // läuft bereits
+    console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.state === 'idle' || this.state === 'ended') return;
+      if (this.pc?.connectionState === 'connected') return; // doch noch erholt
+      console.log('[CallManager] Reconnect-Frist abgelaufen — Anruf beenden');
+      this.cleanup();
+    }, RECONNECT_GRACE_MS);
+    if (this.isCaller) void this.attemptIceRestart();
+  }
+
+  /**
+   * 454d — ICE-Neustart auf Anrufer-Seite: neuen Offer mit `iceRestart` erzeugen
+   * und über den Signal-Kanal nachreichen. Die Gegenseite beantwortet ihn im
+   * Renegotiation-Zweig von handleOffer. Best-effort — die Reconnect-Frist ist
+   * der Auffangschirm, falls der Neustart nicht durchkommt.
+   */
+  private async attemptIceRestart(): Promise<void> {
+    if (!this.pc) return;
+    try {
+      const offer = await this.pc.createOffer({ iceRestart: true });
+      await this.pc.setLocalDescription(offer);
+      console.log('[CallManager] ICE-Neustart — neuer Offer');
+      this.enqueueSignal({ _t: 'call', action: 'offer', callType: this.type, sdp: offer.sdp });
+    } catch (err) {
+      console.warn('[CallManager] ICE-Neustart fehlgeschlagen:', err);
+    }
+  }
+
+  private startConnectTimeout(): void {
+    this.clearConnectTimeout();
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = null;
+      if (this.state === 'connecting') {
+        console.log('[CallManager] Verbindungsaufbau-Timeout — Anruf beenden');
+        this.cleanup();
+      }
+    }, CONNECT_TIMEOUT_MS);
+  }
+
+  private clearConnectTimeout(): void {
+    if (this.connectTimer) { clearTimeout(this.connectTimer); this.connectTimer = null; }
+  }
+
+  private clearReconnect(): void {
+    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
   }
 
   // ── Cleanup ───────────────────────────────────────────────────────────
@@ -466,7 +623,10 @@ export class CallManager {
   /** Alles aufraeumen: Tracks stoppen, PC schliessen, State → ended → idle. */
   private cleanup(): void {
     this.clearRingTimeout();
+    this.clearConnectTimeout();
+    this.clearReconnect();
     this.clearOutgoing();
+    this.isCaller = false;
     this.media.cleanup();
     this.pc?.close();
     this.pc = null;
