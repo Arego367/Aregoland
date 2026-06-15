@@ -247,48 +247,15 @@ export default function App() {
   const manager = managerRef.current;
 
   // ── Zentrale Logik: Kontakt wurde vom Peer entfernt ─────────────────────────
-  const handleContactRemovedByPeer = useCallback((deviceId: string, displayName: string, roomId: string | null) => {
-    // Status auf 'removed' setzen — Chat bleibt sichtbar, aber gesperrt
-    updateContactStatus(deviceId, 'removed');
-
-    // System-Nachricht in Chat-History schreiben
-    if (roomId) {
-      const history = loadHistory(roomId);
-      history.push({
-        id: `sys-${Date.now()}`,
-        text: `${displayName} hat dich aus den Kontakten entfernt.`,
-        sender: 'them',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        status: 'read',
-        type: 'text',
-      });
-      saveHistory(roomId, history);
-    }
-
-    // Kontakt aus Kontaktliste entfernen (aber PersistedChat bleibt!)
-    removeContact(deviceId);
-    setContactsVersion((v) => v + 1);
-    setChatListVersion((v) => v + 1);
-    setOnlineContacts((prev) => { const next = new Set(prev); next.delete(deviceId); return next; });
-
-    // P2P-Verbindung trennen
-    if (roomId) manager.disconnect(roomId);
-
-    // In-App Toast + Browser-Notification
-    setToast({ text: `${displayName} hat dich aus den Kontakten entfernt`, type: 'warning' });
-    if ('Notification' in window && Notification.permission === 'granted') {
-      try {
-        const ns = JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}');
-        if (ns.push ?? true) {
-          new Notification('Kontakt entfernt', {
-            body: `${displayName} hat dich aus den Kontakten entfernt`,
-            icon: '/favicon.ico',
-            tag: `aregoland-remove-${deviceId}`,
-          });
-        }
-      } catch {}
-    }
-  }, [manager, updateContactStatus]);
+  const handleContactRemovedByPeer = useCallback((_deviceId: string, _displayName: string, _roomId: string | null) => {
+    // 454az: Block/Entfernen wirkt STILL — der Entfernte bekommt KEINERLEI Rückmeldung
+    // (kein Toast, keine Benachrichtigung, keine System-Nachricht im Chat, keine
+    // Chat-Sperre). Für ihn sieht alles normal aus („du weißt es einfach nicht").
+    // Die Wirkung der Entfernung liegt allein beim Entferner: dessen Gerät verwirft
+    // eingehende Nachrichten/Anrufe still (shouldDropIncomingFrom, 454ar). Der frühere
+    // „X hat dich entfernt"-Hinweis (Toast/Notification/System-Nachricht/Lock) ist
+    // damit das Block-Rückmelde-System, das hier app-weit rausfällt.
+  }, []);
 
   // ── P2P-Manager-Callbacks registrieren ─────────────────────────────────────
   // P2P-Messages, Calls, Calendar-Invites, Tasks, Groups, Contact-Discover/-Removed.
@@ -759,17 +726,9 @@ export default function App() {
       }
     }
 
-    // Lesebestätigungen für alle ungelesenen Nachrichten von "them" senden
-    if (data.roomId.includes(':')) {
-      const history = loadHistory(data.roomId);
-      const unreadTheirIds = history
-        .filter((m) => m.sender === 'them' && m.status !== 'read')
-        .map((m) => m.id);
-      if (unreadTheirIds.length > 0) {
-        // Kurz warten bis Verbindung steht
-        setTimeout(() => manager.sendReadReceipt(data.roomId, unreadTheirIds), 500);
-      }
-    }
+    // 454az: KEINE Lesebestätigung mehr an die Gegenseite — das ganze Lese-/Zustell-
+    // Quittungs-System ist app-weit entfernt. „Ist die Nachricht angekommen oder
+    // nicht — du weißt es einfach nicht. Willst du's wissen, ruf an."
   };
   // 448bd: Ref laufend aktuell halten (Toast-Klick → Chat öffnen).
   openChatRef.current = openChat;
@@ -1418,9 +1377,11 @@ export default function App() {
                 : onlineContacts.has(activeChatData.id)
           }
           chatLockReason={
-            contactStatusMap[activeChatData.id] === 'removed'
-              ? `${activeChatData.name} hat dich aus den Kontakten entfernt.`
-              : contactStatusMap[activeChatData.id] === 'pending'
+            // 454az: Kein 'removed'-Sperrhinweis mehr — Block/Entfernen wirkt still.
+            // Für den Absender sieht es aus wie normal gesendet (die Nachricht wird
+            // beim Entferner still verworfen, shouldDropIncomingFrom). Nur der
+            // 'pending'-Fall (eigene noch nicht zurück-bestätigte Anfrage) bleibt.
+            contactStatusMap[activeChatData.id] === 'pending'
               ? `${activeChatData.name} hat dich hinzugefügt. Füge ${activeChatData.name} zurück hinzu um antworten zu können.`
               : null
           }

@@ -236,9 +236,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         activeChatHandlerRef.current;
 
       if (isOpen) {
-        stored.status = 'read';
         activeChatHandlerRef.current!(stored);
-        if (msg.senderMsgId) manager.sendReadReceipt(roomId, [msg.senderMsgId]);
+        // 454az: KEINE Lese-/Zustell-Quittung mehr an die Gegenseite — app-weit
+        // entfernt. Niemand sieht, ob/wann empfangen oder gelesen wurde.
       } else {
         // 454n: Eine nachgesendete 1:1-Nachricht (ausgebliebene Empfangs-Quittung
         // → Reconnect-Flush, 448ag) trägt DIESELBE msgId. Steht sie schon im
@@ -1160,16 +1160,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const contact = loadContacts().find((c) => c.deviceId === deviceId);
       const name = contact?.displayName ?? deviceId;
       handleContactRemovedByPeer(deviceId, name, connRoomId);
-    });
-
-    // Lesebestätigung vom Peer empfangen → Nachrichten-Status auf 'read' setzen
-    manager.onReadReceipt((roomId, msgIds) => {
-      updateMessagesStatus(roomId, msgIds, 'read');
-      if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
-        for (const msgId of msgIds) {
-          activeChatStatusRef.current(msgId, 'read');
-        }
-      }
     });
 
     // 448ag: Empfangs-Quittung bestätigt → die optimistisch auf 'delivered'

@@ -36,6 +36,7 @@ import { isBlocked } from '@/app/auth/contacts';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { loadIdentity } from '@/app/auth/identity';
 import { isChildAccount } from '@/app/lib/child-lock';
+import { resolveCallSecurity } from '@/app/lib/call-security';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 
@@ -243,7 +244,6 @@ type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => vo
 type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
 type ContactRemovedCb = (roomId: string, deviceId: string) => void;
-type ReadReceiptCb = (roomId: string, msgIds: string[]) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => void;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => void;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
@@ -541,7 +541,6 @@ export class P2PManager {
   // mehrfach (Sende-Wiederholungen) — nur der erste Doppelgänger wird verarbeitet.
   private seenCallNonces = new Map<string, Set<string>>();
   private contactRemovedCb: ContactRemovedCb | null = null;
-  private readReceiptCb: ReadReceiptCb | null = null;
   // 448ag: Zustell-Quittung. deliveryAckCb feuert, wenn der Empfänger den Empfang
   // bestätigt (Status → 'delivered' bleibt). deliveryAckTimeoutCb feuert, wenn
   // binnen DELIVERY_ACK_TIMEOUT_MS KEINE Quittung kam (Kanal tot/eingefroren) →
@@ -644,7 +643,6 @@ export class P2PManager {
   onContactDiscovered(cb: ContactCb) { this.contactCb = cb; }
   onCallSignal(cb: CallSignalCb) { this.callSignalCb = cb; }
   onContactRemoved(cb: ContactRemovedCb) { this.contactRemovedCb = cb; }
-  onReadReceipt(cb: ReadReceiptCb) { this.readReceiptCb = cb; }
   // 448ag: Zustell-Quittung bestätigt / blieb aus.
   onDeliveryAck(cb: (roomId: string, msgIds: string[]) => void) { this.deliveryAckCb = cb; }
   onDeliveryAckTimeout(cb: (roomId: string, msgId: string, text: string, peerDeviceId: string) => void) { this.deliveryAckTimeoutCb = cb; }
@@ -744,9 +742,27 @@ export class P2PManager {
     return null;
   }
 
+  /**
+   * 454az — Kind fail-closed im Chat (analog zum Anruf-fail-closed 454g): Eine
+   * 1:1-Nachricht eines Kind-Kontos darf NICHT über eine ungeprüfte ('unprotected'
+   * / reine ECDH-Leitung) oder 'changed' (Schlüsselwechsel der Gegenseite, möglicher
+   * Angriff) Linie hinausgehen. Der Aufrufer hält sie dann still in der Pending-
+   * Queue zurück (send() liefert false), bis die geprüfte Signal-Linie steht — kein
+   * stilles Senden über die unsichere Leitung. Greift nur für Kind-Konten, 1:1.
+   */
+  private async childChatFailClosed(roomId: string): Promise<boolean> {
+    if (!roomId.includes(':') || !isChildAccount()) return false;
+    const transport = this.getCallChannelSecurity(roomId);
+    if (transport !== 'signal') return true; // keine Leitung / nur ECDH → ungeprüft
+    // Signal-Transport steht — die Sicherheitsnummer drauflegen: 'changed' = blocken.
+    const level = await resolveCallSecurity('signal', this.peerForRoom(roomId));
+    return level === 'changed';
+  }
+
   async send(roomId: string, text: string, msgId?: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.childChatFailClosed(roomId)) return false;
     try {
       const payload = msgId ? JSON.stringify({ _t: 'msg', id: msgId, text }) : text;
       const encrypted = await this.encryptForConn(c, payload);
@@ -782,11 +798,14 @@ export class P2PManager {
   }
 
   /**
-   * 448ag: Sendet die automatische Empfangs-Quittung für 1:1-Nachrichten-IDs
-   * zurück an den Absender (eigener Umschlag-Typ 'msg_ack', NICHT die manuelle
-   * Lesebestätigung 'msg_read'). Bestätigt, dass eine LEBENDE Gegenseite die
-   * Nachricht entgegengenommen hat — der Absender löscht daraufhin seinen
-   * Quittungs-Timer und unterlässt den Weck-Push. Best-effort.
+   * 448ag: Sendet die automatische INTERNE Empfangs-Quittung für 1:1-Nachrichten-IDs
+   * zurück an den Absender (eigener Umschlag-Typ 'msg_ack'). Bestätigt, dass eine
+   * LEBENDE Gegenseite die Nachricht entgegengenommen hat — der Absender löscht
+   * daraufhin seinen Quittungs-Timer und unterlässt den Weck-Push. Best-effort.
+   * 454az: Dies ist die UNSICHTBARE Zustell-Bestätigung fürs zuverlässige Nachsenden
+   * — sie bleibt, weil ohne sie nichts zuverlässig nachgesendet würde. Sie löst KEINE
+   * sichtbare Anzeige aus (kein Häkchen, kein „zugestellt"); die sichtbare Lese-/
+   * Zustell-Quittung ('msg_read' + Status-Icons) ist app-weit entfernt.
    */
   private async sendDeliveryAck(roomId: string, msgIds: string[]): Promise<void> {
     const c = this.conns.get(roomId);
@@ -832,6 +851,7 @@ export class P2PManager {
   async sendFile(roomId: string, fileData: string, fileName: string, fileMime: string, msgId: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.childChatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = 14_000; // 14KB Base64 pro Chunk → ~19KB verschlüsselt
       const totalChunks = Math.ceil(fileData.length / CHUNK_SIZE);
@@ -865,28 +885,6 @@ export class P2PManager {
       console.error('[P2P] sendFile FEHLER:', err);
       return false;
     }
-  }
-
-  /** Sendet ein Kontakt-Entfernen-Signal verschlüsselt über den DataChannel */
-  async sendContactRemove(roomId: string, myDeviceId: string): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ deviceId: myDeviceId }), 'contact_remove');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
-  }
-
-  /** Sendet eine Lesebestätigung für Nachrichten-IDs verschlüsselt über den DataChannel */
-  async sendReadReceipt(roomId: string, msgIds: string[]): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c) || msgIds.length === 0) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msgIds), 'msg_read');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
   }
 
   /** Sendet ein Edit-Signal für eine Nachricht verschlüsselt über den DataChannel */
@@ -1949,11 +1947,6 @@ export class P2PManager {
           try {
             const { deviceId } = JSON.parse(text) as { deviceId: string };
             if (deviceId) this.contactRemovedCb?.(c.roomId, deviceId);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'msg_read') {
-          try {
-            const msgIds = JSON.parse(text) as string[];
-            if (Array.isArray(msgIds)) this.readReceiptCb?.(c.roomId, msgIds);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'msg_ack') {
           // 448ag: Empfangs-Quittung des Empfängers — laufende Weck-Push-Timer für

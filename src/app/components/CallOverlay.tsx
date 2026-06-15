@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import Button from '@/app/components/Button';
 import { CallTone } from '@/app/lib/call-tone';
+import { isChildAccount } from '@/app/lib/child-lock';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 import type { CallSecurityLevel } from '@/app/lib/call-security';
 
@@ -235,6 +236,9 @@ export default function CallOverlay({
   recording, recordingActions, soundEnabled = true, security,
 }: CallOverlayProps) {
   const { t } = useTranslation();
+  // 454az: Unter FSK 18 fällt das Anruf-Sicherheits-Badge (454g) weg — wie das
+  // Chat-Schild. Der Schutz (Kind-fail-closed im p2p-manager) bleibt unberührt.
+  const showSecurity = !!security && !isChildAccount();
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -379,7 +383,7 @@ export default function CallOverlay({
                 <span className="text-white/80 text-sm font-medium bg-black/30 px-4 py-1 rounded-full backdrop-blur-sm">
                   {formatTime(elapsed)}
                 </span>
-                {security && <CallSecurityBadge level={security} />}
+                {showSecurity && <CallSecurityBadge level={security!} />}
                 {recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
                 {recording?.consent === 'requesting' && (
                   <span className="text-xs text-yellow-400 bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
@@ -464,7 +468,7 @@ export default function CallOverlay({
             {callState === 'connecting' && t('call.connecting')}
             {callState === 'active' && formatTime(elapsed)}
           </p>
-          {security && <CallSecurityBadge level={security} />}
+          {showSecurity && <CallSecurityBadge level={security!} />}
           {callState === 'active' && recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
           {callState === 'active' && recording?.consent === 'requesting' && (
             <span className="text-xs text-yellow-400">{t('call.recordConsentWaiting')}</span>

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, CheckCheck, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Shield, ShieldCheck, ShieldAlert, Wifi, WifiOff, Loader2, Clock, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff } from "lucide-react";
+import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Shield, ShieldCheck, ShieldAlert, Wifi, WifiOff, Loader2, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -452,6 +452,12 @@ export default function ChatScreen({
   const presenceOrStatus =
     sharedStatus ??
     (isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'));
+
+  // 454az: Unter FSK 18 (Kind-/Jugend-Konten) fällt die ganze Sicherheits-/
+  // Verbindungs-Anzeige weg — kein Chat-Schild (454q), kein Warn-Banner, kein
+  // „P2P verbunden"/„E2E"/WLAN-Badge. Der Schutz selbst bleibt (Kind-fail-closed
+  // im Sende-Pfad), nur die Anzeige verschwindet. Erwachsene behalten alles.
+  const hideSecurityUi = isChildAccount();
 
   // ── Sprachnachricht ─────────────────────────────────────────────────────────
   const [isRecording, setIsRecording] = useState(false);
@@ -1355,11 +1361,15 @@ export default function ChatScreen({
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-base font-bold text-white leading-tight truncate">{displayName}</h2>
-                <P2PBadge status={p2pStatus} error={p2pError} />
+                {/* 454az: P2P-/E2E-/WLAN-Badge nur für Erwachsene. */}
+                {!hideSecurityUi && <P2PBadge status={p2pStatus} error={p2pError} />}
               </div>
               <p className="text-xs text-gray-400">
                 {isGroup
                   ? t('chat.groupMembers', { n: groupMemberCount, defaultValue: `${groupMemberCount} Mitglieder · tippen für Profil` })
+                  /* 454az: Unter FSK 18 nur neutrale Präsenz, kein „P2P · Ende-zu-Ende verschlüsselt"/Verbindungs-Status. */
+                  : hideSecurityUi
+                  ? presenceOrStatus
                   : p2pStatus === 'connected'
                   ? t('chat.p2pEncrypted')
                   : p2pStatus === 'handshake'
@@ -1379,8 +1389,9 @@ export default function ChatScreen({
               (Der Pro-Gruppe-hideCallButtons-Toggle greift erst, wenn der Gruppen-Anruf-Knopf hier gebaut wird.) */}
           {!isGroup && (
             <>
-              {/* 454q: Verschlüsselungs-/Verifikations-Status — tippen öffnet den Sicherheitsnummer-Dialog. */}
-              <ChatSecurityButton level={chatSecurity} onOpen={() => setShowSafetyDialog(true)} />
+              {/* 454q: Verschlüsselungs-/Verifikations-Status — tippen öffnet den Sicherheitsnummer-Dialog.
+                  454az: unter FSK 18 ausgeblendet (Schutz bleibt im Sende-Pfad, nur die Anzeige fällt weg). */}
+              {!hideSecurityUi && <ChatSecurityButton level={chatSecurity} onOpen={() => setShowSafetyDialog(true)} />}
               {/* 1337: Nicht mehr disabled bei p2pStatus != connected — startCall wirft Toast statt den Klick stumm zu schlucken. */}
               <Button variant="ghost" size="icon" onClick={() => initiateCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} aria-hidden="true" /></Button>
               <Button variant="ghost" size="icon" onClick={() => initiateCall('audio')} className="text-gray-400" aria-label={t("chat.callAudio")}><Phone size={20} aria-hidden="true" /></Button>
@@ -1558,8 +1569,11 @@ export default function ChatScreen({
           (Schlüsselwechsel / ungesicherte Erstkontakt-Leitung). Die ruhigen
           Stufen (geprüft / verschlüsselt) tragen nur den Header-Knopf, kein
           Banner — sonst stünde bei jedem ungeprüften Kontakt dauerhaft ein
-          Kasten. Live-Region (role alert/status) liest den Zustand vor. */}
-      {!isGroup && isInsecureCallLevel(chatSecurity) && (
+          Kasten. Live-Region (role alert/status) liest den Zustand vor.
+          454az: unter FSK 18 komplett ausgeblendet — das Kind sieht keine
+          Sicherheits-Warnung; der Schutz greift still im Sende-Pfad (Kind-fail-
+          closed hält bei unsicherer/'changed' Linie die Nachricht zurück). */}
+      {!isGroup && !hideSecurityUi && isInsecureCallLevel(chatSecurity) && (
         <div className="px-4 pt-3" role={chatSecurity === 'changed' ? 'alert' : 'status'}>
           <NoticeBox
             tone={chatSecurity === 'changed' ? 'danger' : 'warning'}
@@ -1727,20 +1741,8 @@ export default function ChatScreen({
                   <div className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
                     {msg.isEdited && <span className="text-[10px] italic opacity-80 me-1">bearbeitet</span>}
                     <span className="text-[10px]">{msg.timestamp}</span>
-                    {msg.sender === "me" && (
-                      <span title={
-                        msg.status === "pending" ? "Warteschlange – wird gesendet sobald Verbindung steht"
-                          : msg.status === "sent" ? "Gesendet (verschlüsselt)"
-                          : msg.status === "delivered" ? "Zugestellt (E2E-verschlüsselt)"
-                          : msg.status === "read" ? "Gelesen"
-                          : undefined
-                      }>
-                        {msg.status === "pending" && <Clock size={12} className="text-gray-400" />}
-                        {msg.status === "sent" && <Check size={12} className="text-gray-300" />}
-                        {msg.status === "delivered" && <CheckCheck size={12} className="text-gray-300" />}
-                        {msg.status === "read" && <CheckCheck size={12} className="text-blue-400" />}
-                      </span>
-                    )}
+                    {/* 454az: Keine Zustell-/Lese-Status-Anzeige mehr (kein Häkchen,
+                        kein „zugestellt"/„gelesen") — app-weit entfernt. */}
                   </div>
                 </div>
               </ContextMenu.Trigger>
