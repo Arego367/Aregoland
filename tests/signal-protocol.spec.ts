@@ -39,31 +39,6 @@ test.describe('Signal Protocol Integration', () => {
     expect(result.storeExists).toBe(true);
   });
 
-  test('PreKey und SignedPreKey Generierung funktioniert', async ({ page }) => {
-    await page.goto('/');
-
-    const result = await page.evaluate(async () => {
-      const mod = await import('/src/app/lib/signal/index.ts');
-      const identity = await mod.initializeSignal();
-      const { preKeys, signedPreKey } = await mod.generatePreKeys(
-        identity.identityKeyPair,
-        1,
-        3
-      );
-      return {
-        preKeyCount: preKeys.length,
-        preKeyIds: preKeys.map((pk: any) => pk.keyId),
-        signedPreKeyId: signedPreKey.keyId,
-        signedPreKeyHasSig: signedPreKey.signature.byteLength > 0,
-      };
-    });
-
-    expect(result.preKeyCount).toBe(3);
-    expect(result.preKeyIds).toEqual([1, 2, 3]);
-    expect(result.signedPreKeyId).toBe(1);
-    expect(result.signedPreKeyHasSig).toBe(true);
-  });
-
   test('Session-Aufbau und Encrypt/Decrypt zwischen zwei Peers', async ({ page }) => {
     await page.goto('/');
 

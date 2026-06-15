@@ -7,21 +7,13 @@
  *
  * Verwendung:
  *   const signal = await import('@/app/lib/signal');
- *   const { identityKeyPair, registrationId, store } = await signal.initializeSignal();
- *   const encrypted = await signal.encryptForPeer(store, peerAddress, peerBundle, plaintext);
+ *   const { store, bundle } = await signal.initializeKeyManager(deviceId, signingKey);
+ *   const session = await signal.establishSession(store, peerDeviceId);
+ *   const packet = await signal.signalEncrypt(session, plaintext);
  */
 
-import {
-  KeyHelper,
-  SessionBuilder,
-  SessionCipher,
-  SignalProtocolAddress,
-} from '@privacyresearch/libsignal-protocol-typescript';
-import type {
-  KeyPairType,
-  DeviceType,
-  MessageType,
-} from '@privacyresearch/libsignal-protocol-typescript';
+import { KeyHelper } from '@privacyresearch/libsignal-protocol-typescript';
+import type { KeyPairType } from '@privacyresearch/libsignal-protocol-typescript';
 import { SignalStore } from './signal-store';
 
 export { SignalStore } from './signal-store';
@@ -75,87 +67,4 @@ export async function initializeSignal(): Promise<SignalIdentity> {
   await store.init(identityKeyPair, registrationId);
 
   return { identityKeyPair, registrationId, store };
-}
-
-/**
- * Generiert einen Satz PreKeys für die Verteilung an den Server.
- */
-export async function generatePreKeys(
-  identityKeyPair: KeyPairType,
-  startId: number,
-  count: number
-) {
-  const preKeys = [];
-  for (let i = 0; i < count; i++) {
-    preKeys.push(await KeyHelper.generatePreKey(startId + i));
-  }
-  const signedPreKey = await KeyHelper.generateSignedPreKey(identityKeyPair, 1);
-  return { preKeys, signedPreKey };
-}
-
-/**
- * Baut eine Session auf und verschlüsselt eine Nachricht für einen Peer.
- *
- * @param store - Signal Store mit eigener Identität
- * @param name - Peer-Identifier (z.B. UserId)
- * @param deviceId - Geräte-ID des Peers (Standard: 1)
- * @param peerBundle - PreKeyBundle des Peers vom Server
- * @param plaintext - Klartext-Nachricht
- */
-export async function encryptForPeer(
-  store: SignalStore,
-  name: string,
-  deviceId: number,
-  peerBundle: DeviceType,
-  plaintext: string
-): Promise<MessageType> {
-  const address = new SignalProtocolAddress(name, deviceId);
-  const builder = new SessionBuilder(store, address);
-  await builder.processPreKey(peerBundle);
-
-  const cipher = new SessionCipher(store, address);
-  const encoded = new TextEncoder().encode(plaintext);
-  return cipher.encrypt(encoded.buffer as ArrayBuffer);
-}
-
-/**
- * Entschlüsselt eine empfangene Signal-Nachricht.
- *
- * @param store - Signal Store mit eigener Identität
- * @param name - Absender-Identifier
- * @param deviceId - Geräte-ID des Absenders
- * @param message - Verschlüsselte Nachricht (MessageType)
- */
-export async function decryptFromPeer(
-  store: SignalStore,
-  name: string,
-  deviceId: number,
-  message: MessageType
-): Promise<string> {
-  const address = new SignalProtocolAddress(name, deviceId);
-  const cipher = new SessionCipher(store, address);
-
-  let plainBuffer: ArrayBuffer;
-  if (message.type === 3) {
-    // PreKeyWhisperMessage — erster Nachrichtenaustausch
-    plainBuffer = await cipher.decryptPreKeyWhisperMessage(message.body!, 'binary');
-  } else {
-    // WhisperMessage — etablierte Session
-    plainBuffer = await cipher.decryptWhisperMessage(message.body!, 'binary');
-  }
-
-  return new TextDecoder().decode(plainBuffer);
-}
-
-/**
- * Prüft ob eine offene Session mit einem Peer existiert.
- */
-export async function hasSession(
-  store: SignalStore,
-  name: string,
-  deviceId: number
-): Promise<boolean> {
-  const address = new SignalProtocolAddress(name, deviceId);
-  const cipher = new SessionCipher(store, address);
-  return cipher.hasOpenSession();
 }
