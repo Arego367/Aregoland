@@ -24,6 +24,12 @@ interface ActionRowProps {
   subtitle?: string;
   /** Beschriftung des Aktions-Knopfs rechts. */
   actionLabel: string;
+  /**
+   * Optionaler Screenreader-Name für den Knopf (EAA). Nötig, wenn mehrere Zeilen
+   * denselben sichtbaren `actionLabel` tragen (z.B. „Zurücknehmen" pro Kind) —
+   * sonst klingen alle Knöpfe gleich. Den Kontext (Name/Ziel) hier reinziehen.
+   */
+  actionAriaLabel?: string;
   onAction: () => void;
   /** Knopf-Variante. Default „secondary". Für Löschen `danger`. */
   actionVariant?: ButtonVariant;
@@ -41,6 +47,7 @@ export default function ActionRow({
   title,
   subtitle,
   actionLabel,
+  actionAriaLabel,
   onAction,
   actionVariant = "secondary",
   className,
@@ -61,7 +68,7 @@ export default function ActionRow({
           {subtitle && <div className="text-xs text-fg-muted truncate">{subtitle}</div>}
         </div>
       </div>
-      <Button variant={actionVariant} size="sm" onClick={onAction} className="shrink-0">
+      <Button variant={actionVariant} size="sm" onClick={onAction} aria-label={actionAriaLabel} className="shrink-0">
         {actionLabel}
       </Button>
     </div>

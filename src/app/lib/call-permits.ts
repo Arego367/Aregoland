@@ -149,6 +149,21 @@ export function removeCallGrant(childId: string, contactId: string): void {
   saveCallGrants(loadCallGrants().filter((g) => !(g.childId === childId && g.contactId === contactId)));
 }
 
+/**
+ * 454i: Entfernt ALLE Freigaben dieses Kontakts über ALLE Kinder — fürs Entfernen
+ * oder Blockieren eines Kontakts. Die Anruf-Freigabe soll die Kontakt-Beziehung
+ * nicht überleben: ist der Kontakt weg, wird kein Schein mehr erneuert. Gibt die
+ * entfernten Freigaben zurück (Basis für eine spätere gezielte Widerruf-Zustellung
+ * pro Kind). Auf Nicht-Verwalter-Geräten ein No-op (dort gibt es keine Freigaben).
+ */
+export function removeCallGrantsForContact(contactId: string): CallGrant[] {
+  if (!contactId) return [];
+  const all = loadCallGrants();
+  const removed = all.filter((g) => g.contactId === contactId);
+  if (removed.length) saveCallGrants(all.filter((g) => g.contactId !== contactId));
+  return removed;
+}
+
 /** Markiert eine Freigabe als gerade erneuert (setzt issuedAt). */
 export function markGrantIssued(childId: string, contactId: string): void {
   const list = loadCallGrants().map((g) =>

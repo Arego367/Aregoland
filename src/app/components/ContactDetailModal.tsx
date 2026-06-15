@@ -10,7 +10,7 @@ import {
 } from "@/app/components/ui/AppDialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
-  X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
+  X, MessageCircle, Phone, PhoneOff, Video, Calendar, Mail, MapPin,
   Users, User, Shield, ShieldCheck, ShieldAlert, ShieldQuestion, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
@@ -23,7 +23,8 @@ import { blockContact, isBlocked, loadContacts, updateContactAlId } from "@/app/
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren, getChildPublicKey, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { approveContactForChild, loadCallGrants } from "@/app/lib/call-permits";
+import { approveContactForChild, loadCallGrants, removeCallGrant } from "@/app/lib/call-permits";
+import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { sendContactShare } from "@/app/lib/contact-pairing";
@@ -61,6 +62,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [insertingChildId, setInsertingChildId] = useState<string | null>(null);
   const [insertDoneChild, setInsertDoneChild] = useState<string | null>(null);
   const [insertFailed, setInsertFailed] = useState(false);
+  // 454i: Welche Anruf-Freigabe (für welches Kind) soll zurückgenommen werden?
+  // null = kein Bestätigungs-Dialog offen. bumpGrants erzwingt ein Neu-Lesen der
+  // Freigabe-Liste nach einem Widerruf (loadCallGrants läuft im Render).
+  const [revokeTarget, setRevokeTarget] = useState<{ childId: string; name: string } | null>(null);
+  const [, bumpGrants] = useState(0);
   // 343b: „Teilen" — Kontaktkarte dieses Kontakts an einen anderen Kontakt empfehlen.
   const [shareOpen, setShareOpen] = useState(false);
   const [sharingToId, setSharingToId] = useState<string | null>(null);
@@ -86,6 +92,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     setInsertingChildId(null);
     setInsertDoneChild(null);
     setInsertFailed(false);
+    setRevokeTarget(null);
     setShareOpen(false);
     setSharingToId(null);
     setShareDoneTo(null);
@@ -247,6 +254,25 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     } finally {
       setInsertingChildId(null);
     }
+  };
+
+  // 454i: Bereits erteilte Anruf-Freigaben dieses Kontakts (pro Kind) — Basis für
+  // das sichtbare Zurücknehmen. loadCallGrants liegt nur auf dem Verwalter-Gerät
+  // (sonst leer). Kind-Name aus dem lokalen auth_ok-Cache; fehlt das Kind dort
+  // (entkoppelt), fällt der Name auf die Kind-ID zurück.
+  const contactGrants = !isGroup ? loadCallGrants().filter((g) => g.contactId === contact.id) : [];
+  const revocableChildren = contactGrants.map((g) => ({
+    childId: g.childId,
+    name: managedChildren.find((c) => c.childId === g.childId)?.displayName || g.childId,
+  }));
+
+  // 454i: Eine einzelne Anruf-Freigabe dieses Kontakts fürs gewählte Kind
+  // zurücknehmen. removeCallGrant entfernt die Freigabe auf dem Verwalter-Gerät,
+  // sodass die 7-Tage-Erneuerung (FamilyTab) den Schein nicht mehr auffrischt.
+  const handleRevokeAtChild = (childId: string) => {
+    removeCallGrant(childId, contact.id);
+    bumpGrants((n) => n + 1);
+    setRevokeTarget(null);
   };
 
   // 343b: Andere eigene P2P-Kontakte, an die die Karte dieses Kontakts empfohlen
@@ -734,6 +760,35 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               </div>
             )}
 
+            {/* 454i: Bestehende Anruf-Freigaben dieses Kontakts pro Kind, sichtbar
+                zurücknehmbar. Der Widerruf stoppt die 7-Tage-Erneuerung des
+                Erlaubnis-Scheins (FamilyTab); der vorhandene Schein wird dann nicht
+                mehr aufgefrischt und läuft aus. Nur sichtbar, wenn Freigaben
+                bestehen (also nur auf dem Verwalter-Gerät). */}
+            {revocableChildren.length > 0 && (
+              <div className="mt-6">
+                <p className="text-xs font-medium text-gray-300 px-1 mb-1.5">
+                  {t('contactDetail.revokeAtChildSection')}
+                </p>
+                <div className="rounded-xl bg-gray-800/60 border border-gray-700 divide-y divide-gray-700 overflow-hidden">
+                  {revocableChildren.map((rc) => (
+                    <ActionRow
+                      key={rc.childId}
+                      icon={<Baby size={16} aria-hidden="true" />}
+                      iconTone="accent"
+                      title={rc.name}
+                      subtitle={t('contactDetail.revokeAtChildAllowed', { contact: sharedName })}
+                      actionLabel={t('contactDetail.revokeAtChildAction')}
+                      actionAriaLabel={t('contactDetail.revokeAtChildActionFor', { child: rc.name })}
+                      actionVariant="danger"
+                      onAction={() => setRevokeTarget({ childId: rc.childId, name: rc.name })}
+                    />
+                  ))}
+                </div>
+                <p className="text-[11px] text-gray-400 mt-1.5 px-1">{t('contactDetail.revokeAtChildHint')}</p>
+              </div>
+            )}
+
             {/* 343b: „Teilen" — die Kontaktkarte dieses Kontakts einem anderen
                 eigenen Kontakt empfehlen. Der Empfänger entscheidet selbst, ob er
                 daraus eine Anfrage startet. */}
@@ -792,6 +847,39 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
           onStatusChange={() => setSafetyTick((n) => n + 1)}
         />
       )}
+
+      {/* 454i: Anruf-Freigabe-Widerruf bestätigen */}
+      <CenteredAlertDialog open={!!revokeTarget} onOpenChange={(o) => { if (!o) setRevokeTarget(null); }} layer="stacked">
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-red-500/10 rounded-full text-red-500"><PhoneOff size={24} aria-hidden="true" /></div>
+            <div>
+              <AlertDialogTitle className="text-lg font-semibold text-white">
+                {t('contactDetail.revokeAtChildConfirmTitle')}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-gray-400 mt-1">
+                {t('contactDetail.revokeAtChildConfirmBody', { contact: sharedName, child: revokeTarget?.name ?? '' })}
+              </AlertDialogDescription>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 mt-2">
+            <AlertDialogAction asChild>
+              <Button
+                variant="danger"
+                block
+                onClick={() => { if (revokeTarget) handleRevokeAtChild(revokeTarget.childId); }}
+              >
+                {t('contactDetail.revokeAtChildAction')}
+              </Button>
+            </AlertDialogAction>
+            <AlertDialogCancel asChild>
+              <Button variant="ghost" block className="border border-gray-700 text-gray-400">
+                {t('common.cancel')}
+              </Button>
+            </AlertDialogCancel>
+          </div>
+        </div>
+      </CenteredAlertDialog>
 
       {/* Bestätigungsdialog */}
       <CenteredAlertDialog open={showRemoveConfirm} onOpenChange={setShowRemoveConfirm} layer="stacked">

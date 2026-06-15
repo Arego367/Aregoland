@@ -6,6 +6,7 @@ import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
+import { removeCallGrantsForContact } from "@/app/lib/call-permits";
 import {
   markTombstone,
   clearTombstone,
@@ -112,6 +113,11 @@ function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombs
   // 370: Lösch-Notiz auch setzen, wenn der Kontakt lokal gar nicht (mehr) liegt —
   // so blockt sie eine spätere Wiederbelebung aus dem Schnappschuss eines Dritt-Geräts.
   if (tombstone) markTombstone(POT_CONTACT, deviceId, deletedAtMs);
+  // 454i: Die Anruf-Freigaben dieses Kontakts gehen mit dem Kontakt — auf dem
+  // Verwalter-Gerät wird danach kein Erlaubnis-Schein mehr erneuert. Läuft vor
+  // dem Früh-Return, damit es auch greift, wenn der Kontakt-Schnappschuss hier
+  // schon weg ist (z.B. device-sync-Reihenfolge).
+  removeCallGrantsForContact(deviceId);
   const all = loadContacts();
   const filtered = all.filter((c) => c.deviceId !== deviceId);
   if (filtered.length === all.length) return;
@@ -211,6 +217,9 @@ function internalBlockContact(deviceId: string, blockTsMs?: number): boolean {
   if (list.includes(deviceId)) return false;
   list.push(deviceId);
   persistBlocked(list);
+  // 454i: Blockieren nimmt auch die Anruf-Freigabe(n) dieses Kontakts mit — ein
+  // blockierter Kontakt soll ein Kind nicht weiter anrufen/wecken dürfen.
+  removeCallGrantsForContact(deviceId);
   return true;
 }
 
