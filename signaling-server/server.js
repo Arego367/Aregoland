@@ -1834,6 +1834,75 @@ async function initDb() {
   } catch (err) {
     console.error('[Cloud-1224b] User-Chain-Migration:', err.message);
   }
+
+  // ── 451ae: Aregoland-Hetzner-Default aus Bestands-Nutzer-Ordnern entfernen ──
+  // Aras-Entscheidung (451ad): Aregoland ist kein Speicher-Anbieter und kein
+  // Zwischenvermieter. Frisch angelegte Ordner starten seit 451y ohne Default
+  // (leere Chain, Nutzer bindet selbst an). Bestandsordner, die UNTER dem alten
+  // Verhalten noch `aregoland-hetzner` in ihrer Provider-Chain ODER als Phase-1-
+  // Binding (`storage_provider`) tragen, werden hier EINMALIG auf denselben
+  // sauberen Stand gebracht: der Hetzner-Default fliegt raus, eine eventuell
+  // daneben stehende echte Provider-Wahl bleibt erhalten (Chain wird lückenlos
+  // neu durchnummeriert). Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
+  //
+  // AUSNAHME: Der server-verwaltete Cross-Owner-Eingang ('Eingang') braucht
+  // `aregoland-hetzner` weiterhin — das eingehende Patient-Blob liegt im
+  // Aregoland-Speicher, weil der Sender keine Hoheit über die Empfänger-Chain
+  // hat (siehe `ensureUserCloudInboxFolder`). Diese Ordner bleiben unangetastet.
+  // Haus-Wolke (space_cloud_folder_providers) bleibt komplett außen vor; server-
+  // interne Hetzner-Pfade (Raum-Anhänge, Backups, Test-Account) sind nicht Teil
+  // dieser Tabellen und damit ohnehin nicht betroffen.
+  try {
+    const inboxRows = db.exec(
+      `SELECT id FROM user_cloud_folders WHERE parent_folder_id IS NULL AND name = ?`,
+      [CROSS_OWNER_INBOX_NAME],
+    );
+    const inboxIds = new Set();
+    if (inboxRows.length && inboxRows[0].values.length) {
+      for (const [fid] of inboxRows[0].values) inboxIds.add(String(fid));
+    }
+    // 1) Chain-Bereinigung: jeden Ordner mit einer hetzner-Reihe neu aufbauen.
+    const affected = db.exec(
+      `SELECT DISTINCT folder_id FROM user_cloud_folder_providers WHERE provider = 'aregoland-hetzner'`,
+    );
+    if (affected.length && affected[0].values.length) {
+      for (const [folderIdRaw] of affected[0].values) {
+        const folderId = String(folderIdRaw);
+        if (inboxIds.has(folderId)) continue; // Eingang behält hetzner
+        const rows = db.exec(
+          `SELECT provider, config FROM user_cloud_folder_providers WHERE folder_id = ? ORDER BY position ASC`,
+          [folderId],
+        );
+        const keep = [];
+        if (rows.length && rows[0].values.length) {
+          for (const [prov, cfg] of rows[0].values) {
+            if (String(prov) === 'aregoland-hetzner') continue;
+            keep.push([String(prov), String(cfg || '{}')]);
+          }
+        }
+        db.run(`DELETE FROM user_cloud_folder_providers WHERE folder_id = ?`, [folderId]);
+        keep.forEach(([prov, cfg], i) => {
+          db.run(
+            `INSERT INTO user_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, ?, ?, ?)`,
+            [folderId, i, prov, cfg],
+          );
+        });
+      }
+    }
+    // 2) Phase-1-Binding (`storage_provider`) auf '' setzen, damit Bestandsordner
+    //    exakt wie frische Ordner ohne Default dastehen — und die Orphan-Seed-
+    //    Migration oben sie nicht erneut aufgreift. Eingang ausgenommen.
+    db.run(
+      `UPDATE user_cloud_folders
+          SET storage_provider = '', storage_config = '{}'
+        WHERE storage_provider = 'aregoland-hetzner'
+          AND NOT (parent_folder_id IS NULL AND name = ?)`,
+      [CROSS_OWNER_INBOX_NAME],
+    );
+  } catch (err) {
+    console.error('[Cloud-451ae] Hetzner-Default-Bereinigung:', err.message);
+  }
+
   try {
     // Bestehende Haus-Top-Ordner: Chain aus Haus-Binding seeden.
     // Mehrere Top-Ordner pro Haus bekommen je dieselbe Default-Chain — der
