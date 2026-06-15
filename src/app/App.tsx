@@ -58,7 +58,7 @@ import { notifyGuardiansOfChildDecision, type ChildRequestDecision } from "@/app
 import {
   getContactShare, removeContactShare, type IncomingContactShare,
 } from "@/app/lib/contact-shares";
-import { sendSymPairing, sendContactRequest } from "@/app/lib/contact-pairing";
+import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import i18n from "@/i18n/i18n";
 
 import {
@@ -335,6 +335,11 @@ export default function App() {
           .then((result) => {
             manager.setSignalStore(result.store);
             manager.setSignalBundle(result.bundle);
+            // 454k: das eigene Bundle synchron spiegeln, damit createSharePayload
+            // es jedem Pairing-Payload beilegt (geprüfte Linie schon beim Kontakt).
+            void import('@/app/lib/signal/local-bundle-mirror').then(
+              ({ saveLocalSignalBundle }) => saveLocalSignalBundle(result.bundle),
+            );
             console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
           })
           .catch((err) => console.warn('[App] Signal Key-Manager Fehler:', err));
@@ -891,6 +896,11 @@ export default function App() {
       addedAt: new Date().toISOString(),
     });
     updateContactStatus(req.deviceId, 'mutual');
+    // 454k: beim Annehmen die geprüfte Signal-Linie aus dem mit der Anfrage
+    // aufgehobenen Bundle aufbauen (gegen die Arego-ID geprüft, rein lokal). Das
+    // anschließende Sym-Pairing zurück trägt unser eigenes Bundle — beide Seiten
+    // haben danach die geprüfte Linie, der schwache ECDH-Pfad wird nie gebraucht.
+    void learnPairedSignalBundle(req);
 
     const me = identity ?? loadIdentity();
     const rid = me ? deriveRoomId(me.deviceId, req.deviceId) : null;

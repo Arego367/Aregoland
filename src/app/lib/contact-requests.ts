@@ -21,6 +21,8 @@
  * Reload; `localStorage.clear()` beim Konto-Zurücksetzen räumt ihn mit.
  */
 
+import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
+
 const KEY = "aregoland_contact_requests";
 
 export interface IncomingContactRequest {
@@ -35,6 +37,14 @@ export interface IncomingContactRequest {
   displayName: string;
   /** Public-Key des Anfragenden — beim Annehmen als Kontakt gespeichert. */
   publicKeyJwk: JsonWebKey;
+  /**
+   * 454k: das signierte Signal-Bundle des Anfragenden (aus dem Anfrage-Payload),
+   * falls mitgereist. Beim ANNEHMEN wird es gegen die Arego-ID geprüft und im
+   * peer-bundle-store abgelegt (`learnPairedSignalBundle`), sodass die geprüfte
+   * Signal-Linie steht, sobald der Kontakt gegenseitig ist. Rein lokal gehalten
+   * (kein device-sync), wie der Rest der Anfrage.
+   */
+  signalBundle?: LocalSignalBundle;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
 }

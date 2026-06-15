@@ -43,7 +43,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { onContactTargetOnline, flushContactOutbox } from "@/app/lib/contact-pairing";
+import { onContactTargetOnline, flushContactOutbox, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
@@ -1621,6 +1621,10 @@ export function useInboxListener(args: InboxListenerArgs) {
               ...(alId ? { alId } : {}),
             });
             updateContactStatus(p.deviceId, 'mutual');
+            // 454k: geprüfte Signal-Linie aus dem mitgereisten Bundle lernen,
+            // sobald der Kontakt gegenseitig ist (rein lokal; sichtbare 454g-
+            // Ausnahme, falls kein/ungültiges Bundle).
+            void learnPairedSignalBundle(p);
 
             const rid = identity ? deriveRoomId(identity.deviceId, p.deviceId) : null;
             if (rid) {
@@ -1718,6 +1722,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               publicKeyJwk: p.publicKeyJwk,
               receivedAt: Date.now(),
               ...(alId ? { alId } : {}),
+              // 454k: das Bundle des Anfragenden mit der Anfrage aufheben; beim
+              // ANNEHMEN wird daraus die geprüfte Signal-Linie aufgebaut.
+              ...(p.signalBundle ? { signalBundle: p.signalBundle } : {}),
             });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
@@ -1871,6 +1878,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               updateContactDisplayName(reverse.deviceId, reverseName);
             }
             updateContactStatus(reverse.deviceId, 'mutual');
+            // 454k: geprüfte Signal-Linie zum Verwalter aus dem Bundle des
+            // family-contact_reverse lernen (rein lokal, self-zertifizierend).
+            void learnPairedSignalBundle(reverse);
             try {
               const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
               if (!cats[reverse.deviceId] || !cats[reverse.deviceId].includes('family')) {
@@ -1932,6 +1942,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           addedAt: new Date().toISOString(),
           ...(mergedAlId ? { alId: mergedAlId } : {}),
         });
+        // 454k: geprüfte Signal-Linie aus dem contact_reverse-Bundle lernen
+        // (rein lokal, self-zertifizierend) — gilt für Familien-Sync wie für den
+        // Wieder-Verbinden-Pfad, damit der erste Chat/Anruf über Signal läuft.
+        void learnPairedSignalBundle(p);
 
         if (isFamily) {
           updateContactStatus(p.deviceId, 'mutual');

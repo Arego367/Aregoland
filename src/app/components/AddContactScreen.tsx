@@ -14,7 +14,7 @@ import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
 import { loadFsk } from '@/app/auth/fsk';
-import { sendSymPairing, sendContactRequest } from '@/app/lib/contact-pairing';
+import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from '@/app/lib/contact-pairing';
 import Button from './Button';
 import Tabs from './Tabs';
 import SettingsCard from './SettingsCard';
@@ -597,6 +597,11 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     };
     saveContact(contact);
     setContactStatus(payload.deviceId, "mutual");
+    // 454k: die geprüfte Signal-Linie sofort aus dem gescannten/eingelösten Code
+    // lernen (Bundle gegen die Arego-ID geprüft) — der erste Chat/Anruf läuft dann
+    // über Signal, nie über den schwachen ECDH-Pfad. Rein lokal; Fehler/Abwesenheit
+    // des Bundles ist die sichtbare 454g-Ausnahme, kein stiller Rückfall.
+    void learnPairedSignalBundle(payload);
     setPairingWarning('');
     // Lokaler Kontakt ist schon gespeichert — der Handshake darf parallel
     // laufen. Schlägt er endgültig fehl, sehen wir das in der Success-View.

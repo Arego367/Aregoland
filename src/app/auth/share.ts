@@ -9,6 +9,8 @@
 import { UserIdentity, loadAlId } from '@/app/auth/identity';
 import { loadDiscoverableFields } from '@/app/lib/directory';
 import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
+import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
+import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 
 // Zeichenvorrat des 6-Zeichen-Kurzcodes — identisch zum CHARSET des Servers
 // (server.js: ohne verwechselbare Zeichen I/O/0/1). 366x: der Client erzeugt den
@@ -36,6 +38,19 @@ export interface ContactSharePayload {
    * Server-Kontakt; der Empfänger fällt dann auf den Fingerabdruck zurück.
    */
   al_id?: string;
+  /**
+   * 454k: das eigene signierte Signal-Bundle (`LocalSignalBundle`, 379e). Es
+   * reist beim Kontakt-Herstellen (QR / Kurzcode / Sym-Pairing / Kontakt-Anfrage)
+   * mit, damit die Gegenseite die geprüfte Signal-Linie SOFORT lernen kann —
+   * `verifyPeerBundle` bindet es self-zertifizierend an die Arego-ID, eine rein
+   * lokale Rechnung (Gegenseite muss nicht online sein). Danach läuft jeder
+   * spätere Chat UND Anruf ab Sekunde 1 über die geprüfte Linie, der schwache
+   * ECDH-Pfad wird nie gebraucht. Reines öffentliches Schlüssel-Material — der
+   * Server (der den Payload nur durchreicht) kann es nicht fälschen. Optional:
+   * fehlt es (Alt-Client / Konto konnte gerade nicht signieren), bleibt die
+   * Linie die sichtbare Ausnahme (454g), kein stiller Rückfall.
+   */
+  signalBundle?: LocalSignalBundle;
 }
 
 function randomHex(bytes: number): string {
@@ -50,6 +65,9 @@ export function createSharePayload(
   ttlMs = 10 * 60 * 1000
 ): ContactSharePayload {
   const alId = loadAlId();
+  // 454k: eigenes signiertes Signal-Bundle beilegen (synchroner localStorage-
+  // Spiegel des Key-Managers), damit die geprüfte Linie schon beim Pairing steht.
+  const signalBundle = loadLocalSignalBundle();
   return {
     v: 1,
     deviceId: identity.deviceId,
@@ -58,6 +76,7 @@ export function createSharePayload(
     exp: Date.now() + ttlMs,
     n: randomHex(8),
     ...(alId ? { al_id: alId } : {}),
+    ...(signalBundle ? { signalBundle } : {}),
   };
 }
 
@@ -87,6 +106,16 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
     // Aufgabe 359: optionale AL-ID nur übernehmen, wenn sie ein nicht-leerer
     // String ist — sonst verwerfen (alte Payloads ohne Feld bleiben gültig).
     if (typeof p.al_id !== 'string' || !p.al_id.trim()) delete p.al_id;
+    // 454k: optionales Signal-Bundle nur durchlassen, wenn es grob die richtige
+    // Form hat (Objekt, v===1). Die echte kryptografische Prüfung macht
+    // verifyPeerBundle beim Lernen; hier nur Form-Hygiene, damit kein Müll im
+    // Payload hängenbleibt. Alte Payloads ohne Feld bleiben gültig.
+    if (
+      !p.signalBundle ||
+      typeof p.signalBundle !== 'object' ||
+      (p.signalBundle as { v?: unknown }).v !== 1
+    )
+      delete p.signalBundle;
     return p;
   } catch {
     return null;

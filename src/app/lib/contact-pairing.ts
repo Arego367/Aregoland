@@ -41,8 +41,49 @@ import {
   loadContactOutbox,
 } from "@/app/lib/contact-outbox";
 import { isAccountUnverified } from "@/app/lib/child-lock";
+import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
+
+/**
+ * 454k — Die geprüfte Signal-Linie schon beim Kontakt-Herstellen aufbauen.
+ *
+ * Prüft das im Pairing-Payload mitgereiste signierte Signal-Bundle der Gegenseite
+ * (QR / Kurzcode / Sym-Pairing / angenommene Kontakt-Anfrage / Familien-Verknüpfung)
+ * gegen ihre Arego-ID — `verifyPeerBundle` rechnet Fingerabdruck(publicKeyJwk) ===
+ * deviceId UND prüft die Konto-Signatur über das Bundle — und legt es im
+ * `peer-bundle-store` ab. Danach baut der WebRTC-Initiator die X3DH-Session aus
+ * genau diesem gelernten Bundle (`startWebRTC` → `establishSession`), sodass der
+ * erste Chat UND Anruf ab Sekunde 1 über die geprüfte, ID-gebundene Signal-Linie
+ * laufen; der schwache ECDH-Pfad wird nie gebraucht.
+ *
+ * Rein lokale Rechnung: das Bundle ist self-zertifizierend, der Server reicht es
+ * nur durch und kann es nicht fälschen — die Gegenseite muss NICHT online sein.
+ * Fehlt das Bundle (Alt-Client / Konto konnte nicht signieren) oder scheitert die
+ * Prüfung, wird NICHTS gespeichert: dann bleibt die Linie die SICHTBARE Ausnahme
+ * (454g zeigt den Verschlüsselungs-Status beim Chat/Anruf, Kind-Konten fail-closed)
+ * — kein stiller Rückfall auf eine ungeprüfte Linie.
+ *
+ * Liefert true nur, wenn ein Bundle geprüft UND gespeichert wurde. Der schwere
+ * libsignal-Chunk wird bewusst erst hier (dynamischer Import) gezogen, damit die
+ * leichten Aufruf-Pfade (Inbox-Listener, AddContact) ihn nicht ins Haupt-Bundle
+ * holen.
+ */
+export async function learnPairedSignalBundle(source: {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  signalBundle?: LocalSignalBundle;
+}): Promise<boolean> {
+  const bundle = source.signalBundle;
+  if (!bundle || !source.deviceId || !source.publicKeyJwk) return false;
+  try {
+    const { verifyAndStoreLearnedBundle } = await import("@/app/lib/signal/peer-bundle-store");
+    const verified = await verifyAndStoreLearnedBundle(source.deviceId, source.publicKeyJwk, bundle);
+    return !!verified;
+  } catch {
+    return false;
+  }
+}
 
 const BACKOFF_MS = [500, 1500, 4500];
 
