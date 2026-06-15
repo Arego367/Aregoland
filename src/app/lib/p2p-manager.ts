@@ -33,7 +33,7 @@ import type {
   AbsenceRelayMessage,
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
-import { shouldDropFromUnknown } from '@/app/lib/menschen-unknown';
+import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { loadIdentity } from '@/app/auth/identity';
 import { isChildAccount } from '@/app/lib/child-lock';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
@@ -1236,6 +1236,21 @@ export class P2PManager {
    * gilt für direkten DataChannel UND Notweg-Relay.
    */
   private dispatchCallSignal(c: Conn, signal: CallSignal): void {
+    // 454ar: Einheitliches Empfänger-Gate — ein blockierter, unbekannter oder
+    // (beim Kind) nicht-mehr-freigegebener Anrufer wird hier sofort verworfen,
+    // genau wie eingehende Nachrichten. Kein Klingeln, kein Banner, kein Wecken.
+    // Greift für BEIDE Eingangs-Wege (direkter DataChannel + Notweg-Relay), weil
+    // dies der einzige Dispatch-Pfad ist. Sender-ID aus der Pair-Room `id1:id2`.
+    try {
+      const me = loadIdentity();
+      if (me?.deviceId && c.roomId.includes(':')) {
+        const peerId = c.roomId.split(':').find((p) => p !== me.deviceId);
+        if (peerId && shouldDropIncomingFrom(peerId)) {
+          console.warn('[P2P] eingehender Anruf verworfen — nicht erlaubter Kontakt (454ar)');
+          return;
+        }
+      }
+    } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
     if (signal.action === 'offer' && !c.signalSession && isChildAccount()) {
       console.warn('[P2P] eingehender Anruf verworfen — Kind-Konto über ungeprüfte ECDH-Leitung (454g, fail-closed)');
       return;

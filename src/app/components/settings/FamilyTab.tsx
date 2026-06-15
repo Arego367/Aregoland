@@ -6,7 +6,7 @@ import { loadFsk } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { linkToGuardian } from "@/app/lib/fsk-actions";
-import { buildCallPermit, loadCallGrants, markGrantIssued, PERMIT_RENEW_AFTER_MS, approveContactForChild } from "@/app/lib/call-permits";
+import { buildCallPermit, loadCallGrants, markGrantIssued, ensureGrantRid, PERMIT_RENEW_AFTER_MS, approveContactForChild } from "@/app/lib/call-permits";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -253,7 +253,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         try {
           const ts = new Date().toISOString();
           const sig = await signData(getSigningKey(identity), g.childId + 'approve_contact' + g.contactId + ts);
-          const callPermit = await buildCallPermit(getSigningKey(identity), identity.deviceId, g.childId, g.contactId);
+          // 454ar: erneuerter Schein trägt denselben stabilen Widerruf-Code (rid),
+          // damit ein einziger Server-Widerruf alle Erneuerungen mitsperrt.
+          const rid = g.rid ?? ensureGrantRid(g.childId, g.contactId);
+          const callPermit = await buildCallPermit(getSigningKey(identity), identity.deviceId, g.childId, g.contactId, rid);
           // 368c: Kontakt-Anzeigename Ende-zu-Ende fürs Kind verschlüsseln (PWCv1),
           // damit der Server ihn beim Schein-Erneuern nicht im Klartext sieht.
           // Schlüssel aus dem Verwalter-Cache (kein linkedChildren-State-Dep im Effekt).

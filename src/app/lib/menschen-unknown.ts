@@ -10,8 +10,9 @@
  * spielt keine Rolle, weil Anfragen via Verwalter-Inbox laufen.
  */
 
-import { loadContacts } from "@/app/auth/contacts";
+import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
+import { isChildAccount } from "@/app/lib/child-lock";
 
 const UNKNOWN_POLICY_KEY = "aregoland_unknown_policy";
 const MIGRATION_MARKER_KEY = "aregoland_unknown_policy_migrated_v1";
@@ -46,6 +47,25 @@ export function isUnknownSender(deviceId: string): boolean {
 export function shouldDropFromUnknown(deviceId: string): boolean {
   if (loadUnknownPolicy() !== "block") return false;
   return isUnknownSender(deviceId);
+}
+
+/**
+ * 454ar: Einheitliches Empfänger-Gate — „bekannter, erlaubter Kontakt? ja/nein".
+ * Bei nein wird das eingehende Ereignis (Anruf-Signal; perspektivisch jedes
+ * Empfänger-Gate) sofort verworfen, genau wie der Unbekannte-Filter eingehende
+ * Nachrichten verwirft. Damit greift ein Kontakt-Entzug/-Block SOFORT auf der
+ * Empfänger-Seite, ohne zweites paralleles System.
+ * - Blockierte: immer weg.
+ * - Kind-Konto: NUR aktuell gespeicherte (= vom Verwalter freigegebene) Kontakte
+ *   dürfen durch — unabhängig vom Unbekannte-Setting (das es auf Kind-Konten nicht
+ *   gibt). „erlaubt" = aktuelle Verwalter-Freigabe.
+ * - Erwachsene: wie der bestehende Unbekannte-Filter (Setting `block` → Unbekannte weg).
+ */
+export function shouldDropIncomingFrom(deviceId: string): boolean {
+  if (!deviceId) return true;
+  if (isBlocked(deviceId)) return true;
+  if (isChildAccount()) return isUnknownSender(deviceId);
+  return shouldDropFromUnknown(deviceId);
 }
 
 /** Einmalige Migration der Alt-Anfragen-Welt (1021m → 1146b):

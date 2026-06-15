@@ -6,7 +6,7 @@ import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
-import { removeCallGrantsForContact } from "@/app/lib/call-permits";
+import { removeCallGrantsForContact, revokeCallGrantsOnServer } from "@/app/lib/call-permits";
 import {
   markTombstone,
   clearTombstone,
@@ -117,7 +117,10 @@ function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombs
   // Verwalter-Gerät wird danach kein Erlaubnis-Schein mehr erneuert. Läuft vor
   // dem Früh-Return, damit es auch greift, wenn der Kontakt-Schnappschuss hier
   // schon weg ist (z.B. device-sync-Reihenfolge).
-  removeCallGrantsForContact(deviceId);
+  // 454ar: zusätzlich SOFORT serverseitig sperren (unkenntlicher rid je Freigabe),
+  // damit auch ein offline Kind nicht mehr von diesem Kontakt geweckt werden kann.
+  const removedGrants = removeCallGrantsForContact(deviceId);
+  if (removedGrants.length) void revokeCallGrantsOnServer(removedGrants);
   const all = loadContacts();
   const filtered = all.filter((c) => c.deviceId !== deviceId);
   if (filtered.length === all.length) return;
@@ -219,7 +222,9 @@ function internalBlockContact(deviceId: string, blockTsMs?: number): boolean {
   persistBlocked(list);
   // 454i: Blockieren nimmt auch die Anruf-Freigabe(n) dieses Kontakts mit — ein
   // blockierter Kontakt soll ein Kind nicht weiter anrufen/wecken dürfen.
-  removeCallGrantsForContact(deviceId);
+  // 454ar: zusätzlich SOFORT serverseitig sperren (auch fürs offline Kind).
+  const blockedGrants = removeCallGrantsForContact(deviceId);
+  if (blockedGrants.length) void revokeCallGrantsOnServer(blockedGrants);
   return true;
 }
 

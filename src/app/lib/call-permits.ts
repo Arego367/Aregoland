@@ -19,6 +19,7 @@
  */
 
 import { signData, type SigningKey } from "@/app/auth/crypto";
+import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
 
@@ -42,11 +43,32 @@ export interface CallPermit {
   guardian: string;
   /** Base64-ECDSA-Signatur des Verwalters über den kanonischen Schein-String. */
   sig: string;
+  /**
+   * 454ar: Stabiler, unkenntlicher Widerruf-Code (zufällige 128-Bit-Hex, pro
+   * child+contact konstant über alle Erneuerungen). Wandert in den signierten
+   * Schein. Sperrt der Verwalter ihn am Server (revoked_call_permits), gilt der
+   * Schein SOFORT als ungültig — auch offline, ohne dass der Server erfährt,
+   * wer wen anrufen darf. Fehlt er (Alt-Schein vor 454ar), bleibt es beim
+   * Ablauf über die Gültigkeit.
+   */
+  rid?: string;
 }
 
-/** Kanonischer String, über den der Verwalter signiert (muss server-seitig 1:1 passen). */
-function permitSigningString(child: string, contact: string, exp: string): string {
-  return `callpermit:v1:${child}:${contact}:${exp}`;
+/** Kanonischer String, über den der Verwalter signiert (muss server-seitig 1:1 passen).
+ *  Mit rid (454ar) ist er Teil der Signatur — ein Server kann den Code also nicht
+ *  herausstreichen, um die Sperre zu umgehen (Signatur bräche). */
+function permitSigningString(child: string, contact: string, exp: string, rid?: string): string {
+  return rid
+    ? `callpermit:v1:${child}:${contact}:${exp}:${rid}`
+    : `callpermit:v1:${child}:${contact}:${exp}`;
+}
+
+/** 454ar: zufälliger 128-Bit-Widerruf-Code (hex). Unkenntlich — verrät dem Server
+ *  nichts über Kind/Kontakt, ist aber pro Freigabe stabil und sofort sperrbar. */
+function genRid(): string {
+  const buf = new Uint8Array(16);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ── Verwalter-Seite: Schein ausstellen ──────────────────────────────────────
@@ -60,11 +82,14 @@ export async function buildCallPermit(
   guardianId: string,
   childId: string,
   contactId: string,
+  rid?: string,
   ttlMs: number = PERMIT_TTL_MS,
 ): Promise<CallPermit> {
   const exp = new Date(Date.now() + ttlMs).toISOString();
-  const sig = await signData(signingKey, permitSigningString(childId, contactId, exp));
-  return { v: 1, child: childId, contact: contactId, exp, guardian: guardianId, sig };
+  const sig = await signData(signingKey, permitSigningString(childId, contactId, exp, rid));
+  const permit: CallPermit = { v: 1, child: childId, contact: contactId, exp, guardian: guardianId, sig };
+  if (rid) permit.rid = rid;
+  return permit;
 }
 
 // ── Anrufer-Seite: empfangene Scheine speichern + abrufen ────────────────────
@@ -111,6 +136,8 @@ export interface CallGrant {
   contactPublicKeyJwk?: JsonWebKey;
   /** Zeitpunkt der letzten Schein-Ausstellung (Unix-ms). */
   issuedAt: number;
+  /** 454ar: stabiler Widerruf-Code dieser Freigabe (siehe CallPermit.rid). */
+  rid?: string;
 }
 
 export function loadCallGrants(): CallGrant[] {
@@ -131,7 +158,9 @@ function saveCallGrants(list: CallGrant[]): void {
 /** Hält eine erteilte Freigabe fest (idempotent pro child+contact, frischer issuedAt). */
 export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?: number }): void {
   if (!grant.childId || !grant.contactId) return;
-  const list = loadCallGrants().filter(
+  const all = loadCallGrants();
+  const existing = all.find((g) => g.childId === grant.childId && g.contactId === grant.contactId);
+  const list = all.filter(
     (g) => !(g.childId === grant.childId && g.contactId === grant.contactId),
   );
   list.push({
@@ -140,8 +169,25 @@ export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?
     contactDisplayName: grant.contactDisplayName,
     contactPublicKeyJwk: grant.contactPublicKeyJwk,
     issuedAt: grant.issuedAt ?? Date.now(),
+    // 454ar: stabilen Widerruf-Code über Erneuerungen hinweg beibehalten.
+    rid: grant.rid ?? existing?.rid ?? genRid(),
   });
   saveCallGrants(list);
+}
+
+/**
+ * 454ar: Liefert den stabilen Widerruf-Code (rid) der Freigabe child+contact —
+ * erzeugt und persistiert einen, falls noch keiner existiert (Erst-Freigabe oder
+ * Alt-Freigabe vor 454ar). Der rid wandert in jeden ausgestellten Schein und ist
+ * der unkenntliche Code, mit dem der Server den Schein sofort sperren kann.
+ */
+export function ensureGrantRid(childId: string, contactId: string): string {
+  const list = loadCallGrants();
+  const g = list.find((x) => x.childId === childId && x.contactId === contactId);
+  if (g?.rid) return g.rid;
+  const rid = genRid();
+  if (g) { g.rid = rid; saveCallGrants(list); }
+  return rid;
 }
 
 /** Entfernt eine Freigabe — danach erneuert das Verwalter-Gerät den Schein nicht mehr (= Widerruf). */
@@ -170,6 +216,96 @@ export function markGrantIssued(childId: string, contactId: string): void {
     g.childId === childId && g.contactId === contactId ? { ...g, issuedAt: Date.now() } : g,
   );
   saveCallGrants(list);
+}
+
+// ── Sofort-Widerruf am Server (454ar) ────────────────────────────────────────
+//
+// Bisher wirkte ein Widerruf nur über „Erneuerung stoppen → Schein läuft (bis zu
+// 14 Tage) ab". Das ließ einen bösartigen Anrufer ein AUSGESCHALTETES Kind in
+// diesem Fenster noch wecken. 454ar schließt das: der Verwalter meldet dem Server
+// den unkenntlichen Widerruf-Code (rid) des Scheins; der Server merkt sich NUR
+// „dieser Code ist ungültig" (keine Kontaktliste, nicht wer-mit-wem) und lehnt den
+// Anruf-Weckruf mit diesem Schein ab dann sofort ab — auch offline. Der lokale
+// Widerruf (Erneuerung stoppt) wirkt unabhängig vom Netz; dies ist die Sofort-Wirkung.
+
+const PENDING_REVOKES_KEY = "aregoland_pending_call_revokes";
+
+interface PendingRevoke { childId: string; rid: string; }
+
+function loadPendingRevokes(): PendingRevoke[] {
+  try {
+    const raw = localStorage.getItem(PENDING_REVOKES_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+
+function savePendingRevokes(list: PendingRevoke[]): void {
+  try {
+    if (list.length) localStorage.setItem(PENDING_REVOKES_KEY, JSON.stringify(list));
+    else localStorage.removeItem(PENDING_REVOKES_KEY);
+  } catch { /* ignore */ }
+}
+
+/** Schickt EINEN Widerruf-Code an den Server. true = erledigt (Erfolg ODER dauerhaft
+ *  sinnlos, z.B. 4xx/Alt-Server ohne Endpoint) → nicht erneut versuchen. */
+async function postRevoke(signingKey: SigningKey, guardianId: string, childId: string, rid: string): Promise<boolean> {
+  const ts = new Date().toISOString();
+  const sig = await signData(signingKey, childId + "revoke_contact" + rid + ts);
+  const resp = await fetch("/child-settings/revoke-contact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ parent_id: guardianId, child_id: childId, rid, signature: sig, timestamp: ts }),
+  });
+  return resp.ok || (resp.status >= 400 && resp.status < 500);
+}
+
+/**
+ * 454ar: Meldet dem Server, dass diese Anruf-Scheine SOFORT ungültig sind. Der
+ * unkenntliche rid landet in der Server-Sperrliste, ohne dass der Server Kind↔Kontakt
+ * erfährt. Holt zuerst hängengebliebene Widerrufe nach (Wiederhol-Puffer), damit der
+ * Widerruf auch dann greift, wenn der Verwalter beim Auslösen kurz offline war.
+ * Best-effort: scheitert das Netz, bleibt der rid im Puffer und wird beim nächsten
+ * Aufruf bzw. App-Start (flushPendingCallRevokes) nachgeholt.
+ */
+export async function revokeCallGrantsOnServer(
+  grants: Array<{ childId: string; contactId?: string; rid?: string }>,
+): Promise<void> {
+  const id = loadIdentity();
+  if (!id?.deviceId) return;
+  let signingKey: SigningKey;
+  try { signingKey = getSigningKey(id); } catch { return; }
+
+  const queue: PendingRevoke[] = [...loadPendingRevokes()];
+  for (const g of grants) {
+    if (g.rid) queue.push({ childId: g.childId, rid: g.rid });
+  }
+  // Pro (childId,rid) nur einmal.
+  const seen = new Set<string>();
+  const unique = queue.filter((q) => {
+    if (!q.childId || !q.rid) return false;
+    const k = q.childId + "|" + q.rid;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+
+  const stillPending: PendingRevoke[] = [];
+  for (const q of unique) {
+    try {
+      const done = await postRevoke(signingKey, id.deviceId, q.childId, q.rid);
+      if (!done) stillPending.push(q);
+    } catch {
+      stillPending.push(q);
+    }
+  }
+  savePendingRevokes(stillPending);
+}
+
+/** 454ar: Beim App-Start hängengebliebene Server-Widerrufe nachholen (No-op ohne Puffer). */
+export async function flushPendingCallRevokes(): Promise<void> {
+  if (!loadPendingRevokes().length) return;
+  await revokeCallGrantsOnServer([]);
 }
 
 // ── Verwalter-Freigabe ans Kind pushen (gemeinsamer Pfad) ────────────────────
@@ -207,12 +343,17 @@ export async function approveContactForChild(args: {
   const { signingKey, guardianId, childId, contactDeviceId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk } = args;
   const ts = new Date().toISOString();
   const sig = await signData(signingKey, childId + 'approve_contact' + contactDeviceId + ts);
-  const callPermit = await buildCallPermit(signingKey, guardianId, childId, contactDeviceId);
+  // 454ar: stabilen Widerruf-Code der Freigabe wiederverwenden (oder neu erzeugen),
+  // damit jeder ausgestellte Schein denselben rid trägt und sofort sperrbar bleibt.
+  const existingGrant = loadCallGrants().find((g) => g.childId === childId && g.contactId === contactDeviceId);
+  const rid = existingGrant?.rid ?? genRid();
+  const callPermit = await buildCallPermit(signingKey, guardianId, childId, contactDeviceId, rid);
   recordCallGrant({
     childId,
     contactId: contactDeviceId,
     contactDisplayName,
     contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
+    rid,
   });
   let displayNameEncrypted = '';
   if (childPublicKeyJwk && contactDisplayName) {

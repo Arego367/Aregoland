@@ -99,6 +99,7 @@ import {
 } from "@/app/lib/profiles";
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
+import { flushPendingCallRevokes } from "@/app/lib/call-permits";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { sendMessageWakeup, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
@@ -499,6 +500,10 @@ export default function App() {
 
   // 1146b: Alt-Anfragen-Welt einmalig in normale PersistedChats migrieren.
   useEffect(() => { migratePendingRequestsOnce(); }, []);
+
+  // 454ar: beim Auslösen kurz offline gebliebene Anruf-Schein-Widerrufe nachholen,
+  // damit ein Kontakt-Entzug/-Block auch dann sicher serverseitig sofort greift.
+  useEffect(() => { void flushPendingCallRevokes(); }, []);
 
   // 1167a: Rollback der 1160c-Migration — implizite Stub-Räume aus dem Bestand entfernen.
   useEffect(() => { runGroupToSpaceRollbackOnce(); }, []);

@@ -790,6 +790,19 @@ async function initDb() {
     )
   `);
 
+  // 454ar: Sofort-Widerruf von Anruf-Erlaubnis-Scheinen. Gespeichert wird AUSSCHLIESSLICH
+  // der unkenntliche Widerruf-Code (rid) eines Scheins — KEINE Kontaktliste, NICHT
+  // wer-mit-wem. Beim Anruf-Weckruf (verifyCallPermit) lehnt der Server einen Schein
+  // mit gesperrtem rid sofort ab, auch wenn er noch nicht abgelaufen ist. Damit greift
+  // ein Kontakt-Entzug/-Block sofort und unumgehbar (auch offline-Kind), ohne dass das
+  // „Server weiß nicht, wer mit wem"-Versprechen bricht.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS revoked_call_permits (
+      rid TEXT PRIMARY KEY,
+      revoked_at INTEGER NOT NULL
+    )
+  `);
+
   // Migration: child_links Daten in user_auth übernehmen, dann Tabelle löschen
   try {
     const links = db.exec(`SELECT child_id, parent_id FROM child_links ORDER BY created_at`);
@@ -4280,6 +4293,10 @@ function runMaintenanceTick() {
   // Anruf-Erlaubnis-Scheine im Zustellpuffer: älter als 14 Tage löschen (84a, TTL).
   // Holt der Kontakt den Schein nie ab, erneuert ihn das Verwalter-Gerät ohnehin.
   db.run(`DELETE FROM pending_call_permits WHERE created_at < ?`, [Date.now() - 14 * 24 * 60 * 60 * 1000]);
+  // 454ar: Gesperrte Anruf-Scheine nach 30 Tagen löschen — länger als die maximale
+  // Schein-Gültigkeit (14 Tage), danach ist der Schein ohnehin abgelaufen und die
+  // Sperre gegenstandslos. Gespeichert ist nur der unkenntliche rid.
+  try { db.run(`DELETE FROM revoked_call_permits WHERE revoked_at < ?`, [Date.now() - 30 * 24 * 60 * 60 * 1000]); } catch { /* Alt-DB ohne Tabelle */ }
   // Push-Tokens: älter als 90 Tage löschen (ARE-345)
   const pushCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
   db.run(`DELETE FROM push_tokens WHERE updated_at < ?`, [pushCutoff]);
@@ -6342,7 +6359,7 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
  */
 async function verifyCallPermit(permit, callerId, childId, v1, v2) {
   if (!permit || typeof permit !== 'object') return false;
-  const { child, contact, exp, guardian, sig } = permit;
+  const { child, contact, exp, guardian, sig, rid } = permit;
   if (!child || !contact || !exp || !guardian || !sig) return false;
   if (child !== childId || contact !== callerId) return false;
   // Aussteller MUSS aktueller Verwalter des Kindes sein (fängt auch den Fall ab,
@@ -6350,7 +6367,20 @@ async function verifyCallPermit(permit, callerId, childId, v1, v2) {
   if (!isGuardianMatch(guardian, v1, v2)) return false;
   const expMs = new Date(exp).getTime();
   if (!Number.isFinite(expMs) || expMs <= Date.now()) return false;
-  const data = `callpermit:v1:${child}:${contact}:${exp}`;
+  // 454ar: Sofort-Widerruf. Trägt der Schein einen Widerruf-Code (rid) und ist er
+  // gesperrt, gilt der Schein als SOFORT ungültig — auch wenn er noch nicht
+  // abgelaufen ist (Offline-Kind, bösartiger Anrufer behält den alten Schein).
+  // Der rid ist Teil der Signatur (siehe Daten-String unten) — ein Server kann
+  // ihn nicht herausstreichen, um die Sperre zu umgehen (Signatur bräche).
+  if (rid && typeof rid === 'string') {
+    try {
+      const rev = db.exec(`SELECT 1 FROM revoked_call_permits WHERE rid = ?`, [rid]);
+      if (rev.length && rev[0].values.length) return false;
+    } catch { /* Tabelle fehlt (Alt-DB) → wie nicht gesperrt behandeln */ }
+  }
+  const data = (rid && typeof rid === 'string')
+    ? `callpermit:v1:${child}:${contact}:${exp}:${rid}`
+    : `callpermit:v1:${child}:${contact}:${exp}`;
   return await verifyEcdsaSignature(guardian, sig, data);
 }
 
@@ -19487,6 +19517,12 @@ const server = createServer(async (req, res) => {
           && call_permit.child === child_id
           && call_permit.contact === contact_device_id
           && call_permit.guardian === parent_id) {
+        // 454ar: Eine erneute Freigabe hebt eine frühere Sofort-Sperre des
+        // Widerruf-Codes wieder auf — sonst bliebe der re-freigegebene Kontakt
+        // trotz neuem Schein gesperrt (der rid ist über Erneuerungen stabil).
+        if (call_permit.rid && typeof call_permit.rid === 'string') {
+          try { db.run(`DELETE FROM revoked_call_permits WHERE rid = ?`, [call_permit.rid]); } catch { /* Alt-DB ohne Tabelle */ }
+        }
         const permitNotify = JSON.stringify({
           type: 'call_permit_granted',
           child_id,
@@ -19516,6 +19552,70 @@ const server = createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /child-settings/revoke-contact — Sofort-Widerruf einer Anruf-Freigabe (454ar) ──
+  // Nimmt der Verwalter eine Anruf-Freigabe zurück (oder entfernt/blockiert den
+  // Kontakt), meldet sein Gerät hier den unkenntlichen Widerruf-Code (rid) des
+  // Scheins. Der Server merkt sich NUR „dieser Schein-Code ist ungültig" — KEINE
+  // Kontaktliste, NICHT wer-mit-wem (child_id wird nur zur Verwalter-Berechtigung
+  // gelesen, NICHT gespeichert; gespeichert wird allein der rid). Beim nächsten
+  // Anruf-Weckruf (POST /push/call → verifyCallPermit) wird der Schein mit gesperrtem
+  // rid sofort abgelehnt — auch wenn das Kind aus/offline ist und ein bösartiger
+  // Anrufer den alten Schein behält. Damit entfällt das bisherige 14-Tage-Restfenster.
+  if (req.method === 'POST' && req.url === '/child-settings/revoke-contact') {
+    try {
+      const body = await readBody(req);
+      const { parent_id, child_id, rid, signature, timestamp } = JSON.parse(body);
+      if (!parent_id || !child_id || !rid || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'parent_id, child_id, rid, signature, timestamp erforderlich' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Verwalter-Signatur prüfen (deckt child_id + rid + timestamp ab).
+      const dataToVerify = child_id + 'revoke_contact' + rid + timestamp;
+      const valid = await verifyEcdsaSignature(parent_id, signature, dataToVerify);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // parent_id muss AKTUELLER Verwalter des Kindes sein (verhindert Fremd-Widerruf/DoS).
+      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      const [v1, v2] = rows[0].values[0];
+      if (!isGuardianMatch(parent_id, v1, v2)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian' }));
+        return;
+      }
+      const rateCheck = checkGuardianRateLimit(parent_id, 'contact_approval');
+      if (!rateCheck.allowed) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: rateCheck.reason }));
+        return;
+      }
+      // NUR den unkenntlichen rid merken — kein child, kein contact, kein guardian.
+      db.run(
+        `INSERT OR IGNORE INTO revoked_call_permits (rid, revoked_at) VALUES (?, ?)`,
+        [String(rid), Date.now()]
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
     }
