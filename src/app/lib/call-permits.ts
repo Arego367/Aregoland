@@ -18,7 +18,12 @@
  * - Verwalter-Gerät: erteilte Freigaben (`aregoland_call_grants`), Basis für die Erneuerung.
  */
 
-import { signData, type SigningKey } from "@/app/auth/crypto";
+import {
+  signData,
+  deriveDeviceIdFromJwk,
+  verifyAnyIdentitySignature,
+  type SigningKey,
+} from "@/app/auth/crypto";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
@@ -134,11 +139,83 @@ export function getCallPermitFor(childId: string): CallPermit | null {
  * zu wecken versucht. Stiller Cleanup (keine Anzeige). Der harte Fall (bösartiger
  * Anrufer behält den Schein) ist über die Server-Sofort-Sperre (rid, 454ar) gedeckt.
  */
-export function removeCallPermitsForChild(childId: string): void {
+export function removeCallPermitsForChild(childId: string, guardianId?: string): void {
   if (!childId) return;
   const list = loadCallPermits();
-  const filtered = list.filter((p) => p.child !== childId);
+  // Mit guardianId nur den Schein DIESES Verwalters für das Kind entfernen
+  // (454cg: der verifizierte Widerruf bindet genau diesen Verwalter; ein anderer
+  // Verwalter desselben Kindes behält seinen Schein).
+  const filtered = guardianId
+    ? list.filter((p) => !(p.child === childId && p.guardian === guardianId))
+    : list.filter((p) => p.child !== childId);
   if (filtered.length !== list.length) localStorage.setItem(PERMITS_KEY, JSON.stringify(filtered));
+}
+
+/**
+ * 454cg (Anrufer-Seite): Verifizierter Widerruf eines Anruf-Scheins.
+ *
+ * Der Anrufer kennt den Verwalter nicht direkt — er hat aber den vom Verwalter
+ * signierten Schein (`CallPermit.guardian` + `.sig`). Darum prüft er den Widerruf
+ * mit denselben Mitteln wie den Schein selbst: der mitgelieferte Verwalter-
+ * Schlüssel MUSS den Verwalter-Fingerabdruck ergeben (ID↔Schlüssel-Bindung,
+ * 454r-Prinzip) UND die Signatur über `child+aktion+contact+ts` muss stimmen.
+ * Erst dann wird der Schein dieses Verwalters für dieses Kind gelöscht. So kann
+ * ein fremder Absender keinen gültigen Schein wegräumen (schon vorher fail-safe,
+ * jetzt zusätzlich fälschungssicher).
+ */
+export async function handleCallPermitRevoked(
+  msg: {
+    child_id?: unknown;
+    contact_device_id?: unknown;
+    parent_id?: unknown;
+    parent_public_key_jwk?: unknown;
+    signature?: unknown;
+    timestamp?: unknown;
+  },
+  selfDeviceId: string | undefined,
+): Promise<void> {
+  const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
+  const contactId = typeof msg?.contact_device_id === "string" ? msg.contact_device_id : null;
+  const parentId = typeof msg?.parent_id === "string" ? msg.parent_id : null;
+  const parentJwk =
+    msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === "object"
+      ? (msg.parent_public_key_jwk as JsonWebKey)
+      : null;
+  const signature = typeof msg?.signature === "string" ? msg.signature : null;
+  const timestamp = typeof msg?.timestamp === "string" ? msg.timestamp : null;
+  // Der Relay zielt auf die Anrufer-Inbox: nur handeln, wenn der Widerruf an die
+  // eigene ID adressiert ist.
+  if (!childId || !contactId || contactId !== selfDeviceId) return;
+  if (!parentId || !parentJwk || !signature || !timestamp) {
+    console.warn("[454cg] call_permit_revoked ohne Signatur verworfen");
+    return;
+  }
+  // Nur einen tatsächlich vorliegenden Schein dieses Verwalters antasten.
+  const hasGuardianPermit = loadCallPermits().some(
+    (p) => p.child === childId && p.guardian === parentId,
+  );
+  if (!hasGuardianPermit) return;
+  // ID↔Schlüssel-Bindung: der gelieferte Schlüssel MUSS den Verwalter ergeben.
+  let derived: string;
+  try {
+    derived = await deriveDeviceIdFromJwk(parentJwk);
+  } catch {
+    return;
+  }
+  if (derived !== parentId) {
+    console.warn("[454cg] call_permit_revoked: Schlüssel passt nicht zum Verwalter — verworfen");
+    return;
+  }
+  const valid = await verifyAnyIdentitySignature(
+    parentJwk,
+    signature,
+    childId + "revoke_call_permit" + contactId + timestamp,
+  );
+  if (!valid) {
+    console.warn("[454cg] call_permit_revoked mit ungültiger Signatur verworfen");
+    return;
+  }
+  removeCallPermitsForChild(childId, parentId);
 }
 
 // ── Verwalter-Seite: erteilte Freigaben merken (Basis für Erneuerung) ────────
@@ -427,11 +504,21 @@ export async function notifyContactRevoked(
       signature: sig,
       timestamp: ts,
     });
-    // (b) Anrufer: Schein für dieses Kind löschen (stiller Cleanup).
+    // (b) Anrufer: Schein für dieses Kind löschen (stiller Cleanup). Eigene,
+    // distinkte Aktion, damit Kind- und Anrufer-Signatur nicht vertauschbar sind.
+    // Der Anrufer kennt den Verwalter nicht — darum reist der Verwalter-Schlüssel
+    // selbst-zertifizierend mit, der Anrufer rechnet ihn gegen die ID nach (454cg).
+    let callerSig: string;
+    try { callerSig = await signData(signingKey, childId + "revoke_call_permit" + contactId + ts); }
+    catch { callerSig = ""; }
     relayToInbox(contactId, {
       type: "call_permit_revoked",
+      parent_id: id.deviceId,
+      parent_public_key_jwk: id.publicKeyJwk,
       child_id: childId,
       contact_device_id: contactId,
+      signature: callerSig,
+      timestamp: ts,
     });
   }
 }
