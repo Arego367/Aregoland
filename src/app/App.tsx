@@ -50,7 +50,6 @@ import { ContactShareDialog } from "@/app/components/ContactShareDialog";
 import { ContactLinkDialog } from "@/app/components/ContactLinkDialog";
 import ThemeLinkDialog from "@/app/components/ThemeLinkDialog";
 import { decodeThemeShare, type ThemeConfig } from "@/app/lib/theme";
-import { ContactDeliveryPromptDialog } from "@/app/components/ContactDeliveryPromptDialog";
 import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
@@ -1773,18 +1772,6 @@ export default function App() {
 
       {/* 405f: Vorschau-Dialog auf einen geöffneten Theme-Teilen-Link (`?theme=…`). */}
       <ThemeLinkDialog config={linkTheme} onClose={() => setLinkTheme(null)} />
-
-      {/* 371c: Hinweis-Karte „Kontakt jetzt zustellen?" für Touch-Konten
-          (Passkey/Keystore) — eine offline gebliebene Kontakt-Anfrage wird
-          zugestellt, sobald das Ziel online ist (1 bewusster Touch). */}
-      <ContactDeliveryPromptDialog
-        identity={identity}
-        onResult={() => {
-          // 454cz: neutrale Bestätigung der eigenen Aktion — keine Zustell-/
-          // Gegenseite-Info mehr (ob es ankam). Stealth-Linie 454az/454bd.
-          setToast({ text: i18n.t('contactRequest.sentToast'), type: 'info' });
-        }}
-      />
 
       {/* 343a: Antwort-Dialog auf eine eingehende Kontakt-Anfrage. */}
       <ContactRequestDialog

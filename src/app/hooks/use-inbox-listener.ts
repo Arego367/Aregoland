@@ -289,9 +289,11 @@ export function useInboxListener(args: InboxListenerArgs) {
           // nicht früh genug lokal lag — der Nutzer sah seine Geräte-ID. saveAlId
           // feuert `aregoland-al-id-updated`, ein offenes Profil zieht live nach.
           saveAlId(msg.al_id);
-          // 371c: Beim (Re-)Auth einmal die Kontakt-Sender-Outbox abarbeiten
-          // (Drain). Nur Software-Schlüssel-Konten — Touch-Konten warten auf den
-          // bewussten Karten-Tap. Online-Ziele kommen ohnehin über die
+          // 371c / 456: Beim (Re-)Auth einmal die Kontakt-Sender-Outbox
+          // abarbeiten (Drain) — für ALLE Konten. Software-Schlüssel signieren
+          // touch-frei; Touch-Konten lösen hier den einen Fingerabdruck-Touch in
+          // diesem vom Nutzer selbst angestoßenen Moment aus (kein Präsenz-Leak,
+          // 456). Für Software-Konten kommen online Ziele ohnehin über die
           // unmittelbar folgende presence_update-Antwort; das hier fängt den
           // Fall „Ziel schon online beim Reconnect" zusätzlich ab.
           flushContactOutbox(identity);
@@ -678,13 +680,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             return next;
           });
-          // 374 + 371c: Ein beobachtetes Ziel ist online → ERST den live
+          // 374 + 371c + 456: Ein beobachtetes Ziel ist online → ERST den live
           // mitgeschickten Identitäts-Schlüssel lernen (self-zertifizierend),
           // DANN offene Erstkontakt-Outbox-Aufträge an dieses Ziel erneut
-          // zustellen (Software-Schlüssel automatisch, Touch-Konten via Hinweis-
-          // Karte). Der Name ist beim Wiederholen mit dem frisch gelernten
-          // Schlüssel sealbar. Outbox-Ziele vorab laden, damit normale Kontakt-
-          // Präsenz (leere Outbox, kein Schlüssel) nichts kostet.
+          // zustellen — aber NUR für Software-Schlüssel-Konten (still im
+          // Hintergrund). Touch-Konten stellen NICHT durch das Online-Gehen des
+          // Ziels zu (`onContactTargetOnline` no-op für sie): das vermeidet eine
+          // präsenz-getriggerte Biometrie-Abfrage; ihr Auftrag wartet auf den
+          // App-Start-Drain. Der gelernte Schlüssel ist trotzdem nützlich — er
+          // macht den Namen beim späteren Drain sealbar. Outbox-Ziele vorab
+          // laden, damit normale Kontakt-Präsenz (leere Outbox) nichts kostet.
           const outboxTargets = new Set(contactOutboxTargets());
           const presenceKeys = (msg.keys && typeof msg.keys === 'object')
             ? (msg.keys as Record<string, JsonWebKey>) : null;

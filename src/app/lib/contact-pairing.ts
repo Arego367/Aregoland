@@ -549,61 +549,44 @@ async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxIt
 }
 
 /**
- * 371c — Ein Outbox-Ziel ist online geworden (Presence-Weckruf). Wiederholung
- * auslösen, abhängig von der Schlüssel-Art (Weg A, 371b):
- *  - Software-Schlüssel (jwk): signieren touch-frei → automatische Zustellung.
- *  - Passkey/WebAuthn bzw. Android-Keystore: jede Signatur kostet einen
- *    Fingerabdruck-/Gesichts-Touch → KEINE heimliche Wiederholung. Stattdessen
- *    das `aregoland-contact-outbox-prompt`-Event für die Hinweis-Karte (App-
- *    Ebene, 1 bewusster Touch).
+ * 371c / 456 — Ein Outbox-Ziel ist online geworden (Presence-Weckruf).
+ * Wiederholung auslösen, abhängig von der Schlüssel-Art:
+ *  - Software-Schlüssel (jwk): signieren touch-frei → automatische Zustellung
+ *    still im Hintergrund.
+ *  - Passkey/WebAuthn bzw. Android-Keystore (Touch-Konten): NICHTS tun. Jede
+ *    Signatur kostet einen Fingerabdruck-/Gesichts-Touch; würden wir den durch
+ *    das Online-Gehen des Ziels auslösen (egal ob direkt oder über eine
+ *    Hinweis-Karte), verriete schon das Erscheinen der Biometrie-Abfrage dem
+ *    Absender, dass die Gegenseite gerade da ist — der Präsenz-Leak, den die
+ *    Stealth-Linie (454cv) ausschließt. Der Auftrag bleibt darum liegen und
+ *    wird beim nächsten App-Start/Wieder-Anmelden mit-zugestellt
+ *    (`flushContactOutbox`) — in einem vom Nutzer SELBST ausgelösten Moment.
  */
 export function onContactTargetOnline(identity: UserIdentity | null, targetDeviceId: string): void {
   if (!identity) return;
+  if (requiresTouchToSign(identity)) return;
   const items = getContactOutboxForTarget(targetDeviceId);
   if (items.length === 0) return;
-  if (requiresTouchToSign(identity)) {
-    try {
-      window.dispatchEvent(
-        new CustomEvent("aregoland-contact-outbox-prompt", {
-          detail: { targetDeviceId, displayName: items[0].targetDisplayName ?? null },
-        }),
-      );
-    } catch {
-      /* kein window */
-    }
-    return;
-  }
   void (async () => {
     for (const item of items) await redeliverOutboxItem(identity, item);
   })();
 }
 
 /**
- * 371c — Beim App-Start / Inbox-Reconnect alle eingereihten Aufträge einmal
- * best-effort abarbeiten (Drain). Nur Software-Schlüssel-Konten — Touch-Konten
- * warten auf den bewussten Karten-Tap pro Ziel. Aufträge an offline Ziele
- * bleiben eingereiht und werden später über Presence nachgeholt.
+ * 371c / 456 — Beim App-Start / Inbox-Reconnect alle eingereihten Aufträge
+ * einmal best-effort abarbeiten (Drain). Gilt für ALLE Konten:
+ *  - Software-Schlüssel-Konten signieren dabei touch-frei.
+ *  - Touch-Konten (Passkey/Keystore) lösen hier den einen Fingerabdruck-/
+ *    Gesichts-Touch aus — bewusst in dem vom Nutzer selbst angestoßenen Moment
+ *    (App öffnen / Wieder-Anmelden), NICHT durch das Online-Gehen des Ziels
+ *    (kein Präsenz-Leak, 456). Aufträge an offline Ziele bleiben eingereiht und
+ *    werden beim nächsten App-Start erneut versucht.
  */
 export function flushContactOutbox(identity: UserIdentity | null): void {
-  if (!identity || requiresTouchToSign(identity)) return;
+  if (!identity) return;
   const items = loadContactOutbox();
   if (items.length === 0) return;
   void (async () => {
     for (const item of items) await redeliverOutboxItem(identity, item);
   })();
-}
-
-/**
- * 371c — Touch-Konto-Bestätigung aus der Hinweis-Karte: die offenen Aufträge an
- * EIN Ziel jetzt bewusst zustellen (löst den 1 Touch aus). Liefert true, wenn
- * danach nichts mehr für dieses Ziel offen ist (live zugestellt).
- */
-export async function deliverContactOutboxNow(
-  identity: UserIdentity | null,
-  targetDeviceId: string,
-): Promise<boolean> {
-  if (!identity) return false;
-  const items = getContactOutboxForTarget(targetDeviceId);
-  for (const item of items) await redeliverOutboxItem(identity, item);
-  return getContactOutboxForTarget(targetDeviceId).length === 0;
 }
