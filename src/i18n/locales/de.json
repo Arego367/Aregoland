@@ -160,6 +160,25 @@
     "weatherAriaSetup": "Wetter öffnen — Standort wählen",
     "weatherAriaWithData": "Wetter in {{city}} öffnen, aktuell {{temp}} Grad"
   },
+  "money": {
+    "title": "Geld",
+    "mockNotice": "Vorschau zum Anschauen. Hier wird noch nichts bezahlt — es gibt noch kein Konto. IBAN und QR-Code sind nur Beispiele.",
+    "introTitle": "Hilf mit, die Server zu zahlen",
+    "intro": "Aregoland nimmt nur die Betriebskosten ein — kein Gewinn, keine Werbung, kein Zahlungsdienstleister. Dein Beitrag kommt zu 100 % an: Du überweist direkt aufs Konto, ganz normal von deiner Bank.",
+    "placeholderBadge": "Platzhalter",
+    "qrCaption": "Beispiel-Überweisungscode (GiroCode). Viele Banking-Apps lesen ihn und füllen die Überweisung automatisch aus. Das echte Konto folgt — hier wird noch nichts abgebucht.",
+    "ibanLabel": "Konto-Nummer (IBAN)",
+    "ibanHint": "Nur ein Beispiel — das echte Konto folgt, sobald es da ist.",
+    "purposeLabel": "Verwendungszweck — deine AL-ID",
+    "purposeHint": "Schreib das bei der Überweisung dazu, damit dein Beitrag dir zugeordnet werden kann.",
+    "alIdPending": "Wird noch erstellt",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "copyIbanAria": "Konto-Nummer kopieren",
+    "copyPurposeAria": "Verwendungszweck kopieren",
+    "copiedIban": "Konto-Nummer kopiert",
+    "copiedPurpose": "Verwendungszweck kopiert"
+  },
   "weather": {
     "title": "Wetter",
     "addLocation": "Hinzufügen",

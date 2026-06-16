@@ -27,7 +27,7 @@ function formatHeaderHour(iso: string): string {
 }
 
 interface DashboardScreenProps {
-  onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "world" | "cloud") => void;
+  onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "world" | "cloud" | "money") => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -120,7 +120,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     community: { label: t('dashboard.spacesLabel'),  icon: LayoutGrid,     color: MODULE_COLORS.community.bg },
     world:     { label: t('dashboard.world'),        icon: Globe,          color: MODULE_COLORS.world.bg },
     discover:  { label: t('dashboard.discover'),     icon: HeartHandshake, color: MODULE_COLORS.discover.bg },
-    money:     { label: t('dashboard.pay'),          icon: Euro,           color: MODULE_COLORS.money.bg,    disabled: true, comingSoonToastKey: 'dashboard.moneyComingSoonToast' },
+    money:     { label: t('dashboard.pay'),          icon: Euro,           color: MODULE_COLORS.money.bg },
     cloud:     { label: t('dashboard.cloud'),        icon: Cloud,          color: MODULE_COLORS.cloud.bg },
   };
 

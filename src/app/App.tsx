@@ -12,6 +12,7 @@ import QRCodeScreen from "@/app/components/QRCodeScreen";
 import SettingsScreen from "@/app/components/SettingsScreen";
 import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
+import MoneyScreen from "@/app/components/MoneyScreen";
 import WeatherScreen from "@/app/components/WeatherScreen";
 import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
@@ -114,7 +115,7 @@ import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather">("dashboard");
+  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
@@ -1378,6 +1379,7 @@ export default function App() {
             else if (target === "discover") setCurrentScreen("discover");
             else if (target === "world") setCurrentScreen("world");
             else if (target === "cloud") setCurrentScreen("cloud");
+            else if (target === "money") setCurrentScreen("money");
             else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
           }}
           onOpenProfile={() => navigateTo("profile")}
@@ -1733,6 +1735,15 @@ export default function App() {
       )}
       {currentScreen === "weather" && (
         <WeatherScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
+      {currentScreen === "money" && (
+        <MoneyScreen
           onBack={() => setCurrentScreen("dashboard")}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
