@@ -790,18 +790,12 @@ async function initDb() {
     )
   `);
 
-  // 454ar: Sofort-Widerruf von Anruf-Erlaubnis-Scheinen. Gespeichert wird AUSSCHLIESSLICH
-  // der unkenntliche Widerruf-Code (rid) eines Scheins — KEINE Kontaktliste, NICHT
-  // wer-mit-wem. Beim Anruf-Weckruf (verifyCallPermit) lehnt der Server einen Schein
-  // mit gesperrtem rid sofort ab, auch wenn er noch nicht abgelaufen ist. Damit greift
-  // ein Kontakt-Entzug/-Block sofort und unumgehbar (auch offline-Kind), ohne dass das
-  // „Server weiß nicht, wer mit wem"-Versprechen bricht.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS revoked_call_permits (
-      rid TEXT PRIMARY KEY,
-      revoked_at INTEGER NOT NULL
-    )
-  `);
+  // 454cx: Der serverseitige Widerruf-Merker (revoked_call_permits, 454ar/454bg) ist
+  // wieder ausgebaut (Aras 454cu). Der Server darf über Widerrufe nichts halten, wissen
+  // oder nachschlagen — Datensparsamkeit hat Vorrang. Der Widerruf läuft jetzt rein
+  // client-gehalten: das Verwalter-Gerät hält ihn, solange nötig, und stellt ihn dem
+  // Kind beim Online-Gehen zu (Hold-und-Pull). Der Anruf-Schein läuft als Backstop nach
+  // ≤14 Tagen ohnehin aus.
 
   // Migration: child_links Daten in user_auth übernehmen, dann Tabelle löschen
   try {
@@ -4362,10 +4356,9 @@ function runMaintenanceTick() {
   // Anruf-Erlaubnis-Scheine im Zustellpuffer: älter als 14 Tage löschen (84a, TTL).
   // Holt der Kontakt den Schein nie ab, erneuert ihn das Verwalter-Gerät ohnehin.
   db.run(`DELETE FROM pending_call_permits WHERE created_at < ?`, [Date.now() - 14 * 24 * 60 * 60 * 1000]);
-  // 454ar: Gesperrte Anruf-Scheine nach 30 Tagen löschen — länger als die maximale
-  // Schein-Gültigkeit (14 Tage), danach ist der Schein ohnehin abgelaufen und die
-  // Sperre gegenstandslos. Gespeichert ist nur der unkenntliche rid.
-  try { db.run(`DELETE FROM revoked_call_permits WHERE revoked_at < ?`, [Date.now() - 30 * 24 * 60 * 60 * 1000]); } catch { /* Alt-DB ohne Tabelle */ }
+  // 454cx: revoked_call_permits-Cleanup entfernt — der serverseitige Widerruf-Merker
+  // ist ausgebaut (Aras 454cu). Alt-DBs mit der Tabelle stören nicht; sie wird nicht
+  // mehr beschrieben/gelesen.
   // Push-Tokens: älter als 90 Tage löschen (ARE-345)
   const pushCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
   db.run(`DELETE FROM push_tokens WHERE updated_at < ?`, [pushCutoff]);
@@ -6436,17 +6429,11 @@ async function verifyCallPermit(permit, callerId, childId, v1, v2) {
   if (!isGuardianMatch(guardian, v1, v2)) return false;
   const expMs = new Date(exp).getTime();
   if (!Number.isFinite(expMs) || expMs <= Date.now()) return false;
-  // 454ar: Sofort-Widerruf. Trägt der Schein einen Widerruf-Code (rid) und ist er
-  // gesperrt, gilt der Schein als SOFORT ungültig — auch wenn er noch nicht
-  // abgelaufen ist (Offline-Kind, bösartiger Anrufer behält den alten Schein).
-  // Der rid ist Teil der Signatur (siehe Daten-String unten) — ein Server kann
-  // ihn nicht herausstreichen, um die Sperre zu umgehen (Signatur bräche).
-  if (rid && typeof rid === 'string') {
-    try {
-      const rev = db.exec(`SELECT 1 FROM revoked_call_permits WHERE rid = ?`, [rid]);
-      if (rev.length && rev[0].values.length) return false;
-    } catch { /* Tabelle fehlt (Alt-DB) → wie nicht gesperrt behandeln */ }
-  }
+  // 454cx: Kein serverseitiger rid-Sperr-Check mehr (Aras 454cu — der Server schlägt
+  // über Widerrufe nichts nach). Der Widerruf läuft client-gehalten (Verwalter hält,
+  // Kind holt beim Online-Gehen); der Schein läuft als Backstop nach ≤14 Tagen aus.
+  // Der rid bleibt Teil der Signatur (Abwärtskompatibilität mit ausgestellten
+  // Scheinen), wird aber nur noch zum Aufbau des Daten-Strings genutzt, nicht gesperrt.
   const data = (rid && typeof rid === 'string')
     ? `callpermit:v1:${child}:${contact}:${exp}:${rid}`
     : `callpermit:v1:${child}:${contact}:${exp}`;
@@ -19586,12 +19573,9 @@ const server = createServer(async (req, res) => {
           && call_permit.child === child_id
           && call_permit.contact === contact_device_id
           && call_permit.guardian === parent_id) {
-        // 454ar: Eine erneute Freigabe hebt eine frühere Sofort-Sperre des
-        // Widerruf-Codes wieder auf — sonst bliebe der re-freigegebene Kontakt
-        // trotz neuem Schein gesperrt (der rid ist über Erneuerungen stabil).
-        if (call_permit.rid && typeof call_permit.rid === 'string') {
-          try { db.run(`DELETE FROM revoked_call_permits WHERE rid = ?`, [call_permit.rid]); } catch { /* Alt-DB ohne Tabelle */ }
-        }
+        // 454cx: Kein Un-Revoke mehr — der serverseitige Widerruf-Merker ist ausgebaut
+        // (Aras 454cu). Eine erneute Freigabe wirkt rein client-seitig: der neue Schein
+        // wird zugestellt und der Verwalter stellt das Kind-Update beim Online-Gehen zu.
         const permitNotify = JSON.stringify({
           type: 'call_permit_granted',
           child_id,
@@ -19627,76 +19611,12 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /child-settings/revoke-contact — Sofort-Widerruf einer Anruf-Freigabe (454ar) ──
-  // Nimmt der Verwalter eine Anruf-Freigabe zurück (oder entfernt/blockiert den
-  // Kontakt), meldet sein Gerät hier den unkenntlichen Widerruf-Code (rid) des
-  // Scheins. Der Server merkt sich NUR „dieser Schein-Code ist ungültig" — KEINE
-  // Kontaktliste, NICHT wer-mit-wem (child_id wird nur zur Verwalter-Berechtigung
-  // gelesen, NICHT gespeichert; gespeichert wird allein der rid). Beim nächsten
-  // Anruf-Weckruf (POST /push/call → verifyCallPermit) wird der Schein mit gesperrtem
-  // rid sofort abgelehnt — auch wenn das Kind aus/offline ist und ein bösartiger
-  // Anrufer den alten Schein behält. Damit entfällt das bisherige 14-Tage-Restfenster.
-  if (req.method === 'POST' && req.url === '/child-settings/revoke-contact') {
-    try {
-      const body = await readBody(req);
-      const { parent_id, child_id, rid, signature, timestamp, parent_public_key_jwk } = JSON.parse(body);
-      if (!parent_id || !child_id || !rid || !signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'parent_id, child_id, rid, signature, timestamp erforderlich' }));
-        return;
-      }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      // Verwalter-Signatur prüfen (deckt child_id + rid + timestamp ab).
-      // 417r-Muster (wie /child-unlink, /child-link): nicht nur über den live im WS
-      // bewiesenen Schlüssel (verifyEcdsaSignature), sondern auch über den vom
-      // Verwalter MITGELIEFERTEN selbst-zertifizierenden Public-Key. Sonst schlägt
-      // der Widerruf mit invalid_signature fehl, sobald der Verwalter-Schlüssel
-      // gerade nicht in onlineIdentityKeys liegt — genau der Offline-Nachhol-Pfad
-      // (Wiederhol-Puffer beim App-Start, BEVOR der WS-Login durch ist, 454bg),
-      // den 454ar zuverlässig schließen soll.
-      const dataToVerify = child_id + 'revoke_contact' + rid + timestamp;
-      const valid = await verifyIdentityOwnership(parent_id, signature, dataToVerify, parent_public_key_jwk);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // parent_id muss AKTUELLER Verwalter des Kindes sein (verhindert Fremd-Widerruf/DoS).
-      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_not_found' }));
-        return;
-      }
-      const [v1, v2] = rows[0].values[0];
-      if (!isGuardianMatch(parent_id, v1, v2)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_guardian' }));
-        return;
-      }
-      const rateCheck = checkGuardianRateLimit(parent_id, 'contact_approval');
-      if (!rateCheck.allowed) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: rateCheck.reason }));
-        return;
-      }
-      // NUR den unkenntlichen rid merken — kein child, kein contact, kein guardian.
-      db.run(
-        `INSERT OR IGNORE INTO revoked_call_permits (rid, revoked_at) VALUES (?, ?)`,
-        [String(rid), Date.now()]
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
+  // 454cx: POST /child-settings/revoke-contact entfernt (Aras 454cu). Der Server
+  // hält/merkt/sperrt nichts über Widerrufe mehr. Der Kontakt-Entzug wirkt jetzt
+  // rein client-gehalten: das Verwalter-Gerät hält den signierten Widerruf, solange
+  // nötig, und stellt ihn dem Kind beim Online-Gehen zu (Hold-und-Pull, siehe
+  // call-permits.ts notifyContactRevoked / flushPendingContactRevokes). Der
+  // Anruf-Schein läuft als Backstop nach ≤14 Tagen ohnehin aus.
 
   // ── POST /child-settings/approve-calendar-subscription — Verwalter gibt Kalender-Abo frei (154q) ──
   // FSK-<12-Kind hat in FamilyTab einen Abo-Wunsch gestellt; Verwalter drückt

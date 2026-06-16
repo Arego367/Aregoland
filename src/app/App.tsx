@@ -99,7 +99,7 @@ import {
 } from "@/app/lib/profiles";
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
-import { flushPendingCallRevokes } from "@/app/lib/call-permits";
+import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/call-permits";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { sendMessageWakeup, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
@@ -468,9 +468,28 @@ export default function App() {
   // 1146b: Alt-Anfragen-Welt einmalig in normale PersistedChats migrieren.
   useEffect(() => { migratePendingRequestsOnce(); }, []);
 
-  // 454ar: beim Auslösen kurz offline gebliebene Anruf-Schein-Widerrufe nachholen,
-  // damit ein Kontakt-Entzug/-Block auch dann sicher serverseitig sofort greift.
-  useEffect(() => { void flushPendingCallRevokes(); }, []);
+  // 454cx: Hold-und-Pull-Treiber auf dem Verwalter-Gerät. Gehaltene Kontakt-Widerrufe
+  // (aregoland_pending_contact_revokes) werden beim Start und danach in WACHSENDEN
+  // Abständen erneut zugestellt, bis das Kind quittiert (child_contact_revoked_ack
+  // entfernt den Eintrag) — kein Server-Speicher, der Widerruf bleibt liegen, solange
+  // nötig. Backoff (30s → ~17min, gedeckelt) verhindert Spam. Hat ein neuer Widerruf
+  // den Puffer befüllt, läuft der Treiber beim nächsten Tick ohnehin wieder an; der
+  // Sofort-Versuch passiert direkt in notifyContactRevoked.
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let delay = 30_000;
+    const MAX_DELAY = 17 * 60_000;
+    const tick = () => {
+      if (cancelled) return;
+      if (!hasPendingContactRevokes()) { delay = 30_000; }
+      else { void flushPendingContactRevokes(); delay = Math.min(delay * 2, MAX_DELAY); }
+      timer = setTimeout(tick, delay);
+    };
+    // Erster Lauf kurz nach Start, sobald der Inbox-WS stehen kann.
+    timer = setTimeout(tick, 5_000);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, []);
 
   // 1167a: Rollback der 1160c-Migration — implizite Stub-Räume aus dem Bestand entfernen.
   useEffect(() => { runGroupToSpaceRollbackOnce(); }, []);

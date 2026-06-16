@@ -49,12 +49,12 @@ export interface CallPermit {
   /** Base64-ECDSA-Signatur des Verwalters über den kanonischen Schein-String. */
   sig: string;
   /**
-   * 454ar: Stabiler, unkenntlicher Widerruf-Code (zufällige 128-Bit-Hex, pro
-   * child+contact konstant über alle Erneuerungen). Wandert in den signierten
-   * Schein. Sperrt der Verwalter ihn am Server (revoked_call_permits), gilt der
-   * Schein SOFORT als ungültig — auch offline, ohne dass der Server erfährt,
-   * wer wen anrufen darf. Fehlt er (Alt-Schein vor 454ar), bleibt es beim
-   * Ablauf über die Gültigkeit.
+   * Stabiler Code (zufällige 128-Bit-Hex, pro child+contact konstant über alle
+   * Erneuerungen), Teil des signierten Scheins. War in 454ar der serverseitige
+   * Sofort-Sperr-Code; mit 454cx schlägt der Server über Widerrufe nichts mehr nach
+   * (Aras 454cu). Der rid bleibt nur noch aus Abwärtskompatibilität im Schein/in der
+   * Signatur (ausgestellte Scheine, Server-Daten-String). Der Widerruf läuft jetzt
+   * client-gehalten (Verwalter hält, Kind holt; siehe notifyContactRevoked).
    */
   rid?: string;
 }
@@ -137,7 +137,8 @@ export function getCallPermitFor(childId: string): CallPermit | null {
  * Kind. Empfängt der Anrufer den Widerruf des Verwalters (`call_permit_revoked`),
  * ist sein Schein ungültig — er räumt ihn lokal weg, sodass er das Kind nicht mehr
  * zu wecken versucht. Stiller Cleanup (keine Anzeige). Der harte Fall (bösartiger
- * Anrufer behält den Schein) ist über die Server-Sofort-Sperre (rid, 454ar) gedeckt.
+ * Anrufer behält den Schein, Kind offline) ist mit 454cx NICHT mehr serverseitig
+ * sofort gedeckt — der Schein läuft als Backstop nach ≤14 Tagen aus (Aras 454cu).
  */
 export function removeCallPermitsForChild(childId: string, guardianId?: string): void {
   if (!childId) return;
@@ -309,141 +310,86 @@ export function markGrantIssued(childId: string, contactId: string): void {
   saveCallGrants(list);
 }
 
-// ── Sofort-Widerruf am Server (454ar) ────────────────────────────────────────
+// ── Widerruf client-gehalten: Hold-und-Pull (454cx, ersetzt 454ar/454z-Best-Effort) ──
 //
-// Bisher wirkte ein Widerruf nur über „Erneuerung stoppen → Schein läuft (bis zu
-// 14 Tage) ab". Das ließ einen bösartigen Anrufer ein AUSGESCHALTETES Kind in
-// diesem Fenster noch wecken. 454ar schließt das: der Verwalter meldet dem Server
-// den unkenntlichen Widerruf-Code (rid) des Scheins; der Server merkt sich NUR
-// „dieser Code ist ungültig" (keine Kontaktliste, nicht wer-mit-wem) und lehnt den
-// Anruf-Weckruf mit diesem Schein ab dann sofort ab — auch offline. Der lokale
-// Widerruf (Erneuerung stoppt) wirkt unabhängig vom Netz; dies ist die Sofort-Wirkung.
+// Aras-Linie (454cu): Der Server hält/merkt/sperrt über Widerrufe NICHTS. Ein
+// Kontakt-Entzug bleibt auf dem VERWALTER-Gerät liegen, solange nötig (kein Ablauf,
+// kein Server-Speicher), und wird dem Kind beim Online-Gehen zugestellt. Der frühere
+// einmalige ~9s-Best-Effort (454z) wird damit zur dauerhaften, gedrosselten
+// Wiederhol-Zustellung:
+//  - Das Verwalter-Gerät merkt jeden Widerruf in `aregoland_pending_contact_revokes`.
+//  - Es relayed ihn sofort und danach in WACHSENDEN Abständen erneut (Backoff,
+//    App-Treiber), bis das Kind quittiert (`child_contact_revoked_ack`) — dann fällt
+//    der Eintrag weg.
+//  - Kommt das Kind online, fragt es seine Verwalter aktiv nach offenen Updates
+//    (`child_pull_contact_revokes`); der Verwalter relayed dann seine offenen
+//    Widerrufe für dieses Kind erneut (Pull).
+// Der Anruf-Schein läuft als Backstop nach ≤14 Tagen ohnehin aus. „Server weiß nicht,
+// wer mit wem" bleibt gewahrt: der Relay leitet nur durch, speichert nichts.
 
-const PENDING_REVOKES_KEY = "aregoland_pending_call_revokes";
+const PENDING_CONTACT_REVOKES_KEY = "aregoland_pending_contact_revokes";
 
-interface PendingRevoke { childId: string; rid: string; }
+/** Ein vom Verwalter gehaltener, noch nicht quittierter Kontakt-Widerruf. Die
+ *  Signatur wird bei jeder Zustellung frisch erzeugt (das Kind prüft keine
+ *  Zeit-Frische), darum genügt es, child+contact+Zeitpunkt zu speichern. */
+export interface PendingContactRevoke {
+  childId: string;
+  contactId: string;
+  /** Zeitpunkt des Widerrufs (Unix-ms) — nur fürs Protokoll/Backoff-Start. */
+  createdAt: number;
+}
 
-function loadPendingRevokes(): PendingRevoke[] {
+export function loadPendingContactRevokes(): PendingContactRevoke[] {
   try {
-    const raw = localStorage.getItem(PENDING_REVOKES_KEY);
+    const raw = localStorage.getItem(PENDING_CONTACT_REVOKES_KEY);
     const list = raw ? JSON.parse(raw) : [];
     return Array.isArray(list) ? list : [];
   } catch { return []; }
 }
 
-function savePendingRevokes(list: PendingRevoke[]): void {
+function savePendingContactRevokes(list: PendingContactRevoke[]): void {
   try {
-    if (list.length) localStorage.setItem(PENDING_REVOKES_KEY, JSON.stringify(list));
-    else localStorage.removeItem(PENDING_REVOKES_KEY);
+    if (list.length) localStorage.setItem(PENDING_CONTACT_REVOKES_KEY, JSON.stringify(list));
+    else localStorage.removeItem(PENDING_CONTACT_REVOKES_KEY);
   } catch { /* ignore */ }
 }
 
-/** Schickt EINEN Widerruf-Code an den Server. true = erledigt (Erfolg ODER dauerhaft
- *  sinnlos) → nicht erneut versuchen; false = nur VORÜBERGEHEND gescheitert → im
- *  Wiederhol-Puffer behalten (454bg). */
-async function postRevoke(
-  signingKey: SigningKey, guardianId: string, childId: string, rid: string, publicKeyJwk: JsonWebKey,
-): Promise<boolean> {
-  const ts = new Date().toISOString();
-  const sig = await signData(signingKey, childId + "revoke_contact" + rid + ts);
-  const resp = await fetch("/child-settings/revoke-contact", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    // 417r-Muster: den selbst-zertifizierenden Public-Key mitschicken, damit der
-    // Server den Verwalter auch dann bestätigt, wenn dessen Schlüssel gerade nicht
-    // live im WS bewiesen ist (Nachhol-Lauf beim App-Start vor dem WS-Login, 454bg).
-    body: JSON.stringify({
-      parent_id: guardianId, child_id: childId, rid, signature: sig, timestamp: ts,
-      parent_public_key_jwk: publicKeyJwk,
-    }),
-  });
-  if (resp.ok) return true;
-  if (resp.status >= 400 && resp.status < 500) {
-    // 454bg: NICHT jeden 4xx als „erledigt" werten. invalid_signature (Schlüssel
-    // gerade nicht prüfbar), timestamp_expired und 429 (Rate-Limit) sind
-    // VORÜBERGEHEND und lösen sich beim nächsten Lauf — sonst ginge der Widerruf
-    // still verloren und das Offline-Fenster bliebe offen. Alles andere
-    // (child_not_found, not_guardian, Alt-Server ohne Endpoint) ist dauerhaft.
-    const code = await resp.json()
-      .then((e) => (e && typeof e === "object" ? (e as { error?: string }).error : null))
-      .catch(() => null);
-    const transient = resp.status === 429 || code === "invalid_signature" || code === "timestamp_expired";
-    return !transient;
-  }
-  return false; // 5xx → erneut versuchen
+export function hasPendingContactRevokes(): boolean {
+  return loadPendingContactRevokes().length > 0;
+}
+
+/** Merkt einen Widerruf dauerhaft vor (idempotent pro child+contact). */
+function enqueuePendingContactRevoke(childId: string, contactId: string): void {
+  if (!childId || !contactId) return;
+  const list = loadPendingContactRevokes();
+  if (list.some((p) => p.childId === childId && p.contactId === contactId)) return;
+  list.push({ childId, contactId, createdAt: Date.now() });
+  savePendingContactRevokes(list);
 }
 
 /**
- * 454ar: Meldet dem Server, dass diese Anruf-Scheine SOFORT ungültig sind. Der
- * unkenntliche rid landet in der Server-Sperrliste, ohne dass der Server Kind↔Kontakt
- * erfährt. Holt zuerst hängengebliebene Widerrufe nach (Wiederhol-Puffer), damit der
- * Widerruf auch dann greift, wenn der Verwalter beim Auslösen kurz offline war.
- * Best-effort: scheitert das Netz, bleibt der rid im Puffer und wird beim nächsten
- * Aufruf bzw. App-Start (flushPendingCallRevokes) nachgeholt.
+ * Entfernt einen gehaltenen Widerruf — aufgerufen, wenn das Kind ihn quittiert
+ * (`child_contact_revoked_ack`) ODER der Kontakt erneut freigegeben wird (dann ist
+ * der Widerruf gegenstandslos). Danach hört das Verwalter-Gerät auf, ihn zuzustellen.
  */
-export async function revokeCallGrantsOnServer(
-  grants: Array<{ childId: string; contactId?: string; rid?: string }>,
-): Promise<void> {
-  const id = loadIdentity();
-  if (!id?.deviceId) return;
-  let signingKey: SigningKey;
-  try { signingKey = getSigningKey(id); } catch { return; }
-
-  const queue: PendingRevoke[] = [...loadPendingRevokes()];
-  for (const g of grants) {
-    if (g.rid) queue.push({ childId: g.childId, rid: g.rid });
-  }
-  // Pro (childId,rid) nur einmal.
-  const seen = new Set<string>();
-  const unique = queue.filter((q) => {
-    if (!q.childId || !q.rid) return false;
-    const k = q.childId + "|" + q.rid;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-
-  const stillPending: PendingRevoke[] = [];
-  for (const q of unique) {
-    try {
-      const done = await postRevoke(signingKey, id.deviceId, q.childId, q.rid, id.publicKeyJwk);
-      if (!done) stillPending.push(q);
-    } catch {
-      stillPending.push(q);
-    }
-  }
-  savePendingRevokes(stillPending);
+export function removePendingContactRevoke(childId: string, contactId: string): void {
+  if (!childId || !contactId) return;
+  const list = loadPendingContactRevokes();
+  const filtered = list.filter((p) => !(p.childId === childId && p.contactId === contactId));
+  if (filtered.length !== list.length) savePendingContactRevokes(filtered);
 }
 
-/** 454ar: Beim App-Start hängengebliebene Server-Widerrufe nachholen (No-op ohne Puffer). */
-export async function flushPendingCallRevokes(): Promise<void> {
-  if (!loadPendingRevokes().length) return;
-  await revokeCallGrantsOnServer([]);
-}
-
-// ── Sofort-Wirkung per Relay-Nachricht (454z, Weg B) ─────────────────────────
-//
-// Ergänzt die Server-Sofort-Sperre (rid, 454ar) um den ONLINE-Alltag, OHNE dass
-// der Server etwas speichert. Beim Zurücknehmen/Entfernen/Blockieren schickt das
-// Verwalter-Gerät zwei reine Relay-Nachrichten über `inbox:<id>` (derselbe Weg
-// wie contact_reverse/contact_request — der Server leitet nur an online-Geräte
-// weiter, puffert nichts):
-//  (a) ans Kind-Gerät „child_contact_revoked" — ein online erreichbares Kind
-//      entfernt den Kontakt sofort; sein Empfänger-Gate (shouldDropIncomingFrom)
-//      verwirft danach jeden Anruf/jede Nachricht dieses Kontakts.
-//  (b) an den Anrufer „call_permit_revoked" — ein ehrlicher Anrufer löscht den
-//      Erlaubnis-Schein und versucht nicht mehr zu wecken.
-// Der harte Offline-Fall (bösartiger Anrufer behält den Schein, Kind aus) bleibt
-// bei der Server-rid-Sperre (454ar). Die Linie „Server weiß nicht, wer mit wem"
-// bleibt gewahrt: der Relay speichert nichts, die rid-Sperrliste ist unkenntlich.
+// ── Relay-Zustellung (reine Server-Vermittlung, kein Speicher) ────────────────
 
 /**
  * Schickt EINE typisierte Nachricht über den Server-Relay an `inbox:<targetId>`.
  * Reine Vermittlung wie contact_reverse: der Server speichert nichts, leitet nur
  * an online-Geräte weiter (+ Multi-Device-Fallback/Weckruf). Best-effort mit ein
  * paar Wiederholungen über ~9s, falls das Ziel im Widerruf-Moment kurz weg ist.
+ * Die DAUERHAFTE Zustellung über lange Offline-Zeiten leistet der Backoff-Treiber
+ * (`flushPendingContactRevokes`) + der Kind-Pull — nicht diese eine WS-Sitzung.
  */
-function relayToInbox(targetId: string, message: Record<string, unknown>): void {
+export function relayToInbox(targetId: string, message: Record<string, unknown>): void {
   if (!targetId) return;
   if (typeof WebSocket === "undefined" || typeof location === "undefined") return;
   try {
@@ -468,58 +414,83 @@ function relayToInbox(targetId: string, message: Record<string, unknown>): void 
 }
 
 /**
- * 454z (Weg B): Meldet einen Widerruf SOFORT per Relay an Kind- und Anrufer-Gerät.
- * Pro Freigabe (child+contact) eine vom Verwalter signierte Kind-Nachricht (das
- * Kind prüft die Signatur gegen den Verwalter-Schlüssel und entfernt den Kontakt)
- * und eine Anrufer-Nachricht (Schein für dieses Kind löschen). Best-effort —
- * ergänzt `revokeCallGrantsOnServer` (rid), ersetzt es nicht.
+ * Relayed EINEN Widerruf (child+contact) an Kind UND Anrufer. Frisch signiert:
+ *  (a) ans Kind „child_contact_revoked" — das Kind prüft die Verwalter-Signatur und
+ *      entfernt den Kontakt (sein Empfänger-Gate verwirft danach jeden Anruf/jede
+ *      Nachricht dieses Kontakts) und quittiert (`child_contact_revoked_ack`).
+ *  (b) an den Anrufer „call_permit_revoked" — ein ehrlicher Anrufer löscht den
+ *      Schein und versucht nicht mehr zu wecken (signiert + ID-gebunden, 454cg).
+ */
+async function relayRevokeFor(
+  signingKey: SigningKey, guardianId: string, guardianJwk: JsonWebKey, childId: string, contactId: string,
+): Promise<void> {
+  const ts = new Date().toISOString();
+  // Signatur deckt child + Aktion + Kontakt + Zeit — das Kind bindet den Widerruf
+  // eindeutig auf genau diesen Kontakt und verwirft Fälschungen.
+  let childSig: string;
+  try { childSig = await signData(signingKey, childId + "revoke_contact_child" + contactId + ts); }
+  catch { return; }
+  relayToInbox(childId, {
+    type: "child_contact_revoked",
+    parent_id: guardianId,
+    child_id: childId,
+    contact_device_id: contactId,
+    signature: childSig,
+    timestamp: ts,
+  });
+  // Eigene, distinkte Aktion, damit Kind- und Anrufer-Signatur nicht vertauschbar
+  // sind. Der Anrufer kennt den Verwalter nicht — der Verwalter-Schlüssel reist
+  // selbst-zertifizierend mit, der Anrufer rechnet ihn gegen die ID nach (454cg).
+  let callerSig: string;
+  try { callerSig = await signData(signingKey, childId + "revoke_call_permit" + contactId + ts); }
+  catch { callerSig = ""; }
+  relayToInbox(contactId, {
+    type: "call_permit_revoked",
+    parent_id: guardianId,
+    parent_public_key_jwk: guardianJwk,
+    child_id: childId,
+    contact_device_id: contactId,
+    signature: callerSig,
+    timestamp: ts,
+  });
+}
+
+/**
+ * 454cx: Meldet einen Widerruf an und stellt ihn sofort zu. Der Widerruf wird
+ * dauerhaft gemerkt (Hold) und sofort relayed; bleibt das Kind offline, holen ihn
+ * der Backoff-Treiber (`flushPendingContactRevokes`) und der Kind-Pull nach.
  */
 export async function notifyContactRevoked(
   grants: Array<{ childId: string; contactId?: string }>,
 ): Promise<void> {
+  const seen = new Set<string>();
+  for (const g of grants) {
+    if (!g.childId || !g.contactId) continue;
+    const k = g.childId + "|" + g.contactId;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    enqueuePendingContactRevoke(g.childId, g.contactId);
+  }
+  await flushPendingContactRevokes();
+}
+
+/**
+ * 454cx: Stellt offene, gehaltene Widerrufe (erneut) zu. Vom Backoff-Treiber
+ * (App.tsx) in wachsenden Abständen aufgerufen und beim Kind-Pull
+ * (`child_pull_contact_revokes`) — dann auf das anfragende Kind gefiltert. No-op
+ * ohne offene Widerrufe oder ohne Identität.
+ */
+export async function flushPendingContactRevokes(forChildId?: string): Promise<void> {
+  const pending = loadPendingContactRevokes().filter(
+    (p) => !forChildId || p.childId === forChildId,
+  );
+  if (!pending.length) return;
   const id = loadIdentity();
   if (!id?.deviceId) return;
   let signingKey: SigningKey;
   try { signingKey = getSigningKey(id); } catch { return; }
-  const seen = new Set<string>();
-  for (const g of grants) {
-    const childId = g.childId;
-    const contactId = g.contactId;
-    if (!childId || !contactId) continue;
-    const k = childId + "|" + contactId;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    const ts = new Date().toISOString();
-    let sig: string;
-    // Signatur deckt child + Aktion + Kontakt + Zeit — das Kind kann den Widerruf
-    // so eindeutig auf genau diesen Kontakt binden und Fälschungen verwerfen.
-    try { sig = await signData(signingKey, childId + "revoke_contact_child" + contactId + ts); }
-    catch { continue; }
-    // (a) Kind: signierter Widerruf → entfernt den Kontakt nach Signaturprüfung.
-    relayToInbox(childId, {
-      type: "child_contact_revoked",
-      parent_id: id.deviceId,
-      child_id: childId,
-      contact_device_id: contactId,
-      signature: sig,
-      timestamp: ts,
-    });
-    // (b) Anrufer: Schein für dieses Kind löschen (stiller Cleanup). Eigene,
-    // distinkte Aktion, damit Kind- und Anrufer-Signatur nicht vertauschbar sind.
-    // Der Anrufer kennt den Verwalter nicht — darum reist der Verwalter-Schlüssel
-    // selbst-zertifizierend mit, der Anrufer rechnet ihn gegen die ID nach (454cg).
-    let callerSig: string;
-    try { callerSig = await signData(signingKey, childId + "revoke_call_permit" + contactId + ts); }
-    catch { callerSig = ""; }
-    relayToInbox(contactId, {
-      type: "call_permit_revoked",
-      parent_id: id.deviceId,
-      parent_public_key_jwk: id.publicKeyJwk,
-      child_id: childId,
-      contact_device_id: contactId,
-      signature: callerSig,
-      timestamp: ts,
-    });
+  for (const p of pending) {
+    await relayRevokeFor(signingKey, id.deviceId, id.publicKeyJwk, p.childId, p.contactId);
   }
 }
 
@@ -556,6 +527,10 @@ export async function approveContactForChild(args: {
   childPublicKeyJwk?: JsonWebKey | null;
 }): Promise<void> {
   const { signingKey, guardianId, childId, contactDeviceId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk } = args;
+  // 454cx: Eine (erneute) Freigabe macht einen gehaltenen Widerruf für genau diesen
+  // child+contact gegenstandslos — sonst würde das Verwalter-Gerät dem Kind weiter
+  // „entfernen" zustellen, obwohl es den Kontakt gerade wieder erlaubt.
+  removePendingContactRevoke(childId, contactDeviceId);
   const ts = new Date().toISOString();
   const sig = await signData(signingKey, childId + 'approve_contact' + contactDeviceId + ts);
   // 454ar: stabilen Widerruf-Code der Freigabe wiederverwenden (oder neu erzeugen),

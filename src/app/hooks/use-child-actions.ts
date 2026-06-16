@@ -17,6 +17,7 @@ import { isMyChild, getChildDisplayName, removeLinkedChildFromCache } from "@/ap
 import { relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 import { deviceIdHex } from "@/app/lib/learned-identity-keys";
+import { relayToInbox } from "@/app/lib/call-permits";
 
 /**
  * 297 / 374c: Holt den Public-Key eines Verwalters für die Signaturprüfung —
@@ -275,6 +276,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       removePersistedChat(contactId);
       setContactsVersion(v => v + 1);
       setChatListVersion(v => v + 1);
+      // 454cx (Hold-und-Pull): dem Verwalter quittieren, dass der Widerruf angekommen
+      // ist — danach hört sein Gerät auf, ihn erneut zuzustellen. Auch bei einer
+      // Wieder-Zustellung (Kontakt schon weg) wird quittiert, damit der gehaltene
+      // Eintrag wegfällt. Reine Relay-Vermittlung, kein Server-Speicher.
+      relayToInbox(parentId, {
+        type: 'child_contact_revoked_ack',
+        child_id: identity.deviceId,
+        contact_device_id: contactId,
+      });
     })();
   };
 

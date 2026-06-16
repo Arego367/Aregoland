@@ -9,11 +9,11 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updat
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer, loadLinkedChildren } from "@/app/lib/guardian-children";
-import { isChildLocked, markVerwalterApproved } from "@/app/lib/child-lock";
+import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
-import { storeCallPermit, handleCallPermitRevoked, type CallPermit } from "@/app/lib/call-permits";
+import { storeCallPermit, handleCallPermitRevoked, relayToInbox, flushPendingContactRevokes, removePendingContactRevoke, type CallPermit } from "@/app/lib/call-permits";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
@@ -212,6 +212,22 @@ export function useInboxListener(args: InboxListenerArgs) {
 
       // Inbox-Room joinen nach Auth
       ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.deviceId}` }));
+
+      // 454cx (Hold-und-Pull, Kind-Seite): Kommt das Kind online, fragt es seine
+      // Verwalter aktiv nach offenen Kontakt-Widerrufen. Der Verwalter relayed dann
+      // seine gehaltenen Widerrufe für dieses Kind erneut — so greift ein Entzug,
+      // den das Kind im Offline-Fenster verpasst hat, beim nächsten Online-Sein,
+      // OHNE dass der Server etwas hält. Wirkt VOR dem Durchlassen eines Anrufs des
+      // ggf. widerrufenen Kontakts (das Empfänger-Gate verwirft ihn, sobald das
+      // child_contact_revoked verarbeitet ist). Reine Relay-Vermittlung.
+      if (isChildAccount()) {
+        for (const guardianId of getVerwalter()) {
+          relayToInbox(guardianId, {
+            type: 'child_pull_contact_revokes',
+            child_id: identity.deviceId,
+          });
+        }
+      }
 
       // Aufgabe 1082 / 155j (Option B): Community-Kalender-Abos werden NICHT mehr
       // über diese angemeldete Verbindung beigetreten. Die cal-sub:<token>-Räume
@@ -962,6 +978,24 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Empfänger-Gate verwirft danach jeden Anruf/jede Nachricht dieses Kontakts.
         if (msg.type === 'child_contact_revoked' && typeof msg.contact_device_id === 'string') {
           child.handleChildContactRevoked(msg);
+          return;
+        }
+
+        // Verwalter (454cx, Hold-und-Pull): Das Kind quittiert einen empfangenen
+        // Widerruf → der gehaltene Eintrag fällt weg, das Gerät stellt ihn nicht
+        // mehr erneut zu. Nur der genau passende child+contact-Eintrag (existiert
+        // ohnehin nur, wenn dieses Gerät ihn erstellt hat) wird entfernt.
+        if (msg.type === 'child_contact_revoked_ack'
+            && typeof msg.child_id === 'string' && typeof msg.contact_device_id === 'string') {
+          removePendingContactRevoke(msg.child_id, msg.contact_device_id);
+          return;
+        }
+
+        // Verwalter (454cx, Hold-und-Pull): Ein Kind ist online gegangen und fragt
+        // nach offenen Widerrufen → seine gehaltenen Widerrufe für genau dieses Kind
+        // erneut zustellen (Pull). Kein Server-Speicher.
+        if (msg.type === 'child_pull_contact_revokes' && typeof msg.child_id === 'string') {
+          void flushPendingContactRevokes(msg.child_id);
           return;
         }
 

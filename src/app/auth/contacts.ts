@@ -6,7 +6,7 @@ import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
-import { removeCallGrantsForContact, revokeCallGrantsOnServer, notifyContactRevoked } from "@/app/lib/call-permits";
+import { removeCallGrantsForContact, notifyContactRevoked } from "@/app/lib/call-permits";
 import {
   markTombstone,
   clearTombstone,
@@ -117,12 +117,11 @@ function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombs
   // Verwalter-Gerät wird danach kein Erlaubnis-Schein mehr erneuert. Läuft vor
   // dem Früh-Return, damit es auch greift, wenn der Kontakt-Schnappschuss hier
   // schon weg ist (z.B. device-sync-Reihenfolge).
-  // 454ar: zusätzlich SOFORT serverseitig sperren (unkenntlicher rid je Freigabe),
-  // damit auch ein offline Kind nicht mehr von diesem Kontakt geweckt werden kann.
+  // 454cx (Hold-und-Pull): Der Widerruf wird auf dem Verwalter-Gerät gehalten und
+  // dem Kind beim Online-Gehen zugestellt (kein Server-Speicher). Kind entfernt den
+  // Kontakt, Anrufer löscht den Schein; der Schein läuft als Backstop ≤14 Tage aus.
   const removedGrants = removeCallGrantsForContact(deviceId);
   if (removedGrants.length) {
-    void revokeCallGrantsOnServer(removedGrants);
-    // 454z (Weg B): Online-Sofort-Wirkung — Kind entfernt den Kontakt, Anrufer löscht den Schein.
     void notifyContactRevoked(removedGrants);
   }
   const all = loadContacts();
@@ -226,11 +225,10 @@ function internalBlockContact(deviceId: string, blockTsMs?: number): boolean {
   persistBlocked(list);
   // 454i: Blockieren nimmt auch die Anruf-Freigabe(n) dieses Kontakts mit — ein
   // blockierter Kontakt soll ein Kind nicht weiter anrufen/wecken dürfen.
-  // 454ar: zusätzlich SOFORT serverseitig sperren (auch fürs offline Kind).
+  // 454cx (Hold-und-Pull): Widerruf wird gehalten und dem Kind beim Online-Gehen
+  // zugestellt (kein Server-Speicher); Schein läuft als Backstop ≤14 Tage aus.
   const blockedGrants = removeCallGrantsForContact(deviceId);
   if (blockedGrants.length) {
-    void revokeCallGrantsOnServer(blockedGrants);
-    // 454z (Weg B): Online-Sofort-Wirkung — Kind entfernt den Kontakt, Anrufer löscht den Schein.
     void notifyContactRevoked(blockedGrants);
   }
   return true;

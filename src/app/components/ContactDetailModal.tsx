@@ -23,7 +23,7 @@ import { blockContact, isBlocked, loadContacts, updateContactAlId } from "@/app/
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren, getChildPublicKey, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { approveContactForChild, loadCallGrants, removeCallGrant, ensureGrantRid, revokeCallGrantsOnServer, notifyContactRevoked } from "@/app/lib/call-permits";
+import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
 import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -244,15 +244,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // zurücknehmen. removeCallGrant entfernt die Freigabe auf dem Verwalter-Gerät,
   // sodass die 7-Tage-Erneuerung (FamilyTab) den Schein nicht mehr auffrischt.
   const handleRevokeAtChild = (childId: string) => {
-    // 454ar: vor dem Entfernen den stabilen Widerruf-Code sichern und dem Server
-    // melden — der Schein wird SOFORT serverseitig gesperrt (auch fürs offline
-    // Kind), nicht erst über das Auslaufen. removeCallGrant stoppt zusätzlich die
-    // 7-Tage-Erneuerung. Server-Widerruf ist best-effort (Wiederhol-Puffer).
-    const rid = ensureGrantRid(childId, contact.id);
     removeCallGrant(childId, contact.id);
-    void revokeCallGrantsOnServer([{ childId, contactId: contact.id, rid }]);
-    // 454z (Weg B): zusätzlich SOFORT per Relay melden — ein online Kind entfernt
+    // 454cx (Hold-und-Pull, ersetzt den Server-Widerruf aus 454ar): Der Widerruf
+    // wird auf dem Verwalter-Gerät gehalten und dem Kind sofort + danach in
+    // wachsenden Abständen zugestellt, bis es quittiert — ein online Kind entfernt
     // den Kontakt gleich (Empfänger-Gate greift), der Anrufer löscht den Schein.
+    // Der Schein läuft als Backstop nach ≤14 Tagen ohnehin aus.
     void notifyContactRevoked([{ childId, contactId: contact.id }]);
     bumpGrants((n) => n + 1);
     setRevokeTarget(null);
