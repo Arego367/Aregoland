@@ -6,7 +6,6 @@
 // hier `applyGuardianSetting()` auf, damit eine einzige Stelle die Übernahme
 // auf dem Kind-Gerät erledigt (kein doppelter Code in Live- und Offline-Pfad).
 import i18n from "@/i18n/i18n";
-import { loadContacts } from "@/app/auth/contacts";
 import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -39,11 +38,8 @@ export const DEFAULT_CHILD_NOTIF: ChildNotifSettings = {
   sounds: true,
 };
 
-export interface ChildVisibility {
-  /** Online-Status vor den Kontakten verbergen. */
-  hideOnline: boolean;
-}
-export const DEFAULT_CHILD_VISIBILITY: ChildVisibility = { hideOnline: false };
+// 469: ChildVisibility/DEFAULT_CHILD_VISIBILITY entfernt — den Online-Status
+// (und damit das Verwalter-Verbergen) gibt es nicht mehr.
 
 /** Kategorien, die der Verwalter setzen darf und die hier angewendet werden. */
 export const GUARDIAN_SETTING_CATEGORIES = [
@@ -51,7 +47,6 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "start_screen",
   "notifications",
   "quiet_hours",
-  "visibility",
   "visible_spaces",
   "fsk",
 ];
@@ -106,26 +101,7 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
         saveGuardianQuietHours(settings);
         return true;
       }
-      case "visibility": {
-        const parsed = JSON.parse(payload);
-        if (!parsed || typeof parsed !== "object") return false;
-        const hideOnline = !!parsed.hideOnline;
-        localStorage.setItem("aregoland_hide_online", hideOnline ? "true" : "false");
-        // Präsenz sofort an die Kontakte melden (kein Reconnect nötig).
-        const ws = (window as { __aregolandWs?: WebSocket }).__aregolandWs;
-        if (ws && ws.readyState === 1) {
-          const contacts = loadContacts();
-          ws.send(
-            JSON.stringify({
-              type: "update_presence",
-              hideOnlineStatus: hideOnline,
-              watchIds: contacts.map((c: { deviceId: string }) => c.deviceId),
-            }),
-          );
-        }
-        window.dispatchEvent(new Event("aregoland-visibility-changed"));
-        return true;
-      }
+      // 469: case "visibility" entfernt — Online-Status gibt es nicht mehr.
       case "visible_spaces": {
         const parsed = JSON.parse(payload);
         if (!Array.isArray(parsed)) return false;
@@ -188,8 +164,6 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat deine Benachrichtigungen angepasst.";
     case "quiet_hours":
       return "Dein Verwalter hat deine Ruhezeiten angepasst.";
-    case "visibility":
-      return "Dein Verwalter hat deine Sichtbarkeit angepasst.";
     case "visible_spaces":
       return "Dein Verwalter hat deine sichtbaren Kalender angepasst.";
     case "fsk":

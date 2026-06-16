@@ -45,7 +45,6 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
       "aregoland_start_screen",
       "aregoland_notifications",
       "aregoland_privacy_visibility",
-      "aregoland_hide_online",
       "aregoland_discoverable",
     ],
   },
@@ -218,7 +217,7 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   kalender: ['aregoland_calendar_events'],
   spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_appearance', 'aregoland_space_chats', 'aregoland_space_versions', 'aregoland_official_tiles'],
   chats: ['aregoland_chats'],
-  einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_hide_online', 'aregoland_discoverable'],
+  einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_discoverable'],
 };
 
 export interface GdprImportResult {

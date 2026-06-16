@@ -116,7 +116,6 @@ const CHATBG_PREFIX = 'aregoland_chatbg_';
 const SETTINGS_KEYS = [
   'aregoland_language',
   'aregoland_dark_mode',
-  'aregoland_hide_online',
   'aregoland_discoverable',
   'aregoland_start_screen',
 ];
