@@ -3,7 +3,7 @@ import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
-import { signData } from "@/app/auth/crypto";
+import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { linkToGuardian } from "@/app/lib/fsk-actions";
 import { buildCallPermit, loadCallGrants, markGrantIssued, ensureGrantRid, PERMIT_RENEW_AFTER_MS, approveContactForChild } from "@/app/lib/call-permits";
@@ -162,6 +162,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [childAvatarBase64, setChildAvatarBase64] = useState<string | null>(null);
   const [childNickSelfEdit, setChildNickSelfEdit] = useState(false);
   const [childCallsEnabled, setChildCallsEnabled] = useState(true);
+  // 464: „Kontakte freigeben" im Kind-Detail — der Verwalter setzt einen seiner
+  // eigenen Kontakte direkt beim Kind ein (selber signierter Pfad wie „Beim Kind
+  // einfügen" im Kontakt-Profil). releaseBusyId = gerade laufende Freigabe,
+  // releaseDone = zuletzt freigegebener Name (Erfolg), grantsVersion erzwingt das
+  // Neu-Lesen der schon-freigegeben-Liste nach einer Freigabe.
+  const [releaseBusyId, setReleaseBusyId] = useState<string | null>(null);
+  const [releaseDone, setReleaseDone] = useState<string | null>(null);
+  const [releaseFailed, setReleaseFailed] = useState(false);
+  const [grantsVersion, setGrantsVersion] = useState(0);
   const [childVisibleSpaceIds, setChildVisibleSpaceIds] = useState<string[] | null>(null);
   const [parentSpaces, setParentSpaces] = useState<{ id: string; name: string; color?: string }[]>([]);
   const [childNameSaving, setChildNameSaving] = useState(false);
@@ -508,6 +517,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // Load child profile when selected
   useEffect(() => {
     if (!selectedChild) return;
+    // 464: Freigabe-Status nicht über einen Kind-Wechsel hinweg stehen lassen.
+    setReleaseDone(null);
+    setReleaseFailed(false);
+    setReleaseBusyId(null);
     const child = linkedChildren.find(c => c.child_id === selectedChild);
     if (!child) return;
     const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
@@ -571,6 +584,54 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const childInitial = (activeChild.firstName?.[0] || activeChild.al_id?.[0] || '?').toUpperCase();
     const childFsk = activeChild.fsk_stufe ?? 0;
     const isFsk16Plus = childFsk >= 16;
+
+    // 464 — „Kontakte freigeben": Anzeige-Name eines eigenen Kontakts, nie die
+    // rohe Geräte-ID (wie 463 im Kontakt-Profil). Echter Name › AL-ID › Platzhalter.
+    const contactName = (c: StoredContact): string => {
+      if (c.displayName && !isDeviceId(c.displayName)) return c.displayName;
+      if (c.alId && !isDeviceId(c.alId)) return c.alId;
+      return t('people.unnamed');
+    };
+    // Schon beim Kind freigegebene Kontakte (loadCallGrants liegt nur auf dem
+    // Verwalter-Gerät). grantsVersion erzwingt das Neu-Lesen nach einer Freigabe.
+    void grantsVersion;
+    const releasedContactIds = new Set(
+      loadCallGrants().filter(g => g.childId === activeChild.child_id).map(g => g.contactId),
+    );
+    // Eigene echte P2P-Kontakte (mit Schlüssel), die freigegeben werden können —
+    // ausser das Kind selbst. 464: nur sinnvoll für gelockte Kinder (FSK < 12);
+    // ab FSK 12 teilt der Verwalter normal und das Kind nimmt selbst an.
+    const releasableContacts = loadContacts().filter(
+      c => !!c.publicKeyJwk && c.deviceId !== activeChild.child_id,
+    );
+
+    // 464: Einen eigenen Kontakt direkt beim Kind als freigegeben einsetzen —
+    // derselbe signierte Verwalter-Pfad (approveContactForChild) wie „Beim Kind
+    // einfügen" im Kontakt-Profil und wie das Annehmen einer Inbox-Anfrage. Das
+    // Kind bekommt den Kontakt sofort (kein Annehmen) + einen Bescheid-Toast.
+    const handleReleaseContact = async (c: StoredContact) => {
+      if (!identity || !c.publicKeyJwk) { setReleaseFailed(true); return; }
+      setReleaseFailed(false);
+      setReleaseDone(null);
+      setReleaseBusyId(c.deviceId);
+      try {
+        await approveContactForChild({
+          signingKey: getSigningKey(identity),
+          guardianId: identity.deviceId,
+          childId: activeChild.child_id,
+          contactDeviceId: c.deviceId,
+          contactDisplayName: contactName(c),
+          contactPublicKeyJwk: c.publicKeyJwk,
+          childPublicKeyJwk: activeChild.public_key_jwk ?? getChildPublicKey(activeChild.child_id),
+        });
+        setReleaseDone(contactName(c));
+        setGrantsVersion(v => v + 1);
+      } catch {
+        setReleaseFailed(true);
+      } finally {
+        setReleaseBusyId(null);
+      }
+    };
 
     // Aufgabe 154f: `payload` kommt als Klartext rein und wird hier echt
     // Ende-zu-Ende für das Kind verschlüsselt (PWCv1 gegen seinen Identitäts-
@@ -1193,6 +1254,55 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <span aria-hidden="true">{childCallsEnabled ? <ToggleRight size={24} className="text-accent" /> : <ToggleLeft size={24} className="text-fg-muted" />}</span>
                 </button>
               </SettingsCard>
+
+              {/* 464: Kontakte freigeben — der Verwalter gibt dem Kind direkt einen
+                  seiner eigenen Kontakte. Schließt die Lücke aus Aufgabe 464: ein
+                  „Teilen" auf ein gelocktes Kind verschwand still; hier ist der
+                  sichtbare, freigebende Weg in den Einstellungen. Nur für gelockte
+                  Kinder (FSK < 12) — ab 12 entscheidet das Kind selbst (Teilen). */}
+              {childFsk < 12 ? (
+                <SettingsCard padding="none">
+                  <div className="p-4 border-b border-line">
+                    <div className="flex items-center gap-2"><UserPlus size={16} className="text-icon-green" aria-hidden="true" /><h3 className="font-medium text-sm">Kontakte freigeben</h3></div>
+                    <p className="text-xs text-fg-muted mt-1">Gib {childDisplayName} einen deiner eigenen Kontakte. Dein Kind bekommt ihn sofort — ohne dass es selbst etwas bestätigen muss.</p>
+                  </div>
+                  {releaseDone && (
+                    <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl bg-accent-soft border border-accent/30 p-3" role="status">
+                      <Check size={16} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                      <p className="text-xs text-accent">{releaseDone} ist jetzt bei {childDisplayName} freigegeben.</p>
+                    </div>
+                  )}
+                  {releaseFailed && (
+                    <p className="mx-4 mt-3 text-xs text-danger" role="alert">Das Freigeben hat nicht geklappt. Bitte gleich nochmal versuchen.</p>
+                  )}
+                  {releasableContacts.length === 0 ? (
+                    <div className="p-6 text-center text-fg-muted text-xs">Du hast noch keine eigenen Kontakte, die du freigeben kannst. Füge zuerst selbst jemanden hinzu.</div>
+                  ) : (
+                    <div className="divide-y divide-line max-h-72 overflow-y-auto">
+                      {releasableContacts.map(c => {
+                        const already = releasedContactIds.has(c.deviceId);
+                        const busy = releaseBusyId === c.deviceId;
+                        const nm = contactName(c);
+                        return (
+                          <button key={c.deviceId} onClick={() => void handleReleaseContact(c)} disabled={busy || already || releaseBusyId !== null}
+                            aria-label={already ? `${nm} ist schon bei ${childDisplayName} freigegeben` : `${nm} bei ${childDisplayName} freigeben`}
+                            className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-9 h-9 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-xs shrink-0" aria-hidden="true">{(nm[0] || '?').toUpperCase()}</div>
+                              <div className="min-w-0"><p className="text-sm font-medium truncate">{nm}</p>{already && <p className="text-xs text-accent">schon freigegeben</p>}</div>
+                            </div>
+                            {already ? <Check size={18} className="text-accent shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </SettingsCard>
+              ) : (
+                <NoticeBox tone="accent" icon={<UserPlus size={18} aria-hidden="true" />}>
+                  Ab FSK 12 entscheidet {childDisplayName} selbst über Kontakte. Öffne den Kontakt in „Menschen" und nutze „Teilen" — dein Kind nimmt ihn dann selbst an.
+                </NoticeBox>
+              )}
 
               {/* Sichtbare Kalender-Layer (Aufgabe 1083) — Eltern-Whitelist welche Räume das Kind im Kalender sieht */}
               <SettingsCard padding="none">

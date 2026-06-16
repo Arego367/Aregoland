@@ -257,8 +257,14 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
   // 343b: Andere eigene P2P-Kontakte, an die die Karte dieses Kontakts empfohlen
   // werden kann — alle echten Einzelkontakte ausser diesem selbst.
+  // 464: Eigene gelockte Kinder (FSK < 12) werden hier ausgenommen — eine
+  // Empfehlung an ein gelocktes Kind wird auf dessen Gerät still verworfen
+  // (Hardlock 4.9), der Verwalter sah aber trotzdem „erfolgreich". Für genau
+  // diese Kinder gibt es direkt darunter „Beim Kind einfügen" (signierte
+  // Freigabe, kommt wirklich an). So verschwindet kein Teilen mehr im Nichts.
+  const lockedChildTargetIds = new Set(insertableChildren.map((c) => c.childId));
   const shareTargets = !isGroup
-    ? loadContacts().filter((c) => c.deviceId !== contact.id)
+    ? loadContacts().filter((c) => c.deviceId !== contact.id && !lockedChildTargetIds.has(c.deviceId))
     : [];
 
   // 463 (Forgejo #27): Wie bei 442 wird die interne Geräte-ID NIE als Name eines
