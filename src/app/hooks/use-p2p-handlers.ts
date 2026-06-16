@@ -237,6 +237,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         activeChatHandlerRef.current;
 
       if (isOpen) {
+        // 455 (Durabilität): Die Nachricht SOFORT synchron in den Verlauf
+        // schreiben — nicht nur an den React-Handler des offenen Chats geben.
+        // Der ChatScreen persistiert seinen `messages`-State zwar per Effekt
+        // (saveHistory), das läuft aber ASYNCHRON. Android friert/killt
+        // Hintergrund-WebViews; trifft die Nachricht in so einem Moment ein,
+        // wird der Effekt vor dem Kill nicht mehr ausgeführt → die Nachricht ist
+        // für immer weg (Aras 455: „sehe den Chat sofort, Nachricht ist nicht
+        // drin, auch nach App-Neustart weg"). Synchrones Schreiben hier ist das
+        // Sicherheitsnetz; der ChatScreen-Handler und sein Persist-Effekt
+        // entdoppeln über die msgId, es entsteht kein Doppel-Eintrag.
+        const history = loadHistory(roomId);
+        if (!history.some((m) => m.id === msgId)) {
+          history.push(stored);
+          saveHistory(roomId, history);
+        }
         activeChatHandlerRef.current!(stored);
         // 454az: KEINE Lese-/Zustell-Quittung mehr an die Gegenseite — app-weit
         // entfernt. Niemand sieht, ob/wann empfangen oder gelesen wurde.

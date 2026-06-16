@@ -22309,6 +22309,18 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── Aufgabe 455: App-Level Liveness-Ping ───────────────────────────────────
+    // Der Client (p2p-manager Heartbeat) schickt alle 15 s `{type:'ping'}`, um
+    // einen Zombie-Socket nach WLAN↔Mobilfunk-Wechsel selbst zu erkennen (das
+    // protokoll-interne ws.ping() des Servers deckt nur die Server-Sicht ab, der
+    // Client sieht im Browser kein WS-Pong). Wir echoen sofort ein `pong` und
+    // markieren den Socket als lebend (entlastet den 30-s-Server-Heartbeat).
+    if (msg.type === 'ping') {
+      ws.isAlive = true;
+      try { ws.send(JSON.stringify({ type: 'pong' })); } catch { /* Socket weg */ }
+      return;
+    }
+
     // ── Join Room ────────────────────────────────────────────────────────────
     if (msg.type === 'join') {
       roomId = String(msg.roomId ?? msg.room ?? '')

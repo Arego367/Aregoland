@@ -188,6 +188,19 @@ const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
 // Gerät zügig erkannt wird.
 const DELIVERY_ACK_TIMEOUT_MS = 6_000;
 
+// 455: Client-seitiger Liveness-Heartbeat auf dem Signaling-Socket. Beim Wechsel
+// WLAN↔Mobilfunk (und bei NAT-/Mobilfunk-Timeouts) stirbt die TCP-Verbindung
+// OHNE ein RST — der Browser-WebSocket bleibt in readyState OPEN als „Zombie",
+// `onclose` feuert oft minutenlang nicht. Der Server pingt zwar selbst (30 s),
+// das deckt aber nur SEINE Sicht ab; das Gerät selbst merkt den toten Socket
+// nicht und sendet/empfängt ins Leere (Aras 455: „beim Wechsel von WLAN auf
+// Mobilfunk ist die Verbindung weg"). Darum schickt der Client alle 15 s ein
+// App-Level `{type:'ping'}`; antwortet der Server nicht binnen 5 s mit
+// `{type:'pong'}`, gilt der Socket als tot und wird sofort neu aufgebaut. Beim
+// App-Foreground / `online`-Event probt reconnectStale() zusätzlich sofort.
+const HEARTBEAT_INTERVAL_MS = 15_000;
+const PONG_TIMEOUT_MS = 5_000;
+
 // ── Interner Verbindungstyp ──────────────────────────────────────────────────
 
 interface Conn {
@@ -204,6 +217,12 @@ interface Conn {
   destroyed: boolean;
   reconnectTimer?: ReturnType<typeof setTimeout>;
   reconnectAttempts: number;
+  /** 455: Liveness-Heartbeat auf dem Signaling-Socket. `heartbeatTimer` feuert
+   *  periodisch einen Ping, `pongTimer` ist der Watchdog auf die Pong-Antwort,
+   *  `pongPending` ist true solange auf eine Antwort gewartet wird. */
+  heartbeatTimer?: ReturnType<typeof setInterval>;
+  pongTimer?: ReturnType<typeof setTimeout>;
+  pongPending?: boolean;
   /** Mess-Stempel (performance.now): WS-Boot-Start bzw. WebRTC-Handshake-Start. */
   bootAt?: number;
   handshakeAt?: number;
@@ -611,11 +630,79 @@ export class P2PManager {
   private reconnectConnIfStale(c: Conn) {
     if (c.destroyed) return;
     const rs = c.ws?.readyState;
-    if (rs === WebSocket.OPEN || rs === WebSocket.CONNECTING) return;
+    if (rs === WebSocket.CONNECTING) return;
+    // 455: Ein OPEN-Socket kann nach WLAN↔Mobilfunk-Wechsel ein „Zombie" sein
+    // (TCP tot, readyState aber noch OPEN). Statt ihn blind als gesund zu
+    // überspringen, sofort einen Liveness-Ping schicken — kommt binnen
+    // PONG_TIMEOUT_MS kein Pong, baut probeConn die Verbindung neu auf.
+    if (rs === WebSocket.OPEN) { this.probeConn(c); return; }
     clearTimeout(c.reconnectTimer);
     c.reconnectTimer = undefined;
     c.reconnectAttempts = 0;
     c.ws = null;
+    this.setStatus(c, 'connecting');
+    this.boot(c);
+  }
+
+  // ── 455: Liveness-Heartbeat ────────────────────────────────────────────────
+
+  /** Periodischen Heartbeat starten (bei jedem ws.onopen). */
+  private startHeartbeat(c: Conn) {
+    this.stopHeartbeat(c);
+    c.heartbeatTimer = setInterval(() => this.probeConn(c), HEARTBEAT_INTERVAL_MS);
+  }
+
+  /** Heartbeat + Pong-Watchdog stoppen (bei Close/Disconnect/Reconnect). */
+  private stopHeartbeat(c: Conn) {
+    if (c.heartbeatTimer) { clearInterval(c.heartbeatTimer); c.heartbeatTimer = undefined; }
+    if (c.pongTimer) { clearTimeout(c.pongTimer); c.pongTimer = undefined; }
+    c.pongPending = false;
+  }
+
+  /**
+   * Sofort einen App-Level-Ping schicken und kurz auf das Pong warten. Bleibt es
+   * aus, ist der Socket tot (z.B. Netzwechsel ohne TCP-RST) → killAndReconnect.
+   * Läuft schon eine Probe (pongPending), wird keine zweite gestartet.
+   */
+  private probeConn(c: Conn) {
+    if (c.destroyed || !c.ws || c.ws.readyState !== WebSocket.OPEN) return;
+    if (c.pongPending) return;
+    c.pongPending = true;
+    clearTimeout(c.pongTimer);
+    c.pongTimer = setTimeout(() => {
+      if (!c.destroyed && c.pongPending) {
+        console.debug(`[P2P] heartbeat-Pong ausgeblieben → reconnect (${c.roomId})`);
+        this.killAndReconnect(c);
+      }
+    }, PONG_TIMEOUT_MS);
+    try { c.ws.send(JSON.stringify({ type: 'ping' })); }
+    catch { this.killAndReconnect(c); }
+  }
+
+  /** Pong vom Server eingetroffen → Socket lebt, Watchdog entschärfen. */
+  private notePong(c: Conn) {
+    c.pongPending = false;
+    if (c.pongTimer) { clearTimeout(c.pongTimer); c.pongTimer = undefined; }
+  }
+
+  /**
+   * Zombie-Socket hart wegräumen und sofort neu aufbauen (ohne Backoff). Anders
+   * als der ws.onclose-Pfad warten wir hier nicht auf das (bei toter TCP-
+   * Verbindung evtl. minutenlang ausbleibende) Close-Event.
+   */
+  private killAndReconnect(c: Conn) {
+    if (c.destroyed) return;
+    this.stopHeartbeat(c);
+    const old = c.ws;
+    if (old) {
+      old.onopen = old.onmessage = old.onerror = old.onclose = null;
+      try { old.close(); } catch { /* toter Socket */ }
+    }
+    c.ws = null;
+    this.teardownPeer(c);
+    clearTimeout(c.reconnectTimer);
+    c.reconnectTimer = undefined;
+    c.reconnectAttempts = 0;
     this.setStatus(c, 'connecting');
     this.boot(c);
   }
@@ -1552,6 +1639,7 @@ export class P2PManager {
     if (!c) return;
     c.destroyed = true;
     clearTimeout(c.reconnectTimer);
+    this.stopHeartbeat(c); // 455
     c.channel?.close();
     c.pc?.close();
     c.ws?.close();
@@ -1595,12 +1683,15 @@ export class P2PManager {
         if (c.bootAt) console.debug(`[P2P] signaling open ${Math.round(performance.now() - c.bootAt)}ms (${c.roomId})`);
         ws.send(JSON.stringify({ type: 'join', roomId: c.roomId }));
         this.setStatus(c, 'waiting');
+        this.startHeartbeat(c); // 455: Liveness-Heartbeat ab jetzt
       };
 
       ws.onmessage = async ({ data }) => {
         if (c.destroyed) return;
         let msg: any;
         try { msg = JSON.parse(data); } catch { return; }
+
+        if (msg.type === 'pong') { this.notePong(c); return; } // 455
 
         if (msg.type === 'peer_joined') {
           await this.startWebRTC(c, true);
@@ -1655,6 +1746,7 @@ export class P2PManager {
 
       ws.onclose = () => {
         if (c.destroyed) return;
+        this.stopHeartbeat(c); // 455
         this.teardownPeer(c);
         this.setStatus(c, 'disconnected');
         // Automatisch reconnecten mit gestaffeltem Backoff
