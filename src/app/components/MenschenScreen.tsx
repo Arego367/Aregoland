@@ -2,14 +2,12 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
-  Search, UserPlus, Ban, Plus, MoreVertical, Lock, ArrowDownAZ, Pencil, Check,
-  UsersRound, List,
+  Search, UserPlus, Ban, MoreVertical, Check, UsersRound,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import { AddContactScreen } from "./AddContactScreen";
-import { MenschenTabEditor } from "./MenschenTabEditor";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
@@ -18,9 +16,9 @@ import { loadHiddenCallingGroupIds } from "@/app/lib/menschen-groups";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
 import { loadContacts, blockContact, type StoredContact } from "@/app/auth/contacts";
 import {
-  type MenschenTab, type MenschenSortMode,
+  type MenschenTab,
   DEFAULT_TAB_ID,
-  loadTabs, saveTabs, loadActiveTabId, saveActiveTabId,
+  loadTabs, loadActiveTabId, saveActiveTabId,
   entryMatchesFilter, sortByMode,
 } from "@/app/lib/menschen-tabs";
 import {
@@ -148,19 +146,6 @@ function ActivityLine({ activity, t }: { activity: MenschenLastActivity; t: (k: 
   );
 }
 
-const SORT_LABEL_KEYS: Record<MenschenSortMode, string> = {
-  activity: "menschen.sort.activity",
-  calls: "menschen.sort.calls",
-  az: "menschen.sort.az",
-  za: "menschen.sort.za",
-};
-
-function tabLabel(tab: MenschenTab, t: (k: string, p?: Record<string, unknown>) => string): string {
-  return tab.id === DEFAULT_TAB_ID
-    ? t("menschen.tabs.activity")
-    : (tab.label.trim() || t("menschen.tabs.unnamed"));
-}
-
 export default function MenschenScreen({
   onBack,
   onOpenProfile,
@@ -230,10 +215,11 @@ export default function MenschenScreen({
   // Änderungen via 'aregoland-contacts-changed'.
   const [contactIds, setContactIds] = useState<Set<string>>(() => new Set(loadContacts().map((c) => c.deviceId)));
   // 1187: Reiter-System (4.3/4.4) — Tabs mit eigenem Filter + Sortier-Modus.
-  const [tabs, setTabs] = useState<MenschenTab[]>(() => loadTabs());
+  // 471: Reiter-Auswahl + -Bearbeitung + Sortierung sind nach „Mein Konto →
+  // Einstellungen → Menschen" gewandert. Hier werden Reiter nur noch GELESEN
+  // (beim Öffnen frisch aus localStorage) und auf die Liste angewendet.
+  const [tabs] = useState<MenschenTab[]>(() => loadTabs());
   const [activeTabId, setActiveTabId] = useState<string>(() => loadActiveTabId());
-  const [tabEditorOpen, setTabEditorOpen] = useState(false);
-  const [tabEditorEditing, setTabEditorEditing] = useState<MenschenTab | null>(null);
   // 1188: Neue-Gruppe-Modal.
   const [newGroupOpen, setNewGroupOpen] = useState(false);
 
@@ -269,8 +255,8 @@ export default function MenschenScreen({
     };
   }, []);
 
-  // 1187: Reiter persistieren, sobald sie sich ändern.
-  useEffect(() => { saveTabs(tabs); }, [tabs]);
+  // 471: Aktiven Reiter persistieren (ändert sich hier nur noch über den
+  // Default-Fallback unten; die Auswahl selbst sitzt in den Einstellungen).
   useEffect(() => { saveActiveTabId(activeTabId); }, [activeTabId]);
 
   // 1187: Falls der aktive Reiter weg ist (z.B. nach Löschen), auf Default zurück.
@@ -313,38 +299,6 @@ export default function MenschenScreen({
     setEntries((prev) => prev.filter((e) => e.id !== entry.id));
   };
 
-  // 1187: Reiter-Mutationen.
-  const userTabs = useMemo(() => tabs.filter((tab) => tab.id !== DEFAULT_TAB_ID), [tabs]);
-
-  const handleSaveTab = useCallback((tab: MenschenTab) => {
-    setTabs((prev) => {
-      const idx = prev.findIndex((t) => t.id === tab.id);
-      if (idx >= 0) {
-        const copy = prev.slice();
-        copy[idx] = tab;
-        return copy;
-      }
-      // Neu — Default bleibt Index 0, neuer Reiter ans Ende.
-      return [...prev, tab];
-    });
-    setActiveTabId(tab.id);
-  }, []);
-
-  const handleDeleteTab = useCallback((tabId: string) => {
-    if (tabId === DEFAULT_TAB_ID) return;
-    setTabs((prev) => prev.filter((t) => t.id !== tabId));
-    setActiveTabId((prev) => (prev === tabId ? DEFAULT_TAB_ID : prev));
-  }, []);
-
-  const handleSortMode = useCallback((mode: MenschenSortMode) => {
-    setTabs((prev) => prev.map((t) => (t.id === activeTabId ? { ...t, sortMode: mode } : t)));
-  }, [activeTabId]);
-
-  const openTabEditor = useCallback((tab: MenschenTab | null) => {
-    setTabEditorEditing(tab);
-    setTabEditorOpen(true);
-  }, []);
-
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
       <AppHeader
@@ -355,18 +309,11 @@ export default function MenschenScreen({
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
         rightExtra={
-          // 465a: Menschen behält wegen der reiterweisen Inline-Bearbeitung
-          // (Stift pro Reiter) ein eigenes Überlauf-Menü statt der generischen
-          // `actions`-Liste. Suchen + Kontakt-hinzufügen wandern jetzt ebenfalls
-          // hinein — so bleibt rechts nur das Drei-Punkte-Menü + Avatar.
+          // 465a: Menschen behält ein eigenes Überlauf-Menü mit Kontakt-
+          // hinzufügen + Suchen + Neue Gruppe. 471: Reiter-Auswahl und
+          // Sortierung sind raus — die sitzen jetzt in den Einstellungen.
           <MenschenMenu
             t={t}
-            tabs={tabs}
-            activeTab={activeTab}
-            onSelectTab={setActiveTabId}
-            onEditTab={(tab) => openTabEditor(tab)}
-            onNewTab={() => openTabEditor(null)}
-            onSortMode={handleSortMode}
             onNewGroup={(identity && !childLocked) ? () => setNewGroupOpen(true) : undefined}
             searchActive={searchBarVisible}
             searchLabel={searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand")}
@@ -680,15 +627,6 @@ export default function MenschenScreen({
         }}
       />
 
-      {/* 1187: Reiter-Editor — Anlegen + Bearbeiten in einem Modal. */}
-      <MenschenTabEditor
-        open={tabEditorOpen}
-        editing={tabEditorEditing}
-        onClose={() => setTabEditorOpen(false)}
-        onSave={handleSaveTab}
-        onDelete={handleDeleteTab}
-      />
-
       {/* 1188: Neue-Gruppe-Modal — Name eintragen + Mitglieder picken. */}
       {identity && (
         <NewGroupModal
@@ -706,23 +644,17 @@ export default function MenschenScreen({
   );
 }
 
-// ── 1259: Drei-Punkte-Menü ──────────────────────────────────────────────────
-// Reiter-Auswahl + Sortierung + Anlegen, alles in einem flachen, scrollbaren
-// Menü. Kein SubMenu mehr (war auf Mobile rechts abgeschnitten); aktiver Reiter
-// und aktiver Sortier-Modus sind als Single-Select via Check-Icon ablesbar.
+// ── 1259/471: Drei-Punkte-Menü ──────────────────────────────────────────────
+// Flaches, scrollbares Menü mit den Listen-Primär-Aktionen: Kontakt hinzufügen,
+// Suchen, Neue Gruppe. Reiter-Auswahl + Reiter-Bearbeitung + Sortierung sind in
+// „Mein Konto → Einstellungen → Menschen" gewandert (471), darum hier raus.
 
 function MenschenMenu({
-  t, tabs, activeTab, onSelectTab, onEditTab, onNewTab, onSortMode, onNewGroup,
+  t, onNewGroup,
   searchActive, searchLabel, onToggleSearch,
   addContactDisabled, addContactLabel, onAddContact,
 }: {
   t: (k: string, p?: Record<string, unknown>) => string;
-  tabs: MenschenTab[];
-  activeTab: MenschenTab;
-  onSelectTab: (tabId: string) => void;
-  onEditTab: (tab: MenschenTab) => void;
-  onNewTab: () => void;
-  onSortMode: (mode: MenschenSortMode) => void;
   onNewGroup?: () => void;
   searchActive: boolean;
   searchLabel: string;
@@ -731,7 +663,6 @@ function MenschenMenu({
   addContactLabel: string;
   onAddContact: () => void;
 }) {
-  const activeName = tabLabel(activeTab, t);
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -770,74 +701,6 @@ function MenschenMenu({
             <span className="font-medium flex-1">{searchLabel}</span>
             {searchActive && <Check size={16} className="shrink-0 group-hover:text-white" aria-hidden="true" />}
           </DropdownMenu.Item>
-
-          <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
-
-          <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-            {t("menschen.menu.activeTab", { name: activeName })}
-          </DropdownMenu.Label>
-
-          {/* Reiter-Section — Single-Select über alle Reiter inklusive Default. */}
-          <DropdownMenu.Label className="px-2 pt-2 pb-1 text-[10px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-            <List size={12} aria-hidden="true" />
-            {t("menschen.menu.tabsSection")}
-          </DropdownMenu.Label>
-          {tabs.map((tab) => {
-            const isActive = tab.id === activeTab.id;
-            const isDefault = tab.id === DEFAULT_TAB_ID;
-            return (
-              <DropdownMenu.Item
-                key={tab.id}
-                onSelect={() => onSelectTab(tab.id)}
-                className="group flex items-center gap-2 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
-                {isActive
-                  ? <Check size={14} className="shrink-0" />
-                  : <span className="w-[14px] shrink-0" aria-hidden="true" />}
-                {isDefault && <Lock size={12} className="shrink-0 text-gray-500 group-hover:text-blue-100" aria-hidden="true" />}
-                <span className="font-medium truncate flex-1">{tabLabel(tab, t)}</span>
-                {!isDefault && (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); onEditTab(tab); }}
-                    title={t("menschen.menu.editTab", { name: tabLabel(tab, t) })}
-                    aria-label={t("menschen.menu.editTab", { name: tabLabel(tab, t) })}
-                    className="p-1 -m-1 text-gray-400 group-hover:text-blue-100 hover:text-white hover:bg-white/10 rounded-full transition-colors min-w-[28px] min-h-[28px] flex items-center justify-center"
-                  >
-                    <Pencil size={12} aria-hidden="true" />
-                  </button>
-                )}
-              </DropdownMenu.Item>
-            );
-          })}
-
-          <DropdownMenu.Item
-            onSelect={onNewTab}
-            className="group flex items-center gap-2 px-3 py-2.5 text-sm text-blue-300 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
-          >
-            <span className="w-[14px] shrink-0" aria-hidden="true" />
-            <Plus size={14} className="shrink-0" />
-            <span className="font-medium">{t("menschen.menu.newTab")}</span>
-          </DropdownMenu.Item>
-
-          <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
-
-          {/* Sortier-Section — Single-Select inline (kein SubMenu mehr; war auf Mobile abgeschnitten). */}
-          <DropdownMenu.Label className="px-2 pt-2 pb-1 text-[10px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-            <ArrowDownAZ size={12} aria-hidden="true" />
-            {t("menschen.menu.sort")}
-          </DropdownMenu.Label>
-          {(["activity", "calls", "az", "za"] as const).map((m) => (
-            <DropdownMenu.Item
-              key={m}
-              onSelect={() => onSortMode(m)}
-              className="group flex items-center gap-2 px-3 py-2 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              {activeTab.sortMode === m
-                ? <Check size={14} className="shrink-0" />
-                : <span className="w-[14px] shrink-0" aria-hidden="true" />}
-              <span className="font-medium">{t(SORT_LABEL_KEYS[m])}</span>
-            </DropdownMenu.Item>
-          ))}
 
           {onNewGroup && (
             <>

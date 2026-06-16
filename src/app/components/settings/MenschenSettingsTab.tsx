@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel } from "@/app/lib/child-lock";
@@ -36,6 +36,16 @@ import {
   removeRejectTemplate,
   type RejectTemplate,
 } from "@/app/lib/reject-templates";
+import {
+  type MenschenTab,
+  type MenschenSortMode,
+  DEFAULT_TAB_ID,
+  loadTabs as loadMenschenTabs,
+  saveTabs as saveMenschenTabs,
+  loadActiveTabId,
+  saveActiveTabId,
+} from "@/app/lib/menschen-tabs";
+import { MenschenTabEditor } from "../MenschenTabEditor";
 
 interface MenschenSettingsTabProps {
   onBack: () => void;
@@ -81,7 +91,7 @@ function loadTabs(): { id: string; label: string }[] {
 // 469: „Online-Status" (Schalter) entfernt — die Funktion gibt es nicht mehr.
 // 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt jetzt in
 // der „discoverability"-Box (gekoppelt mit der Suche-Auffindbarkeit).
-type SectionKey = "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
+type SectionKey = "menschenTabs" | "menschenSort" | "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
 
 // Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
 // (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
@@ -136,6 +146,43 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     setRejectTemplates(loadRejectTemplates());
     showToast(t('settings.rejectTemplateRemoved'));
   };
+
+  // 471: Menschen-Reiter + Sortierung sind aus dem Drei-Punkte-Menü der
+  // Menschen-Liste hierher gewandert. Aktiver Reiter und sein Sortier-Modus
+  // leben weiter in localStorage (aregoland_menschen_tabs / _active_tab) —
+  // MenschenScreen liest sie beim Öffnen frisch, also wirkt eine Änderung hier
+  // beim nächsten Aufruf der Liste.
+  const [menschenTabs, setMenschenTabs] = useState<MenschenTab[]>(() => loadMenschenTabs());
+  const [activeMenschenTabId, setActiveMenschenTabId] = useState<string>(() => loadActiveTabId());
+  const [tabEditorOpen, setTabEditorOpen] = useState(false);
+  const [tabEditorEditing, setTabEditorEditing] = useState<MenschenTab | null>(null);
+  const activeMenschenTab = menschenTabs.find((tb) => tb.id === activeMenschenTabId) ?? menschenTabs[0];
+  const menschenTabLabel = (tab: MenschenTab) =>
+    tab.id === DEFAULT_TAB_ID ? t('menschen.tabs.activity') : (tab.label.trim() || t('menschen.tabs.unnamed'));
+
+  useEffect(() => { saveMenschenTabs(menschenTabs); }, [menschenTabs]);
+  useEffect(() => { saveActiveTabId(activeMenschenTabId); }, [activeMenschenTabId]);
+  useEffect(() => {
+    if (!menschenTabs.some((tb) => tb.id === activeMenschenTabId)) setActiveMenschenTabId(DEFAULT_TAB_ID);
+  }, [menschenTabs, activeMenschenTabId]);
+
+  const handleSaveMenschenTab = (tab: MenschenTab) => {
+    setMenschenTabs((prev) => {
+      const idx = prev.findIndex((tb) => tb.id === tab.id);
+      if (idx >= 0) { const copy = prev.slice(); copy[idx] = tab; return copy; }
+      return [...prev, tab];
+    });
+    setActiveMenschenTabId(tab.id);
+  };
+  const handleDeleteMenschenTab = (tabId: string) => {
+    if (tabId === DEFAULT_TAB_ID) return;
+    setMenschenTabs((prev) => prev.filter((tb) => tb.id !== tabId));
+    setActiveMenschenTabId((prev) => (prev === tabId ? DEFAULT_TAB_ID : prev));
+  };
+  const handleMenschenSortMode = (mode: MenschenSortMode) => {
+    setMenschenTabs((prev) => prev.map((tb) => (tb.id === activeMenschenTabId ? { ...tb, sortMode: mode } : tb)));
+  };
+  const openTabEditor = (tab: MenschenTab | null) => { setTabEditorEditing(tab); setTabEditorOpen(true); };
 
   useEffect(() => {
     const refresh = () => {
@@ -311,6 +358,88 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
+
+          {/* 471: „Reiter" + „Sortieren" sind aus dem Drei-Punkte-Menü der
+                Menschen-Liste hierher gewandert. Oben platziert, weil sie die
+                Listen-Ansicht steuern (welcher Reiter filtert, wie sortiert wird). */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.menschenTabs')}
+            leading={<SectionTile icon={List} tone="blue" />}
+            isOpen={openSection === "menschenTabs"}
+            onToggle={() => toggleSection("menschenTabs")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.menschenTabsDesc')}</p>
+              <div role="radiogroup" aria-label={t('settings.menschenTabsActiveLabel')}>
+                <SettingsCard padding="none" className="divide-y divide-line">
+                  {menschenTabs.map((tab) => {
+                    const isActive = tab.id === activeMenschenTab?.id;
+                    const isDefault = tab.id === DEFAULT_TAB_ID;
+                    const label = menschenTabLabel(tab);
+                    return (
+                      <div key={tab.id} className="flex items-center gap-2 p-3">
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={isActive}
+                          onClick={() => setActiveMenschenTabId(tab.id)}
+                          aria-label={t('settings.menschenTabActivate', { name: label })}
+                          className="flex items-center gap-2.5 flex-1 min-w-0 min-h-[44px] text-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          <span className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isActive ? "bg-accent border-accent" : "border-fg-muted"}`}>
+                            {isActive && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
+                          </span>
+                          {isDefault && <Lock size={13} className="shrink-0 text-fg-muted" aria-hidden="true" />}
+                          <span className="text-sm font-medium text-fg truncate">{label}</span>
+                        </button>
+                        {!isDefault && (
+                          <button
+                            type="button"
+                            onClick={() => openTabEditor(tab)}
+                            aria-label={t('menschen.menu.editTab', { name: label })}
+                            className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </SettingsCard>
+              </div>
+              <Button variant="secondary" block onClick={() => openTabEditor(null)}>
+                <Plus size={18} aria-hidden="true" />
+                {t('menschen.menu.newTab')}
+              </Button>
+            </div>
+          </CollapsibleSection>
+
+          {/* 471: Sortier-Modus des aktiven Reiters. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.menschenSort')}
+            leading={<SectionTile icon={ArrowDownAZ} tone="teal" />}
+            isOpen={openSection === "menschenSort"}
+            onToggle={() => toggleSection("menschenSort")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {t('settings.menschenSortDesc', { name: activeMenschenTab ? menschenTabLabel(activeMenschenTab) : t('menschen.tabs.activity') })}
+              </p>
+              <ChoicePills<MenschenSortMode>
+                ariaLabel={t('settings.menschenSort')}
+                value={activeMenschenTab?.sortMode ?? "activity"}
+                onChange={handleMenschenSortMode}
+                options={[
+                  { value: "activity", label: t('menschen.sort.activity') },
+                  { value: "calls", label: t('menschen.sort.calls') },
+                  { value: "az", label: t('menschen.sort.az') },
+                  { value: "za", label: t('menschen.sort.za') },
+                ]}
+              />
+            </div>
+          </CollapsibleSection>
 
           {/* 430: Jede Sektion ist eine aufklappbare Karte (Akkordeon) — nur eine
                 gleichzeitig offen. Inhalte unverändert, nur die frühere h3-Überschrift
@@ -657,6 +786,15 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               </Button>
             </div>
           </BottomSheet>
+
+          {/* 471: Reiter-Editor — Anlegen + Bearbeiten der Menschen-Reiter. */}
+          <MenschenTabEditor
+            open={tabEditorOpen}
+            editing={tabEditorEditing}
+            onClose={() => setTabEditorOpen(false)}
+            onSave={handleSaveMenschenTab}
+            onDelete={handleDeleteMenschenTab}
+          />
 
         </div>
       </div>

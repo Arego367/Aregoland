@@ -1256,7 +1256,13 @@
     "subExtraStorageManage": "Speicher verwalten",
     "storageManageLink": "Speicher & Abo verwalten",
     "storageManageLinkDesc": "Zusatz-Speicher buchen oder ändern unter Abo & Zahlung.",
-    "dangerZoneMoreInfo": "Mehr Infos zum Löschen"
+    "dangerZoneMoreInfo": "Mehr Infos zum Löschen",
+    "menschenTabs": "Reiter",
+    "menschenTabsDesc": "Wähle den Reiter, der die Menschen-Liste filtert, und lege eigene Reiter an.",
+    "menschenTabsActiveLabel": "Aktiver Reiter",
+    "menschenTabActivate": "Reiter „{{name}}“ aktivieren",
+    "menschenSort": "Sortieren",
+    "menschenSortDesc": "Wie der aktive Reiter „{{name}}“ sortiert wird."
   },
   "startScreen": {
     "tabTitle": "Startseite",
