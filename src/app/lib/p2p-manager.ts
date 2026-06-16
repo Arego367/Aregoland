@@ -742,14 +742,14 @@ export class P2PManager {
   }
 
   /**
-   * 454az — Kind fail-closed im Chat (analog zum Anruf-fail-closed 454g): Eine
-   * 1:1-Nachricht eines Kind-Kontos darf NICHT über eine ungeprüfte ('unprotected'
-   * / reine ECDH-Leitung) oder 'changed' (Schlüsselwechsel der Gegenseite, möglicher
-   * Angriff) Linie hinausgehen. Der Aufrufer hält sie dann still in der Pending-
-   * Queue zurück (send() liefert false), bis die geprüfte Signal-Linie steht — kein
-   * stilles Senden über die unsichere Leitung. 454cn: gilt jetzt für ALLE
-   * Konten (nicht mehr nur Kind), 1:1 — die geprüfte Linie ist Pflicht, darum
-   * gibt es auch keine Sicherheits-Anzeige mehr (Aras 454cm).
+   * 454az/454cn — Chat fail-closed (analog zum Anruf-fail-closed 454g): Eine
+   * 1:1-Nachricht darf NICHT über eine ungeprüfte ('unprotected' / reine ECDH-
+   * Leitung) oder 'changed' (Schlüsselwechsel der Gegenseite, möglicher Angriff)
+   * Linie hinausgehen. Der Aufrufer hält sie dann still in der Pending-Queue
+   * zurück (send() liefert false), bis die geprüfte Signal-Linie steht — kein
+   * stilles Senden über die unsichere Leitung. 454cn: gilt für ALLE Konten
+   * (ursprünglich 454az nur Kind) — die geprüfte Linie ist Pflicht, darum gibt
+   * es auch keine Sicherheits-Anzeige mehr (Aras 454cm).
    */
   private async chatFailClosed(roomId: string): Promise<boolean> {
     if (!roomId.includes(':')) return false;
@@ -1238,14 +1238,15 @@ export class P2PManager {
   }
 
   /**
-   * 454g — Eingehendes Anruf-Signal an den Handler geben, mit Kind-fail-closed.
-   * Ein Kind-Konto nimmt einen Anruf NIE über die ungeprüfte ECDH-Leitung
-   * entgegen: Trifft das Anruf-ERÖFFNENDE Signal (offer) ein, bevor die geprüfte
-   * Signal-Sitzung steht, wird es verworfen — kein Klingeln, kein Banner, keine
-   * Annahme. Erwachsene bekommen den Anruf, sehen aber den Warnstatus im
-   * Anruf-Bildschirm. Folge-Signale (answer/ice/hangup) eines bereits laufenden
-   * Anrufs tragen dann ohnehin die Signal-Sitzung. Einziger Dispatch-Pfad —
-   * gilt für direkten DataChannel UND Notweg-Relay.
+   * 454g/454cn — Eingehendes Anruf-Signal an den Handler geben, mit fail-closed.
+   * KEIN Konto nimmt einen Anruf über die ungeprüfte ECDH-Leitung entgegen
+   * (454cn: gilt jetzt für ALLE Konten, nicht mehr nur Kind): Trifft das Anruf-
+   * ERÖFFNENDE Signal (offer) ein, bevor die geprüfte Signal-Sitzung steht, wird
+   * es verworfen — kein Klingeln, kein Banner, keine Annahme. Eine Warn-/Sicher-
+   * heits-Anzeige für „durchgelassene, aber ungeprüfte" Anrufe gibt es nicht mehr
+   * (Aras 454cm: keine Sicherheits-Anzeige). Folge-Signale (answer/ice/hangup)
+   * eines bereits laufenden Anrufs tragen dann ohnehin die Signal-Sitzung.
+   * Einziger Dispatch-Pfad — gilt für direkten DataChannel UND Notweg-Relay.
    */
   private dispatchCallSignal(c: Conn, signal: CallSignal): void {
     // 454ar: Einheitliches Empfänger-Gate — ein blockierter, unbekannter oder

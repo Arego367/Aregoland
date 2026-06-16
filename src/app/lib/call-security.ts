@@ -1,8 +1,13 @@
 /**
  * Anruf-Sicherheitsstufe (454g) — fasst die Transport-Tatsache (geprüfte
  * Signal-Sitzung vs. server-vermittelter ECDH-Schlüssel) mit der manuellen
- * Sicherheitsnummer-Bestätigung (382) zu EINER Stufe zusammen, die der
- * Anruf-Bildschirm sichtbar macht.
+ * Sicherheitsnummer-Bestätigung (382) zu EINER Stufe zusammen.
+ *
+ * 454cn: Seit Aras' Entscheidung (454cm) gibt es KEINE sichtbare Sicherheits-/
+ * Verbindungs-Anzeige mehr (für alle Konten). Diese Stufe wird daher nicht mehr
+ * für ein Badge gelesen, sondern treibt nur noch unter der Haube den fail-closed-
+ * Pfad: `resolveCallSecurity` liefert 'changed'/'unprotected' → der p2p-manager
+ * hält Anruf/Nachricht still zurück, statt über die ungeprüfte Leitung zu senden.
  *
  * Hintergrund: Ein 1:1-Anruf kann technisch über zwei Schichten laufen
  * (p2p-manager.ts encryptForConn):
@@ -39,11 +44,6 @@ export type CallSecurityLevel =
   | "encrypted"
   | "verified"
   | "changed";
-
-/** True bei Stufen, die der Nutzer als Warnung sehen muss. */
-export function isInsecureCallLevel(level: CallSecurityLevel): boolean {
-  return level === "unprotected" || level === "changed";
-}
 
 /**
  * Leitet die sichtbare Anruf-Sicherheitsstufe ab.
