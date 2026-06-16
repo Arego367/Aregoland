@@ -4,7 +4,6 @@ import {
   Calendar,
   Cloud,
   Check,
-  ChevronDown,
   CloudSun,
   Euro,
   GripVertical,
@@ -13,7 +12,6 @@ import {
   LayoutGrid,
   Users,
 } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
 import {
   DndContext,
   PointerSensor,
@@ -104,7 +102,6 @@ export default function StartScreenSettingsTab({
 }: StartScreenSettingsTabProps) {
   const { t } = useTranslation();
   const [startScreen, setStartScreen] = useState("dashboard");
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [tilePrefs, setTilePrefs] = useState<DashboardTilePref[]>(() => loadDashboardTilePrefs());
   const deviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
   const [weatherView, setWeatherView] = useState<WeatherViewItem[]>(() => loadWeatherView(deviceId));
@@ -122,7 +119,6 @@ export default function StartScreenSettingsTab({
   const handleStartScreenChange = (id: string) => {
     setStartScreen(id);
     localStorage.setItem("aregoland_start_screen", id);
-    setDropdownOpen(false);
   };
 
   const updateTilePrefs = (next: DashboardTilePref[]) => {
@@ -192,7 +188,6 @@ export default function StartScreenSettingsTab({
     { id: "cloud", label: t("dashboard.cloud"), leading: iconBadgeBlue(Cloud) },
     { id: "world", label: t("dashboard.world"), leading: iconBadgeBlue(Globe) },
   ];
-  const currentOption = startScreenOptions.find((o) => o.id === startScreen) ?? startScreenOptions[0];
 
   const isDefaultTilePrefs =
     tilePrefs.every((p, i) => p.visible && p.id === DASHBOARD_TILE_DEFAULT_ORDER[i]);
@@ -222,73 +217,45 @@ export default function StartScreenSettingsTab({
           >
             <div className="p-4 space-y-2">
               <p className="text-xs text-fg-muted leading-relaxed">{t("settings.startScreenDesc")}</p>
-              <div className="relative">
-                <button
-                  onClick={() => setDropdownOpen((o) => !o)}
-                  aria-haspopup="listbox"
-                  aria-expanded={dropdownOpen}
-                  className="w-full flex items-center justify-between p-4 bg-surface-2 rounded-2xl border border-line hover:brightness-110 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
-                >
-                  <div className="flex items-center gap-3">
-                    {currentOption.leading}
-                    <span className="font-medium text-fg">{currentOption.label}</span>
-                  </div>
-                  <ChevronDown
-                    size={18}
-                    className={`text-fg-muted transition-transform ${dropdownOpen ? "rotate-180" : ""}`}
-                    aria-hidden="true"
-                  />
-                </button>
-                <AnimatePresence>
-                  {dropdownOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.15 }}
-                      role="listbox"
-                      className="absolute z-50 mt-2 w-full max-h-64 overflow-y-auto bg-surface-2 rounded-2xl border border-line shadow-xl outline-none"
+              <div role="radiogroup" aria-label={t("settings.startScreen")} className="space-y-2">
+                {startScreenOptions.map((opt) => {
+                  const selected = opt.id === startScreen;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        if (opt.disabled) return;
+                        handleStartScreenChange(opt.id);
+                      }}
+                      disabled={opt.disabled}
+                      className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent ${
+                        opt.disabled
+                          ? "border-line opacity-40 cursor-not-allowed"
+                          : selected
+                            ? "bg-accent-soft border-accent"
+                            : "bg-surface-2 border-line hover:brightness-110"
+                      }`}
                     >
-                      {startScreenOptions.map((opt) => {
-                        const selected = opt.id === startScreen;
-                        return (
-                          <button
-                            key={opt.id}
-                            onClick={() => {
-                              if (opt.disabled) return;
-                              handleStartScreenChange(opt.id);
-                            }}
-                            aria-selected={selected}
-                            role="option"
-                            disabled={opt.disabled}
-                            className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-line last:border-0 min-h-[44px] ${
-                              opt.disabled
-                                ? "opacity-40 cursor-not-allowed"
-                                : selected
-                                  ? "bg-accent-soft"
-                                  : "hover:brightness-110"
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              {opt.leading}
-                              <span className={`text-sm font-medium ${selected ? "text-accent" : "text-fg"}`}>
-                                {opt.label}
-                              </span>
-                              {opt.disabledHint && (
-                                <span className="text-[10px] text-fg-muted ms-1">{opt.disabledHint}</span>
-                              )}
-                            </div>
-                            {selected && (
-                              <div className="bg-accent rounded-full p-0.5">
-                                <Check size={12} className="text-accent-fg" aria-hidden="true" />
-                              </div>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                      <div className="flex items-center gap-3">
+                        {opt.leading}
+                        <span className={`text-sm font-medium ${selected ? "text-accent" : "text-fg"}`}>
+                          {opt.label}
+                        </span>
+                        {opt.disabledHint && (
+                          <span className="text-[10px] text-fg-muted ms-1">{opt.disabledHint}</span>
+                        )}
+                      </div>
+                      {selected && (
+                        <div className="bg-accent rounded-full p-0.5">
+                          <Check size={12} className="text-accent-fg" aria-hidden="true" />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </CollapsibleSection>
