@@ -1,14 +1,13 @@
 import { useState } from "react";
 import {
   Newspaper, Heart, MessageCircle, Globe, ChevronRight,
-  Clock, ArrowLeft, Info, Shield, BarChart3, Download,
+  Clock, ArrowLeft, Info, Shield, Download,
 } from "lucide-react";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import PrivacyPolicy from "./PrivacyPolicy";
-import { TransparencyPanel } from "./TransparencyPanel";
 import { DownloadPanel } from "./DownloadPanel";
 
-type Tab = "overview" | "news" | "about" | "download" | "support" | "privacy" | "transparency";
+type Tab = "overview" | "news" | "about" | "download" | "support" | "privacy";
 
 const TILES = [
   {
@@ -32,13 +31,6 @@ const TILES = [
     gradient: "from-pink-600 to-rose-500",
     label: "Über",
     desc: "Hintergrund & Unterstützung",
-  },
-  {
-    id: "transparency" as const,
-    icon: BarChart3,
-    gradient: "from-violet-600 to-purple-500",
-    label: "Transparenz",
-    desc: "Konten, Räume, Einnahmen — alles offen",
   },
   {
     id: "support" as const,
@@ -74,7 +66,6 @@ const TAB_LABEL: Record<Tab, string> = {
   download: "Download",
   support: "Support",
   privacy: "Datenschutz",
-  transparency: "Transparenz",
 };
 
 export default function PublicOfficialSpace() {
@@ -262,9 +253,6 @@ export default function PublicOfficialSpace() {
 
           {/* Datenschutz */}
           {activeTab === "privacy" && <PrivacyPolicy />}
-
-          {/* Transparenz */}
-          {activeTab === "transparency" && <TransparencyPanel />}
 
         </div>
       </div>
