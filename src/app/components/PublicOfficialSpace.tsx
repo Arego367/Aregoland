@@ -17,7 +17,7 @@ const TILES = [
     gradient: "from-amber-600 to-orange-500",
     label: "Neuigkeiten",
     desc: "Updates & Ankündigungen",
-    activity: `${(aregolandNews as unknown[]).length} Einträge`,
+    activity: (aregolandNews as unknown[]).length > 0 ? `${(aregolandNews as unknown[]).length} Einträge` : undefined,
   },
   {
     id: "download" as const,
@@ -172,19 +172,26 @@ export default function PublicOfficialSpace() {
           {/* News */}
           {activeTab === "news" && (
             <div className="space-y-3">
-              {(aregolandNews as { id: string; date: string; title: string; text: string }[])
-                .slice()
-                .reverse()
-                .map((entry) => (
-                  <div key={entry.id} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <Newspaper size={14} className="text-blue-400" aria-hidden="true" />
-                      <span className="text-xs text-gray-500">{entry.date}</span>
+              {(aregolandNews as { id: string; date: string; title: string; text: string }[]).length === 0 ? (
+                <div className="flex flex-col items-center justify-center text-center py-12 px-4">
+                  <Newspaper size={32} className="text-gray-600 mb-3" aria-hidden="true" />
+                  <p className="text-sm text-gray-400">Zurzeit keine Neuigkeiten.</p>
+                </div>
+              ) : (
+                (aregolandNews as { id: string; date: string; title: string; text: string }[])
+                  .slice()
+                  .reverse()
+                  .map((entry) => (
+                    <div key={entry.id} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <Newspaper size={14} className="text-blue-400" aria-hidden="true" />
+                        <span className="text-xs text-gray-500">{entry.date}</span>
+                      </div>
+                      <h3 className="text-sm font-bold mb-1">{entry.title}</h3>
+                      <p className="text-xs text-gray-400 leading-relaxed">{entry.text}</p>
                     </div>
-                    <h3 className="text-sm font-bold mb-1">{entry.title}</h3>
-                    <p className="text-xs text-gray-400 leading-relaxed">{entry.text}</p>
-                  </div>
-                ))}
+                  ))
+              )}
             </div>
           )}
 
