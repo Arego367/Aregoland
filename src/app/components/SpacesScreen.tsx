@@ -7993,14 +7993,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           onClick={async () => {
                             if (!identity) return;
                             const result = await sendContactRequest(identity, member.deviceId);
-                            // 343c: nimmt keine Anfragen an → offen anzeigen.
+                            // 454cz: neutrale Bestätigung der eigenen Aktion — ein
+                            // requests_disabled (Gegenseite nimmt keine Anfragen) sieht
+                            // aus wie ein normaler Versand, kein Leak (Stealth 454az/454bd).
+                            const sent = result.ok || result.reason === 'requests_disabled';
                             onShowToast?.(
-                              result.ok
-                                ? t('spaces.insertContactSent', { name })
-                                : result.reason === 'requests_disabled'
-                                  ? t('contactRequest.requestsDisabledToast', { name })
-                                  : t('spaces.insertContactFailed', { name }),
-                              result.ok ? 'info' : 'warning',
+                              sent
+                                ? t('contactRequest.sentToast')
+                                : t('spaces.insertContactFailed', { name }),
+                              sent ? 'info' : 'warning',
                             );
                           }}
                           block

@@ -3745,7 +3745,7 @@
     "block": "Blockieren",
     "acceptedToast": "Du bist jetzt mit {{name}} verbunden",
     "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist",
-    "requestsDisabledToast": "{{name}} nimmt keine Anfragen an"
+    "sentToast": "Kontaktanfrage gesendet"
   },
   "contactOutbox": {
     "someone": "diese Person",
@@ -3753,7 +3753,6 @@
     "body": "{{name}} ist gerade erreichbar. Tippe auf „Jetzt zustellen“, um deine offene Kontakt-Anfrage abzuschicken — dafür brauchst du einmal deinen Fingerabdruck oder dein Gesicht.",
     "deliver": "Jetzt zustellen",
     "later": "Später",
-    "deliveredToast": "An {{name}} zugestellt",
     "stillOfflineToast": "Zustellung an {{name}} hat noch nicht geklappt — wird automatisch erneut versucht"
   },
   "contactShare": {

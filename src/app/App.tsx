@@ -954,20 +954,17 @@ export default function App() {
   // danach aus der Liste entfernt.
   const handleRequestContactShare = useCallback(async (share: IncomingContactShare) => {
     const me = identity ?? loadIdentity();
-    const result = await sendContactRequest(me, share.recommendedDeviceId);
+    // 454cz: Anfrage geht technisch unverändert raus (Outbox/Retry/Hold-und-Pull);
+    // das Ergebnis wird aber NICHT mehr ausgewertet — nur eine neutrale Bestätigung
+    // der eigenen Aktion (Stealth-Linie 454az/454bd). Der Absender erfährt nicht,
+    // ob die Anfrage ankam oder abgelehnt wurde (requests_disabled sieht aus wie
+    // ein normaler Versand). Will er's wissen, anrufen.
+    await sendContactRequest(me, share.recommendedDeviceId);
     removeContactShare(share.recommendedDeviceId);
     setContactShareDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-    // 343c: Empfänger nimmt keine Anfragen von Unbekannten an → offen anzeigen.
-    setToast({
-      text: result.ok
-        ? i18n.t('contactShare.requestedToast', { name: share.recommendedDisplayName })
-        : result.reason === 'requests_disabled'
-          ? i18n.t('contactRequest.requestsDisabledToast', { name: share.recommendedDisplayName })
-          : i18n.t('contactShare.requestedOfflineToast', { name: share.recommendedDisplayName }),
-      type: result.ok ? 'info' : 'warning',
-    });
+    setToast({ text: i18n.t('contactRequest.sentToast'), type: 'info' });
   }, [identity]);
 
   // 343b: „Verwerfen" → Empfehlung rein lokal verwerfen.
@@ -1771,13 +1768,10 @@ export default function App() {
           zugestellt, sobald das Ziel online ist (1 bewusster Touch). */}
       <ContactDeliveryPromptDialog
         identity={identity}
-        onResult={(name, delivered) => {
-          setToast({
-            text: delivered
-              ? i18n.t('contactOutbox.deliveredToast', { name })
-              : i18n.t('contactOutbox.stillOfflineToast', { name }),
-            type: delivered ? 'info' : 'warning',
-          });
+        onResult={() => {
+          // 454cz: neutrale Bestätigung der eigenen Aktion — keine Zustell-/
+          // Gegenseite-Info mehr (ob es ankam). Stealth-Linie 454az/454bd.
+          setToast({ text: i18n.t('contactRequest.sentToast'), type: 'info' });
         }}
       />
 

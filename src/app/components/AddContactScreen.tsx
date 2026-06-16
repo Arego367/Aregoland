@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   X, QrCode, Hash, RefreshCw, Copy, Check, UserPlus,
   ShieldCheck, AlertCircle, Loader2, Clock, CheckCircle2, Camera,
-  Search, Ban, ArrowDownAZ, ArrowDownZA,
+  Search, ArrowDownAZ, ArrowDownZA,
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import AppHeader from './AppHeader';
@@ -54,7 +54,7 @@ interface DirectoryProfile {
 }
 
 /** Zustand des „Anfragen"-Knopfes pro Such-Treffer. */
-type RequestState = 'idle' | 'sending' | 'sent' | 'disabled' | 'failed';
+type RequestState = 'idle' | 'sending' | 'sent' | 'failed';
 
 /** Sortierung der öffentlichen Kontakt-Liste (lokal, ohne erneutes Signieren). */
 type DirectorySort = 'az' | 'za';
@@ -369,9 +369,12 @@ function SearchView({
     if (!identity) return;
     setReqState((s) => ({ ...s, [p.deviceId]: 'sending' }));
     const r = await sendContactRequest(identity, p.deviceId);
+    // 454cz: requests_disabled (Gegenseite nimmt keine Anfragen) sieht aus wie ein
+    // normaler Versand — kein „nimmt keine Anfragen"-Status mehr (Stealth 454az/454bd).
+    // Nur ein echter eigener Sende-Fehler bleibt als „Nochmal" sichtbar.
     setReqState((s) => ({
       ...s,
-      [p.deviceId]: r.ok ? 'sent' : r.reason === 'requests_disabled' ? 'disabled' : 'failed',
+      [p.deviceId]: r.ok || r.reason === 'requests_disabled' ? 'sent' : 'failed',
     }));
   };
 
@@ -505,11 +508,6 @@ function SearchView({
                   <span className="flex items-center gap-1.5 text-xs font-medium text-green-400 shrink-0 px-2">
                     <Check size={15} aria-hidden="true" />
                     {t('addContact.requestSent')}
-                  </span>
-                ) : state === 'disabled' ? (
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-gray-500 shrink-0 px-2">
-                    <Ban size={15} aria-hidden="true" />
-                    {t('addContact.requestDisabled')}
                   </span>
                 ) : (
                   <Button
