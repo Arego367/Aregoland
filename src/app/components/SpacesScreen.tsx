@@ -1544,7 +1544,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const tooLargeCount = picked.length - valid.length;
     setSupportPendingFiles(prev => [...prev, ...valid].slice(0, 5));
     if (tooLargeCount > 0) {
-      setSupportResult({ kind: 'error', text: tooLargeCount === 1 ? 'Bild zu groß (max. 5 MB) — nicht angehängt.' : `${tooLargeCount} Bilder zu groß (max. 5 MB) — nicht angehängt.` });
+      setSupportResult({ kind: 'error', text: tooLargeCount === 1 ? t('spaces.officialSupportErrTooLargeOne') : t('spaces.officialSupportErrTooLargeMany', { count: tooLargeCount }) });
     }
   };
 
@@ -1571,7 +1571,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         dataBase64: await fileToSupportBase64(f),
       })));
     } catch {
-      setSupportResult({ kind: 'error', text: 'Screenshot konnte nicht gelesen werden. Bitte erneut versuchen.' });
+      setSupportResult({ kind: 'error', text: t('spaces.officialSupportErrScreenshot') });
       setSupportSending(false);
       return;
     }
@@ -1604,12 +1604,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           issueUrl: data.html_url || undefined,
         });
       } else if (res.status === 429) {
-        setSupportResult({ kind: 'error', text: 'Langsamer bitte! Warte kurz bevor du weitere Nachrichten sendest.' });
+        setSupportResult({ kind: 'error', text: t('spaces.officialSupportErrRate') });
       } else {
-        setSupportResult({ kind: 'error', text: 'Nachricht konnte nicht gesendet werden. Bitte versuche es erneut.' });
+        setSupportResult({ kind: 'error', text: t('spaces.officialSupportErrSend') });
       }
     } catch {
-      setSupportResult({ kind: 'error', text: 'Server nicht erreichbar. Bitte versuche es später.' });
+      setSupportResult({ kind: 'error', text: t('spaces.officialSupportErrNetwork') });
     }
     setSupportSending(false);
   };
@@ -5292,7 +5292,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   if (view === "detail" && selectedSpace?.id === AREGOLAND_OFFICIAL_ID) {
     type OfficialTab = "overview" | "news" | "about" | "download" | "support" | "world" | "privacy";
     const currentOfficialTab = (["overview", "news", "about", "download", "support", "world", "privacy"].includes(activeTab as string) ? activeTab : "overview") as OfficialTab;
-    const officialTabLabel: Record<OfficialTab, string> = { overview: "Aregoland", news: "Neuigkeiten", about: "Über", download: "Download", support: "Support", world: "World", privacy: "Datenschutz" };
+    const officialTabLabel: Record<OfficialTab, string> = {
+      overview: t("spaces.officialTabOverview"),
+      news: t("spaces.officialTabNews"),
+      about: t("spaces.officialTabAbout"),
+      download: t("spaces.officialTabDownload"),
+      support: t("spaces.officialTabSupport"),
+      world: t("spaces.officialTabWorld"),
+      privacy: t("spaces.officialTabPrivacy"),
+    };
 
     // Kachel-Reihenfolge
     type OfficialTileId = "news" | "about" | "download" | "support" | "world" | "privacy";
@@ -5309,12 +5317,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
 
     const officialTileConfig: Record<OfficialTileId, { icon: typeof Newspaper; gradient: string; label: string; desc: string; activity?: string }> = {
-      news: { icon: Newspaper, gradient: "from-amber-600 to-orange-500", label: "Neuigkeiten", desc: "Updates & Ankündigungen", activity: (aregolandNews as unknown[]).length > 0 ? `${(aregolandNews as unknown[]).length} Einträge` : undefined },
-      download: { icon: Download, gradient: "from-emerald-600 to-green-500", label: "Download", desc: "App für Handy & Computer holen" },
-      about: { icon: Heart, gradient: "from-pink-600 to-rose-500", label: "Über", desc: "Hintergrund & Unterstützung" },
-      support: { icon: MessageCircle, gradient: "from-blue-600 to-cyan-500", label: "Support", desc: "Nachricht an die Entwickler" },
-      world: { icon: Globe, gradient: "from-cyan-600 to-teal-500", label: "World", desc: "Öffentlicher Feed", activity: "Bald verfügbar" },
-      privacy: { icon: Shield, gradient: "from-emerald-600 to-green-500", label: "Datenschutz", desc: "DSGVO, E2E, kein Tracking" },
+      news: { icon: Newspaper, gradient: "from-amber-600 to-orange-500", label: t("spaces.officialTabNews"), desc: t("spaces.officialTileNewsDesc"), activity: (aregolandNews as unknown[]).length > 0 ? t("spaces.officialTileNewsCount", { count: (aregolandNews as unknown[]).length }) : undefined },
+      download: { icon: Download, gradient: "from-emerald-600 to-green-500", label: t("spaces.officialTabDownload"), desc: t("spaces.officialTileDownloadDesc") },
+      about: { icon: Heart, gradient: "from-pink-600 to-rose-500", label: t("spaces.officialTabAbout"), desc: t("spaces.officialTileAboutDesc") },
+      support: { icon: MessageCircle, gradient: "from-blue-600 to-cyan-500", label: t("spaces.officialTabSupport"), desc: t("spaces.officialTileSupportDesc") },
+      world: { icon: Globe, gradient: "from-cyan-600 to-teal-500", label: t("spaces.officialTabWorld"), desc: t("spaces.officialTileWorldDesc"), activity: t("spaces.officialTileWorldActivity") },
+      privacy: { icon: Shield, gradient: "from-emerald-600 to-green-500", label: t("spaces.officialTabPrivacy"), desc: t("spaces.officialTilePrivacyDesc") },
     };
 
     return (
@@ -5351,7 +5359,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <div className="space-y-4">
                 <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
                   <p className="text-sm text-gray-300 leading-relaxed">
-                    Der offizielle Space für Neuigkeiten und Support.
+                    {t("spaces.officialOverviewIntro")}
                   </p>
                 </div>
                 <DndContext
@@ -5470,12 +5478,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
                   <Info size={14} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="flex-1 text-[11px] text-amber-200/90 leading-relaxed">
-                    Deine Nachrichten landen <strong>öffentlich</strong> als Issue auf forgejo.aregoland.de. Anonym (kein Konto-Bezug), aber lesbar für alle. Bitte keine sensiblen Daten in Text oder Screenshots.
+                    {t("spaces.officialSupportPublicWarn")}
                   </div>
                   <button
                     onClick={dismissSupportHint}
                     className="text-amber-300/70 hover:text-amber-200 shrink-0 focus-visible:ring-2 focus-visible:ring-amber-400 rounded"
-                    aria-label="Hinweis ausblenden"
+                    aria-label={t("spaces.officialSupportDismissHint")}
                   >
                     <X size={14} aria-hidden="true" />
                   </button>
@@ -5487,9 +5495,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="w-14 h-14 rounded-full bg-blue-600/20 flex items-center justify-center mx-auto mb-3">
                   <MessageCircle size={24} className="text-blue-400" aria-hidden="true" />
                 </div>
-                <h3 className="text-sm font-bold mb-1">Nachricht an die Entwickler</h3>
+                <h3 className="text-sm font-bold mb-1">{t("spaces.officialSupportHeading")}</h3>
                 <p className="text-xs text-gray-500 leading-relaxed max-w-xs mx-auto">
-                  Schreib uns dein Anliegen — Fragen, Probleme, Ideen. Jede Nachricht wird als Issue auf Forgejo angelegt. Mit dem Büroklammer-Knopf kannst du Screenshots anhängen.
+                  {t("spaces.officialSupportIntro")}
                 </p>
               </div>
 
@@ -5507,7 +5515,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <button
                         onClick={() => removeSupportPendingFile(i)}
                         className="absolute -top-1.5 -end-1.5 w-11 h-11 -m-3 flex items-center justify-center focus-visible:ring-2 focus-visible:ring-red-400 rounded-full"
-                        aria-label={`Screenshot ${f.name} entfernen`}
+                        aria-label={t("spaces.officialSupportRemoveScreenshot", { name: f.name })}
                       >
                         <span className="w-5 h-5 bg-gray-700 hover:bg-red-600 rounded-full flex items-center justify-center text-white">
                           <X size={10} aria-hidden="true" />
@@ -5529,13 +5537,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   className="hidden"
                 />
                 <label htmlFor="support-message-input" className="sr-only">
-                  Nachricht an die Entwickler
+                  {t("spaces.officialSupportHeading")}
                 </label>
                 <textarea
                   id="support-message-input"
                   value={supportInput}
                   onChange={e => { setSupportInput(e.target.value); if (supportResult) setSupportResult(null); }}
-                  placeholder="Nachricht schreiben…"
+                  placeholder={t("spaces.officialSupportPlaceholder")}
                   disabled={supportSending}
                   rows={5}
                   className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-all resize-y"
@@ -5545,8 +5553,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     onClick={() => supportFileInputRef.current?.click()}
                     disabled={supportSending || supportPendingFiles.length >= 5}
                     className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-gray-800/50 hover:bg-gray-700 disabled:opacity-40 rounded-xl text-gray-300 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
-                    aria-label="Screenshot anhängen"
-                    title="Screenshot anhängen (max. 5)"
+                    aria-label={t("spaces.officialSupportAttach")}
+                    title={t("spaces.officialSupportAttachTitle")}
                   >
                     <Paperclip size={18} aria-hidden="true" />
                   </button>
@@ -5556,7 +5564,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     className="flex-1"
                   >
                     <Send size={16} aria-hidden="true" />
-                    {supportSending ? 'Wird gesendet…' : 'Senden'}
+                    {supportSending ? t("spaces.officialSupportSending") : t("spaces.officialSupportSend")}
                   </Button>
                 </div>
               </div>
@@ -5567,7 +5575,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   role="status"
                   className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2.5 text-xs text-emerald-200/90 leading-relaxed"
                 >
-                  Danke! Nachricht als{' '}
+                  {t("spaces.officialSupportSuccessPre")}{' '}
                   {supportResult.issueUrl ? (
                     <a
                       href={supportResult.issueUrl}
@@ -5575,11 +5583,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       rel="noopener noreferrer"
                       className="underline hover:no-underline font-medium focus-visible:ring-2 focus-visible:ring-emerald-300 rounded"
                     >
-                      Issue #{supportResult.issueNumber}
+                      {t("spaces.officialSupportIssueLabel", { number: supportResult.issueNumber })}
                     </a>
                   ) : (
-                    <span className="font-medium">Issue #{supportResult.issueNumber}</span>
-                  )}{' '}weitergeleitet.
+                    <span className="font-medium">{t("spaces.officialSupportIssueLabel", { number: supportResult.issueNumber })}</span>
+                  )}{' '}{t("spaces.officialSupportSuccessPost")}
                 </div>
               )}
               {supportResult?.kind === 'error' && (
@@ -5596,10 +5604,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           {currentOfficialTab === "world" && (
             <div className="space-y-4">
               <div className="text-center py-8">
-                <div className="text-4xl mb-3">🌍</div>
-                <h3 className="text-lg font-bold mb-2">Kommt bald</h3>
+                <div className="text-4xl mb-3" aria-hidden="true">🌍</div>
+                <h3 className="text-lg font-bold mb-2">{t("spaces.officialWorldComingTitle")}</h3>
                 <p className="text-sm text-gray-400 leading-relaxed max-w-xs mx-auto">
-                  World öffnet Aregoland für öffentliche Inhalte — kuratiert, sicher, ohne Algorithmen.
+                  {t("spaces.officialWorldComingText")}
                 </p>
               </div>
             </div>

@@ -17,6 +17,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { CheckCircle2, ShieldCheck, ShieldAlert, Smartphone, Globe, RefreshCw } from "lucide-react";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { getBundleIntegrityStatus, getLocalBundleCommit } from "@/app/lib/bundle-integrity";
@@ -27,6 +28,7 @@ declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
 
 export function AppSecurityStatusBlock() {
+  const { t } = useTranslation();
   const version = useVersionSync();
   const [bundleStatus, setBundleStatus] = useState(getBundleIntegrityStatus());
 
@@ -56,22 +58,22 @@ export function AppSecurityStatusBlock() {
   return (
     <div
       className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 space-y-3"
-      aria-label="App-Status und Sicherheits-Übersicht"
+      aria-label={t("spaces.officialStatusAria")}
     >
       <div className="flex items-center gap-2 mb-1">
         <ShieldCheck size={14} className="text-blue-400" aria-hidden="true" />
-        <h4 className="text-sm font-bold">App-Status</h4>
+        <h4 className="text-sm font-bold">{t("spaces.officialStatusHeading")}</h4>
       </div>
 
       <div className="grid grid-cols-1 gap-2">
         <StatusRow
           icon={<Globe size={12} className="text-blue-300" aria-hidden="true" />}
-          label="Channel"
+          label={t("spaces.officialStatusChannel")}
           value={channelLabel}
         />
         <StatusRow
           icon={<RefreshCw size={12} className="text-blue-300" aria-hidden="true" />}
-          label="Version"
+          label={t("spaces.officialStatusVersion")}
           value={`${localCommitShort} · ${__BUILD_DATE__}`}
         />
         <StatusRow
@@ -82,20 +84,20 @@ export function AppSecurityStatusBlock() {
               <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />
             )
           }
-          label="Bundle-Integrität"
+          label={t("spaces.officialStatusBundle")}
           value={
             bundleStatus === "verified"
-              ? "geprüft"
+              ? t("spaces.officialStatusBundleVerified")
               : bundleStatus === "pending"
-                ? "wird geprüft …"
-                : "nicht erkannt"
+                ? t("spaces.officialStatusBundlePending")
+                : t("spaces.officialStatusBundleUnknown")
           }
           valueTone={bundleStatus === "verified" ? "ok" : bundleStatus === "pending" ? "neutral" : "warn"}
         />
         {lastSync && (
           <StatusRow
             icon={<RefreshCw size={12} className="text-blue-300" aria-hidden="true" />}
-            label="Server zuletzt aktualisiert"
+            label={t("spaces.officialStatusLastSync")}
             value={lastSync}
           />
         )}
@@ -105,9 +107,7 @@ export function AppSecurityStatusBlock() {
             className="bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 mt-2 text-[11px] text-amber-200 leading-relaxed"
             role="status"
           >
-            Diese Version ist nicht von Aregoland signiert. Wenn du sie aus dem Browser auf{" "}
-            <strong>app.aregoland.eu</strong> oder aus dem Play Store bekommen hast, ist alles in Ordnung — sonst
-            besser neu laden.
+            {t("spaces.officialStatusUnsigned", { domain: "app.aregoland.eu" })}
           </div>
         )}
 
@@ -116,7 +116,7 @@ export function AppSecurityStatusBlock() {
             <div className="border-t border-gray-700/50 my-1" />
             <div className="flex items-center gap-2 mt-1">
               <Smartphone size={12} className="text-purple-300" aria-hidden="true" />
-              <span className="text-[11px] text-gray-400 uppercase tracking-wider">Native-Schutz</span>
+              <span className="text-[11px] text-gray-400 uppercase tracking-wider">{t("spaces.officialStatusNativeProtection")}</span>
             </div>
 
             <StatusRow
@@ -127,8 +127,8 @@ export function AppSecurityStatusBlock() {
                   <CheckCircle2 size={12} className="text-emerald-400" aria-hidden="true" />
                 )
               }
-              label="Root-Schutz"
-              value={shellInfo.rootDetected ? "Root erkannt" : "Gerät sauber"}
+              label={t("spaces.officialStatusRoot")}
+              value={shellInfo.rootDetected ? t("spaces.officialStatusRootDetected") : t("spaces.officialStatusRootClean")}
               valueTone={shellInfo.rootDetected ? "warn" : "ok"}
             />
             <StatusRow
@@ -139,8 +139,8 @@ export function AppSecurityStatusBlock() {
                   <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />
                 )
               }
-              label="Cert-Pinning"
-              value={shellInfo.certPinning ? "aktiv" : "nicht aktiv"}
+              label={t("spaces.officialStatusCertPinning")}
+              value={shellInfo.certPinning ? t("spaces.officialStatusActive") : t("spaces.officialStatusInactive")}
               valueTone={shellInfo.certPinning ? "ok" : "warn"}
             />
             <StatusRow
@@ -151,8 +151,8 @@ export function AppSecurityStatusBlock() {
                   <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />
                 )
               }
-              label="Play-Integrity"
-              value={shellInfo.playIntegrityAvailable ? "verfügbar" : "nicht verfügbar"}
+              label={t("spaces.officialStatusPlayIntegrity")}
+              value={shellInfo.playIntegrityAvailable ? t("spaces.officialStatusAvailable") : t("spaces.officialStatusUnavailable")}
               valueTone={shellInfo.playIntegrityAvailable ? "ok" : "warn"}
             />
             <StatusRow
@@ -163,13 +163,13 @@ export function AppSecurityStatusBlock() {
                   <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />
                 )
               }
-              label="Hardware-Schlüssel"
+              label={t("spaces.officialStatusHardwareKey")}
               value={
                 identity?.keyMaterial === "hardware-android"
-                  ? `Android-Keystore · ${(identity.hardwareSecurityLevel || "unknown").toUpperCase()}`
+                  ? t("spaces.officialStatusAndroidKeystore", { level: (identity.hardwareSecurityLevel || "unknown").toUpperCase() })
                   : shellInfo.hardwareKeystore
-                    ? "verfügbar"
-                    : "nicht verfügbar"
+                    ? t("spaces.officialStatusAvailable")
+                    : t("spaces.officialStatusUnavailable")
               }
               valueTone={shellInfo.hardwareKeystore ? "ok" : "warn"}
             />

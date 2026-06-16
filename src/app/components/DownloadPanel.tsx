@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Download,
   Copy,
@@ -61,12 +62,13 @@ function formatSize(bytes: number): string {
 }
 
 function ChecksumRow({ sha256 }: { sha256: string | null }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
   if (!sha256) {
     return (
       <p className="text-[11px] text-gray-600 leading-snug">
-        Prüfsumme noch nicht verfügbar — kommt mit der nächsten Version.
+        {t("spaces.officialDownloadChecksumPending")}
       </p>
     );
   }
@@ -91,14 +93,14 @@ function ChecksumRow({ sha256 }: { sha256: string | null }) {
         <button
           onClick={copy}
           className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-white px-2 min-h-[44px] -my-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
-          aria-label={copied ? "Prüfsumme kopiert" : "Prüfsumme kopieren"}
+          aria-label={copied ? t("spaces.officialDownloadChecksumCopied") : t("spaces.officialDownloadChecksumCopy")}
         >
           {copied ? (
             <Check size={12} className="text-emerald-400" aria-hidden="true" />
           ) : (
             <Copy size={12} aria-hidden="true" />
           )}
-          {copied ? "Kopiert" : "Kopieren"}
+          {copied ? t("spaces.officialDownloadCopied") : t("spaces.officialDownloadCopy")}
         </button>
       </div>
       <code className="block text-[10px] text-gray-400 font-mono break-all bg-gray-900/60 border border-gray-700/50 rounded-lg px-2.5 py-1.5 leading-relaxed">
@@ -109,6 +111,7 @@ function ChecksumRow({ sha256 }: { sha256: string | null }) {
 }
 
 export function DownloadPanel() {
+  const { t } = useTranslation();
   const [data, setData] = useState<DownloadsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -139,27 +142,23 @@ export function DownloadPanel() {
     <div className="space-y-4">
       <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
         <p className="text-sm text-gray-300 leading-relaxed">
-          Hol dir Aregoland auf deine Geräte. Die Installer liegen auf unserer
-          eigenen Infrastruktur — kein App-Store nötig. Zu jeder Datei steht eine
-          Prüfsumme, mit der du nachprüfen kannst, dass die Datei unverändert bei
-          dir ankommt.
+          {t("spaces.officialDownloadIntro")}
         </p>
       </div>
 
       {loading && (
-        <div className="text-center text-sm text-gray-500 py-8">Lade Downloads …</div>
+        <div className="text-center text-sm text-gray-500 py-8">{t("spaces.officialDownloadLoading")}</div>
       )}
 
       {error && !loading && (
         <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-4 text-sm text-rose-300">
-          Konnte die Downloads gerade nicht laden ({error}). Bitte später nochmal
-          versuchen.
+          {t("spaces.officialDownloadError", { error })}
         </div>
       )}
 
       {!loading && !error && data && data.groups.length === 0 && (
         <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 text-sm text-gray-400">
-          Aktuell sind keine Installer veröffentlicht. Schau bald wieder vorbei.
+          {t("spaces.officialDownloadEmpty")}
         </div>
       )}
 
@@ -185,7 +184,7 @@ export function DownloadPanel() {
                     rel="noopener noreferrer"
                     className="text-[11px] text-gray-500 hover:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
                   >
-                    Version {group.release_tag.replace(/^(desktop-)?v/, "")}
+                    {t("spaces.officialDownloadVersion", { version: group.release_tag.replace(/^(desktop-)?v/, "") })}
                   </a>
                 </div>
               </div>
@@ -194,10 +193,7 @@ export function DownloadPanel() {
                 <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl px-3 py-2 flex items-start gap-2 mb-3">
                   <Info size={14} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="text-[11px] text-blue-200/90 leading-relaxed">
-                    Die APK ist von uns signiert. Beim Öffnen fragt Android, ob du
-                    „Installation aus unbekannten Quellen" erlauben willst — das
-                    musst du einmal bestätigen. Der Weg über den Play Store bleibt
-                    parallel der offizielle Android-Weg.
+                    {t("spaces.officialDownloadSideload")}
                   </div>
                 </div>
               )}
@@ -238,13 +234,20 @@ export function DownloadPanel() {
       {!loading && !error && data && data.groups.length > 0 && (
         <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-4 py-3 flex items-start gap-2">
           <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-[11px] text-gray-400 leading-relaxed">
-            So prüfst du eine Datei: Lade sie herunter, bilde auf deinem Gerät die
-            SHA-256-Prüfsumme (z.B. <code className="font-mono text-gray-300">sha256sum datei</code> unter
-            Linux/Mac, <code className="font-mono text-gray-300">certutil -hashfile datei SHA256</code> unter
-            Windows) und vergleiche sie mit dem Wert hier. Stimmen beide überein,
-            ist die Datei echt und unverändert.
-          </p>
+          <div className="text-[11px] text-gray-400 leading-relaxed space-y-1.5">
+            <p>{t("spaces.officialDownloadVerifyIntro")}</p>
+            <ul className="space-y-1">
+              <li>
+                {t("spaces.officialDownloadVerifyLinux")}{" "}
+                <code className="font-mono text-gray-300">sha256sum datei</code>
+              </li>
+              <li>
+                {t("spaces.officialDownloadVerifyWindows")}{" "}
+                <code className="font-mono text-gray-300">certutil -hashfile datei SHA256</code>
+              </li>
+            </ul>
+            <p>{t("spaces.officialDownloadVerifyOutro")}</p>
+          </div>
         </div>
       )}
     </div>

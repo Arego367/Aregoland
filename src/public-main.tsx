@@ -1,6 +1,11 @@
 import { createRoot } from "react-dom/client";
 import PublicOfficialSpace from "./app/components/PublicOfficialSpace";
 import PublicSpace from "./app/components/PublicSpace";
+// i18n initialisieren: die geteilten Panels (DownloadPanel, PrivacyPolicy) nutzen
+// useTranslation. Ohne diese Init lieferte t() rohe Schlüssel statt Text. Auf der
+// öffentlichen Seite gibt es keine Sprach-Umschaltung, also greift die Standard-
+// Sprache (Deutsch).
+import "./i18n/i18n";
 import "./styles/index.css";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
