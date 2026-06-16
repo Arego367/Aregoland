@@ -3980,6 +3980,8 @@
     "jumpToday": "Zum heutigen Tag",
     "eventsTitle": "Termine",
     "eventsEmpty": "Keine Termine an diesem Tag.",
+    "eventsCount_one": "{{count}} Termin",
+    "eventsCount": "{{count}} Termine",
     "fromSpacesTitle": "Aus Häusern",
     "fromSpacesOpenInSpace": "Im Haus {{space}} öffnen",
     "fromSpacesChildTitle": "Aufgaben für {{name}}",

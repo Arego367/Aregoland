@@ -175,7 +175,7 @@ function ActionHeaderButton({ action }: { action: AppHeaderAction }) {
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
-            className="min-w-[220px] bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
+            className="min-w-[220px] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
             sideOffset={8}
             align="end"
           >
@@ -379,8 +379,13 @@ export default function AppHeader({
               </Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
+              {/* 475: Höhe auf den verfügbaren Platz unter dem Auslöser deckeln
+                  und scrollen statt überlaufen. Seit 473 werden Untermenüs (z.B.
+                  Haus-Sortierung) flach ins Hauptmenü gemischt — auf kleinen
+                  Handy-Schirmen ragte die so verlängerte Liste sonst unten aus
+                  dem Fenster. Gilt für alle drei Kopf-Menüs hier. */}
               <DropdownMenu.Content
-                className="min-w-[220px] bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
+                className="min-w-[220px] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
                 sideOffset={8}
                 align="end"
               >
@@ -403,7 +408,7 @@ export default function AppHeader({
 
           <DropdownMenu.Portal>
             <DropdownMenu.Content
-              className="min-w-[220px] bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-4"
+              className="min-w-[220px] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-4"
               sideOffset={8}
               align="end"
             >

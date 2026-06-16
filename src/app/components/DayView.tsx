@@ -229,6 +229,12 @@ interface DayViewProps {
    * leben dagegen direkt im Aufgaben-Manager.
    */
   onOpenTasksManager?: () => void;
+  /**
+   * 474: Öffnet den Termine-Manager (EventManagerSheet, 5.44) über den Stift am
+   * Header der Termine-Bubble — Gegenstück zu `onOpenTasksManager`, damit alle
+   * drei Container (Termine, Aufgaben, Listen) dieselbe Darstellung tragen.
+   */
+  onOpenEventsManager?: () => void;
 }
 
 export default function DayView({
@@ -239,6 +245,7 @@ export default function DayView({
   onOpenContainerChat,
   onOpenSpaceTasks,
   onOpenTasksManager,
+  onOpenEventsManager,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -753,6 +760,7 @@ export default function DayView({
           events={dayEvents}
           birthdays={dayBirthdays}
           onOpenEvent={onOpenEvent}
+          onOpenEventsManager={onOpenEventsManager}
         />
 
         <FromSpacesSection
@@ -901,67 +909,149 @@ function SectionHeader({
   );
 }
 
+/**
+ * Termine-Sektion als Akkordeon-Bubble — gleiche Container-Darstellung wie die
+ * Aufgaben- und Listen-Bubbles (5.50), damit alle drei Sektionen im Alltag-Tab
+ * einheitlich aussehen (Aufgabe 474). Header: Icon + Titel + Anzahl-Zeile +
+ * aufklappbarer Body + optionaler Stift (öffnet den Termine-Manager).
+ * Default-Zustand und das Setting-Nachziehen verhalten sich identisch zu
+ * `ContainerBubble`.
+ */
 function EventsSection({
   events,
   birthdays,
   onOpenEvent,
+  onOpenEventsManager,
 }: {
   events: DayEventInstance[];
   birthdays: CalendarBirthday[];
   onOpenEvent: (displayEv: CalendarEvent) => void;
+  onOpenEventsManager?: () => void;
 }) {
   const { t } = useTranslation();
   const empty = events.length === 0 && birthdays.length === 0;
+  const count = events.length + birthdays.length;
+
+  const [expanded, setExpanded] = useState<boolean>(
+    () => loadDayCollapseDefault() !== "collapsed",
+  );
+  const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
+  const userToggledRef = useRef(false);
+
+  // Setting-Änderung in Mein Konto zieht alle noch nicht manuell umgestellten
+  // Bubbles nach — identisch zu ContainerBubble (5.50).
+  useEffect(() => {
+    const sync = () => {
+      const next = loadDayCollapseDefault();
+      if (next === defaultRef.current) return;
+      defaultRef.current = next;
+      if (!userToggledRef.current) {
+        setExpanded(next !== "collapsed");
+      }
+    };
+    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+    return () => window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+  }, []);
+
+  const handleAccordionToggle = () => {
+    userToggledRef.current = true;
+    setExpanded((v) => !v);
+  };
 
   return (
-    <section>
-      <SectionHeader
-        icon={<CalendarDays size={18} className="text-purple-400" />}
-        title={t("day.eventsTitle")}
-      />
-      <div className="mt-3 space-y-2">
-        {birthdays.map((b) => (
-          <div
-            key={b.id}
-            className="flex items-center gap-3 px-4 py-3 bg-pink-600/15 border border-pink-600/30 rounded-2xl"
-          >
-            <div className="p-2 bg-pink-600/30 rounded-xl text-pink-200">
-              <Cake size={18} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold text-white truncate">{b.name}</div>
-              <div className="text-xs text-pink-200/80">
-                {b.year ? t("day.birthdayAge", { age: yearsSince(b) }) : t("day.birthdayToday")}
-              </div>
-            </div>
-          </div>
-        ))}
-        {events.map((inst) => (
+    <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+      <div className="flex items-stretch">
+        <button
+          type="button"
+          onClick={handleAccordionToggle}
+          aria-expanded={expanded}
+          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
+        >
+          <span className="shrink-0">
+            <CalendarDays size={18} className="text-purple-400" aria-hidden="true" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold text-white truncate">
+              {t("day.eventsTitle")}
+            </span>
+            <span className="block text-xs text-gray-500">
+              {t("day.eventsCount", { count })}
+            </span>
+          </span>
+          <ChevronDown
+            size={18}
+            className={`text-gray-400 transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+        {onOpenEventsManager && (
           <button
-            key={inst.id}
-            onClick={() => onOpenEvent({ ...inst.source, date: inst.occurrenceDate })}
-            className="w-full flex items-center gap-3 px-4 py-3 bg-gray-800 hover:bg-gray-750 border border-gray-700 rounded-2xl text-start transition-colors"
+            type="button"
+            onClick={onOpenEventsManager}
+            aria-label={t("day.bubbleEdit")}
+            className="px-3 border-s border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
           >
-            <div
-              className="w-1 h-10 rounded-full shrink-0"
-              style={{ backgroundColor: hexFromColor(inst.source.color) }}
-            />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold text-white truncate">{inst.source.title}</div>
-              <div className="text-xs text-gray-400 flex items-center gap-1.5">
-                <Clock size={12} />
-                {inst.duration === "allday" ? t("day.allDay") : inst.startTime}
-              </div>
-            </div>
+            <Pencil size={16} aria-hidden="true" />
           </button>
-        ))}
-        {empty && (
-          <div className="text-sm text-gray-500 italic px-2 py-3">
-            {t("day.eventsEmpty")}
-          </div>
         )}
       </div>
-    </section>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="overflow-hidden border-t border-gray-700"
+          >
+            <div className="p-3 space-y-2">
+              {birthdays.map((b) => (
+                <div
+                  key={b.id}
+                  className="flex items-center gap-3 px-4 py-3 bg-pink-600/15 border border-pink-600/30 rounded-2xl"
+                >
+                  <div className="p-2 bg-pink-600/30 rounded-xl text-pink-200">
+                    <Cake size={18} aria-hidden="true" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">{b.name}</div>
+                    <div className="text-xs text-pink-200/80">
+                      {b.year ? t("day.birthdayAge", { age: yearsSince(b) }) : t("day.birthdayToday")}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {events.map((inst) => (
+                <button
+                  key={inst.id}
+                  onClick={() => onOpenEvent({ ...inst.source, date: inst.occurrenceDate })}
+                  className="w-full flex items-center gap-3 px-4 py-3 bg-gray-800 hover:bg-gray-750 border border-gray-700 rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  <div
+                    className="w-1 h-10 rounded-full shrink-0"
+                    style={{ backgroundColor: hexFromColor(inst.source.color) }}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">{inst.source.title}</div>
+                    <div className="text-xs text-gray-400 flex items-center gap-1.5">
+                      <Clock size={12} aria-hidden="true" />
+                      {inst.duration === "allday" ? t("day.allDay") : inst.startTime}
+                    </div>
+                  </div>
+                </button>
+              ))}
+              {empty && (
+                <div className="text-sm text-gray-500 italic px-2 py-3">
+                  {t("day.eventsEmpty")}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
