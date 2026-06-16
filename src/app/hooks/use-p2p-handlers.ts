@@ -78,7 +78,7 @@ import {
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { nativeSetIncomingCallerName, nativeSetIncomingMessageContent } from "@/app/lib/native/bridge";
-import { loadNotifContentSettings, showCallerName } from "@/app/lib/notif-content";
+import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import i18n from "@/i18n/i18n";
 
@@ -327,9 +327,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // sicher, übersteht Deinstallation/Selbstlöschung). Name und Vorschau
           // sind hier bereits REIN LOKAL aufgelöst (resolveSenderDisplayName /
           // msg-Vorschau), nie über Push.
-          const cc = loadNotifContentSettings();
-          const previewTitle = cc.chat_preview !== 'none' ? name : i18n.t('settings.notifContentGenericTitle');
-          const previewBody = cc.chat_preview === 'full' ? preview : i18n.t('settings.notifContentGenericBody');
+          // 459h: WIRKSAME Stufe (FSK-18-Gate) — ein nicht-FSK-18-Konto bleibt hart
+          // auf 'none', selbst wenn lokal eine höhere Stufe gespeichert wäre.
+          const previewLevel = effectiveChatPreviewLevel();
+          const previewTitle = previewLevel !== 'none' ? name : i18n.t('settings.notifContentGenericTitle');
+          const previewBody = previewLevel === 'full' ? preview : i18n.t('settings.notifContentGenericBody');
           if ('Notification' in window && Notification.permission === 'granted') {
             const ns = readNotifSettings();
             if (ns.push && ns.messages && blockDnd !== 'silent') {
@@ -352,10 +354,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           //    (Stumm/Ruhezeit) ist — sonst leer, die Meldung bleibt generisch.
           // Nur im Hintergrund (sichtbare App zeigt ihr In-App-Banner).
           if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-            const revealContent = cc.chat_preview !== 'none' && blockDnd !== 'silent';
+            const revealContent = previewLevel !== 'none' && blockDnd !== 'silent';
             nativeSetIncomingMessageContent(
               revealContent ? previewTitle : '',
-              revealContent && cc.chat_preview === 'full' ? previewBody : '',
+              revealContent && previewLevel === 'full' ? previewBody : '',
               chatId,
             );
           }

@@ -17,6 +17,7 @@ import {
 import {
   loadNotifContentSettings,
   saveNotifContentSettings,
+  chatPreviewOptInAllowed,
   CHAT_PREVIEW_ORDER,
   type ChatPreviewLevel,
   type NotifContentSettings,
@@ -58,6 +59,12 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { kind: "caller" } | { kind: "preview"; level: ChatPreviewLevel } | null
   >(null);
   const child = isChildAccount();
+  // 459h (Aras): Das Hochstellen der Chat-Vorschau (Absender/Inhalt zeigen, läuft
+  // über Google) ist ein Opt-in NUR für FSK-18-verifizierte Konten. Alle anderen
+  // sehen die Auswahl gar nicht — sie bleiben auf der zuverlässig-anonymen
+  // „Neue Nachricht". Die Datenschicht (effectiveChatPreviewLevel) erzwingt das
+  // zusätzlich, falls lokal je eine höhere Stufe gespeichert wurde.
+  const canRevealChat = chatPreviewOptInAllowed();
 
   const toggleNotif = (key: keyof NotifSettings) => {
     if (key === "push" && !notif.push && "Notification" in window) {
@@ -231,19 +238,25 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
               </div>
             </SettingsCard>
 
-            {/* Chat-Vorschau als 3-Stufen-Auswahl (448aq). */}
-            <h3 className="text-sm font-medium text-fg px-1 mt-4 mb-1">{t("settings.notifChatPreviewTitle")}</h3>
-            <p className="text-xs text-fg-muted px-1 mb-2">{t("settings.notifChatPreviewDesc")}</p>
-            <RadioCardGroup
-              options={chatPreviewOptions}
-              value={content.chat_preview}
-              onChange={chooseChatPreview}
-              ariaLabel={t("settings.notifChatPreviewTitle")}
-            />
+            {/* 459h: Chat-Vorschau-Auswahl (sender/full → über Google) NUR für
+                FSK-18-Konten. Alle anderen sehen sie gar nicht und bleiben auf
+                der zuverlässig-anonymen „Neue Nachricht". */}
+            {canRevealChat && (
+              <>
+                <h3 className="text-sm font-medium text-fg px-1 mt-4 mb-1">{t("settings.notifChatPreviewTitle")}</h3>
+                <p className="text-xs text-fg-muted px-1 mb-2">{t("settings.notifChatPreviewDesc")}</p>
+                <RadioCardGroup
+                  options={chatPreviewOptions}
+                  value={content.chat_preview}
+                  onChange={chooseChatPreview}
+                  ariaLabel={t("settings.notifChatPreviewTitle")}
+                />
 
-            <NoticeBox tone="warning" className="mt-2" icon={<ShieldAlert size={16} />}>
-              {t("settings.notifContentForensicHint")}
-            </NoticeBox>
+                <NoticeBox tone="warning" className="mt-2" icon={<ShieldAlert size={16} />}>
+                  {t("settings.notifContentForensicHint")}
+                </NoticeBox>
+              </>
+            )}
           </div>
 
           <div>

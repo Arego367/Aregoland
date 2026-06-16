@@ -10,7 +10,7 @@
 import { registerPushToken, type PushPrefs } from '@/app/lib/signal/push-wakeup';
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { loadNotifSettings } from '@/app/lib/notif-settings';
-import { loadNotifContentSettings } from '@/app/lib/notif-content';
+import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { armedQuietWindows } from '@/app/lib/quiet-hours';
 
 /** Event, das eine erneute Push-Registrierung anstößt, wenn der Nutzer die
@@ -25,12 +25,13 @@ export const PUSH_PREFS_CHANGED_EVENT = 'aregoland-push-prefs-changed';
  */
 export function collectPushPrefs(): PushPrefs {
   const ns = loadNotifSettings();
-  const nc = loadNotifContentSettings();
   return {
     // Master-Push aus ⇒ gar keine Nachrichten-Benachrichtigung.
     messages: ns.push && ns.messages,
     sounds: ns.sounds,
-    reveal: nc.chat_preview,
+    // 459h: WIRKSAME Stufe nach FSK-18-Gate — ein nicht-FSK-18-Konto meldet dem
+    // Server immer „none", auch wenn lokal eine höhere Stufe gespeichert ist.
+    reveal: effectiveChatPreviewLevel(),
     quietWindows: armedQuietWindows(),
     // getTimezoneOffset() ist Minuten HINTER UTC → negieren für „östlich von UTC".
     tzOffset: -new Date().getTimezoneOffset(),

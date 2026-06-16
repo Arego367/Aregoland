@@ -16,12 +16,22 @@
  * ist weiterhin mit Forensik-Hinweis bestätigt. Die Anzeige-Stufe wird bei jeder
  * Änderung an den Server gespiegelt (siehe collectPushPrefs / /push/register).
  *
+ * 459h (Aras-Entscheidung): Dieses Hochstellen ist ein Opt-in NUR für
+ * FSK-18-verifizierte Konten. Alle anderen Konten sehen die Chat-Vorschau-Auswahl
+ * gar nicht (NotificationsTab blendet sie aus) und bleiben hart auf „none"
+ * (zuverlässig anonym) — auch wenn lokal eine höhere Stufe gespeichert ist (z.B.
+ * ein vom FSK-18-Stand zurückgestuftes Konto). Die wirksame Stufe liefert
+ * `effectiveChatPreviewLevel()`; alle Pfade, die wirklich etwas verraten
+ * (collectPushPrefs → Server, use-p2p-handlers → native Meldung), gehen darüber.
+ *
  * Anruf-Name bleibt EIN Schalter (an/aus). Die Chat-Vorschau ist seit 448aq eine
  * 3-Stufen-Auswahl (wie Signal): nichts / nur Name / Name + Inhalt.
  *
  * War früher Idee 427; jetzt hier gebaut (427 bleibt geschlossen). Settings-UI
  * in `src/app/components/settings/NotificationsTab.tsx`.
  */
+
+import { loadFsk } from "@/app/auth/fsk";
 
 /** 448aq: Stufen der Chat-Vorschau in der Nachrichten-Benachrichtigung. */
 export type ChatPreviewLevel = "none" | "sender" | "full";
@@ -98,17 +108,42 @@ export function showCallerName(): boolean {
   return loadNotifContentSettings().caller_name;
 }
 
-/** Gewählte Chat-Vorschau-Stufe. */
+/**
+ * 459h: Darf dieses Konto die Chat-Vorschau hochstellen (Absender/Inhalt
+ * preisgeben, was über Google läuft)? Nur FSK-18-verifizierte Konten. Alle
+ * anderen sehen die Auswahl gar nicht und bleiben auf „none".
+ */
+export function chatPreviewOptInAllowed(): boolean {
+  try {
+    return loadFsk()?.level === 18;
+  } catch {
+    // FSK nicht lesbar (kein DOM o.ä.) → privatsicher: nicht erlaubt.
+    return false;
+  }
+}
+
+/**
+ * 459h: Die WIRKSAME Chat-Vorschau-Stufe nach FSK-18-Gate. Ist das Konto nicht
+ * FSK-18-verifiziert, gilt hart „none" — egal was lokal gespeichert ist. Jeder
+ * Pfad, der wirklich etwas verrät, muss diese Stufe verwenden (nicht den rohen
+ * gespeicherten Wert), damit ein zurückgestuftes Konto nichts mehr preisgibt.
+ */
+export function effectiveChatPreviewLevel(): ChatPreviewLevel {
+  const stored = loadNotifContentSettings().chat_preview;
+  return chatPreviewOptInAllowed() ? stored : "none";
+}
+
+/** Gewählte (wirksame) Chat-Vorschau-Stufe. */
 export function chatPreviewLevel(): ChatPreviewLevel {
-  return loadNotifContentSettings().chat_preview;
+  return effectiveChatPreviewLevel();
 }
 
 /** Absender-Namen in der Nachrichten-Benachrichtigung zeigen? (Stufe ≥ „nur Name") */
 export function showChatSender(): boolean {
-  return loadNotifContentSettings().chat_preview !== "none";
+  return effectiveChatPreviewLevel() !== "none";
 }
 
 /** Nachrichten-Inhalt (Vorschau) in der Benachrichtigung zeigen? (Stufe „Name + Inhalt") */
 export function showChatContent(): boolean {
-  return loadNotifContentSettings().chat_preview === "full";
+  return effectiveChatPreviewLevel() === "full";
 }
