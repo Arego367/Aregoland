@@ -1,16 +1,23 @@
 /**
- * Benachrichtigungs-Inhalt-Schalter (446e, erweitert 448aq) — steuert, WAS in
- * einer Benachrichtigung sichtbar wird: der Absender-/Anrufer-Name und der
- * Nachrichten-Inhalt.
+ * Benachrichtigungs-Inhalt-Schalter (446e, erweitert 448aq, Default 459) —
+ * steuert, WAS in einer Benachrichtigung sichtbar wird: der Absender-/Anrufer-
+ * Name und der Nachrichten-Inhalt.
  *
- * Default ALLES generisch (Datensparsamkeit zuerst): eine Benachrichtigung zeigt
- * nur „Neue Nachricht" / „Du hast eine neue Nachricht" bzw. „Eingehender Anruf" —
- * KEIN Name, KEIN Inhalt. Erst wenn der Nutzer es bewusst hochstellt (mit
- * Forensik-Hinweis in der UI), löst die App Name bzw. Inhalt REIN LOKAL auf
- * (Kontakt/Profil, gleiche Quelle wie das In-App-Banner) und zeigt ihn — auch
- * auf dem Sperrbildschirm, genau wie beim Anrufer-Namen (440y). Über Google/Push
- * läuft davon NIE etwas — die Push-Nutzlast ist grundsätzlich inhaltsfrei; der
- * gesperrte/beendete Fall füllt der kurz geweckte WebView selbst nach (446d).
+ * Default zeigt Name + Inhalt (459, Aras-Entscheidung): Anrufer-Name an,
+ * Chat-Vorschau auf „full". Eine eingehende Meldung zeigt also out-of-the-box,
+ * VON WEM sie ist und WAS drinsteht — denn „nur Neue Nachricht" wirkte für den
+ * Nutzer wie eine kaputte Funktion. Wer es datensparsamer will, stellt es in der
+ * UI herunter (Anruf-Name aus, Chat-Vorschau auf „sender"/„none"); das
+ * HOCHstellen ist weiterhin mit Forensik-Hinweis bestätigt.
+ *
+ * Name/Inhalt löst die App REIN LOKAL auf (Kontakt/Profil, gleiche Quelle wie das
+ * In-App-Banner) und zeigt sie — auch auf dem Sperrbildschirm, genau wie beim
+ * Anrufer-Namen (440y). Über Google/Push läuft davon NIE etwas — die Push-Nutzlast
+ * ist grundsätzlich inhaltsfrei; der gesperrte/beendete Fall füllt der kurz
+ * geweckte WebView selbst nach (446d). Anders als beim Anruf (klingelt lange genug
+ * zum Nachfüllen) kann der Nachrichten-Reveal auf dem gesperrten Gerät hinterher-
+ * hinken, wenn der Absender im Weck-Moment nicht erreichbar ist (dokumentierte
+ * Grenze des inhaltsfreien Push).
  *
  * Anruf-Name bleibt EIN Schalter (an/aus). Die Chat-Vorschau ist seit 448aq eine
  * 3-Stufen-Auswahl (wie Signal): nichts / nur Name / Name + Inhalt.
@@ -28,23 +35,27 @@ export const CHAT_PREVIEW_ORDER: ChatPreviewLevel[] = ["none", "sender", "full"]
 export interface NotifContentSettings {
   /** Anruf: lokal aufgelösten Anrufer-Namen in der Anruf-Benachrichtigung zeigen. */
   caller_name: boolean;
-  /** Chat: wie viel in der Nachrichten-Benachrichtigung erscheint (Default `none`). */
+  /** Chat: wie viel in der Nachrichten-Benachrichtigung erscheint (Default `full`, 459). */
   chat_preview: ChatPreviewLevel;
 }
 
 export const NOTIF_CONTENT_KEY = "aregoland_notif_content";
 
-/** Datensparsamkeit zuerst: Anruf-Name aus, Chat-Vorschau auf „nichts". */
+/** 459: Standardmäßig Name + Inhalt — Anruf-Name an, Chat-Vorschau auf „full". */
 export const NOTIF_CONTENT_DEFAULTS: NotifContentSettings = {
-  caller_name: false,
-  chat_preview: "none",
+  caller_name: true,
+  chat_preview: "full",
 };
 
 export function loadNotifContentSettings(): NotifContentSettings {
   if (typeof localStorage === "undefined") return { ...NOTIF_CONTENT_DEFAULTS };
   try {
     const raw = JSON.parse(localStorage.getItem(NOTIF_CONTENT_KEY) ?? "{}") as Record<string, unknown>;
-    const caller_name = raw.caller_name === true;
+    // 459: Default an — nur ein ausdrückliches `false` schaltet den Anrufer-Namen
+    // aus. Wer die Einstellung je angefasst hat, hat den vollen Wert gespeichert
+    // (saveNotifContentSettings schreibt das ganze Objekt), also bleibt seine
+    // Wahl erhalten; nur unberührte Nutzer erben den neuen Standard.
+    const caller_name = raw.caller_name !== false;
     let chat_preview: ChatPreviewLevel;
     if (raw.chat_preview === "full" || raw.chat_preview === "sender" || raw.chat_preview === "none") {
       chat_preview = raw.chat_preview;
@@ -54,7 +65,8 @@ export function loadNotifContentSettings(): NotifContentSettings {
     } else if (raw.chat_sender === true) {
       chat_preview = "sender";
     } else {
-      chat_preview = "none";
+      // 459: Unberührt → neuer Standard „Name + Inhalt".
+      chat_preview = "full";
     }
     return { caller_name, chat_preview };
   } catch {

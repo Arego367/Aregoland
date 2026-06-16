@@ -321,12 +321,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Ton, Vibration und System-Benachrichtigung.
           const blockDnd = getEffectiveDndForSender(chat?.id ?? null);
           // 446e/448aq: Was in der Benachrichtigung steht, richtet sich nach der
-          // Chat-Vorschau-Stufe. Default („none"): generisch „Neue Nachricht" /
+          // Chat-Vorschau-Stufe. Default seit 459 („full"): Name + Vorschau.
+          // „sender" zeigt nur den Namen, „none" generisch „Neue Nachricht" /
           // „Du hast eine neue Nachricht" — kein Name, kein Inhalt (forensik-
-          // sicher, übersteht Deinstallation/Selbstlöschung). „sender" zeigt den
-          // Namen, „full" zusätzlich die Vorschau. Name und Vorschau sind hier
-          // bereits REIN LOKAL aufgelöst (resolveSenderDisplayName / msg-
-          // Vorschau), nie über Push.
+          // sicher, übersteht Deinstallation/Selbstlöschung). Name und Vorschau
+          // sind hier bereits REIN LOKAL aufgelöst (resolveSenderDisplayName /
+          // msg-Vorschau), nie über Push.
           const cc = loadNotifContentSettings();
           const previewTitle = cc.chat_preview !== 'none' ? name : i18n.t('settings.notifContentGenericTitle');
           const previewBody = cc.chat_preview === 'full' ? preview : i18n.t('settings.notifContentGenericBody');
