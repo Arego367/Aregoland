@@ -11,7 +11,7 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   X, MessageCircle, Phone, PhoneOff, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, ShieldCheck, ShieldAlert, ShieldQuestion, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2
+  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
@@ -28,9 +28,6 @@ import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { sendContactShare } from "@/app/lib/contact-pairing";
-import { SafetyNumberDialog } from "@/app/components/SafetyNumberDialog";
-import { computeSafetyNumber } from "@/app/lib/safety-number";
-import { getContactVerification } from "@/app/lib/contact-verification";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -72,9 +69,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [sharingToId, setSharingToId] = useState<string | null>(null);
   const [shareDoneTo, setShareDoneTo] = useState<string | null>(null);
   const [shareFailed, setShareFailed] = useState(false);
-  // 382: Sicherheitsnummern-Verifikation (Erstkontakt-Schutz gegen Mann-in-der-Mitte).
-  const [safetyOpen, setSafetyOpen] = useState(false);
-  const [safetyStatus, setSafetyStatus] = useState<'loading' | 'unverified' | 'verified' | 'changed'>('unverified');
   const comingSoonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -120,26 +114,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       return () => window.removeEventListener("aregoland-linked-children-updated", refreshChildren);
     }
   }, [contact]);
-
-  // 382: Verifikations-Status auffrischen — nur für Einzelkontakte mit Schlüssel.
-  // Liegt eine gespeicherte Bestätigung vor, wird die Sicherheitsnummer neu
-  // berechnet und verglichen: weicht sie ab (Schlüssel der Gegenseite geändert),
-  // gilt der Status als „changed" (Verifikation sichtbar zurückgesetzt).
-  const [safetyTick, setSafetyTick] = useState(0);
-  useEffect(() => {
-    if (!contact || contact.type === 'group') { setSafetyStatus('unverified'); return; }
-    const stored = loadContacts().find((c) => c.deviceId === contact.id);
-    const peerKey = stored?.publicKeyJwk;
-    const id = loadIdentity();
-    const record = getContactVerification(contact.id);
-    if (!peerKey || !id?.publicKeyJwk || !record) { setSafetyStatus('unverified'); return; }
-    let cancelled = false;
-    setSafetyStatus('loading');
-    computeSafetyNumber(id.publicKeyJwk, peerKey)
-      .then((sn) => { if (!cancelled) setSafetyStatus(record.sn === sn ? 'verified' : 'changed'); })
-      .catch(() => { if (!cancelled) setSafetyStatus('unverified'); });
-    return () => { cancelled = true; };
-  }, [contact, safetyTick]);
 
   // 442 (Forgejo #24): AL-ID des Kontakts nachladen, falls noch nicht lokal.
   // Bestandskontakte (vor 359) tragen keine AL-ID — ohne sie zeigte das Profil
@@ -427,51 +401,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               </div>
             )}
 
-            {/* 382: Sicherheits-Check (Sicherheitsnummer). Nur für echte
-                Einzelkontakte mit Identitäts-Schlüssel. Optionaler, sichtbarer
-                Erstkontakt-Schutz gegen einen heimlichen Mithörer. */}
-            {!isGroup && storedForInsert?.publicKeyJwk && (
-              <div className="w-full bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 mb-6">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-blue-300">
-                    <Shield size={15} aria-hidden="true" />
-                    {t('safetyNumber.cardTitle')}
-                  </h3>
-                  {safetyStatus === 'verified' && (
-                    <span className="inline-flex items-center gap-1 bg-green-500/15 text-green-300 px-2.5 py-1 rounded-full text-[11px] font-semibold">
-                      <ShieldCheck size={12} aria-hidden="true" />
-                      {t('safetyNumber.badgeVerified')}
-                    </span>
-                  )}
-                  {safetyStatus === 'changed' && (
-                    <span className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-300 px-2.5 py-1 rounded-full text-[11px] font-semibold">
-                      <ShieldAlert size={12} aria-hidden="true" />
-                      {t('safetyNumber.badgeChanged')}
-                    </span>
-                  )}
-                  {(safetyStatus === 'unverified' || safetyStatus === 'loading') && (
-                    <span className="inline-flex items-center gap-1 bg-gray-700/60 text-gray-300 px-2.5 py-1 rounded-full text-[11px] font-semibold">
-                      <ShieldQuestion size={12} aria-hidden="true" />
-                      {t('safetyNumber.badgeUnverified')}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-gray-400 leading-relaxed mb-3">
-                  {safetyStatus === 'changed'
-                    ? t('safetyNumber.cardHintChanged', { name: sharedName })
-                    : t('safetyNumber.cardHint', { name: sharedName })}
-                </p>
-                <Button
-                  onClick={() => setSafetyOpen(true)}
-                  block
-                  className="text-blue-200 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 focus-visible:ring-blue-400"
-                  aria-label={t('safetyNumber.openButton')}
-                >
-                  <Shield size={18} aria-hidden="true" />
-                  <span>{safetyStatus === 'verified' ? t('safetyNumber.openButtonVerified') : t('safetyNumber.openButton')}</span>
-                </Button>
-              </div>
-            )}
+            {/* 454cn: Sicherheits-Check (Sicherheitsnummer) aus der Oberfläche
+                entfernt — die Schlüssel-Echtheit ist durch die ID-Bindung
+                (454r/454af/454ax: Arego-ID = Fingerabdruck des Schlüssels)
+                ohnehin garantiert, ein manueller Abgleich bringt keinen sichtbaren
+                Zusatz-Schutz mehr (Aras 454cm). */}
 
             {/* Actions */}
             <div className="flex flex-col items-center mb-8 gap-3">
@@ -844,18 +778,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               </div>
             )}
           </div>
-
-      {/* 382: Sicherheitsnummern-Dialog. Status-Badge wird nach dem Schließen
-          und bei jeder Verifikations-Änderung neu ausgewertet. */}
-      {!isGroup && storedForInsert?.publicKeyJwk && (
-        <SafetyNumberDialog
-          open={safetyOpen}
-          onClose={() => { setSafetyOpen(false); setSafetyTick((n) => n + 1); }}
-          contactName={sharedName}
-          contactDeviceId={contact.id}
-          onStatusChange={() => setSafetyTick((n) => n + 1)}
-        />
-      )}
 
       {/* 454i: Anruf-Freigabe-Widerruf bestätigen */}
       <CenteredAlertDialog open={!!revokeTarget} onOpenChange={(o) => { if (!o) setRevokeTarget(null); }} layer="stacked">

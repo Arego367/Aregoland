@@ -35,7 +35,6 @@ import type {
 import { isBlocked } from '@/app/auth/contacts';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { loadIdentity } from '@/app/auth/identity';
-import { isChildAccount } from '@/app/lib/child-lock';
 import { resolveCallSecurity } from '@/app/lib/call-security';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
@@ -748,10 +747,12 @@ export class P2PManager {
    * / reine ECDH-Leitung) oder 'changed' (Schlüsselwechsel der Gegenseite, möglicher
    * Angriff) Linie hinausgehen. Der Aufrufer hält sie dann still in der Pending-
    * Queue zurück (send() liefert false), bis die geprüfte Signal-Linie steht — kein
-   * stilles Senden über die unsichere Leitung. Greift nur für Kind-Konten, 1:1.
+   * stilles Senden über die unsichere Leitung. 454cn: gilt jetzt für ALLE
+   * Konten (nicht mehr nur Kind), 1:1 — die geprüfte Linie ist Pflicht, darum
+   * gibt es auch keine Sicherheits-Anzeige mehr (Aras 454cm).
    */
-  private async childChatFailClosed(roomId: string): Promise<boolean> {
-    if (!roomId.includes(':') || !isChildAccount()) return false;
+  private async chatFailClosed(roomId: string): Promise<boolean> {
+    if (!roomId.includes(':')) return false;
     const transport = this.getCallChannelSecurity(roomId);
     if (transport !== 'signal') return true; // keine Leitung / nur ECDH → ungeprüft
     // Signal-Transport steht — die Sicherheitsnummer drauflegen: 'changed' = blocken.
@@ -763,7 +764,7 @@ export class P2PManager {
    * 454br: ECDH→Signal-Konvergenz ist KEIN neues 'connected'-Ereignis — der Kanal
    * war schon offen, der Reconnect-Flush in use-p2p-handlers feuert also nicht. Eine
    * über die ungeprüfte ECDH-Leitung still zurückgehaltene Kind-Nachricht/-Datei
-   * (childChatFailClosed) bliebe sonst hängen, bis ein unabhängiges Online-/Sichtbar-
+   * (chatFailClosed) bliebe sonst hängen, bis ein unabhängiges Online-/Sichtbar-
    * Ereignis flusht. Beim Hochstufen auf die geprüfte Signal-Linie stoßen wir den
    * bestehenden 'connected'-Flush-Pfad daher selbst an — deferred, um die laufende
    * Nachrichten-/Handshake-Verarbeitung nicht zu unterbrechen.
@@ -775,7 +776,7 @@ export class P2PManager {
   async send(roomId: string, text: string, msgId?: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
-    if (await this.childChatFailClosed(roomId)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const payload = msgId ? JSON.stringify({ _t: 'msg', id: msgId, text }) : text;
       const encrypted = await this.encryptForConn(c, payload);
@@ -864,7 +865,7 @@ export class P2PManager {
   async sendFile(roomId: string, fileData: string, fileName: string, fileMime: string, msgId: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
-    if (await this.childChatFailClosed(roomId)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = 14_000; // 14KB Base64 pro Chunk → ~19KB verschlüsselt
       const totalChunks = Math.ceil(fileData.length / CHUNK_SIZE);
@@ -1179,13 +1180,13 @@ export class P2PManager {
       console.warn('[P2P] sendCallSignal BLOCKED — keine Pair-Session:', signal.action);
       return false;
     }
-    // 454g — Kind-Konto fail-closed: NIEMALS ein Anruf über die ungeprüfte
+    // 454cn — fail-closed für ALLE Konten: NIEMALS ein Anruf über die ungeprüfte
     // ECDH-Leitung (server-vermittelter Schlüssel, kein ID-Beweis). Lieber kein
     // Anruf als ein mithörbarer. Greift ausgehend hier, eingehend in
-    // dispatchCallSignal. Erwachsene laufen weiter, sehen aber den Warnstatus im
-    // Anruf-Bildschirm (getCallChannelSecurity → 'unprotected').
-    if (transport === 'ecdh' && isChildAccount()) {
-      console.warn('[P2P] sendCallSignal BLOCKED — Kind-Konto über ungeprüfte ECDH-Leitung (454g, fail-closed):', signal.action);
+    // dispatchCallSignal. Im Normalfall steht die geprüfte Signal-Linie via 454k
+    // ab Sekunde 1 — darum gibt es auch keine Sicherheits-Anzeige mehr (454cm).
+    if (transport === 'ecdh') {
+      console.warn('[P2P] sendCallSignal BLOCKED — ungeprüfte ECDH-Leitung (454cn, fail-closed):', signal.action);
       return false;
     }
 
@@ -1262,8 +1263,8 @@ export class P2PManager {
         }
       }
     } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
-    if (signal.action === 'offer' && !c.signalSession && isChildAccount()) {
-      console.warn('[P2P] eingehender Anruf verworfen — Kind-Konto über ungeprüfte ECDH-Leitung (454g, fail-closed)');
+    if (signal.action === 'offer' && !c.signalSession) {
+      console.warn('[P2P] eingehender Anruf verworfen — ungeprüfte ECDH-Leitung (454cn, fail-closed)');
       return;
     }
     this.callSignalCb?.(c.roomId, signal);

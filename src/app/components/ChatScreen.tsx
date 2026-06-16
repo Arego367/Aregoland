@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Shield, ShieldCheck, ShieldAlert, Wifi, WifiOff, Loader2, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff } from "lucide-react";
+import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -22,8 +22,6 @@ import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
 import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
 import { ContactDetailModal } from './ContactDetailModal';
-import { SafetyNumberDialog } from './SafetyNumberDialog';
-import NoticeBox from './NoticeBox';
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
@@ -32,8 +30,7 @@ import { sendCallPush, sendCallCancelPush, sendCallRejectPush } from "@/app/lib/
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getCallPermitFor } from "@/app/lib/call-permits";
-import { isChildAccount } from "@/app/lib/child-lock";
-import { resolveCallSecurity, isInsecureCallLevel, type CallSecurityLevel, type CallTransport } from "@/app/lib/call-security";
+import { type CallTransport } from "@/app/lib/call-security";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import data from '@emoji-mart/data';
@@ -102,68 +99,6 @@ interface ChatScreenProps {
   onOpenTaskDiscussion?: (containerId: string, messageId: string) => void;
   /** 1188: Bei Gruppen-Chat — Tap auf Header öffnet das Gruppen-Profil. */
   onOpenGroupProfile?: (groupId: string) => void;
-}
-
-function P2PBadge({ status, error }: { status: P2PStatus; error: string | null }) {
-  const { t } = useTranslation();
-  if (status === 'connected') {
-    return (
-      <div className="flex items-center gap-1 bg-green-500/15 border border-green-500/30 rounded-full px-2 py-0.5">
-        <ShieldCheck size={11} className="text-green-400" />
-        <span className="text-[10px] font-medium text-green-400">E2E</span>
-      </div>
-    );
-  }
-  if (status === 'connecting' || status === 'handshake') {
-    return (
-      <div className="flex items-center gap-1 bg-blue-500/15 border border-blue-500/30 rounded-full px-2 py-0.5">
-        <Loader2 size={10} className="text-blue-400 animate-spin" />
-        <span className="text-[10px] font-medium text-blue-400">P2P</span>
-      </div>
-    );
-  }
-  if (status === 'waiting') {
-    return (
-      <div className="flex items-center gap-1 bg-gray-700/50 border border-gray-600 rounded-full px-2 py-0.5">
-        <Wifi size={10} className="text-gray-400" />
-        <span className="text-[10px] font-medium text-gray-400">{t('chat.waiting')}</span>
-      </div>
-    );
-  }
-  if (status === 'error') {
-    return (
-      <div className="flex items-center gap-1 bg-red-500/10 border border-red-500/20 rounded-full px-2 py-0.5" title={error ?? ''}>
-        <WifiOff size={10} className="text-red-400" />
-        <span className="text-[10px] font-medium text-red-400">{t('common.offline')}</span>
-      </div>
-    );
-  }
-  return null;
-}
-
-// ── Chat-Sicherheits-Knopf (454q) ───────────────────────────────────────────
-// Persistenter, tippbarer Verschlüsselungs-/Verifikations-Status im Chat-Header
-// (nur 1:1) — analog zum Anruf-Badge aus 454g (CallSecurityBadge), aber im Chat.
-// Quelle ist dieselbe Transport-Tatsache (getCallChannelSecurity, Signal vs.
-// ECDH) + die Sicherheitsnummer (382), zusammengefasst in resolveCallSecurity.
-// Farbe UND Icon unterscheiden die Stufen (kein Verlass auf Farbe allein, WCAG
-// 1.4.1); aria-label spricht den Zustand + die Aktion an. Tippen öffnet den
-// Sicherheitsnummer-Dialog — der kurze Weg zur Verifikation.
-function ChatSecurityButton({ level, onOpen }: { level: CallSecurityLevel; onOpen: () => void }) {
-  const { t } = useTranslation();
-  const MAP = {
-    verified: { Icon: ShieldCheck, cls: 'text-emerald-400 hover:text-emerald-300' },
-    encrypted: { Icon: Shield, cls: 'text-sky-400 hover:text-sky-300' },
-    unprotected: { Icon: ShieldAlert, cls: 'text-amber-400 hover:text-amber-300' },
-    changed: { Icon: ShieldAlert, cls: 'text-red-400 hover:text-red-300' },
-    unknown: { Icon: Shield, cls: 'text-gray-400 hover:text-gray-300' },
-  } as const;
-  const { Icon, cls } = MAP[level];
-  return (
-    <Button variant="ghost" size="icon" onClick={onOpen} className={cls} aria-label={t(`chat.security.iconLabel.${level}`)}>
-      <Icon size={20} aria-hidden="true" />
-    </Button>
-  );
 }
 
 // 440ae: Gesprächsdauer als m:ss (z.B. „1:05"); ab einer Stunde h:mm:ss.
@@ -453,12 +388,6 @@ export default function ChatScreen({
     sharedStatus ??
     (isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'));
 
-  // 454az: Unter FSK 18 (Kind-/Jugend-Konten) fällt die ganze Sicherheits-/
-  // Verbindungs-Anzeige weg — kein Chat-Schild (454q), kein Warn-Banner, kein
-  // „P2P verbunden"/„E2E"/WLAN-Badge. Der Schutz selbst bleibt (Kind-fail-closed
-  // im Sende-Pfad), nur die Anzeige verschwindet. Erwachsene behalten alles.
-  const hideSecurityUi = isChildAccount();
-
   // ── Sprachnachricht ─────────────────────────────────────────────────────────
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -548,17 +477,6 @@ export default function ChatScreen({
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
-  // 454g — sichtbare Verschlüsselungs-/Verifikations-Stufe der Anruf-Leitung.
-  const [callSecurity, setCallSecurity] = useState<CallSecurityLevel>('unknown');
-  // 454q — dieselbe Stufe, aber persistent fürs Chatten (Header-Knopf + Banner).
-  // Eigener State, weil sie immer gilt, solange der 1:1-Chat offen ist — nicht
-  // nur während ein Anruf-Overlay sichtbar ist.
-  const [chatSecurity, setChatSecurity] = useState<CallSecurityLevel>('unknown');
-  const [showSafetyDialog, setShowSafetyDialog] = useState(false);
-  // Hochzählen erzwingt eine Neu-Auflösung der Chat-Stufe (z.B. nachdem der
-  // Nutzer im Sicherheitsnummer-Dialog bestätigt/zurückgenommen hat) — ohne dass
-  // sich die Transport-Tatsache geändert hat.
-  const [securityTick, setSecurityTick] = useState(0);
 
   const callManagerRef = useRef<CallManager | null>(null);
   if (!callManagerRef.current) callManagerRef.current = new CallManager();
@@ -641,11 +559,12 @@ export default function ChatScreen({
       showToast?.(msg, 'warning');
       return;
     }
-    // 454g — Kind-Konto fail-closed: kein Anruf über die ungeprüfte Erstkontakt-
-    // Leitung. Steht die geprüfte sichere Linie (Signal) noch nicht, lieber gar
-    // nicht anrufen — mit klarer Meldung statt stummem Fehlschlag. Der harte
-    // Backstop sitzt zusätzlich im P2PManager (sendCallSignal).
-    if (isChildAccount() && getCallChannelSecurity?.() !== 'signal') {
+    // 454cn — fail-closed für ALLE Konten: kein Anruf über die ungeprüfte
+    // Erstkontakt-Leitung (ECDH). Steht die geprüfte sichere Linie (Signal) noch
+    // nicht, lieber gar nicht anrufen — mit klarer Meldung statt stummem
+    // Fehlschlag. Der harte Backstop sitzt zusätzlich im P2PManager
+    // (sendCallSignal). Im Normalfall steht die Linie via 454k ab Sekunde 1.
+    if (getCallChannelSecurity?.() !== 'signal') {
       showToast?.(t('call.security.childBlockedToast'), 'warning');
       return;
     }
@@ -694,56 +613,12 @@ export default function ChatScreen({
     }
   }, [cm, isGroup, chatId, roomId]);
 
-  // 454g — Sichtbarer Verschlüsselungs-Status im Anruf-Bildschirm. Solange ein
-  // Anruf-Overlay sichtbar ist, die Transport-Tatsache (Signal vs. ECDH) lesen
-  // und mit der Sicherheitsnummer zur Anzeige-Stufe auflösen. Leichtes Polling,
-  // weil die Signal-Konvergenz (ECDH→Signal) kein eigenes Event feuert; der
-  // Status flippt so von selbst auf grün, sobald die geprüfte Linie steht.
-  useEffect(() => {
-    const overlayVisible = callState !== 'idle' || outgoingDialing;
-    if (!overlayVisible) { setCallSecurity('unknown'); return; }
-    let cancelled = false;
-    const peerId = isGroup ? null : chatId;
-    // Nur neu auflösen, wenn sich die Transport-Tatsache wirklich ändert
-    // (null→ecdh→signal). So läuft die teure Sicherheitsnummer-Berechnung höchstens
-    // einmal pro Übergang, nicht bei jedem Tick.
-    let lastTransport: CallTransport | 'init' = 'init';
-    const tick = () => {
-      const transport = getCallChannelSecurity?.() ?? null;
-      if (transport === lastTransport) return;
-      lastTransport = transport;
-      void resolveCallSecurity(transport, peerId).then((lvl) => {
-        if (!cancelled) setCallSecurity(lvl);
-      });
-    };
-    tick();
-    const id = setInterval(tick, 1500);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [callState, outgoingDialing, getCallChannelSecurity, isGroup, chatId]);
-
-  // 454q — Persistenter Verschlüsselungs-/Verifikations-Status des Chats. Solange
-  // ein 1:1-Chat offen ist, dieselbe Transport-Tatsache (Signal vs. ECDH) lesen
-  // und mit der Sicherheitsnummer zur Anzeige-Stufe auflösen — Quelle für den
-  // Header-Knopf und das Warn-Banner. Wie beim Anruf nur bei Transport-Wechsel
-  // neu auflösen (die Signal-Konvergenz feuert kein Event), zusätzlich getriggert
-  // durch securityTick (nach einer Verifikations-Änderung im Dialog). Gruppen
-  // haben keine 1:1-Sicherheitsnummer → 'unknown' (Knopf/Banner ausgeblendet).
-  useEffect(() => {
-    if (isGroup) { setChatSecurity('unknown'); return; }
-    let cancelled = false;
-    let lastTransport: CallTransport | 'init' = 'init';
-    const tick = () => {
-      const transport = getCallChannelSecurity?.() ?? null;
-      if (transport === lastTransport) return;
-      lastTransport = transport;
-      void resolveCallSecurity(transport, chatId).then((lvl) => {
-        if (!cancelled) setChatSecurity(lvl);
-      });
-    };
-    tick();
-    const id = setInterval(tick, 2000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [isGroup, chatId, getCallChannelSecurity, securityTick]);
+  // 454cn — Keine sichtbare Verschlüsselungs-/Verifikations-Anzeige mehr (Chat
+  // UND Anruf, alle Konten). Die geprüfte Signal-Linie ist durch die ID-Bindung
+  // (454r/454af/454ax) und das fail-closed-Senden ohnehin Pflicht, ein Status
+  // wäre nur Online-Status-artiges Rauschen (Aras 454cm). Die Sicherheits-Logik
+  // (getCallChannelSecurity/resolveCallSecurity) lebt weiter unter der Haube im
+  // P2PManager (fail-closed), wird hier aber nicht mehr für eine Anzeige gelesen.
 
   // ── Call-Recording ──────────────────────────────────────────────────────────
   const sendRecordSignal = useCallback(
@@ -1361,22 +1236,13 @@ export default function ChatScreen({
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-base font-bold text-white leading-tight truncate">{displayName}</h2>
-                {/* 454az: P2P-/E2E-/WLAN-Badge nur für Erwachsene. */}
-                {!hideSecurityUi && <P2PBadge status={p2pStatus} error={p2pError} />}
               </div>
+              {/* 454cn: Keine Verbindungs-/Sicherheits-Anzeige mehr — nur neutrale
+                  Präsenz (online/offline bzw. geteilter Status). Kein „P2P ·
+                  Ende-zu-Ende verschlüsselt"/„E2E"/WLAN mehr (Aras 454cm). */}
               <p className="text-xs text-gray-400">
                 {isGroup
                   ? t('chat.groupMembers', { n: groupMemberCount, defaultValue: `${groupMemberCount} Mitglieder · tippen für Profil` })
-                  /* 454az: Unter FSK 18 nur neutrale Präsenz, kein „P2P · Ende-zu-Ende verschlüsselt"/Verbindungs-Status. */
-                  : hideSecurityUi
-                  ? presenceOrStatus
-                  : p2pStatus === 'connected'
-                  ? t('chat.p2pEncrypted')
-                  : p2pStatus === 'handshake'
-                  ? t('chat.connectingP2P')
-                  : p2pStatus === 'error'
-                  ? (p2pError ?? t('chat.signalingUnreachable'))
-                  /* waiting / connecting / disconnected: geteilter Status statt blankem online/offline */
                   : presenceOrStatus}
               </p>
             </div>
@@ -1389,9 +1255,6 @@ export default function ChatScreen({
               (Der Pro-Gruppe-hideCallButtons-Toggle greift erst, wenn der Gruppen-Anruf-Knopf hier gebaut wird.) */}
           {!isGroup && (
             <>
-              {/* 454q: Verschlüsselungs-/Verifikations-Status — tippen öffnet den Sicherheitsnummer-Dialog.
-                  454az: unter FSK 18 ausgeblendet (Schutz bleibt im Sende-Pfad, nur die Anzeige fällt weg). */}
-              {!hideSecurityUi && <ChatSecurityButton level={chatSecurity} onOpen={() => setShowSafetyDialog(true)} />}
               {/* 1337: Nicht mehr disabled bei p2pStatus != connected — startCall wirft Toast statt den Klick stumm zu schlucken. */}
               <Button variant="ghost" size="icon" onClick={() => initiateCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} aria-hidden="true" /></Button>
               <Button variant="ghost" size="icon" onClick={() => initiateCall('audio')} className="text-gray-400" aria-label={t("chat.callAudio")}><Phone size={20} aria-hidden="true" /></Button>
@@ -1565,34 +1428,9 @@ export default function ChatScreen({
         )}
       </AnimatePresence>
 
-      {/* 454q: Sicherheits-Warn-Banner — nur 1:1 und nur für die Warnstufen
-          (Schlüsselwechsel / ungesicherte Erstkontakt-Leitung). Die ruhigen
-          Stufen (geprüft / verschlüsselt) tragen nur den Header-Knopf, kein
-          Banner — sonst stünde bei jedem ungeprüften Kontakt dauerhaft ein
-          Kasten. Live-Region (role alert/status) liest den Zustand vor.
-          454az: unter FSK 18 komplett ausgeblendet — das Kind sieht keine
-          Sicherheits-Warnung; der Schutz greift still im Sende-Pfad (Kind-fail-
-          closed hält bei unsicherer/'changed' Linie die Nachricht zurück). */}
-      {!isGroup && !hideSecurityUi && isInsecureCallLevel(chatSecurity) && (
-        <div className="px-4 pt-3" role={chatSecurity === 'changed' ? 'alert' : 'status'}>
-          <NoticeBox
-            tone={chatSecurity === 'changed' ? 'danger' : 'warning'}
-            icon={<ShieldAlert size={16} />}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-semibold">{t(`chat.security.banner.${chatSecurity}.title`)}</p>
-                <p className="mt-0.5 opacity-90">{t(`chat.security.banner.${chatSecurity}.text`, { name: displayName })}</p>
-              </div>
-              {chatSecurity === 'changed' && (
-                <Button variant="secondary" size="sm" className="shrink-0" onClick={() => setShowSafetyDialog(true)}>
-                  {t('chat.security.banner.changed.action')}
-                </Button>
-              )}
-            </div>
-          </NoticeBox>
-        </div>
-      )}
+      {/* 454cn: Kein Sicherheits-Warn-Banner mehr (alle Konten). Die Linie ist
+          per fail-closed ohnehin geprüft, bevor gesendet wird — es gibt keinen
+          unsicheren Zustand zum Anzeigen (Aras 454cm). */}
 
       {/* Messages Area */}
       <div className={`flex-1 overflow-y-auto p-4 space-y-4 ${chatBg || 'bg-gray-900'}`}>
@@ -1933,7 +1771,6 @@ export default function ChatScreen({
             recording={recordingState}
             recordingActions={recordingActions}
             soundEnabled={callSoundEnabled}
-            security={callSecurity}
           />
         )}
       </AnimatePresence>
@@ -1982,18 +1819,6 @@ export default function ChatScreen({
         />
       )}
 
-      {/* 454q: Sicherheitsnummer-Dialog direkt aus dem Chat (Header-Knopf / Banner).
-          contactDeviceId = chatId; der Dialog lädt den Schlüssel der Gegenseite selbst.
-          Nach dem Schließen bzw. bei Verifikations-Änderung die Chat-Stufe neu auflösen. */}
-      {!isGroup && showSafetyDialog && (
-        <SafetyNumberDialog
-          open={showSafetyDialog}
-          onClose={() => { setShowSafetyDialog(false); setSecurityTick((v) => v + 1); }}
-          contactName={displayName}
-          contactDeviceId={chatId}
-          onStatusChange={() => setSecurityTick((v) => v + 1)}
-        />
-      )}
 
       {/* Kamera-Capture Overlay */}
       <AnimatePresence>
