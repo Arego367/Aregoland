@@ -4,14 +4,16 @@
  * ohne vorherigen QR-/Kurzcode-Scan angenommen werden:
  *   - `allow` (Default, offene Kommunikations-Vision) → Anfragen kommen durch.
  *   - `block`  → /contact-request weist die Anfrage server-seitig mit 403
- *     `requests_disabled` ab; der Absender bekommt offen „nimmt keine Anfragen
- *     an" angezeigt (bewusst kein Versteckspiel).
+ *     `requests_disabled` ab. Der Absender erfährt davon NICHTS mehr: seit der
+ *     Stealth-Linie (454cz) wird der 403 im UI nicht ausgewertet, der Absender
+ *     sieht nur die neutrale Eigen-Aktions-Bestätigung „Kontaktanfrage gesendet"
+ *     (kein „nimmt keine Anfragen an"-Leak — die Einstellung des Empfängers
+ *     bleibt verborgen).
  *
  * Anders als das clientseitige „Nachrichten von Unbekannten"-Setting (4.12)
- * lebt dieses Flag server-seitig — die Durchsetzung muss beim SENDEN passieren,
- * damit der Absender sofort Bescheid bekommt (der Empfänger ist evtl. offline).
- * localStorage spiegelt nur den zuletzt bekannten Wert für die sofortige
- * Toggle-Anzeige; Quelle der Wahrheit ist der Server.
+ * lebt dieses Flag server-seitig — die Durchsetzung passiert beim SENDEN (der
+ * Empfänger ist evtl. offline). localStorage spiegelt nur den zuletzt bekannten
+ * Wert für die sofortige Toggle-Anzeige; Quelle der Wahrheit ist der Server.
  *
  * Auf Kind-Konten greift der 4.9-Hardlock / die FSK-Treppe (343d) — das Setting
  * wird dort nicht angezeigt und spielt keine Rolle.
