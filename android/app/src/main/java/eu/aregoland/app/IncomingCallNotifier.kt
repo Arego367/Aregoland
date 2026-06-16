@@ -17,9 +17,13 @@ import androidx.core.content.ContextCompat
  * Baut die vollwertige eingehende-Anruf-Benachrichtigung (Aufgabe 84b).
  *
  * Variante A (datensparsam, vom CEO gesetzt): der Push enthaelt KEINEN Namen
- * und KEIN Foto — nur "jemand ruft an" + Raum-Kennung. Titel ist generisch
- * ("Eingehender Anruf"), die Person traegt keinen echten Namen. Name/Foto
- * erscheinen erst, sobald die WebView verbunden ist (In-App-Anrufscreen).
+ * und KEIN Foto — nur "jemand ruft an" + Routing-Metadaten. Titel ist generisch
+ * ("Eingehender Anruf"), die Person traegt keinen echten Namen, der Untertitel
+ * nennt nur die Anruf-Art ("Sprachanruf"/"Videoanruf"). Name/Foto erscheinen
+ * erst, sobald die WebView verbunden ist (In-App-Anrufscreen).
+ *
+ * 460a: Die rohe Raum-Kennung wird NICHT mehr angezeigt — sie sah aus wie eine
+ * Geraete-ID und hatte fuer den Nutzer keinen Wert (Forgejo #26).
  *
  * Technik:
  *  - Eigener Kanal IMPORTANCE_HIGH mit Klingelton (Ringtone-Audio-Attribute)
@@ -107,11 +111,14 @@ object IncomingCallNotifier {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setColor(ContextCompat.getColor(ctx, R.color.aregoland_blue))
             .setContentTitle(displayName)
-            // 448ab: Bei Video-Anruf die Art im Untertitel zeigen, sonst die
-            // technische Raum-Kennung (Variante A, datensparsam).
+            // 460a: Untertitel zeigt nur die Anruf-Art („Sprachanruf"/„Videoanruf").
+            // Früher stand bei Sprach-Anrufen die rohe Raum-Kennung hier — die sieht
+            // aus wie eine Geräte-ID und hat für den Nutzer keinen Wert (Forgejo #26).
             .setContentText(
-                if (isVideo) ctx.getString(R.string.call_incoming_video_label)
-                else roomLabel(ctx, room)
+                ctx.getString(
+                    if (isVideo) R.string.call_incoming_video_label
+                    else R.string.call_incoming_audio_label
+                )
             )
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -168,13 +175,6 @@ object IncomingCallNotifier {
             ctx, requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-    }
-
-    private fun roomLabel(ctx: Context, room: String): String {
-        // Variante A: keine Inhalte — nur eine kurze, technische Raum-Kennung.
-        val short = if (room.length > 12) room.take(12) + "…" else room
-        return if (short.isEmpty()) ctx.getString(R.string.call_incoming_title)
-        else ctx.getString(R.string.call_incoming_room, short)
     }
 
     private fun ensureCallChannel(ctx: Context) {

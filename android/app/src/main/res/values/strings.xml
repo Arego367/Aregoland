@@ -9,7 +9,8 @@
     <!-- 448ab: Video-Anruf in der Benachrichtigung erkennbar machen -->
     <string name="call_incoming_title_video">Eingehender Videoanruf</string>
     <string name="call_incoming_video_label">Videoanruf</string>
-    <string name="call_incoming_room">Raum %1$s</string>
+    <!-- 460a: Untertitel bei Sprach-Anruf — früher die rohe Raum-ID (sah aus wie eine Geräte-ID, Forgejo #26) -->
+    <string name="call_incoming_audio_label">Sprachanruf</string>
     <string name="call_accept">Annehmen</string>
     <string name="call_decline">Ablehnen</string>
     <!-- 448ab: Dritter Knopf am Sperrbildschirm-Anruf — ablehnen UND eine kurze Nachricht senden -->
