@@ -2254,6 +2254,7 @@ export default function CalendarScreen({
             </button>
           ) : undefined
         }
+        moduleId="calendar"
         actions={[
           isChild
             ? {

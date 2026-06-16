@@ -143,6 +143,7 @@ export default function WorldScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
+        moduleId="world"
         actions={[
           {
             id: "create",

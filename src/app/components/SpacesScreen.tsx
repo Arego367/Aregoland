@@ -4413,6 +4413,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onOpenQRCode={onOpenQRCode}
       onOpenSettings={onOpenSettings}
       onOpenHelp={onOpenHelp}
+      moduleId="community"
       actions={action ? [{ id: "create", label: action.label, icon: Plus, onClick: action.onClick }] : undefined}
     />
   );
@@ -4511,6 +4512,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
+          moduleId="community"
           actions={[
             {
               id: "create",
@@ -5913,6 +5915,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </button>
                 ) : undefined
               }
+              moduleId="community"
               actions={[
                 ...(activeTab === "overview"
                   ? [{

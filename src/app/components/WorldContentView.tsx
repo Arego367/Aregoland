@@ -156,6 +156,7 @@ export default function WorldContentView({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
+        moduleId="world"
         actions={
           entity.kind === "filter" || (entity.kind === "list" && !entity.builtin)
             ? [

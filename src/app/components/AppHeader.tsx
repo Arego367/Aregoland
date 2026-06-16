@@ -1,9 +1,15 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Plus as PlusIcon, Search, User, QrCode, Settings, HelpCircle, MoreVertical, ChevronRight, Check } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
 import { cn } from "./ui/utils";
+import {
+  HEADER_ACTIONS_CHANGED_EVENT,
+  loadHeaderActionPinsFor,
+  type HeaderModuleId,
+} from "@/app/lib/header-actions";
 
 // Aufgabe 1309: Eine `AppHeader`-Komponente für alle Screens. Identische Maße,
 // identische Positionen — Wiedererkennung beim Navigieren. Keine Forks mehr
@@ -132,6 +138,83 @@ function ActionMenuItem({ action }: { action: AppHeaderAction }) {
   );
 }
 
+// Aufgabe 465b: Liest die pro-Nutzer-Einstellung „Schnellzugriff im Kopf" und
+// hält sie live nach (Änderung in den Einstellungen feuert das Event).
+function useHeaderActionPins(moduleId?: HeaderModuleId): Set<string> {
+  const [pins, setPins] = useState<Set<string>>(() =>
+    moduleId ? loadHeaderActionPinsFor(moduleId) : new Set(),
+  );
+  useEffect(() => {
+    if (!moduleId) {
+      setPins(new Set());
+      return;
+    }
+    const reload = () => setPins(loadHeaderActionPinsFor(moduleId));
+    reload();
+    window.addEventListener(HEADER_ACTIONS_CHANGED_EVENT, reload);
+    window.addEventListener("storage", reload);
+    return () => {
+      window.removeEventListener(HEADER_ACTIONS_CHANGED_EVENT, reload);
+      window.removeEventListener("storage", reload);
+    };
+  }, [moduleId]);
+  return pins;
+}
+
+// Aufgabe 465b: Eine angeheftete Aktion als sichtbarer Knopf rechts im Kopf.
+// Spiegelt die vorhandenen Slot-Knöpfe: Toggle-Aktion (`active`) wie die Lupe
+// (`aria-pressed`), Untermenü-Aktion wie der Plus-Menü-Knopf (Dropdown).
+function ActionHeaderButton({ action }: { action: AppHeaderAction }) {
+  const Icon = action.icon;
+  const disabled = !!action.disabled;
+  const label = disabled ? action.disabledLabel ?? action.label : action.label;
+
+  if (action.submenu && action.submenu.length > 0) {
+    return (
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={action.label}
+            title={action.label}
+            className="shrink-0"
+          >
+            {Icon ? <Icon size={20} aria-hidden="true" /> : <MoreVertical size={20} aria-hidden="true" />}
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            className="min-w-[220px] bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
+            sideOffset={8}
+            align="end"
+          >
+            {action.submenu.map((sub) => (
+              <ActionMenuItem key={sub.id} action={sub} />
+            ))}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    );
+  }
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={() => { if (!disabled) action.onClick?.(); }}
+      disabled={disabled}
+      aria-disabled={disabled}
+      aria-label={label}
+      aria-pressed={action.active}
+      title={label}
+      className={cn("shrink-0", action.active && "text-accent bg-accent-soft")}
+    >
+      {Icon && <Icon size={20} aria-hidden="true" />}
+    </Button>
+  );
+}
+
 interface AppHeaderProps {
   /** Sichtbarer Titel. Weglassen, wenn der Gradient (Haus-Detail) den Kontext signalisiert. */
   title?: string;
@@ -160,6 +243,10 @@ interface AppHeaderProps {
   /** Modul-spezifische Aktionen fürs Drei-Punkte-Überlauf-Menü (vor dem Avatar). */
   actions?: AppHeaderAction[];
 
+  /** Modul-Kennung — schaltet die pro-Nutzer-Einstellung „Schnellzugriff im Kopf" (465b)
+      frei: angeheftete Aktionen werden sichtbar gerendert, der Rest bleibt im Menü. */
+  moduleId?: HeaderModuleId;
+
   /** Tailwind-Klasse für den Hintergrund (z.B. `bg-gradient-to-br from-…`). Ersetzt Default `bg-gray-900`. */
   backgroundGradient?: string;
 
@@ -181,6 +268,7 @@ export default function AppHeader({
   search,
   rightExtra,
   actions,
+  moduleId,
   backgroundGradient,
   onOpenProfile,
   onOpenQRCode,
@@ -189,6 +277,16 @@ export default function AppHeader({
 }: AppHeaderProps) {
   const { t } = useTranslation();
   const PlusIconC = plus?.icon ?? PlusIcon;
+
+  // 465b: Angeheftete Aktionen wandern aus dem Menü als sichtbare Knöpfe in den
+  // Kopf. Ohne Einstellung (oder ohne `moduleId`) bleibt alles im Menü (ruhiger
+  // Standard). Reihenfolge der sichtbaren Knöpfe folgt der Modul-Aktions-Liste.
+  const pinnedIds = useHeaderActionPins(moduleId);
+  const allActions = actions ?? [];
+  const visibleActions =
+    moduleId && pinnedIds.size > 0 ? allActions.filter((a) => pinnedIds.has(a.id)) : [];
+  const menuActions =
+    moduleId && pinnedIds.size > 0 ? allActions.filter((a) => !pinnedIds.has(a.id)) : allActions;
 
   return (
     <header
@@ -272,7 +370,12 @@ export default function AppHeader({
           )
         )}
 
-        {actions && actions.length > 0 && (
+        {/* 465b: Angeheftete Aktionen sichtbar vor dem Drei-Punkte-Menü. */}
+        {visibleActions.map((action) => (
+          <ActionHeaderButton key={action.id} action={action} />
+        ))}
+
+        {menuActions.length > 0 && (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <Button
@@ -291,7 +394,7 @@ export default function AppHeader({
                 sideOffset={8}
                 align="end"
               >
-                {actions.map((action) => (
+                {menuActions.map((action) => (
                   <ActionMenuItem key={action.id} action={action} />
                 ))}
               </DropdownMenu.Content>
