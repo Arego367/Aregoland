@@ -1,0 +1,161 @@
+# Menschen
+
+## Was ist das?
+
+„Menschen" ist deine zentrale Liste — alles was mit Personen, Gruppen und Räumen zu tun hat, findest du hier an einer Stelle. Statt drei getrennten Bereichen für Chats, Anrufe und Kontakte siehst du eine Liste pro Mensch oder Gruppe, mit der letzten Aktivität direkt darunter und Anruf-Knöpfen rechts. Du willst mit Mia reden? Du tippst auf Mia. Egal ob du ihr schreiben oder sie anrufen willst — alles geht von einem Eintrag aus.
+
+## Was kann ich damit machen?
+
+* **Kontakt hinzufügen** — der Plus-Knopf oben im Header öffnet einen Dialog mit deinem eigenen QR-Code/Kurzcode und einem Scanner für den Code des anderen
+* **Schreiben** — auf einen Listen-Eintrag tippen, Chat öffnet sich
+* **Anrufen** — der Telefon-Knopf rechts startet einen Audio-Anruf, der Kamera-Knopf einen Video-Anruf
+* **Profil ansehen** — auf den Avatar links tippen, dann öffnet sich die Profil-Ansicht
+* **Suchen** — der Lupe-Knopf oben im Header klappt eine Suchleiste aus, die parallel Personen, Gruppen, Räume, Nachrichten und Anrufe findet
+* **Reiter erstellen** — eigene Listen wie „Familie" oder „Verein" anlegen, mit eigenen Filtern und Sortierung
+* **Räume mit reinholen** — pro Raum entscheiden, ob seine Aktivität auch in deiner Menschen-Liste erscheinen soll
+* **Fremde erkennen** — wer dir schreibt oder anruft ohne in deinen Kontakten zu stehen, erscheint klar markiert in deiner Liste — direkt mit „Blockieren"-Knopf daneben
+
+## Wie funktioniert's?
+
+### Kontakt hinzufügen
+
+Oben in der Menschen-Liste, rechts neben deinem Profil-Foto, sitzt ein blauer Plus-Knopf. Tippst du ihn an, öffnet sich der „Kontakt hinzufügen"-Dialog von unten. Er hat zwei Reiter:
+
+* **Mein Code** — Aregoland zeigt dir deinen eigenen QR-Code und einen sechsstelligen Kurzcode. Den QR-Code kann jemand mit seiner Aregoland-Kamera scannen, den Kurzcode kann jemand bei sich eingeben. Beides ist einmalig benutzbar und läuft nach kurzer Zeit ab (QR-Code 10 Minuten, Kurzcode 1 Stunde), damit niemand alte Codes wiederverwendet
+* **Hinzufügen** — der umgekehrte Weg. Du gibst entweder den Kurzcode der anderen Person ein, oder du startest die Kamera und scannst ihren QR-Code
+
+Sobald einer den Code des anderen einliest, läuft der Rest automatisch — ihr habt euch beide als Kontakt, ohne dass der andere noch was tun muss. Der Kontakt wird auf beiden Geräten gespeichert, ihr seht euch in der Menschen-Liste und könnt direkt schreiben oder anrufen — verschlüsselt, ohne Umweg über einen Server.
+
+Auf Kind-Konten ist der Plus-Knopf ausgegraut. Neue Kontakte legt dort der Verwalter (Mama, Papa) an — er bekommt eine Anfrage, wenn jemand das Kind erreichen will (siehe Abschnitt „Wenn du ein Kind-Konto bist").
+
+### Die Liste lesen
+
+Jeder Eintrag zeigt:
+
+* **Avatar links** — entweder ein Profilbild oder die Initialen
+* **Name oben** — der Name des Menschen, der Gruppe oder des Raums
+* **Letzte Aktivität darunter** — bei einer Nachricht ein kurzer Vorschau-Text („Papa wann kommst du?"), bei einem Anruf ein Marker mit Symbol und Zeit („📞 Verpasst, vor 5 Min" oder „🎥 Videoanruf, 14:32, 8:42 min")
+* **Knöpfe rechts** — Telefon-Knopf für Audio-Anruf, Kamera-Knopf für Video-Anruf
+
+Wenn du jemanden ungelesen hast oder einen Anruf verpasst hast, ist der Eintrag rot markiert — entweder mit einer dünnen roten Linie am linken Rand oder einem roten Punkt am Avatar, plus einer kleinen Zahl wie „3 neue". Sobald du das Gespräch ansiehst, verschwindet die Markierung wieder.
+
+### Klicken — was passiert wo?
+
+Auf einem Eintrag gibt es vier Klick-Bereiche, jeder macht etwas anderes:
+
+* **Avatar tippen** → öffnet das Profil (bei einer Person die Profil-Karte, bei einem Raum die Raum-Übersicht)
+* **In die Mitte tippen** (Name + Aktivität) → öffnet den Chat
+* **Telefon-Knopf** → startet einen Audio-Anruf
+* **Kamera-Knopf** → startet einen Video-Anruf
+
+Die Bereiche sind getrennt — du löst nicht versehentlich einen Anruf aus, wenn du eigentlich den Chat öffnen wolltest.
+
+### Wo finde ich die AL-ID einer Person?
+
+In der Liste selbst zeigen wir die ID nicht — dort steht nur Name und Bild, damit der Stream ruhig bleibt. Sobald du auf einen Eintrag tippst und die **Profil-Karte** öffnest, siehst du die AL-ID in einem blauen Block direkt unter dem Namen, in einer gut lesbaren Schrift. Daneben ist ein kleines Knopf zum Kopieren — ein Tap legt die ID in die Zwischenablage, du kannst sie z. B. einer anderen Person zum Hinzufügen weiterschicken.
+
+Deine eigene ID findest du nicht hier, sondern in **Mein Konto → Mein Profil** — auch dort mit Kopieren-Knopf.
+
+### Reiter — eigene Listen anlegen
+
+Die Liste zeigt immer den aktuell gewählten Reiter. Welcher das ist, steht ganz oben im Drei-Punkte-Menü („Reiter ‚Aktivität'"). Der Default-Reiter heißt **„Aktivität"** und zeigt alle Personen, Gruppen und Räume nach letzter Aktion sortiert — Verpasstes und Ungelesenes ganz oben. Den kannst du nicht löschen.
+
+Daneben kannst du beliebig viele eigene Reiter anlegen. Beispiele:
+
+* **„Familie"** — nur Familien-Kontakte
+* **„Verein"** — nur Mitglieder eines bestimmten Raums
+* **„Arbeit"** — nur Kontakte mit der Kategorie „Arbeit"
+* **„Anrufe"** — alle, sortiert nach letztem Anruf
+
+Tippe oben rechts auf die drei Punkte. Im Menü siehst du:
+
+* **„Reiter wählen"** — eine Liste mit allen Reitern. Tap auf einen Reiter wechselt die Liste. Am aktiven Reiter steht ein Häkchen. Am Stift-Symbol rechts neben einem eigenen Reiter kommst du in den Editor (Name ändern, Filter anpassen, löschen)
+* **„Neuer Reiter"** — Editor öffnet sich mit leerem Reiter. Name eingeben, Filter setzen (welche Typen, welche Kategorien, welche Räume oder Gruppen), Sortierung wählen, speichern
+* **„Sortieren"** — vier Modi direkt darunter, gilt für den aktiven Reiter
+
+Wenn du viele Reiter hast, scrollt das Menü.
+
+### Sortierung wählen
+
+Pro Reiter gibt es vier Sortier-Modi, direkt im Drei-Punkte-Menü als Liste:
+
+* **Aktivität** — wie der Default-Reiter, Verpasstes/Ungelesenes oben, Rest nach Recency
+* **Anrufe** — wer dich zuletzt angerufen hat, ganz oben
+* **A-Z** — alphabetisch von A nach Z
+* **Z-A** — alphabetisch rückwärts
+
+Tap auf einen Modus übernimmt ihn sofort für den aktiven Reiter. Am aktiven Modus steht ein Häkchen.
+
+### Suchen
+
+Tippe oben im Header auf die Lupe — eine Suchleiste klappt aus, der Cursor steht direkt drin. Aregoland sucht parallel in vier Quellen:
+
+* **Namen** von Personen, Gruppen, Räumen (auch Spitznamen)
+* **Nachrichten-Inhalte** in allen Chats und Räumen
+* **Anrufe** mit Datum und Dauer
+
+Die Treffer erscheinen gruppiert: erst Personen/Gruppen/Räume, dann Nachrichten, dann Anrufe. Tippst du auf einen Nachrichten-Treffer, springt der Chat direkt zu der Stelle und blinkt kurz gelb — du siehst sofort, wo der Treffer liegt. Mit dem X in der Suchleiste löschst du den Suchtext, ein nochmaliger Tap auf die Lupe klappt die Leiste wieder zu.
+
+### Räume mit reinholen
+
+Räume sind eigentlich ihre eigene Welt — du erreichst sie über die Räume-Kachel im Dashboard. Aber wenn ein Raum für dich wichtig ist (Familien-Raum, kleiner Vereins-Raum), kannst du seine Aktivität in deine Menschen-Liste reinholen. Dann erscheint er als Eintrag wie eine Person, mit Raum-Avatar und einem kleinen Raum-Symbol.
+
+Den Toggle findest du in den Raum-Einstellungen unter „Zugang & Sichtbarkeit" → „In Hauptliste zeigen". Default ist aus. Wenn du den anstellst, kannst du auch wählen, wie du benachrichtigt werden willst (Alle / Nur Erwähnungen / Stumm).
+
+### Anrufe pro Raum oder Gruppe verstecken
+
+In manchen Räumen oder Gruppen willst du keine ausversehentlichen Anrufe auslösen — z.B. wenn 200 Leute drin sind. Dann gibt es zwei Toggles:
+
+* **Unter „Mein Konto → Einstellungen → Haus → [Haus]"** → „Anruf-Knöpfe verbergen" — versteckt Telefon und Kamera bei allen Mitgliedern dieses Hauses in der Menschen-Liste
+* **In den Gruppen-Einstellungen** des ContactDetail-Dialogs → „Anruf-Knöpfe in Listen verbergen" — gleiche Wirkung für eine Chat-Gruppe
+
+Anrufen geht dann immer noch, aber nur über den Detail-Bildschirm der Person — zwei Klicks statt einer, kein Versehen.
+
+### Fremde in der Liste
+
+Wenn dir jemand schreibt oder anruft, der nicht in deinen Kontakten steht, erscheint die Person direkt in deiner Menschen-Liste — keine Sammelstelle, keine Extra-Klicks. Du erkennst sie an zwei Dingen:
+
+* **Orange Akzent-Linie** am linken Rand des Eintrags (so wie ungelesene Nachrichten rot markiert sind)
+* **kleines Etikett „Unbekannt"** rechts neben dem Namen
+
+Statt der gewohnten Telefon- und Kamera-Knöpfe siehst du bei Fremden einen **Blockieren-Knopf**. Was du tun kannst:
+
+* **Chatten** — antippen wie bei jedem anderen Eintrag öffnet den Chat. Die Person bleibt aber „Unbekannt" markiert in deiner Liste, sie wird nicht automatisch zum Kontakt
+* **Blockieren** — der Knopf rechts trägt den Sender in deine Blocklist. Der Eintrag verschwindet, und alle künftigen Nachrichten und Anrufe von ihm werden lautlos verworfen
+* **Zum Kontakt machen** — wenn du den Fremden tatsächlich kennst (z.B. nach Telefonnummer-Tausch), gib dem anderen deinen QR-Code/Kurzcode — das speichert ihn als richtigen Kontakt und die „Unbekannt"-Markierung verschwindet
+
+Wenn du gar keine Fremden in deiner Liste haben willst, kannst du das komplett abdrehen: **Einstellungen → Datenschutz → „Nachrichten und Anrufe von Unbekannten" → Blockieren.** Dann verwirft Aregoland eingehende Nachrichten und Anrufe von Nicht-Kontakten sofort — kein Ton, kein Klingeln, kein Eintrag. Default ist **Erlauben**, weil Aregoland eine offene Kommunikations-App bleiben soll.
+
+Deine Blocklist findest du übrigens unten in derselben Datenschutz-Seite unter „Blockierte Personen" — pro Eintrag gibt es einen Knopf zum Entsperren.
+
+### Wenn du ein Kind-Konto bist
+
+Bei Kind-Konten (egal welche FSK-Stufe es selbst über die EUDI-Verifizierung gesetzt hat) ist der Schutz fest eingebaut und nicht abschaltbar:
+
+* Du siehst nur Kontakte, die dein Verwalter (Mama, Papa) für dich freigegeben hat
+* Du kannst niemanden selbst hinzufügen — auch keinen QR-Code scannen
+* Wenn ein Fremder dir schreiben will, sieht das nicht du, sondern dein Verwalter — er entscheidet, ob du den Kontakt bekommst. Auch Anrufe klingeln auf deinem Gerät nicht durch
+
+Das Setting „Nachrichten und Anrufe von Unbekannten" aus dem Datenschutz-Bereich ist auf Kind-Konten nicht sichtbar — du brauchst es nicht, weil der Schutz oben schon greift.
+
+In Räumen (z.B. Verein) gilt für andere Mitglieder: sie können dich nicht direkt anschreiben (kein DM aus dem Raum heraus), sondern nur über den Raum-Kanal erreichen. Wenn jemand dich privat erreichen will, muss er deinen Verwalter ansprechen.
+
+### Wenn dein Kind in einem Raum ist
+
+Ist dein Kind Mitglied eines Raums (z.B. Verein), gilt dort derselbe Schutz wie oben: andere Mitglieder können dein Kind nicht direkt antippen → DM, sondern nur über den Raum-Kanal erreichen.
+
+Das passiert automatisch — du musst nichts einstellen. Dein Kind wird vom Server als Kind markiert (anhand der Verwalter-Verknüpfung, nicht anhand der FSK-Stufe), und alle Räume in denen es Mitglied ist behandeln es entsprechend. Zusätzlich kann der Raum-Verwalter ein Mitglied von Hand „als Kind markieren", wenn es geschützt werden soll.
+
+### Reiter-Leiste — wo ist die hin?
+
+Die früher sichtbare Reiter-Bar oben in der Liste ist weg. Alles, was mit Reitern zu tun hat — wechseln, anlegen, umbenennen, Filter ändern, Sortierung wechseln — sitzt jetzt im Drei-Punkte-Menü oben rechts:
+
+* **Reiter wählen** — Liste aller Reiter mit Häkchen am aktiven, Stift-Knopf an deinen eigenen führt in den Editor
+* **Neuer Reiter** — neuen anlegen
+* **Sortieren** — Modus für den aktiven Reiter wechseln
+
+So sparen wir oben die Bar, und es gibt keine künstliche Obergrenze mehr für die Zahl deiner Reiter — wird die Liste lang, scrollt das Menü.
+
+### Ich habe meinen alten Chat verloren?
+
+Nein — alle deine alten Nachrichten, Anrufe und Kontakte sind weiterhin da. Aregoland zeigt sie jetzt nur in einer Liste statt in drei. Nichts wurde gelöscht, nichts musst du selbst neu hinzufügen.

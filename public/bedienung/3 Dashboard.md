@@ -1,0 +1,204 @@
+# Dashboard
+
+*Stand: 2026-06-14*
+
+## Was ist das?
+
+Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Haus, Welt, Entdecken, Wolke).
+
+Beim allerersten Start läufst du zuerst durch den kurzen Willkommen-Schritt (Konto entsteht automatisch, Alter bestätigen) — danach landest du hier.
+
+---
+
+## Erster Start — Willkommen
+
+Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum ersten Mal startest. Dein Konto wird dabei **automatisch** im Hintergrund angelegt — du musst nichts einrichten, keinen Namen eingeben, kein Konto „erstellen". Bevor du loslegst, beantwortest du nur eine Sache: dein **Alter** (für den Jugendschutz) — oder du richtest das Gerät als **Kind-Gerät** ein.
+
+### Das Konto entsteht von allein
+
+Beim allerersten Start legt Aregoland dein Konto **automatisch** an: ein kryptografisches Schlüsselpaar auf deinem Gerät, daraus deine interne **Geräte-ID** und — sobald du online bist — deine öffentliche **AL-ID** (Format `AL-…`, die teilst du mit anderen). Es gibt keinen „Loslegen"-Knopf, keinen Namens-Schritt, keinen Einrichtungs-Assistenten. Dein privater Schlüssel verlässt dabei nie das Gerät.
+
+### Alters-Gate — „Wähle, wie es losgeht"
+
+Der erste Bildschirm ist ein **Pflicht-Schritt** mit der Überschrift „Willkommen bei Aregoland — Wähle, wie es losgeht". Du hast zwei Karten:
+
+**Mit EUDI bestätigen** — du wählst dein Alter. Es erscheint „Welches Alter bestätigst du?" mit vier Stufen: **FSK 6, 12, 16, 18**. Du tippst eine Stufe an und auf „Alter bestätigen". Solange die echte EU-Wallet noch nicht angebunden ist, bestätigst du dein Alter hier zum Testen selbst — du gibst **keine Prüfnummer und keinen Hash** ein, die Stufen-Auswahl genügt, der Rest passiert im Hintergrund. Danach verschwindet das Gate und du landest auf dem Startbildschirm.
+
+**Dieses Gerät gehört einem Kind** — für das Gerät eines Kindes. Der Blickwinkel ist gedreht: nicht die Eltern fügen das Kind hinzu, sondern das **Kind-Gerät fügt einen Verwalter hinzu**. Nach dem Antippen kommt der Hinweis „Bitte deinen Verwalter, auf seinem Gerät den Verknüpfungs-Code zu öffnen, und scanne ihn hier." plus ein Knopf **„Code scannen"**. Erst wenn du darauf tippst, öffnet sich die Kamera. Du scannst den **Verknüpfungs-Code** vom Gerät des Verwalters — damit wird das Kind-Konto mit ihm verbunden.
+
+Es gibt **keinen** Weg, das Alters-Gate zu überspringen. Solange du nichts bestätigt hast, bleibt es stehen — ohne Bestätigung (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm.
+
+### Konto wiederherstellen / weiteres Gerät
+
+Das passiert **nicht** im Willkommen-Screen, sondern unter „Mein Konto" (Backup & Wiederherstellung, Geräte & Profile). Ein bestehendes Konto auf ein neues Gerät holst du über die EU-Wallet (EUDI-Hash) oder eine `.aregoland`-Backup-Datei aus der Wolke. Details: `Bedienung/2 Mein Konto.md`.
+
+### Wichtig zu wissen (Start)
+
+* **Schlüssel nur auf deinem Gerät:** dein privater Schlüssel verlässt nie das Gerät, auch Aregoland-Server sehen ihn nicht. Das ist die Basis für alle Verschlüsselung.
+* **Start-Stufe ist FSK 0 (unbestätigt):** bis du dein Alter bestätigst, sind soziale Funktionen (Menschen, Haus, Welt) zu. Das Alters-Gate fragt es gleich beim Start ab.
+* **Alters-Bestätigung gehört zur Person, nicht zur Verwalter-Rolle:** ein Verwalter setzt **keine** FSK-Stufe für ein Kind. Das Kind bestätigt selbst — heute zum Testen über die Stufen-Auswahl, später über die echte EU-Wallet.
+* **Kein Name nötig:** beim Anlegen wird kein Name abgefragt. Einen Anzeigenamen setzt du optional später unter „Mein Konto → Profil".
+* **Geräte-ID gehört dem Gerät, AL-ID dem Profil:** deine öffentliche AL-ID ist auf allen Geräten desselben Profils gleich; die interne Geräte-ID ist pro Gerät. Mehr unter `Bedienung/2 Mein Konto.md`.
+
+### Häufige Fragen (Start)
+
+**Ich habe nichts „erstellt" — habe ich trotzdem ein Konto?**
+Ja. Aregoland legt dein Konto beim ersten Start automatisch an. Du erkennst es an deiner AL-ID (`AL-…`) unter „Mein Konto".
+
+**Muss ich mein Alter wirklich bestätigen, bevor ich reinkomme?**
+Ja. Der erste Bildschirm ist ein Pflicht-Schritt. Ohne Alters-Bestätigung (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm. Das ist der Jugendschutz.
+
+**Muss ich einen Hash oder eine Prüfnummer eingeben?**
+Nein. Du wählst nur deine Alters-Stufe (6/12/16/18). Solange die echte EU-Wallet noch nicht angebunden ist, ist das eine Selbst-Bestätigung zum Testen; sobald die EU-Wallet verfügbar ist, läuft es darüber.
+
+**Wie richte ich das Gerät meines Kindes ein?**
+Auf dem Gerät des Kindes wählst du „Dieses Gerät gehört einem Kind", tippst auf „Code scannen" und scannst den Verknüpfungs-Code, den du als Verwalter auf deinem eigenen Gerät öffnest. Mehr: „Mein Konto → Familie & Kinderschutz".
+
+**Wo stelle ich die Sprache ein?**
+Unter „Mein Konto → Einstellungen → Sprache". Siehe `Bedienung/2 Mein Konto.md`.
+
+**Wie hole ich mein altes Konto auf ein neues Gerät?**
+Über „Mein Konto" (Backup & Wiederherstellung / Geräte & Profile) — mit der EU-Wallet (EUDI-Hash) oder einer `.aregoland`-Backup-Datei aus der Wolke. Im Willkommen-Screen gibt es dafür keinen Knopf.
+
+**Bin ich ein Eltern- oder ein Kind-Konto?**
+Beim Start bekommt jeder zunächst ein normales Konto. Ein **Kind-Konto** entsteht dadurch, dass das Gerät über „Dieses Gerät gehört einem Kind" mit einem Verwalter verbunden wird. Ein normales Konto kann später Verwalter eines oder mehrerer Kinder werden.
+
+---
+
+## Das Dashboard — Kacheln und Kopfzeile
+
+Nach dem Start landest du auf dem Dashboard.
+
+**Kopfzeile:** Links die **Wetter-Mini** (siehe unten), rechts der **Avatar (AL)** — er öffnet das Mein-Konto-Menü (Profil, QR-Code, Einstellungen, Hilfe).
+
+**Kacheln:** Ein 2-spaltiges Raster mit den Modul-Kacheln in fester Standard-Reihenfolge: **Menschen, Alltag, Haus, Welt, Entdecken, Geld, Wolke**. Tipp auf eine Kachel öffnet das Modul.
+
+* **Geld** ist noch deaktiviert (Badge „BALD"); ein Tipp zeigt nur den Hinweis „Geld kommt bald!".
+* Die **Menschen**-Kachel trägt bei ungelesenen Chats ein rotes Zähler-Badge.
+
+Reihenfolge und Sichtbarkeit der Kacheln stellst du unter **Einstellungen → Startseite → Dashboard-Kacheln** ein (Schalter pro Kachel + Ziehen zum Sortieren).
+
+---
+
+## Wetter
+
+Aregoland hat eine eigene Wetter-Anzeige eingebaut. Du brauchst keine separate Wetter-App mehr. Der wichtigste Grund: viele Wetter-Apps verfolgen heimlich, wo du dich aufhältst, und verkaufen diese Bewegungsdaten weiter. Aregoland speichert keinen Schritt — wir zeigen dir nur das Wetter.
+
+### Wo finde ich das Wetter?
+
+Oben im Dashboard, gleich links neben dem Konto-Bild. Wenn du noch keinen Ort gewählt hast, steht dort „Wetter — Standort wählen". Sobald du einen Ort hinterlegt hast, siehst du dort das Wetter-Symbol, die aktuelle Temperatur und den Namen deines Orts — und daneben standardmäßig eine kleine Vorschau der nächsten 3 Stunden (je Uhrzeit, Symbol, Temperatur). Beispiel:
+
+```
+☁️ 16°  Mein Standort   │  20 Uhr ☁️ 16°  ·  21 Uhr ☁️ 15°  ·  22 Uhr ☁️ 15°
+```
+
+Wie viele Stunden im Kopf erscheinen, stellst du ein (Aus bis 6 Stunden, Standard 3) — siehe „Ansicht anpassen" weiter unten.
+
+Tipp auf diesen Bereich — und der Wetter-Bildschirm geht auf.
+
+### Der Wetter-Bildschirm
+
+Oben sitzt ein Plus-Knopf. Der ist deine Schaltzentrale, um Orte hinzuzufügen. Du hast drei Möglichkeiten:
+
+* **Heimat auswählen** — dein Stamm-Ort. Du gibst den Stadt- oder Ortsnamen ein, Aregoland zeigt dir die Treffer, du tippst auf den richtigen. Dieser Ort bleibt deine Heimat, bis du sie änderst.
+* **Stadt eingeben** — weitere Orte, zum Beispiel der Urlaubsort, das Wochenend-Haus, der Wohnort deiner Eltern. Du kannst beliebig viele anlegen. Findet die Suche deinen Ort nicht, probier einen Ortsteil oder einen Nachbarort — die Wetter-Datenquelle kennt nicht jede kleine Gemeinde, aber meist einen Nachbarn ganz nah dran.
+* **Aktueller Standort (GPS)** — Aregoland fragt dein Gerät einmal nach der aktuellen Position. Praktisch wenn du unterwegs bist. Aregoland speichert die Position danach **nicht** auf einem Server, sondern nur lokal auf deinem Gerät — und überschreibt sie beim nächsten GPS-Antippen. Es gibt keine Bewegungs-Spur.
+
+Deine Orte erscheinen oben als Reiter. Tipp auf einen Reiter, um zwischen ihnen zu wechseln. Daneben ist ein kleines Mülleimer-Symbol, falls du einen Ort wieder entfernen willst.
+
+### Was zeigt der Wetter-Bildschirm?
+
+Im Auslieferungs-Zustand sind **alle** Werte sichtbar — du kannst sie einzeln ausblenden (siehe „Ansicht anpassen"). Von oben nach unten:
+
+1. **Heute, jetzt** — großes Wetter-Symbol, die Temperatur als große Zahl, eine kurze Wetter-Beschreibung („Heiter", „Regen", „Gewitter"), die Windgeschwindigkeit, die Luftfeuchte, und ein kleiner Hinweis, wann das Wetter zuletzt aktualisiert wurde.
+2. **Stunden-Verlauf** — eine Reihe von Stunden für heute und morgen, die du seitlich scrollen kannst. Pro Stunde siehst du Uhrzeit, Wetter-Symbol, Temperatur, und — wenn relevant — die Regenwahrscheinlichkeit in Prozent.
+3. **Wochenvorschau** — eine Liste von 7 Tagen, jeweils mit Wochentag, Wetter-Symbol, kurzer Beschreibung, Regenwahrscheinlichkeit und Tiefst- und Höchsttemperatur. Der aktuelle Tag steht ganz oben mit „Heute".
+
+Darunter folgen — ebenfalls standardmäßig an — die weiteren Werte: UV-Index, Sonnenauf- und -untergang, Mondphase, Bewölkung, gefühlte Temperatur, Luftdruck, Sichtweite, Windrichtung, Windböen, Taupunkt, Sonnenscheindauer, Wolken-Schichten, Luftqualität (mit „Details anzeigen"), Pollen — und ganz unten die Klima-Sektion. An Küstenorten kommt zusätzlich Wasser (Wellen + Gezeiten) dazu; im Binnenland fehlt diese Karte.
+
+### Ansicht anpassen — Werte ein- und ausblenden, Reihenfolge ändern
+
+Du musst nicht alle Werte sehen. Die Wetter-Anzeige stellst du in den Einstellungen ein: **Einstellungen → Startseite → Wetter-Anzeige**. Unter „Startseite" gibt es drei ausklappbare Boxen — Startseite, Dashboard-Kacheln und Wetter-Anzeige; in der letzten findest du eine Liste mit allen Wetter-Werten, die Aregoland anbietet. Hier stellst du auch die **Vorschau im Kopf** ein (Aus bis 6 Stunden, Standard 3) — die kleine Stunden-Vorschau neben der Wetter-Mini im Dashboard.
+
+Die Werte-Liste:
+
+* Aktuelles Wetter, UV-Index, Sonnenauf- und -untergang, Mondphase, Bewölkung
+* Gefühlte Temperatur, Luftdruck, Sichtweite, Windrichtung, Windböen, Taupunkt, Sonnenscheindauer, Wolken-Schichten
+* Luftqualität, Pollen, Wasser (Wellen + Gezeiten), Stunden-Verlauf, Wochenvorschau, Klima-Trends
+
+Pro Eintrag siehst du:
+
+* Einen **Griff** links — damit kannst du den Eintrag mit dem Finger packen und in der Liste nach oben oder unten ziehen.
+* Den **Namen** des Werts in der Mitte.
+* Einen **Schalter** rechts — tipp drauf, um den Wert ein- oder auszuschalten. Grün = sichtbar, grau = ausgeblendet.
+
+Die Änderung greift sofort und bleibt auch nach einem Neustart der App erhalten. Wenn du wieder den Auslieferungs-Zustand willst: tipp auf „Auf Standard zurücksetzen". Der Knopf erscheint nur, wenn du die Reihenfolge tatsächlich verändert hast — im unveränderten Zustand ist er ausgeblendet.
+
+Die Einstellung ist pro Aregoland-Konto auf diesem Gerät. Andere Konten und andere Geräte sehen die Werte weiterhin in ihrer eigenen Reihenfolge.
+
+### Klima — so verändert es sich hier
+
+Ganz unten auf dem Wetter-Bildschirm findest du eine Sektion „Klima — so verändert es sich hier". Sie ist standardmäßig zugeklappt, weil sie nicht zur Alltagsnutzung gehört — sondern zeigt, wie sich das Klima an deinem gewählten Ort über die letzten Jahrzehnte verändert hat und wie es sich bis 2050 voraussichtlich weiter verändert.
+
+Tipp auf die Sektion zum Aufklappen. Beim ersten Aufklappen werden die Daten geholt — meist in wenigen Sekunden, weil ein langer Zeitraum (1950 bis 2050) auf einmal geladen wird. Die Daten bleiben danach 30 Tage zwischengespeichert; beim nächsten Aufklappen ist alles sofort da.
+
+Die Sektion zeigt dir drei Diagramme:
+
+1. **Durchschnittstemperatur pro Jahrzehnt** — eine Linie, die zeigt wie warm es bei dir im 10-Jahres-Schnitt war. Über dem Diagramm steht ein Satz wie „1980 lag der Schnitt bei 9.2 °C, 2010 schon bei 11.1 °C — das sind 1.9 °C mehr." So siehst du auf einen Blick, was sich vor deiner Tür verändert hat.
+2. **Jahres-Niederschlag** — wieviel Regen und Schnee pro Jahr gefallen ist, ebenfalls als Jahrzehnt-Mittel.
+3. **So warm könnte es hier in der Zukunft werden** — ein Ausblick bis 2050. Drei Knöpfe oben — „optimistisch / mittel / pessimistisch" — schalten zwischen Klima-Modellen mit unterschiedlicher Empfindlichkeit um. So siehst du die Spannweite: das Optimistischste, das die Forschung uns gerade rechnet, das Mittlere, und das Pessimistische.
+
+Wichtig: Aregoland erfindet nichts. Die Zahlen kommen direkt vom Open-Meteo-Klima-Dienst und basieren auf den offiziellen Klima-Modellen des Weltklimarats (IPCC, das CMIP6-Programm). Wenn du dich tiefer einlesen möchtest, ist der „Wetter-Daten von Open-Meteo"-Link am Fuß der Seite ein guter Start.
+
+### Aktualisierung
+
+Aregoland holt frisches Wetter automatisch alle 15 Minuten, und immer wenn du die App nach einer Pause wieder aufmachst. Wenn die App im Hintergrund liegt, pausiert die Aktualisierung — das spart Akku und schont die Datenquelle. Sobald du wieder rein-tippst, ist die Anzeige sofort frisch.
+
+### Woher kommen die Wetterdaten?
+
+Aregoland nutzt **Open-Meteo** — ein offener, in der EU und der Schweiz betriebener Wetter-Dienst ohne Anmeldung, ohne Werbung. Die Wetter-Abfrage geht direkt von deinem Gerät zu Open-Meteo. Aregoland-Server stehen dabei nicht dazwischen. Das heißt: unsere Server wissen nicht, welches Wetter du dir ansiehst — wir können es gar nicht wissen.
+
+### Wichtig zu wissen (Wetter)
+
+* **Dein Ort bleibt bei dir.** Stadt-Name, Koordinaten — alles wird nur auf deinem Gerät gespeichert. Nichts davon liegt auf Aregoland-Servern, nichts wird auf andere Geräte gesynct.
+* **Kein Bewegungs-Profil.** Wenn du GPS nutzt, wird die Position nur als ein einziger Punkt für die nächste Wetter-Anfrage verwendet. Bei der nächsten GPS-Abfrage wird dieser Punkt überschrieben. Aregoland kann keine Spur deiner Bewegungen erstellen.
+* **Werbe-frei.** Open-Meteo zeigt keine Werbung und sammelt keine Profile.
+* **Offline-Anzeige.** Die letzte abgerufene Wetter-Antwort wird kurz gespeichert, damit du auch ohne Internet noch sehen kannst, was zuletzt galt. Sobald wieder Verbindung da ist, frischt sich alles auf.
+
+### Wetter-Widget auf dem Homescreen (Android)
+
+Wenn du die Aregoland-App auf einem Android-Handy hast, kannst du dir das aktuelle Wetter direkt auf den Homescreen legen — keine zusätzliche Wetter-App nötig.
+
+So legst du das Widget an:
+
+1. Lege auf dem Homescreen den Finger länger auf eine freie Stelle.
+2. Tippe auf „Widgets".
+3. Such „Aregoland" in der Liste und tippe darauf.
+4. Zieh „Aregoland-Wetter" auf eine freie Stelle.
+
+Das Widget zeigt dann das Wetter-Symbol, die Temperatur, den Namen deines Heimat-Orts und wann es zuletzt aktualisiert wurde. Es nimmt automatisch den Ort, den du in der App als aktiven Standort gewählt hast (Heimat oder ein anderer angelegter Ort).
+
+Tipp aufs Widget — und die Aregoland-App geht direkt auf den Wetter-Bildschirm auf.
+
+Du kannst das Widget größer ziehen — von ganz klein (nur Symbol und Temperatur) bis zu einer großen Kachel mit 5x5 Feldern. Je größer du es machst, desto mehr zeigt es: erst noch den Ort, dann den Stunden-Verlauf und bei der großen Kachel auch die Wochen-Vorschau. Drück dazu lang auf das Widget und zieh an den Rändern.
+
+Wenn auf dem Widget „Standort wählen" steht: öffne die App, leg im Wetter-Bildschirm einen Ort an (siehe oben). Das Widget aktualisiert sich automatisch, sobald du das gemacht hast.
+
+**Privat:** das Widget fragt das Wetter genauso wie die App direkt bei Open-Meteo an — kein Aregoland-Server dazwischen, kein Tracking. Die Position liegt nur lokal auf deinem Gerät. Auch der Tipp aufs Widget übergibt keinen Standort — die App liest ihn dann selbst nach.
+
+### Häufige Fragen (Wetter)
+
+**Warum stehen meine Orte nicht auf meinem zweiten Gerät?**
+Weil Aregoland sie absichtlich nur lokal speichert. Wenn du auf einem anderen Gerät Wetter sehen willst, leg den Ort dort einmal kurz an — geht in wenigen Sekunden. Diese Trennung schützt deine Privatsphäre.
+
+**Kann ich Open-Meteo durch einen anderen Anbieter ersetzen?**
+Heute nicht. Aregoland nutzt Open-Meteo als einzige Datenquelle. Wenn Open-Meteo einmal nicht erreichbar ist, zeigt die App weiter die zuletzt geladene Wetter-Antwort, bis Open-Meteo wieder antwortet — sie schaltet nicht auf einen anderen Dienst um.
+
+**Mein GPS funktioniert nicht — warum?**
+Dein Browser oder dein Handy hat den Zugriff auf Standort wahrscheinlich nicht erlaubt. Schau in den App-Einstellungen oder Browser-Einstellungen nach „Standort" und erlaube ihn für Aregoland. Oder nutz einfach die manuelle Stadt-Eingabe — geht genauso gut.
+
+**Speichert Aregoland was über mich, sobald ich GPS nutze?**
+Nein. Wir verlangen den Standort vom Browser, geben ihn an Open-Meteo weiter (damit du das Wetter dort bekommst, wo du bist), und speichern den Punkt nur lokal auf deinem Gerät — bis zur nächsten GPS-Abfrage. Auf Aregoland-Servern landet kein einziger Koordinaten-Wert.
+
+---
+_Stand: 14.06.2026_

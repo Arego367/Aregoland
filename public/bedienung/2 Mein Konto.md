@@ -1,417 +1,262 @@
 # Mein Konto
 
+*Stand: 2026-06-14*
+
 ## Was ist das?
 
-„Mein Konto" ist dein persönlicher Bereich in Aregoland. Hier verwaltest du dein Profil, deinen QR-Code zum Kontakte-Teilen, alle Einstellungen, Familien-Funktionen für Kind-Konten und dein Backup. Alles was dich als Person betrifft, findest du an einer Stelle.
+„Mein Konto" ist dein persönlicher Bereich in Aregoland. Hier verwaltest du dein Profil, deinen QR-Code zum Kontakte-Teilen, deine Alters-Verifizierung, alle Einstellungen, App-Sperre, Backup und die Familien-Funktionen für Kind-Konten. Alles was dich als Person betrifft, findest du an einer Stelle.
+
+Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts** in der App. Das Menü hat vier Einträge: **Profil**, **QR-Code**, **Einstellungen**, **Hilfe**.
 
 ## Was kann ich damit machen?
 
-* **Dein Profil bearbeiten** — Vorname, Nachname, Spitzname, Foto, Adressen, Kontaktdaten, soziale Links
-* **Deinen QR-Code teilen** — damit andere dich schnell als Kontakt hinzufügen können
-* **Fremde QR-Codes scannen** — neue Kontakte per Kamera hinzufügen
-* **Einstellungen anpassen** — Dark Mode, Sprache, Benachrichtigungen, Datenschutz, Privatsphäre
-* **Familien-Funktionen verwalten** — wenn du ein Kind-Konto eingerichtet hast
-* **Ein Backup erstellen** — deine Daten verschlüsselt sichern und im Notfall wiederherstellen
-* **Hilfe bekommen** — Sicherheits-FAQ lesen, ans Aregoland-Team schreiben, KI-Assistent fragen (geplant), externe Notfall-Anlaufstellen erreichen
+* **Profil bearbeiten** — Name, Spitzname, Foto, Adressen, Kontaktdaten, soziale Links
+* **QR-Code teilen / scannen** — Kontakte hinzufügen (eigener Code ab 12 Jahren)
+* **Alter bestätigen** — über die EUDI-Verifizierung (schaltet die alters-passenden Funktionen frei)
+* **Einstellungen anpassen** — Sprache, Darstellung, Benachrichtigungen, Startseite, Datenschutz, App-Sperre, Backup
+* **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen
+* **Backup machen / Konto wiederherstellen**
+* **Konto zurücksetzen, Cache leeren oder Profildaten löschen**
+* **Hilfe holen** — Support-Chat, Bedienung, Sicherheit, Notfall-Anlaufstellen
 
 ## Wie funktioniert's?
 
 ### Profil bearbeiten
 
-Du erreichst dein Profil über das Menü oben rechts → „Mein Konto" → „Profil". Dort siehst du:
+Avatar oben rechts → „Profil". Dort siehst du:
 
-* **Deine Aregoland-ID** ganz oben — deine eindeutige Aregoland-Adresse, die ändert sich nie. Mit einem Tipp auf das Kopier-Symbol kannst du sie kopieren.
-* **Profilfoto** — tippe drauf, um eines aus deiner Galerie auszuwählen oder mit der Kamera aufzunehmen. Maximal 500 Kilobyte. Ein X-Symbol entfernt das Bild wieder.
-* **Vorname und Nachname** — Pflichtfelder, werden auch im Chat und QR-Code angezeigt.
-* **Spitzname** *(optional)* — eine alternative Anzeige, falls du nicht mit dem echten Namen erscheinen willst.
-* **Status-Text** — eine kurze Zeile, die andere sehen können (z.B. „Im Urlaub bis Montag").
+* **Deine AL-ID** ganz oben — deine eindeutige, öffentliche Aregoland-Adresse, ändert sich nie. „ID kopieren" legt sie in die Zwischenablage.
+* **Profilfoto** — antippen, um eines aus der Galerie zu wählen oder mit der Kamera aufzunehmen. Maximal 500 Kilobyte. Ein X entfernt es wieder.
+* **Vorname und Nachname**, **Spitzname** *(optional)*, **Info / Status** (eine kurze Zeile, die andere sehen können).
 * **Kontakteinträge** — Telefon, Handy, E-Mail, Fax mit Label (Privat, Arbeit, Schule). Beliebig viele.
-* **Adressen** — Zuhause, Arbeit, Lieferadresse, Rechnungsadresse oder eigenes Label. Beliebig viele.
+* **Adressen** — Zuhause, Arbeit, Lieferadresse, eigenes Label. Beliebig viele.
 * **Soziale Links** — 11 Plattformen (Instagram, TikTok, YouTube, Discord, Twitch, Mastodon, LinkedIn, X/Twitter, Snapchat, Pinterest, Telegram) plus Sonstiges.
 
-Tippe unten auf **Speichern** — die Änderungen sind sofort lokal gespeichert.
+Alle Felder sind **optional** und bleiben **lokal** auf deinem Gerät. Unten auf **Speichern** tippen.
 
-### Profil-Foto entfernen
+### QR-Code teilen und scannen
 
-Wenn ein Foto gesetzt ist, erscheint ein kleines X. Tippe drauf, dann auf Speichern — Bild ist weg.
+Avatar → „QR-Code". Zwei Tabs:
 
-### Deinen QR-Code zeigen
+**Mein Code** — *erst ab 12 Jahren sichtbar.* Bist du unter FSK 12, steht hier statt des Codes der Hinweis „Eigener Code ab 12 Jahren — deinen eigenen QR-Code und Kurzcode zum Teilen kannst du erst ab 12 Jahren anzeigen. Codes von anderen kannst du aber weiterhin scannen." Ab 12 zeigt der Tab deinen QR-Code mit AL-ID darunter und einen Countdown „Gültig für: 9:59" — der Code läuft nach 10 Minuten ab. Knöpfe: **Teilen** (an andere Apps) und **Als Bild speichern**.
 
-Im Menü oben rechts → „QR-Code". Im Tab **„Mein Code"** siehst du deinen aktuellen QR-Code mit deinem Namen und deiner Aregoland-ID darunter. Der Code läuft nach 10 Minuten ab — ein Countdown unter dem Code zeigt die Restzeit. Unter 60 Sekunden blinkt er orange, danach wird er unscharf und ein **Refresh-Button** erscheint. Tippe drauf, dann hast du einen neuen Code für 10 Minuten.
+**Scannen** — für alle Stufen offen. Die Kamera startet, du hältst einen fremden Code davor. Aregoland erkennt Aregoland-Kontakte (Name + AL-ID → „Kontakt hinzufügen"), Verknüpfungs-Codes (Kind/Verwalter), Web-Links und sonstigen Text.
 
-Mit **Teilen** schickst du den Code direkt an andere Apps (WhatsApp, Mail etc.) — der Empfänger bekommt einen Link, mit dem er dich als Kontakt hinzufügen kann.
+**Kurzcode statt QR:** Kann jemand keinen QR scannen (z.B. am Telefon), gibt es einen 6-stelligen Kurzcode zum Eintippen. Gilt 1 Stunde, nur einmal einlösbar.
 
-Mit **Als PNG herunterladen** speicherst du den Code als Bild.
+### Alter bestätigen (Alters-Verifizierung / FSK)
 
-### Einen QR-Code scannen
+Aregoland nutzt die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) zur **Altersverifikation**: du beweist „ich bin über 12/16/18", ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym; EUDI ist nur die staatliche Bestätigung, dass dahinter eine echte Person steht.
 
-Im QR-Bereich auf den Tab **„Scannen"** wechseln. Die Kamera startet automatisch. Halte den fremden Code vor die Linse — Aregoland erkennt:
+So bestätigst du dein Alter: Einstellungen → KONTO → **FSK Verifizierung**.
 
-* **Aregoland-Kontakte** — du siehst Namen + Aregoland-ID, kannst auf „Kontakt hinzufügen" tippen, fertig
-* **Kind-Link-Codes** — für die Einrichtung eines Kind-Kontos auf einem zweiten Gerät
-* **Web-Links** — werden im Browser geöffnet
-* **Anderes** — Aregoland zeigt den Inhalt als Text mit Kopier-Button
+1. Ist noch kein EUDI-Hash da, erscheint der Knopf **„EUDI Hash generieren"**. Solange die echte EU-Wallet noch nicht angebunden ist, **würfelt die App den Hash selbst** — du gibst **keine** Prüfnummer und **keinen** Hash von Hand ein. (Hinweis in der App: „EUDI Wallet wird ab 2026/2027 automatisch verbunden. Bis dahin: Hash hier generieren.")
+2. Dann **FSK-Stufe auswählen** (6 / 12 / 16 / 18) und **Bestätigen**.
+3. Deine Stufe gilt ab jetzt als verifiziert, die alters-passenden Funktionen schalten frei.
 
-### Kurzcode statt QR
+Die FSK-Stufen:
 
-Wenn jemand keinen QR-Code scannen kann (z.B. am Telefon), gibts auch einen 11-stelligen **Kurzcode**. Du erzeugst ihn beim Kontakt-Hinzufügen-Dialog, gibst ihn weiter, der andere tippt ihn ein. Gilt 1 Stunde, kann nur einmal eingelöst werden.
+| Stufe | Bedeutung | Was schaltet frei |
+|---|---|---|
+| **FSK 0** *(unbestätigt)* | Start-Stufe für alle neuen Konten | Soziale Funktionen (Menschen, Haus, Welt) sind gesperrt |
+| **FSK 6** | nach Selbst-Bestätigung | Kommunikation mit von Eltern freigegebenen Kontakten |
+| **FSK 12** | nach Selbst-Bestätigung | eigener QR-Code, erweiterte Räume |
+| **FSK 16** | nach Selbst-Bestätigung | soziale Profil-Felder, Bildschirm teilen |
+| **FSK 18** | nach Selbst-Bestätigung | volle Funktion |
 
-### Einstellungen anpassen
+**Für Kinder gilt dieselbe Linie wie für Erwachsene:** der Verwalter setzt **keine** FSK-Stufe für ein Kind — das Kind bestätigt selbst. Die FSK-Bestätigung gehört zur Person, nicht zur Verwalter-Rolle. Sobald EUDI-Wallets auch für Kinder verfügbar sind, läuft es über die echte EU-Wallet.
 
-Menü → „Einstellungen". Aufgeteilt in mehrere Tabs:
+### Einstellungen — Überblick
 
-**App** — Start-Bildschirm wählen, Dark Mode, Sprache (27 EU-Sprachen), Online-Status anzeigen, eigener Anruf-Server (für Fortgeschrittene).
+Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen durchsuchen") und der Avatar. Ganz unten steht die App-Version (z.B. „Version: 2e5f65e — 14.06.2026"). Die Einstellungen sind eine **Liste mit anklickbaren Zeilen**, gruppiert in vier Überschriften — jede Zeile öffnet eine eigene Unterseite:
 
-**Privatsphäre** — *Im Verzeichnis auffindbar* (an = du kannst per Suche gefunden werden), *Profil-Sichtbarkeit* (granular: wer sieht persönliche Daten, Adresse, Kontaktdaten, soziale Links — alle Kontakte, bestimmte Listen oder niemand), *Profil löschen* (Einmalaktion: alles weg).
+**KONTO**
+* **FSK Verifizierung** — Alter bestätigen (siehe oben)
+* **Geräte** — deine verknüpften Geräte verwalten
+* **Profile** — mehrere Profile anlegen und wechseln
 
-**Benachrichtigungen** — Push-Benachrichtigungen, Nachrichten, Anrufe, Töne — jeweils einzeln an/aus.
+**PRIVATSPHÄRE & SICHERHEIT**
+* **Datenschutz & Sicherheit** — enthält den Abschnitt „Daten löschen" (siehe unten)
+* **App-Sperre** — Biometrie oder PIN beim App-Start
+* **Backup & Wiederherstellung** — Backup erstellen, importieren, Konto wiederherstellen
 
-**Sicherheit & FSK** — siehe Bedienung → EUDI, hier hinterlegst du deine Altersstufe via EU-Wallet.
+**APP**
+* **App Einstellungen** — hier nur die **Sprache** (27 Sprachen)
+* **Farben & Darstellung** — Hell/Dunkel, Farben, Schrift u.v.m.
+* **Benachrichtigungen** — Push, Nachrichten, Anrufe, Töne, Aufgaben-Trigger, Ruhezeiten, und was in der Benachrichtigung erscheint
+* **Startseite** — was beim App-Start zuerst kommt
+* … sowie je eine Zeile pro Modul (Menschen, Alltag, Haus, Welt, Entdecken, Geld, Wolke) für die modul-eigenen Einstellungen
 
-**Backup** — siehe unten.
+**FAMILIE**
+* **Familie & Kinder** — Kind-Konten und Verwalter-Verknüpfung (siehe unten)
 
-**Abo & Speicher** — Auto-Verlängerung, Extra-Speicher buchen (10/25/50 GB), siehe `Bedienung/11 Geld.md`.
+Hinweis: Schalter wie „Öffentlich auffindbar", „Profil-Sichtbarkeit", „Online-Status anzeigen", „Blockierte Nutzer" und „eigener Anruf-Server" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite.
 
-**Familie** — Kind-Konten verwalten, siehe unten.
+### Startseite
 
-### Familien-Bereich (für Eltern)
+Einstellungen → APP → „Startseite". Drei ausklappbare Bereiche:
 
-Wenn du ein Kind-Konto eingerichtet hast, siehst du im Tab **„Familie"** eine Liste aller deiner Kinder. Pro Kind kannst du:
+* **Startseite** — welcher Bereich beim Start zuerst erscheint: Übersicht (Kachel-Übersicht) oder direkt ein Modul.
+* **Dashboard-Kacheln** — pro Kachel ein Schalter (zeigen/ausblenden) und ein Griff zum Sortieren. „Auf Standard zurücksetzen" stellt alle wieder her.
+* **Wetter-Anzeige** — welche Wetter-Werte du auf dem Wetter-Bildschirm siehst und in welcher Reihenfolge.
 
-* **Anrufe erlauben/sperren** — wenn aus, kann das Kind keine Anrufe machen oder empfangen
-* **Spitznamen-Änderung erlauben** — wenn aus, kann das Kind seinen Spitznamen nicht selbst ändern, du musst es übernehmen
+### Farben & Darstellung
 
-Mehr zu Kinderschutz und der Notfall-Anlaufstelle siehe `Bedienung/Kinderschutz.md`.
+Einstellungen → APP → „Farben & Darstellung". Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
 
-### Hilfe
+* **Hell oder Dunkel**
+* **Akzentfarbe** — acht Farben, Standard Blau
+* **Meine Themes** — eigene Farb-Sets speichern und übernehmen
+* **Theme teilen** — ein Farb-Set per QR/Code an andere weitergeben (selbst-enthalten, kein Server)
+* **Schriftgröße** und **Schriftart** (inkl. „Gut lesbar" und „Legasthenie")
+* **Hintergrundbild**, **Hintergrund- und Textfarbe** (dezenter Farbstich oder neutral)
+* **Ecken-Rundung**, **Dichte**, **Animationen**
+* **Auf Standard zurücksetzen**
 
-Der Hilfe-Bereich ist deine zentrale Anlaufstelle für alles wo du Unterstützung brauchst — Funktionen nicht verstehen, Frage haben, Bug melden, mit dem Aregoland-Team sprechen oder externe Hilfe brauchen.
+Du kannst nichts kaputtmachen: die App sorgt selbst dafür, dass alles gut lesbar bleibt (heller Hintergrund → dunklere Schrift, und umgekehrt).
 
-Du erreichst ihn über zwei Wege: im Header der App tippe auf das Drei-Punkte-Menü oben rechts → „Support", oder auf dem Startbildschirm die Support-Kachel. Beide führen ins selbe Hilfe-Center.
+### Familie & Kinderschutz
 
-**Sicherheits-FAQ lesen** *(live)*
+Einstellungen → FAMILIE → „Familie & Kinder". Der Bereich hat zwei Teile:
 
-Im Hilfe-Bereich findest du den Abschnitt „Sicherheits-FAQ" mit ehrlichen Antworten — geschrieben ohne Marketing-Sprache, inklusive der Grenzen die Aregoland nicht überwinden kann. Themen:
+* **Verknüpfte Kinder** — oben, mit Knopf „Kind hinzufügen". Hier siehst du deine Kinder und steuerst die Eltern-Einstellungen pro Kind.
+* **Elternteil verknüpfen** — darunter, „QR-Code scannen": *„Dein Elternteil zeigt dir einen QR-Code — du scannst ihn hier."* Das ist die Kind-Seite (ein Kind-Gerät verknüpft sich mit seinem Verwalter).
 
-* **Verschlüsselung & Mitlesen** — Kann Aregoland meine Chats mitlesen? Was passiert mit gelöschten Nachrichten? Wie sicher ist die Verschlüsselung? Werden offline-Nachrichten zwischengespeichert?
-* **Geräteschutz & Spyware** — Was ist, wenn mein Handy geklaut wird? Schützt Aregoland vor Pegasus oder staatlicher Überwachung?
-* **Konto-Löschen (Privacy)** — Was passiert mit meinen Daten? Was bleibt erhalten? Wie lange werden Server-Daten aufbewahrt? Was passiert bei Geräteverlust ohne EUDI? Wie funktioniert die automatische Löschung bei Inaktivität?
+**Eltern-Einstellungen pro Kind** (Kind antippen):
 
-Tippe auf eine Frage → Antwort klappt auf. Schritt-für-Schritt-Anleitungen zum Löschen findest du in der Sektion „Konto zurücksetzen oder lokal löschen" weiter unten — die FAQ erklärt das **Warum** und **Was bleibt**, die Bedienungs-Sektion das **Wie**.
+* **Benachrichtigungen** — wie das Kind benachrichtigt wird
+* **Sprache**
+* **Anrufe erlauben/sperren** — aus = das Kind kann keine Anrufe machen oder empfangen
+* **Spitzname** — du setzt ihn, oder erlaubst dem Kind, ihn selbst zu ändern (ab FSK 16 verwaltet das Kind ihn selbst)
+* **Startbildschirm**
+* **Sichtbare Kalender-Layer** — pro Haus, in dem du Mitglied bist, ob das Kind dessen Kalender-Layer sieht (Standard: alle deine Häuser sichtbar)
+* **Ruhezeiten** (Quiet Hours)
+* **Sichtbarkeit**
 
-**Eine Nachricht ans Aregoland-Team schreiben** *(live)*
+Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Echtzeit-Benachrichtigung**.
 
-Im Aregoland Official Raum gibt's den Tab „Support". Tippe rein, schreib deine Nachricht, sende ab. Das Aregoland-Team bekommt deine Nachricht als **Forgejo-Issue** im öffentlichen Repo `Aregoland/aregoland` reingestellt und antwortet zurück. Der Forgejo-Server steht in unserem Rechenzentrum — keine GitHub-Abhängigkeit, kein Microsoft-Konto, alles auf eigener Infrastruktur.
+**Die Grundprinzipien des Kinderschutzes:**
 
-**Anonym:** dein Konto-Bezug (Aregoland-ID) wird nie ins Issue geschrieben. Im Footer steht nur die App-Version, deine Plattform (Mobile/Android, Desktop/macOS, …) und deine Sprache — damit das Team weiß auf welcher Stelle du steckst, aber nicht wer du bist.
+* **Kind-Konten sind eigene Konten** — eigene AL-ID, eigene Schlüssel, eigenes Profil. Nicht „ein Eltern-Konto mit Kinder-Modus".
+* **Eltern (Verwalter) sind Helfer, nicht Eigentümer** — sie schalten frei, was das Kind darf, sehen aber **nicht** alles, was das Kind tut.
+* **Kind-Konten sind nie im öffentlichen Verzeichnis** — auch wenn der „auffindbar"-Schalter an ist, lehnt der Server es ab. Ein Fremder kann dein Kind nicht über die Suche finden.
+* **Eltern können Chats und Anrufe des Kindes nicht mitlesen/mithören** — die Verschlüsselung gilt auch dort. Aufnahmen brauchen die Zustimmung aller Teilnehmer.
+* **Die Notfall-Anlaufstelle des Kindes kann der Verwalter nicht sperren, nicht einsehen, nicht einschränken** — auch nicht „in dringenden Fällen". Das ist der einzige Bereich, in dem das Kind echte Privatsphäre gegenüber den Eltern hat. Begründung: Missbrauch kommt überwiegend aus dem nahen Umfeld; wäre die Anlaufstelle elternseitig kontrollierbar, wäre sie für das Kind wertlos.
 
-**Screenshot anhängen:** tippe auf 📎 neben dem Eingabefeld → Foto-/Galerie-Auswahl öffnet sich (auf dem Handy direkt die Kamera). Bis zu 5 Bilder pro Nachricht, max. 5 MB pro Bild. Die Bilder erscheinen als Vorschau über dem Eingabefeld; mit dem × löschst du eine Auswahl wieder bevor du sendest.
-
-**15-Minuten-Aggregation:** wenn du innerhalb von 15 Minuten eine zweite (oder dritte) Nachricht schickst, hängt sie als Kommentar an dein vorheriges Issue an statt ein neues zu öffnen — so bleibt der Faden zusammen. Nach 15 Minuten beginnt ein neues Issue.
-
-Du siehst eine Bestätigung mit der Issue-Nummer (klickbar — öffnet das Issue auf Forgejo). Wenn du zu schnell hintereinander schreibst, kommt eine Hinweismeldung („Bitte warte kurz") — das schützt vor Spam-Schleifen.
-
-**Hinweis-Banner:** beim ersten Aufruf des Support-Chats erscheint oben ein gelber Hinweis: „Issues sind öffentlich auf Forgejo sichtbar — keine sensiblen Daten in Text oder Screenshots." Mit dem × schließt du den Banner dauerhaft.
-
-**KI-Assistent fragen** *(geplant)*
-
-Der KI-Assistent ist eine kleine intelligente Sekretärin, die direkt auf deinem Gerät läuft — kein Cloud-Transfer, deine Fragen verlassen dein Handy nie. Wenn er kommt, kann er dir helfen mit:
-
-* **Funktionen erklären** — „Wie blockiere ich jemanden?", „Was passiert wenn ich das Konto zurücksetze?"
-* **Termine per Sprache anlegen** — du sagst „Morgen 15 Uhr Zahnarzt" und der Termin steht im Kalender mit dem richtigen Datum
-* **Slot-Empfehlungen für Termin-Anfragen** — bekommst du eine Terminanfrage, schaut der KI-Assistent in deinen Kalender und sagt z.B.: *„Elternsprechtag Frau Müller: ich empfehle Dienstag 14:20, dein Homeoffice ist da unterbrechbar. Zusagen?"* — du tippst Ja, fertig.
-* **Gegenvorschläge senden** — wenn keiner der angebotenen Slots passt, schlägt der KI-Assistent einen Gegen-Termin vor und schickt ihn auf Tippen
-* **Familien-Aufgabenverteilung vorschlagen** — der KI-Assistent schaut wer in der Familie wann frei ist und schlägt eine faire Verteilung von Terminen/Aufgaben vor (Endentscheidung bleibt bei den Eltern)
-
-Wann das kommt: später. Aregoland baut die Architektur heute schon so dass der KI-Assistent dann sauber ergänzt werden kann.
-
-**Bedienungsanleitung nachschlagen** *(geplant)*
-
-Wenn du in einer Kachel bist und den Hilfe-Button tippst, öffnet sich die passende Bedienungs-Sektion direkt — bist du in Anrufe, kriegst du Anrufe-Hilfe, bist du in Räume, Räume-Hilfe. Datenquelle: alle Texte die im `Bedienung/`-Ordner der Wissensbasis stehen, in 27 Sprachen verfügbar.
-
-**Externe Notfall-Hilfe erreichen** *(geplant, vor allem Kind-Konten)*
-
-Der Hilfe-Bereich enthält eine Liste vertrauenswürdiger externer Anlaufstellen:
-
-* Nummer gegen Kummer (116 111)
-* Telefonseelsorge (0800 111 0 111 / 0800 111 0 222)
-* Hilfe-Telefon Sexueller Missbrauch (0800 22 55 530)
-* Hilfe-Telefon Gewalt gegen Frauen (08000 116 016)
-* Kinderschutzbund, bke Online-Beratung, [U25] Suizidprävention, Weisser Ring
-* … pro EU-Land lokalisiert
-
-**Bei Kind-Konten gilt:** Eltern können diesen Bereich **nicht** blockieren, **nicht** einsehen, **nicht** einschränken. Bewusste Architektur — siehe Bedienung → Kinderschutz.
-
-### Backup erstellen
-
-Menü → „Einstellungen" → „Backup". Du siehst eine Vorschau aller Daten die gesichert werden:
-
-* Identität (Aregoland-ID + Schlüssel)
-* Kalender und Zeitblöcke
-* Einstellungen
-* Blockierliste
-* Räume, in denen du bist
-* Profil
-* FSK-Stufe und Abo
-* Kind-Profile
-* Chats *(nur wenn du das aktivierst — kann groß werden)*
-
-Tippe auf **Backup-Datei erstellen**. Aregoland erkennt automatisch:
-
-* **Wenn du EUDI-verifiziert bist** (Szenario A): Schlüssel wird aus deinem EUDI-Hash und deiner Aregoland-ID abgeleitet. Du musst dir nichts merken — beim Wiederherstellen brauchst du nur dieselbe EUDI-Wallet.
-* **Wenn du keine EUDI hast** (Szenario B): du wirst aufgefordert, ein **Backup-Passwort** zu setzen. **Merk es dir gut** — ohne das Passwort gibts kein Wiederherstellen, nicht mal Aregoland kann es entschlüsseln.
-
-Die Backup-Datei wird heruntergeladen, Endung `.aregoland`. Verschlüsselt mit AES-256, militärischer Standard.
-
-### Cloud-Backup *(nur mit Abo)*
-
-Mit aktivem Abo kannst du dein Backup automatisch in der Cloud speichern lassen — verschlüsselt natürlich. Aregoland nutzt dafür Hetzner-Server in Deutschland (DSGVO). Wenn dein letztes Backup älter als 24 Stunden ist, wird im Hintergrund ein neues hochgeladen. Damit hast du immer eine aktuelle Kopie, falls dein Gerät kaputt geht.
-
-### Backup wiederherstellen
-
-In den Einstellungen → „Backup" → „Aus Datei wiederherstellen". Wähle deine `.aregoland`-Datei aus, gib deine Aregoland-ID + EUDI-Hash oder Passwort ein, fertig. Die Daten werden lokal zurückgeschrieben. **Achtung:** vorhandene Daten werden überschrieben — Aregoland warnt vorher.
-
-Mehr zur Wiederherstellung im Welcome-Flow siehe `Bedienung/3 Willkommen.md`.
-
-### Mehrere Geräte verwenden
-
-Aregoland kann auf mehreren Geräten gleichzeitig laufen — Handy + Tablet + Laptop, alle synchron. Beide Geräte teilen sich denselben EUDI-Hash, aber jedes hat seine eigene Aregoland-ID und seinen eigenen Schlüssel. Server schickt jede Nachricht nur einmal — eines deiner Geräte empfängt, der Rest wird per P2P direkt von Gerät zu Gerät synchronisiert.
-
-**Neues Gerät hinzufügen:**
-1. Auf dem neuen Gerät die Aregoland-App öffnen → „Konto wiederherstellen".
-2. Den EUDI-Hash eingeben (denselben wie auf deinem ersten Gerät).
-3. Aregoland zeigt deine bestehenden Geräte an. Wähle „Dieses Gerät hinzufügen".
-4. Fertig — auf dem alten Gerät erscheint das neue in „Einstellungen → Geräte".
-
-**Gerät verloren oder defekt?** Im selben Dialog auf das verlorene Gerät tippen → „Ablösen". Damit ist der Schlüssel des verlorenen Geräts ungültig, niemand kann mehr in deinem Namen damit etwas senden.
-
-**Geräte verwalten:** Einstellungen → „Geräte". Du siehst alle deine Geräte mit Online-Status, kannst sie umbenennen, das primäre Gerät umstellen oder einzelne Geräte entfernen. Das primäre Gerät ist das, an das der Server zuerst zustellt — wenn es offline ist, fällt der Server automatisch auf eines deiner anderen Geräte zurück.
-
-**Was wird zwischen Geräten synchronisiert?** Aktuell: Kontakte und Blocklist. Kalender, Räume, Profil-Felder und Chat-Verlauf folgen schrittweise. Sync läuft Ende-zu-Ende verschlüsselt — der Aregoland-Server sieht nur, dass deine Geräte miteinander reden, nicht was.
-
-### Mehrere Profile verwenden
-
-Manchmal willst du Privates und Arbeit getrennt halten — oder ein Künstler-Profil neben deinem Privat-Konto führen. Aregoland kennt das als „Profile". Jedes Profil hat seine eigene Aregoland-ID, eigene Kontakte, eigene Räume. Nach außen sieht jedes Profil aus wie eine eigenständige Identität — niemand kann sehen, dass mehrere Profile zur selben Person gehören.
-
-**Neues Profil erstellen:** Einstellungen → „Profile" → „Neues Profil erstellen" → einen internen Namen vergeben (nur du siehst ihn). Aregoland erzeugt einen frischen Schlüssel und eine neue Aregoland-ID. Die App lädt anschließend neu — du bist im neuen Profil.
-
-**Zwischen Profilen wechseln:** Beim App-Start mit mehr als einem Profil zeigt Aregoland einen kleinen Auswahl-Dialog. Während der Sitzung kannst du jederzeit über Einstellungen → „Profile" wechseln, oder über den lila Profil-Chip oben rechts in den Einstellungen direkt zur Profile-Liste springen.
-
-**Was bleibt pro Profil getrennt?** Alles außer Dark-Mode-Schalter und Sprache. Kontakte, Räume, Kalender, Identität, Backups — alles ist pro Profil eigenständig. Du kannst keine Information versehentlich zwischen Profilen leaken.
-
-**Profil löschen:** In der Profile-Liste auf das Profil tippen → „Löschen" (nur möglich wenn nicht aktiv). Der Server-Eintrag verschwindet, externe Kontakte verlieren die Verbindung — unwiderruflich.
-
-### Geheim-Profil verstecken
-
-Bei abgespaltenen Profilen kannst du auf „Verstecken" tippen — das Profil ist dann im Profil-Auswahl-Dialog beim App-Start nicht mehr sichtbar. Nur in der Profile-Liste der Einstellungen siehst du es weiterhin, damit du den Schalter wieder umlegen kannst.
-
-**Zur Reaktivierung („Sichtbar machen")** verlangt Aregoland die Eingabe deines EUDI-Hashes. Der Vergleich passiert lokal auf dem Gerät — dein Hash wird nicht ans Backend gesendet.
-
-**Wichtig zu wissen:**
-* Geheim-Profile leben ausschließlich auf dem Gerät, auf dem du sie erstellt hast. Andere Geräte deines Kontos bekommen davon nichts mit — kein Eintrag, keine Daten, keine Spur.
-* Wenn jemand dein Gerät beschlagnahmt und forensisch auswertet: auf einem Nicht-Home-Gerät findet er nichts vom Geheim-Profil. Auf dem Home-Gerät selbst hängt der Schutz von der Geräte-PIN/Biometrie ab.
-* Aregoland-Server sieht nur, dass es eine abgespaltene Aregoland-ID gibt (nötig fürs Routing) — er weiß aber nicht, dass sie versteckt ist, wer sie sieht und wem sie gehört.
-
-Klassischer Anwendungsfall: Whistleblower-Konto auf einem Zweitgerät in einem anderen Land, Hauptkonto auf dem Handy. Auf dem Handy gibt es keinen Hinweis auf das Whistleblower-Konto. Bei Beschlagnahme des Handys läuft die forensische Auswertung ins Leere.
+**Wenn das Kind 18 wird:** die EUDI-Verifizierung macht aus dem verwalter-geschützten Konto ein eigenständiges Erwachsenen-Konto — alte AL-ID bleibt, FSK wird angehoben, die Verwalter-Verknüpfung wird gelockert.
 
 ### App-Sperre einschalten (Biometrie oder PIN)
 
-Standardmäßig fragt Aregoland niemanden, wenn du die App öffnest — du landest direkt drin. Wenn du eine zusätzliche Hürde haben willst (zum Beispiel, falls jemand dein entsperrtes Handy in die Hand bekommt), kannst du in den Einstellungen eine App-Sperre einschalten. Sie ist freiwillig — wer sie nicht will, lässt es einfach.
+Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt drin. Wer eine zusätzliche Hürde will, schaltet in Einstellungen → PRIVATSPHÄRE & SICHERHEIT → **App-Sperre** Biometrie und/oder PIN ein:
 
-So funktioniert's:
+* **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie (nur wenn das Gerät es anbietet).
+* **PIN** — mindestens 4 Ziffern, verschlüsselt auf dem Gerät gespeichert (nie im Klartext).
 
-1. Einstellungen → „Privatsphäre & Sicherheit" → „App-Sperre".
-2. Wähle, was du nutzen willst:
-   * **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie. Funktioniert nur, wenn dein Gerät das anbietet. Beim Einschalten musst du dich einmal bestätigen, damit Aregoland weiß, dass es klappt.
-   * **PIN** — du vergibst eine eigene PIN, mindestens 4 Ziffern. Aregoland speichert sie verschlüsselt auf deinem Gerät (kein Klartext, nirgends).
-3. Du kannst auch beides gleichzeitig einschalten — dann hast du beim Start sowohl die Biometrie-Bestätigung als auch die PIN als Alternative.
+Wichtig: Die Sperre wirkt **nur auf diesem Gerät**. **Kein Reset über den Server** — vergisst du die PIN ohne Biometrie, hilft nur „Lokal löschen" + Wiederherstellung über EUDI-Hash oder Backup. Und: die App-Sperre ist eine Geräte-Hürde, **kein** Identitäts-Schutz — wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem ans Konto.
 
-Beim nächsten App-Start blockiert Aregoland die Oberfläche, bis du dich bestätigt hast. Hast du Biometrie an, versucht die App das automatisch. Geht das schief oder hast du es ausgeschaltet, kannst du die PIN über das Ziffern-Pad eingeben.
+### Backup & Wiederherstellung
 
-Wichtig:
+Backup lebt in Mein Konto: Einstellungen → PRIVATSPHÄRE & SICHERHEIT → **Backup & Wiederherstellung**. Dort gibt es:
 
-* **Nur dieses Gerät.** Die App-Sperre wirkt lokal — andere Geräte unter deinem Konto sind davon unberührt. Wenn du auch dort eine Sperre willst, schalte sie dort separat ein.
-* **Wenn du die PIN vergisst:** Unten auf dem Sperr-Bildschirm gibt es den Knopf „Ich komme nicht mehr rein". Dahinter gibst du deinen EUDI-Nachweis ein — denselben, mit dem du auch dein Konto wiederherstellst. Gehört er zu deinem Konto, wird die App-Sperre auf diesem Gerät entfernt und du kommst wieder rein; danach kannst du in den Einstellungen eine neue PIN setzen. Deine Daten bleiben dabei alle erhalten — nichts wird gelöscht. **Nur dein eigener Nachweis öffnet die Sperre, niemand sonst** — kein Mitarbeiter, kein Kontakt, keine Hintertür. Der Preis dafür: Verlierst du deinen EUDI-Nachweis, kann dich auch niemand mehr reinlassen.
-* **Kein Identitäts-Faktor.** Die App-Sperre ist eine Geräte-Hürde, kein Identitäts-Schutz. Wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem an dein Konto. Für den Identitäts-Schutz gibt es den Hardware-Schlüssel (siehe „Mehrere Geräte verwenden") und EUDI.
+* **Backup erstellen** — eine verschlüsselte `.aregoland`-Datei. Die Verschlüsselung passiert auf deinem Gerät; Aregoland-Server sehen nur unlesbaren Salat.
+* **Backup importieren** — eine `.aregoland`-Datei zurückspielen.
+* **EUDI-Wallet-Wiederherstellung** — ein Konto über den EUDI-Hash auf diesem Gerät wiederherstellen (der Weg, der **nicht** im Willkommen-Screen sitzt).
+* **Alle Daten exportieren** — JSON-Export nach Art. 20 DSGVO.
+* **DSGVO Re-Import**.
 
-### Konto zurücksetzen oder lokal löschen
+Was im Backup steckt: Identität, Kalender, Einstellungen, Blockliste, Räume, Profil, FSK, Kind-Profile. Chats nur, wenn du den Schalter anmachst (sie können groß werden).
 
-In den Einstellungen ganz unten gibt es einen rot umrandeten Bereich „Gefahrenzone". Dort sitzen zwei Knöpfe — sie sehen ähnlich aus, machen aber etwas grundlegend Anderes. Bitte ruhig lesen, bevor du tippst.
+**Backup-Passwort:** Hast du keinen EUDI-Hash, ist das Backup-Passwort der einzige Schlüssel. Verlierst du es, sind die Daten weg — Aregoland kann es nicht zurücksetzen (by Design).
 
-**1. Lokal löschen — App-Cache leeren, Konto bleibt** *(gelber Knopf)*
+### Mehrere Geräte verwenden
 
-Das ist der harmlose der beiden Knöpfe. Er räumt nur die App-Daten auf deinem aktuellen Gerät weg — Chats, Kontakte, Kalender, Profil-Texte, alles was lokal liegt. Deine Aregoland-ID, dein EUDI-Hash und dein Abo bleiben unangetastet auf dem Server.
+Aregoland läuft auf mehreren Geräten gleichzeitig. Sie teilen denselben EUDI-Hash und dieselbe AL-ID, aber jedes hat eigene Geräte-ID und eigenen Schlüssel. Der Server stellt jede Nachricht nur einmal zu (an dein primäres Gerät, sonst an ein anderes); zwischen deinen Geräten läuft die Synchronisation per P2P, Ende-zu-Ende verschlüsselt.
 
-So funktioniert's:
+**Neues Gerät hinzufügen:** auf dem neuen Gerät über Backup & Wiederherstellung den EUDI-Hash eingeben → bestehende Geräte erscheinen → „Dieses Gerät hinzufügen". **Gerät verloren?** In der Geräte-Liste auf das verlorene Gerät → „Entfernen" (oder „Ablösen") — nur diese eine Geräte-ID wird ungültig, die anderen laufen weiter.
 
-1. Einstellungen → ganz nach unten zur Gefahrenzone scrollen.
-2. Auf „Lokal löschen" tippen.
-3. Einmal bestätigen („App-Cache wirklich leeren?").
-4. Die App lädt automatisch neu. Du landest direkt im Dashboard — erstmal leer.
-5. Im Hintergrund holt Aregoland deine Daten wieder rein, wie nach einer längeren Offline-Phase: Kontakte, Räume, Kalender, Cloud-Backup *(wenn du Abo hast)* füllen sich nach und nach.
+**Geräte verwalten:** Einstellungen → KONTO → „Geräte" — alle Geräte mit Online-Status, umbenennen, Hauptgerät umstellen, einzelne entfernen.
 
-Wann nutzen?
+### Mehrere Profile verwenden
 
-* Die App fühlt sich langsam oder verklemmt an — du willst „einmal neu aufsetzen, aber nichts verlieren".
-* Du gibst dein Gerät kurz aus der Hand und willst zwischendurch nichts Lesbares draufhaben.
-* Ein Bug — Support sagt „bitte Cache leeren und neu starten".
+Privates und Arbeit getrennt halten? Aregoland kennt „Profile". Jedes Profil hat eigene AL-ID, eigene Kontakte, eigene Räume — nach außen wie eine eigenständige Identität; niemand sieht, dass mehrere Profile zur selben Person gehören.
 
-Wichtig: Spracheinstellung und Dark-Mode bleiben erhalten, damit du nach dem Reload nicht erst alles wieder einstellen musst. Profil-Auswahl (bei mehreren Profilen) wird zurückgesetzt — du landest im persönlichen Hauptprofil.
+**Neues Profil:** Einstellungen → KONTO → „Profile" → „Neues Profil erstellen" → internen Namen vergeben (nur du siehst ihn). **Wechseln:** beim App-Start (bei mehr als einem Profil) oder jederzeit über die Profile-Liste; bei mehreren Profilen erscheint im Einstellungs-Header auch ein Profil-Chip, der in die Profile-Liste führt. Pro Profil getrennt ist **alles** außer Dark-Mode und Sprache.
 
-**2. Konto zurücksetzen — endgültig** *(roter Knopf)*
+### Daten löschen (Konto zurücksetzen / lokal löschen / Profildaten)
 
-Das ist der richtige Lösch-Knopf. Tippst du den, ist dein Konto **weg** — auf allen deinen Geräten, auf dem Server, samt Abo. Nicht wiederherstellbar.
+In Einstellungen → PRIVATSPHÄRE & SICHERHEIT → **Datenschutz & Sicherheit** gibt es den Abschnitt **„Daten löschen"** mit drei Zeilen. Sie sehen ähnlich aus, machen aber sehr Unterschiedliches — bitte ruhig lesen, bevor du tippst.
 
-Was genau passiert:
+**Lokal löschen — App-Cache leeren, Konto bleibt.** Räumt nur die App-Daten auf **diesem** Gerät weg (Chats, Kontakte, Kalender, Profil-Texte). AL-ID, EUDI-Hash und Abo bleiben auf dem Server. Nach dem Bestätigen lädt die App neu und holt deine Daten nach und nach wieder rein. Sprache und Dark-Mode bleiben erhalten. Gut bei „App fühlt sich verklemmt an" oder „Gerät kurz aus der Hand geben".
 
-* Alle Aregoland-IDs unter deinem EUDI-Hash werden auf dem Server gelöscht (also alle deine verknüpften Geräte gleichzeitig).
-* Dein Abo wird gekündigt — Auto-Verlängerung aus, kein neuer Abbuchungs-Versuch.
-* Dein Push-Token wird vom Server entfernt — keine Benachrichtigungen mehr.
-* Dein Cloud-Backup (Hetzner, Deutschland) wird gelöscht.
-* Räume, in denen du Gründer warst, werden mit aufgelöst. Räume, in denen du nur Mitglied warst, bleiben — du fliegst nur raus.
-* Andere Geräte unter deiner EUDI-Wallet, die gerade online sind, bekommen einen sofortigen „Konto gelöscht"-Hinweis und räumen sich selbst auf. Offline-Geräte merken es beim nächsten Start.
+**Konto zurücksetzen — endgültig.** Dein Konto ist danach **weg** — auf allen Geräten und auf dem Server, nicht wiederherstellbar. Alle Geräte-IDs unter deinem EUDI-Hash werden gelöscht, das Push-Token entfernt, Räume in denen du Gründer warst aufgelöst. Zweistufige Bestätigung; **online erforderlich** (offline ist der Knopf grau). Willst du Daten behalten, mach **vorher** ein Backup. Deine Geräte-IDs sind danach 30 Tage gesperrt, dann „vergessen".
 
-So funktioniert's:
+**Profildaten löschen.** Löscht nur dein lokales Profil-Objekt (Foto, Name, Adressen, Links). AL-ID und Konto bleiben. Eine reine Datenschutz-Aktion.
 
-1. Einstellungen → ganz nach unten zur Gefahrenzone scrollen.
-2. Auf „Konto zurücksetzen" tippen.
-3. **Erste Bestätigung**: „Konto wirklich zurücksetzen? Endgültig, Abo gekündigt, alle Geräte werden aufgelöst." — auf den roten Bestätigen-Knopf tippen.
-4. **Zweite Bestätigung**: nochmal als Sicherheitsschranke. Erst hier wird wirklich ausgelöst.
-5. Die App schickt den Lösch-Befehl ans Aregoland-Backend (Hetzner, Deutschland). Sobald der Server bestätigt: lokale Daten weg, Welcome-Bildschirm.
+**Wenn die App weg ist** (Gerät verloren, kein zweites verknüpftes Gerät): Konto per E-Mail an `support@aregoland.de` löschen lassen.
 
-Wichtig:
+**Automatische Aufräumung bei Inaktivität:** ohne EUDI nach **180 Tagen** ohne Heartbeat, mit EUDI nach **365 Tagen** — dann wird das Konto still gelöscht (kein Push, keine Mail vorher). Heartbeat = einfach die App auf irgendeinem deiner Geräte öffnen.
 
-* **Online erforderlich.** Wenn du offline bist, ist der rote Knopf grau. Begründung: ein Konto-Reset ohne Server-Bestätigung würde nur lokale Daten löschen, während Server-Eintrag und Abo weiterlaufen — das wäre keine echte Löschung.
-* **Nicht rückgängig.** Es gibt keinen „Konto wiederherstellen"-Knopf nachher. Wenn du Daten behalten willst, mach **vorher** ein lokales Backup *(Einstellungen → Backup → Backup-Datei erstellen)*.
-* **Aregoland-ID ist 30 Tage gesperrt**, danach wieder frei für andere — aber niemand kann sie zurückgewinnen.
+### Hilfe
 
-**Was, wenn die App weg ist? — Konto über Support löschen**
+Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat vier Knöpfe: **Support-Chat**, **Bedienung**, **Sicherheit**, **Notfall**.
 
-Wenn dein Gerät verloren oder kaputt ist und du **kein** zweites verknüpftes Gerät hast, kannst du das Konto nicht selbst per Klick löschen. In dem Fall schreibst du eine E-Mail an `support@aregoland.de` — wir prüfen und löschen manuell.
+**Support-Chat** — eine Nachricht ans Aregoland-Team. Sie wird als **Forgejo-Issue** im öffentlichen Repo `Aregoland/aregoland` angelegt (eigene Infrastruktur, kein GitHub/Microsoft). **Anonym:** deine AL-ID wird nie ins Issue geschrieben, nur App-Version + Plattform + Sprache stehen im Footer. Du kannst bis zu 5 Screenshots anhängen (max. 5 MB pro Bild). Schreibst du innerhalb von 15 Minuten erneut, hängt es als Kommentar ans selbe Issue. **Achtung:** Issues sind weltweit öffentlich lesbar — keine Passwörter, keine echten Personendaten, keine sensiblen Screenshots.
 
-### Gerät als geklaut melden
+**Bedienung** — öffnet diese Bedienungsanleitung direkt in der App.
 
-Wenn du dein Handy verloren oder dir wurde es geklaut, willst du **nicht** dein ganzes Konto zurücksetzen — sondern nur diese eine Aregoland-ID auf dem fremden Gerät unbrauchbar machen. Andere Geräte (PC, Tablet) sollen weiterlaufen, Abo bleibt aktiv, dein EUDI-Hash bleibt.
+**Sicherheit** — die Sicherheits-FAQ mit ehrlichen Antworten (Verschlüsselung, gelöschte Nachrichten, Geräteverlust, Konto-Löschen).
 
-So funktioniert's vom PC oder Tablet aus:
+**Notfall** — eine Liste vertrauenswürdiger externer Anlaufstellen, sortiert nach Themen; ein Tipp auf die Nummer ruft direkt an. Zum Beispiel:
+* **Akuter Notfall:** Polizei 110, Rettungsdienst/Feuerwehr 112, Giftnotruf
+* **Seelische Krise & Suizid:** Telefonseelsorge 116 123 / 0800 1110111, U25 Online-Beratung, Deutsche Depressionshilfe
+* **Nummer gegen Kummer** (116 111), Hilfe-Telefon Sexueller Missbrauch, Hilfe-Telefon Gewalt gegen Frauen, Weisser Ring — pro EU-Land lokalisiert.
 
-1. Mein Konto → Einstellungen → „Geräte verwalten".
-2. In der Geräteliste das verlorene Gerät finden (Name + Online-Status helfen, du findest es).
-3. Auf den roten Knopf „Als geklaut melden" tippen.
-4. Zweistufige Bestätigung „Dieses Gerät wurde gestohlen, Aregoland-ID sofort sperren" → bestätigen.
-5. Der Server löscht **nur diese eine Aregoland-ID**. Deine anderen Geräte bleiben unberührt, das Abo läuft weiter, dein EUDI-Hash bleibt.
-6. Wenn das geklaute Gerät jemals online geht: es merkt, dass seine ID nicht mehr existiert, und räumt sich selbst auf. Vorher (offline) ist es leer-aussehend lesbar — Schutz hängt von deiner Geräte-PIN ab.
+**Bei Kind-Konten gilt:** der Verwalter kann den Notfall-Bereich **nicht** sperren, einsehen oder einschränken (siehe „Familie & Kinderschutz"). Hilfe-Aufrufe werden nicht protokolliert.
 
-Wann „Als geklaut melden" statt „Konto zurücksetzen"?
-
-* Du hast **andere Geräte** und willst sie weiter benutzen → Geklaut-Meldung.
-* Du hattest nur **dieses eine Gerät** → kein Unterschied in der Wirkung, aber dann hast du auch keine zweite Stelle, von der du melden könntest. In dem Fall: per Support-E-Mail.
-
-### Automatische Aufräumung bei Inaktivität (Auto-Cleanup)
-
-Aregoland räumt Konten still auf, wenn lange nichts mehr passiert ist. Kein Push, keine Mail vorher — die App vergisst still.
-
-* **14 Tage** ohne einen einzigen Heartbeat von irgendeinem deiner Geräte → das Abo-Auto-Renewal wird abgeschaltet. Das Konto bleibt, du kannst zurückkommen, das Abo ist nur abbestellt.
-* **90 Tage** ohne Heartbeat → das komplette Konto wird gelöscht (gleicher Pfad wie der manuelle Reset).
-
-Was zählt als Heartbeat: einfach die App auf irgendeinem deiner Geräte öffnen. Sie pingt im Hintergrund den Server an, das reicht.
-
-Bei mehreren Geräten unter einer EUDI-Wallet zählt das **Gerät, das am längsten online war**. Solange mindestens ein Gerät regelmäßig erreichbar ist, läuft kein Timer.
-
-Wenn du nach Tag 90 mit einem alten Gerät online gehst und dein Konto wurde aufgeräumt: kurzer Hinweis „Dieses Konto wurde gelöscht", App wird zurückgesetzt, du landest im Welcome-Flow. Du kannst dann ein neues Konto anlegen — entweder mit derselben EUDI-Wallet oder neu.
-
-### Mehr Infos in der App
-
-In den Einstellungen → Gefahrenzone steht unter den beiden Knöpfen ein „Mehr Infos zum Löschen"-Link. Tippst du den, öffnet sich genau diese Bedienungsanleitung direkt in der App — auch offline. Du brauchst keinen Browser-Tab.
+*(Ein lokaler KI-Assistent als Sekretärin/Support-Hilfe ist geplant, aber noch nicht da — er soll später direkt auf dem Gerät laufen, ohne dass Fragen das Handy verlassen.)*
 
 ## Wichtig zu wissen
 
-* **Profil ist lokal:** dein Profil-Objekt liegt nur auf deinem Gerät. Aregoland synchronisiert nicht das ganze Profil. Nur wenige Felder (Anzeigename, Public Key, Aregoland-ID) gehen ins Verzeichnis — und auch nur wenn du das angeschaltet hast.
-* **Aregoland-ID ist unveränderlich:** dein Vorname/Nachname kannst du jederzeit ändern, deine Aregoland-ID nicht. Sie identifiziert dich dauerhaft.
-* **QR-Code Ablauf nach 10 Minuten:** Sicherheitsmaßnahme. Wer den Code geteilt hat und das Display offen liegen lässt, verhindert dass jemand den Code Stunden später noch einfängt.
-* **Discoverable und Kinder:** Kind-Konten sind **immer** nicht im Verzeichnis auffindbar, egal was der Toggle sagt. Das wird vom Server erzwungen.
-* **Profil-Sichtbarkeit:** Auch wenn du jemanden als Kontakt hast — wenn du z.B. „Adresse: Niemand" gesetzt hast, sieht selbst dein Kontakt deine Adresse nicht. Du entscheidest pro Kategorie.
-* **Backup-Passwort:** Wenn du keinen EUDI-Hash hast, ist das Backup-Passwort der einzige Schlüssel. Verlierst du es, sind deine Daten weg. Aregoland kann es nicht zurücksetzen — by Design.
-* **Cloud-Backup nur mit Abo:** ohne Abo kannst du jederzeit ein Backup erstellen und selber abspeichern (Datei runterladen). Cloud-Speicher kostet Strom und Festplatte, das deckt das Abo ab.
-* **Support-Chat ist öffentlich:** deine Nachricht ans Team wird als Forgejo-Issue im öffentlichen Open-Source-Repo gespeichert — anonym (kein Aregoland-ID-Bezug). Trotzdem: schreibe keine Passwörter, keine echten Personendaten, keine sensiblen Screenshots — alle Inhalte sind weltweit lesbar.
-* **KI-Assistent läuft lokal:** Aregoland sieht nie, was du den KI-Assistenten fragst. Das ist anders als bei Siri/Alexa/Google Assistant — die schicken alles in die Cloud.
-* **Notfall-Anlaufstelle nicht von Eltern kontrollierbar:** der Verwalter eines Kind-Kontos hat absichtlich keinen Einblick in diese Funktion — das ist die einzige Stelle wo das Kind echte Privatsphäre gegenüber Eltern hat. Begründung: Missbrauch kommt überwiegend aus dem nahen Familien-/Bekanntenkreis, deshalb braucht das Kind einen Kanal der nicht von Eltern kontrolliert wird.
-* **Lokal löschen ≠ Konto zurücksetzen:** Verwechselt die Buttons nicht. Lokal löschen ist harmlos (Konto bleibt). Konto zurücksetzen ist endgültig.
-* **30 Tage Sperre nach Konto-Reset:** Verhindert, dass jemand Anderes versehentlich (oder absichtlich) deine alte Identität übernimmt. Nach 30 Tagen ist die ID „offiziell vergessen".
+* **Profil ist lokal:** dein Profil liegt nur auf deinem Gerät. Nur wenige Felder (Anzeigename, Public Key, AL-ID) gehen ins Verzeichnis — und auch nur, wenn du das angeschaltet hast.
+* **AL-ID ist unveränderlich:** Name kannst du jederzeit ändern, die AL-ID nicht.
+* **EUDI-Hash ist Einweg:** aus dem Hash kann niemand deinen Klarnamen herleiten — auch Aregoland nicht. Der Server speichert nur den Hash und die Altersstufe, nie deinen Namen.
+* **Briefkasten-Prinzip:** missbraucht jemand Aregoland für eine Straftat, gibt Aregoland auf rechtlich gültige Anfrage nur den EUDI-Hash heraus; die reale Identität löst allein die staatliche EUDI-Authority auf (auf richterliche Anordnung). Aregoland ist „Briefkasten", nicht „Ermittler".
+* **Kind-Konten sind immer nicht auffindbar** — vom Server erzwungen, egal was der Schalter sagt.
+* **Lokal löschen ≠ Konto zurücksetzen:** Lokal löschen ist harmlos (Konto bleibt), Konto zurücksetzen ist endgültig.
+* **Support-Chat ist öffentlich:** anonym (kein AL-ID-Bezug), aber weltweit lesbar — nichts Sensibles reinschreiben. Für Sensibles `support@aregoland.de`.
+* **Notfall-Anlaufstelle nicht von Eltern kontrollierbar** — bewusst, weil Missbrauch überwiegend aus dem nahen Umfeld kommt.
 
 ## Häufige Fragen
 
-Kann ich mehrere Telefon-Nummern oder E-Mail-Adressen angeben?
-Ja, beliebig viele. Pro Eintrag wählst du Typ (Telefon/Handy/E-Mail/Fax) und Label (Privat/Arbeit/Schule/Sonstiges). Das gleiche gilt für Adressen und soziale Links.
+**Ich habe nichts „erstellt" — habe ich trotzdem ein Konto?**
+Ja. Das Konto entsteht beim ersten App-Start automatisch (siehe `Bedienung/3 Willkommen.md`). Du erkennst es an deiner AL-ID unter „Mein Konto → Profil".
 
-Sehen meine Kontakte automatisch alles aus meinem Profil?
-Nein, nur was du freigegeben hast. In Einstellungen → Privatsphäre stellst du pro Kategorie ein: alle Kontakte / bestimmte Listen / niemand. Standard ist „alle Kontakte" für Persönliches und „niemand" für sensible Daten.
+**Wie bestätige ich mein Alter, wenn ich gar keine EU-Wallet habe?**
+Solange die echte EU-Wallet noch nicht angebunden ist, generiert die App den EUDI-Hash zum Testen selbst — du wählst nur die Stufe (6/12/16/18). Sobald die EU-Wallet verfügbar ist, läuft es darüber.
 
-Mein Kind soll seinen Spitznamen selbst wählen dürfen — wie?
-Einstellungen → Familie → Kind auswählen → „Spitzname selbst ändern" einschalten. Das Kind sieht dann den Spitzname-Bereich in seinem Profil, kann ihn ändern, und du bekommst eine Echtzeit-Benachrichtigung wenn es passiert.
+**Sehen meine Kontakte automatisch alles aus meinem Profil?**
+Nein, nur was du freigegeben hast. Die Sichtbarkeit pro Kategorie stellst du in Einstellungen → Menschen ein (alle Kontakte / bestimmte Listen / niemand).
 
-Was ist der Unterschied zwischen QR-Code und Kurzcode?
-QR-Code = Kamera-Scan, schnell wenn ihr beieinander seid. Kurzcode = 11 Zeichen zum Eintippen, gut wenn ihr telefoniert oder die andere Person keinen Scanner aufmachen kann. Beide leisten dasselbe: Kontakt hinzufügen.
+**Mein Kind soll seinen Spitznamen selbst wählen — wie?**
+Einstellungen → Familie & Kinder → Kind auswählen → Spitzname-Einstellung. Ab FSK 16 verwaltet das Kind ihn ohnehin selbst. Änderungen bekommst du als Echtzeit-Benachrichtigung.
 
-Was passiert wenn ich „Profil löschen" tippe?
-Dein lokales Profil-Objekt wird gelöscht — Foto, Name, Adressen, soziale Links, alles. Deine Aregoland-ID und dein Konto bleiben aber bestehen. Es ist eine Privacy-Aktion, kein Konto-Löschen.
+**Wie lösche ich mein gesamtes Konto?**
+Einstellungen → Datenschutz & Sicherheit → „Daten löschen" → „Konto zurücksetzen" (zweistufige Bestätigung). Ohne App-Zugang: per E-Mail an `support@aregoland.de`.
 
-Wie lösche ich mein gesamtes Konto?
-Direkt in der App: Einstellungen → ganz nach unten zur Gefahrenzone → „Konto zurücksetzen" (roter Knopf, zweistufige Bestätigung). Damit sind Aregoland-ID, Abo, Cloud-Backup und alle verknüpften Geräte sofort weg. Mehr dazu in der Sektion „Konto zurücksetzen oder lokal löschen" weiter oben. Wenn du keinen App-Zugang mehr hast (Gerät verloren, keine andere Verknüpfung): per E-Mail an `support@aregoland.de`.
+**Ich habe „Konto zurücksetzen" gedrückt und sehe eine Fehlermeldung — sind meine Daten weg?**
+Nein. Bei Server-Fehler bleibt der Dialog im Fehler-Zustand und lokal wird **nichts** angefasst. Erst wenn der Server-Cleanup durchging, werden lokale Daten gelöscht.
 
-Was ist EUDI und wofür der Hash?
-Die EU Digital Identity Wallet ist die offizielle EU-Identitäts-App, die ab 2026/27 für alle EU-Bürger verfügbar wird. Aregoland nutzt sie für Altersverifikation (FSK 12/16/18) — du beweist dein Alter, ohne deinen echten Namen preisgeben zu müssen. Der Hash ist eine Einweg-Prüfnummer, mit der dein Backup-Schlüssel berechnet wird. Mehr in `Bedienung/EUDI.md`.
+**Kann Aregoland mein Backup entschlüsseln?**
+Nein. Die Verschlüsselung passiert auf deinem Gerät, bevor die Datei es verlässt. Selbst bei einem Server-Hack bekäme niemand deine Daten ohne dein Passwort/EUDI.
 
-Kann Aregoland mein Backup entschlüsseln?
-Nein. Die Verschlüsselung passiert auf deinem Gerät, bevor die Datei das Gerät verlässt. Aregoland-Server sehen nur verschlüsselten Salat. Selbst wenn unsere Server gehackt würden, bekäme niemand deine Daten ohne dein Passwort/EUDI.
+**Kann ich die Chats oder Anrufe meines Kindes mitlesen/mithören?**
+Nein. Beides ist Ende-zu-Ende verschlüsselt, Aufnahmen brauchen die Zustimmung aller. Wenn dir jemand komisch vorkommt: mit dem Kind reden, notfalls den Kontakt aus der Kind-Liste entfernen, bei Gefahr die Polizei.
 
-Was wird im Backup gespeichert?
-Identität, Kalender, Einstellungen, Blockliste, Räume, Profil, FSK, Abo-Status, Kind-Profile. Chats nur wenn du den Toggle anmachst — die können groß werden, deshalb separat. Anrufhistorie ist Teil der lokalen Geräte-Daten und im Backup enthalten.
+**Sieht Aregoland meine echte Identität, wenn ich EUDI nutze?**
+Nein — nur den Hash und die Altersstufe, garantiert durch das EUDI-Protokoll selbst.
 
-Was passiert wenn ich mein Handy verliere?
-Mit Backup: neues Gerät, Aregoland-ID + EUDI/Passwort eingeben, Backup-Datei einspielen — alles zurück (siehe `Bedienung/3 Willkommen.md`). Ohne Backup: Aregoland-ID und Schlüssel sind weg, du musst neu starten. Deshalb: regelmäßig Backup machen, oder Abo + Cloud-Backup.
+**Wann kommt der KI-Assistent?**
+Später, ohne feste Deadline. Er soll lokal auf dem Gerät laufen (Privacy by Design) — Aregoland sieht nie, was du ihn fragst.
 
-Was passiert mit meinen Daten wenn das Abo abläuft?
-Lokale Daten bleiben unangetastet. Cloud-Backup wird nach Ablauf nach Karenzzeit gelöscht. Du kannst jederzeit ein lokales Backup machen und selbst aufheben.
-
-Mein Spitzname im Familien-Raum ist anders als mein Profil-Name — geht das?
-Ja. Pro Raum kannst du einen eigenen „Raum-Spitznamen" setzen — siehe `Bedienung/8 Räume.md`. Z.B. heißt du in der App „Maria Müller", im Familien-Raum aber „Mama".
-
-Kommt jemand vom Aregoland-Team gleich wenn ich Support anschreibe?
-Aregoland ist ein kleines Team. Antworten kommen so schnell wie möglich, aber nicht garantiert in Minuten. Bei akuten Notfällen (Selbstverletzung, Gewalt, Missbrauch) nutze die Notfall-Anlaufstellen — die sind 24/7 erreichbar mit ausgebildeten Beratern.
-
-Werden meine Support-Nachrichten von anderen gesehen?
-Ja, sie landen als Issue im öffentlichen Forgejo-Repo `Aregoland/aregoland` und sind weltweit lesbar — Aregoland ist Open Source, der Issue-Tracker auch. Anonym ist das Issue trotzdem: deine Aregoland-ID wird nicht eingetragen, nur App-Version + Plattform + Sprache stehen im Footer. Wenn du sensibles schreiben willst (echte Personendaten, Bug mit privatem Inhalt, Screenshot mit Familienfotos), schicke das lieber per E-Mail an `support@aregoland.de`.
-
-Wann kommt der KI-Assistent?
-Sehr spät. Aktuell wird die App-Architektur so gebaut dass der KI-Assistent später sauber dran kann ohne alles umzubauen. Konkrete Zeitschiene gibts nicht — Aregoland hat keine Deadlines.
-
-Funktioniert der KI-Assistent offline?
-Ja, das ist die ganze Idee. Lokales Modell auf deinem Gerät, kein Cloud-Transfer, Privacy by Design.
-
-Mein Kind ist in einer schwierigen Situation — kann ich die Notfall-Anlaufstelle für es einrichten/anpassen?
-Bewusst nein. Du als Eltern kannst nichts an diesem Bereich ändern, blockieren oder anpassen — auch nichts sehen. Klingt erstmal hart, ist aber notwendig: in vielen Missbrauchs-Fällen sind die Eltern oder nahe Personen Teil des Problems. Die Anlaufstelle muss für das Kind unabhängig erreichbar sein, sonst funktioniert sie nicht.
-
-Werden meine Hilfe-Aufrufe protokolliert?
-Nein. Aregoland speichert nicht wer wann was im Hilfe-Bereich anschaut. Bei Kind-Konten wird besonders streng nichts geloggt was Verwalter sehen könnten.
-
-Wie lange werden Server-Daten aufbewahrt?
-Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich". Pro Datenkategorie eigene Frist — die Tabelle steht in `Aregoland.md` Stack-Sektion und ist auch unter `aregoland.eu/konto-loeschen` als Übersicht öffentlich einsehbar.
-
-Ich habe versehentlich auf „Konto zurücksetzen" getippt und den ersten Bestätigungs-Schritt schon angeklickt — was tun?
-Nicht den zweiten Schritt klicken. Tippe auf „Abbrechen" oder schließe den Dialog mit dem X. Erst der zweite Klick auf den roten Final-Bestätigungs-Button löst die Löschung aus.
-
-Ich habe „Konto zurücksetzen" gedrückt und sehe eine Fehlermeldung — sind meine Daten jetzt weg?
-Nein. Bei Server-Fehler bleibt der Dialog im Fehler-Zustand und lokal wird **nichts** angefasst. Du siehst „Erneut versuchen" — entweder gleich nochmal probieren, oder Abbrechen und später nochmal. Erst wenn der Server-Cleanup erfolgreich durchging, werden die lokalen Daten gelöscht.
-
-Wenn ich „Konto zurücksetzen" mache — was sehen meine Kontakte?
-Aus der Sicht deiner Kontakte ist deine Aregoland-ID nicht mehr erreichbar. Versuche, dir zu schreiben, scheitern mit „User nicht gefunden". Deine alten Chats bleiben aber auf den Geräten deiner Kontakte — Aregoland kann dort nichts löschen.
-
-Wenn mein Konto durch Inaktivität automatisch gelöscht wurde, bekomme ich darüber keine Nachricht?
-Stimmt — bewusst nicht. Sobald du wieder eine deiner Aregoland-Apps öffnest, erkennt sie die Löschung und zeigt dir die kurze Meldung „Dieses Konto wurde gelöscht — App wird zurückgesetzt." Vorher gibt es keine Email, keinen Push.
-
-Kann jemand anderes mein gelöschtes Konto übernehmen?
-Nein. Aregoland-IDs sind kryptographisch — eine ID ohne den privaten Schlüssel ist tot. Eine alte ID wieder zu besetzen ist technisch unmöglich. Nach 30 Tagen Karenzzeit ist die alte ID „offiziell vergessen".
-
-Was passiert mit Räumen, in denen ich Gründer war, beim Konto-Reset?
-Werden mit aufgelöst. Wenn der Raum dir wichtig ist, übertrage vorher die Gründerrolle an jemand anderen (Raum-Einstellungen → „Gründerrolle übertragen"). Nicht-Gründer-Mitgliedschaften: du verschwindest aus dem Raum, andere bleiben.
+---
+_Stand: 14.06.2026_
