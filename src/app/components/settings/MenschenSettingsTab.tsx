@@ -79,7 +79,9 @@ function loadTabs(): { id: string; label: string }[] {
 
 // 430: Akkordeon-Schlüssel — nur eine Sektion gleichzeitig offen.
 // 469: „Online-Status" (Schalter) entfernt — die Funktion gibt es nicht mehr.
-type SectionKey = "discoverability" | "unknownPolicy" | "contactRequest" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
+// 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt jetzt in
+// der „discoverability"-Box (gekoppelt mit der Suche-Auffindbarkeit).
+type SectionKey = "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
 
 // Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
 // (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
@@ -183,8 +185,20 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     setTimeout(() => setToast(false), 2000);
   };
 
+  // 470: „Öffentlich auffindbar" und „Anfragen erlauben" sind gekoppelt (Variante
+  // B). In der Suche auffindbar sein ergibt nur Sinn, wenn man auch angefragt
+  // werden darf — sonst wird man gefunden, aber niemand kommt durch. Regeln:
+  //  - „In der Suche auffindbar" lässt sich nur einschalten, wenn Anfragen erlaubt
+  //    sind (sonst Toggle disabled).
+  //  - Anfragen erlauben OHNE in der Suche zu stehen bleibt möglich (Freundes-
+  //    Empfehlung kommt durch).
+  //  - Werden Anfragen gesperrt, geht „auffindbar" automatisch mit aus.
+  const requestsAllowed = contactRequestPolicy === "allow";
+
   const handleDiscoverableToggle = async () => {
     if (discoverabilityLocked) return;
+    // Gekoppelt: auffindbar nur, wenn Anfragen erlaubt sind.
+    if (!requestsAllowed) return;
     const next = !discoverable;
     setDirectoryStatus("loading");
     const ok = next
@@ -223,6 +237,15 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   // 343c: lokal sofort umschalten + signiert an den Server schieben. Schlägt der
   // Server-Push fehl, offen melden (der Schalter haftet sonst nur lokal).
   const updateContactRequestPolicy = async (policy: ContactRequestPolicy) => {
+    // 470: Werden Anfragen gesperrt, geht „auffindbar" automatisch mit aus —
+    // sonst stünde man in der Suche, ohne anschreibbar zu sein.
+    if (policy === "block" && discoverable && !discoverabilityLocked) {
+      const removed = await directoryRemove(identity?.deviceId ?? "");
+      if (removed) {
+        setDiscoverable(false);
+        localStorage.setItem(DISCOVERABLE_KEY, "false");
+      }
+    }
     setContactRequestPolicyState(policy);
     const ok = await setContactRequestPolicy(policy, identity);
     if (ok) {
@@ -296,38 +319,78 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           {/* 469: Die Sektion „Online-Status" ist entfernt — die Funktion gibt es
                 nicht mehr (kein Schalter, kein grüner Punkt im Chat). */}
 
-          {/* Discoverable toggle */}
+          {/* 470: „Öffentlich auffindbar" ist jetzt EINE Box mit zwei gekoppelten
+                Schaltern (Variante B): „Anfragen erlauben" (ob Fremde dich anfragen
+                dürfen, server-seitig 343c) und „In der Suche auffindbar" (Eintrag im
+                Verzeichnis). Auffindbar lässt sich nur einschalten, wenn Anfragen
+                erlaubt sind; Sperren der Anfragen schaltet auffindbar mit aus. So ist
+                der sinnlose Fall „gefunden, aber nicht anschreibbar" unmöglich. */}
           <CollapsibleSection
             variant="card"
-            title={t('settings.discoverability')}
+            title={t('settings.publiclyDiscoverable')}
             leading={<SectionTile icon={Eye} tone="green" />}
             isOpen={openSection === "discoverability"}
             onToggle={() => toggleSection("discoverability")}
           >
             <div className="p-3">
-            <SettingsCard className={`space-y-3 ${discoverabilityLocked ? "opacity-60" : ""}`}>
-              <div className="flex items-center justify-between gap-4">
+            <SettingsCard className="space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.publicPresenceDesc')}</p>
+
+              {/* Schalter 1: Anfragen erlauben (343c) — auf Kind-Konten ausgeblendet
+                  (4.9-Hardlock / 343d). */}
+              {!isChildAccount && (
+                <div className="flex items-center justify-between gap-4 pb-3 border-b border-line">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`p-2 rounded-lg shrink-0 ${requestsAllowed ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
+                      {requestsAllowed ? <UserPlus size={18} aria-hidden="true" /> : <UserX size={18} aria-hidden="true" />}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm text-fg">{t('settings.contactRequestPolicyAllow')}</div>
+                      <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.allowRequestsShort')}</div>
+                    </div>
+                  </div>
+                  <Toggle
+                    checked={requestsAllowed}
+                    onChange={() => updateContactRequestPolicy(requestsAllowed ? "block" : "allow")}
+                    aria-label={t('settings.contactRequestPolicyAllow')}
+                  />
+                </div>
+              )}
+
+              {/* Schalter 2: In der Suche auffindbar (Verzeichnis). Nur einschaltbar,
+                  wenn Anfragen erlaubt sind (Kopplung) und das Konto nicht gesperrt
+                  ist (Kind / unter FSK 16). */}
+              <div className={`flex items-center justify-between gap-4 ${discoverabilityLocked ? "opacity-60" : ""}`}>
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-2 rounded-lg shrink-0 ${discoverable && !discoverabilityLocked ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
-                    {discoverable && !discoverabilityLocked ? <Eye size={18} aria-hidden="true" /> : <EyeOff size={18} aria-hidden="true" />}
+                  <div className={`p-2 rounded-lg shrink-0 ${discoverable && !discoverabilityLocked && requestsAllowed ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
+                    {discoverable && !discoverabilityLocked && requestsAllowed ? <Eye size={18} aria-hidden="true" /> : <EyeOff size={18} aria-hidden="true" />}
                   </div>
                   <div className="min-w-0">
-                    <div className="font-medium text-sm text-fg">{t('settings.publiclyDiscoverable')}</div>
+                    <div className="font-medium text-sm text-fg">{t('settings.discoverableInSearch')}</div>
                     <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.discoverableShort')}</div>
                   </div>
                 </div>
                 <Toggle
-                  checked={discoverable && !discoverabilityLocked}
+                  checked={discoverable && !discoverabilityLocked && requestsAllowed}
                   onChange={handleDiscoverableToggle}
-                  disabled={discoverabilityLocked || directoryStatus === "loading"}
-                  aria-label={t('settings.publiclyDiscoverable')}
+                  disabled={discoverabilityLocked || !requestsAllowed || directoryStatus === "loading"}
+                  aria-label={t('settings.discoverableInSearch')}
                 />
               </div>
+
+              {/* Kopplungs-Hinweis: auffindbar geht nur mit erlaubten Anfragen. */}
+              {!isChildAccount && !requestsAllowed && (
+                <NoticeBox tone="info" icon={<UserX size={13} aria-hidden="true" />}>
+                  {t('settings.discoverableNeedsRequests')}
+                </NoticeBox>
+              )}
 
               {/* 367e: Auffindbarkeit pro Feld — jedes Feld einzeln schaltbar,
                   mindestens eines bleibt an. Die Aregoland-ID (kurze AL-ID) hat
                   einen erklärenden Untertext, weil ihr Aus nur die Anzeige in der
-                  Suche betrifft (Variante A) — erreichbar bleibt man. */}
+                  Suche betrifft (Variante A) — erreichbar bleibt man. 470: nur
+                  sichtbar, wenn man tatsächlich in der Suche auffindbar ist. */}
+              {discoverable && !discoverabilityLocked && requestsAllowed && (
               <div className="space-y-2 pt-1 border-t border-line">
                 <p className="text-[10px] text-fg-muted font-medium">{t('settings.discoverableDataLabel')}</p>
                 <div role="group" aria-label={t('settings.discoverableDataLabel')} className="space-y-1">
@@ -353,10 +416,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 </div>
                 <p className="text-[9px] text-fg-muted">{t('settings.discoverableOnlyIfSet')}</p>
               </div>
+              )}
 
-              <NoticeBox tone="warning" icon={<Clock size={13} aria-hidden="true" />}>
-                {t('settings.discoverableExpiry')}
-              </NoticeBox>
+              {discoverable && !discoverabilityLocked && requestsAllowed && (
+                <NoticeBox tone="warning" icon={<Clock size={13} aria-hidden="true" />}>
+                  {t('settings.discoverableExpiry')}
+                </NoticeBox>
+              )}
 
               {isChildAccount && (
                 <NoticeBox tone="accent" icon={<Baby size={14} aria-hidden="true" />}>
@@ -405,32 +471,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
             </CollapsibleSection>
           )}
 
-          {/* 343c/367a: Schutzschalter „Kontakt-Anfragen von Unbekannten". Default
-                Erlauben (offene Kommunikations-Vision). Steht er auf „Keine
-                Anfragen", weist der Server ab und der Absender bekommt es offen
-                angezeigt. Auf Kind-Konten ausgeblendet (4.9-Hardlock / 343d). */}
-          {!isChildAccount && (
-            <CollapsibleSection
-              variant="card"
-              title={t('settings.contactRequestPolicy')}
-              leading={<SectionTile icon={UserPlus} tone="blue" />}
-              isOpen={openSection === "contactRequest"}
-              onToggle={() => toggleSection("contactRequest")}
-            >
-              <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.contactRequestPolicyDesc')}</p>
-              <RadioCardGroup<ContactRequestPolicy>
-                ariaLabel={t('settings.contactRequestPolicy')}
-                value={contactRequestPolicy}
-                onChange={updateContactRequestPolicy}
-                options={[
-                  { value: "block", label: t('settings.contactRequestPolicyBlock'), description: t('settings.contactRequestPolicyBlockDesc'), icon: <UserX size={18} aria-hidden="true" /> },
-                  { value: "allow", label: t('settings.contactRequestPolicyAllow'), description: t('settings.contactRequestPolicyAllowDesc'), icon: <UserPlus size={18} aria-hidden="true" /> },
-                ]}
-              />
-              </div>
-            </CollapsibleSection>
-          )}
+          {/* 470: „Kontakt-Anfragen von Unbekannten" ist nicht mehr eine eigene
+                Box — der Schalter „Anfragen erlauben" sitzt jetzt oben in der Box
+                „Öffentlich auffindbar", gekoppelt mit der Suche-Auffindbarkeit. */}
 
           {/* 367a: Profil-Sichtbarkeit — aus PrivacyTab hierher gewandert. */}
           <CollapsibleSection
