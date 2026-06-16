@@ -509,6 +509,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                       if (entry.kategorie === 'contact_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
                         try {
                           const parsed = JSON.parse(entry.payload_encrypted);
+                          // 467: belegen, dass die Freigabe über den Offline-Nachhol-Pfad
+                          // (GET /child-settings/pending) ankommt.
+                          console.info('[467] contact_approved über Offline-Queue eingespielt', { contact: parsed?.contact_device_id, child: parsed?.child_id });
                           void child.applyApprovedContact(parsed);
                         } catch { /* ignore */ }
                       } else if (entry.kategorie === 'calendar_sub_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
@@ -965,6 +968,9 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Kind: Verwalter hat fremden Kontakt genehmigt (1186e — Verwalter-Inbox-Approve-Flow)
         if (msg.type === 'child_contact_approved' && typeof msg.contact_device_id === 'string') {
+          // 467: belegen, dass der Live-WS-Push hier ankommt (trennt „Push nie
+          // empfangen" von „empfangen, aber in applyApprovedContact verworfen").
+          console.info('[467] child_contact_approved WS-Push empfangen', { contact: msg.contact_device_id, child: msg.child_id });
           child.handleChildContactApproved(msg);
           return;
         }

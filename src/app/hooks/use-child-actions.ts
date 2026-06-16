@@ -118,16 +118,26 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // prüft: child_id + 'approve_contact' + contact_device_id + timestamp).
   // Gibt true zurück, wenn der Kontakt akzeptiert wurde, sonst false.
   const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
-    if (!identity) return false;
+    // 467: Diese drei Frühausstiege gaben bisher KEINE Diagnose aus — bei einer
+    // verworfenen Freigabe sah man auf dem Kind-Gerät weder einen Kontakt noch
+    // eine Warnung (genau der Befund 467d: HTTP 200 + delivered:true, aber kein
+    // Kontakt und keine Console-Meldung). Jetzt loggen sie, welcher Riegel greift.
+    if (!identity) { console.warn('[467] applyApprovedContact: keine Identität geladen — verworfen'); return false; }
     const contactId = typeof payload.contact_device_id === 'string' ? payload.contact_device_id : null;
-    if (!contactId || contactId === identity.deviceId) return false;
+    if (!contactId || contactId === identity.deviceId) {
+      console.warn('[467] applyApprovedContact: contact_device_id fehlt oder ist das eigene Gerät — verworfen', { contactId, self: identity.deviceId });
+      return false;
+    }
 
     // ── Echtheitsprüfung der Verwalter-Freigabe ──
     const parentId = typeof payload.parent_id === 'string' ? payload.parent_id : null;
     const signature = typeof payload.signature === 'string' ? payload.signature : null;
     const timestamp = typeof payload.timestamp === 'string' ? payload.timestamp : null;
     // child_id muss — wenn mitgeliefert — dieses Konto sein.
-    if (typeof payload.child_id === 'string' && payload.child_id !== identity.deviceId) return false;
+    if (typeof payload.child_id === 'string' && payload.child_id !== identity.deviceId) {
+      console.warn('[467] applyApprovedContact: child_id der Freigabe passt nicht zur eigenen Geräte-ID — verworfen', { payloadChildId: payload.child_id, self: identity.deviceId });
+      return false;
+    }
     if (!parentId || !signature || !timestamp) {
       console.warn('[297] child_contact_approved ohne Signatur verworfen');
       return false;
