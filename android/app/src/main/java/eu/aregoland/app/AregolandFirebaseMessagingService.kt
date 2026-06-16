@@ -57,6 +57,38 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
+        if (data["_t"] == "wakeup" && data["kind"] == "message") {
+            // Immer zuerst die WebView wecken (P2P-Reconnect → Nachricht wird
+            // verschlüsselt nachgezogen, In-App-Banner bei sichtbarer App).
+            val wake = Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
+            LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(wake)
+
+            if (notification != null) {
+                // 459f: ZUVERLÄSSIGE anonyme Anzeige. Der Server schickte eine
+                // notification-Display-Message (Stufe 'none', Nachrichten an, keine
+                // Ruhezeit) — die zeigt das Android-SYSTEM am gesperrten/beendeten
+                // Gerät DIREKT an (onMessageReceived läuft dann gar nicht). Hier
+                // landet sie nur bei sichtbarer App; dann reicht das In-App-Banner,
+                // wir posten NICHTS Eigenes (kein Doppel).
+                return
+            }
+
+            // Stilles data-Wecksignal (Opt-in-Stufe 'sender'/'full', ODER vom
+            // Server app-seitig zu filtern: Nachrichten aus / Ruhezeit). Bisheriger
+            // 446d-Pfad: ist die App NICHT sichtbar, postet der Dienst selbst eine
+            // (zunächst inhaltsfreie) Benachrichtigung; den Absender/Text füllt der
+            // kurz geweckte WebView bei Stufe 'sender'/'full' rein LOKAL nach. Nur
+            // wenn Push UND Nachrichten an sind; „Töne aus" → stiller Kanal;
+            // Ruhezeit prüft MessageNotifier.show() selbst.
+            if (!MainActivity.isAppVisible.get()
+                && NotifPrefsStore.pushEnabled(applicationContext)
+                && NotifPrefsStore.messagesEnabled(applicationContext)
+            ) {
+                MessageNotifier.show(applicationContext, NotifPrefsStore.soundsEnabled(applicationContext))
+            }
+            return
+        }
+
         if (data["_t"] == "call") {
             // Eingehender Anruf (Aufgabe 84b). Variante A: der Push traegt nur
             // Routing-Metadaten (room + optional callType), KEINEN Namen/Foto.
@@ -91,30 +123,12 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             val body  = notification?.body  ?: data["body"]  ?: ""
             showNotification(title, body, payload)
         } else {
-            // Stiller Wakeup — Bruecke in die WebView triggern. Ein lebender
-            // (sichtbarer) WebView verbindet P2P neu und zieht die Nachricht
-            // verschluesselt nach; dann zeigt die App ihr eigenes In-App-Banner.
+            // Stiller Wakeup OHNE kind=='message' (z.B. Kalender-Reminder, sonstige
+            // Trigger) — Bruecke in die WebView triggern. Ein lebender WebView
+            // verbindet P2P neu / prueft seinen lokalen Speicher. Der NACHRICHTEN-
+            // Wakeup wird oben (459f) gesondert behandelt.
             val intent = Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
             LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(intent)
-
-            // Aufgabe 446d: Ist die App NICHT sichtbar (Hintergrund/gesperrt/
-            // beendet), laeuft der WAKEUP-Broadcast ins Leere (MainActivity meldet
-            // den Empfaenger in onStop ab) — der Nutzer saehe sonst gar nichts.
-            // Bei einem NACHRICHTEN-Wakeup (kind=='message', gesetzt vom
-            // /push/wakeup-Endpoint) postet der Dienst dann SELBST eine
-            // inhaltsfreie Benachrichtigung. Genau wie bei der Anruf-Variante
-            // (IncomingCallNotifier) braucht der gesperrte/beendete Fall so keinen
-            // lebenden WebView, um wenigstens sichtbar zu wecken; Tippen oeffnet
-            // die App, die dann P2P verbindet und den echten Chat zeigt.
-            // 448aj: Master-Schalter beachten — nur wecken/anzeigen, wenn Push UND
-            // Nachrichten an sind. „Töne aus" macht die Meldung still
-            // (MessageNotifier.show(sound=false)); Ruhezeiten prüft show() selbst.
-            if (data["kind"] == "message" && !MainActivity.isAppVisible.get()
-                && NotifPrefsStore.pushEnabled(applicationContext)
-                && NotifPrefsStore.messagesEnabled(applicationContext)
-            ) {
-                MessageNotifier.show(applicationContext, NotifPrefsStore.soundsEnabled(applicationContext))
-            }
         }
     }
 

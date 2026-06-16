@@ -77,4 +77,11 @@ export function syncNotifSettingsToBackground(): void {
   } catch {
     /* kein Service-Worker */
   }
+  // 459f: Push-Token mit den frischen Einstellungen neu registrieren, damit der
+  // Server den zuverlässigen (system-angezeigten) Nachrichten-Push richtig formt.
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-push-prefs-changed"));
+  } catch {
+    /* kein window */
+  }
 }

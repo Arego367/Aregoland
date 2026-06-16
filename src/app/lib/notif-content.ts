@@ -1,23 +1,20 @@
 /**
- * Benachrichtigungs-Inhalt-Schalter (446e, erweitert 448aq, Default 459) —
+ * Benachrichtigungs-Inhalt-Schalter (446e, erweitert 448aq, Default 459/459f) —
  * steuert, WAS in einer Benachrichtigung sichtbar wird: der Absender-/Anrufer-
  * Name und der Nachrichten-Inhalt.
  *
- * Default zeigt Name + Inhalt (459, Aras-Entscheidung): Anrufer-Name an,
- * Chat-Vorschau auf „full". Eine eingehende Meldung zeigt also out-of-the-box,
- * VON WEM sie ist und WAS drinsteht — denn „nur Neue Nachricht" wirkte für den
- * Nutzer wie eine kaputte Funktion. Wer es datensparsamer will, stellt es in der
- * UI herunter (Anruf-Name aus, Chat-Vorschau auf „sender"/„none"); das
- * HOCHstellen ist weiterhin mit Forensik-Hinweis bestätigt.
+ * Default = ZUVERLÄSSIG ANONYM (459f, Aras-Entscheidung): Anrufer-Name an,
+ * Chat-Vorschau auf „none". Die Nachrichten-Benachrichtigung zeigt generisch
+ * „Neue Nachricht", kommt dafür aber ZUVERLÄSSIG — der Server schickt einen
+ * notification-Display-Push, den das Android-System direkt anzeigt (ohne die App
+ * zu wecken). Das löst Aras' „mal kommt's, mal nicht" (459f): der frühere
+ * Default „full" hing am rein lokalen Nachfüllen, das Doze unzuverlässig machte.
  *
- * Name/Inhalt löst die App REIN LOKAL auf (Kontakt/Profil, gleiche Quelle wie das
- * In-App-Banner) und zeigt sie — auch auf dem Sperrbildschirm, genau wie beim
- * Anrufer-Namen (440y). Über Google/Push läuft davon NIE etwas — die Push-Nutzlast
- * ist grundsätzlich inhaltsfrei; der gesperrte/beendete Fall füllt der kurz
- * geweckte WebView selbst nach (446d). Anders als beim Anruf (klingelt lange genug
- * zum Nachfüllen) kann der Nachrichten-Reveal auf dem gesperrten Gerät hinterher-
- * hinken, wenn der Absender im Weck-Moment nicht erreichbar ist (dokumentierte
- * Grenze des inhaltsfreien Push).
+ * Wer Absender (Stufe „sender") oder Inhalt (Stufe „full") sehen will, stellt es
+ * hoch — dann MUSS der Absender Name/Text im Push mitschicken, das läuft bewusst
+ * über Google (Server formt die system-angezeigte Meldung danach). Das HOCHstellen
+ * ist weiterhin mit Forensik-Hinweis bestätigt. Die Anzeige-Stufe wird bei jeder
+ * Änderung an den Server gespiegelt (siehe collectPushPrefs / /push/register).
  *
  * Anruf-Name bleibt EIN Schalter (an/aus). Die Chat-Vorschau ist seit 448aq eine
  * 3-Stufen-Auswahl (wie Signal): nichts / nur Name / Name + Inhalt.
@@ -41,10 +38,18 @@ export interface NotifContentSettings {
 
 export const NOTIF_CONTENT_KEY = "aregoland_notif_content";
 
-/** 459: Standardmäßig Name + Inhalt — Anruf-Name an, Chat-Vorschau auf „full". */
+/**
+ * 459f: Standard = ZUVERLÄSSIG ANONYM. Anruf-Name an (Anrufe klingeln lang genug,
+ * der Name erscheint zuverlässig), Chat-Vorschau auf „none" → die Nachrichten-
+ * Benachrichtigung zeigt generisch „Neue Nachricht", kommt aber dank des
+ * system-angezeigten Push ZUVERLÄSSIG (kein „mal ja, mal nein"). Wer Absender
+ * oder Inhalt sehen will, stellt die Vorschau hoch (Opt-in) — dann läuft das
+ * bewusst über Google (Forensik-Hinweis beim Hochstellen). Aras-Entscheidung 459f:
+ * „zuverlässig, zumindest anonym" als Standard.
+ */
 export const NOTIF_CONTENT_DEFAULTS: NotifContentSettings = {
   caller_name: true,
-  chat_preview: "full",
+  chat_preview: "none",
 };
 
 export function loadNotifContentSettings(): NotifContentSettings {
@@ -65,8 +70,10 @@ export function loadNotifContentSettings(): NotifContentSettings {
     } else if (raw.chat_sender === true) {
       chat_preview = "sender";
     } else {
-      // 459: Unberührt → neuer Standard „Name + Inhalt".
-      chat_preview = "full";
+      // 459f: Unberührt → Standard „none" (zuverlässig anonym). Wer früher den
+      // 459-Standard „full" geerbt, aber NIE selbst gespeichert hatte, erbt jetzt
+      // den anonymen Standard; eine ausdrücklich gewählte Stufe bleibt erhalten.
+      chat_preview = "none";
     }
     return { caller_name, chat_preview };
   } catch {
@@ -77,6 +84,13 @@ export function loadNotifContentSettings(): NotifContentSettings {
 export function saveNotifContentSettings(settings: NotifContentSettings): void {
   if (typeof localStorage === "undefined") return;
   localStorage.setItem(NOTIF_CONTENT_KEY, JSON.stringify(settings));
+  // 459f: Anzeige-Stufe ist Teil der server-seitigen Push-Formung → Token mit der
+  // frischen Stufe neu registrieren (z.B. Opt-in auf „Absender"/„Inhalt").
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-push-prefs-changed"));
+  } catch {
+    /* kein window */
+  }
 }
 
 /** Anrufer-Namen in der Anruf-Benachrichtigung zeigen? */

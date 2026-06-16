@@ -183,6 +183,19 @@ object MessageNotifier {
         return nm.activeNotifications.any { it.id == MESSAGE_NOTIFICATION_ID }
     }
 
+    /**
+     * 459f: Beide Nachrichten-Kanäle (mit/ohne Ton) im Voraus anlegen. Nötig, weil
+     * der ZUVERLÄSSIGE Nachrichten-Push jetzt eine notification-Display-Message ist,
+     * die das Android-SYSTEM direkt anzeigt (ohne die App zu wecken). Auf Android O+
+     * zeigt das System eine FCM-Benachrichtigung NUR an, wenn ihr Kanal schon
+     * existiert — sonst ginge die Meldung verloren. Wird in MainActivity.onCreate
+     * aufgerufen.
+     */
+    fun ensureChannels(ctx: Context) {
+        ensureMessageChannel(ctx, sound = true)
+        ensureMessageChannel(ctx, sound = false)
+    }
+
     private fun ensureMessageChannel(ctx: Context, sound: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

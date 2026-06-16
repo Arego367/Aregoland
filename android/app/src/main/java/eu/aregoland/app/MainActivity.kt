@@ -300,6 +300,9 @@ class MainActivity : ComponentActivity() {
         setContentView(rootContainer)
 
         AregolandFirebaseMessagingService.ensureChannel(applicationContext)
+        // 459f: Nachrichten-Kanäle vorab anlegen — der zuverlässige Nachrichten-Push
+        // wird vom System angezeigt und braucht den Kanal (Android O+) schon vorher.
+        MessageNotifier.ensureChannels(applicationContext)
         maybeRequestNotificationPermission()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

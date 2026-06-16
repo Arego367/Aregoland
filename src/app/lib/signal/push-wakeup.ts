@@ -12,12 +12,31 @@ const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
   `${window.location.protocol}//${window.location.host}`;
 
+/**
+ * 459f: Empfänger-Benachrichtigungs-Einstellungen, die der Server für den
+ * ZUVERLÄSSIGEN (system-angezeigten) Nachrichten-Push braucht. Inhaltsfrei —
+ * nur Schalter, Ruhezeit-Fenster (Uhrzeiten/Wochentage) und die Anzeige-Stufe.
+ */
+export interface PushPrefs {
+  /** Nachrichten-Benachrichtigungen an (Master-Push UND Nachrichten an). */
+  messages: boolean;
+  /** Benachrichtigungstöne an. */
+  sounds: boolean;
+  /** Anzeige-Stufe: 'none' (generisch), 'sender' (Absender), 'full' (+Inhalt). */
+  reveal: 'none' | 'sender' | 'full';
+  /** Scharfe Ruhezeit-Fenster [{start,end,days}] (eigen + Verwalter). */
+  quietWindows: { start: string; end: string; days: number[] }[];
+  /** Minuten ÖSTLICH von UTC (für die server-seitige Ruhezeit-Prüfung). */
+  tzOffset: number;
+}
+
 export async function registerPushToken(
   deviceId: string,
   signingKey: SigningKey,
   token: string,
   provider: 'fcm',
   publicKeyJwk: JsonWebKey,
+  prefs?: PushPrefs,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const dataToSign = deviceId + token + timestamp;
@@ -32,7 +51,9 @@ export async function registerPushToken(
     // Geräts (374) und wies bisher ~jeden zweiten Versuch als 'invalid_signature'
     // ab. Mit mitgeliefertem Public-Key prüft der Server gegen den Schlüssel,
     // dessen Fingerabdruck die device_id IST — unabhängig vom WS-Zustand.
-    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk }),
+    // 459f: prefs spiegelt die Benachrichtigungs-Einstellungen, damit der Server
+    // den zuverlässigen Nachrichten-Push richtig formt (siehe PushPrefs).
+    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk, prefs }),
   });
 
   if (!resp.ok) {
@@ -176,9 +197,9 @@ export async function sendCallRejectPush(
 // BEVOR die P2P-Verbindung stand, blieb jede weitere Nachricht innerhalb der
 // 60 s ohne Weckruf — das Gerät schlief durch und der Nutzer sah nichts (genau
 // Aras' Schmerz „kommt nichts an"). 20 s (server erlaubt 12 s) gibt mehr
-// Weckversuche, solange das Ziel offline bleibt. Folge-Wecksignale bündelt die
-// native Hülle über MessageNotifier (`setOnlyAlertOnce`, konstante ID) zu EINER
-// stillen Benachrichtigung — also kein Ton-/Vibrations-Spam.
+// Weckversuche, solange das Ziel offline bleibt. Folge-Wecksignale fallen über
+// den FCM-notification-Tag `aregoland-message` (459f) bzw. den Web-Push-Tag zu
+// EINER Benachrichtigung zusammen — also kein Ton-/Vibrations-Spam.
 const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
 const lastMessageWakeupByTarget = new Map<string, number>();
 

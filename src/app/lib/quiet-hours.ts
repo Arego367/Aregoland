@@ -151,7 +151,7 @@ export function activeQuietWindow(now: Date = new Date()): { window: QuietWindow
  * als schlanke Liste für die Hintergrund-Pfade (Android-Hülle / Service-Worker),
  * die selbst gegen die Uhrzeit prüfen.
  */
-function armedWindows(): { start: string; end: string; days: number[] }[] {
+export function armedQuietWindows(): { start: string; end: string; days: number[] }[] {
   const out: { start: string; end: string; days: number[] }[] = [];
   const own = loadQuietHours();
   if (own.enabled) for (const w of own.windows) out.push({ start: w.start, end: w.end, days: w.days });
@@ -168,7 +168,7 @@ function armedWindows(): { start: string; end: string; days: number[] }[] {
  * No-Op, wo es die jeweilige Hülle nicht gibt.
  */
 export function syncQuietHoursToBackground(): void {
-  const payload = JSON.stringify(armedWindows());
+  const payload = JSON.stringify(armedQuietWindows());
   try {
     nativeSetQuietHours(payload);
   } catch {
@@ -182,6 +182,12 @@ export function syncQuietHoursToBackground(): void {
     }
   } catch {
     /* kein Service-Worker */
+  }
+  // 459f: Ruhezeiten ändern den server-seitigen Push-Filter → Token neu registrieren.
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-push-prefs-changed"));
+  } catch {
+    /* kein window */
   }
 }
 

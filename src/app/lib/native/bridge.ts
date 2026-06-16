@@ -7,8 +7,35 @@
  * ("aregolandnative:*") am window an.
  */
 
-import { registerPushToken } from '@/app/lib/signal/push-wakeup';
+import { registerPushToken, type PushPrefs } from '@/app/lib/signal/push-wakeup';
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import { loadNotifSettings } from '@/app/lib/notif-settings';
+import { loadNotifContentSettings } from '@/app/lib/notif-content';
+import { armedQuietWindows } from '@/app/lib/quiet-hours';
+
+/** Event, das eine erneute Push-Registrierung anstößt, wenn der Nutzer die
+ *  Benachrichtigungs-Einstellungen ändert (459f). */
+export const PUSH_PREFS_CHANGED_EVENT = 'aregoland-push-prefs-changed';
+
+/**
+ * 459f: Sammelt die aktuellen Benachrichtigungs-Einstellungen für die
+ * Push-Registrierung. Der Server braucht sie, weil der zuverlässige
+ * Nachrichten-Push vom Android-System angezeigt wird (die App kann am
+ * gesperrten Gerät nicht mehr selbst filtern). Inhaltsfrei.
+ */
+export function collectPushPrefs(): PushPrefs {
+  const ns = loadNotifSettings();
+  const nc = loadNotifContentSettings();
+  return {
+    // Master-Push aus ⇒ gar keine Nachrichten-Benachrichtigung.
+    messages: ns.push && ns.messages,
+    sounds: ns.sounds,
+    reveal: nc.chat_preview,
+    quietWindows: armedQuietWindows(),
+    // getTimezoneOffset() ist Minuten HINTER UTC → negieren für „östlich von UTC".
+    tzOffset: -new Date().getTimezoneOffset(),
+  };
+}
 
 export interface ShellInfo {
   platform: 'android';
@@ -131,12 +158,20 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   if (!info || !info.fcmAvailable) return () => {};
 
   let lastRegistered: string | null = null;
+  // 459f: auch die zuletzt registrierten Einstellungen merken — ändert der Nutzer
+  // sie (Nachrichten an/aus, Töne, Ruhezeiten, Anzeige-Stufe), muss der Token mit
+  // den frischen prefs neu registriert werden, auch wenn der Token gleich blieb.
+  let lastPrefsJson: string | null = null;
 
   const registerIfFresh = async (token: string) => {
-    if (!token || token === lastRegistered) return;
+    if (!token) return;
+    const prefs = collectPushPrefs();
+    const prefsJson = JSON.stringify(prefs);
+    if (token === lastRegistered && prefsJson === lastPrefsJson) return;
     try {
-      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk);
+      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk, prefs);
       lastRegistered = token;
+      lastPrefsJson = prefsJson;
       console.info('[native-bridge] push token registered');
     } catch (err) {
       console.warn('[native-bridge] push register failed', err);
@@ -166,11 +201,14 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   window.addEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('focus', recheck);
+  // 459f: Einstellungen geändert → Token mit frischen prefs neu registrieren.
+  window.addEventListener(PUSH_PREFS_CHANGED_EVENT, recheck);
 
   return () => {
     window.removeEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('focus', recheck);
+    window.removeEventListener(PUSH_PREFS_CHANGED_EVENT, recheck);
   };
 }
 

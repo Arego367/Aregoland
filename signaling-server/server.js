@@ -849,6 +849,30 @@ async function initDb() {
       `);
     }
   } catch {}
+  // 459: Empfänger-Benachrichtigungs-Einstellungen je Push-Token, damit der
+  // Server beim ZUVERLÄSSIGEN Nachrichten-Push (notification-Display-Message,
+  // die Android selbst anzeigt, ohne die App zu wecken) richtig entscheidet:
+  //   - notify_messages: Nachrichten-Benachrichtigungen an/aus (Master-Schalter
+  //     gespiegelt) → aus = gar kein Push.
+  //   - quiet_windows: JSON-Array [{start,end,days}] der Ruhezeit-Fenster +
+  //     tz_offset (Minuten östlich von UTC) → in einer Ruhezeit kein hörbarer
+  //     Push (still bzw. unterdrückt). INHALTSFREI: nur Uhrzeiten/Wochentage,
+  //     keine Kontakte.
+  //   - reveal: 'none' | 'sender' | 'full' — wie viel die Benachrichtigung
+  //     verraten darf (Default 'none' = generisch „Neue Nachricht"). Höhere
+  //     Stufen zeigen Absender bzw. Inhalt NUR, wenn der Absender sie im
+  //     /push/wakeup mitschickt (Opt-in; dann läuft das über Google).
+  // Diese Spiegelung ist nötig, weil die zuverlässige Anzeige vom Android-System
+  // kommt — die App kann am gesperrten Gerät nicht mehr selbst filtern (459f).
+  for (const col of [
+    `ALTER TABLE push_tokens ADD COLUMN notify_messages INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE push_tokens ADD COLUMN notify_sounds INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE push_tokens ADD COLUMN quiet_windows TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE push_tokens ADD COLUMN tz_offset INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE push_tokens ADD COLUMN reveal TEXT NOT NULL DEFAULT 'none'`,
+  ]) {
+    try { db.run(col); } catch { /* Spalte existiert bereits */ }
+  }
   // Reminder-Fälligkeiten für echten Push (350b): der Client meldet nur die
   // Feuer-Zeitpunkte seiner lokal (im Service Worker) geplanten Erinnerungen;
   // der Reminder-Ticker schickt zur fälligen Zeit ein inhaltsfreies Wecksignal,
@@ -6333,30 +6357,84 @@ async function fetchFcmAccessToken() {
  *   zeigen kann (der WAKEUP-Broadcast erreicht die App dort nicht mehr). Trägt
  *   weiterhin KEINEN Absender und KEINEN Text — nur „dies war eine Nachricht".
  */
-async function sendFcmWakeup(token, kind = null) {
+async function sendFcmWakeup(token, kind = null, notify = null) {
   if (!fcmServiceAccount) return;
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return;
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
   // Leerer Trigger — kein Nachrichteninhalt; optional nur der Typ-Hinweis.
   const data = kind ? { _t: 'wakeup', kind } : { _t: 'wakeup' };
+  // 459f: ZUVERLÄSSIGE Anzeige. Ein reiner data-Push muss von der App selbst zur
+  // Anzeige gebracht werden — dazu muss Android die App aus dem Tiefschlaf wecken,
+  // was Doze/Akku-Manager unregelmäßig blockieren (Aras' „mal kommt's, mal nicht").
+  // Mit einem notification-Display-Push zeigt das Android-SYSTEM die Meldung
+  // direkt an, OHNE die App zu wecken → zuverlässig auch am gesperrten/beendeten
+  // Gerät. `notify` (Titel/Text/Kanal) setzt der /push/wakeup-Pfad nach den
+  // gespiegelten Empfänger-Einstellungen; fehlt es, bleibt es beim stillen
+  // data-Wecksignal (z.B. reiner P2P-Reconnect-Trigger).
+  const message = { token, data, android: { priority: 'HIGH' } };
+  if (notify) {
+    message.notification = { title: notify.title, body: notify.body };
+    message.android.notification = {
+      channel_id: notify.channel || 'aregoland_messages',
+      notification_priority: 'PRIORITY_HIGH',
+      // Eine Meldung pro Welle: gleicher Tag ersetzt die vorige (kein Stapel).
+      tag: 'aregoland-message',
+    };
+  }
   const resp = await fetch(url, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      message: {
-        token,
-        data,
-        android: { priority: 'HIGH' },
-      },
-    }),
+    body: JSON.stringify({ message }),
   });
   if (!resp.ok && resp.status === 401) {
     fcmAccessToken = null; // Token abgelaufen oder revoked — beim nächsten Versuch neu holen
   }
+}
+
+/**
+ * 459f: Server-seitige Ruhezeit-Prüfung (Spiegel von QuietHoursStore.isQuietNow
+ * der Android-Hülle). Nötig, weil der zuverlässige Nachrichten-Push jetzt vom
+ * Android-System angezeigt wird — die App kann am gesperrten Gerät nicht mehr
+ * selbst filtern, also entscheidet der Server, ob gerade eine Ruhezeit greift.
+ *
+ * @param windowsJson JSON-Array [{start:"HH:mm", end:"HH:mm", days:[0..6]}]
+ *                    (0=Mo … 6=So), inhaltsfrei.
+ * @param tzOffsetMin Minuten ÖSTLICH von UTC (z.B. Berlin Sommer = 120).
+ * @returns true, wenn jetzt eine Ruhezeit aktiv ist.
+ */
+function isQuietNowServer(windowsJson, tzOffsetMin) {
+  let arr;
+  try { arr = JSON.parse(windowsJson || '[]'); } catch { return false; }
+  if (!Array.isArray(arr) || !arr.length) return false;
+  const off = Number.isFinite(tzOffsetMin) ? tzOffsetMin : 0;
+  const localMs = Date.now() + off * 60_000;
+  const d = new Date(localMs);
+  const mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+  // getUTCDay: So=0 … Sa=6 → unsere Konvention 0=Mo … 6=So.
+  const today = (d.getUTCDay() + 6) % 7;
+  const yesterday = (today + 6) % 7;
+  const toMin = (t) => {
+    const [h, m] = String(t || '').split(':');
+    return (parseInt(h, 10) || 0) * 60 + (parseInt(m, 10) || 0);
+  };
+  const hasDay = (days, day) => Array.isArray(days) && days.includes(day);
+  for (const w of arr) {
+    if (!w) continue;
+    const start = toMin(w.start), end = toMin(w.end);
+    if (start === end) continue;
+    if (start < end) {
+      if (hasDay(w.days, today) && mins >= start && mins < end) return true;
+    } else {
+      // Über-Mitternacht-Fenster (z.B. 22:00–07:00) gehört zu seinem Start-Tag.
+      if (hasDay(w.days, today) && mins >= start) return true;
+      if (hasDay(w.days, yesterday) && mins < end) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -21621,7 +21699,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/register') {
     try {
       const body = await readBody(req);
-      const { device_id, token, provider, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const { device_id, token, provider, signature, timestamp, public_key_jwk, prefs } = JSON.parse(body);
       if (!device_id || !token || !provider || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -21663,9 +21741,25 @@ const server = createServer(async (req, res) => {
         return;
       }
       const now = Date.now();
+      // 459f: Empfänger-Einstellungen mitspeichern, damit der Server den
+      // zuverlässigen (system-angezeigten) Nachrichten-Push richtig formt:
+      // Nachrichten an/aus, Töne, Ruhezeiten, Anzeige-Stufe. Inhaltsfrei (nur
+      // Schalter/Zeiten/Stufe, keine Kontakte). Fehlt `prefs`, gelten die
+      // datensparsamen Defaults (Spalten-Defaults / 'none').
+      const p = prefs && typeof prefs === 'object' ? prefs : {};
+      const notifyMessages = p.messages === false ? 0 : 1;
+      const notifySounds = p.sounds === false ? 0 : 1;
+      const reveal = p.reveal === 'sender' || p.reveal === 'full' ? p.reveal : 'none';
+      let quietWindows = '[]';
+      try {
+        if (Array.isArray(p.quietWindows)) quietWindows = JSON.stringify(p.quietWindows).slice(0, 4000);
+      } catch { /* fällt auf [] zurück */ }
+      const tzOffset = Number.isFinite(p.tzOffset) ? (p.tzOffset | 0) : 0;
       db.run(
-        `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
-        [device_id, token, provider, now]
+        `INSERT OR REPLACE INTO push_tokens
+           (device_id, token, provider, updated_at, notify_messages, notify_sounds, quiet_windows, tz_offset, reveal)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [device_id, token, provider, now, notifyMessages, notifySounds, quietWindows, tzOffset, reveal]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -21740,9 +21834,11 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Push-Tokens des Ziels laden
+      // Push-Tokens des Ziels + dessen gespiegelte Benachrichtigungs-Einstellungen
+      // laden (459f).
       const rows = db.exec(
-        `SELECT token, provider FROM push_tokens WHERE device_id = ?`,
+        `SELECT token, provider, notify_messages, notify_sounds, quiet_windows, tz_offset, reveal
+           FROM push_tokens WHERE device_id = ?`,
         [target_device_id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -21752,17 +21848,43 @@ const server = createServer(async (req, res) => {
         pushWakeupRateLimit.set(device_id, timestamps);
         return;
       }
-      // Leere Wakeup-Pushes versenden (kein Nachrichteninhalt — P2P-Prinzip).
-      // 446d: /push/wakeup wird ausschliesslich von sendMessageWakeup angestossen
-      // (eingehende Chat-Nachricht, deren Live-Zustellung ueber P2P nicht griff).
-      // Daher als 'message' markieren — das erlaubt der nativen Huelle / dem
-      // Service Worker, bei gesperrtem/beendetem Geraet eine inhaltsfreie
-      // „neue Nachricht"-Benachrichtigung zu zeigen. Weiterhin OHNE Absender/Text.
+      // 459f: ZUVERLÄSSIGER anonymer Nachrichten-Push.
+      // - Anonymer Standard (Stufe 'none', messages an, keine Ruhezeit):
+      //   notification-Display-Push „Neue Nachricht" — das Android-System zeigt
+      //   ihn DIREKT an, zuverlässig auch am gesperrten/beendeten Gerät, OHNE
+      //   Absender/Inhalt (nichts läuft über Google). Das löst Aras' „mal ja mal
+      //   nein", solange die Anzeige anonym bleibt.
+      // - Sonst (Opt-in-Stufe 'sender'/'full', ODER Nachrichten aus, ODER
+      //   Ruhezeit): wie bisher ein stilles data-Wecksignal. Die native Hülle
+      //   entscheidet dann app-seitig (Master-Schalter/Ruhezeit) und füllt bei
+      //   'sender'/'full' Name/Text REIN LOKAL nach. Das ZUVERLÄSSIGE Anzeigen
+      //   von Absender/Inhalt (über Google) ist die nächste Stufe (Opt-in) und
+      //   braucht Aras' ausdrückliche Freigabe — bis dahin unverändert.
+      // maxReveal wird zurückgegeben, damit der Absender beim NÄCHSTEN Wecksignal
+      // weiß, ob dieses Ziel die Opt-in-Anzeige eingeschaltet hat (dann schickt er
+      // Absender/Inhalt gezielt mit — Erstkontakt bleibt von selbst inhaltsfrei).
+      // Web-Push unverändert (sein Service Worker wird zuverlässig geweckt und
+      // filtert selbst).
+      const revealRank = { none: 0, sender: 1, full: 2 };
       let pushed = 0;
-      for (const [token, provider] of rows[0].values) {
+      let maxReveal = 'none';
+      for (const [token, provider, notifyMessages, notifySounds, quietWindows, tzOffset, reveal] of rows[0].values) {
         try {
           if (provider === 'fcm') {
-            await sendFcmWakeup(token, 'message');
+            const level = reveal === 'sender' || reveal === 'full' ? reveal : 'none';
+            if (revealRank[level] > revealRank[maxReveal]) maxReveal = level;
+            const messagesOn = notifyMessages !== 0;
+            const quiet = isQuietNowServer(quietWindows, tzOffset);
+            if (level === 'none' && messagesOn && !quiet) {
+              await sendFcmWakeup(token, 'message', {
+                title: 'Aregoland',
+                body: 'Neue Nachricht',
+                channel: notifySounds !== 0 ? 'aregoland_messages' : 'aregoland_messages_silent',
+              });
+            } else {
+              // Stilles data-Wecksignal — App entscheidet/füllt selbst (bisheriger Pfad).
+              await sendFcmWakeup(token, 'message');
+            }
             pushed++;
           } else if (provider === 'webpush' && vapidKeys) {
             const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'message' }, vapidKeys);
@@ -21777,7 +21899,10 @@ const server = createServer(async (req, res) => {
       timestamps.push(now);
       pushWakeupRateLimit.set(device_id, timestamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, pushed }));
+      // `reveal` zurückgeben, damit der Absender beim NÄCHSTEN Wecksignal an dieses
+      // Ziel weiß, ob er Absender/Inhalt überhaupt mitschicken soll (459f-Opt-in,
+      // client-seitig gecacht — Erstkontakt bleibt so von selbst inhaltsfrei).
+      res.end(JSON.stringify({ ok: true, pushed, reveal: maxReveal }));
     } catch {
       res.writeHead(500); res.end();
     }
