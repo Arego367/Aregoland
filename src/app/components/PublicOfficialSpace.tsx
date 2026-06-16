@@ -169,7 +169,7 @@ export default function PublicOfficialSpace() {
           )}
 
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
-            <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ms-10"}`}>
+            <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ms-14"}`}>
               {TAB_LABEL[activeTab]}
             </h1>
           </div>

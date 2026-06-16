@@ -5340,7 +5340,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
           )}
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
-            <h1 className={`font-bold ${currentOfficialTab === "overview" ? "text-2xl" : "text-lg ms-10"}`}>
+            <h1 className={`font-bold ${currentOfficialTab === "overview" ? "text-2xl" : "text-lg ms-14"}`}>
               {officialTabLabel[currentOfficialTab]}
             </h1>
           </div>

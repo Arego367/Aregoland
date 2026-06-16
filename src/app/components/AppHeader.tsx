@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Plus as PlusIcon, Search, User, QrCode, Settings, HelpCircle, MoreVertical, ChevronRight, Check } from "lucide-react";
+import { ArrowLeft, Plus as PlusIcon, Search, User, QrCode, Settings, HelpCircle, MoreVertical, Check } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
@@ -82,32 +82,22 @@ function ActionMenuItem({ action }: { action: AppHeaderAction }) {
   ) : null;
 
   if (action.submenu && action.submenu.length > 0) {
+    // 473: Kein seitliches Flyout-Untermenü — auf schmalen Handy-Schirmen fand
+    // ein 220px-Untermenü neben dem 220px-Hauptmenü keinen Platz und wurde am
+    // linken Rand abgeschnitten. Stattdessen flach als beschriftete Gruppe im
+    // selben Menü, voll sichtbar auf jeder Breite.
     return (
       <>
         {sep}
-        <DropdownMenu.Sub>
-          <DropdownMenu.SubTrigger
-            className={cn(
-              MENU_ITEM_BASE,
-              "text-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg data-[state=open]:bg-surface-2",
-            )}
-          >
-            {Icon && <Icon size={18} aria-hidden="true" />}
-            <span className="font-medium flex-1">{action.label}</span>
-            <ChevronRight size={16} aria-hidden="true" className="rtl-mirror text-fg-muted group-data-[highlighted]:text-accent-fg" />
-          </DropdownMenu.SubTrigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.SubContent
-              className="min-w-[220px] bg-surface rounded-xl shadow-2xl p-2 border border-line z-50"
-              sideOffset={4}
-              alignOffset={-4}
-            >
-              {action.submenu.map((sub) => (
-                <ActionMenuItem key={sub.id} action={sub} />
-              ))}
-            </DropdownMenu.SubContent>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Sub>
+        <DropdownMenu.Group>
+          <DropdownMenu.Label className="flex items-center gap-2 px-3 pt-2.5 pb-1 text-xs font-semibold text-fg-muted uppercase tracking-wider">
+            {Icon && <Icon size={14} aria-hidden="true" />}
+            <span>{action.label}</span>
+          </DropdownMenu.Label>
+          {action.submenu.map((sub) => (
+            <ActionMenuItem key={sub.id} action={sub} />
+          ))}
+        </DropdownMenu.Group>
       </>
     );
   }
