@@ -13,7 +13,7 @@ import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
-import { storeCallPermit, handleCallPermitRevoked, relayToInbox, flushPendingContactRevokes, removePendingContactRevoke, type CallPermit } from "@/app/lib/call-permits";
+import { storeCallPermit, handleCallPermitRevoked, handleContactRevokedAck, relayToInbox, flushPendingContactRevokes, type CallPermit } from "@/app/lib/call-permits";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
@@ -983,11 +983,13 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Verwalter (454cx, Hold-und-Pull): Das Kind quittiert einen empfangenen
         // Widerruf → der gehaltene Eintrag fällt weg, das Gerät stellt ihn nicht
-        // mehr erneut zu. Nur der genau passende child+contact-Eintrag (existiert
-        // ohnehin nur, wenn dieses Gerät ihn erstellt hat) wird entfernt.
+        // mehr erneut zu. 454dc: die Quittung wird VERIFIZIERT (signiert + ID↔
+        // Schlüssel-Bindung), sonst könnte ein fremder Absender den Widerruf
+        // unterdrücken (fail-OPEN). Nur der echt vom Kind quittierte child+contact-
+        // Eintrag wird entfernt.
         if (msg.type === 'child_contact_revoked_ack'
             && typeof msg.child_id === 'string' && typeof msg.contact_device_id === 'string') {
-          removePendingContactRevoke(msg.child_id, msg.contact_device_id);
+          void handleContactRevokedAck(msg);
           return;
         }
 

@@ -379,6 +379,80 @@ export function removePendingContactRevoke(childId: string, contactId: string): 
   if (filtered.length !== list.length) savePendingContactRevokes(filtered);
 }
 
+/**
+ * 454dc: Verwalter-seitiger, FÄLSCHUNGSSICHERER Empfang der Kind-Quittung
+ * (`child_contact_revoked_ack`). Die Quittung war bis 454dc UNSIGNED, und der
+ * Dispatch rief `removePendingContactRevoke` ohne jede Echtheitsprüfung. Ein
+ * bösartiger Kontakt X, der `child_id` kennt (war Kontakt) und `parent_id` aus
+ * der `call_permit_revoked`-Nachricht (454cg) gelernt hat, konnte dem Verwalter
+ * eine GEFÄLSCHTE Quittung an `inbox:<parent_id>` schicken und so den gehaltenen
+ * Widerruf löschen — der Verwalter hörte auf zuzustellen, der Kind-Pull fand
+ * nichts mehr, das offline-gewesene Kind erfuhr den Widerruf NIE. Anders als
+ * 454cg (ungesignt = nur Reichweite WEG, fail-safe) FÜGT diese Lücke Reichweite
+ * HINZU (Widerruf unterdrückt = fail-OPEN). Jetzt prüft der Verwalter die
+ * Quittung wie eine Schein-Nachricht: der mitgelieferte Kind-Schlüssel MUSS den
+ * Kind-Fingerabdruck ergeben (ID↔Schlüssel-Bindung, 454r-Prinzip) UND die
+ * Signatur über `child+'revoke_contact_child_ack'+contact+ts` muss stimmen. So
+ * kann nur das echte Kind (Besitz des Identitäts-Schlüssels) quittieren.
+ *
+ * Replay-Schutz: Eine abgefangene Quittung eines FRÜHEREN Widerrufs trägt einen
+ * Zeitstempel vor dem `createdAt` des aktuell gehaltenen Eintrags und darf einen
+ * nach einer Re-Freigabe NEU erstellten Widerruf nicht löschen. Liegt der Ack
+ * davor → ignorieren. Sicherheit bleibt davon unberührt: das Kind hat den Kontakt
+ * ohnehin schon lokal entfernt; ein verworfener Ack lässt nur die (gedrosselte)
+ * Verwalter-Wiederholung weiterlaufen — nie umgekehrt.
+ */
+export async function handleContactRevokedAck(msg: {
+  child_id?: unknown;
+  contact_device_id?: unknown;
+  child_public_key_jwk?: unknown;
+  signature?: unknown;
+  timestamp?: unknown;
+}): Promise<void> {
+  const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
+  const contactId = typeof msg?.contact_device_id === "string" ? msg.contact_device_id : null;
+  const childJwk =
+    msg?.child_public_key_jwk && typeof msg.child_public_key_jwk === "object"
+      ? (msg.child_public_key_jwk as JsonWebKey)
+      : null;
+  const signature = typeof msg?.signature === "string" ? msg.signature : null;
+  const timestamp = typeof msg?.timestamp === "string" ? msg.timestamp : null;
+  if (!childId || !contactId) return;
+  if (!childJwk || !signature || !timestamp) {
+    console.warn("[454dc] child_contact_revoked_ack ohne Signatur verworfen");
+    return;
+  }
+  // Nur einen tatsächlich gehaltenen Widerruf antasten (existiert ohnehin nur,
+  // wenn dieses Verwalter-Gerät ihn erstellt hat).
+  const held = loadPendingContactRevokes().find(
+    (p) => p.childId === childId && p.contactId === contactId,
+  );
+  if (!held) return;
+  // ID↔Schlüssel-Bindung: der gelieferte Schlüssel MUSS das Kind ergeben.
+  let derived: string;
+  try { derived = await deriveDeviceIdFromJwk(childJwk); }
+  catch { return; }
+  if (derived !== childId) {
+    console.warn("[454dc] child_contact_revoked_ack: Schlüssel passt nicht zum Kind — verworfen");
+    return;
+  }
+  const valid = await verifyAnyIdentitySignature(
+    childJwk,
+    signature,
+    childId + "revoke_contact_child_ack" + contactId + timestamp,
+  );
+  if (!valid) {
+    console.warn("[454dc] child_contact_revoked_ack mit ungültiger Signatur verworfen");
+    return;
+  }
+  const ackTime = Date.parse(timestamp);
+  if (Number.isFinite(ackTime) && ackTime < held.createdAt) {
+    console.warn("[454dc] child_contact_revoked_ack: Zeitstempel vor aktuellem Widerruf — Replay verworfen");
+    return;
+  }
+  removePendingContactRevoke(childId, contactId);
+}
+
 // ── Relay-Zustellung (reine Server-Vermittlung, kein Speicher) ────────────────
 
 /**

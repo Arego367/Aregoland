@@ -1,7 +1,7 @@
 import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
-import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, type UserIdentity } from "@/app/auth/identity";
-import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -280,10 +280,24 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // ist — danach hört sein Gerät auf, ihn erneut zuzustellen. Auch bei einer
       // Wieder-Zustellung (Kontakt schon weg) wird quittiert, damit der gehaltene
       // Eintrag wegfällt. Reine Relay-Vermittlung, kein Server-Speicher.
+      // 454dc: Quittung SIGNIERT (sonst könnte ein bösartiger Kontakt eine gefälschte
+      // Quittung schicken und den Widerruf beim Verwalter dauerhaft unterdrücken —
+      // fail-OPEN). Der Verwalter rechnet den mitgelieferten Kind-Schlüssel gegen die
+      // Kind-ID nach und prüft die Signatur (handleContactRevokedAck).
+      const ackTs = new Date().toISOString();
+      let ackSig: string;
+      try {
+        ackSig = await signData(getSigningKey(identity), identity.deviceId + 'revoke_contact_child_ack' + contactId + ackTs);
+      } catch {
+        return; // ohne Signatur nicht quittieren — der Verwalter würde sie ohnehin verwerfen
+      }
       relayToInbox(parentId, {
         type: 'child_contact_revoked_ack',
         child_id: identity.deviceId,
         contact_device_id: contactId,
+        child_public_key_jwk: identity.publicKeyJwk,
+        signature: ackSig,
+        timestamp: ackTs,
       });
     })();
   };
