@@ -134,10 +134,16 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                 <Button
                   size="icon"
                   onClick={onAccept}
-                  aria-label={i18n.t('common.accept', { defaultValue: 'Annehmen' })}
+                  aria-label={
+                    incomingCall.callType === 'video'
+                      ? i18n.t('call.acceptVideo', { defaultValue: 'Videoanruf annehmen' })
+                      : i18n.t('common.accept', { defaultValue: 'Annehmen' })
+                  }
                   className="bg-green-600 hover:bg-green-500 active:bg-green-700 focus-visible:ring-green-500 shadow-lg"
                 >
-                  <Phone size={20} aria-hidden="true" />
+                  {incomingCall.callType === 'video'
+                    ? <Video size={20} aria-hidden="true" />
+                    : <Phone size={20} aria-hidden="true" />}
                 </Button>
               </div>
             </div>

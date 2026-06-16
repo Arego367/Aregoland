@@ -1766,6 +1766,7 @@
     "connecting": "Verbindung wird aufgebaut...",
     "reject": "Ablehnen",
     "accept": "Annehmen",
+    "acceptVideo": "Videoanruf annehmen",
     "rejectWithMessage": "Mit Nachricht ablehnen",
     "rejectMsgDefault": "Ich kann jetzt nicht reden",
     "modeP2P": "P2P",
