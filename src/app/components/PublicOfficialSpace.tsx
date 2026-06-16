@@ -1,12 +1,9 @@
 import { useState } from "react";
 import {
   Newspaper, Heart, MessageCircle, Globe, ChevronRight,
-  Clock, ArrowLeft, CheckCircle2, Hammer, Sparkles,
-  Map, ChevronDown, Info, Shield, BarChart3, Download,
+  Clock, ArrowLeft, Info, Shield, BarChart3, Download,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import aregolandNews from "@/app/data/aregoland-news.json";
-import { roadmapSections, type RoadmapStatus } from "@/app/data/roadmap-cards";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { TransparencyPanel } from "./TransparencyPanel";
 import { DownloadPanel } from "./DownloadPanel";
@@ -34,7 +31,7 @@ const TILES = [
     icon: Heart,
     gradient: "from-pink-600 to-rose-500",
     label: "Über",
-    desc: "Hintergrund, Roadmap, Spenden",
+    desc: "Hintergrund & Unterstützung",
   },
   {
     id: "transparency" as const,
@@ -80,63 +77,13 @@ const TAB_LABEL: Record<Tab, string> = {
   transparency: "Transparenz",
 };
 
-type SectionStyle = {
-  key: string;
-  label: string;
-  icon: React.ReactNode;
-  chevronColor: string;
-  dotClass: string;
-  labelColor: string;
-  cardBg: string;
-  cardIcon: React.ReactNode;
-};
-
-const SECTION_STYLE: Record<RoadmapStatus, SectionStyle> = {
-  done: {
-    key: "done",
-    label: "Bereits fertig",
-    icon: <CheckCircle2 size={10} className="text-white" aria-hidden="true" />,
-    chevronColor: "text-emerald-400",
-    dotClass: "bg-emerald-500",
-    labelColor: "text-emerald-400",
-    cardBg: "bg-emerald-500/10 border-emerald-500/20",
-    cardIcon: <CheckCircle2 size={12} className="text-emerald-400 mt-0.5 shrink-0" aria-hidden="true" />,
-  },
-  wip: {
-    key: "wip",
-    label: "In Arbeit",
-    icon: <Hammer size={10} className="text-white" aria-hidden="true" />,
-    chevronColor: "text-amber-400",
-    dotClass: "bg-amber-500 animate-pulse",
-    labelColor: "text-amber-400",
-    cardBg: "bg-amber-500/10 border-amber-500/20",
-    cardIcon: <Hammer size={12} className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />,
-  },
-  planned: {
-    key: "planned",
-    label: "Geplant",
-    icon: <Sparkles size={10} className="text-white" aria-hidden="true" />,
-    chevronColor: "text-purple-400",
-    dotClass: "bg-purple-500",
-    labelColor: "text-purple-400",
-    cardBg: "bg-purple-500/10 border-purple-500/20",
-    cardIcon: <Sparkles size={12} className="text-purple-400 mt-0.5 shrink-0" aria-hidden="true" />,
-  },
-};
-
 export default function PublicOfficialSpace() {
   const [activeTab, setActiveTab] = useState<Tab>("overview");
-  const [openRoadmap, setOpenRoadmap] = useState<Record<string, boolean>>({ wip: true });
-
-  const toggleRoadmap = (key: string) =>
-    setOpenRoadmap((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const handleTileClick = (id: TileId) => {
     if (id === "world") return;
     setActiveTab(id as Tab);
   };
-
-  const sections = roadmapSections.map((rs) => ({ ...SECTION_STYLE[rs.status], items: rs.items }));
 
   return (
     <div className="min-h-screen bg-gray-900 text-white font-sans">
@@ -183,7 +130,7 @@ export default function PublicOfficialSpace() {
             <div className="space-y-4">
               <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
                 <p className="text-sm text-gray-300 leading-relaxed">
-                  Der offizielle Space für Neuigkeiten, Roadmap und Support.
+                  Der offizielle Space für Neuigkeiten und Support.
                 </p>
               </div>
               <div className="space-y-2">
@@ -260,97 +207,19 @@ export default function PublicOfficialSpace() {
                 </p>
               </div>
 
-              {/* Roadmap */}
-              <p className="text-xs text-gray-500 italic leading-relaxed mb-2">
-                Die Roadmap zeigt wohin die Reise geht — nicht in welcher Reihenfolge. Features entstehen wenn die Zeit
-                reif ist, die Idee zündet oder einfach Lust da ist. So wird gute Software gebaut.
-              </p>
-              <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
-                <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
-                  <Map size={14} className="text-purple-400" aria-hidden="true" /> Roadmap
-                </h3>
-                <div className="relative space-y-4 ps-6 before:absolute before:start-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-gradient-to-b before:from-emerald-500 before:via-amber-500 before:to-purple-500">
-                  {sections.map((section) => (
-                    <div key={section.key} className="relative">
-                      <div
-                        className={`absolute -start-6 top-0.5 w-4 h-4 rounded-full ${section.dotClass} flex items-center justify-center`}
-                      >
-                        {section.icon}
-                      </div>
-                      <button
-                        onClick={() => toggleRoadmap(section.key)}
-                        className="flex items-center gap-2 w-full text-start group"
-                      >
-                        <h4 className={`text-xs font-bold ${section.labelColor} uppercase tracking-wider`}>
-                          {section.label}
-                        </h4>
-                        <span className={`text-[10px] ${section.labelColor} opacity-60`}>
-                          ({section.items.length})
-                        </span>
-                        <ChevronDown
-                          size={14}
-                          className={`${section.chevronColor} transition-transform duration-200 ${openRoadmap[section.key] ? "rotate-180" : ""}`}
-                          aria-hidden="true"
-                        />
-                      </button>
-                      <AnimatePresence>
-                        {openRoadmap[section.key] && (
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.2 }}
-                            className="overflow-hidden"
-                          >
-                            <div className="grid grid-cols-1 gap-2 mt-3">
-                              {section.items.map((item, i) => (
-                                <div
-                                  key={i}
-                                  className={`flex items-start gap-2 ${section.cardBg} border rounded-lg px-3 py-2`}
-                                >
-                                  {section.cardIcon}
-                                  <div className="min-w-0">
-                                    <span className="text-xs text-gray-200 font-medium">{item.title}</span>
-                                    <p className="text-[11px] text-gray-400 mt-0.5 leading-relaxed">{item.desc}</p>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Projekt unterstützen */}
+              {/* Projekt unterstützen — statische Fassung (kein Geld-Modul ohne Login) */}
               <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
                 <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
                   <Heart size={14} className="text-blue-400" aria-hidden="true" /> Projekt unterstützen
                 </h3>
                 <p className="text-sm text-gray-300 leading-relaxed mb-2">
                   Aregoland ist und bleibt für 1€ pro Monat nutzbar — kein Datenhunger, keine Werbung, keine Kompromisse.
-                  Aber wenn du die Entwicklung zusätzlich beschleunigen möchtest und mich unterstützen willst, freue ich
-                  mich sehr darüber.
+                  Wenn du die Entwicklung zusätzlich unterstützen möchtest, freue ich mich sehr über deinen freiwilligen
+                  Beitrag.
                 </p>
-                <p className="text-sm text-gray-300 leading-relaxed mb-4">
-                  Jeder Betrag hilft mir, mehr Zeit in Aregoland zu investieren — und vielleicht eines Tages nur noch
-                  daran zu arbeiten.
+                <p className="text-sm text-gray-300 leading-relaxed">
+                  Den freiwilligen Beitrag kannst du in der App im Bereich „Geld" leisten.
                 </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <a
-                    href="https://paypal.me/aregoland"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 text-sm font-medium hover:bg-blue-600/30 transition-colors"
-                  >
-                    Mit PayPal spenden
-                  </a>
-                  <div className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gray-700/30 border border-gray-600/30 text-gray-500 text-sm font-medium cursor-default">
-                    GitHub Sponsors — kommt bald
-                  </div>
-                </div>
               </div>
 
               {/* Info */}
