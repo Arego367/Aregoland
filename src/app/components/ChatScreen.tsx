@@ -35,8 +35,6 @@ import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shar
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
-import StatusDot from './StatusDot';
-
 type Message = StoredMessage;
 
 interface ChatScreenProps {
@@ -47,7 +45,6 @@ interface ChatScreenProps {
   roomId: string;
   onBack: () => void;
   onLastMessage?: (text: string) => void;
-  isContactOnline?: boolean;
   /** null = voll zugriff, string = Sperrgrund (wird angezeigt) */
   chatLockReason?: string | null;
   /** P2P Status + Send kommen jetzt von App.tsx (P2PManager) */
@@ -273,7 +270,7 @@ const isRealP2PRoom = (roomId: string) => roomId.includes(':');
 
 export default function ChatScreen({
   chatId, chatName, chatAvatar, isGroup, roomId, onBack, onLastMessage,
-  isContactOnline, chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
+  chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
   sendP2PEdit, sendP2PDelete, sendP2PChatClear, showToast,
   registerMessageHandler, unregisterMessageHandler,
   registerStatusHandler, unregisterStatusHandler,
@@ -381,12 +378,9 @@ export default function ChatScreen({
   const callContactName =
     !isGroup && displayName === chatId ? t('call.unknownCaller') : displayName;
   const displayAvatar = accountDeleted ? '' : (sharedProfile?.avatarBase64 || chatAvatar);
-  const sharedStatus = sharedProfile?.status?.trim() || undefined;
-  // Den blanken online/offline-Text ersetzt der geteilte Status, wenn einer da
-  // ist (Aufgabe 68, Variante a). Verbindungs-/Sicherheits-Hinweise gehen vor.
-  const presenceOrStatus =
-    sharedStatus ??
-    (isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'));
+  // 469: Online-Status (grüner Punkt + online/offline-Text) ist entfernt. Im
+  // Chat-Kopf steht nur noch der vom Kontakt geteilte Status-Text, falls vorhanden.
+  const presenceOrStatus = sharedProfile?.status?.trim() || '';
 
   // ── Sprachnachricht ─────────────────────────────────────────────────────────
   const [isRecording, setIsRecording] = useState(false);
@@ -1213,7 +1207,7 @@ export default function ChatScreen({
                   avatar: accountDeleted ? '' : chatAvatar,
                   type: isGroup ? "group" : "individual",
                   categories: [],
-                  status: isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'),
+                  status: presenceOrStatus,
                   // 63b: eigene lokale Notizen mitladen (nur für Einzelkontakte).
                   ...(isGroup ? {} : getContactNote(chatId) ?? {}),
                 });
@@ -1225,21 +1219,14 @@ export default function ChatScreen({
               <div className="w-10 h-10 rounded-full overflow-hidden border border-gray-700">
                 <ImageWithFallback src={displayAvatar} alt={displayName} className="w-full h-full object-cover" />
               </div>
-              {!isGroup && isContactOnline !== undefined && (
-                <StatusDot
-                  size="md"
-                  tone={isContactOnline ? 'bg-green-500' : 'bg-gray-600'}
-                  ariaLabel={isContactOnline ? t('chat.onlineStatus') : t('chat.offlineStatus')}
-                />
-              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-base font-bold text-white leading-tight truncate">{displayName}</h2>
               </div>
-              {/* 454cn: Keine Verbindungs-/Sicherheits-Anzeige mehr — nur neutrale
-                  Präsenz (online/offline bzw. geteilter Status). Kein „P2P ·
-                  Ende-zu-Ende verschlüsselt"/„E2E"/WLAN mehr (Aras 454cm). */}
+              {/* 454cn/469: Keine Verbindungs-/Sicherheits- und keine Online-Status-
+                  Anzeige mehr — nur der vom Kontakt geteilte Status-Text, falls da.
+                  Kein „P2P · Ende-zu-Ende verschlüsselt"/„E2E"/WLAN mehr (Aras 454cm). */}
               <p className="text-xs text-gray-400">
                 {isGroup
                   ? t('chat.groupMembers', { n: groupMemberCount, defaultValue: `${groupMemberCount} Mitglieder · tippen für Profil` })

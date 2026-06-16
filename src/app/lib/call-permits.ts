@@ -612,13 +612,6 @@ export async function approveContactForChild(args: {
   const existingGrant = loadCallGrants().find((g) => g.childId === childId && g.contactId === contactDeviceId);
   const rid = existingGrant?.rid ?? genRid();
   const callPermit = await buildCallPermit(signingKey, guardianId, childId, contactDeviceId, rid);
-  recordCallGrant({
-    childId,
-    contactId: contactDeviceId,
-    contactDisplayName,
-    contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
-    rid,
-  });
   let displayNameEncrypted = '';
   if (childPublicKeyJwk && contactDisplayName) {
     try {
@@ -640,6 +633,27 @@ export async function approveContactForChild(args: {
       signature: sig,
       timestamp: ts,
     }),
+  });
+  // 467: Lehnt der Server die Freigabe ab (Rate-Limit, Signatur-Versatz,
+  // not_guardian …), darf sie NICHT als Erfolg gelten — sonst zeigt das
+  // Verwalter-Gerät „freigegeben", merkt die Freigabe lokal als erteilt und
+  // erneuert ab da Scheine, während beim Kind NIE ein Kontakt ankommt (genau
+  // der gemeldete Befund). Hart abbrechen, bevor irgendetwas lokal als erteilt
+  // festgehalten wird; die aufrufenden UIs (FamilyTab „Kontakte freigeben",
+  // ContactDetailModal „Beim Kind einfügen", Inbox-Annehmen) fangen den Fehler
+  // und zeigen ihn an.
+  if (!resp.ok) {
+    throw new Error(`approve-contact fehlgeschlagen: HTTP ${resp.status}`);
+  }
+  // Erst NACH bestätigter Server-Annahme die Freigabe lokal merken (Basis für die
+  // Schein-Erneuerung). So bleibt kein „Phantom-Grant" einer abgelehnten Freigabe
+  // zurück, der die Liste fälschlich als „schon freigegeben" markieren würde.
+  recordCallGrant({
+    childId,
+    contactId: contactDeviceId,
+    contactDisplayName,
+    contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
+    rid,
   });
   // 368l: Den Klartext-Namen NUR lokal + geräte-synchron festhalten — der Server
   // hält vom Verlauf nur Art + Datum (368g). JOIN über die Server-Audit-ID.

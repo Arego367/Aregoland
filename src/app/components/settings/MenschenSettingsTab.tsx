@@ -78,8 +78,8 @@ function loadTabs(): { id: string; label: string }[] {
 // Palette-Ton, Glyph bleibt fest.
 
 // 430: Akkordeon-Schlüssel — nur eine Sektion gleichzeitig offen.
-// 432: „Online-Status" aus „App Einstellungen" (AppSettingsTab) hierher gewandert.
-type SectionKey = "onlineStatus" | "discoverability" | "unknownPolicy" | "contactRequest" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
+// 469: „Online-Status" (Schalter) entfernt — die Funktion gibt es nicht mehr.
+type SectionKey = "discoverability" | "unknownPolicy" | "contactRequest" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
 
 // Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
 // (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
@@ -98,9 +98,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const underFsk16 = useMemo(() => loadFskLevel() < 16, []);
   const discoverabilityLocked = isChildAccount || underFsk16;
 
-  // 432: Online-Status anzeigen — aus „App Einstellungen" hierher gewandert.
-  // „aus" sendet hideOnlineStatus an den Server und versteckt auch fremde Anzeigen.
-  const [showOnlineStatus, setShowOnlineStatus] = useState(() => localStorage.getItem("aregoland_hide_online") === "false");
   const [discoverable, setDiscoverable] = useState(() => localStorage.getItem(DISCOVERABLE_KEY) === "true");
   const [directoryStatus, setDirectoryStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   // 367e: Auffindbarkeit pro Feld (Aregoland-ID/Vorname/Nachname/Spitzname).
@@ -160,22 +157,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     setUnknownPolicy(policy);
     setUnknownPolicyState(policy);
     showToast(t('settings.unknownPolicySaved'));
-  };
-
-  // 432: lokal merken + Präsenz-Meldung an den Server. Gleiche Logik wie früher
-  // in AppSettingsTab.applyOnlineStatus.
-  const applyOnlineStatus = (visible: boolean) => {
-    setShowOnlineStatus(visible);
-    localStorage.setItem("aregoland_hide_online", visible ? "false" : "true");
-    const ws = (window as any).__aregolandWs;
-    if (ws && ws.readyState === 1) {
-      const contacts = loadContacts();
-      ws.send(JSON.stringify({
-        type: "update_presence",
-        hideOnlineStatus: !visible,
-        watchIds: contacts.map((c: any) => c.deviceId),
-      }));
-    }
   };
 
   const handleUnblock = (id: string) => {
@@ -312,38 +293,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 gleichzeitig offen. Inhalte unverändert, nur die frühere h3-Überschrift
                 ist jetzt der Karten-Titel und die Beschreibung wandert in den Body. */}
 
-          {/* 432: Online-Status — aus „App Einstellungen" (AppSettingsTab) hierher
-                gewandert. Toggle statt Dropdown, passend zum Akkordeon-Stil. „aus"
-                versteckt den eigenen Status UND blendet fremde Online-Anzeigen aus. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.onlineStatus')}
-            leading={<SectionTile icon={Eye} tone="teal" />}
-            isOpen={openSection === "onlineStatus"}
-            onToggle={() => toggleSection("onlineStatus")}
-          >
-            <div className="p-3">
-              <SettingsCard className="space-y-3">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`p-2 rounded-lg shrink-0 ${showOnlineStatus ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
-                      {showOnlineStatus ? <Eye size={18} aria-hidden="true" /> : <EyeOff size={18} aria-hidden="true" />}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-medium text-sm text-fg">{t('settings.showOnlineStatus')}</div>
-                      <div className="text-[11px] text-fg-muted mt-0.5">{showOnlineStatus ? t('settings.onlineVisible') : t('settings.onlineHidden')}</div>
-                    </div>
-                  </div>
-                  <Toggle
-                    checked={showOnlineStatus}
-                    onChange={() => applyOnlineStatus(!showOnlineStatus)}
-                    aria-label={t('settings.showOnlineStatus')}
-                  />
-                </div>
-                <p className="text-xs text-fg-muted">{t('settings.showOnlineStatusDesc')}</p>
-              </SettingsCard>
-            </div>
-          </CollapsibleSection>
+          {/* 469: Die Sektion „Online-Status" ist entfernt — die Funktion gibt es
+                nicht mehr (kein Schalter, kein grüner Punkt im Chat). */}
 
           {/* Discoverable toggle */}
           <CollapsibleSection

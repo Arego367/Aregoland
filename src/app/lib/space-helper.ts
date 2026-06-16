@@ -198,14 +198,14 @@ function closeConn(): void {
 function sendAuth(ws: WebSocket): void {
   if (!currentIdentity) return;
   const fsk = loadFsk();
-  const hideOnline = localStorage.getItem('aregoland_hide_online') !== 'false';
   ws.send(JSON.stringify({
     type: 'auth',
     deviceId: currentIdentity.deviceId,
     displayName: currentIdentity.displayName,
     publicKeyJwk: currentIdentity.publicKeyJwk,
     fsk_stufe: fsk?.level ?? 0,
-    hideOnlineStatus: hideOnline,
+    // 469: Online-Status entfernt — immer „versteckt".
+    hideOnlineStatus: true,
   }));
 }
 

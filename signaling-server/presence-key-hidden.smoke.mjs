@@ -1,0 +1,149 @@
+// Smoke-Test für Aufgabe 467b — Identitäts-Schlüssel-Lieferung an Beobachter,
+// auch wenn das Ziel VERSTECKT ist (seit 469 der Default für ALLE Konten).
+//
+// Hintergrund: 374 liefert den self-zertifizierenden Identitäts-Schlüssel eines
+// beobachteten Ziels live mit, damit ein Erstkontakt-Absender (kennt das Ziel nur
+// aus dem Verzeichnis) den Namen für die Kontakt-Anfrage sealen kann (es gibt
+// keinen Server-Schlüssel-Vorrat). Vor 467b gatete der Server diese Lieferung an
+// `!hiddenPresenceUsers.has(target)` — seit 469 ist aber JEDER versteckt, also kam
+// nie ein Schlüssel an: die Verzeichnis-Kontakt-Anfrage blieb ungesealt hängen
+// ("ich sende die Anfrage, aber die kommt nie an"). Der Fix entkoppelt: sichtbarer
+// Online-Status bleibt für Versteckte null, der Schlüssel eines ONLINE Ziels reist
+// trotzdem mit.
+//
+// Geprüft (Server-Seite, die beiden Snapshot-Pfade, über die der Schlüssel
+// tatsächlich beim Beobachter ankommt):
+//   1. auth_ok-Snapshot: A meldet sich mit watchIds:[B] an → bekommt B's Schlüssel,
+//      Status B = null (versteckt).
+//   2. update_presence(hide)-Snapshot: A schickt erneut update_presence mit
+//      watchIds:[B] → bekommt B's Schlüssel, Status null.
+//
+// Lauf: `node signaling-server/presence-key-hidden.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+import { makeIdentity, online } from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-presence-key-hidden-smoke.db';
+const TEST_PORT = '33761';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let checksOk = 0;
+let checksFail = 0;
+function check(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => { checksOk++; console.log(`✓ ${name}`); })
+    .catch((err) => { checksFail++; console.error(`✗ ${name} — ${err?.message || err}`); });
+}
+function assertEq(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(label);
+}
+
+// Wartet auf den nächsten presence_update mit keys ODER status zum Ziel.
+function nextPresenceFor(ws, targetId, timeoutMs = 3000) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('timeout warten auf presence_update')), timeoutMs);
+    const onMsg = (m) => {
+      try {
+        const msg = JSON.parse(m.toString());
+        if (msg.type === 'presence_update' && msg.statuses && targetId in msg.statuses) {
+          clearTimeout(t);
+          ws.off('message', onMsg);
+          res(msg);
+        }
+      } catch {}
+    };
+    ws.on('message', onMsg);
+  });
+}
+
+async function run() {
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const childOutput = [];
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+    }
+  });
+
+  const sockets = [];
+  try {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      try { const r = await fetch(`${BASE}/api/health`); if (r.ok) break; } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const alice = await makeIdentity({ idBytes: 12 }); // Beobachter/Sender
+    const bob = await makeIdentity({ idBytes: 12 });   // Ziel (Verzeichnis-Treffer)
+
+    // Bob ist online, aber VERSTECKT (469-Default).
+    const bobWs = await online(TEST_PORT, bob, { hideOnlineStatus: true });
+    sockets.push(bobWs);
+
+    await check('auth_ok: A beobachtet versteckten online B → Schlüssel kommt, Status null', async () => {
+      const aliceWs = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);
+      sockets.push(aliceWs);
+      await new Promise((res, rej) => { aliceWs.once('open', res); aliceWs.once('error', rej); });
+      const authOkP = new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error('timeout auth_ok')), 3000);
+        aliceWs.on('message', (m) => {
+          try { const msg = JSON.parse(m.toString()); if (msg.type === 'auth_ok') { clearTimeout(t); res(msg); } } catch {}
+        });
+      });
+      const ts = Date.now().toString();
+      const sig = await globalThis.crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' }, alice.priv,
+        new TextEncoder().encode(alice.id + 'auth' + ts),
+      );
+      aliceWs.send(JSON.stringify({
+        type: 'auth', deviceId: alice.id, publicKeyJwk: alice.jwk,
+        signature: Buffer.from(sig).toString('base64'), timestamp: ts,
+        watchIds: [bob.id], hideOnlineStatus: true, fsk_stufe: 18,
+      }));
+      const authOk = await authOkP;
+      assertEq(authOk.statuses?.[bob.id] ?? null, null, 'Status des versteckten Ziels muss null sein');
+      assertTrue(authOk.keys && authOk.keys[bob.id], 'Identitäts-Schlüssel von B muss im auth_ok mitkommen');
+      assertEq(authOk.keys[bob.id].x, bob.jwk.x, 'gelieferter Schlüssel muss B gehören (x-Koordinate)');
+    });
+
+    await check('update_presence(hide)-Snapshot: erneutes Beobachten liefert B-Schlüssel, Status null', async () => {
+      // Frische A-Verbindung, ohne watchIds — dann per update_presence nachfragen
+      // (genau der Outbox-Weckruf-Pfad: hideOnlineStatus:true + watchIds:[B]).
+      const aliceWs = await online(TEST_PORT, alice, { hideOnlineStatus: true });
+      sockets.push(aliceWs);
+      const updP = nextPresenceFor(aliceWs, bob.id);
+      aliceWs.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, watchIds: [bob.id] }));
+      const upd = await updP;
+      assertEq(upd.statuses?.[bob.id] ?? null, null, 'Status des versteckten Ziels muss null bleiben');
+      assertTrue(upd.keys && upd.keys[bob.id], 'Identitäts-Schlüssel von B muss im Snapshot mitkommen');
+      assertEq(upd.keys[bob.id].x, bob.jwk.x, 'gelieferter Schlüssel muss B gehören (x-Koordinate)');
+    });
+  } finally {
+    for (const ws of sockets) { try { ws.close(); } catch {} }
+    child.kill('SIGTERM');
+  }
+
+  console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
+  process.exit(checksFail === 0 ? 0 : 1);
+}
+
+run().catch((err) => { console.error(err); process.exit(1); });

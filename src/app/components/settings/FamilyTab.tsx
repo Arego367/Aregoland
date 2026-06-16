@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, Moon } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, Moon } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
@@ -46,9 +46,7 @@ import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/s
 import {
   START_SCREENS,
   DEFAULT_CHILD_NOTIF,
-  DEFAULT_CHILD_VISIBILITY,
   type ChildNotifSettings,
-  type ChildVisibility,
 } from "@/app/lib/guardian-settings";
 import { QUIET_HOURS_DEFAULTS, type QuietHoursSettings } from "@/app/lib/quiet-hours";
 import QuietHoursEditor from "./QuietHoursEditor";
@@ -61,7 +59,6 @@ interface ChildGuardianSettings {
   language?: string;
   start_screen?: string;
   notifications?: ChildNotifSettings;
-  visibility?: ChildVisibility;
   quiet_hours?: QuietHoursSettings;
 }
 const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
@@ -125,7 +122,7 @@ function auditEntryLabel(kategorie: string, aktion: string): string {
   }
 }
 
-type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "visibility" | "quiet_hours" | null;
+type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "quiet_hours" | null;
 
 interface FamilyTabProps {
   onBack: () => void;
@@ -687,7 +684,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'visibility' | 'quiet_hours',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -768,14 +765,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     };
 
     const currentNotif: ChildNotifSettings = childGuardianSettings.notifications ?? DEFAULT_CHILD_NOTIF;
-    const currentVisibility: ChildVisibility = childGuardianSettings.visibility ?? DEFAULT_CHILD_VISIBILITY;
     const toggleChildNotif = (key: keyof ChildNotifSettings) => {
       const next: ChildNotifSettings = { ...currentNotif, [key]: !currentNotif[key] };
       pushGuardianSetting('notifications', JSON.stringify(next), { notifications: next }, 'Benachrichtigungen ans Kind übernommen');
-    };
-    const setChildHideOnline = (hideOnline: boolean) => {
-      const next: ChildVisibility = { ...currentVisibility, hideOnline };
-      pushGuardianSetting('visibility', JSON.stringify(next), { visibility: next }, 'Sichtbarkeit ans Kind übernommen');
     };
     // 446f: Verwalter setzt Ruhezeiten fürs Kind (Schule, Schlaf). Das Kind sieht
     // sie, kann sie aber nicht abschalten — sie kommen E2E über den Verwalter-Kanal.
@@ -1232,10 +1224,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="flex items-center gap-3"><div className="bg-icon-indigo-soft p-2 rounded-lg"><Moon size={16} className="text-icon-indigo" aria-hidden="true" /></div><div><p className="text-sm font-medium">Ruhezeiten</p><p className="text-xs text-fg-muted">{currentQuietHours.enabled && currentQuietHours.windows.length > 0 ? `${currentQuietHours.windows.length} Zeitfenster aktiv` : 'Aus'}</p></div></div>
                   <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
                 </button>
-                <button onClick={() => setSettingDialog('visibility')} disabled={childSettingSaving} aria-label={`Sichtbarkeit für ${childDisplayName} ändern`} className="w-full p-4 border-b border-line flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                  <div className="flex items-center gap-3"><div className="bg-icon-violet-soft p-2 rounded-lg"><Eye size={16} className="text-icon-violet" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sichtbarkeit</p><p className="text-xs text-fg-muted">{currentVisibility.hideOnline ? 'Online-Status verborgen' : 'Online-Status sichtbar'}</p></div></div>
-                  <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-                </button>
                 <button onClick={() => { setLangQuery(''); setSettingDialog('language'); }} disabled={childSettingSaving} aria-label={`App-Sprache für ${childDisplayName} ändern`} className="w-full p-4 border-b border-line flex items-center justify-between hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                   <div className="flex items-center gap-3"><div className="bg-icon-green-soft p-2 rounded-lg"><Globe size={16} className="text-icon-green" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sprache</p><p className="text-xs text-fg-muted">{childGuardianSettings.language ? languageName(childGuardianSettings.language) : 'Noch nicht gesetzt'}</p></div></div>
                   <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
@@ -1496,21 +1484,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           </div>
         </CenteredDialog>
 
-        {/* Aufgabe 80: Sichtbarkeit schalten */}
-        <CenteredDialog open={settingDialog === 'visibility'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Sichtbarkeit fürs Kind">
-          <DialogTitle className="text-lg font-bold mb-1">Sichtbarkeit</DialogTitle>
-          <DialogDescription className="text-sm text-fg-muted mb-3">Steuere, was andere über dein Kind sehen.</DialogDescription>
-          <div className="flex items-center justify-between gap-3 py-3">
-            <div className="min-w-0 flex items-start gap-3">
-              {currentVisibility.hideOnline ? <EyeOff size={18} className="text-fg-muted mt-0.5 shrink-0" aria-hidden="true" /> : <Eye size={18} className="text-accent mt-0.5 shrink-0" aria-hidden="true" />}
-              <div><p className="text-sm font-medium">Online-Status verbergen</p><p className="text-xs text-fg-muted">Kontakte sehen dann nicht, ob dein Kind gerade online ist.</p></div>
-            </div>
-            <Toggle checked={currentVisibility.hideOnline} onChange={(next) => setChildHideOnline(next)} disabled={childSettingSaving} aria-label={currentVisibility.hideOnline ? 'Online-Status wieder zeigen' : 'Online-Status verbergen'} />
-          </div>
-          <div className="mt-2 flex justify-end">
-            <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
-          </div>
-        </CenteredDialog>
+        {/* 469: „Sichtbarkeit"-Dialog (Online-Status des Kindes verbergen) entfernt —
+            den Online-Status gibt es nicht mehr. */}
 
         {/* 417k: Verknüpfung lösen — Bestätigung */}
         <CenteredDialog open={showUnlinkConfirm} onClose={() => setShowUnlinkConfirm(false)} size="sm" ariaLabel="Verknüpfung lösen bestätigen">

@@ -144,8 +144,6 @@ export default function App() {
   // Sub f (1070): Selbst-Lock — Modal blockiert App bis EUDI bestätigt
   const [accountLocked, setAccountLocked] = useState<boolean>(() => isSelfLocked());
   const [totalUnread, setTotalUnread] = useState(() => getTotalUnread());
-  const [onlineContacts, setOnlineContacts] = useState<Set<string>>(new Set());
-  const [hiddenStatusContacts, setHiddenStatusContacts] = useState<Set<string>>(new Set());
   const [chatListVersion, setChatListVersion] = useState(0);
   const [contactsVersion, setContactsVersion] = useState(0);
   const [contactStatusMap, setContactStatusMap] = useState<Record<string, ContactStatus>>(() => loadContactStatuses());
@@ -669,8 +667,6 @@ export default function App() {
     triggerAccountAutoReset: () => triggerAccountAutoReset(),
     updateContactStatus,
     setToast,
-    setOnlineContacts,
-    setHiddenStatusContacts,
     setContactsVersion,
     setChatListVersion,
     setSpaceDeepLink,
@@ -1397,13 +1393,6 @@ export default function App() {
           isGroup={activeChatData.isGroup}
           roomId={activeChatData.roomId}
           onBack={() => setCurrentScreen("menschen")}
-          isContactOnline={
-            localStorage.getItem("aregoland_hide_online") !== "false"
-              ? undefined  // eigener Status versteckt → Gegenseitigkeit
-              : hiddenStatusContacts.has(activeChatData.id)
-                ? undefined  // Kontakt hat Status versteckt → Indicator ausblenden
-                : onlineContacts.has(activeChatData.id)
-          }
           chatLockReason={
             // 454az: Kein 'removed'-Sperrhinweis mehr — Block/Entfernen wirkt still.
             // Für den Absender sieht es aus wie normal gesendet (die Nachricht wird
@@ -1845,7 +1834,6 @@ export default function App() {
               }
             } catch { /* localStorage-Parse-Fehler ignorieren */ }
             setContactStatusMap((prev) => { const next = { ...prev }; delete next[contactId]; return next; });
-            setOnlineContacts((prev) => { const next = new Set(prev); next.delete(contactId); return next; });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
             setContactDetail(null);

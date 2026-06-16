@@ -84,8 +84,6 @@ export interface InboxListenerArgs {
   triggerAccountAutoReset: () => void;
   updateContactStatus: (id: string, status: ContactStatus) => void;
   setToast: (toast: AppToastInfo | null) => void;
-  setOnlineContacts: (fn: (prev: Set<string>) => Set<string>) => void;
-  setHiddenStatusContacts: (fn: (prev: Set<string>) => Set<string>) => void;
   setContactsVersion: (fn: (v: number) => number) => void;
   setChatListVersion: (fn: (v: number) => number) => void;
   setSpaceDeepLink: (link: SpaceDeepLink) => void;
@@ -115,8 +113,6 @@ export function useInboxListener(args: InboxListenerArgs) {
     triggerAccountAutoReset,
     updateContactStatus,
     setToast,
-    setOnlineContacts,
-    setHiddenStatusContacts,
     setContactsVersion,
     setChatListVersion,
     setSpaceDeepLink,
@@ -153,7 +149,12 @@ export function useInboxListener(args: InboxListenerArgs) {
       // Auth-Handshake: Arego-ID + FSK + Kontakte in einer Nachricht
       const fskData = loadFsk();
       const contacts = loadContacts();
-      const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
+      // 469: Der Online-Status ist als Funktion entfernt. Wir melden uns dem
+      // Server immer als „versteckt" (hideOnlineStatus: true) — er broadcastet
+      // also keine Präsenz an Beobachter. watchIds bleibt gesetzt: der Server
+      // liefert daraus weiterhin im auth_ok die self-zertifizierenden Identitäts-
+      // Schlüssel der Ziele (374) — nötig für Erstkontakt/Familien-Verschlüsselung.
+      const hideOnline = true;
 
       // Aufgabe 287: Eigentümer-Nachweis für den WS-Handshake. Der Server gibt die
       // sensiblen Konto-Felder (is_child, guardians, linked_children inkl. Kind-
@@ -329,23 +330,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             } catch {}
           }
 
-          // Initiale Presence-Daten aus Auth-Antwort
-          if (msg.statuses) {
-            setOnlineContacts((prev) => {
-              const next = new Set(prev);
-              for (const [id, online] of Object.entries(msg.statuses)) {
-                if (online === true) next.add(id); else next.delete(id);
-              }
-              return next;
-            });
-            setHiddenStatusContacts((prev) => {
-              const next = new Set(prev);
-              for (const [id, online] of Object.entries(msg.statuses)) {
-                if (online === null) next.add(id); else next.delete(id);
-              }
-              return next;
-            });
-          }
+          // 469: Online-Status entfernt — die Presence-Daten aus dem auth_ok
+          // werden nicht mehr für eine Anzeige ausgewertet. Die mitgelieferten
+          // Identitäts-Schlüssel (msg.keys, 374) verarbeitet der Block unten weiter.
 
           // 374 (Punkt 2): Identitäts-Schlüssel der sichtbar-online beobachteten
           // Ziele live lernen (self-zertifizierend, deriveDeviceIdFromJwk == ID).
@@ -457,8 +444,16 @@ export function useInboxListener(args: InboxListenerArgs) {
                 await learnIdentityKeyFromPresence(id, jwk);
               }
               const outboxTargets = new Set(contactOutboxTargets());
+              // 467b: Unter 469 ist der sichtbare Status IMMER null (alle versteckt).
+              // Ein mitgelieferter Identitäts-Schlüssel ist der Beleg, dass das Ziel
+              // JETZT online ist — daran (statt am verborgenen Status) die Outbox-
+              // Wiederholung auslösen. Alt-Pfad (explizit online) bleibt Fallback.
+              const onlineIds = new Set<string>(Object.keys(presenceKeys));
               for (const [id, online] of Object.entries(onlineStatuses)) {
-                if (online === true && outboxTargets.has(id)) onContactTargetOnline(identity, id);
+                if (online === true) onlineIds.add(id);
+              }
+              for (const id of onlineIds) {
+                if (outboxTargets.has(id)) onContactTargetOnline(identity, id);
               }
               // 417d: Nach dem Lernen einen zweiten Familien-Kontakt-Lauf — ein
               // Verwalter, dessen Schlüssel erst in diesem auth_ok kam, erscheint
@@ -666,20 +661,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         if (msg.type === 'presence_update' && msg.statuses) {
-          setOnlineContacts((prev) => {
-            const next = new Set(prev);
-            for (const [id, online] of Object.entries(msg.statuses)) {
-              if (online === true) next.add(id); else next.delete(id);
-            }
-            return next;
-          });
-          setHiddenStatusContacts((prev) => {
-            const next = new Set(prev);
-            for (const [id, online] of Object.entries(msg.statuses)) {
-              if (online === null) next.add(id); else next.delete(id);
-            }
-            return next;
-          });
+          // 469: Online-Status entfernt — keine Anzeige mehr. Der presence_update
+          // dient nur noch dem Schlüssel-Lernen (374) und der Outbox-Zustellung (371c).
           // 374 + 371c + 456: Ein beobachtetes Ziel ist online → ERST den live
           // mitgeschickten Identitäts-Schlüssel lernen (self-zertifizierend),
           // DANN offene Erstkontakt-Outbox-Aufträge an dieses Ziel erneut
@@ -701,8 +684,16 @@ export function useInboxListener(args: InboxListenerArgs) {
                 }
               }
               if (outboxTargets.size > 0) {
+                // 467b: Unter 469 ist der sichtbare Status IMMER null (alle
+                // versteckt). Ein mitgelieferter Identitäts-Schlüssel ist der Beleg,
+                // dass das Ziel JETZT online ist — daran (statt am verborgenen
+                // Status) die Wiederholung auslösen. Alt-Pfad bleibt Fallback.
+                const onlineIds = new Set<string>(presenceKeys ? Object.keys(presenceKeys) : []);
                 for (const [id, online] of Object.entries(msg.statuses)) {
-                  if (online === true && outboxTargets.has(id)) onContactTargetOnline(identity, id);
+                  if (online === true) onlineIds.add(id);
+                }
+                for (const id of onlineIds) {
+                  if (outboxTargets.has(id)) onContactTargetOnline(identity, id);
                 }
               }
             })();
@@ -2227,12 +2218,13 @@ export function useInboxListener(args: InboxListenerArgs) {
     const onOutboxChanged = () => {
       const ws = currentWs;
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
       const ids = [...new Set([
         ...loadContacts().map((c) => c.deviceId),
         ...contactOutboxTargets(),
       ])];
-      ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: hideOnline, watchIds: ids }));
+      // 469: immer „versteckt" — kein Online-Status mehr; watchIds bleiben für
+      // das Schlüssel-Lernen (374) gesetzt.
+      ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, watchIds: ids }));
     };
     window.addEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
 

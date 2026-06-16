@@ -22886,16 +22886,20 @@ wss.on('connection', (ws, req) => {
       // Vorrat); versteckte/offline Ziele liefern keinen Schlüssel.
       const presenceKeys = {};
       for (const id of requestedWatchIds) {
-        if (hiddenPresenceUsers.has(id)) {
-          statuses[id] = null; // Status versteckt → Indicator komplett ausblenden
-        } else {
-          const sockets = onlineUsers.get(id);
-          const online = !!(sockets && sockets.size > 0);
-          statuses[id] = online;
-          if (online) {
-            const k = getOnlineIdentityKey(id);
-            if (k) presenceKeys[id] = k;
-          }
+        const sockets = onlineUsers.get(id);
+        const online = !!(sockets && sockets.size > 0);
+        // 469: Versteckte Ziele liefern KEINEN sichtbaren Online-Status (null).
+        statuses[id] = hiddenPresenceUsers.has(id) ? null : online;
+        // 374/467b: Den self-zertifizierenden Identitäts-Schlüssel eines ONLINE
+        // Ziels IMMER mitliefern — auch wenn versteckt. Er ist zum Sealen von
+        // Erstkontakt-/Familien-Namen nötig (es gibt keinen Server-Schlüssel-
+        // Vorrat), der sichtbare Online-Status bleibt davon unberührt. Vor 469 war
+        // Verstecken die Ausnahme; seit 469 ist es der Default für ALLE — ohne
+        // diese Entkopplung käme nie ein Schlüssel an und Verzeichnis-Kontakt-
+        // anfragen blieben für immer ungesealt hängen ("kommt nie an").
+        if (online) {
+          const k = getOnlineIdentityKey(id);
+          if (k) presenceKeys[id] = k;
         }
       }
 
@@ -23231,16 +23235,14 @@ wss.on('connection', (ws, req) => {
           const snapStatuses = {};
           const snapKeys = {};
           for (const id of snapIds) {
-            if (hiddenPresenceUsers.has(id)) {
-              snapStatuses[id] = null;
-            } else {
-              const s = onlineUsers.get(id);
-              const online = !!(s && s.size > 0);
-              snapStatuses[id] = online;
-              if (online) {
-                const k = getOnlineIdentityKey(id);
-                if (k) snapKeys[id] = k;
-              }
+            const s = onlineUsers.get(id);
+            const online = !!(s && s.size > 0);
+            snapStatuses[id] = hiddenPresenceUsers.has(id) ? null : online;
+            // 374/467b: Schlüssel eines ONLINE Ziels auch versteckt mitliefern
+            // (siehe auth_ok-Branch) — sonst bleibt die Anfrage ungesealt liegen.
+            if (online) {
+              const k = getOnlineIdentityKey(id);
+              if (k) snapKeys[id] = k;
             }
           }
           ws.send(JSON.stringify({
@@ -23284,16 +23286,14 @@ wss.on('connection', (ws, req) => {
         const statuses = {};
         const presenceKeys = {};
         for (const id of watchIds) {
-          if (hiddenPresenceUsers.has(id)) {
-            statuses[id] = null;
-          } else {
-            const s = onlineUsers.get(id);
-            const online = !!(s && s.size > 0);
-            statuses[id] = online;
-            if (online) {
-              const k = getOnlineIdentityKey(id);
-              if (k) presenceKeys[id] = k;
-            }
+          const s = onlineUsers.get(id);
+          const online = !!(s && s.size > 0);
+          statuses[id] = hiddenPresenceUsers.has(id) ? null : online;
+          // 374/467b: Schlüssel eines ONLINE Ziels auch versteckt mitliefern
+          // (siehe auth_ok-Branch) — sonst bleibt die Anfrage ungesealt liegen.
+          if (online) {
+            const k = getOnlineIdentityKey(id);
+            if (k) presenceKeys[id] = k;
           }
         }
         ws.send(JSON.stringify({
