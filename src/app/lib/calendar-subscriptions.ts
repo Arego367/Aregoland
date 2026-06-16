@@ -396,6 +396,10 @@ export async function approveCalendarSubscriptionForChild(args: {
         child_id: childId,
         space_id: spaceId,
         space_name_encrypted: spaceNameEncrypted,
+        // 467: Verwalter-Public-Key mitschicken (self-zertifizierend gegen
+        // parent_id), falls das Kind den Verwalter nicht als Kontakt kennt —
+        // sonst scheiterte die Signaturprüfung still und das Abo kam nie an.
+        parent_public_key_jwk: identity.publicKeyJwk,
         signature: sig,
         timestamp: ts,
       }),

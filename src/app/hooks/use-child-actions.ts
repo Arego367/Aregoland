@@ -16,20 +16,47 @@ import { readNotifSettings } from "@/app/lib/app-helpers";
 import { isMyChild, getChildDisplayName, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
 import { relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
-import { deviceIdHex } from "@/app/lib/learned-identity-keys";
+import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/call-permits";
 
 /**
- * 297 / 374c: Holt den Public-Key eines Verwalters für die Signaturprüfung —
- * ausschließlich lokal aus den Kontakten. Der Verwalter wird beim auth_ok als
- * Familien-Kontakt synchronisiert und liegt damit ohnehin lokal vor. Der frühere
- * Server-Verzeichnis-Rückfall (`/directory/public-key`) entfällt mit 374
- * (Verzeichnis hält Name + ID, keinen Krypto-Vorrat) — Eltern→Kind läuft über
- * den lokalen Verwalter-Kontakt.
+ * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
+ * Der Server-Verzeichnis-Rückfall (`/directory/public-key`) entfällt mit 374
+ * (Verzeichnis hält Name + ID, keinen Krypto-Vorrat). Der Schlüssel muss daher
+ * lokal vorliegen — in dieser Reihenfolge:
+ *  1) als Kontakt (`aregoland_contacts`),
+ *  2) als live aus dem P2P-id-Handshake gelernter Identitäts-Schlüssel,
+ *  3) aus der Freigabe selbst (`parent_public_key_jwk`), die der Verwalter
+ *     mitschickt — self-zertifizierend gegen die Verwalter-ID geprüft.
+ *
+ * 467: Bisher kannte die Funktion NUR (1). Der Verwalter ist beim Kind aber oft
+ * KEIN Kontakt (er wird nicht zwingend als Familien-Kontakt synchronisiert).
+ * Dann gab sie `null` zurück, die Signaturprüfung in `applyApprovedContact`
+ * scheiterte still (console.warn wird im Production-Build entfernt) und der vom
+ * Verwalter freigegebene Kontakt kam beim Kind NIE an — genau der gemeldete
+ * Befund (Server 200 + delivered:true, aber 0 Kontakte beim Kind).
+ *
+ * Quelle (3) ist sicher: Die Verwalter-ID ist der Fingerabdruck seines Public-
+ * Keys (`deriveDeviceIdFromJwk`). `isKeySelfCertifying` rechnet das nach — ein
+ * bösartiger Server kann hier also keinen fremden Schlüssel unter der echten
+ * Verwalter-ID unterschieben. Ein einmal so aufgelöster Schlüssel wird gelernt,
+ * damit künftige Freigaben/Widerrufe ihn sofort lokal finden.
  */
-async function resolveGuardianPublicKey(guardianId: string): Promise<JsonWebKey | null> {
+async function resolveGuardianPublicKey(
+  guardianId: string,
+  fallbackJwk?: JsonWebKey | null,
+): Promise<JsonWebKey | null> {
   const local = loadContacts().find((c) => c.deviceId === guardianId);
-  return local?.publicKeyJwk ?? null;
+  if (local?.publicKeyJwk) return local.publicKeyJwk;
+  const learned = getLearnedIdentityKey(guardianId);
+  if (learned) return learned;
+  if (fallbackJwk && typeof fallbackJwk === 'object') {
+    if (await isKeySelfCertifying(guardianId, fallbackJwk)) {
+      storeLearnedIdentityKey(guardianId, fallbackJwk);
+      return fallbackJwk;
+    }
+  }
+  return null;
 }
 
 /**
@@ -71,6 +98,9 @@ export interface ChildActionHandlers {
     display_name_encrypted?: unknown;
     contact_public_key_jwk?: unknown;
     parent_id?: unknown;
+    /** 467: Verwalter-Public-Key, self-zertifizierend gegen parent_id (Fallback,
+     *  falls der Verwalter beim Kind kein Kontakt ist). */
+    parent_public_key_jwk?: unknown;
     child_id?: unknown;
     signature?: unknown;
     timestamp?: unknown;
@@ -147,7 +177,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[297] child_contact_approved von Nicht-Verwalter verworfen');
       return false;
     }
-    const guardianKey = await resolveGuardianPublicKey(parentId);
+    // 467: Verwalter-Public-Key auch aus der mitgelieferten `parent_public_key_jwk`
+    // auflösen (self-zertifizierend), falls der Verwalter beim Kind kein Kontakt ist.
+    const guardianFallback = (payload.parent_public_key_jwk && typeof payload.parent_public_key_jwk === 'object')
+      ? payload.parent_public_key_jwk as JsonWebKey : null;
+    const guardianKey = await resolveGuardianPublicKey(parentId, guardianFallback);
     if (!guardianKey) {
       console.warn('[297] Verwalter-Public-Key nicht auflösbar — Freigabe verworfen');
       return false;
@@ -267,7 +301,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         console.warn('[454z] child_contact_revoked von Nicht-Verwalter verworfen');
         return;
       }
-      const guardianKey = await resolveGuardianPublicKey(parentId);
+      const revokeFallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
+        ? msg.parent_public_key_jwk as JsonWebKey : null;
+      const guardianKey = await resolveGuardianPublicKey(parentId, revokeFallback);
       if (!guardianKey) {
         console.warn('[454z] Verwalter-Public-Key nicht auflösbar — Widerruf verworfen');
         return;
@@ -816,7 +852,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[154q] child_calendar_sub_approved von Nicht-Verwalter verworfen');
       return;
     }
-    const guardianKey = await resolveGuardianPublicKey(parentId);
+    const calFallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
+      ? msg.parent_public_key_jwk as JsonWebKey : null;
+    const guardianKey = await resolveGuardianPublicKey(parentId, calFallback);
     if (!guardianKey) {
       console.warn('[154q] Verwalter-Public-Key nicht auflösbar — Kalender-Freigabe verworfen');
       return;

@@ -507,6 +507,10 @@ async function relayRevokeFor(
   relayToInbox(childId, {
     type: "child_contact_revoked",
     parent_id: guardianId,
+    // 467: Verwalter-Key mitschicken (self-zertifizierend), falls das Kind den
+    // Verwalter nicht als Kontakt kennt — sonst scheiterte die Widerruf-Signatur-
+    // prüfung still und der Kontakt bliebe trotz Widerruf bestehen.
+    parent_public_key_jwk: guardianJwk,
     child_id: childId,
     contact_device_id: contactId,
     signature: childSig,
@@ -620,6 +624,13 @@ export async function approveContactForChild(args: {
       displayNameEncrypted = '';
     }
   }
+  // 467: Den eigenen Verwalter-Public-Key mitschicken. Das Kind kennt den
+  // Verwalter oft NICHT als Kontakt — dann scheiterte die Signaturprüfung still
+  // und der Kontakt kam nie an. Der Schlüssel ist self-zertifizierend an die
+  // Verwalter-ID gebunden (Fingerabdruck = ID), das Kind rechnet das nach
+  // (resolveGuardianPublicKey → isKeySelfCertifying), bevor es ihn nutzt.
+  const me = loadIdentity();
+  const parentPublicKeyJwk = me && me.deviceId === guardianId ? me.publicKeyJwk : null;
   const resp = await fetch("/child-settings/approve-contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -629,6 +640,7 @@ export async function approveContactForChild(args: {
       contact_device_id: contactDeviceId,
       display_name_encrypted: displayNameEncrypted,
       contact_public_key_jwk: contactPublicKeyJwk ?? null,
+      parent_public_key_jwk: parentPublicKeyJwk,
       call_permit: callPermit,
       signature: sig,
       timestamp: ts,

@@ -37,7 +37,29 @@ const expect = (label, actual, expected) => {
 async function genKeyPair() {
   const kp = await crypto.subtle.generateKey(KEY_ALGO, true, ['sign', 'verify']);
   const publicKeyJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
-  return { privateKey: kp.privateKey, publicKeyJwk };
+  return { publicKey: kp.publicKey, privateKey: kp.privateKey, publicKeyJwk };
+}
+
+// Spiegel von deriveDeviceIdFromJwk/deriveDeviceId aus src/app/auth/crypto.ts:
+// 96-Bit-SHA-256-Fingerabdruck des rohen Public-Keys (erste 12 Bytes, Hex).
+async function deriveDeviceId(publicKey) {
+  const raw = await crypto.subtle.exportKey('raw', publicKey);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+  return Array.from(hash.slice(0, 12)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Spiegel von isKeySelfCertifying (src/app/lib/learned-identity-keys.ts):
+// der Fingerabdruck des Schlüssels MUSS die behauptete 96-Bit-ID (24 Hex) ergeben.
+async function isKeySelfCertifying(deviceId, jwk) {
+  if (!deviceId || !jwk || typeof jwk !== 'object') return false;
+  try {
+    const key = await crypto.subtle.importKey('jwk', jwk, KEY_ALGO, true, ['verify']);
+    const derived = await deriveDeviceId(key);
+    const claimed = (deviceId ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+    return !!derived && claimed.length === 24 && derived === claimed;
+  } catch {
+    return false;
+  }
 }
 
 // Spiegel von signData(JWK-Pfad): Base64-ECDSA-Signatur über den UTF-8-String.
@@ -58,6 +80,18 @@ async function verifyAnyIdentitySignature(publicKeyJwk, signature, data) {
   }
 }
 
+// 467: Spiegel von resolveGuardianPublicKey (src/app/hooks/use-child-actions.ts).
+// Reihenfolge: bekannter Schlüssel (Kontakt/gelernt) → self-zertifizierender
+// Fallback aus der Freigabe (`parent_public_key_jwk`).
+async function resolveGuardianKey(parentId, guardianPublicKeys, fallbackJwk) {
+  const known = guardianPublicKeys[parentId];
+  if (known) return known;
+  if (fallbackJwk && typeof fallbackJwk === 'object') {
+    if (await isKeySelfCertifying(parentId, fallbackJwk)) return fallbackJwk;
+  }
+  return null;
+}
+
 // Spiegel von applyApprovedContact: gibt true zurück, wenn der Kontakt am
 // Kind-Gerät übernommen würde. childGuardians = bekannte Verwalter des Kindes.
 async function childAcceptsApproval(childId, childGuardians, guardianPublicKeys, payload) {
@@ -69,7 +103,9 @@ async function childAcceptsApproval(childId, childGuardians, guardianPublicKeys,
   if (typeof payload.child_id === 'string' && payload.child_id !== childId) return false;
   if (!parentId || !signature || !timestamp) return false;
   if (!childGuardians.includes(parentId)) return false;
-  const guardianKey = guardianPublicKeys[parentId];
+  const fallbackJwk = (payload.parent_public_key_jwk && typeof payload.parent_public_key_jwk === 'object')
+    ? payload.parent_public_key_jwk : null;
+  const guardianKey = await resolveGuardianKey(parentId, guardianPublicKeys, fallbackJwk);
   if (!guardianKey) return false;
   const dataToVerify = childId + 'approve_contact' + contactId + timestamp;
   return verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
@@ -122,6 +158,38 @@ const canonical = CHILD + 'approve_contact' + CONTACT + ts;
     child_id: CHILD, signature: sig, timestamp: ts,
   });
   expect('Freigabe mit manipuliertem Kontakt-Feld wird verworfen', accepted, false);
+}
+
+// ── 467: Verwalter ist beim Kind KEIN bekannter Schlüssel (kein Kontakt) ──
+// Der Verwalter liefert seinen Public-Key self-zertifizierend in der Freigabe mit.
+// Die Verwalter-ID ist der Fingerabdruck dieses Schlüssels.
+{
+  const g = await genKeyPair();
+  const gId = await deriveDeviceId(g.publicKey); // echte 24-Hex-ID = Fingerabdruck
+  const noKnownKeys = {};                          // Verwalter NICHT lokal bekannt
+  const ts2 = '2026-05-30T12:00:00.000Z';
+  const canonical2 = CHILD + 'approve_contact' + CONTACT + ts2;
+
+  // 5) Freigabe mit self-zertifizierendem parent_public_key_jwk → akzeptiert
+  {
+    const sig = await signData(g.privateKey, canonical2);
+    const accepted = await childAcceptsApproval(CHILD, [gId], noKnownKeys, {
+      contact_device_id: CONTACT, parent_id: gId, child_id: CHILD,
+      signature: sig, timestamp: ts2, parent_public_key_jwk: g.publicKeyJwk,
+    });
+    expect('467: Freigabe mit self-zert. parent_public_key_jwk wird akzeptiert (Verwalter kein Kontakt)', accepted, true);
+  }
+
+  // 6) Untergeschobener Fremd-Schlüssel unter Verwalter-ID (nicht self-zert.) → verworfen
+  {
+    const evil = await genKeyPair(); // Fremd-Key, passt NICHT zur Verwalter-ID
+    const sig = await signData(evil.privateKey, canonical2);
+    const accepted = await childAcceptsApproval(CHILD, [gId], noKnownKeys, {
+      contact_device_id: CONTACT, parent_id: gId, child_id: CHILD,
+      signature: sig, timestamp: ts2, parent_public_key_jwk: evil.publicKeyJwk,
+    });
+    expect('467: Freigabe mit untergeschobenem (nicht self-zert.) parent_public_key_jwk wird verworfen', accepted, false);
+  }
 }
 
 if (failed) process.exitCode = 1;

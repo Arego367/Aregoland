@@ -19529,7 +19529,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-contact') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, contact_device_id, contact_display_name, display_name_encrypted, contact_public_key_jwk, call_permit, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, contact_device_id, contact_display_name, display_name_encrypted, contact_public_key_jwk, parent_public_key_jwk, call_permit, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !contact_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, contact_device_id, signature, timestamp erforderlich' }));
@@ -19600,11 +19600,17 @@ const server = createServer(async (req, res) => {
       // der Public-Key bleiben Klartext — reine Metadaten fürs Funktionieren
       // (Signatur deckt die contact_device_id ab, der Server kennt den Key
       // ohnehin aus dem Verzeichnis).
+      // 467: Verwalter-Public-Key (self-zertifizierend gegen parent_id) ans Kind
+      // durchreichen. Das Kind kennt den Verwalter oft nicht als Kontakt; ohne
+      // diesen Schlüssel scheiterte die Signaturprüfung still und der Kontakt kam
+      // nie an. Der Server reicht ihn nur durch (reine Metadaten, die Echtheit
+      // rechnet das Kind selbst nach: Fingerabdruck des Keys == parent_id).
       const contactPayload = JSON.stringify({
         contact_device_id,
         display_name_encrypted: display_name_encrypted ?? '',
         ...(contact_display_name ? { contact_display_name } : {}),
         contact_public_key_jwk: contact_public_key_jwk ?? null,
+        parent_public_key_jwk: parent_public_key_jwk ?? null,
         parent_id,
         child_id,
         signature,
@@ -19618,6 +19624,7 @@ const server = createServer(async (req, res) => {
         display_name_encrypted: display_name_encrypted ?? '',
         ...(contact_display_name ? { contact_display_name } : {}),
         contact_public_key_jwk: contact_public_key_jwk ?? null,
+        parent_public_key_jwk: parent_public_key_jwk ?? null,
         signature,
         timestamp,
       });
@@ -19706,7 +19713,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-calendar-subscription') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, space_id, space_name, space_name_encrypted, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, space_id, space_name, space_name_encrypted, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !space_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, space_id, signature, timestamp erforderlich' }));
@@ -19770,10 +19777,14 @@ const server = createServer(async (req, res) => {
       // speichert/leitet nur den Ciphertext. `space_name` wird für in-flight
       // Alt-Clients noch durchgereicht (Übergang); neue Clients senden es nicht
       // mehr. space_id bleibt Klartext — reine Metadaten (die Signatur deckt sie ab).
+      // 467: Verwalter-Public-Key (self-zertifizierend gegen parent_id) ans Kind
+      // durchreichen — wie bei approve-contact, damit die Signaturprüfung auch
+      // dann gelingt, wenn das Kind den Verwalter nicht als Kontakt kennt.
       const subPayload = JSON.stringify({
         space_id,
         space_name_encrypted: space_name_encrypted ?? '',
         ...(space_name ? { space_name } : {}),
+        parent_public_key_jwk: parent_public_key_jwk ?? null,
         parent_id,
         child_id,
         signature,
@@ -19786,6 +19797,7 @@ const server = createServer(async (req, res) => {
         space_id,
         space_name_encrypted: space_name_encrypted ?? '',
         ...(space_name ? { space_name } : {}),
+        parent_public_key_jwk: parent_public_key_jwk ?? null,
         signature,
         timestamp,
       });
