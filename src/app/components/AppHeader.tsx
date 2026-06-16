@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Plus as PlusIcon, Search, User, QrCode, Settings, HelpCircle } from "lucide-react";
+import { ArrowLeft, Plus as PlusIcon, Search, User, QrCode, Settings, HelpCircle, MoreVertical, ChevronRight, Check } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
+import { cn } from "./ui/utils";
 
 // Aufgabe 1309: Eine `AppHeader`-Komponente für alle Screens. Identische Maße,
 // identische Positionen — Wiedererkennung beim Navigieren. Keine Forks mehr
@@ -31,6 +32,106 @@ export interface AppHeaderSearch {
   label?: string;
 }
 
+// Aufgabe 465a: Modul-spezifische Header-Aktionen wandern ins Drei-Punkte-
+// Überlauf-Menü. Statt jede Aktion selbst rechts im Header zu platzieren,
+// übergibt das Modul eine Liste — der AppHeader entscheidet, was sichtbar ist
+// und was ins Menü kommt. In diesem Schritt landen alle Aktionen im Menü
+// (ruhiger Kopf: nur Zurück, Titel, Drei-Punkte, Avatar). Die stabile `id`
+// pro Aktion ist der Anker für den nächsten Schritt (pro Modul wählbar, welche
+// Aktion sichtbar oben bleibt).
+/** Eine modul-spezifische Header-Aktion. Entweder flach (`onClick`) oder mit Untermenü (`submenu`). */
+export interface AppHeaderAction {
+  /** Stabile ID — Anker für die pro-Modul-Sichtbarkeit (Schritt 465b). App-weit pro Modul eindeutig. */
+  id: string;
+  /** Sichtbarer/vorgelesener Name der Aktion (deutsch). */
+  label: string;
+  // ElementType<any>, damit Lucides ForwardRefExoticComponent durchgeht.
+  // Optional: Radio-Untermenü-Einträge (z.B. Sortier-Optionen) zeigen nur den
+  // Haken statt eines vorangestellten Icons.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  icon?: React.ElementType<any>;
+  /** Flache Aktion. Sich gegenseitig ausschließend mit `submenu`. */
+  onClick?: () => void;
+  /** Untermenü-Einträge (z.B. Alltag „Hinzufügen…", Wolke „Neu…"). */
+  submenu?: AppHeaderAction[];
+  /** Toggle-Zustand (z.B. Suche aktiv) — zeigt eine Häkchen-Markierung. */
+  active?: boolean;
+  disabled?: boolean;
+  /** Vorgelesener/sichtbarer Ersatz-Name im deaktivierten Zustand. */
+  disabledLabel?: string;
+  /** Gefahr-Aktion (rot im Menü). */
+  danger?: boolean;
+  /** Trennlinie vor diesem Eintrag (zum Gruppieren im Untermenü). */
+  separatorBefore?: boolean;
+}
+
+const MENU_ITEM_BASE =
+  "group flex items-center gap-3 px-3 py-2.5 text-sm rounded-lg outline-none cursor-pointer transition-colors";
+
+/** Rendert eine Aktion als Menü-Eintrag — rekursiv für Untermenüs. */
+function ActionMenuItem({ action }: { action: AppHeaderAction }) {
+  const Icon = action.icon;
+  const sep = action.separatorBefore ? (
+    <DropdownMenu.Separator className="h-px bg-line my-1" />
+  ) : null;
+
+  if (action.submenu && action.submenu.length > 0) {
+    return (
+      <>
+        {sep}
+        <DropdownMenu.Sub>
+          <DropdownMenu.SubTrigger
+            className={cn(
+              MENU_ITEM_BASE,
+              "text-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg data-[state=open]:bg-surface-2",
+            )}
+          >
+            {Icon && <Icon size={18} aria-hidden="true" />}
+            <span className="font-medium flex-1">{action.label}</span>
+            <ChevronRight size={16} aria-hidden="true" className="rtl-mirror text-fg-muted group-data-[highlighted]:text-accent-fg" />
+          </DropdownMenu.SubTrigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.SubContent
+              className="min-w-[220px] bg-surface rounded-xl shadow-2xl p-2 border border-line z-50"
+              sideOffset={4}
+              alignOffset={-4}
+            >
+              {action.submenu.map((sub) => (
+                <ActionMenuItem key={sub.id} action={sub} />
+              ))}
+            </DropdownMenu.SubContent>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Sub>
+      </>
+    );
+  }
+
+  const disabled = !!action.disabled;
+  const label = disabled ? action.disabledLabel ?? action.label : action.label;
+
+  return (
+    <>
+      {sep}
+      <DropdownMenu.Item
+        disabled={disabled}
+        onSelect={() => { if (!disabled) action.onClick?.(); }}
+        className={cn(
+          MENU_ITEM_BASE,
+          action.danger
+            ? "text-danger data-[highlighted]:bg-danger data-[highlighted]:text-danger-fg"
+            : "text-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg",
+          action.active && !action.danger && "text-accent",
+          disabled && "opacity-50 cursor-not-allowed data-[highlighted]:bg-transparent data-[highlighted]:text-fg-muted",
+        )}
+      >
+        {Icon && <Icon size={18} aria-hidden="true" />}
+        <span className="font-medium flex-1">{label}</span>
+        {action.active && <Check size={16} aria-hidden="true" className="shrink-0 group-data-[highlighted]:text-accent-fg" />}
+      </DropdownMenu.Item>
+    </>
+  );
+}
+
 interface AppHeaderProps {
   /** Sichtbarer Titel. Weglassen, wenn der Gradient (Haus-Detail) den Kontext signalisiert. */
   title?: string;
@@ -56,6 +157,9 @@ interface AppHeaderProps {
   /** Extra-Inhalte rechts (vor Such-Icon + Avatar) — Sortier-Knopf, Call-Status, Mode-Switcher etc. */
   rightExtra?: React.ReactNode;
 
+  /** Modul-spezifische Aktionen fürs Drei-Punkte-Überlauf-Menü (vor dem Avatar). */
+  actions?: AppHeaderAction[];
+
   /** Tailwind-Klasse für den Hintergrund (z.B. `bg-gradient-to-br from-…`). Ersetzt Default `bg-gray-900`. */
   backgroundGradient?: string;
 
@@ -76,6 +180,7 @@ export default function AppHeader({
   plus,
   search,
   rightExtra,
+  actions,
   backgroundGradient,
   onOpenProfile,
   onOpenQRCode,
@@ -165,6 +270,33 @@ export default function AppHeader({
               <PlusIconC size={20} aria-hidden="true" />
             </Button>
           )
+        )}
+
+        {actions && actions.length > 0 && (
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("common.moreActions")}
+                title={t("common.moreActions")}
+                className="shrink-0"
+              >
+                <MoreVertical size={20} aria-hidden="true" />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                className="min-w-[220px] bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
+                sideOffset={8}
+                align="end"
+              >
+                {actions.map((action) => (
+                  <ActionMenuItem key={action.id} action={action} />
+                ))}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         )}
 
         <DropdownMenu.Root>

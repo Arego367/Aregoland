@@ -354,26 +354,11 @@ export default function MenschenScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        plus={{
-          icon: UserPlus,
-          label: childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn"),
-          disabled: childLocked,
-          disabledLabel: t("menschen.addContactDisabled"),
-          // 358c: Plus öffnet direkt die Kontakt-hinzufügen-Seite (kein Dropdown).
-          onClick: () => setAddContactOpen(true),
-        }}
-        search={{
-          onToggle: () => {
-            setSearchOpen((prev) => {
-              const next = !prev;
-              if (!next) setSearchQuery("");
-              return next;
-            });
-          },
-          active: searchBarVisible,
-          label: searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand"),
-        }}
         rightExtra={
+          // 465a: Menschen behält wegen der reiterweisen Inline-Bearbeitung
+          // (Stift pro Reiter) ein eigenes Überlauf-Menü statt der generischen
+          // `actions`-Liste. Suchen + Kontakt-hinzufügen wandern jetzt ebenfalls
+          // hinein — so bleibt rechts nur das Drei-Punkte-Menü + Avatar.
           <MenschenMenu
             t={t}
             tabs={tabs}
@@ -383,6 +368,18 @@ export default function MenschenScreen({
             onNewTab={() => openTabEditor(null)}
             onSortMode={handleSortMode}
             onNewGroup={(identity && !childLocked) ? () => setNewGroupOpen(true) : undefined}
+            searchActive={searchBarVisible}
+            searchLabel={searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand")}
+            onToggleSearch={() => {
+              setSearchOpen((prev) => {
+                const next = !prev;
+                if (!next) setSearchQuery("");
+                return next;
+              });
+            }}
+            addContactDisabled={childLocked}
+            addContactLabel={childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
+            onAddContact={() => setAddContactOpen(true)}
           />
         }
       />
@@ -716,6 +713,8 @@ export default function MenschenScreen({
 
 function MenschenMenu({
   t, tabs, activeTab, onSelectTab, onEditTab, onNewTab, onSortMode, onNewGroup,
+  searchActive, searchLabel, onToggleSearch,
+  addContactDisabled, addContactLabel, onAddContact,
 }: {
   t: (k: string, p?: Record<string, unknown>) => string;
   tabs: MenschenTab[];
@@ -725,6 +724,12 @@ function MenschenMenu({
   onNewTab: () => void;
   onSortMode: (mode: MenschenSortMode) => void;
   onNewGroup?: () => void;
+  searchActive: boolean;
+  searchLabel: string;
+  onToggleSearch: () => void;
+  addContactDisabled: boolean;
+  addContactLabel: string;
+  onAddContact: () => void;
 }) {
   const activeName = tabLabel(activeTab, t);
   return (
@@ -747,6 +752,27 @@ function MenschenMenu({
           collisionPadding={12}
           align="end"
         >
+          {/* 465a: Primär-Aktionen — Kontakt hinzufügen + Suchen wandern aus dem
+              Header in dieses Überlauf-Menü. */}
+          <DropdownMenu.Item
+            onSelect={() => { if (!addContactDisabled) onAddContact(); }}
+            disabled={addContactDisabled}
+            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+          >
+            <UserPlus size={18} aria-hidden="true" />
+            <span className="font-medium flex-1">{addContactLabel}</span>
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onSelect={onToggleSearch}
+            className={`group flex items-center gap-3 px-3 py-2.5 text-sm rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${searchActive ? "text-blue-300" : "text-gray-200"}`}
+          >
+            <Search size={18} aria-hidden="true" />
+            <span className="font-medium flex-1">{searchLabel}</span>
+            {searchActive && <Check size={16} className="shrink-0 group-hover:text-white" aria-hidden="true" />}
+          </DropdownMenu.Item>
+
+          <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+
           <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
             {t("menschen.menu.activeTab", { name: activeName })}
           </DropdownMenu.Label>

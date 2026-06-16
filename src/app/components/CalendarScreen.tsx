@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
@@ -69,7 +68,7 @@ import {
   type ReceivedSlotRequest,
   type OutboxSlotRequest,
 } from "@/app/lib/slot-requests";
-import { Inbox, ListOrdered, CheckSquare, ListChecks } from "lucide-react";
+import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, CalendarCheck } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import TaskManagerSheet from "./TaskManagerSheet";
 import ListManagerSheet from "./ListManagerSheet";
@@ -2237,107 +2236,70 @@ export default function CalendarScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        plus={
-          isChild ? {
-            label: t('calendar.proposal.suggest'),
-            onClick: () => { setProposalFormDefaults({}); setShowProposalForm(true); },
-          } : {
-            label: t('common.addNew'),
-            menuContent: (
-              <DropdownMenu.Content
-                className="min-w-[200px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
-                sideOffset={8}
-                align="center"
-              >
-                <DropdownMenu.Item
-                  onClick={() => { setShowEventManager(true); }}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <CalendarPlus size={18} />
-                  <span className="font-medium">{t('calendar.menu.events')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => { setShowTaskManager(true); }}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <CheckSquare size={18} />
-                  <span className="font-medium">{t('calendar.menu.tasks')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => { setShowListManager(true); }}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <ListChecks size={18} />
-                  <span className="font-medium">{t('calendar.menu.lists')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
-                <DropdownMenu.Item
-                  onClick={() => { setShowBlockEditor(true); }}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <Timer size={18} />
-                  <span className="font-medium">{t('calendar.menu.timeblocks')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => { setBirthdayManager({ defaultOpenId: null }); }}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <Cake size={18} />
-                  <span className="font-medium">{t('calendar.menu.birthdays')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
-                <DropdownMenu.Item
-                  onClick={() => setShowSlotRequestManager(true)}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <UserPlus size={18} />
-                  <span className="font-medium">{t('calendar.menu.slotRequest')}</span>
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            ),
-          }
-        }
-        search={{
-          onToggle: () => {
-            if (calSearchOpen) {
-              setCalSearchOpen(false);
-              setCalSearchQuery("");
-              resetSearchFilters();
-              setCalSearchFiltersOpen(false);
-            } else {
-              setCalSearchOpen(true);
-              setCalSearchQuery("");
-              setTimeout(() => calSearchRef.current?.focus(), 100);
-            }
-          },
-          active: calSearchOpen,
-          label: t('common.search'),
-        }}
-        rightExtra={<>
-          {slotActionCount > 0 && (
+        rightExtra={
+          // Slot-Anfragen-Postfach: Live-Benachrichtigung mit Zähler, nur sichtbar
+          // wenn etwas ansteht. Bleibt als Status-Knopf sichtbar (kein Aktions-
+          // Knopf), wandert NICHT ins Überlauf-Menü.
+          slotActionCount > 0 ? (
             <button
               onClick={() => setShowSlotRequestManager(true)}
               className="relative w-11 h-11 rounded-full flex items-center justify-center text-amber-400 hover:bg-amber-500/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
               title={t('calendar.inbox.title')}
               aria-label={t('calendar.inbox.title')}
             >
-              <Inbox size={20} />
+              <Inbox size={20} aria-hidden="true" />
               <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
                 {slotActionCount}
               </span>
             </button>
-          )}
-          {/* 1174: Stack-/Layer-Icon entfernt — Layer-Picker lebt jetzt in
-              Mein Konto → Einstellungen → Alltag → „Räume-Termine im Alltag". */}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={goToday}
-            className="rounded-full text-xs text-gray-300"
-          >
-            {t('calendar.today')}
-          </Button>
-        </>}
+          ) : undefined
+        }
+        actions={[
+          isChild
+            ? {
+                id: "suggest",
+                label: t('calendar.proposal.suggest'),
+                icon: Plus,
+                onClick: () => { setProposalFormDefaults({}); setShowProposalForm(true); },
+              }
+            : {
+                id: "add",
+                label: t('common.addNew'),
+                icon: Plus,
+                submenu: [
+                  { id: "events", label: t('calendar.menu.events'), icon: CalendarPlus, onClick: () => setShowEventManager(true) },
+                  { id: "tasks", label: t('calendar.menu.tasks'), icon: CheckSquare, onClick: () => setShowTaskManager(true) },
+                  { id: "lists", label: t('calendar.menu.lists'), icon: ListChecks, onClick: () => setShowListManager(true) },
+                  { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setShowBlockEditor(true) },
+                  { id: "birthdays", label: t('calendar.menu.birthdays'), icon: Cake, onClick: () => setBirthdayManager({ defaultOpenId: null }) },
+                  { id: "slotRequest", label: t('calendar.menu.slotRequest'), icon: UserPlus, separatorBefore: true, onClick: () => setShowSlotRequestManager(true) },
+                ],
+              },
+          {
+            id: "search",
+            label: t('common.search'),
+            icon: Search,
+            active: calSearchOpen,
+            onClick: () => {
+              if (calSearchOpen) {
+                setCalSearchOpen(false);
+                setCalSearchQuery("");
+                resetSearchFilters();
+                setCalSearchFiltersOpen(false);
+              } else {
+                setCalSearchOpen(true);
+                setCalSearchQuery("");
+                setTimeout(() => calSearchRef.current?.focus(), 100);
+              }
+            },
+          },
+          {
+            id: "today",
+            label: t('calendar.today'),
+            icon: CalendarCheck,
+            onClick: goToday,
+          },
+        ]}
       />
 
       {/* 1190 — Eltern-Banner: pending Kind-Vorschläge */}

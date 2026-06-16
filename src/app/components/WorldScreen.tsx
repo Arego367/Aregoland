@@ -5,6 +5,7 @@ import {
   Filter as FilterIcon,
   Globe,
   Home,
+  Plus,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
@@ -142,10 +143,14 @@ export default function WorldScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        plus={{
-          label: t("world.plusLabel"),
-          onClick: () => setCreateDialogOpen(true),
-        }}
+        actions={[
+          {
+            id: "create",
+            label: t("world.plusLabel"),
+            icon: Plus,
+            onClick: () => setCreateDialogOpen(true),
+          },
+        ]}
       />
 
       <div className="flex-1 overflow-y-auto p-4">

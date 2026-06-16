@@ -156,18 +156,17 @@ export default function WorldContentView({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        rightExtra={
-          entity.kind === "filter" || (entity.kind === "list" && !entity.builtin) ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onEdit}
-              aria-label={t("world.editLabel")}
-            >
-              {/* Stift-Icon via lucide */}
-              <PencilIcon />
-            </Button>
-          ) : undefined
+        actions={
+          entity.kind === "filter" || (entity.kind === "list" && !entity.builtin)
+            ? [
+                {
+                  id: "edit",
+                  label: t("world.editLabel"),
+                  icon: PencilIcon,
+                  onClick: onEdit,
+                },
+              ]
+            : undefined
         }
       />
 

@@ -23,7 +23,7 @@ import {
 } from '@/app/components/ui/AppDialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
-  ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2,
+  ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2, Plus,
   MoreVertical, FolderPlus, Settings, Upload, Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
@@ -1144,89 +1144,49 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             })}
           </nav>
         }
-        plus={owner ? {
-          label: t('cloud.newEntry'),
-          menuContent: (
-            <DropdownMenu.Content
-              align="center"
-              sideOffset={8}
-              className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
-            >
-              <DropdownMenu.Item
-                onSelect={() => { setCreateName(''); setCreateDialogOpen(true); }}
-                className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-              >
-                <FolderPlus size={18} aria-hidden="true" className="text-teal-400" />
-                <span>{t('cloud.newFolder')}</span>
-              </DropdownMenu.Item>
-              {topBookmarkMode ? (
-                <DropdownMenu.Item
-                  onSelect={handleOpenBookmarkDialog}
-                  disabled={!currentParentId}
-                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
-                >
-                  <Link2 size={18} aria-hidden="true" className="text-teal-400" />
-                  <span>{t('cloud.addBookmark')}</span>
-                </DropdownMenu.Item>
-              ) : (
-                <DropdownMenu.Item
-                  onSelect={handleUploadClick}
-                  disabled={!currentParentId}
-                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
-                >
-                  <Upload size={18} aria-hidden="true" className="text-teal-400" />
-                  <span>{t('cloud.uploadFile')}</span>
-                </DropdownMenu.Item>
-              )}
-            </DropdownMenu.Content>
-          ),
-        } : undefined}
-        rightExtra={
-          <>
-            {/* 1226b: Aufräum-Filter — nur Dateien anzeigen, die jetzt gelöscht werden dürfen. */}
-            <button
-              type="button"
-              onClick={() => setFilterDeletableReady((v) => !v)}
-              aria-pressed={filterDeletableReady}
-              aria-label={filterDeletableReady ? t('cloud.filterDeletableReadyOff') : t('cloud.filterDeletableReady')}
-              className={`w-11 h-11 rounded-full flex items-center justify-center transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${filterDeletableReady ? 'text-amber-300 bg-amber-900/40' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
-            >
-              <Filter size={20} aria-hidden="true" />
-            </button>
-            {/* 1228a (Card 10.6): Anzeige-Modus pro Ordner. Nur in Unterordnern. */}
-            {currentParentId !== null && (
-              <div role="group" aria-label={t('cloud.gallery.modePickerAria')} className="flex items-center bg-gray-800 rounded-full p-0.5">
-                <ModeButton
-                  active={folderMode === 'list'}
-                  onClick={() => handlePickMode('list')}
-                  label={t('cloud.gallery.modeList')}
-                  icon={<ListIcon size={16} aria-hidden="true" />}
-                />
-                <ModeButton
-                  active={folderMode === 'gallery'}
-                  onClick={() => handlePickMode('gallery')}
-                  label={t('cloud.gallery.modeGallery')}
-                  icon={<LayoutGrid size={16} aria-hidden="true" />}
-                />
-                <ModeButton
-                  active={folderMode === 'video-gallery'}
-                  onClick={() => handlePickMode('video-gallery')}
-                  label={t('cloud.gallery.modeVideoGallery')}
-                  icon={<VideoIcon size={16} aria-hidden="true" />}
-                />
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => setWalletOpen(true)}
-              aria-label={t('cloud.providers.walletOpenAria')}
-              disabled={!owner}
-              className="w-11 h-11 rounded-full flex items-center justify-center text-gray-300 hover:text-white hover:bg-white/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40"
-            >
-              <Settings size={20} aria-hidden="true" />
-            </button>
-          </>
-        }
+        actions={[
+          ...(owner
+            ? [{
+                id: "add",
+                label: t('cloud.newEntry'),
+                icon: Plus,
+                submenu: [
+                  { id: "newFolder", label: t('cloud.newFolder'), icon: FolderPlus, onClick: () => { setCreateName(''); setCreateDialogOpen(true); } },
+                  topBookmarkMode
+                    ? { id: "addBookmark", label: t('cloud.addBookmark'), icon: Link2, disabled: !currentParentId, onClick: handleOpenBookmarkDialog }
+                    : { id: "upload", label: t('cloud.uploadFile'), icon: Upload, disabled: !currentParentId, onClick: handleUploadClick },
+                ],
+              }]
+            : []),
+          {
+            // 1226b: Aufräum-Filter — nur Dateien anzeigen, die jetzt gelöscht werden dürfen.
+            id: "filterDeletable",
+            label: filterDeletableReady ? t('cloud.filterDeletableReadyOff') : t('cloud.filterDeletableReady'),
+            icon: Filter,
+            active: filterDeletableReady,
+            onClick: () => setFilterDeletableReady((v) => !v),
+          },
+          // 1228a (Card 10.6): Anzeige-Modus pro Ordner. Nur in Unterordnern.
+          ...(currentParentId !== null
+            ? [{
+                id: "viewMode",
+                label: t('cloud.gallery.modePickerAria'),
+                icon: LayoutGrid,
+                submenu: [
+                  { id: "mode-list", label: t('cloud.gallery.modeList'), icon: ListIcon, active: folderMode === 'list', onClick: () => handlePickMode('list') },
+                  { id: "mode-gallery", label: t('cloud.gallery.modeGallery'), icon: LayoutGrid, active: folderMode === 'gallery', onClick: () => handlePickMode('gallery') },
+                  { id: "mode-video", label: t('cloud.gallery.modeVideoGallery'), icon: VideoIcon, active: folderMode === 'video-gallery', onClick: () => handlePickMode('video-gallery') },
+                ],
+              }]
+            : []),
+          {
+            id: "wallet",
+            label: t('cloud.providers.walletOpenAria'),
+            icon: Settings,
+            disabled: !owner,
+            onClick: () => setWalletOpen(true),
+          },
+        ]}
       />
 
       {/* 1253b (Card 10.18): Tag-Filter — nur in Unter-Ordnern sichtbar
@@ -2004,23 +1964,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 }
 
 // 1228a (Card 10.6): kleiner Toolbar-Pill-Button für den Modus-Picker.
-function ModeButton({ active, onClick, label, icon }: {
-  active: boolean; onClick: () => void; label: string; icon: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      aria-pressed={active}
-      title={label}
-      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-3 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${active ? 'bg-teal-600 text-white' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
-    >
-      {icon}
-    </button>
-  );
-}
-
 interface MoveDialogProps {
   owner: string;
   signingKey: ReturnType<typeof getSigningKey>;
