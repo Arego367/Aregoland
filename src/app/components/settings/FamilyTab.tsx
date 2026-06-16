@@ -1390,16 +1390,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         <CenteredDialog open={settingDialog === 'visibility'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Sichtbarkeit fürs Kind">
           <DialogTitle className="text-lg font-bold mb-1">Sichtbarkeit</DialogTitle>
           <DialogDescription className="text-sm text-fg-muted mb-3">Steuere, was andere über dein Kind sehen.</DialogDescription>
-          <div className="flex items-center justify-between gap-3 py-3 border-b border-line">
+          <div className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0 flex items-start gap-3">
               {currentVisibility.hideOnline ? <EyeOff size={18} className="text-fg-muted mt-0.5 shrink-0" aria-hidden="true" /> : <Eye size={18} className="text-accent mt-0.5 shrink-0" aria-hidden="true" />}
               <div><p className="text-sm font-medium">Online-Status verbergen</p><p className="text-xs text-fg-muted">Kontakte sehen dann nicht, ob dein Kind gerade online ist.</p></div>
             </div>
             <Toggle checked={currentVisibility.hideOnline} onChange={(next) => setChildHideOnline(next)} disabled={childSettingSaving} aria-label={currentVisibility.hideOnline ? 'Online-Status wieder zeigen' : 'Online-Status verbergen'} />
-          </div>
-          <div className="flex items-start gap-3 py-3">
-            <Lock size={18} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
-            <div><p className="text-sm font-medium">Auffindbarkeit</p><p className="text-xs text-fg-muted">Kinder-Konten sind durch den Kinderschutz nie öffentlich auffindbar. Das lässt sich nicht einschalten.</p></div>
           </div>
           <div className="mt-2 flex justify-end">
             <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
