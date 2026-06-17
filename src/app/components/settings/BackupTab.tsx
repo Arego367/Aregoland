@@ -2,7 +2,7 @@ import { useState, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Cloud, AlertTriangle, Check, HardDrive, Download, Upload, Lock, FileText,
-  RefreshCw, ChevronRight, Loader2, Server, MonitorSmartphone, FolderOpen, X,
+  RefreshCw, ChevronRight, Loader2, FolderOpen,
   ShieldCheck, Fingerprint, Smartphone, Users, RefreshCcw,
 } from "lucide-react";
 import {
@@ -13,13 +13,13 @@ import {
 } from "@/app/auth/identity";
 import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import {
-  getBackupPreview, getBackupScenario,
+  getBackupPreview,
   createEncryptedBackup, downloadBackup,
   readBackupFile, decryptBackup, restoreBackup,
   getChatBackupOptIn, setChatBackupOptIn,
   type BackupFileInfo,
 } from "@/app/lib/backup";
-import { downloadGdprExport, readGdprFile, importGdprExport } from "@/app/lib/gdpr-export";
+import { downloadGdprExport } from "@/app/lib/gdpr-export";
 import {
   CLOUD_BACKUP_CATEGORIES,
   getCloudBackupScope,
@@ -40,6 +40,8 @@ import Toggle from "../Toggle";
 import NoticeBox from "../NoticeBox";
 import StatusCard from "../StatusCard";
 
+type View = 'main' | 'backup-export' | 'restore' | 'backup-import' | 'eudi-recovery' | 'cloud-scope' | 'cloud-restore';
+
 interface Props {
   onBack: () => void;
   onOpenProfile: () => void;
@@ -49,22 +51,42 @@ interface Props {
   onOpenSearch: () => void;
 }
 
-type View = 'main' | 'backup-export' | 'backup-import' | 'eudi-recovery' | 'gdpr-import' | 'cloud-scope' | 'cloud-restore';
-
 export default function BackupTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: Props) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>('main');
 
   const subHeaderProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch };
 
+  if (view === 'cloud-scope')    return <CloudBackupScopeView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
   if (view === 'backup-export')  return <BackupExportView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
-  if (view === 'backup-import')  return <BackupImportView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
-  if (view === 'eudi-recovery')  return <EudiRecoveryView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
-  if (view === 'gdpr-import')    return <GdprImportView   onBack={() => setView('main')} t={t} {...subHeaderProps} />;
-  if (view === 'cloud-scope')    return <CloudBackupScopeView onBack={() => setView('main')} onOpenRestore={() => setView('cloud-restore')} t={t} {...subHeaderProps} />;
-  if (view === 'cloud-restore')  return <CloudRestoreView onBack={() => setView('cloud-scope')} t={t} {...subHeaderProps} />;
+  if (view === 'restore')        return <RestoreHubView onBack={() => setView('main')} onOpen={setView} t={t} {...subHeaderProps} />;
+  if (view === 'eudi-recovery')  return <EudiRecoveryView onBack={() => setView('restore')} t={t} {...subHeaderProps} />;
+  if (view === 'cloud-restore')  return <CloudRestoreView onBack={() => setView('restore')} t={t} {...subHeaderProps} />;
+  if (view === 'backup-import')  return <BackupImportView onBack={() => setView('restore')} t={t} {...subHeaderProps} />;
 
   return <BackupMain onBack={onBack} onOpenView={setView} t={t} {...subHeaderProps} />;
+}
+
+/** Eine Menü-Zeile (Eintrag → Sub-Seite oder Aktion). */
+function EntryRow({ icon: Icon, iconClass, label, desc, onClick }: {
+  icon: typeof Cloud; iconClass: string; label: string; desc: string; onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      aria-label={label}
+    >
+      <div className="flex items-center gap-3">
+        <Icon size={18} className={iconClass} aria-hidden="true" />
+        <div className="text-start">
+          <span className="text-sm font-medium block">{label}</span>
+          <span className="text-xs text-fg-muted">{desc}</span>
+        </div>
+      </div>
+      <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
+    </button>
+  );
 }
 
 function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
@@ -86,108 +108,52 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
       />
 
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="max-w-lg mx-auto space-y-4">
+        <div className="max-w-lg mx-auto space-y-6">
+          {/* Sichern — der Cloud-Abgleich ist der Hauptweg, die Datei nur eine schlichte Zusatz-Option. */}
           <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.cloudScopeSectionTitle')}</h3>
-            <p className="text-xs text-fg-muted px-2">{t('settings.cloudScopeSectionDesc')}</p>
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.backupSaveSectionTitle')}</h3>
+            <p className="text-xs text-fg-muted px-2">{t('settings.backupSaveSectionDesc')}</p>
             <SettingsCard padding="none" className="divide-y divide-line">
-              <button
+              <EntryRow
+                icon={RefreshCcw} iconClass="text-icon-blue"
+                label={t('settings.cloudSyncEntryTitle')}
+                desc={t('settings.cloudSyncEntryDesc')}
                 onClick={() => onOpenView('cloud-scope')}
-                className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                aria-label={t('settings.cloudScopeTitle')}
-              >
-                <div className="flex items-center gap-3">
-                  <RefreshCcw size={18} className="text-icon-blue" aria-hidden="true" />
-                  <div className="text-start">
-                    <span className="text-sm font-medium block">{t('settings.cloudScopeTitle')}</span>
-                    <span className="text-xs text-fg-muted">{t('settings.cloudScopeEntryDesc')}</span>
-                  </div>
-                </div>
-                <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-              </button>
+              />
+              <EntryRow
+                icon={Download} iconClass="text-icon-green"
+                label={t('settings.backupFileEntryTitle')}
+                desc={t('settings.backupFileEntryDesc')}
+                onClick={() => onOpenView('backup-export')}
+              />
             </SettingsCard>
           </div>
 
+          {/* Wiederherstellen — ein klarer Fluss: Ausweis + Cloud, alternativ Datei. */}
           <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.backup')}</h3>
-            <p className="text-xs text-fg-muted px-2">{t('settings.backupDesc')}</p>
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.restoreSectionTitle')}</h3>
+            <p className="text-xs text-fg-muted px-2">{t('settings.restoreSectionDesc')}</p>
             <SettingsCard padding="none" className="divide-y divide-line">
-              <button
-                onClick={() => onOpenView('backup-export')}
-                className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px]"
-                aria-label={t('settings.backupExport')}
-              >
-                <div className="flex items-center gap-3">
-                  <Download size={18} className="text-icon-blue" aria-hidden="true" />
-                  <div className="text-start">
-                    <span className="text-sm font-medium block">{t('settings.backupExport')}</span>
-                    <span className="text-xs text-fg-muted">{t('settings.backupExportDesc')}</span>
-                  </div>
-                </div>
-                <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-              </button>
-
-              <button
-                onClick={() => onOpenView('backup-import')}
-                className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px]"
-                aria-label={t('settings.backupImportTitle')}
-              >
-                <div className="flex items-center gap-3">
-                  <Upload size={18} className="text-icon-green" aria-hidden="true" />
-                  <div className="text-start">
-                    <span className="text-sm font-medium block">{t('settings.backupImportTitle')}</span>
-                    <span className="text-xs text-fg-muted">{t('settings.backupImportDesc')}</span>
-                  </div>
-                </div>
-                <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-              </button>
-
-              <button
-                onClick={() => onOpenView('eudi-recovery')}
-                className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px]"
-                aria-label={t('settings.eudiRecoveryTitle')}
-              >
-                <div className="flex items-center gap-3">
-                  <ShieldCheck size={18} className="text-icon-blue" aria-hidden="true" />
-                  <div className="text-start">
-                    <span className="text-sm font-medium block">{t('settings.eudiRecoveryTitle')}</span>
-                    <span className="text-xs text-fg-muted">{t('settings.eudiRecoveryDesc')}</span>
-                  </div>
-                </div>
-                <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-              </button>
+              <EntryRow
+                icon={RefreshCw} iconClass="text-icon-violet"
+                label={t('settings.restoreEntryTitle')}
+                desc={t('settings.restoreEntryDesc')}
+                onClick={() => onOpenView('restore')}
+              />
             </SettingsCard>
+          </div>
 
+          {/* Deine Daten (DSGVO) — offener, maschinenlesbarer JSON-Export nach Art. 20. */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.gdprExport')}</h3>
+            <p className="text-xs text-fg-muted px-2">{t('settings.gdprExportDesc')}</p>
             <SettingsCard padding="none" className="divide-y divide-line">
-              <button
+              <EntryRow
+                icon={FileText} iconClass="text-icon-blue"
+                label={t('settings.gdprExportBtn')}
+                desc={t('settings.gdprExportDesc')}
                 onClick={() => { downloadGdprExport(); }}
-                className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px]"
-                aria-label={t('settings.gdprExportBtn')}
-              >
-                <div className="flex items-center gap-3">
-                  <FileText size={18} className="text-icon-blue" aria-hidden="true" />
-                  <div className="text-start">
-                    <span className="text-sm font-medium block">{t('settings.gdprExportBtn')}</span>
-                    <span className="text-xs text-fg-muted">{t('settings.gdprExportDesc')}</span>
-                  </div>
-                </div>
-                <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-              </button>
-
-              <button
-                onClick={() => onOpenView('gdpr-import')}
-                className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px]"
-                aria-label={t('settings.gdprReImport')}
-              >
-                <div className="flex items-center gap-3">
-                  <RefreshCw size={18} className="text-icon-violet" aria-hidden="true" />
-                  <div className="text-start">
-                    <span className="text-sm font-medium block">{t('settings.gdprReImport')}</span>
-                    <span className="text-xs text-fg-muted">{t('settings.gdprReImportDesc')}</span>
-                  </div>
-                </div>
-                <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-              </button>
+              />
             </SettingsCard>
           </div>
         </div>
@@ -196,14 +162,16 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
   );
 }
 
-type BackupTarget = 'download' | 'otherDevice' | 'ownCloud' | 'externalService' | 'aregolandServer';
-
+/**
+ * Schlichte „auch als Datei speichern"-Option (CEO 486f). Eine einmalige
+ * verschlüsselte Sicherungsdatei zusätzlich zum Cloud-Abgleich — kein Ziel-
+ * Wähler mehr (die Cloud ist der Hauptweg). Verschlüsselung mit Passwort.
+ */
 function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
 }) {
-  const [target, setTarget] = useState<BackupTarget>('download');
   const [includeChats, setIncludeChats] = useState(() => getChatBackupOptIn());
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -212,12 +180,11 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   const [created, setCreated] = useState(false);
 
   const preview = useMemo(() => getBackupPreview(), []);
-  const scenario = useMemo(() => getBackupScenario(), []);
   const deviceId = useMemo(() => loadIdentity()?.deviceId ?? '', []);
 
   const handleCreate = async () => {
     setPasswordError('');
-    if (password.length < 6) { setPasswordError(t('settings.backupPasswordTooShort')); return; }
+    if (password.length < 8) { setPasswordError(t('settings.backupPasswordTooShort')); return; }
     if (password !== passwordConfirm) { setPasswordError(t('settings.backupPasswordMismatch')); return; }
     if (!deviceId) { setPasswordError(t('settings.backupCreateFailed')); return; }
     setCreating(true);
@@ -237,18 +204,10 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
     setChatBackupOptIn(next);
   };
 
-  const targets: { key: BackupTarget; label: string; desc: string; icon: typeof Download; ready: boolean }[] = [
-    { key: 'download',        label: t('settings.backupTargetDownload'),         desc: t('settings.backupTargetDownloadDesc'),         icon: Download,         ready: true  },
-    { key: 'otherDevice',     label: t('settings.backupTargetOtherDevice'),      desc: t('settings.backupTargetOtherDeviceDesc'),      icon: MonitorSmartphone, ready: false },
-    { key: 'ownCloud',        label: t('settings.backupTargetOwnCloud'),         desc: t('settings.backupTargetOwnCloudDesc'),         icon: HardDrive,        ready: false },
-    { key: 'externalService', label: t('settings.backupTargetExternalService'),  desc: t('settings.backupTargetExternalServiceDesc'),  icon: Cloud,            ready: false },
-    { key: 'aregolandServer', label: t('settings.backupTargetAregolandServer'),  desc: t('settings.backupTargetAregolandServerDesc'),  icon: Server,           ready: false },
-  ];
-
   return (
     <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
-        title={t('settings.backupExport')}
+        title={t('settings.backupFileEntryTitle')}
         onBack={() => { setCreated(false); onBack(); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -258,40 +217,7 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.backupTargetsTitle')}</h3>
-            <p className="text-xs text-fg-muted px-2">{t('settings.backupTargetsDesc')}</p>
-            <SettingsCard padding="none" className="divide-y divide-line">
-              {targets.map(({ key, label, desc, icon: Icon, ready }) => {
-                const active = target === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => { if (ready) setTarget(key); }}
-                    disabled={!ready}
-                    className={`w-full flex items-start gap-3 p-4 text-start transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? 'bg-accent/10' : 'hover:bg-surface-2'} ${!ready ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  >
-                    <div className={`p-2 rounded-lg shrink-0 ${active ? 'bg-accent/20 text-accent' : 'bg-surface-2 text-fg-muted'}`}>
-                      <Icon size={18} aria-hidden="true" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className={`text-sm font-medium ${active ? 'text-accent' : 'text-fg'}`}>{label}</div>
-                      <div className="text-xs text-fg-muted mt-0.5">{desc}</div>
-                      {!ready && (
-                        <div className="text-[10px] text-warning mt-1">{t('settings.backupTargetComingSoon')}</div>
-                      )}
-                    </div>
-                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${active ? 'bg-accent border-accent' : 'border-fg-muted'}`}>
-                      {active && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
-                    </div>
-                  </button>
-                );
-              })}
-            </SettingsCard>
-          </div>
+          <p className="text-sm text-fg-muted">{t('settings.backupFileIntro')}</p>
 
           <div className="space-y-2">
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.backupPreview')}</h3>
@@ -336,9 +262,6 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.backupEncryption')}</h3>
             <SettingsCard className="space-y-3">
               <p className="text-xs text-fg-muted">{t('settings.backupEncryptionDesc')}</p>
-              <p className="text-xs text-fg-muted bg-surface-2 rounded-lg px-3 py-2 font-mono">
-                {t('settings.backupScenario')}: {scenario}
-              </p>
               <div className="space-y-2">
                 <input
                   type="password"
@@ -374,6 +297,75 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
               )}
             </Button>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Ein klarer Wiederherstellungs-Fluss (CEO 486f) — führt die früher getrennten
+ * Einträge „Backup importieren" und „EUDI-Wallet-Wiederherstellung" zusammen.
+ * Empfohlen: Ausweis + eigene Cloud (passend zu 486c). Alternativ: aus einer
+ * verschlüsselten Backup-Datei.
+ */
+function RestoreHubView({ onBack, onOpen, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
+  onBack: () => void;
+  onOpen: (v: View) => void;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+  onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
+}) {
+  return (
+    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+      <AppHeader
+        title={t('settings.restoreEntryTitle')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="space-y-4 max-w-lg mx-auto">
+          <p className="text-sm text-fg-muted">{t('settings.restoreHubIntro')}</p>
+
+          {/* Empfohlener Weg: Ausweis + eigene Cloud, in zwei Schritten. */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.restoreHubCloudTitle')}</h3>
+            <p className="text-xs text-fg-muted px-2">{t('settings.restoreHubCloudDesc')}</p>
+            <SettingsCard padding="none" className="divide-y divide-line">
+              <EntryRow
+                icon={ShieldCheck} iconClass="text-icon-blue"
+                label={t('settings.restoreHubStep1Title')}
+                desc={t('settings.restoreHubStep1Desc')}
+                onClick={() => onOpen('eudi-recovery')}
+              />
+              <EntryRow
+                icon={Cloud} iconClass="text-icon-green"
+                label={t('settings.restoreHubStep2Title')}
+                desc={t('settings.restoreHubStep2Desc')}
+                onClick={() => onOpen('cloud-restore')}
+              />
+            </SettingsCard>
+          </div>
+
+          {/* Alternative: verschlüsselte Backup-Datei. */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.restoreHubFileSectionTitle')}</h3>
+            <SettingsCard padding="none" className="divide-y divide-line">
+              <EntryRow
+                icon={FolderOpen} iconClass="text-icon-violet"
+                label={t('settings.restoreHubFileTitle')}
+                desc={t('settings.restoreHubFileDesc')}
+                onClick={() => onOpen('backup-import')}
+              />
+            </SettingsCard>
+          </div>
+
+          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+            {t('settings.restoreHubAnchorNote')}
+          </NoticeBox>
         </div>
       </div>
     </div>
@@ -434,7 +426,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   return (
     <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
-        title={t('settings.backupImportTitle')}
+        title={t('settings.restoreHubFileTitle')}
         onBack={() => { setImportFile(null); setImportError(''); setImportSuccess(false); onBack(); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -458,7 +450,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
               <input ref={fileInputRef} type="file" accept=".aregoland" onChange={handleFileSelect} className="hidden" />
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full bg-surface-2 border-2 border-dashed border-line hover:border-accent rounded-2xl p-6 text-center transition-colors min-h-[44px]"
+                className="w-full bg-surface-2 border-2 border-dashed border-line hover:border-accent rounded-2xl p-6 text-center transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <Download size={24} className="text-fg-muted mx-auto mb-2 rotate-180" aria-hidden="true" />
                 <span className="text-sm text-fg-muted">{t('settings.backupImportSelectFile')}</span>
@@ -593,7 +585,7 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   return (
     <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
-        title={t('settings.eudiRecoveryTitle')}
+        title={t('settings.restoreHubStep1Title')}
         onBack={onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -732,104 +724,16 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   );
 }
 
-function GdprImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
-  onBack: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
-  onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
-}) {
-  const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState<{ success: boolean; restored: string[] } | null>(null);
-  const [error, setError] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImporting(true);
-    setError('');
-    setImportResult(null);
-    try {
-      const text = await file.text();
-      const data = readGdprFile(text);
-      if (!data) {
-        setError(t('settings.gdprImportError'));
-      } else {
-        const result = importGdprExport(data);
-        setImportResult({ success: result.restoredCategories.length > 0, restored: result.restoredCategories });
-      }
-    } catch {
-      setError(t('settings.gdprImportError'));
-    } finally {
-      setImporting(false);
-    }
-    e.target.value = '';
-  };
-
-  return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
-      <AppHeader
-        title={t('settings.gdprReImport')}
-        onBack={onBack}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
-      />
-      <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-4 max-w-lg mx-auto">
-          <p className="text-sm text-fg-muted">{t('settings.gdprReImportDesc')}</p>
-
-          {importResult ? (
-            <div className={`${importResult.success ? 'bg-accent-soft border-accent/30' : 'bg-danger-soft border-danger/30'} border rounded-2xl p-4 space-y-2`}>
-              <div className="flex items-center gap-2">
-                {importResult.success ? <Check size={18} className="text-accent" aria-hidden="true" /> : <X size={18} className="text-danger" aria-hidden="true" />}
-                <span className="text-sm font-medium">{importResult.success ? t('settings.gdprImportSuccess') : t('settings.gdprImportError')}</span>
-              </div>
-              {importResult.restored.length > 0 && (
-                <ul className="text-xs text-fg-muted space-y-1 ps-6">
-                  {importResult.restored.map(key => <li key={key}>{key}</li>)}
-                </ul>
-              )}
-              <Button variant="secondary" block onClick={onBack} className="mt-2">
-                {t('common.back')}
-              </Button>
-            </div>
-          ) : (
-            <>
-              <input ref={fileInputRef} type="file" accept=".json" onChange={handleFile} className="hidden" />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={importing}
-                className="w-full bg-surface-2 border-2 border-dashed border-line hover:border-accent rounded-2xl p-6 text-center transition-colors min-h-[44px]"
-              >
-                {importing ? (
-                  <Loader2 size={24} className="text-icon-violet mx-auto mb-2 animate-spin" aria-hidden="true" />
-                ) : (
-                  <FolderOpen size={24} className="text-fg-muted mx-auto mb-2" aria-hidden="true" />
-                )}
-                <span className="text-sm text-fg-muted">{t('settings.gdprImportSelectFile')}</span>
-              </button>
-            </>
-          )}
-
-          {error && <p className="text-xs text-danger text-center" role="alert">{error}</p>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /**
  * Cloud-Geräteabgleich — Steuerung + wählbarer Sicherungs-Umfang (Aufgabe 486n).
- * Oben: Master-Schalter, Cloud-Zugang, „Jetzt sichern", Wiederherstellen-Eingang.
- * Darunter (486b): pro Inhalts-Typ zwei Schalter „Sichern"/„Laden", nur für DIESES
- * Gerät. Honest-Kehrseite als Warn-Box. Der eigentliche Motor liegt in
- * `cloud-backup-engine.ts`, der Byte-Transfer client-direkt in `cloud-backup-transfer.ts`.
+ * Oben: Master-Schalter, Cloud-Zugang, „Jetzt sichern". Darunter (486b): pro
+ * Inhalts-Typ zwei Schalter „Sichern"/„Laden", nur für DIESES Gerät. Der
+ * eigentliche Motor liegt in `cloud-backup-engine.ts`, der Byte-Transfer
+ * client-direkt in `cloud-backup-transfer.ts`. Wiederherstellen läuft über den
+ * eigenen Wiederherstellungs-Fluss (RestoreHubView), nicht mehr von hier.
  */
-function CloudSyncControls({ t, onOpenRestore }: {
+function CloudSyncControls({ t }: {
   t: (key: string, opts?: Record<string, unknown>) => string;
-  onOpenRestore: () => void;
 }) {
   const [enabled, setEnabled] = useState(() => isCloudBackupEnabled());
   const [hasAccess, setHasAccess] = useState(() => !!getBackupCloudAccess());
@@ -952,29 +856,14 @@ function CloudSyncControls({ t, onOpenRestore }: {
         {backupState === 'done' && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncBackupDone', { count: backupCount })}</p>}
         {backupState === 'nothing' && <p className="text-xs text-fg-muted" role="status">{t('settings.cloudSyncBackupNothing')}</p>}
         {backupState === 'failed' && <p className="text-xs text-danger" role="alert">{t('settings.cloudSyncBackupFailed')}</p>}
-
-        <button
-          onClick={onOpenRestore}
-          className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-surface-2 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          aria-label={t('settings.cloudSyncRestoreEntry')}
-        >
-          <div className="flex items-center gap-3">
-            <RefreshCcw size={18} className="text-icon-green" aria-hidden="true" />
-            <div className="text-start">
-              <span className="text-sm font-medium block">{t('settings.cloudSyncRestoreEntry')}</span>
-              <span className="text-xs text-fg-muted">{t('settings.cloudSyncRestoreEntryDesc')}</span>
-            </div>
-          </div>
-          <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-        </button>
+        <p className="text-xs text-fg-muted">{t('settings.cloudSyncRestoreHint')}</p>
       </SettingsCard>
     </div>
   );
 }
 
-function CloudBackupScopeView({ onBack, onOpenRestore, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
+function CloudBackupScopeView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
   onBack: () => void;
-  onOpenRestore: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
 }) {
@@ -983,7 +872,7 @@ function CloudBackupScopeView({ onBack, onOpenRestore, t, onOpenProfile, onOpenQ
   return (
     <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
-        title={t('settings.cloudScopeTitle')}
+        title={t('settings.cloudSyncEntryTitle')}
         onBack={onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -995,7 +884,9 @@ function CloudBackupScopeView({ onBack, onOpenRestore, t, onOpenProfile, onOpenQ
         <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-sm text-fg-muted">{t('settings.cloudScopeIntro')}</p>
 
-          <CloudSyncControls t={t} onOpenRestore={onOpenRestore} />
+          <CloudSyncControls t={t} />
+
+          <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 pt-2">{t('settings.cloudScopeTitle')}</h3>
 
           <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
             {t('settings.cloudScopeLossWarning')}
@@ -1110,7 +1001,7 @@ function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   return (
     <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
-        title={t('settings.cloudRestoreTitle')}
+        title={t('settings.restoreHubStep2Title')}
         onBack={onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
