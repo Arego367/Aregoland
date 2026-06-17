@@ -171,7 +171,15 @@ export type DeviceSyncEvent =
   // landete nie auf dem zweiten. LWW via `updatedAt` (eigener Zeitstempel,
   // getrennt vom Kontakt-Teilen-Zeitstempel — siehe own-profile-sync.ts).
   | { type: 'own_profile_upsert'; profile: OwnProfileSync; updatedAt: string; ts: string }
-  | { type: 'own_profile_snapshot'; profile: OwnProfileSync; updatedAt: string; ts: string };
+  | { type: 'own_profile_snapshot'; profile: OwnProfileSync; updatedAt: string; ts: string }
+  // Cloud-Zugang Geräteabgleich (Aufgabe 486k) — die Zugangsdaten der EIGENEN Cloud
+  // des Nutzers (z.B. Hetzner) werden NUR P2P E2E zwischen den eigenen verknüpften
+  // Geräten verteilt, NIE über den Server (Variante C, Aras' Entscheidung). Da der
+  // device-sync-Umschlag schon E2E-verschlüsselt ist (Schlüssel aus dem EUDI-Hash),
+  // sieht der Server nur Ciphertext. Ein neu verknüpftes Gerät bekommt den Zugang
+  // beim ersten P2P-Treffen über `cloud_access_snapshot`. LWW via `updatedAt`.
+  | { type: 'cloud_access_upsert'; access: BackupCloudAccessSync; updatedAt: string; ts: string }
+  | { type: 'cloud_access_snapshot'; access: BackupCloudAccessSync | null; updatedAt: string; ts: string };
 
 export interface ContactSyncRecord {
   deviceId: string;
@@ -197,6 +205,22 @@ export interface OwnProfileSync {
   contactEntries: { type: string; label: string; value: string }[];
   avatarBase64: string | null;
   displayName: string;
+}
+
+/**
+ * Cloud-Zugang für den Geräteabgleich (Aufgabe 486k). Das ist der Anbieter-Zugang
+ * der EIGENEN Cloud des Nutzers (z.B. eine Hetzner Storage Box als WebDAV/SFTP, ein
+ * eigener S3-Bucket), den der Byte-Transfer (486n) nutzt, um direkt — am Server
+ * vorbei — in die eigene Cloud zu schreiben/lesen. `provider` ist der bekannte
+ * Anbieter-Schlüssel (`webdav` | `sftp` | `custom-s3` …, vgl. ProviderChainSheet),
+ * `config` trägt die anbieter-spezifischen Felder (url/username/password bzw.
+ * endpoint/accessKey/secretKey …). Dieser Block wird NUR P2P E2E verteilt; der
+ * Server bekommt ihn nie zu sehen. `label` ist optional rein für die Anzeige.
+ */
+export interface BackupCloudAccessSync {
+  provider: string;
+  config: Record<string, unknown>;
+  label?: string;
 }
 
 interface WireEnvelope {
