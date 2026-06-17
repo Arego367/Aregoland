@@ -1,0 +1,285 @@
+/**
+ * Aregoland — Cloud-Geräteabgleich: Byte-Transfer (Aufgabe 486l, Variante C)
+ *
+ * Lädt die verschlüsselten Backup-Pakete (BKv1, `cloud-crypto.ts`) DIREKT vom
+ * Gerät in die EIGENE Cloud des Nutzers hoch/runter — am Aregoland-Server VORBEI.
+ *
+ * WARUM CLIENT-DIREKT (und nicht über den Server-Proxy wie die normale Wolke):
+ * Der normale Wolke-Transfer (`cloud-api.ts`, `/user-cloud-file/upload-url`) lässt
+ * den SERVER die signierte Upload-Adresse ausstellen — das geht nur, weil der
+ * Server die Cloud-Zugangsdaten kennt. Genau das verbietet Aras' Entscheidung 486k
+ * (Variante C): Der Cloud-Zugang wird NUR P2P E2E zwischen den eigenen Geräten
+ * verteilt (`cloud-access-sync.ts`) und darf den Server NIE erreichen. Also signiert
+ * hier das GERÄT die Anfrage selbst mit dem lokal gehaltenen Zugang und spricht den
+ * Anbieter (z.B. Hetzner Object Storage) direkt an. Der Server führt weiter NUR den
+ * verschlüsselten Index (`cloud-backup-api.ts`) — keine Bytes, keine Zugangsdaten.
+ * Das wahrt die eiserne Regel strenger als die heutige Wolke.
+ *
+ * PLATTFORM-REICHWEITE (ehrlich): Browser-direkt erreichbar ist nur ein
+ * S3-kompatibler Anbieter (`custom-s3`, z.B. Hetzner Object Storage) — vorausgesetzt,
+ * der Nutzer hat am Bucket CORS für die App-Herkunft freigeschaltet (PUT/GET/DELETE
+ * + die `x-amz-*`/`authorization`-Header). WebDAV und SFTP lassen sich aus einem
+ * reinen Browser NICHT direkt ansprechen (CORS bzw. gar kein SFTP im Browser); sie
+ * brauchen einen nativen Pfad (Tauri/Capacitor) und werfen hier bis dahin einen
+ * klaren {@link BackupTransferUnavailableError}. So baut der Sicherungs-Motor (486c)
+ * auf einer ehrlichen Grundlage auf und die UI kann unpassende Anbieter aussperren.
+ *
+ * Die Pakete sind beim Eintreffen hier BEREITS verschlüsselt (BKv1) — dieser Modul
+ * transportiert nur Bytes und kennt den Klartext nie.
+ */
+
+import type { BackupCloudAccessSync } from '@/app/lib/device-sync';
+import { getBackupCloudAccess } from '@/app/lib/cloud-access-sync';
+
+/** Anbieter ist gültig, aber auf dieser Plattform nicht direkt erreichbar (z.B. WebDAV/SFTP im Browser). */
+export class BackupTransferUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BackupTransferUnavailableError';
+  }
+}
+
+/** Transport-Fehler (Netz, HTTP-Status, fehlende Zugangsdaten). */
+export class BackupTransferError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = 'BackupTransferError';
+  }
+}
+
+/** Kein Cloud-Zugang lokal hinterlegt (weder manuell eingetragen noch P2P empfangen). */
+export class BackupTransferNoAccessError extends BackupTransferError {
+  constructor() {
+    super('backup_transfer_no_cloud_access');
+    this.name = 'BackupTransferNoAccessError';
+  }
+}
+
+function resolveAccess(access?: BackupCloudAccessSync): BackupCloudAccessSync {
+  const a = access ?? getBackupCloudAccess();
+  if (!a) throw new BackupTransferNoAccessError();
+  return a;
+}
+
+// ── S3-kompatibler Direkt-Transfer (AWS Signature V4) ─────────────────────────
+//
+// Der einzige Anbieter-Typ, den ein reiner Browser ohne Server-Proxy direkt
+// ansprechen kann. Wir signieren jede Anfrage selbst (SigV4) mit dem lokal
+// gehaltenen Access-/Secret-Key und PUT/GET/DELETE-en das Objekt direkt am
+// Bucket. Pfad-Stil (`{endpoint}/{bucket}/{key}`) — am breitesten kompatibel
+// (Hetzner, MinIO, generische S3), CORS-freundlich konfigurierbar.
+
+export interface S3Config {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKey: string;
+  secretKey: string;
+}
+
+function readS3Config(access: BackupCloudAccessSync): S3Config {
+  const c = access.config;
+  const endpoint = String(c.endpoint ?? '').replace(/\/+$/, '');
+  const bucket = String(c.bucket ?? '');
+  const accessKey = String(c.accessKey ?? '');
+  const secretKey = String(c.secretKey ?? '');
+  const region = String(c.region ?? '') || 'us-east-1';
+  if (!endpoint || !bucket || !accessKey || !secretKey) {
+    throw new BackupTransferError('backup_transfer_s3_config_incomplete');
+  }
+  return { endpoint, region, bucket, accessKey, secretKey };
+}
+
+const ENC = new TextEncoder();
+const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+function toHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0');
+  return out;
+}
+
+async function sha256Hex(data: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return toHex(new Uint8Array(digest));
+}
+
+async function hmac(key: ArrayBuffer | Uint8Array, msg: string): Promise<Uint8Array> {
+  const keyBuf = key instanceof Uint8Array ? key : new Uint8Array(key);
+  const cryptoKey = await crypto.subtle.importKey('raw', keyBuf as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', cryptoKey, ENC.encode(msg) as BufferSource);
+  return new Uint8Array(sig);
+}
+
+/**
+ * S3-konforme URI-Kodierung eines Object-Keys: jedes Pfad-Segment einzeln
+ * (RFC-3986-Unreserved bleibt, `/` als Trenner erhalten). Muss EXAKT dem in der
+ * kanonischen Anfrage signierten Pfad entsprechen, sonst stimmt die Signatur nicht.
+ */
+function encodeS3Key(key: string): string {
+  return key.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+}
+
+function amzDateStamp(now: Date): { amzDate: string; dateStamp: string } {
+  const iso = now.toISOString(); // 2026-06-17T12:34:56.789Z
+  const amzDate = iso.replace(/[:-]|\.\d{3}/g, ''); // 20260617T123456Z
+  const dateStamp = amzDate.slice(0, 8); // 20260617
+  return { amzDate, dateStamp };
+}
+
+interface SignedRequest {
+  url: string;
+  headers: Record<string, string>;
+}
+
+/**
+ * Baut eine SigV4-signierte S3-Anfrage (Pfad-Stil). `payloadHash` ist der
+ * Hex-SHA-256 des Bodys (für GET/DELETE der Leer-Hash). Die `host`-, `x-amz-date`-
+ * und `x-amz-content-sha256`-Header werden signiert.
+ */
+export async function signS3Request(
+  cfg: S3Config,
+  method: 'PUT' | 'GET' | 'DELETE',
+  key: string,
+  payloadHash: string,
+  now: Date,
+): Promise<SignedRequest> {
+  const endpointUrl = new URL(cfg.endpoint);
+  const host = endpointUrl.host;
+  const encodedKey = encodeS3Key(key);
+  const canonicalUri = `/${encodeURIComponent(cfg.bucket)}/${encodedKey}`;
+  const { amzDate, dateStamp } = amzDateStamp(now);
+
+  const canonicalHeaders =
+    `host:${host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+
+  const canonicalRequest = [
+    method,
+    canonicalUri,
+    '', // keine Query
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join('\n');
+
+  const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    scope,
+    await sha256Hex(ENC.encode(canonicalRequest).buffer as ArrayBuffer),
+  ].join('\n');
+
+  const kDate = await hmac(ENC.encode(`AWS4${cfg.secretKey}`), dateStamp);
+  const kRegion = await hmac(kDate, cfg.region);
+  const kService = await hmac(kRegion, 's3');
+  const kSigning = await hmac(kService, 'aws4_request');
+  const signature = toHex(await hmac(kSigning, stringToSign));
+
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${cfg.accessKey}/${scope}, ` +
+    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  return {
+    url: `${endpointUrl.origin}${canonicalUri}`,
+    headers: {
+      Authorization: authorization,
+      'x-amz-content-sha256': payloadHash,
+      'x-amz-date': amzDate,
+    },
+  };
+}
+
+async function s3Put(cfg: S3Config, key: string, blob: Blob, now: Date): Promise<void> {
+  const body = await blob.arrayBuffer();
+  const payloadHash = await sha256Hex(body);
+  const signed = await signS3Request(cfg, 'PUT', key, payloadHash, now);
+  const res = await fetch(signed.url, {
+    method: 'PUT',
+    headers: { ...signed.headers, 'Content-Type': 'application/octet-stream' },
+    body,
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new BackupTransferError(`backup_transfer_s3_put_${res.status}: ${detail.slice(0, 200)}`, res.status);
+  }
+}
+
+async function s3Get(cfg: S3Config, key: string, now: Date): Promise<Blob> {
+  const signed = await signS3Request(cfg, 'GET', key, EMPTY_SHA256, now);
+  const res = await fetch(signed.url, { method: 'GET', headers: signed.headers });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new BackupTransferError(`backup_transfer_s3_get_${res.status}: ${detail.slice(0, 200)}`, res.status);
+  }
+  return await res.blob();
+}
+
+async function s3Delete(cfg: S3Config, key: string, now: Date): Promise<void> {
+  const signed = await signS3Request(cfg, 'DELETE', key, EMPTY_SHA256, now);
+  const res = await fetch(signed.url, { method: 'DELETE', headers: signed.headers });
+  // S3 gibt für DELETE 204 (vorhanden) ODER 204/404-ähnlich (nicht vorhanden) zurück.
+  if (!res.ok && res.status !== 404) {
+    const detail = await res.text().catch(() => '');
+    throw new BackupTransferError(`backup_transfer_s3_delete_${res.status}: ${detail.slice(0, 200)}`, res.status);
+  }
+}
+
+// ── Anbieter-Dispatch ─────────────────────────────────────────────────────────
+
+const S3_PROVIDERS = new Set(['custom-s3', 's3']);
+const NATIVE_ONLY_PROVIDERS = new Set(['webdav', 'sftp']);
+
+function ensureSupported(provider: string): void {
+  if (S3_PROVIDERS.has(provider)) return;
+  if (NATIVE_ONLY_PROVIDERS.has(provider)) {
+    // WebDAV/SFTP: kein Browser-Direktweg (CORS / kein SFTP im Browser). Der
+    // native Pfad (Tauri/Capacitor) ist noch nicht verdrahtet — bis dahin ehrlich
+    // sperren, statt einen stillen Fehlschlag vorzutäuschen.
+    throw new BackupTransferUnavailableError(`backup_transfer_provider_native_required:${provider}`);
+  }
+  throw new BackupTransferUnavailableError(`backup_transfer_provider_unsupported:${provider}`);
+}
+
+/** Ist der aktuell hinterlegte Cloud-Zugang über den Byte-Transfer erreichbar? */
+export function isBackupTransferAvailable(access?: BackupCloudAccessSync): boolean {
+  const a = access ?? getBackupCloudAccess();
+  return !!a && S3_PROVIDERS.has(a.provider);
+}
+
+/** Lädt ein (bereits verschlüsseltes) Backup-Paket direkt in die eigene Cloud. */
+export async function uploadBackupObject(
+  storageKey: string,
+  blob: Blob,
+  access?: BackupCloudAccessSync,
+): Promise<void> {
+  const a = resolveAccess(access);
+  ensureSupported(a.provider);
+  const cfg = readS3Config(a);
+  await s3Put(cfg, storageKey, blob, new Date());
+}
+
+/** Holt ein Backup-Paket direkt aus der eigenen Cloud (noch verschlüsselt). */
+export async function downloadBackupObject(
+  storageKey: string,
+  access?: BackupCloudAccessSync,
+): Promise<Blob> {
+  const a = resolveAccess(access);
+  ensureSupported(a.provider);
+  const cfg = readS3Config(a);
+  return await s3Get(cfg, storageKey, new Date());
+}
+
+/** Entfernt ein Backup-Objekt direkt in der eigenen Cloud (zum Grabstein passend). */
+export async function deleteBackupObject(
+  storageKey: string,
+  access?: BackupCloudAccessSync,
+): Promise<void> {
+  const a = resolveAccess(access);
+  ensureSupported(a.provider);
+  const cfg = readS3Config(a);
+  await s3Delete(cfg, storageKey, new Date());
+}
