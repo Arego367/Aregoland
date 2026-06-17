@@ -13,10 +13,11 @@
  * Zeitstempel (`aregoland_profile_updated_at`, shared-contact-profiles.ts): das
  * Anwenden eines empfangenen Profils feuert `aregoland-profile-updated`, was den
  * Kontakt-Zeitstempel anhebt — würde derselbe Schlüssel die Device-Sync-LWW
- * tragen, ginge der empfangene Stand-Zeitpunkt verloren. Der Zeitstempel wird
- * beim ersten Lesen einmalig stabil gesetzt (wie getMyProfileUpdatedAt), damit
- * zwei bereits divergierende Bestandsgeräte deterministisch konvergieren statt
- * zu pingpongen.
+ * tragen, ginge der empfangene Stand-Zeitpunkt verloren. Der Zeitstempel ist
+ * der echte ÄNDERUNGS-Zeitpunkt (wann zuletzt wirklich geändert), nie der
+ * Abgleich-/Initialisierungs-Zeitpunkt; fehlt er auf einem unveränderten
+ * Bestandsgerät, gilt Epoche, damit die echte Änderung gewinnt (siehe
+ * {@link readSyncAt}).
  *
  * Schreibseite: {@link broadcastOwnProfile} — aufgerufen aus
  * ProfileScreen.handleSave NACH dem lokalen Speichern. Hebt den Zeitstempel auf
@@ -39,21 +40,20 @@ function nowIso(): string {
 }
 
 /**
- * Stabiler LWW-Zeitstempel des eigenen Profils. Existiert lokal ein Profil, aber
- * noch kein Zeitstempel (Bestandsgerät vor diesem Feature), wird er EINMALIG auf
- * „jetzt" gesetzt — so haben zwei bereits divergierende Bestandsgeräte je einen
- * festen Wert und konvergieren deterministisch (höherer Stempel gewinnt). Ein
- * frisches Gerät OHNE lokales Profil bekommt bewusst KEINEN Stempel (Rückgabe
- * `""` = Epoche), sonst würde es ein älteres eingehendes Profil fälschlich als
- * veraltet abweisen.
+ * LWW-Zeitstempel des eigenen Profils = wann das Profil ZULETZT WIRKLICH GEÄNDERT
+ * wurde (gesetzt von {@link broadcastOwnProfile} bzw. {@link applyIncoming}), NICHT
+ * wann zuletzt abgeglichen/initialisiert wurde. Fehlt der Stempel — Bestandsgerät
+ * vor diesem Feature, das seither nichts geändert hat —, ist der echte Änderungs-
+ * Zeitpunkt UNBEKANNT und die Rückgabe ist `""` (= Epoche). So gewinnt jede
+ * eingehende echte Änderung, statt fälschlich als veraltet abgewiesen zu werden.
+ *
+ * BEWUSST kein Fabrizieren von „jetzt" beim ersten Lesen (Aufgabe 483, Ursache B):
+ * das hob den Stempel eines unveränderten Bestandsgeräts auf den Abgleich-Zeitpunkt
+ * an, ließ es seinen alten Stand für neuer halten und verwarf die echte Änderung
+ * vom anderen Gerät. Genau Aras' Punkt: „wann geändert, nicht wann aktualisiert".
  */
-function ensureSyncAt(): string {
-  const existing = localStorage.getItem(SYNC_AT_KEY);
-  if (existing) return existing;
-  if (!localStorage.getItem(PROFILE_KEY)) return "";
-  const ts = nowIso();
-  localStorage.setItem(SYNC_AT_KEY, ts);
-  return ts;
+function readSyncAt(): string {
+  return localStorage.getItem(SYNC_AT_KEY) ?? "";
 }
 
 function setSyncAt(ts: string): void {
@@ -93,7 +93,7 @@ function loadOwnProfile(): OwnProfileSync | null {
  */
 function applyIncoming(profile: OwnProfileSync, updatedAt: string): boolean {
   if (!updatedAt) return false;
-  const cur = ensureSyncAt();
+  const cur = readSyncAt();
   if (cur && Date.parse(cur) >= Date.parse(updatedAt)) return false;
 
   const { avatarBase64, displayName, ...core } = profile;
@@ -158,7 +158,7 @@ export function initOwnProfileSync(): void {
           sync.broadcast({
             type: "own_profile_snapshot",
             profile,
-            updatedAt: ensureSyncAt(),
+            updatedAt: readSyncAt(),
             ts: nowIso(),
           }).catch(() => {});
         }
