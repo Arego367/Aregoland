@@ -218,9 +218,12 @@ export async function createFolder(
   owner: string,
   name: string,
   parentFolderId: string | null,
+  // 486a: vorab verschlüsselter Name (geräte-übergreifender Backup-Schlüssel)
+  // statt der Per-Gerät-Namens-Verschlüsselung. Nur der Cloud-Abgleich nutzt das.
+  encryptedNameOverride?: string,
 ): Promise<CloudFolder> {
   const timestamp = Date.now();
-  const encName = await encryptCloudName(owner, name); // 366e
+  const encName = encryptedNameOverride ?? await encryptCloudName(owner, name); // 366e
   const canonical = `cloud-folder-create|${owner}|${encName}|${parentFolderId ?? ''}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-folder`, {
@@ -345,19 +348,22 @@ export async function commitFile(
     storage_provider?: string;
     // 1226b: optionales Lösch-Kennzeichen (ISO-Datum), leer/null = nicht gesetzt.
     deletable_after?: string | null;
+    // 486a: vorab verschlüsselter Name (geräte-übergreifender Backup-Schlüssel).
+    encrypted_name_override?: string;
   },
 ): Promise<CloudFile> {
   const timestamp = Date.now();
   const storageProvider = args.storage_provider ?? '';
   const deletableAfter = args.deletable_after ?? '';
-  const encName = await encryptCloudName(owner, args.name); // 366e (Name nicht im Canonical)
+  const { encrypted_name_override: _override, ...wireArgs } = args; // 486a: nicht an den Server schicken
+  const encName = _override ?? await encryptCloudName(owner, args.name); // 366e (Name nicht im Canonical)
   const canonical = `cloud-file-commit|${owner}|${args.file_id}|${args.folder_id}|${args.storage_key}|${storageProvider}|${deletableAfter}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
     headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
     body: JSON.stringify({
-      owner, ...args, name: encName,
+      owner, ...wireArgs, name: encName,
       storage_provider: storageProvider,
       deletable_after: deletableAfter || undefined,
       signature, timestamp,

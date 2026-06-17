@@ -287,6 +287,11 @@ async function decryptEvent(key: CryptoKey, ivB64: string, ctB64: string): Promi
 
 export type EventHandler = (event: DeviceSyncEvent, fromDeviceId: string) => void;
 
+/** 486a: Ist das Event ein voller Domänen-Snapshot (Antwort auf request_snapshot)? */
+export function isSnapshotEvent(event: DeviceSyncEvent): boolean {
+  return event.type === "snapshot" || event.type.endsWith("_snapshot");
+}
+
 class DeviceSyncManager {
   private ws: WebSocket | null = null;
   private channelId: string | null = null;
@@ -302,6 +307,14 @@ class DeviceSyncManager {
   private identity: UserIdentity | null = null;
   private knownDevices: Set<string> = new Set();
   private lifecycleWired = false;
+  /**
+   * 486a: Beobachter, die bei JEDEM `broadcast()` synchron (vor dem ersten
+   * await) benachrichtigt werden. Der Cloud-Abgleich nutzt das zweifach: (1) als
+   * „etwas hat sich geändert"-Signal, um eine gebündelte Cloud-Sicherung
+   * anzustoßen, und (2) um die Snapshot-Antworten der Domänen-Handler abzufangen
+   * (`captureLocalSnapshots`), ohne deren Snapshot-Bau zu duplizieren.
+   */
+  private broadcastObservers: Set<(event: DeviceSyncEvent) => void> = new Set();
   private readonly onResume = () => {
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
     this.nudge();
@@ -436,6 +449,49 @@ class DeviceSyncManager {
     return () => this.handlers.delete(handler);
   }
 
+  /** 486a: Beobachter für ausgehende Broadcasts registrieren (siehe Feld-Doku). */
+  onBroadcast(observer: (event: DeviceSyncEvent) => void): () => void {
+    this.broadcastObservers.add(observer);
+    return () => this.broadcastObservers.delete(observer);
+  }
+
+  /**
+   * 486a: Ein Event so verarbeiten, als wäre es von einem anderen Gerät
+   * eingetroffen — speist es in dieselbe LWW-Merge-Pipeline wie der P2P-Empfang.
+   * Der Cloud-Abgleich entschlüsselt eine aus der eigenen Cloud geladene
+   * Snapshot-Datei und gibt sie hier hinein; der gesamte Merge-/Tombstone-Code
+   * der Domänen-Handler wird wiederverwendet, nichts dupliziert.
+   */
+  injectEvent(event: DeviceSyncEvent, fromDeviceId = "cloud"): void {
+    for (const h of this.handlers) {
+      try { h(event, fromDeviceId); } catch { /* ein Handler darf die anderen nicht kippen */ }
+    }
+  }
+
+  /**
+   * 486a: Sammelt von ALLEN Domänen-Handlern ihren aktuellen Snapshot ein, ohne
+   * über das Netz zu gehen. Trick: ein lokales `request_snapshot` injizieren —
+   * jeder Handler baut daraufhin seinen `*_snapshot` und ruft `broadcast()`,
+   * was die Beobachter synchron benachrichtigt. Wir fangen genau diese
+   * Snapshot-Events ab. So bleibt der Snapshot-Bau allein in den Handlern.
+   */
+  captureLocalSnapshots(): DeviceSyncEvent[] {
+    const collected: DeviceSyncEvent[] = [];
+    const collect = (event: DeviceSyncEvent) => {
+      if (isSnapshotEvent(event)) collected.push(event);
+    };
+    this.broadcastObservers.add(collect);
+    try {
+      const req: DeviceSyncEvent = { type: "request_snapshot", ts: new Date().toISOString() };
+      for (const h of this.handlers) {
+        try { h(req, this.ownDeviceId ?? "self"); } catch { /* best-effort */ }
+      }
+    } finally {
+      this.broadcastObservers.delete(collect);
+    }
+    return collected;
+  }
+
   /**
    * Broadcast eines Events an alle anderen verknüpften Geräte.
    *
@@ -447,6 +503,13 @@ class DeviceSyncManager {
    * nächsten Join (drainOutbox) nach.
    */
   async broadcast(event: DeviceSyncEvent): Promise<void> {
+    // 486a: Beobachter ZUERST und synchron benachrichtigen (vor jedem await),
+    // damit `captureLocalSnapshots` die in den Handlern synchron gebauten
+    // Snapshots sicher einsammelt. Läuft auch bei gestopptem Sync, sonst könnte
+    // der Cloud-Abgleich keine Snapshots ziehen, wenn der P2P-Kanal aus ist.
+    for (const obs of this.broadcastObservers) {
+      try { obs(event); } catch { /* Beobachter dürfen den Broadcast nie kippen */ }
+    }
     if (this.stopped) return;
     const id = crypto.randomUUID();
     const ob = enqueueDeviceSyncOutbox(event, id, Date.now());
