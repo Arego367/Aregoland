@@ -159,6 +159,18 @@ export function ProviderChainSheet({
     }
   }, [entries.length]);
 
+  // 488c: Einen bereits zentral verbundenen Wallet-Anbieter dem Ordner
+  // zuweisen — als `account_id`-Referenz, kein Neu-Eintrag pro Ordner. Der
+  // Chain-Resolver hydratisiert die Zugangsdaten serverseitig aus dem Wallet.
+  const assignAccount = useCallback((account: WalletAccountSummary) => {
+    setEntries((prev) => prev.concat([{
+      position: prev.length,
+      provider: account.provider,
+      config: { account_id: account.id },
+    }]));
+    setAddOpen(false);
+  }, []);
+
   const handleSave = useCallback(() => {
     if (entries.length === 0) return;
     onSave(entries);
@@ -186,6 +198,24 @@ export function ProviderChainSheet({
   }, [dragIdx, move]);
 
   const addOptions = useMemo(() => acceptedProviders, [acceptedProviders]);
+
+  // 488c: Wallet-Modus — die Nutzer-Wolke (`CloudScreen`) reicht die zentral
+  // verbundenen Anbieter durch und kann das Verwalten-Sheet öffnen. Dann zeigt
+  // der „Anbieter hinzufügen"-Pfad die bestehenden Anbieter zur ZUWEISUNG (statt
+  // jeden Anbieter pro Ordner neu einzutippen). Die Haus-Wolke (`SpaceCloudTab`)
+  // hat kein zentrales Wallet — dort bleibt der bisherige Inline-Editor-Pfad.
+  const walletMode = Array.isArray(walletAccounts) && typeof onManageWallet === 'function';
+
+  // Welche Wallet-Anbieter stecken schon in dieser Kette? (Dedupe — denselben
+  // Anbieter zweimal in einer Kette zu führen ergibt keinen Sinn.)
+  const assignedAccountIds = useMemo(
+    () => new Set(
+      entries
+        .map((e) => (e.config as { account_id?: string }).account_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+    [entries],
+  );
 
   return (
     <CenteredDialog open={open} onClose={onClose}>
@@ -238,30 +268,71 @@ export function ProviderChainSheet({
                   >
                     <span aria-hidden="true" className="text-gray-500 text-sm tabular-nums px-1">{idx + 1}.</span>
                     <span className="flex-1 text-white truncate">
-                      {providerDisplayName(entry.provider)}
-                      {needsEditor && !configured ? (
-                        <span className="ms-2 text-xs text-amber-400 align-middle">
-                          {needsAccount
-                            ? t('cloud.providers.account.pickHint')
-                            : t('cloud.providers.setup.edit')}
-                        </span>
-                      ) : null}
-                      {needsAccount && configured ? (() => {
+                      {walletMode ? (() => {
+                        // 488c: Eintrag zeigt den zugewiesenen Wallet-Anbieter.
                         const accId = (entry.config as { account_id?: string }).account_id;
-                        const acc = walletAccounts?.find((a) => a.id === accId);
-                        return acc ? (
-                          <span className="ms-2 text-xs text-teal-400 align-middle">
-                            {acc.label || ''}
-                          </span>
-                        ) : null;
-                      })() : null}
-                      {needsCreds && (entry.config as { label?: string }).label ? (
-                        <span className="ms-2 text-xs text-teal-400 align-middle">
-                          {String((entry.config as { label?: string }).label)}
-                        </span>
-                      ) : null}
+                        if (accId) {
+                          const acc = walletAccounts?.find((a) => a.id === accId);
+                          if (acc) {
+                            return (
+                              <>
+                                {acc.label || providerDisplayName(entry.provider)}
+                                <span className="ms-2 text-xs text-gray-400 align-middle">
+                                  {providerDisplayName(entry.provider)}
+                                </span>
+                              </>
+                            );
+                          }
+                          // account_id zeigt ins Leere — Anbieter wurde zentral gelöscht.
+                          return (
+                            <>
+                              {providerDisplayName(entry.provider)}
+                              <span className="ms-2 text-xs text-amber-400 align-middle">
+                                {t('cloud.providers.accountRemoved')}
+                              </span>
+                            </>
+                          );
+                        }
+                        // Bestand: Inline-Cred-Eintrag ohne account_id (488a-kompatibel).
+                        const inlineLabel = (entry.config as { label?: string }).label;
+                        return (
+                          <>
+                            {providerDisplayName(entry.provider)}
+                            {inlineLabel ? (
+                              <span className="ms-2 text-xs text-teal-400 align-middle">
+                                {String(inlineLabel)}
+                              </span>
+                            ) : null}
+                          </>
+                        );
+                      })() : (
+                        <>
+                          {providerDisplayName(entry.provider)}
+                          {needsEditor && !configured ? (
+                            <span className="ms-2 text-xs text-amber-400 align-middle">
+                              {needsAccount
+                                ? t('cloud.providers.account.pickHint')
+                                : t('cloud.providers.setup.edit')}
+                            </span>
+                          ) : null}
+                          {needsAccount && configured ? (() => {
+                            const accId = (entry.config as { account_id?: string }).account_id;
+                            const acc = walletAccounts?.find((a) => a.id === accId);
+                            return acc ? (
+                              <span className="ms-2 text-xs text-teal-400 align-middle">
+                                {acc.label || ''}
+                              </span>
+                            ) : null;
+                          })() : null}
+                          {needsCreds && (entry.config as { label?: string }).label ? (
+                            <span className="ms-2 text-xs text-teal-400 align-middle">
+                              {String((entry.config as { label?: string }).label)}
+                            </span>
+                          ) : null}
+                        </>
+                      )}
                     </span>
-                    {needsEditor ? (
+                    {!walletMode && needsEditor ? (
                       <button
                         type="button"
                         aria-label={t('cloud.providers.setup.title', { provider: providerDisplayName(entry.provider) })}
@@ -300,7 +371,7 @@ export function ProviderChainSheet({
                       <Trash2 size={16} aria-hidden="true" />
                     </button>
                   </div>
-                  {isEditing && needsCreds ? (
+                  {!walletMode && isEditing && needsCreds ? (
                     <ProviderConfigEditor
                       provider={entry.provider}
                       config={entry.config}
@@ -309,7 +380,7 @@ export function ProviderChainSheet({
                       onTestConnection={onTestConnection}
                     />
                   ) : null}
-                  {isEditing && needsAccount ? (
+                  {!walletMode && isEditing && needsAccount ? (
                     <AccountPicker
                       provider={entry.provider}
                       currentAccountId={(entry.config as { account_id?: string }).account_id ?? null}
@@ -327,7 +398,55 @@ export function ProviderChainSheet({
             })}
           </ul>
 
-          {addOpen ? (
+          {addOpen && walletMode ? (
+            // 488c: Zuweisung aus dem Bestand — die zentral verbundenen Anbieter
+            // (gleiche Liste wie im „Verbundene Anbieter"-Sheet) werden hier dem
+            // Ordner zugewiesen. Ein neuer Anbieter wird zentral angelegt.
+            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4">
+              <div className="text-sm text-gray-400 mb-1">{t('cloud.providers.assignFromWallet')}</div>
+              <p className="text-xs text-gray-500 mb-2">{t('cloud.providers.assignHint')}</p>
+              <div className="flex flex-col gap-2">
+                {(walletAccounts || []).length === 0 ? (
+                  <p className="text-sm text-gray-500 py-2">{t('cloud.providers.assignNoAccounts')}</p>
+                ) : null}
+                {(walletAccounts || []).map((acc) => {
+                  const already = assignedAccountIds.has(acc.id);
+                  return (
+                    <button
+                      key={acc.id}
+                      type="button"
+                      onClick={() => assignAccount(acc)}
+                      disabled={already || busy}
+                      className="text-start px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <span className="text-sm font-medium">{acc.label || providerDisplayName(acc.provider)}</span>
+                      <span className="ms-2 text-xs text-gray-400">{providerDisplayName(acc.provider)}</span>
+                      {already ? (
+                        <span className="ms-2 text-xs text-gray-500">{t('cloud.providers.assignAlready')}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
+                <button
+                  type="button"
+                  onClick={onManageWallet}
+                  className="flex items-center gap-2 text-sm text-teal-300 hover:text-teal-100 hover:bg-teal-900/30 rounded px-2 py-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  <span>{t('cloud.providers.addNewCentral')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  className="text-sm text-gray-400 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded px-2 py-1"
+                >
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </div>
+          ) : addOpen ? (
             <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4">
               <div className="text-sm text-gray-400 mb-2">{t('cloud.providers.pickProvider')}</div>
               <div className="flex flex-col gap-2">
@@ -362,7 +481,9 @@ export function ProviderChainSheet({
             </button>
           )}
 
-          <p className="text-xs text-gray-500 mb-4">{t('cloud.providers.comingSoonHint')}</p>
+          {!walletMode ? (
+            <p className="text-xs text-gray-500 mb-4">{t('cloud.providers.comingSoonHint')}</p>
+          ) : null}
 
           <div className="flex justify-end gap-2">
             <button
