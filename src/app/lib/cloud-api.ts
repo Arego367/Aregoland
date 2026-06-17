@@ -100,6 +100,38 @@ export interface CloudSettings {
   default_retention_value: number | null;
 }
 
+// ── 489a: Wolke-Statistik (Card 10.19) ──────────────────────────────────────
+
+/** Datei-Typ-Kategorie für die Statistik. */
+export type CloudStatsCategory = 'image' | 'video' | 'other';
+
+export interface CloudStatsCount {
+  files: number;
+  bytes: number;
+}
+
+export type CloudStatsCategories = Record<CloudStatsCategory, CloudStatsCount>;
+
+export interface CloudStatsBucket {
+  files: number;
+  bytes: number;
+  categories: CloudStatsCategories;
+}
+
+export interface CloudFolderStats extends CloudStatsBucket {
+  /** Top-Ordner-ID — der Client löst den (entschlüsselten) Namen lokal auf. */
+  folder_id: string;
+  /** Vom Client nachgereicht aus der entschlüsselten Ordner-Liste. */
+  name?: string;
+}
+
+export interface CloudStats {
+  owner: string;
+  total: CloudStatsBucket;
+  /** Pro Top-Ordner, absteigend nach Größe sortiert (Server). */
+  folders: CloudFolderStats[];
+}
+
 export interface VersionUploadUrlResponse {
   file_id: string;
   version_id: string;
@@ -914,6 +946,31 @@ export async function getCloudSettings(owner: string): Promise<CloudSettings> {
     default_retention_mode: (data.default_retention_mode as RetentionMode) || 'all',
     default_retention_value: data.default_retention_value ?? null,
   };
+}
+
+/**
+ * 489a: Wolke-Statistik des Nutzers — Gesamt-Größe + Datei-Anzahl,
+ * aufgeschlüsselt nach Typ (Bilder/Videos/Rest), plus pro Top-Ordner dieselbe
+ * Aufschlüsselung. Der Server liefert nur Ordner-IDs (Namen sind verschlüsselt);
+ * der Aufrufer reicht die entschlüsselten Namen aus der Ordner-Liste nach.
+ */
+export async function getCloudStats(owner: string): Promise<CloudStats> {
+  const res = await fetch(`${BASE}/user-cloud-file/stats`, {
+    headers: { 'x-aregoland-id': owner },
+  });
+  const data = await jsonOrThrow(res, 'getCloudStats') as Partial<CloudStats>;
+  const emptyCats = (): CloudStatsCategories => ({
+    image: { files: 0, bytes: 0 },
+    video: { files: 0, bytes: 0 },
+    other: { files: 0, bytes: 0 },
+  });
+  const total: CloudStatsBucket = {
+    files: data.total?.files ?? 0,
+    bytes: data.total?.bytes ?? 0,
+    categories: data.total?.categories ?? emptyCats(),
+  };
+  const folders = Array.isArray(data.folders) ? data.folders : [];
+  return { owner, total, folders };
 }
 
 export async function setCloudSettings(

@@ -12,7 +12,8 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Cloud, Camera, Smartphone, AlertTriangle, Check, History,
-  HardDrive, Loader2, MonitorSmartphone,
+  HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
+  Film, FileText,
 } from "lucide-react";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import {
@@ -27,12 +28,15 @@ import {
   setPhotoBackupEnabledPref,
 } from "@/app/lib/photo-backup-manager";
 import {
-  getCloudSettings, setCloudSettings, type CloudSettings, type RetentionMode,
+  getCloudSettings, setCloudSettings, getCloudStats, listFolders,
+  type CloudSettings, type RetentionMode, type CloudStats,
+  type CloudStatsCategory, type CloudStatsBucket,
 } from "@/app/lib/cloud-api";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import StatusCard from "../StatusCard";
+import CollapsibleSection from "../CollapsibleSection";
 import { ToggleTrack } from "../Toggle";
 
 interface Props {
@@ -175,6 +179,8 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
+
+          <CloudStatsSection t={t} deviceId={identity?.deviceId ?? null} />
 
           <StorageBreakdownSection t={t} />
 
@@ -326,6 +332,194 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// 489a: Größen-Formatierung bis TB für die Wolke-Statistik (Wolke-Daten gehen
+// schnell über MB hinaus). 1024er-Basis, konsistent zu `formatBytes`.
+function formatSize(bytes: number): string {
+  if (bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  const decimals = i === 0 || value >= 100 ? 0 : 1;
+  return `${value.toFixed(decimals)} ${units[i]}`;
+}
+
+// 489a: Wolke-Statistik (Card 10.19). Gesamt-Größe + Datei-Anzahl, nach Typ
+// aufgeschlüsselt (Bilder/Videos/Rest), plus pro Top-Ordner dieselbe Aufteilung.
+const STATS_CATEGORIES: {
+  key: CloudStatsCategory;
+  labelKey: string;
+  icon: typeof ImageIcon;
+  iconClass: string;
+  barClass: string;
+}[] = [
+  { key: "image", labelKey: "cloud.stats.images", icon: ImageIcon, iconClass: "text-icon-teal",   barClass: "bg-icon-teal-solid" },
+  { key: "video", labelKey: "cloud.stats.videos", icon: Film,      iconClass: "text-icon-violet", barClass: "bg-icon-violet-solid" },
+  { key: "other", labelKey: "cloud.stats.other",  icon: FileText,  iconClass: "text-icon-amber",  barClass: "bg-icon-amber-solid" },
+];
+
+function CategoryBar({ bucket }: { bucket: CloudStatsBucket }) {
+  const total = bucket.bytes;
+  if (total <= 0) return null;
+  return (
+    <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+      {STATS_CATEGORIES.map(({ key, barClass }) => {
+        const pct = (bucket.categories[key].bytes / total) * 100;
+        if (pct <= 0) return null;
+        return <div key={key} className={barClass} style={{ width: `${pct}%` }} />;
+      })}
+    </div>
+  );
+}
+
+function CategoryRows({
+  bucket,
+  t,
+}: {
+  bucket: CloudStatsBucket;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      {STATS_CATEGORIES.map(({ key, labelKey, icon: Icon, iconClass }) => {
+        const c = bucket.categories[key];
+        return (
+          <div key={key} className="flex items-center justify-between text-sm">
+            <span className="flex items-center gap-2">
+              <Icon size={16} className={iconClass} aria-hidden="true" />
+              <span>{t(labelKey)}</span>
+            </span>
+            <span className="text-fg-muted">
+              <span>{t("cloud.stats.filesCount", { count: c.files })}</span>
+              <span className="font-mono ms-2">{formatSize(c.bytes)}</span>
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function CloudStatsSection({
+  t,
+  deviceId,
+}: {
+  t: (key: string, opts?: Record<string, unknown>) => string;
+  deviceId: string | null;
+}) {
+  const [stats, setStats] = useState<CloudStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [showFolders, setShowFolders] = useState(false);
+
+  useEffect(() => {
+    if (!deviceId) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    (async () => {
+      try {
+        // Statistik (Server) + Ordner-Liste (für die entschlüsselten Namen)
+        // parallel — der Server kennt nur die Ordner-IDs (Namen sind verschlüsselt).
+        const [s, folders] = await Promise.all([
+          getCloudStats(deviceId),
+          listFolders(deviceId, null),
+        ]);
+        if (cancelled) return;
+        const nameById = new Map(folders.map((f) => [f.id, f.name]));
+        const named = s.folders.map((fs) => ({ ...fs, name: nameById.get(fs.folder_id) }));
+        setStats({ ...s, folders: named });
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "load_failed");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [deviceId]);
+
+  return (
+    <SettingsCard padding="lg">
+      <div className="flex items-start gap-3 mb-3">
+        <div className="bg-icon-teal-soft text-icon-teal p-2 rounded-xl shrink-0">
+          <BarChart3 size={20} aria-hidden="true" />
+        </div>
+        <div className="flex-1">
+          <h2 className="font-semibold text-base">{t("cloud.stats.title")}</h2>
+          <p className="text-fg-muted text-sm mt-1 leading-relaxed">{t("cloud.stats.desc")}</p>
+        </div>
+      </div>
+
+      {loading && (
+        <p className="text-sm text-fg-muted flex items-center gap-2">
+          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+          {t("cloud.stats.loading")}
+        </p>
+      )}
+
+      {!loading && error && (
+        <p className="text-sm text-danger" role="alert">{t("cloud.stats.loadError")}</p>
+      )}
+
+      {!loading && !error && stats && stats.total.files === 0 && (
+        <p className="text-sm text-fg-muted">{t("cloud.stats.empty")}</p>
+      )}
+
+      {!loading && !error && stats && stats.total.files > 0 && (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-end justify-between">
+              <span className="text-sm font-medium">{t("cloud.stats.totalLabel")}</span>
+              <span className="text-right">
+                <span className="text-lg font-semibold font-mono">{formatSize(stats.total.bytes)}</span>
+                <span className="block text-xs text-fg-muted">
+                  {t("cloud.stats.filesCount", { count: stats.total.files })}
+                </span>
+              </span>
+            </div>
+            <CategoryBar bucket={stats.total} />
+          </div>
+
+          <CategoryRows bucket={stats.total} t={t} />
+
+          {stats.folders.length > 0 && (
+            <CollapsibleSection
+              variant="slim"
+              title={t("cloud.stats.perFolderTitle")}
+              isOpen={showFolders}
+              onToggle={() => setShowFolders((v) => !v)}
+            >
+              <div className="space-y-3 pt-1">
+                {stats.folders.map((f) => (
+                  <div key={f.folder_id} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium truncate me-2">
+                        {f.name === "🔒"
+                          ? t("cloud.stats.lockedFolder")
+                          : f.name || t("cloud.stats.unnamedFolder")}
+                      </span>
+                      <span className="text-fg-muted shrink-0">
+                        <span>{t("cloud.stats.filesCount", { count: f.files })}</span>
+                        <span className="font-mono ms-2">{formatSize(f.bytes)}</span>
+                      </span>
+                    </div>
+                    <CategoryBar bucket={f} />
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
+        </div>
+      )}
+    </SettingsCard>
+  );
 }
 
 function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {

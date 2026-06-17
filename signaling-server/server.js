@@ -12414,6 +12414,102 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── Aufgabe 489a: GET /user-cloud-file/stats ──────────────────────────────
+  // Wolke-Statistik des Callers: Gesamt-Größe + Datei-Anzahl, aufgeschlüsselt
+  // nach Typ (Bilder/Videos/Rest), plus pro Top-Ordner dieselbe Aufschlüsselung.
+  // Datenquelle ist `user_cloud_files` (MIME-Typ + `size_bytes` liegen Klartext
+  // am Server, Namen NICHT — daher gibt der Server nur die Ordner-IDs heraus;
+  // den Namen löst der Client aus seiner entschlüsselten Ordner-Liste auf).
+  // Lesezeichen (`external_url IS NOT NULL`) zählen nicht mit — sie belegen
+  // keinen Aregoland-Speicher. `size_bytes` ist die verschlüsselte Blob-Größe
+  // (= das, was beim Anbieter liegt), analog zu `used_bytes` in 488d. Header-
+  // Auth genügt (nicht-destruktiver Lese-Pfad, Filter strikt nach Owner).
+  if (req.method === 'GET' && (req.url === '/user-cloud-file/stats' || req.url.startsWith('/user-cloud-file/stats?'))) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
+        return;
+      }
+      // Ordner-Baum laden → Top-Vorfahr je Ordner auflösen (eine Abfrage statt
+      // pro Datei den Baum hochzulaufen). Jede Datei wird ihrem Top-Ordner
+      // zugeschlagen, damit Unterordner in die Top-Ordner-Statistik einfließen.
+      const parentOf = new Map();
+      try {
+        const folderRows = db.exec(
+          `SELECT id, parent_folder_id FROM user_cloud_folders WHERE owner_device_id = ?`,
+          [String(callerId)],
+        );
+        if (folderRows.length && folderRows[0].values.length) {
+          for (const [id, parent] of folderRows[0].values) {
+            parentOf.set(String(id), parent == null ? null : String(parent));
+          }
+        }
+      } catch (errFolders) {
+        console.error('[Cloud-489a] stats folders:', errFolders.message);
+      }
+      const topOf = (folderId) => {
+        let current = String(folderId);
+        let safety = MAX_CLOUD_FOLDER_DEPTH * 2;
+        while (safety-- > 0) {
+          const parent = parentOf.get(current);
+          if (!parent) break;
+          current = parent;
+        }
+        return current;
+      };
+      const emptyCats = () => ({
+        image: { files: 0, bytes: 0 },
+        video: { files: 0, bytes: 0 },
+        other: { files: 0, bytes: 0 },
+      });
+      const total = { files: 0, bytes: 0, categories: emptyCats() };
+      const byTop = new Map(); // top_folder_id → { folder_id, files, bytes, categories }
+      const rows = db.exec(
+        `SELECT folder_id,
+                CASE WHEN mime_type LIKE 'image/%' THEN 'image'
+                     WHEN mime_type LIKE 'video/%' THEN 'video'
+                     ELSE 'other' END AS category,
+                COUNT(*) AS cnt,
+                COALESCE(SUM(size_bytes), 0) AS bytes
+           FROM user_cloud_files
+          WHERE owner_device_id = ? AND deleted_at IS NULL AND external_url IS NULL
+          GROUP BY folder_id, category`,
+        [String(callerId)],
+      );
+      if (rows.length && rows[0].values.length) {
+        for (const [folderId, category, cnt, bytes] of rows[0].values) {
+          const cat = String(category);
+          const files = Number(cnt) || 0;
+          const size = Number(bytes) || 0;
+          total.files += files;
+          total.bytes += size;
+          total.categories[cat].files += files;
+          total.categories[cat].bytes += size;
+          const topId = topOf(folderId);
+          let entry = byTop.get(topId);
+          if (!entry) {
+            entry = { folder_id: topId, files: 0, bytes: 0, categories: emptyCats() };
+            byTop.set(topId, entry);
+          }
+          entry.files += files;
+          entry.bytes += size;
+          entry.categories[cat].files += files;
+          entry.categories[cat].bytes += size;
+        }
+      }
+      const folders = Array.from(byTop.values()).sort((a, b) => b.bytes - a.bytes);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ owner: String(callerId), total, folders }));
+    } catch (err) {
+      console.error('[Cloud-489a] GET /user-cloud-file/stats:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
   // POST /user-cloud-file/upload-url — signierte Upload-URL beim Provider
   // des Top-Ordners ziehen. Body:
   // { owner, folder_id, mime_type?, signature, timestamp }
