@@ -158,13 +158,39 @@ export type DeviceSyncEvent =
   // und gleicht E2E über die eigenen Geräte ab. JOIN zum server-blinden Verlauf
   // über `auditId` (= guardian_audit_log.id). Dedupe nach `auditId`.
   | { type: 'guardian_audit_upsert'; entry: GuardianAuditDetail; ts: string }
-  | { type: 'guardian_audit_snapshot'; entries: GuardianAuditDetail[]; ts: string };
+  | { type: 'guardian_audit_snapshot'; entries: GuardianAuditDetail[]; ts: string }
+  // Eigenes Profil (Aufgabe 483) — Name/Bild/Status/… des Konto-Inhabers E2E
+  // zwischen den eigenen verknüpften Geräten. Vorher lag das (Erwachsenen-)Profil
+  // NUR lokal in `aregoland_profile`, eine Namens-/Bild-Änderung auf einem Gerät
+  // landete nie auf dem zweiten. LWW via `updatedAt` (eigener Zeitstempel,
+  // getrennt vom Kontakt-Teilen-Zeitstempel — siehe own-profile-sync.ts).
+  | { type: 'own_profile_upsert'; profile: OwnProfileSync; updatedAt: string; ts: string }
+  | { type: 'own_profile_snapshot'; profile: OwnProfileSync; updatedAt: string; ts: string };
 
 export interface ContactSyncRecord {
   deviceId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   addedAt: string;
+}
+
+/**
+ * Eigenes Profil (Konto-Inhaber) für den Device-Sync (Aufgabe 483) — die Felder
+ * aus `aregoland_profile` plus der `displayName` aus `aregoland_identity` (wirkt
+ * auf QR-Code und Kontaktkarte). Vollständig inklusive Avatar — anders als der
+ * gedeckelte Kontakt-Teilen-Payload, denn verknüpfte Geräte sind „derselbe
+ * Mensch" und sollen das ganze Profil bekommen.
+ */
+export interface OwnProfileSync {
+  firstName: string;
+  lastName: string;
+  nickname: string;
+  status: string;
+  socialLinks: { platform: string; username: string }[];
+  addresses: { label: string; street: string; houseNumber: string; zipCode: string; city: string; country: string }[];
+  contactEntries: { type: string; label: string; value: string }[];
+  avatarBase64: string | null;
+  displayName: string;
 }
 
 interface WireEnvelope {

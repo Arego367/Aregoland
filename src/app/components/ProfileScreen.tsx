@@ -6,6 +6,7 @@ import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/ide
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import { loadFsk } from "@/app/auth/fsk";
+import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
 import AppHeader from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
 
@@ -362,6 +363,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
         }));
       }
     }
+    // Eigenes Profil an die eigenen verknüpften Geräte syncen (Aufgabe 483).
+    // Vorher landete eine Namens-/Bild-Änderung nur lokal, nie auf dem 2. Gerät.
+    broadcastOwnProfile();
     // Notify other components (Dashboard, ChatList) about avatar change
     window.dispatchEvent(new Event("aregoland-profile-updated"));
     setToast(true);
