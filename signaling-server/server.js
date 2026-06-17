@@ -103,10 +103,12 @@ import {
   DEFAULT_STORAGE_PROVIDER,
   maybeEncryptConfigJson,
   encryptConfigJson,
+  decryptConfigJson,
   hydrateAccountConfig,
   CRED_SECRET_FIELDS,
   mergeCredSecrets,
   credIdentityKey,
+  maskCredConfig,
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
@@ -1964,6 +1966,60 @@ async function initDb() {
     );
   } catch (err) {
     console.error('[Cloud-451ae] Hetzner-Default-Bereinigung:', err.message);
+  }
+
+  // ── 488a: Inline-Cred-Provider ins zentrale Wallet übernehmen ────────────
+  // Bis 488a lebten Zugangsdaten-Anbieter (custom-s3/webdav/sftp) NUR inline in
+  // der Ordner-Kette — die zentrale „Verbundene Anbieter"-Verwaltung sah sie
+  // nicht. Diese Migration kopiert jeden distinkten Inline-Cred-Anbieter aus den
+  // Nutzer-Ketten EINMALIG ins Wallet (`user_cloud_provider_accounts`), damit er
+  // zentral auftaucht (z.B. Aras' eigener Hetzner-S3). Non-destruktiv: die Kette
+  // behält ihre Inline-Config, der Resolver versteht weiterhin beide Formen.
+  // Dedupe über (owner, provider, credIdentityKey); idempotent.
+  try {
+    const existing = new Set();
+    const wrows = db.exec(`SELECT owner_device_id, provider, config FROM user_cloud_provider_accounts`);
+    if (wrows.length && wrows[0].values.length) {
+      for (const [ownerId, prov, enc] of wrows[0].values) {
+        const provider = String(prov);
+        if (!CRED_SECRET_FIELDS[provider]) continue;
+        let cfg = {};
+        try { const plain = decryptConfigJson(String(enc || '')); cfg = plain ? JSON.parse(plain) : {}; } catch {}
+        const key = credIdentityKey(provider, cfg);
+        if (key) existing.add(String(ownerId) + '|' + key);
+      }
+    }
+    const chainRows = db.exec(`
+      SELECT f.owner_device_id, p.provider, p.config
+        FROM user_cloud_folders f
+        JOIN user_cloud_folder_providers p ON p.folder_id = f.id
+    `);
+    if (chainRows.length && chainRows[0].values.length) {
+      for (const [ownerId, prov, enc] of chainRows[0].values) {
+        const provider = String(prov);
+        if (!CRED_SECRET_FIELDS[provider]) continue;
+        let cfg = {};
+        try { const plain = decryptConfigJson(String(enc || '')); cfg = plain ? JSON.parse(plain) : {}; } catch {}
+        if (cfg.account_id) continue; // schon eine Wallet-Referenz
+        const key = credIdentityKey(provider, cfg);
+        if (!key) continue;
+        const dedupe = String(ownerId) + '|' + key;
+        if (existing.has(dedupe)) continue;
+        existing.add(dedupe);
+        const accountId = randomUUID();
+        const nowIso = new Date().toISOString();
+        const label = String(cfg.label || '').slice(0, 60);
+        const encrypted = encryptConfigJson(JSON.stringify(cfg));
+        db.run(
+          `INSERT INTO user_cloud_provider_accounts
+             (id, owner_device_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+          [accountId, String(ownerId), provider, label, encrypted, nowIso, nowIso, ''],
+        );
+      }
+    }
+  } catch (err) {
+    console.error('[Cloud-488a] Inline-Cred-Wallet-Import:', err.message);
   }
 
   try {
@@ -10179,23 +10235,75 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, provider, label, created_at, updated_at, last_test_at, last_test_ok
+        `SELECT id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok
            FROM user_cloud_provider_accounts
           WHERE owner_device_id = ?
           ORDER BY created_at ASC`,
         [String(callerId)],
       );
+      // 488a: Pro Konto die maskierte Config (Cred-Provider zeigen z.B.
+      // Endpoint/Bucket ohne Secrets, damit man Anbieter unterscheiden kann)
+      // plus die Identitäts-Schlüssel für den Ordner-Abgleich aufbauen.
+      const byId = new Map();        // account_id → account-Objekt
+      const byIdentity = new Map();  // "provider|credIdentityKey" → account_id
       const accounts = rows.length && rows[0].values.length
-        ? rows[0].values.map(([id, provider, label, createdAt, updatedAt, lastTestAt, lastTestOk]) => ({
-            id: String(id),
-            provider: String(provider),
-            label: String(label || ''),
-            created_at: String(createdAt),
-            updated_at: String(updatedAt),
-            last_test_at: String(lastTestAt || ''),
-            last_test_ok: Number(lastTestOk) === 1,
-          }))
+        ? rows[0].values.map(([id, provider, label, encConfig, createdAt, updatedAt, lastTestAt, lastTestOk]) => {
+            const providerStr = String(provider);
+            let cfg = {};
+            try { const plain = decryptConfigJson(String(encConfig || '')); cfg = plain ? JSON.parse(plain) : {}; } catch {}
+            // Nur Cred-Provider geben eine (maskierte) Identitäts-Config heraus.
+            // Account-basierte Provider (OAuth/NextCloud) tragen Tokens/Passwort
+            // in der Config — die darf NIE raus, also leeres Objekt.
+            const publicCfg = CRED_SECRET_FIELDS[providerStr] ? (maskCredConfig(providerStr, cfg) || {}) : {};
+            const account = {
+              id: String(id),
+              provider: providerStr,
+              label: String(label || ''),
+              config: publicCfg,
+              folders: [],
+              created_at: String(createdAt),
+              updated_at: String(updatedAt),
+              last_test_at: String(lastTestAt || ''),
+              last_test_ok: Number(lastTestOk) === 1,
+            };
+            byId.set(account.id, account);
+            const key = credIdentityKey(providerStr, cfg);
+            if (key) byIdentity.set(providerStr + '|' + key, account.id);
+            return account;
+          })
         : [];
+      // Ordner-Nutzung: jede Top-Ordner-Kette des Nutzers durchgehen und jeden
+      // Eintrag einem Konto zuordnen — per `account_id` (Wallet-Referenz) oder,
+      // bei Inline-Cred-Configs (Bestand), per Identitäts-Schlüssel.
+      try {
+        const chainRows = db.exec(
+          `SELECT f.id, f.name, p.provider, p.config
+             FROM user_cloud_folders f
+             JOIN user_cloud_folder_providers p ON p.folder_id = f.id
+            WHERE f.owner_device_id = ?`,
+          [String(callerId)],
+        );
+        if (chainRows.length && chainRows[0].values.length) {
+          for (const [folderId, folderName, prov, encCfg] of chainRows[0].values) {
+            const providerStr = String(prov);
+            let cfg = {};
+            try { const plain = decryptConfigJson(String(encCfg || '')); cfg = plain ? JSON.parse(plain) : {}; } catch {}
+            let accountId = null;
+            if (cfg && cfg.account_id) {
+              accountId = String(cfg.account_id);
+            } else if (CRED_SECRET_FIELDS[providerStr]) {
+              const key = credIdentityKey(providerStr, cfg);
+              if (key) accountId = byIdentity.get(providerStr + '|' + key) || null;
+            }
+            const account = accountId ? byId.get(accountId) : null;
+            if (account && !account.folders.some((fl) => fl.folder_id === String(folderId))) {
+              account.folders.push({ folder_id: String(folderId), name: String(folderName || '') });
+            }
+          }
+        }
+      } catch (errFolders) {
+        console.error('[Cloud-488a] folder-usage:', errFolders.message);
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         owner: String(callerId),
@@ -10238,21 +10346,18 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'owner_mismatch' }));
         return;
       }
-      if (!ACCOUNT_BASED_PROVIDERS.includes(provider)) {
+      const isCred = !!CRED_SECRET_FIELDS[provider];
+      // 488a: Cred-Provider (custom-s3/webdav/sftp) leben jetzt ebenfalls im
+      // Wallet — einmal zentral einrichten, in den Ordner-Ketten nur noch
+      // referenzieren. NextCloud bleibt der direkte WebDAV-Pfad. OneDrive/
+      // Google Drive haben einen eigenen OAuth-Callback-Endpoint (der Refresh-
+      // Token darf nicht vom Client kommen) — direkter POST hier ist tabu.
+      if (provider !== 'nextcloud' && !isCred) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
-          error: 'provider_not_account_based',
-          accepted: ACCOUNT_BASED_PROVIDERS,
-        }));
-        return;
-      }
-      // OAuth-Pfad (onedrive/google-drive) gibt es einen eigenen Endpoint —
-      // direkter POST hier ist nur für NextCloud erlaubt. Sonst wäre der
-      // Refresh-Token vom Client lieferbar, was wir nicht wollen.
-      if (provider !== 'nextcloud') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          error: 'oauth_provider_use_callback_endpoint',
+          error: ACCOUNT_BASED_PROVIDERS.includes(provider)
+            ? 'oauth_provider_use_callback_endpoint'
+            : 'provider_not_supported',
           provider,
         }));
         return;
@@ -10274,19 +10379,69 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // NextCloud-Felder validieren
-      if (!config.url || !config.username || !config.password) {
+      // Config je nach Provider säubern + Pflichtfelder prüfen (gleiche Felder
+      // wie der Ordner-Ketten-Editor, siehe ProviderChainSheet `isEntryConfigured`).
+      let cleanCfg;
+      if (provider === 'nextcloud') {
+        if (!config.url || !config.username || !config.password) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'url_username_password_required' }));
+          return;
+        }
+        cleanCfg = {
+          url: String(config.url),
+          username: String(config.username),
+          password: String(config.password),
+        };
+      } else if (provider === 'custom-s3') {
+        if (!config.endpoint || !config.bucket || !config.accessKey || !config.secretKey) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 's3_fields_required', provider }));
+          return;
+        }
+        cleanCfg = {
+          endpoint: String(config.endpoint),
+          region: String(config.region || ''),
+          bucket: String(config.bucket),
+          accessKey: String(config.accessKey),
+          secretKey: String(config.secretKey),
+        };
+      } else if (provider === 'webdav') {
+        if (!config.url || !config.username) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'webdav_fields_required', provider }));
+          return;
+        }
+        cleanCfg = {
+          url: String(config.url),
+          username: String(config.username),
+          password: String(config.password || ''),
+        };
+      } else if (provider === 'sftp') {
+        if (!config.host || !config.username || !(config.password || config.privateKey)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'sftp_fields_required', provider }));
+          return;
+        }
+        cleanCfg = {
+          host: String(config.host),
+          username: String(config.username),
+          password: String(config.password || ''),
+          privateKey: String(config.privateKey || ''),
+          passphrase: String(config.passphrase || ''),
+          basePath: String(config.basePath || ''),
+        };
+        if (config.port) cleanCfg.port = Number(config.port);
+      } else {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'url_username_password_required' }));
+        res.end(JSON.stringify({ error: 'provider_not_supported', provider }));
         return;
       }
+      // Eigene Bezeichnung mit ablegen, damit der Anbieter in der zentralen
+      // Liste unterscheidbar bleibt (nicht Teil der Identitäts-Felder).
+      if (label) cleanCfg.label = label;
       const accountId = randomUUID();
       const nowIso = new Date().toISOString();
-      const cleanCfg = {
-        url: String(config.url),
-        username: String(config.username),
-        password: String(config.password),
-      };
       const encrypted = encryptConfigJson(JSON.stringify(cleanCfg));
       db.run(
         `INSERT INTO user_cloud_provider_accounts

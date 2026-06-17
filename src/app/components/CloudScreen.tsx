@@ -1737,6 +1737,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         signingKey={signingKey}
         onClose={() => setWalletOpen(false)}
         onAccountsChanged={() => void reloadWalletAccounts()}
+        onTestConnection={signingKey && owner
+          ? (provider, config) => testCloudProviderConnection(signingKey, owner, provider, config)
+          : undefined}
       />
 
       {/* 1227e: Erst-Setup-Wizard — beim ersten Öffnen der Wolke. Setzt sich

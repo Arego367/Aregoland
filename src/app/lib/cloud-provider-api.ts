@@ -14,12 +14,30 @@ import { signData, type SigningKey } from '@/app/auth/crypto';
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
-export type CloudProviderId = 'onedrive' | 'google-drive' | 'nextcloud';
+export type CloudProviderId =
+  | 'onedrive' | 'google-drive' | 'nextcloud'
+  | 'custom-s3' | 'webdav' | 'sftp';
+
+/** 488a: Zugangsdaten-Anbieter, die zentral (im Wallet) eingerichtet werden —
+ *  Pflichtfelder + Secret-Maskierung spiegeln den Ordner-Ketten-Editor. */
+export const CRED_PROVIDER_IDS = ['custom-s3', 'webdav', 'sftp'] as const;
+export type CredProviderId = (typeof CRED_PROVIDER_IDS)[number];
+
+export interface CloudProviderFolderRef {
+  folder_id: string;
+  name: string;
+}
 
 export interface CloudProviderAccount {
   id: string;
   provider: CloudProviderId;
   label: string;
+  /** 488a: Maskierte Config (ohne Secrets) — bei Cred-Providern z.B. endpoint/
+   *  bucket/url/host, damit man Anbieter unterscheiden kann. Bei OAuth-/
+   *  NextCloud-Konten leer. */
+  config?: Record<string, unknown>;
+  /** 488a: Ordner, in deren Anbieter-Kette dieses Konto steckt. */
+  folders?: CloudProviderFolderRef[];
   created_at: string;
   updated_at: string;
   last_test_at: string;
@@ -87,6 +105,37 @@ export async function createNextcloudAccount(
     }),
   });
   const data = await jsonOrThrow(res, 'createNextcloudAccount') as { account: CloudProviderAccount };
+  return data.account;
+}
+
+/**
+ * 488a: Zugangsdaten-Anbieter (custom-s3 / webdav / sftp) zentral im Wallet
+ * anlegen. Wie NextCloud geht die Config NICHT in den signierten Canonical —
+ * sie enthält Secrets; der Identitäts-Header schützt sie. Server validiert die
+ * Pflichtfelder je Provider und verschlüsselt die Config beim Speichern.
+ */
+export async function createCredProviderAccount(
+  signingKey: SigningKey,
+  owner: string,
+  provider: CredProviderId,
+  args: { label: string; config: Record<string, unknown> },
+): Promise<CloudProviderAccount> {
+  const timestamp = Date.now();
+  const canonical = `cloud-provider-create|${owner}|${provider}|${args.label}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-provider`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({
+      owner,
+      provider,
+      label: args.label,
+      config: args.config,
+      signature,
+      timestamp,
+    }),
+  });
+  const data = await jsonOrThrow(res, 'createCredProviderAccount') as { account: CloudProviderAccount };
   return data.account;
 }
 

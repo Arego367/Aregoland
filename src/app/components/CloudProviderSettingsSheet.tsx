@@ -20,15 +20,18 @@ import {
   DialogDescription,
   DialogClose,
 } from '@/app/components/ui/AppDialog';
-import { Check, Cloud, ExternalLink, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
-  consumePendingOAuth, createNextcloudAccount, deleteProviderAccount,
-  getOAuthConfig,
+  consumePendingOAuth, createNextcloudAccount, createCredProviderAccount, deleteProviderAccount,
+  getOAuthConfig, CRED_PROVIDER_IDS,
   listProviderAccounts, rememberPendingOAuth, startOAuthFlow, testProviderAccount,
   completeOAuthFlow,
-  type CloudProviderAccount, type CloudProviderId, type OAuthConfig,
+  type CloudProviderAccount, type CredProviderId, type OAuthConfig,
 } from '@/app/lib/cloud-provider-api';
+import {
+  CredProviderFields, providerDisplayName, normalizeProviderConfig,
+} from '@/app/components/cloud/CredProviderFields';
 
 interface CloudProviderSettingsSheetProps {
   open: boolean;
@@ -38,16 +41,32 @@ interface CloudProviderSettingsSheetProps {
   /** Wird gerufen, wenn sich die Account-Liste geändert hat — der Eltern-
    *  Komponent kann z.B. das Provider-Chain-Sheet neu laden. */
   onAccountsChanged?: () => void;
+  /**
+   * 488a: Verbindungs-Test für Cred-Provider (custom-s3/webdav/sftp) VOR dem
+   * Speichern — der Caller spricht `/user-cloud-test-connection` an. Ohne
+   * Callback ist der Test-Knopf im Cred-Formular ausgeblendet.
+   */
+  onTestConnection?: (provider: string, config: Record<string, unknown>) => Promise<{ ok: boolean; detail?: string }>;
 }
 
-function providerDisplayName(p: CloudProviderId): string {
-  if (p === 'onedrive') return 'OneDrive';
-  if (p === 'google-drive') return 'Google Drive';
-  return 'NextCloud';
+// 488a: Kurze Identitäts-Zeile aus der maskierten Config (ohne Secrets), damit
+// man mehrere Anbieter desselben Typs unterscheiden kann.
+function configSummary(a: CloudProviderAccount): string {
+  const c = a.config;
+  if (!c) return '';
+  if (a.provider === 'custom-s3') {
+    return [c.endpoint, c.bucket].filter(Boolean).map(String).join(' · ');
+  }
+  if (a.provider === 'webdav') return c.url ? String(c.url) : '';
+  if (a.provider === 'sftp') {
+    const host = c.host ? String(c.host) : '';
+    return host ? host + (c.port ? `:${c.port}` : '') : '';
+  }
+  return '';
 }
 
 export function CloudProviderSettingsSheet({
-  open, owner, signingKey, onClose, onAccountsChanged,
+  open, owner, signingKey, onClose, onAccountsChanged, onTestConnection,
 }: CloudProviderSettingsSheetProps) {
   const { t } = useTranslation();
 
@@ -64,6 +83,7 @@ export function CloudProviderSettingsSheet({
     | { kind: 'idle' }
     | { kind: 'picking' }
     | { kind: 'nextcloud-form' }
+    | { kind: 'cred-form'; provider: CredProviderId }
     | { kind: 'oauth-busy'; provider: 'onedrive' | 'google-drive' };
   const [addState, setAddState] = useState<AddState>({ kind: 'idle' });
 
@@ -236,6 +256,67 @@ export function CloudProviderSettingsSheet({
     }
   }, [signingKey, owner, ncLabel, ncUrl, ncUser, ncPw, t, onAccountsChanged, handleTest]);
 
+  // ── 488a: Cred-Provider-Inline-Form (custom-s3 / webdav / sftp) ────────────
+  // Dieselben Felder wie im Ordner-Ketten-Editor (geteilter Baustein
+  // `CredProviderFields`). Hier landet der Anbieter zentral im Wallet.
+  const [credCfg, setCredCfg] = useState<Record<string, unknown>>({});
+  const [credBusy, setCredBusy] = useState(false);
+  const [credTest, setCredTest] = useState<{ ok: boolean; detail?: string } | null>(null);
+
+  useEffect(() => {
+    if (addState.kind !== 'cred-form') {
+      setCredCfg({}); setCredBusy(false); setCredTest(null);
+    }
+  }, [addState]);
+
+  const credProvider = addState.kind === 'cred-form' ? addState.provider : null;
+
+  const credConfigured = useMemo(() => {
+    if (!credProvider) return false;
+    const c = credCfg;
+    if (credProvider === 'custom-s3') return Boolean(c.endpoint && c.bucket && c.accessKey && c.secretKey);
+    if (credProvider === 'webdav') return Boolean(c.url && c.username);
+    if (credProvider === 'sftp') return Boolean(c.host && c.username && (c.password || c.privateKey));
+    return false;
+  }, [credProvider, credCfg]);
+
+  const setCredField = useCallback((key: string, value: unknown) => {
+    setCredCfg((prev) => ({ ...prev, [key]: value }));
+    setCredTest(null);
+  }, []);
+
+  const handleTestCred = useCallback(async () => {
+    if (!credProvider || !onTestConnection) return;
+    setCredTest(null);
+    try {
+      const res = await onTestConnection(credProvider, normalizeProviderConfig(credProvider, credCfg));
+      setCredTest(res);
+    } catch (err) {
+      setCredTest({ ok: false, detail: err instanceof Error ? err.message : String(err) });
+    }
+  }, [credProvider, onTestConnection, credCfg]);
+
+  const handleSubmitCred = useCallback(async () => {
+    if (!signingKey || !credProvider) return;
+    setCredBusy(true);
+    setError(null);
+    try {
+      const cfg = normalizeProviderConfig(credProvider, credCfg);
+      const label = String(cfg.label || '').trim();
+      const account = await createCredProviderAccount(signingKey, owner, credProvider, { label, config: cfg });
+      setAccounts((prev) => prev.concat([account]));
+      setAddState({ kind: 'idle' });
+      setStatusNote(t('cloud.providers.accountAddedStatus', { provider: providerDisplayName(credProvider) }));
+      onAccountsChanged?.();
+      // Direkt einen Verbindungstest anschieben — wie beim NextCloud-Pfad.
+      void handleTest(account.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'cred_create_failed');
+    } finally {
+      setCredBusy(false);
+    }
+  }, [signingKey, owner, credProvider, credCfg, t, onAccountsChanged, handleTest]);
+
   const accountsByProvider = useMemo(() => {
     const map: Record<string, CloudProviderAccount[]> = {};
     for (const a of accounts) {
@@ -323,6 +404,29 @@ export function CloudProviderSettingsSheet({
                     <Trash2 size={16} aria-hidden="true" />
                   </button>
                 </div>
+                {/* 488a: Identitäts-Zusammenfassung (Cred-Provider) + in welchen
+                    Ordnern dieser Anbieter genutzt wird. */}
+                {configSummary(a) ? (
+                  <div className="mt-1 ms-6 flex items-center gap-1.5 text-xs text-gray-500">
+                    <HardDrive size={12} aria-hidden="true" />
+                    <span className="truncate">{configSummary(a)}</span>
+                  </div>
+                ) : null}
+                <div className="mt-1.5 ms-6 flex items-start gap-1.5 text-xs">
+                  <FolderClosed size={12} className="text-gray-500 mt-0.5 shrink-0" aria-hidden="true" />
+                  {a.folders && a.folders.length > 0 ? (
+                    <span className="flex flex-wrap gap-1">
+                      <span className="sr-only">{t('cloud.providers.usedInFolders')}</span>
+                      {a.folders.map((f) => (
+                        <span key={f.folder_id} className="bg-gray-800 border border-gray-700 text-gray-300 rounded px-1.5 py-0.5">
+                          {f.name || t('cloud.providers.unnamedFolder')}
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="text-gray-400">{t('cloud.providers.notAssigned')}</span>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -378,6 +482,19 @@ export function CloudProviderSettingsSheet({
                   <Cloud size={16} aria-hidden="true" />
                   <span>NextCloud {accountsByProvider.nextcloud?.length ? `(${accountsByProvider.nextcloud.length})` : ''}</span>
                 </button>
+                {/* 488a: Zugangsdaten-Anbieter — zentral einrichten, dann in den
+                    Ordner-Ketten referenzieren. */}
+                {CRED_PROVIDER_IDS.map((prov) => (
+                  <button
+                    key={prov}
+                    type="button"
+                    onClick={() => setAddState({ kind: 'cred-form', provider: prov })}
+                    className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                  >
+                    <HardDrive size={16} aria-hidden="true" />
+                    <span>{providerDisplayName(prov)} {accountsByProvider[prov]?.length ? `(${accountsByProvider[prov].length})` : ''}</span>
+                  </button>
+                ))}
               </div>
               <button
                 type="button"
@@ -386,6 +503,47 @@ export function CloudProviderSettingsSheet({
               >
                 {t('common.cancel')}
               </button>
+            </div>
+          ) : null}
+
+          {addState.kind === 'cred-form' ? (
+            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 space-y-3">
+              <div className="text-sm text-gray-300">
+                {t('cloud.providers.setup.title', { provider: providerDisplayName(addState.provider) })}
+              </div>
+              <CredProviderFields provider={addState.provider} local={credCfg} set={setCredField} />
+              <p className="text-xs text-gray-500">{t('cloud.providers.setup.encryptedHint')}</p>
+              {credTest ? (
+                <div role="status" aria-live="polite"
+                  className={`text-sm rounded-lg px-3 py-2 ${credTest.ok ? 'text-emerald-300 bg-emerald-950/40 border border-emerald-900' : 'text-red-300 bg-red-950/40 border border-red-900'}`}>
+                  {credTest.ok
+                    ? t('cloud.providers.setup.testOk')
+                    : (credTest.detail
+                        ? t('cloud.providers.setup.testFailedWithDetail', { detail: credTest.detail })
+                        : t('cloud.providers.setup.testFailed'))}
+                </div>
+              ) : null}
+              <div className="flex flex-wrap gap-2 justify-end">
+                {onTestConnection ? (
+                  <button
+                    type="button"
+                    onClick={handleTestCred}
+                    disabled={!credConfigured || credBusy}
+                    className="px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40 min-h-[44px]"
+                  >
+                    {t('cloud.providers.setup.test')}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={handleSubmitCred}
+                  disabled={!credConfigured || credBusy}
+                  className="px-3 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                >
+                  {credBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+                  <span>{credBusy ? t('cloud.providers.saving') : t('cloud.providers.setup.save')}</span>
+                </button>
+              </div>
             </div>
           ) : null}
 

@@ -1355,7 +1355,14 @@ export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackConte
     const providerStr = String(provider);
     let publicConfig = cfg;
     let adapterCacheKey;
-    if (ACCOUNT_BASED_PROVIDERS.includes(providerStr) && cfg && cfg.account_id) {
+    // 488a: Auch Cred-Provider (custom-s3/webdav/sftp) dürfen jetzt per
+    // `account_id` aufs zentrale Wallet verweisen — der Anbieter wird einmal
+    // zentral eingerichtet und in der Ordner-Kette nur noch referenziert.
+    // Inline-Cred-Configs (ohne `account_id`) bleiben über den else-Zweig
+    // unverändert gültig, damit Bestands-Ordner weiterlaufen.
+    const isWalletRef = (ACCOUNT_BASED_PROVIDERS.includes(providerStr) || CRED_SECRET_FIELDS[providerStr])
+      && cfg && cfg.account_id;
+    if (isWalletRef) {
       const accountId = String(cfg.account_id);
       publicConfig = { account_id: accountId };
       const hydrated = hydrateAccountConfig(db, providerStr, accountId, walletOwner);
