@@ -360,17 +360,25 @@ export default function ChatScreen({
     return { realName: name !== (c.alId ?? '').trim() ? name : null, alId };
   }, [isGroup, chatId]);
   // Niemals die blanke Geräte-ID als Name zeigen. Reihenfolge wie in der Liste:
-  // echter Kind-Name › geteiltes Profil › lokaler Kontakt-Name › Snapshot (sofern
-  // nicht selbst die ID) › AL-ID als lesbarere Notlösung › zuletzt die rohe ID.
+  // echter Kind-Name › geteiltes Profil › lokaler Kontakt-Name (sofern nicht selbst
+  // die ID) › Snapshot (sofern nicht selbst die ID) › AL-ID als lesbarere Notlösung
+  // › „Unbekannt".
+  // 478: Der lokale Kontakt-Name UND der finale Fallback durften vorher die rohe
+  // Geräte-ID durchreichen. Bei einem vom Verwalter freigegebenen Kontakt, dessen
+  // verschlüsselter Anzeigename beim Kind nicht ankam (Entschlüsselung scheiterte →
+  // displayName fiel auf die Kontakt-ID), war `storedContact.displayName` selbst die
+  // rohe ID und stand ungeprüft an Stelle 3 — der Chat-Kopf zeigte „AC-DRD…" statt
+  // AL-ID/„Unbekannt" (Aras 478). Jetzt wird die ID an JEDER Stufe ausgesiebt; der
+  // letzte Fallback ist „Unbekannt" (Gruppen behalten ihren echten Namen).
   const displayName = accountDeleted
     ? t('menschen.deletedAccount')
     : (childOverlay?.realName ||
        sharedProfile?.displayName ||
-       storedContact?.displayName ||
+       (storedContact?.displayName && storedContact.displayName !== chatId ? storedContact.displayName : null) ||
        (chatName && chatName !== chatId ? chatName : null) ||
        childOverlay?.alId ||
        storedContact?.alId ||
-       chatName);
+       (isGroup ? chatName : t('menschen.unknownLabel')));
   // 429 (Forgejo #20): Bleibt nach der ganzen Auflösungs-Kette nur die nackte
   // Geräte-ID übrig (kein Name, keine AL-ID), darf der Anruf-Screen sie NICHT als
   // Anrufer-Name zeigen — gleiche Notlösung wie der eingehende-Anruf-Banner: „Unbekannt".

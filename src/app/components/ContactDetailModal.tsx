@@ -322,29 +322,33 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             {t('contactDetail.detailsFor', { name: sharedName })}
           </DialogDescription>
           
-          {/* Header */}
-          <div className={`relative h-32 ${isGroup ? 'bg-gradient-to-br from-indigo-600 to-cyan-600' : 'bg-gradient-to-br from-blue-600 to-purple-600'}`}>
-            <button
-              onClick={onClose}
-              className="absolute top-4 end-4 p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors z-10"
-              aria-label={t('common.close')}
-            >
-              <X size={20} aria-hidden="true" />
-            </button>
-            
-            {isGroup && (
-              <div className="absolute top-4 start-4 flex gap-2">
-                 <div className="bg-black/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium text-white flex items-center gap-1">
-                   <Users size={12} />
-                   {t('contactDetail.group')}
-                 </div>
-              </div>
-            )}
-          </div>
-          
-          <div className="px-6 pb-8 -mt-12 relative flex-1 overflow-y-auto no-scrollbar">
-            {/* Avatar */}
-            <div className="w-24 h-24 rounded-full border-4 border-gray-900 overflow-hidden bg-gray-800 shadow-xl mb-4 mx-auto relative group">
+          {/* 479: Header + Avatar bilden einen festen, nicht scrollenden Kopf
+              (shrink-0). Der Avatar überlappt den Verlaufs-Header nach oben; der
+              scrollende Bereich beginnt erst darunter und wird an seiner Oberkante
+              abgeschnitten — so läuft gescrollter Inhalt nicht mehr in den Header. */}
+          <div className="shrink-0">
+            {/* Header */}
+            <div className={`relative h-32 ${isGroup ? 'bg-gradient-to-br from-indigo-600 to-cyan-600' : 'bg-gradient-to-br from-blue-600 to-purple-600'}`}>
+              <button
+                onClick={onClose}
+                className="absolute top-4 end-4 p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors z-10"
+                aria-label={t('common.close')}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+
+              {isGroup && (
+                <div className="absolute top-4 start-4 flex gap-2">
+                   <div className="bg-black/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium text-white flex items-center gap-1">
+                     <Users size={12} />
+                     {t('contactDetail.group')}
+                   </div>
+                </div>
+              )}
+            </div>
+
+            {/* Avatar — überlappt den Header nach oben (-mt-12), bleibt fest. */}
+            <div className="w-24 h-24 rounded-full border-4 border-gray-900 overflow-hidden bg-gray-800 shadow-xl mx-auto -mt-12 relative group">
               <ImageWithFallback src={sharedAvatar} alt={sharedName} className="w-full h-full object-cover" />
               {isGroup && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
@@ -352,7 +356,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 </div>
               )}
             </div>
-            
+          </div>
+
+          <div className="px-6 pb-8 pt-4 flex-1 overflow-y-auto no-scrollbar">
+
             {/* Name & Role */}
             <div className="flex flex-col items-center mb-6 w-full">
               {isGroup ? (

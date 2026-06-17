@@ -1,12 +1,12 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, Moon } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { linkToGuardian } from "@/app/lib/fsk-actions";
-import { buildCallPermit, loadCallGrants, markGrantIssued, ensureGrantRid, PERMIT_RENEW_AFTER_MS, approveContactForChild } from "@/app/lib/call-permits";
+import { buildCallPermit, loadCallGrants, markGrantIssued, ensureGrantRid, PERMIT_RENEW_AFTER_MS, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -168,6 +168,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [releaseDone, setReleaseDone] = useState<string | null>(null);
   const [releaseFailed, setReleaseFailed] = useState(false);
   const [grantsVersion, setGrantsVersion] = useState(0);
+  // 478: Eine schon erteilte Freigabe wieder zurückziehen (vorher gar nicht
+  // möglich — die Zeile war nur deaktiviert). revokeReleaseTarget = der gerade zu
+  // widerrufende Kontakt (öffnet den Bestätigungs-Dialog).
+  const [revokeReleaseTarget, setRevokeReleaseTarget] = useState<{ deviceId: string; name: string } | null>(null);
+  const [revokeReleaseBusy, setRevokeReleaseBusy] = useState(false);
   const [childVisibleSpaceIds, setChildVisibleSpaceIds] = useState<string[] | null>(null);
   const [parentSpaces, setParentSpaces] = useState<{ id: string; name: string; color?: string }[]>([]);
   const [childNameSaving, setChildNameSaving] = useState(false);
@@ -627,6 +632,26 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         setReleaseFailed(true);
       } finally {
         setReleaseBusyId(null);
+      }
+    };
+
+    // 478: Eine erteilte Freigabe zurückziehen — derselbe Pfad wie „Zurücknehmen"
+    // im Kontakt-Profil (ContactDetailModal, 454i): removeCallGrant löscht die
+    // Freigabe auf dem Verwalter-Gerät (stoppt die 7-Tage-Schein-Erneuerung),
+    // notifyContactRevoked stellt dem Kind den Widerruf zu (Hold-und-Pull, 454cx),
+    // bis es ihn quittiert und den Kontakt lokal entfernt. Bestätigungs-Dialog
+    // davor, damit nichts versehentlich gekappt wird.
+    const handleRevokeRelease = async (deviceId: string) => {
+      if (!identity) return;
+      setRevokeReleaseBusy(true);
+      try {
+        removeCallGrant(activeChild.child_id, deviceId);
+        await notifyContactRevoked([{ childId: activeChild.child_id, contactId: deviceId }]);
+        setGrantsVersion(v => v + 1);
+        setReleaseDone(null);
+      } finally {
+        setRevokeReleaseBusy(false);
+        setRevokeReleaseTarget(null);
       }
     };
 
@@ -1272,14 +1297,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         const busy = releaseBusyId === c.deviceId;
                         const nm = contactName(c);
                         return (
-                          <button key={c.deviceId} onClick={() => void handleReleaseContact(c)} disabled={busy || already || releaseBusyId !== null}
-                            aria-label={already ? `${nm} ist schon bei ${childDisplayName} freigegeben` : `${nm} bei ${childDisplayName} freigeben`}
+                          // 478: Schon freigegebene Kontakte sind jetzt antippbar zum
+                          // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
+                          // wie bisher zum Freigeben.
+                          <button key={c.deviceId} onClick={() => already ? setRevokeReleaseTarget({ deviceId: c.deviceId, name: nm }) : void handleReleaseContact(c)} disabled={busy || releaseBusyId !== null || revokeReleaseBusy}
+                            aria-label={already ? `${nm} bei ${childDisplayName} nicht mehr freigeben — Freigabe zurückziehen` : `${nm} bei ${childDisplayName} freigeben`}
                             className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
                             <div className="flex items-center gap-3 min-w-0">
                               <div className="w-9 h-9 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-xs shrink-0" aria-hidden="true">{(nm[0] || '?').toUpperCase()}</div>
-                              <div className="min-w-0"><p className="text-sm font-medium truncate">{nm}</p>{already && <p className="text-xs text-accent">schon freigegeben</p>}</div>
+                              <div className="min-w-0"><p className="text-sm font-medium truncate">{nm}</p>{already && <p className="text-xs text-fg-muted">Freigegeben — tippen zum Zurückziehen</p>}</div>
                             </div>
-                            {already ? <Check size={18} className="text-accent shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
+                            {already ? <UserMinus size={18} className="text-danger shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
                           </button>
                         );
                       })}
@@ -1429,6 +1457,27 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 </button>
               );
             })}
+          </div>
+        </CenteredDialog>
+
+        {/* 478: Freigabe eines Kontakts zurückziehen — Bestätigung */}
+        <CenteredDialog open={!!revokeReleaseTarget} onClose={() => { if (!revokeReleaseBusy) setRevokeReleaseTarget(null); }} size="sm" ariaLabel="Kontakt-Freigabe zurückziehen">
+          <div className="flex items-center gap-3 mb-1">
+            <div className="p-3 bg-danger-soft rounded-full text-danger shrink-0" aria-hidden="true"><UserMinus size={22} /></div>
+            <DialogTitle className="text-lg font-bold">Freigabe zurückziehen</DialogTitle>
+          </div>
+          <DialogDescription className="text-sm text-fg-muted mb-4">
+            {revokeReleaseTarget?.name} wird bei {childDisplayName} entfernt. Die beiden können sich danach nicht mehr schreiben oder anrufen.
+          </DialogDescription>
+          <div className="flex flex-col gap-2">
+            <Button variant="danger" block disabled={revokeReleaseBusy}
+              onClick={() => { if (revokeReleaseTarget) void handleRevokeRelease(revokeReleaseTarget.deviceId); }}>
+              {revokeReleaseBusy ? 'Wird zurückgezogen…' : 'Freigabe zurückziehen'}
+            </Button>
+            <Button variant="ghost" block disabled={revokeReleaseBusy} className="border border-line text-fg-muted"
+              onClick={() => setRevokeReleaseTarget(null)}>
+              Abbrechen
+            </Button>
           </div>
         </CenteredDialog>
 
