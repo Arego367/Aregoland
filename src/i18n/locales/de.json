@@ -2445,6 +2445,9 @@
         "testFailedWithDetail": "Verbindung fehlgeschlagen: {{detail}}",
         "edit": "Zugang ändern",
         "encryptedHint": "Zugangsdaten werden auf dem Aregoland-Server verschlüsselt abgelegt. Datei-Inhalte sind zusätzlich durch die Aregoland-Verschlüsselung geschützt — der Anbieter sieht nur Daten-Brei.",
+        "label": "Eigene Bezeichnung (optional)",
+        "labelPlaceholder": "z.B. Hetzner Nürnberg",
+        "labelHelp": "Ein eigener Name, um mehrere Zugänge zu unterscheiden. Leer lassen für die Standard-Bezeichnung.",
         "s3": {
           "endpoint": "Endpoint-URL",
           "endpointPlaceholder": "https://s3.beispiel.de",

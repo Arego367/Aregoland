@@ -269,6 +269,11 @@ export function ProviderChainSheet({
                           </span>
                         ) : null;
                       })() : null}
+                      {needsCreds && (entry.config as { label?: string }).label ? (
+                        <span className="ms-2 text-xs text-teal-400 align-middle">
+                          {String((entry.config as { label?: string }).label)}
+                        </span>
+                      ) : null}
                     </span>
                     {needsEditor ? (
                       <button
@@ -449,6 +454,11 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
       <h3 className="text-sm font-medium text-white pt-3">
         {t('cloud.providers.setup.title', { provider: providerDisplayName(provider) })}
       </h3>
+
+      <Field label={t('cloud.providers.setup.label')} help={t('cloud.providers.setup.labelHelp')}>
+        <input type="text" value={String(local.label || '')} onChange={(e) => set('label', e.target.value)}
+          placeholder={t('cloud.providers.setup.labelPlaceholder')} className={INPUT_CLASS} />
+      </Field>
 
       {provider === 'custom-s3' ? (
         <>
