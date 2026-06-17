@@ -64,21 +64,11 @@ done
 ${build_linux} || ${build_windows} || fail "Keine Plattform gewählt (DESKTOP_PLATFORMS=${PLATFORMS})"
 log "Plattformen: linux=${build_linux} windows=${build_windows}"
 
-# Schritt 1 — Web-Bundle sicherstellen. Der Server hält dist-app über den
-# Auto-Deploy stets aktuell (es ist die Quelle von app.aregoland.eu), und
-# tauri.conf.json -> frontendDist zeigt genau darauf. Wir verwenden dieses
-# Bundle direkt, statt es neu zu bauen — ein In-Place-Neubau würde die Live-App
-# kurzzeitig stören (restart-frontend.sh macht dafür einen atomaren Swap).
-# Nur falls dist-app fehlt (frischer Server), bauen wir es einmalig.
-WEB_DIST="${REPO_ROOT}/dist-app"
-if [[ ! -d "${WEB_DIST}" || -z "$(ls -A "${WEB_DIST}" 2>/dev/null)" ]]; then
-  log "dist-app fehlt — Web-Bundle einmalig bauen…"
-  cd "${REPO_ROOT}"
-  pnpm install --frozen-lockfile
-  pnpm exec vite build --outDir dist-app --emptyOutDir
-else
-  log "dist-app vorhanden (Auto-Deploy-Stand) — wird verwendet."
-fi
+# Schritt 1 — kein Web-Bundle nötig. Seit Aufgabe 481a ist
+# tauri.conf.json -> frontendDist die Remote-URL https://app.aregoland.eu;
+# der Desktop lädt die Live-Seite und bündelt keinen lokalen App-Stand mehr.
+# Damit ist der Desktop immer automatisch aktuell und trägt keinen lokal
+# manipulierbaren App-Code. Ein dist-app-Build entfällt.
 
 # Schritt 2 — Icon-Set sicherstellen. Der Windows-Build braucht icon.ico;
 # das Repo hält nur die Quell-PNG. `cargo tauri icon` erzeugt das vollständige

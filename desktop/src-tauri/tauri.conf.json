@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "eu.aregoland.desktop",
   "build": {
-    "frontendDist": "../../dist-app",
+    "frontendDist": "https://app.aregoland.eu",
     "devUrl": "http://localhost:5173"
   },
   "app": {

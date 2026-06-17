@@ -7,20 +7,27 @@ und gleichzeitig den lokalen Storage-Endpoint für den `aregoland-desktop`-Cloud
 ## Aufbau
 
 - `src-tauri/` — Tauri-Rust-Schicht (Hauptfenster, Dateisystem-Bridge, Wurzel-Ordner-Auswahl)
-- `src-tauri/tauri.conf.json` — Tauri-2-Konfiguration. `frontendDist` zeigt auf `../dist-app`
-  (das vom Root-`pnpm build` erzeugte Web-Bundle).
+- `src-tauri/tauri.conf.json` — Tauri-2-Konfiguration. `frontendDist` ist die Remote-URL
+  `https://app.aregoland.eu` (Aufgabe 481a): Der Desktop lädt die Live-Seite — analog zur
+  nativen Android-WebView —, statt einen eingefrorenen Build mitzuliefern. Damit ist der
+  Desktop immer automatisch aktuell und trägt keinen lokal manipulierbaren App-Code.
+  `src-tauri/build.rs` enthält dazu einen Build-Guard (analog Android `WEBVIEW_URL_PRODUCTION`),
+  der den Build bricht, falls `frontendDist` nicht exakt `https://app.aregoland.eu` ist.
+  Die live geladene Seite erhält über `capabilities/default.json` -> `remote.urls` IPC-Zugriff
+  auf die `desktop_*`-Wolke-Bridge.
 
 ## Lokaler Build
 
 Voraussetzungen: Node 20+, pnpm, Rust stable + cargo, Tauri-CLI (`cargo install tauri-cli --version "^2"`).
 
 ```bash
-cd /pfad/zu/aregoland
-pnpm install
-pnpm build                       # erzeugt dist-app/
-cd desktop/src-tauri
+cd /pfad/zu/aregoland/desktop/src-tauri
 cargo tauri build                # nativer Build (.AppImage/.deb auf Linux, .exe/.msi auf Windows)
 ```
+
+Kein `pnpm build`/`dist-app` nötig: `frontendDist` ist die Remote-URL `https://app.aregoland.eu`,
+es wird kein lokales Web-Bundle eingepackt. Für lokales Entwickeln gegen einen Dev-Server nutzt
+`tauri dev` weiterhin `devUrl` (`http://localhost:5173`).
 
 ## CI-Builds
 
