@@ -17,7 +17,7 @@ import {
   type PendingChildCalendarRequest,
 } from "@/app/lib/parent-inbox";
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
-import { sendGuardianDelivery, settingDeliveryKey, clearGuardianDeliveriesForChild } from "@/app/lib/guardian-delivery-outbox";
+import { sendGuardianDelivery, settingDeliveryKey, childProfileDeliveryKey, clearGuardianDeliveriesForChild } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
   removeChildDecisionNotice,
@@ -916,6 +916,27 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           }
         };
         sendSync(0);
+        // 483l: Der frühere Server-Offline-Puffer (pending_child_sync, 48h) ist WEG.
+        // Damit das Kind-Profil das Kind auch dann erreicht, wenn es beim Speichern
+        // offline ist, wird es zusätzlich lokal gehalten und per Hold-und-Pull
+        // (Inbox-Relay, Weck-Ruf + Backoff, App.tsx) ans Kind nachgestellt, bis es
+        // signiert quittiert. `child_profile_sync` (oben) bleibt der validierte
+        // Live-Weg ans Kind UND den zweiten Verwalter; die Outbox sichert das Kind
+        // über lange Offline-Zeiten. Voraussetzung: ein für das Kind verschlüsselter
+        // Ciphertext liegt vor (sonst kann das Kind nichts entschlüsseln).
+        const childCipher = encrypted[activeChild.child_id];
+        if (childCipher) {
+          sendGuardianDelivery(
+            activeChild.child_id,
+            childProfileDeliveryKey(activeChild.child_id),
+            {
+              type: 'child_profile_sync',
+              child_id: activeChild.child_id,
+              from: identity.deviceId,
+              encrypted_profile: childCipher,
+            },
+          );
+        }
       })();
       // 368j (A3): KEIN Klartext-POST an /child-profile mehr — der Server hält
       // den Kind-Namen nicht länger im Klartext. Zustellung läuft komplett Ende-

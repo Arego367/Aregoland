@@ -1,7 +1,12 @@
-// Repro Aufgabe 55 — Verwalter-Profil-Sync zum Kind.
+// Repro Aufgabe 55 / 483l — Verwalter-Profil-Sync zum Kind.
 // Verwalter (parent) ist online, Kind frisch via /child-link verknüpft.
-// Test 1: Kind online beim Save -> Live-Push child_profile_sync.
-// Test 2: Kind offline beim Save -> beim Reconnect aus pending_child_sync nachgeholt.
+// Test 1: Kind online beim Save -> Live-Push child_profile_sync (Ciphertext durchgereicht,
+//         kein Klartext-Name im Server-Payload).
+// Test 2 (483l): Kind offline beim Save -> der Server PUFFERT NICHTS mehr
+//         (pending_child_sync ausgebaut, eiserne Regel). Beim Reconnect kommt
+//         vom Server KEIN child_profile_sync. Die dauerhafte Nachholung leistet
+//         die client-seitige Hold-und-Pull-Outbox (guardian-delivery-outbox.ts),
+//         die dieser server-only Smoke nicht abdeckt.
 
 import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
@@ -101,12 +106,11 @@ try {
   assertTrue(live[0]?.profile === undefined, 'Live: kein Klartext-profile');
   assertEq(JSON.stringify(live[0] ?? {}).includes('Max'), false, 'Live: kein Klartext-Name im Server-Payload');
 
-  // Kind ACKt -> pending gelöscht.
-  childDev.send({ type: 'child_profile_sync_ack', child_id: CHILD });
-  await new Promise((r) => setTimeout(r, 200));
-
-  // ── Test 2: Kind offline beim Save -> Nachholung beim Reconnect ─────────
-  console.log('--- Test 2: Kind offline, Nachholung ---');
+  // ── Test 2 (483l): Kind offline beim Save -> KEIN Server-Puffer ─────────
+  // Der Server speichert das Profil nicht mehr zwischen (pending_child_sync ist
+  // ausgebaut). Beim Reconnect darf vom Server NICHTS nachkommen — die dauerhafte
+  // Zustellung läuft client-seitig über die Hold-und-Pull-Outbox.
+  console.log('--- Test 2 (483l): Kind offline, kein Server-Puffer ---');
   childDev.disconnect();
   await new Promise((r) => setTimeout(r, 150));
 
@@ -123,9 +127,7 @@ try {
   await new Promise((r) => setTimeout(r, 300));
 
   const caught = childDev2.received('child_profile_sync');
-  assertTrue(caught.length >= 1, 'Kind holt child_profile_sync beim Reconnect nach');
-  assertEq(caught[caught.length - 1]?.encrypted_profile, BLOB_2, 'Nachholung: Ciphertext durchgereicht');
-  assertTrue(caught[caught.length - 1]?.profile === undefined, 'Nachholung: kein Klartext-profile');
+  assertEq(caught.length, 0, '483l: kein Server-Replay beim Reconnect (Puffer ausgebaut)');
 
   parent.disconnect(); childDev2.disconnect();
   console.log('\nALL PASS');

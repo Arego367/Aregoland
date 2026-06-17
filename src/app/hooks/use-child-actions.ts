@@ -23,6 +23,7 @@ import {
   settingDeliveryKey,
   contactDeliveryKey,
   calendarDeliveryKey,
+  childProfileDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
 
@@ -557,7 +558,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   };
 
   // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
-  const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = async (msg, ws) => {
+  const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = async (msg, _ws) => {
     if (!identity) return;
     // 368h: Das Kind-Profil kommt Ende-zu-Ende (PWCv1) über `encrypted_profile`,
     // empfänger-gebunden für genau dieses Konto verschlüsselt. Lokal mit dem
@@ -572,8 +573,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         );
         profile = JSON.parse(json);
       } catch {
-        // Nicht für dieses Gerät / Entschlüsselung fehlgeschlagen → kein ACK,
-        // der Server-Puffer (pending_child_sync) bleibt für den nächsten Versuch.
+        // Nicht für dieses Gerät / Entschlüsselung fehlgeschlagen → kein ACK; die
+        // lokal gehaltene Verwalter-Outbox (483l) stellt beim nächsten Versuch erneut zu.
         return;
       }
     }
@@ -614,7 +615,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           } catch { /* Avatar zu groß — Kernprofil bleibt erhalten */ }
         }
         window.dispatchEvent(new Event('aregoland-profile-updated'));
-      } catch { /* Kernschreibvorgang fehlgeschlagen — kein ACK, Server hält Puffer */ }
+      } catch { /* Kernschreibvorgang fehlgeschlagen — kein ACK; Verwalter-Outbox (483l) stellt erneut zu */ }
     } else {
       // Ich bin der andere Verwalter — Kind-Profil lokal speichern (368i: über den
       // Device-Sync-Chokepoint → lokal + Cache + an die eigenen Geräte verteilen).
@@ -624,12 +625,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         window.dispatchEvent(new Event('aregoland-child-profile-updated'));
       } catch {}
     }
-    // ACK erst NACH erfolgreichem lokalem Speichern. Der Server löscht die
-    // gepufferte Nachricht (pending_child_sync) erst beim ACK — schlägt das
-    // Speichern fehl, bleibt der Puffer erhalten und der Sync wird beim
-    // nächsten Reconnect nachgeholt statt dauerhaft verloren zu gehen.
-    if (stored && ws.readyState === 1) {
-      ws.send(JSON.stringify({ type: 'child_profile_sync_ack', child_id: msg.child_id }));
+    // 483l: ACK erst NACH erfolgreichem lokalem Speichern — jetzt SIGNIERT direkt
+    // ans Verwalter-Gerät (guardian_delivery_ack), nicht mehr an den Server (der
+    // Server-Puffer pending_child_sync ist ausgebaut). Der Verwalter prüft die
+    // Signatur und löscht daraufhin die lokal gehaltene Zustellung. Schlägt das
+    // Speichern fehl, bleibt die Outbox des Verwalters erhalten und der Backoff/
+    // Kind-Pull holt den Sync beim nächsten Mal nach. Der zweite Verwalter quittiert
+    // ebenfalls (No-op beim Sender, da nur das Kind gehalten wird).
+    const fromGuardian = typeof msg.from === 'string' ? msg.from : '';
+    if (stored && fromGuardian) {
+      void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id));
     }
     if (isMe && stored) {
       showFlashToast('Dein Verwalter hat dein Profil aktualisiert.', 'blue');

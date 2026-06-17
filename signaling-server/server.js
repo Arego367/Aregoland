@@ -759,17 +759,15 @@ async function initDb() {
   // mit der Tabelle räumen wir aktiv ab; der Ersatz ist die lokale Hold-und-Pull-
   // Outbox auf dem Verwalter-Gerät (guardian-delivery-outbox.ts, Inbox-Relay).
   try { db.run(`DROP TABLE IF EXISTS guardian_settings_sync`); } catch {}
-  // Pending child_profile_sync — SQLite-Buffer bis ACK (max 48h TTL)
-  db.run(`
-    CREATE TABLE IF NOT EXISTS pending_child_sync (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      target_id TEXT NOT NULL,
-      child_id TEXT NOT NULL,
-      from_id TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )
-  `);
+  // 483l: Verwalter→Kind-Profil-Puffer (pending_child_sync, 48h) ENTFERNT — der
+  // Server puffert auch das volle Kind-Profil nicht mehr (eiserne Regel, kein
+  // Server-Speicher, auch nicht verschlüsselt, auch nicht kurzzeitig). Bestands-DBs
+  // mit der Tabelle räumen wir aktiv ab. Ersatz: dasselbe lokale Hold-und-Pull wie
+  // bei den Einstellungen (483h) — das Verwalter-Gerät hält das Profil lokal
+  // (guardian-delivery-outbox.ts) und stellt es per Inbox-Relay + Weck-Ruf + Backoff
+  // zu, bis das Kind quittiert. Die Live-Zustellung läuft weiter über den
+  // server-validierten `child_profile_sync`-Relay (unten, ohne Puffer).
+  try { db.run(`DROP TABLE IF EXISTS pending_child_sync`); } catch {}
 
   // Anruf-Erlaubnis-Scheine für offline Anrufer (84a). Reiner Zustellpuffer:
   // wird beim nächsten Inbox-Connect des Kontakts ausgeliefert UND sofort gelöscht
@@ -2121,8 +2119,8 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // Aufgabe 1226a: Replica-Bookkeeping des Geräts mit weg.
   try { db.run(`DELETE FROM user_cloud_file_replicas WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
-  // 483h: guardian_settings_sync ist ausgebaut — beim Konto-Reset nichts mehr zu löschen.
-  try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [deviceId, deviceId, deviceId]); } catch {}
+  // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
+  // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
   try { db.run(`DELETE FROM pending_call_permits WHERE contact_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [deviceId, deviceId]); } catch {}
@@ -4469,10 +4467,9 @@ function runMaintenanceTick() {
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
-  // 483h: guardian_settings_sync-TTL-Cleanup entfällt — die Tabelle ist ausgebaut.
-  // Pending child_profile_sync: Einträge älter als 48h löschen (TTL)
-  const childSyncCutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM pending_child_sync WHERE created_at < ?`, [childSyncCutoff]);
+  // 483h/483l: guardian_settings_sync- und pending_child_sync-TTL-Cleanup entfallen —
+  // beide Server-Puffer sind ausgebaut (eiserne Regel). Kein Server-Speicher mehr für
+  // Verwalter→Kind-Zustellungen; Ersatz ist die lokale Hold-und-Pull-Outbox.
   // Anruf-Erlaubnis-Scheine im Zustellpuffer: älter als 14 Tage löschen (84a, TTL).
   // Holt der Kontakt den Schein nie ab, erneuert ihn das Verwalter-Gerät ohnehin.
   db.run(`DELETE FROM pending_call_permits WHERE created_at < ?`, [Date.now() - 14 * 24 * 60 * 60 * 1000]);
@@ -23187,17 +23184,12 @@ wss.on('connection', (ws, req) => {
       // 379a: Kein RAM-Puffer-Replay mehr beim Inbox-/Space-Chat-/Space-Meta-Join
       // (inboxPending ist weg). Geliefert wird nur noch der live laufende Verkehr
       // sowie — rein für die Inbox — die separat in SQLite gehaltenen, delete-on-
-      // deliver-gepflegten Sonderfälle (child_profile_sync, Anruf-Erlaubnis-Scheine).
-      // Diese SQLite-Pfade sind NICHT Teil des Puffer-Teardowns (eigene Lösch-
-      // Semantik, keine 24-h-Hortung von WS-Inhalten).
+      // deliver-gepflegten Anruf-Erlaubnis-Scheine. 483l: Der Kind-Profil-Replay
+      // (pending_child_sync) ist hier raus — das Profil wird nicht mehr server-
+      // gepuffert, sondern lokal vom Verwalter gehalten und per Hold-und-Pull
+      // zugestellt (guardian-delivery-outbox.ts).
       if (isInbox) {
         const targetId = roomId.replace('inbox:', '');
-        const rows = db.exec(`SELECT id, payload FROM pending_child_sync WHERE target_id = ? ORDER BY id ASC`, [targetId]);
-        if (rows.length && rows[0].values.length) {
-          for (const [id, payload] of rows[0].values) {
-            if (ws.readyState === 1) ws.send(payload);
-          }
-        }
         // Anruf-Erlaubnis-Scheine (84a) ausliefern UND sofort löschen (delete-on-deliver).
         const permitRows = db.exec(`SELECT id, payload FROM pending_call_permits WHERE contact_id = ? ORDER BY id ASC`, [targetId]);
         if (permitRows.length && permitRows[0].values.length) {
@@ -24012,6 +24004,13 @@ wss.on('connection', (ws, req) => {
       const senderIsV1 = v1 && (v1 === session.device_id || senderLinked.has(v1));
       const otherGuardian = senderIsV1 ? v2 : v1;
 
+      // 483l: KEIN Server-Puffer mehr (pending_child_sync ist ausgebaut). Der Server
+      // VERMITTELT nur noch live an gerade online-Empfänger und weckt offline-Geräte
+      // inhaltslos (wakeupTargetDevices) — er speichert nichts. Die DAUERHAFTE
+      // Zustellung über lange Offline-Zeiten leistet die lokale Hold-und-Pull-Outbox
+      // auf dem Verwalter-Gerät (guardian-delivery-outbox.ts, child_profile_sync via
+      // Inbox-Relay + Backoff + Kind-Pull). Die Guardian-Prüfung oben bleibt der
+      // Schutz des validierten Live-Relays.
       const recipients = [childId, otherGuardian].filter(Boolean);
       const seen = new Set();
       for (const recipientId of recipients) {
@@ -24025,31 +24024,22 @@ wss.on('connection', (ws, req) => {
           from: session.device_id,
           encrypted_profile: cipher,
         });
-        // Persist to SQLite for reliable delivery
-        db.run(
-          `INSERT INTO pending_child_sync (target_id, child_id, from_id, payload, created_at) VALUES (?, ?, ?, ?, datetime('now'))`,
-          [recipientId, childId, session.device_id, payload]
-        );
-        // Try immediate delivery
+        let delivered = false;
         const sockets = onlineUsers.get(recipientId);
         if (sockets) {
           for (const s of sockets) {
-            if (s.readyState === 1) s.send(payload);
+            if (s.readyState === 1) { try { s.send(payload); delivered = true; } catch {} }
           }
         }
+        if (!delivered) wakeupTargetDevices(recipientId);
       }
       return;
     }
 
-    // ── ACK für child_profile_sync — erst nach ACK aus SQLite löschen ────────
-    if (msg.type === 'child_profile_sync_ack') {
-      const session = wsSessions.get(ws);
-      if (!session) return;
-      const childId = String(msg.child_id ?? '');
-      if (!childId) return;
-      db.run(`DELETE FROM pending_child_sync WHERE target_id = ? AND child_id = ?`, [session.device_id, childId]);
-      return;
-    }
+    // 483l: `child_profile_sync_ack` (löschte den Server-Puffer) ist ENTFERNT — es
+    // gibt keinen Server-Puffer mehr. Die Empfangs-Quittung läuft jetzt SIGNIERT
+    // direkt ans Verwalter-Gerät (guardian_delivery_ack), das daraufhin die lokal
+    // gehaltene Zustellung löscht.
 
     // ── Kind sendet erlaubte Profiländerungen (Self-Edit) ────────────────────
     if (msg.type === 'child_profile_self_edit') {

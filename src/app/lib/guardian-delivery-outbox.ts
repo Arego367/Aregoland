@@ -56,6 +56,7 @@ export interface GuardianDeliveryItem {
    *  - Einstellung:   `setting:<kategorie>`  (eine Sprache/FSK-Stufe je Kategorie)
    *  - Kontakt:       `contact:<contactId>`
    *  - Kalender-Abo:  `calendar:<spaceId>`
+   *  - Kind-Profil:   `childprofile:<childId>` (483l — Name, Avatar, Adressen)
    * Das Kind berechnet denselben Schlüssel für die Quittung.
    */
   key: string;
@@ -261,6 +262,14 @@ export function contactDeliveryKey(contactId: string): string {
 }
 export function calendarDeliveryKey(spaceId: string): string {
   return `calendar:${spaceId}`;
+}
+/**
+ * 483l: Schlüssel für die Zustellung des vollen Kind-Profils (Name, Avatar,
+ * Adressen …) an das Kind. Genau ein Profil je Kind → der jüngere Stand ersetzt
+ * den älteren (Dedupe). Das Kind berechnet denselben Schlüssel für die Quittung.
+ */
+export function childProfileDeliveryKey(childId: string): string {
+  return `childprofile:${childId}`;
 }
 
 /** Schickt die Empfangs-Quittung des Kindes aus, sobald die Identität geladen ist. */
