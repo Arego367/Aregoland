@@ -36,6 +36,7 @@ import type {
   TaskInvitedMember,
   TaskDependency,
 } from "@/app/types";
+import { reminderMinuteOfDay } from "@/app/types";
 import { buildRRule, parseRRule } from "@/app/lib/rrule";
 import Button from "./Button";
 
@@ -99,31 +100,25 @@ const COLORS = [
   { id: "teal", bg: "bg-teal-600", ring: "ring-teal-500" },
 ];
 
-type ReminderPreset = 'none' | 'sameDay' | '30min' | '1h' | '3h' | '1day' | '1week' | 'custom';
+// Reminder-Uhrzeit (ab 485): statt fester Offsets stellt der Nutzer die genaue
+// Uhrzeit am Fälligkeitstag ein. Default ist 09:00 = 540 Minuten.
+const DEFAULT_REMINDER_MINUTES = 9 * 60;
 
-const REMINDER_PRESETS: { value: ReminderPreset; offsetMinutes: number }[] = [
-  { value: 'none',    offsetMinutes: -1 },           // -1 = none
-  { value: 'sameDay', offsetMinutes: 0 },             // Anker-Stunde am Fälligkeitstag
-  { value: '30min',   offsetMinutes: 30 },
-  { value: '1h',      offsetMinutes: 60 },
-  { value: '3h',      offsetMinutes: 180 },
-  { value: '1day',    offsetMinutes: 1440 },          // 1 Tag vorher (selbe Anker-Stunde)
-  { value: '1week',   offsetMinutes: 7 * 1440 },
-];
-
-function reminderToPreset(r: TaskReminder | undefined): { preset: ReminderPreset; custom: number } {
-  if (!r) return { preset: 'none', custom: 60 };
-  const match = REMINDER_PRESETS.find((p) => p.offsetMinutes === r.offsetMinutes);
-  if (match && match.value !== 'none') return { preset: match.value, custom: r.offsetMinutes };
-  return { preset: 'custom', custom: r.offsetMinutes };
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : `${n}`;
 }
 
-function presetToReminder(preset: ReminderPreset, custom: number): TaskReminder | undefined {
-  if (preset === 'none') return undefined;
-  if (preset === 'custom') return { offsetMinutes: Math.max(0, Math.floor(custom)), channel: 'push' };
-  const match = REMINDER_PRESETS.find((p) => p.value === preset);
-  if (!match) return undefined;
-  return { offsetMinutes: match.offsetMinutes, channel: 'push' };
+/** Minuten seit Mitternacht → "HH:MM" für das <input type="time">. */
+function minutesToHHMM(m: number): string {
+  const clamped = Math.max(0, Math.min(1439, Math.floor(m)));
+  return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
+}
+
+/** "HH:MM" → Minuten seit Mitternacht (0–1439). */
+function hhmmToMinutes(s: string): number {
+  const [h, m] = s.split(":").map((p) => parseInt(p, 10));
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return DEFAULT_REMINDER_MINUTES;
+  return Math.max(0, Math.min(1439, h * 60 + m));
 }
 
 type RecurFreq = 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
@@ -220,9 +215,10 @@ export default function TaskEditorModal({
   const [listId, setListId] = useState(initial?.listId ?? defaultListId ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [color, setColor] = useState<string>(initial?.color ?? "");
-  const initialReminder = reminderToPreset(initial?.reminder);
-  const [reminderPreset, setReminderPreset] = useState<ReminderPreset>(initialReminder.preset);
-  const [reminderCustom, setReminderCustom] = useState<number>(initialReminder.custom);
+  const [reminderEnabled, setReminderEnabled] = useState<boolean>(!!initial?.reminder);
+  const [reminderMinutes, setReminderMinutes] = useState<number>(
+    initial?.reminder ? reminderMinuteOfDay(initial.reminder) : DEFAULT_REMINDER_MINUTES,
+  );
   const initialRecur = recurrenceToState(initial?.recurrence);
   const [recurFreq, setRecurFreq] = useState<RecurFreq>(initialRecur.freq);
   const [recurInterval, setRecurInterval] = useState<number>(initialRecur.interval);
@@ -256,10 +252,10 @@ export default function TaskEditorModal({
   const isRecurring = effectiveRecurFreq !== 'NONE';
 
   // Erinnerung braucht — wie die Wiederholung — das Fälligkeitsdatum als Anker.
-  // Ohne Datum wird der Preset zu 'none' normalisiert, sonst bliebe beim
-  // Datum-Löschen eine tote Erinnerung gespeichert, die nie auslösen kann (164b).
+  // Ohne Datum wird sie beim Speichern verworfen, sonst bliebe beim Datum-Löschen
+  // eine tote Erinnerung gespeichert, die nie auslösen kann (164b).
   const canRemind = !!dueDate;
-  const effectiveReminderPreset: ReminderPreset = canRemind ? reminderPreset : 'none';
+  const effectiveReminderEnabled = canRemind && reminderEnabled;
 
   // Trigger-Picker-Quellen (1155b): alle Tasks außer der aktuelle Task und dessen
   // eigene Subs (Anti-Loop). Eingeladene Tasks werden ausgeblendet — deren
@@ -315,7 +311,9 @@ export default function TaskEditorModal({
       listId: listId || undefined,
       description: description.trim() || undefined,
       color: color || undefined,
-      reminder: presetToReminder(effectiveReminderPreset, reminderCustom),
+      reminder: effectiveReminderEnabled
+        ? { atMinutes: reminderMinutes, channel: 'push' }
+        : undefined,
       recurrence,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
       dependsOn: triggerToDependency(trigger),
@@ -445,36 +443,30 @@ export default function TaskEditorModal({
           </div>
         </div>
 
-        {/* Erinnerung-Picker (Sub c) */}
+        {/* Erinnerung-Picker (Uhrzeit am Fälligkeitstag, 485) */}
         <div className="mt-4">
           <span className="text-xs text-gray-500 font-bold mb-1 block">
             {t("day.editorReminder")}
           </span>
           <div className="flex items-center gap-2">
-            <select
-              value={effectiveReminderPreset}
-              onChange={(e) => setReminderPreset(e.target.value as ReminderPreset)}
-              disabled={readOnly || !canRemind}
-              className="flex-1 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-            >
-              <option value="none">{t("day.editorReminderNone")}</option>
-              <option value="sameDay">{t("day.editorReminderSameDay")}</option>
-              <option value="30min">{t("day.editorReminder30min")}</option>
-              <option value="1h">{t("day.editorReminder1h")}</option>
-              <option value="3h">{t("day.editorReminder3h")}</option>
-              <option value="1day">{t("day.editorReminder1day")}</option>
-              <option value="1week">{t("day.editorReminder1week")}</option>
-              <option value="custom">{t("day.editorReminderCustom")}</option>
-            </select>
-            {effectiveReminderPreset === 'custom' && (
+            <label className="flex items-center gap-2 min-h-[44px] px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 cursor-pointer has-[:disabled]:opacity-50 has-[:disabled]:cursor-not-allowed">
               <input
-                type="number"
-                min={0}
-                value={reminderCustom}
-                onChange={(e) => setReminderCustom(parseInt(e.target.value, 10) || 0)}
+                type="checkbox"
+                checked={effectiveReminderEnabled}
+                onChange={(e) => setReminderEnabled(e.target.checked)}
                 disabled={readOnly || !canRemind}
-                className="w-24 px-3 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-                title={t("day.editorReminderMinutes")}
+                className="w-5 h-5 accent-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              />
+              <span className="text-sm text-gray-200">{t("day.editorReminderEnable")}</span>
+            </label>
+            {effectiveReminderEnabled && (
+              <input
+                type="time"
+                value={minutesToHHMM(reminderMinutes)}
+                onChange={(e) => setReminderMinutes(hhmmToMinutes(e.target.value))}
+                disabled={readOnly}
+                aria-label={t("day.editorReminderTime")}
+                className="min-h-[44px] px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
               />
             )}
           </div>

@@ -5,7 +5,7 @@
  */
 
 import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock, Task } from "@/app/types";
-import { TASK_REMINDER_ANCHOR_HOUR } from "@/app/types";
+import { reminderMinuteOfDay } from "@/app/types";
 import { getTaskNudgeCopy } from "./nudge-copy";
 import { expandRecurrence } from "./rrule";
 
@@ -554,18 +554,21 @@ function fallbackTaskSchedule(title: string, body: string, fireAt: number): void
 // ── Task Reminders (Sub c, 1108c) ───────────────────────────────────────────
 //
 // Echte, punktuelle Reminder für Aufgaben mit `task.reminder` — ergänzen den
-// sanften Tag-Nudge aus `scheduleTaskNudge`. Anker ist `dueDate` um
-// `TASK_REMINDER_ANCHOR_HOUR` Uhr lokal; `offsetMinutes` verschiebt nach vorne.
-// Bei `recurrence` wird pro Vorkommen im 60-Tage-Horizont je ein Reminder
-// geschedult.
+// sanften Tag-Nudge aus `scheduleTaskNudge`. Anker ist `dueDate` zur frei
+// wählbaren Uhrzeit `reminder.atMinutes` (ab 485; Legacy-`offsetMinutes` wird
+// via reminderMinuteOfDay aufgelöst). Bei `recurrence` wird pro Vorkommen im
+// 60-Tage-Horizont je ein Reminder geschedult.
 
 const TASK_REMINDER_HORIZON_DAYS = 60;
 
-/** Baut den fireAt-Zeitpunkt (ms) für ein Task-Vorkommen am Tag `dueDate`. */
-function taskReminderFireAt(dueDate: string, offsetMinutes: number): number {
+/**
+ * Baut den fireAt-Zeitpunkt (ms) für ein Task-Vorkommen am Tag `dueDate`.
+ * `minuteOfDay` = Uhrzeit in Minuten seit Mitternacht (0–1439).
+ */
+function taskReminderFireAt(dueDate: string, minuteOfDay: number): number {
   const d = parseDate(dueDate);
-  d.setHours(TASK_REMINDER_ANCHOR_HOUR, 0, 0, 0);
-  return d.getTime() - offsetMinutes * 60_000;
+  d.setHours(0, minuteOfDay, 0, 0);
+  return d.getTime();
 }
 
 function taskReminderId(taskId: string, dueDate: string): string {
@@ -608,7 +611,7 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
 
   const sw = await getSW();
   const now = Date.now();
-  const offsetMinutes = task.reminder.offsetMinutes ?? 0;
+  const minuteOfDay = reminderMinuteOfDay(task.reminder);
 
   // Horizont-Grenze (164b): nur innerhalb dieses Fensters schedulen, damit
   // cancelTaskReminder (gleicher -1..HORIZON+1-Sweep) jeden geplanten Eintrag
@@ -631,8 +634,8 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
     for (const date of dates) {
       if ((completed[date] ?? 0) > 0) continue;
       const snoozedUntil = task.snoozedDates?.[date];
-      if (snoozedUntil && new Date(snoozedUntil).getTime() > taskReminderFireAt(date, offsetMinutes)) continue;
-      const fireAt = taskReminderFireAt(date, offsetMinutes);
+      if (snoozedUntil && new Date(snoozedUntil).getTime() > taskReminderFireAt(date, minuteOfDay)) continue;
+      const fireAt = taskReminderFireAt(date, minuteOfDay);
       if (fireAt <= now) continue;
       postTaskReminder(sw, task, date, fireAt);
     }
@@ -645,10 +648,10 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
   if (task.dueDate > endStr) return;
   if (task.status === 'snoozed' && task.snoozedUntil) {
     const snoozeMs = new Date(task.snoozedUntil).getTime();
-    const fireAt = taskReminderFireAt(task.dueDate, offsetMinutes);
+    const fireAt = taskReminderFireAt(task.dueDate, minuteOfDay);
     if (fireAt < snoozeMs) return;
   }
-  const fireAt = taskReminderFireAt(task.dueDate, offsetMinutes);
+  const fireAt = taskReminderFireAt(task.dueDate, minuteOfDay);
   if (fireAt <= now) return;
   postTaskReminder(sw, task, task.dueDate, fireAt);
 }

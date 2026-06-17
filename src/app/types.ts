@@ -360,21 +360,41 @@ export type { UserIdentity } from "@/app/auth/identity";
 export type TaskStatus = 'open' | 'done' | 'snoozed';
 
 /**
- * Reminder-Konfiguration einer Aufgabe (Sub c aus 1108).
+ * Reminder-Konfiguration einer Aufgabe (Sub c aus 1108, Uhrzeit-Modell ab 485).
  *
- * Anker für die Reminder-Auslösung ist `dueDate` um {@link TASK_REMINDER_ANCHOR_HOUR}
- * Uhr lokal — `offsetMinutes` verschiebt den fireAt-Zeitpunkt nach vorne. Beispiele:
- *   - `{ offsetMinutes: 0 }`     → Anker-Stunde am Fälligkeitstag
- *   - `{ offsetMinutes: 60 }`    → 60 min vorher
- *   - `{ offsetMinutes: 1440 }`  → 24 h vorher (Anker-Stunde am Vortag)
+ * Die Erinnerung feuert am `dueDate` zur frei wählbaren Uhrzeit `atMinutes`
+ * (Minuten seit Mitternacht, 0–1439; `540` ⇒ 09:00). Beispiele:
+ *   - `{ atMinutes: 540 }` → 09:00 am Fälligkeitstag
+ *   - `{ atMinutes: 1080 }` → 18:00 am Fälligkeitstag
+ *
+ * `offsetMinutes` ist Legacy (vor 485): Minuten vor dem festen 9-Uhr-Anker.
+ * Wird beim Lesen via {@link reminderMinuteOfDay} zu einer Uhrzeit aufgelöst
+ * (9·60 − offset, geklemmt auf 0–1439) und beim nächsten Speichern durch
+ * `atMinutes` ersetzt.
  *
  * `channel` ist aktuell immer `push`; das Feld bleibt offen für künftige Kanäle
  * (E-Mail, SMS, Telegram). Tasks ohne `dueDate` werden ignoriert — Reminder
  * brauchen einen Anker.
  */
 export interface TaskReminder {
-  offsetMinutes: number;
+  /** Uhrzeit am Fälligkeitstag in Minuten seit Mitternacht (0–1439). Vorrang vor `offsetMinutes`. */
+  atMinutes?: number;
+  /** Legacy (vor 485): Minuten vor dem 9-Uhr-Anker. Siehe {@link reminderMinuteOfDay}. */
+  offsetMinutes?: number;
   channel?: 'push';
+}
+
+/**
+ * Löst die Auslöse-Uhrzeit einer Aufgaben-Erinnerung in Minuten seit Mitternacht
+ * (0–1439) auf. Bevorzugt `atMinutes`; fehlt es, wird Legacy-`offsetMinutes`
+ * relativ zum 9-Uhr-Anker umgerechnet (ab 485).
+ */
+export function reminderMinuteOfDay(r: TaskReminder): number {
+  if (typeof r.atMinutes === 'number' && Number.isFinite(r.atMinutes)) {
+    return Math.max(0, Math.min(1439, Math.floor(r.atMinutes)));
+  }
+  const off = r.offsetMinutes ?? 0;
+  return Math.max(0, Math.min(1439, TASK_REMINDER_ANCHOR_HOUR * 60 - off));
 }
 
 /**
@@ -536,9 +556,10 @@ export interface TaskDependency {
 }
 
 /**
- * Anker-Stunde (lokale Zeit) für Task-Reminder ohne explizite Uhrzeit.
- * `Task.reminder.offsetMinutes` wird relativ zu `dueDate` zu dieser Stunde
- * gerechnet.
+ * Anker-Stunde (lokale Zeit) für Legacy-Task-Reminder ohne explizite Uhrzeit.
+ * Vor 485 wurde `Task.reminder.offsetMinutes` relativ zu `dueDate` zu dieser
+ * Stunde gerechnet; siehe {@link reminderMinuteOfDay}. Neue Reminder tragen die
+ * Uhrzeit direkt in `atMinutes`.
  */
 export const TASK_REMINDER_ANCHOR_HOUR = 9;
 
