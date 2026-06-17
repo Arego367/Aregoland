@@ -1454,24 +1454,24 @@ export default function ChatScreen({
                   ? t('call.logNoAnswer')
                   : null;
             return (
-              <div key={msg.id} data-msg-id={msg.id} className="flex justify-center">
+              <div key={msg.id} data-msg-id={msg.id} className="flex justify-center px-2">
                 <div
-                  className={`max-w-[85%] flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[13px] ${
+                  className={`max-w-full flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-3 py-1.5 rounded-2xl border text-sm ${
                     isMissed
                       ? 'bg-red-500/10 border-red-500/30 text-red-200'
                       : 'bg-gray-800/70 border-gray-700 text-gray-200'
                   }`}
                 >
-                  <CallIcon size={15} className={isMissed ? 'text-red-300' : 'text-gray-300'} aria-hidden="true" />
-                  <span className="font-medium">{label}</span>
+                  <CallIcon size={15} className={`shrink-0 ${isMissed ? 'text-red-300' : 'text-gray-300'}`} aria-hidden="true" />
+                  <span className="font-medium whitespace-nowrap">{label}</span>
                   {detail && (
                     <>
                       <span className="text-gray-500" aria-hidden="true">·</span>
-                      <span className="text-gray-400">{detail}</span>
+                      <span className="text-gray-400 whitespace-nowrap">{detail}</span>
                     </>
                   )}
                   <span className="text-gray-500" aria-hidden="true">·</span>
-                  <span className="text-[11px] text-gray-500">{msg.timestamp}</span>
+                  <span className="text-xs text-gray-500 whitespace-nowrap">{msg.timestamp}</span>
                 </div>
               </div>
             );
