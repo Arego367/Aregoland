@@ -494,6 +494,13 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   const showTime = heightPx >= 26;
   const showAddr = hasAddr && !compact && heightPx >= 42;
 
+  // 485b: Titel-Schrift skaliert mit der Pillen-Höhe — kleine Blöcke bleiben
+  // kompakt, große Blöcke bekommen gut lesbaren Text. Gedeckelt, damit die
+  // Schrift bei sehr hohen Blöcken nicht übertrieben groß wird.
+  const baseFontPx = compact ? 11 : 12;
+  const maxFontPx = compact ? 15 : 18;
+  const titleFontPx = Math.round(Math.min(maxFontPx, Math.max(baseFontPx, heightPx * 0.16)));
+
   return (
     <button
       ref={enableDrag ? setNodeRef : undefined}
@@ -506,7 +513,7 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
         ...colorStyle(event.color), zIndex: 2, opacity: isDragging ? 0.4 : 1,
       }}
     >
-      <span className={`flex items-baseline gap-1 min-w-0 leading-tight ${compact ? "text-[10px]" : "text-[11px] sm:text-xs"}`}>
+      <span className="flex items-baseline gap-1 min-w-0 leading-tight" style={{ fontSize: titleFontPx }}>
         {showTime && !compact && (
           <span className="font-semibold opacity-80 shrink-0 tabular-nums">{event.startTime}</span>
         )}
