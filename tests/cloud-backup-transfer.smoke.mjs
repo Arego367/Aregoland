@@ -82,7 +82,7 @@ expect('Referenz reproduziert AWS-Doku-Signatur', awsSig, 'f0e8bdb87c964420e857b
 
 // ── Modul laden ──────────────────────────────────────────────────────────────
 const mod = await import('../src/app/lib/cloud-backup-transfer.ts');
-const { signS3Request, uploadBackupObject, downloadBackupObject,
+const { signS3Request, uploadBackupObject, downloadBackupObject, listBackupObjects, parseListObjectsXml,
   BackupTransferUnavailableError, BackupTransferNoAccessError,
   isBackupTransferNetworkError, BACKUP_TRANSFER_NETWORK_CODE } = mod;
 
@@ -95,7 +95,7 @@ const cfg = {
 };
 const fixedDate = new Date('2026-06-17T08:09:10.123Z');
 const amzDate = '20260617T080910Z';
-const key = 'user-cloud-backup/al-abc/cbfile-XyZ_123';
+const key = 'Aregoland/Menschen/people.UEMtZGV2.bkv1';
 const encodedUri = `/${encodeURIComponent(cfg.bucket)}/${key.split('/').map(encodeURIComponent).join('/')}`;
 
 // 2) Modul-PUT-Signatur == Referenz (Body-Hash eines Beispiel-Pakets).
@@ -158,6 +158,39 @@ try {
 } catch (e) { threw = e; }
 globalThis.fetch = realFetch;
 expect('fetch-Abbruch → als Netz/CORS markiert', isBackupTransferNetworkError(threw), true);
+
+// 6) ListObjectsV2-XML-Parsen (486t — Discovery ohne Server-Index).
+const xmlPage1 = `<?xml version="1.0"?><ListBucketResult>
+  <Contents><Key>Aregoland/Menschen/people.ZGV2QQ.bkv1</Key><LastModified>2026-06-17T08:00:00.000Z</LastModified><Size>123</Size></Contents>
+  <Contents><Key>Aregoland/Backups/account.ZGV2QQ.bkv1</Key><LastModified>2026-06-17T08:00:01.000Z</LastModified><Size>45</Size></Contents>
+  <IsTruncated>true</IsTruncated><NextContinuationToken>TOK&amp;2</NextContinuationToken>
+</ListBucketResult>`;
+const parsed1 = parseListObjectsXml(xmlPage1);
+expect('parse: zwei Objekte', parsed1.objects.length, 2);
+expect('parse: erster Key', parsed1.objects[0].storageKey, 'Aregoland/Menschen/people.ZGV2QQ.bkv1');
+expect('parse: Größe', parsed1.objects[0].sizeBytes, 123);
+expect('parse: Folgetoken (Entity dekodiert)', parsed1.nextToken, 'TOK&2');
+
+const xmlPage2 = `<ListBucketResult>
+  <Contents><Key>Aregoland/Chats/chats.ZGV2QQ.bkv1</Key><LastModified>2026-06-17T08:00:02.000Z</LastModified><Size>9</Size></Contents>
+  <IsTruncated>false</IsTruncated>
+</ListBucketResult>`;
+expect('parse: kein Folgetoken bei IsTruncated=false', parseListObjectsXml(xmlPage2).nextToken, null);
+
+// 7) listBackupObjects: SigV4-Query + Paginierung über zwei Seiten (fetch gemockt).
+let pageCalls = 0;
+const realFetch2 = globalThis.fetch;
+globalThis.fetch = async (url) => {
+  ok2('list-URL trägt list-type=2 + prefix', url.includes('list-type=2') && url.includes('prefix='));
+  pageCalls += 1;
+  const xml = pageCalls === 1 ? xmlPage1 : xmlPage2;
+  return { ok: true, status: 200, text: async () => xml };
+};
+function ok2(label, cond) { if (!cond) { console.log(`✗ ${label}`); failed = true; } }
+const listed = await listBackupObjects('Aregoland/', { provider: 'custom-s3', config: cfg });
+globalThis.fetch = realFetch2;
+expect('listBackupObjects paginiert (2 Seiten → 3 Objekte)', listed.length, 3);
+expect('listBackupObjects letzter Key (Seite 2)', listed[2].storageKey, 'Aregoland/Chats/chats.ZGV2QQ.bkv1');
 
 console.log(failed ? '\nFEHLGESCHLAGEN.' : '\nAlle Tests bestanden.');
 process.exit(failed ? 1 : 0);

@@ -47,7 +47,11 @@ function isTransient(event: DeviceSyncEvent): boolean {
   return (
     event.type === "request_snapshot" ||
     event.type === "snapshot" ||
-    event.type.endsWith("_snapshot")
+    event.type.endsWith("_snapshot") ||
+    // 486t: Cloud-Backup-Manifest ist reine Live-Koordination („was ist neu?") —
+    // beim nächsten Abgleich-Lauf eh frisch angefragt, gehört nicht in die Outbox.
+    event.type === "backup_manifest_request" ||
+    event.type === "backup_manifest"
   );
 }
 

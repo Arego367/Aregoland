@@ -1,14 +1,15 @@
-// Aufgabe 486n — Unit-Tests für den Cloud-Backup-Sicherungs-Motor + Wiederherstellung.
+// Aufgabe 486n/486t — Unit-Tests für den Cloud-Backup-Sicherungs-Motor + Wiederherstellung.
 //
-// Geprüft wird der DETERMINISTISCHE Kern (ohne echten Cloud-Bucket / CORS):
+// Geprüft wird der DETERMINISTISCHE Kern (ohne echten Cloud-Bucket / CORS / Server):
 //   • collectCategory / applyCategory: lokale Schlüssel sammeln und zurückschreiben
 //     (inkl. dynamischer Präfixe wie aregoland_msg_*).
-//   • backupFileId: stabile, geräte-eigene id pro Inhalts-Typ.
-//   • pickNewestPerContentType: „neueste Änderung gewinnt" über mehrere Geräte,
-//     Grabsteine (deleted_at) ausgeschlossen.
+//   • backupObjectKey / parseBackupObjectKey: sichtbarer, parsebarer Schlüssel-Pfad
+//     pro (Kachel, Inhalts-Typ, Gerät) — Round-Trip, geräte-eindeutig.
+//   • pickNewestPerContentType: „neueste Änderung gewinnt" über mehrere Geräte.
 //   • Voller Rundlauf runCloudBackup → (neues Gerät) → runCloudRestore über
-//     injizierte In-Memory-Ports: Daten landen verschlüsselt „in der Cloud" und
-//     kommen auf einem leeren Gerät vollständig zurück (Aras' „PC verbrennt").
+//     injizierte In-Memory-Ports, mit Server-loser Discovery (486t: discover()
+//     listet die „Cloud", kein Server-Index): Daten landen verschlüsselt „in der
+//     Cloud" und kommen auf einem leeren Gerät vollständig zurück (Aras' „PC verbrennt").
 //   • Inkrementell: ein zweiter Backup-Lauf ohne Änderung lädt nichts erneut hoch.
 //
 // Lauf:  npx tsx tests/cloud-backup-engine.smoke.mjs
@@ -41,7 +42,7 @@ const ok = (label, cond) => { if (!cond) { console.log(`✗ ${label}`); failed =
 
 const mod = await import('../src/app/lib/cloud-backup-engine.ts');
 const {
-  collectCategory, applyCategory, backupFileId, pickNewestPerContentType,
+  collectCategory, applyCategory, backupObjectKey, parseBackupObjectKey, pickNewestPerContentType,
   runCloudBackup, runCloudRestore,
 } = mod;
 
@@ -72,30 +73,31 @@ const dst = mapStore();
 applyCategory(dst, { aregoland_contacts: '[1]', aregoland_profile: { name: 'A' }, evil_key: 'nope' });
 expect('applyCategory schreibt nur aregoland*-Schlüssel zurück', dst._dump(), { aregoland_contacts: '[1]', aregoland_profile: '{"name":"A"}' });
 
-ok('backupFileId stabil', backupFileId('devA', 'people') === backupFileId('devA', 'people'));
-ok('backupFileId pro Gerät verschieden', backupFileId('devA', 'people') !== backupFileId('devB', 'people'));
+// Sichtbarer, parsebarer Schlüssel-Pfad (486t).
+const k = backupObjectKey('Menschen', 'people', 'dev-A_123');
+ok('backupObjectKey sichtbarer Pfad', k === 'Aregoland/Menschen/people.' + k.split('.')[1] + '.bkv1');
+ok('backupObjectKey stabil', backupObjectKey('Menschen', 'people', 'dev-A_123') === k);
+ok('backupObjectKey pro Gerät verschieden', backupObjectKey('Menschen', 'people', 'dev-A_123') !== backupObjectKey('Menschen', 'people', 'dev-B'));
+expect('parseBackupObjectKey Round-Trip', parseBackupObjectKey(k), { category: 'people', deviceId: 'dev-A_123' });
+ok('parseBackupObjectKey fremder Pfad → null', parseBackupObjectKey('foo/bar.txt') === null);
 
 const newest = pickNewestPerContentType([
-  { id: 'f1', content_type: 'people', updated_at: '2026-01-01T00:00:00Z', storage_key: 'k1', size_bytes: 1, deleted_at: null },
-  { id: 'f2', content_type: 'people', updated_at: '2026-06-01T00:00:00Z', storage_key: 'k2', size_bytes: 1, deleted_at: null },
-  { id: 'f3', content_type: 'calendar', updated_at: '2026-03-01T00:00:00Z', storage_key: 'k3', size_bytes: 1, deleted_at: null },
-  { id: 'f4', content_type: 'calendar', updated_at: '2026-09-01T00:00:00Z', storage_key: 'k4', size_bytes: 1, deleted_at: '2026-09-02T00:00:00Z' },
+  { storageKey: 'k1', category: 'people', deviceId: 'a', updatedAt: '2026-01-01T00:00:00Z', sizeBytes: 1 },
+  { storageKey: 'k2', category: 'people', deviceId: 'b', updatedAt: '2026-06-01T00:00:00Z', sizeBytes: 1 },
+  { storageKey: 'k3', category: 'calendar', deviceId: 'a', updatedAt: '2026-03-01T00:00:00Z', sizeBytes: 1 },
 ]);
-expect('pickNewest people = jüngste', newest.get('people').id, 'f2');
-expect('pickNewest calendar ignoriert Grabstein', newest.get('calendar').id, 'f3');
+expect('pickNewest people = jüngste (über Geräte)', newest.get('people').storageKey, 'k2');
+expect('pickNewest calendar', newest.get('calendar').storageKey, 'k3');
 
-// ── 2) Voller Rundlauf über injizierte In-Memory-Ports ───────────────────────
+// ── 2) Voller Rundlauf über injizierte In-Memory-Ports (Server-lose Discovery) ─
 //
-// „Cloud" = Map storageKey → Bytes. „Index" = Map fileId → BackupFile. Verschlüsselung
-// wird hier durch ein simples Reversibel-Wrap ersetzt (der echte Pfad nutzt
-// encryptBackupBlob; die Reichweite/Schlüssel-Linie ist in cloud-crypto getestet).
+// „Cloud" = Map storageKey → { bytes, updatedAt }. discover() listet sie direkt
+// (wie S3 ListObjects), parst Kategorie + Gerät aus dem Pfad — KEIN Server-Index.
 
 function makeCloud() {
-  const objects = new Map();   // storageKey -> ArrayBuffer
-  const index = new Map();     // fileId -> BackupFile
-  const folders = new Map();   // name -> id
-  let serverClock = Date.parse('2026-06-17T00:00:00Z');
-  return { objects, index, folders, tick: () => new Date(serverClock += 1000).toISOString() };
+  const objects = new Map();
+  let clock = Date.parse('2026-06-17T00:00:00Z');
+  return { objects, tick: () => new Date(clock += 1000).toISOString() };
 }
 
 function depsFor(cloud, store, ctx, nowRef) {
@@ -106,23 +108,20 @@ function depsFor(cloud, store, ctx, nowRef) {
     ready: () => true,
     encrypt: async (plain) => new Blob([new Uint8Array(plain)]),
     decrypt: async (blob) => await blob.arrayBuffer(),
-    upload: async (storageKey, blob) => { cloud.objects.set(storageKey, await blob.arrayBuffer()); },
+    upload: async (storageKey, blob) => { cloud.objects.set(storageKey, { bytes: await blob.arrayBuffer(), updatedAt: cloud.tick() }); },
     download: async (storageKey) => {
       if (!cloud.objects.has(storageKey)) throw new Error('not_found');
-      return new Blob([new Uint8Array(cloud.objects.get(storageKey))]);
+      return new Blob([new Uint8Array(cloud.objects.get(storageKey).bytes)]);
     },
-    ensureFolders: async (_ctx, names) => {
-      for (const n of names) if (!cloud.folders.has(n)) cloud.folders.set(n, `fld-${n}`);
-      return new Map(names.map((n) => [n, cloud.folders.get(n)]));
+    discover: async () => {
+      const out = [];
+      for (const [storageKey, obj] of cloud.objects) {
+        const parsed = parseBackupObjectKey(storageKey);
+        if (!parsed) continue;
+        out.push({ storageKey, category: parsed.category, deviceId: parsed.deviceId, updatedAt: obj.updatedAt, sizeBytes: obj.bytes.byteLength });
+      }
+      return out;
     },
-    commit: async (_ctx, args) => {
-      const ts = cloud.tick();
-      cloud.index.set(args.fileId, {
-        id: args.fileId, content_type: args.contentType, storage_key: args.storageKey,
-        size_bytes: args.sizeBytes, updated_at: ts, deleted_at: null,
-      });
-    },
-    fetchIndex: async () => ({ folders: [], files: Array.from(cloud.index.values()), server_time: cloud.tick() }),
   };
 }
 

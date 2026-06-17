@@ -179,7 +179,15 @@ export type DeviceSyncEvent =
   // sieht der Server nur Ciphertext. Ein neu verknüpftes Gerät bekommt den Zugang
   // beim ersten P2P-Treffen über `cloud_access_snapshot`. LWW via `updatedAt`.
   | { type: 'cloud_access_upsert'; access: BackupCloudAccessSync; updatedAt: string; ts: string }
-  | { type: 'cloud_access_snapshot'; access: BackupCloudAccessSync | null; updatedAt: string; ts: string };
+  | { type: 'cloud_access_snapshot'; access: BackupCloudAccessSync | null; updatedAt: string; ts: string }
+  // Cloud-Backup-Manifest (Aufgabe 486t) — „was ist neu?" läuft P2P statt über einen
+  // Server-Index. Ein abgleichendes Gerät fragt mit `backup_manifest_request`
+  // („mein Stand ist von X"), das Hauptgerät / ein online Gerät antwortet aus seiner
+  // lokalen Upload-Historie mit `backup_manifest` (welche Pakete es in die eigene
+  // Cloud gelegt hat — KEINE Bytes, nur Pfade + Zeitstempel). Reine Koordination;
+  // die Bytes holt der Frager danach client-direkt aus der eigenen Cloud (486l).
+  | { type: 'backup_manifest_request'; since: string | null; ts: string }
+  | { type: 'backup_manifest'; entries: BackupManifestEntry[]; ts: string };
 
 export interface ContactSyncRecord {
   deviceId: string;
@@ -221,6 +229,20 @@ export interface BackupCloudAccessSync {
   provider: string;
   config: Record<string, unknown>;
   label?: string;
+}
+
+/**
+ * Ein Eintrag der P2P-„was ist neu?"-Antwort (Aufgabe 486t): ein Backup-Paket, das
+ * das antwortende Gerät in die eigene Cloud gelegt hat. Trägt NUR den Pfad und die
+ * Metadaten zum Auffinden — KEINE Bytes (die holt der Frager client-direkt). Spiegelt
+ * `BackupObjectMeta` aus `cloud-backup-engine.ts`, hier ohne Engine-Import.
+ */
+export interface BackupManifestEntry {
+  storageKey: string;
+  category: string;
+  deviceId: string;
+  updatedAt: string;
+  sizeBytes: number;
 }
 
 interface WireEnvelope {

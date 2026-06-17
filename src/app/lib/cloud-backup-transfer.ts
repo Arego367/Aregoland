@@ -11,9 +11,15 @@
  * (Variante C): Der Cloud-Zugang wird NUR P2P E2E zwischen den eigenen Geräten
  * verteilt (`cloud-access-sync.ts`) und darf den Server NIE erreichen. Also signiert
  * hier das GERÄT die Anfrage selbst mit dem lokal gehaltenen Zugang und spricht den
- * Anbieter (z.B. Hetzner Object Storage) direkt an. Der Server führt weiter NUR den
- * verschlüsselten Index (`cloud-backup-api.ts`) — keine Bytes, keine Zugangsdaten.
- * Das wahrt die eiserne Regel strenger als die heutige Wolke.
+ * Anbieter (z.B. Hetzner Object Storage) direkt an. Der Server sieht WEDER Bytes
+ * NOCH Zugangsdaten NOCH eine Liste der Pakete (486t: der frühere Server-Index ist
+ * komplett entfernt — keine Metadaten über die Existenz von Backup-Paketen). Das
+ * wahrt die verschärfte eiserne Regel.
+ *
+ * 486t — DISCOVERY OHNE SERVER: `listBackupObjects` listet das eigene Cloud-
+ * Schließfach DIREKT am Anbieter (S3 ListObjectsV2), damit ein Gerät auch ohne
+ * jeden P2P-Partner sieht, welche Pakete vorliegen („gar kein anderes Gerät da" aus
+ * 486t). Das ist die eigene Cloud des Nutzers, KEIN Server.
  *
  * PLATTFORM-REICHWEITE (ehrlich): Browser-direkt erreichbar ist nur ein
  * S3-kompatibler Anbieter (`custom-s3`, z.B. Hetzner Object Storage) — vorausgesetzt,
@@ -206,6 +212,143 @@ export async function signS3Request(
       'x-amz-date': amzDate,
     },
   };
+}
+
+// ── S3 ListObjectsV2 (Discovery ohne Server-Index, 486t) ──────────────────────
+//
+// Bucket-Level-GET mit Query-String — signiert wie eine normale SigV4-Anfrage,
+// nur mit kanonischem Query-String (sortiert, RFC-3986-kodiert) statt Object-Key.
+
+/** RFC-3986-Kodierung (für den kanonischen Query-String — strenger als encodeURIComponent). */
+function encodeRfc3986(s: string): string {
+  return encodeURIComponent(s).replace(/[!*'()]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+}
+
+function canonicalQuery(params: Record<string, string>): string {
+  return Object.keys(params)
+    .sort()
+    .map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(params[k])}`)
+    .join('&');
+}
+
+/** Signiert eine Bucket-Level-GET-Anfrage (Pfad-Stil) mit kanonischem Query-String. */
+async function signS3Query(
+  cfg: S3Config,
+  params: Record<string, string>,
+  now: Date,
+): Promise<SignedRequest> {
+  const endpointUrl = new URL(cfg.endpoint);
+  const host = endpointUrl.host;
+  const canonicalUri = `/${encodeURIComponent(cfg.bucket)}`;
+  const query = canonicalQuery(params);
+  const { amzDate, dateStamp } = amzDateStamp(now);
+
+  const canonicalHeaders =
+    `host:${host}\n` +
+    `x-amz-content-sha256:${EMPTY_SHA256}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+
+  const canonicalRequest = [
+    'GET', canonicalUri, query, canonicalHeaders, signedHeaders, EMPTY_SHA256,
+  ].join('\n');
+
+  const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+  const stringToSign = [
+    'AWS4-HMAC-SHA256', amzDate, scope,
+    await sha256Hex(ENC.encode(canonicalRequest).buffer as ArrayBuffer),
+  ].join('\n');
+
+  const kDate = await hmac(ENC.encode(`AWS4${cfg.secretKey}`), dateStamp);
+  const kRegion = await hmac(kDate, cfg.region);
+  const kService = await hmac(kRegion, 's3');
+  const kSigning = await hmac(kService, 'aws4_request');
+  const signature = toHex(await hmac(kSigning, stringToSign));
+
+  return {
+    url: `${endpointUrl.origin}${canonicalUri}?${query}`,
+    headers: {
+      Authorization:
+        `AWS4-HMAC-SHA256 Credential=${cfg.accessKey}/${scope}, ` +
+        `SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      'x-amz-content-sha256': EMPTY_SHA256,
+      'x-amz-date': amzDate,
+    },
+  };
+}
+
+export interface BackupObjectListing {
+  storageKey: string;
+  /** Letzte Änderung am Anbieter (ISO) — Näherung für „neueste Änderung gewinnt". */
+  lastModified: string;
+  sizeBytes: number;
+}
+
+/**
+ * Liest den `<Key>`/`<LastModified>`/`<Size>` aus den `<Contents>`-Blöcken einer
+ * ListObjectsV2-Antwort. Bewusst per Regex statt DOMParser — funktioniert in
+ * Browser UND Node-Test, und das S3-XML ist eng spezifiziert.
+ */
+export function parseListObjectsXml(xml: string): {
+  objects: BackupObjectListing[];
+  nextToken: string | null;
+} {
+  const objects: BackupObjectListing[] = [];
+  const contents = xml.match(/<Contents>[\s\S]*?<\/Contents>/g) ?? [];
+  for (const block of contents) {
+    const key = block.match(/<Key>([\s\S]*?)<\/Key>/)?.[1];
+    const lm = block.match(/<LastModified>([\s\S]*?)<\/LastModified>/)?.[1];
+    const size = block.match(/<Size>([\s\S]*?)<\/Size>/)?.[1];
+    if (!key) continue;
+    objects.push({
+      storageKey: decodeXmlEntities(key),
+      lastModified: lm ?? '',
+      sizeBytes: size ? parseInt(size, 10) || 0 : 0,
+    });
+  }
+  const truncated = /<IsTruncated>\s*true\s*<\/IsTruncated>/i.test(xml);
+  const nextToken = truncated
+    ? xml.match(/<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/)?.[1] ?? null
+    : null;
+  return { objects, nextToken: nextToken ? decodeXmlEntities(nextToken) : null };
+}
+
+function decodeXmlEntities(s: string): string {
+  return s
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+
+/**
+ * Listet alle Backup-Objekte unter `prefix` direkt im eigenen Cloud-Bucket
+ * (S3 ListObjectsV2, mit Paginierung). Die Discovery ohne jeden Server (486t):
+ * sieht ein Gerät keinen P2P-Partner, erfährt es so, welche Pakete vorliegen.
+ */
+export async function listBackupObjects(
+  prefix: string,
+  access?: BackupCloudAccessSync,
+): Promise<BackupObjectListing[]> {
+  const a = resolveAccess(access);
+  ensureSupported(a.provider);
+  const cfg = readS3Config(a);
+  const out: BackupObjectListing[] = [];
+  let token: string | null = null;
+  // Harte Obergrenze gegen Endlosschleife bei kaputtem Anbieter (1000 Objekte/Seite).
+  for (let page = 0; page < 100; page++) {
+    const params: Record<string, string> = { 'list-type': '2', prefix };
+    if (token) params['continuation-token'] = token;
+    const signed = await signS3Query(cfg, params, new Date());
+    const res = await s3Fetch(signed.url, { method: 'GET', headers: signed.headers });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new BackupTransferError(`backup_transfer_s3_list_${res.status}: ${detail.slice(0, 200)}`, res.status);
+    }
+    const { objects, nextToken } = parseListObjectsXml(await res.text());
+    out.push(...objects);
+    if (!nextToken) break;
+    token = nextToken;
+  }
+  return out;
 }
 
 /**

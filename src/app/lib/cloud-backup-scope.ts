@@ -7,10 +7,10 @@
  *
  * PRO GERÄT heißt hier wörtlich: die Auswahl lebt in `localStorage` und wird
  * NICHT zwischen den Geräten abgeglichen — jedes Gerät entscheidet für sich.
- * Der (künftige) Byte-Transfer aus 486a liest diese Auswahl, bevor er einen
- * Inhalts-Typ in die Konto-Ablage (`cloud-backup-api.ts`) schreibt oder von dort
- * holt. Die Kategorien spiegeln die App-Kachel-Struktur (Aras' Entscheidung zu
- * 486a/486d) und gruppieren die `BACKUP_KEYS`/`SETTINGS_KEYS` aus `backup.ts`.
+ * Der Sicherungs-Motor (`cloud-backup-engine.ts`) liest diese Auswahl, bevor er
+ * einen Inhalts-Typ in die eigene Cloud schreibt oder von dort holt. Die Kategorien
+ * spiegeln die App-Kachel-Struktur (Aras' Entscheidung zu 486a/486d) und gruppieren
+ * die `BACKUP_KEYS`/`SETTINGS_KEYS` aus `backup.ts`.
  *
  * EISERNE REGEL / Reichweite unverändert wie 486a: lokaler Schlüssel aus dem
  * EUDI-Hash, nur eigene Geräte, KEIN Server-Puffer. Diese Datei trifft nur die
@@ -21,7 +21,7 @@
  * (`CloudBackupScopeView` in `BackupTab.tsx`) macht das deutlich.
  */
 
-/** Logischer Inhalts-Typ. Klartext, kein Geheimnis (vgl. `content_type` in cloud-backup-api). */
+/** Logischer Inhalts-Typ. Klartext, kein Geheimnis (steckt im sichtbaren Cloud-Pfad, 486t). */
 export type CloudBackupCategoryId =
   | 'profile'
   | 'people'

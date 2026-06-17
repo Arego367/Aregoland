@@ -7,8 +7,8 @@
  * Cloud-Zugang bereitstehen. Mehrfach-Läufe sind gegen Überschneidung gesperrt.
  *
  * Bewusst KEIN eigener WebSocket o.Ä.: Der Motor lädt client-direkt in die eigene
- * Cloud (486l) und trägt nur den verschlüsselten Index am Server ein — er braucht
- * keinen Live-Kanal, nur „ab und zu laufen".
+ * Cloud (486l) — der Server bekommt NICHTS (kein Index, keine Liste, 486t). Er
+ * braucht keinen Live-Kanal, nur „ab und zu laufen".
  */
 
 import { runCloudBackup, isCloudBackupEnabled } from '@/app/lib/cloud-backup-engine';

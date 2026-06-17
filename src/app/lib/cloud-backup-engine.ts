@@ -1,38 +1,48 @@
 /**
  * Aregoland — Cloud-Geräteabgleich: Sicherungs-Motor + Wiederherstellung
- * (Aufgabe 486n = 486a/486b/486c, „ein Block").
+ * (Aufgabe 486n = 486a/486b/486c; Discovery ohne Server-Index nach 486t).
  *
  * Setzt auf das vorhandene Fundament auf:
- *   - Index (Server, nur verschlüsselte Liste):      `cloud-backup-api.ts`   (486h)
  *   - Byte-Transfer CLIENT-DIREKT zur eigenen Cloud:  `cloud-backup-transfer.ts` (486l)
  *   - Verschlüsselung (Schlüssel aus dem Ausweis):    `cloud-crypto.ts`       (486a)
  *   - Wählbarer Umfang pro Gerät:                     `cloud-backup-scope.ts` (486b)
  *   - Cloud-Zugang (P2P-verteilt, nie zum Server):    `cloud-access-sync.ts`  (486k)
+ *   - „Was ist neu?" P2P / Cloud-Listing:             `cloud-backup-manifest.ts` (486t)
+ *
+ * 486t — KEIN SERVER-INDEX MEHR: Der früher (486g/486h) am Server geführte Backup-
+ * Index (`/user-cloud-backup/*`) ist KOMPLETT entfernt. Aras' verschärfte eiserne
+ * Regel: der Server hält KEINE Liste / keinen Index / keine Metadaten über die
+ * Existenz von Backup-Paketen — auch keine verschlüsselten. „Was ist neu" läuft
+ * jetzt P2P zwischen den Geräten (das Hauptgerät/ein online Gerät antwortet aus
+ * seiner lokalen Historie), und gibt es gar keinen Partner, listet das Gerät sein
+ * EIGENES Cloud-Schließfach direkt (S3 ListObjects — eigene Cloud, kein Server).
+ *   → {@link CloudBackupDeps.discover}.
  *
  * WAS DIESER MOTOR TUT:
  *   runCloudBackup()  — sammelt pro Inhalts-Typ (Kachel-Struktur) die lokalen Daten,
- *     verschlüsselt sie auf DIESEM Gerät, lädt sie DIREKT in die eigene Cloud des
- *     Nutzers und trägt nur den verschlüsselten Index-Eintrag am Server ein. Lädt
- *     inkrementell: ändert sich ein Inhalts-Typ nicht, wird er nicht erneut hochgeladen.
- *   runCloudRestore() — holt den Index, wählt pro Inhalts-Typ die NEUESTE Datei über
- *     alle eigenen Geräte (neueste Änderung gewinnt), lädt sie aus der eigenen Cloud,
- *     entschlüsselt und schreibt sie lokal zurück. Das ist Aras' „PC verbrennt → neues
- *     Gerät → alles ist wieder da" (486c).
+ *     verschlüsselt sie auf DIESEM Gerät und lädt sie DIREKT in die eigene Cloud des
+ *     Nutzers, unter einem SICHTBAREN, parsebaren Schlüssel-Pfad. Inkrementell:
+ *     ändert sich ein Inhalts-Typ nicht, wird er nicht erneut hochgeladen.
+ *   runCloudRestore() — entdeckt (P2P bzw. Cloud-Listing) die vorliegenden Pakete,
+ *     wählt pro Inhalts-Typ das NEUESTE über alle eigenen Geräte (neueste Änderung
+ *     gewinnt), lädt es aus der eigenen Cloud, entschlüsselt und schreibt es lokal
+ *     zurück. Das ist Aras' „PC verbrennt → neues Gerät → alles ist wieder da" (486c).
  *
- * DATEN-MODELL (bewusst PRO GERÄT pro Inhalts-Typ EINE Datei):
- *   Jedes Gerät besitzt für jeden Inhalts-Typ genau eine Backup-Datei
- *   (`fileId = base64url("<deviceId>:<category>")`). So überschreiben sich die Geräte
- *   NICHT gegenseitig (kein „stale"-Konflikt), und beim Wiederherstellen gewinnt pro
- *   Inhalts-Typ schlicht der jüngste Stand über alle Geräte. `content_type` trägt im
- *   Klartext die Kategorie (kein Geheimnis), der Datei-/Ordnername ist verschlüsselt.
+ * SICHTBARE STRUKTUR (Aras' Wunsch 486a/486d): Der Schlüssel-Pfad in der eigenen
+ * Cloud IST die sichtbare Kachel-Struktur — `Aregoland/<Kachel>/<typ>.<gerät>.bkv1`.
+ * Da der Server keine Namen mehr führt, brauchen wir sie nicht mehr zu verschlüsseln
+ * (die Sicherheit kommt aus der Verschlüsselung der BYTES, nicht aus dem Verstecken
+ * der Namen — genau Aras' Begründung). Der Anbieter (z.B. Hetzner) sieht die Pfade,
+ * aber nie den Klartext-Inhalt. `<gerät>` ist der base64url-kodierte deviceId, damit
+ * sich die Geräte NICHT gegenseitig überschreiben.
  *
  * EISERNE REGEL: Bytes liegen NUR in der eigenen Cloud des Nutzers. Der Server hält
- * nur den verschlüsselten Index. Der Schlüssel wird aus dem Ausweis (EUDI-Hash)
- * abgeleitet und verlässt die eigenen Geräte nie. KEIN Server-Puffer.
+ * NICHTS (keine Bytes, kein Index, keine Liste). Der Schlüssel wird aus dem Ausweis
+ * (EUDI-Hash) abgeleitet und verlässt die eigenen Geräte nie. KEIN Server-Puffer.
  *
- * Der I/O-Rand (Speicher, Krypto, Netz) ist als {@link CloudBackupDeps} injizierbar,
- * damit der Backup→Restore-Rundlauf ohne echten Cloud-Bucket testbar ist
- * (`tests/cloud-backup-engine.smoke.mjs`).
+ * Der I/O-Rand (Speicher, Krypto, Netz, Discovery) ist als {@link CloudBackupDeps}
+ * injizierbar, damit der Backup→Restore-Rundlauf ohne echten Cloud-Bucket testbar
+ * ist (`tests/cloud-backup-engine.smoke.mjs`).
  */
 
 import {
@@ -42,17 +52,9 @@ import {
   type CloudBackupCategoryId,
 } from '@/app/lib/cloud-backup-scope';
 import {
-  backupStorageKey,
-  commitBackupFile,
-  createBackupFolder,
-  fetchBackupIndex,
-  listBackupFolders,
-  type BackupFile,
-  type BackupIndex,
-} from '@/app/lib/cloud-backup-api';
-import {
   uploadBackupObject,
   downloadBackupObject,
+  listBackupObjects,
   isBackupTransferAvailable,
 } from '@/app/lib/cloud-backup-transfer';
 import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable } from '@/app/lib/cloud-crypto';
@@ -109,7 +111,7 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   chatMedia: { keys: [] },
 };
 
-/** Sichtbare deutsche Ordnernamen (Kachel-Struktur, Aras' Wunsch). */
+/** Sichtbare deutsche Ordnernamen (Kachel-Struktur, Aras' Wunsch) im Schlüssel-Pfad. */
 const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
   profile: 'Profil',
   people: 'Menschen',
@@ -123,17 +125,35 @@ const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
   chatMedia: 'Chats',
 };
 
-const ROOT_FOLDER_NAME = 'Aregoland';
+export const ROOT_FOLDER_NAME = 'Aregoland';
 const ACCOUNT_CONTENT_TYPE = 'account';
-const ACCOUNT_FILE_NAME = 'Konto';
+const ACCOUNT_FOLDER = 'Backups';
 
 // ── Zustand: was wurde zuletzt hochgeladen / geladen ──────────────────────────
 
-const UPLOAD_STATE_KEY = 'aregoland_cloud_backup_upload_state';
+export const UPLOAD_STATE_KEY = 'aregoland_cloud_backup_upload_state';
 const LOAD_STATE_KEY = 'aregoland_cloud_backup_load_state';
 const ENABLED_KEY = 'aregoland_cloud_backup_enabled';
 
-interface UploadEntry { hash: string; changeTs: string; }
+interface UploadEntry { hash: string; changeTs: string; storageKey: string; }
+
+// ── Discovery-Meta (ersetzt den früheren Server-Index-Eintrag, 486t) ──────────
+
+/**
+ * Ein in der eigenen Cloud vorliegendes Backup-Paket — entweder P2P vom
+ * Hauptgerät/online Gerät gemeldet ODER beim direkten Cloud-Listing gefunden.
+ * Trägt KEINE Server-Herkunft mehr.
+ */
+export interface BackupObjectMeta {
+  storageKey: string;
+  /** Logischer Inhalts-Typ (profile, contacts, account, …) — aus dem Pfad geparst. */
+  category: string;
+  /** Welches eigene Gerät das Paket geschrieben hat (aus dem Pfad geparst). */
+  deviceId: string;
+  /** „letzte Änderung" (ISO) — P2P-Änderungs-Zeitstempel bzw. Cloud-`LastModified`. */
+  updatedAt: string;
+  sizeBytes: number;
+}
 
 // ── Injizierbarer I/O-Rand (Default = echte Module) ───────────────────────────
 
@@ -158,13 +178,11 @@ export interface CloudBackupDeps {
   decrypt(blob: Blob): Promise<ArrayBuffer>;
   upload(storageKey: string, blob: Blob): Promise<void>;
   download(storageKey: string): Promise<Blob>;
-  /** Stellt die nötigen Ordner sicher und liefert Ordnername → id. */
-  ensureFolders(ctx: BackupContext, folderNames: string[]): Promise<Map<string, string>>;
-  commit(ctx: BackupContext, args: {
-    fileId: string; folderId: string; name: string; contentType: string;
-    sizeBytes: number; storageKey: string; changeTs: string;
-  }): Promise<void>;
-  fetchIndex(deviceId: string, since: string | null): Promise<BackupIndex>;
+  /**
+   * 486t — Entdeckt OHNE Server, welche Pakete in der eigenen Cloud liegen:
+   * zuerst P2P (Hauptgerät/online Gerät fragen), sonst direktes Cloud-Listing.
+   */
+  discover(ctx: BackupContext): Promise<BackupObjectMeta[]>;
 }
 
 function localStorageKVStore(): KVStore {
@@ -184,7 +202,8 @@ function localStorageKVStore(): KVStore {
 
 /**
  * Default-Ports: echte Module. Der Cloud-Anbieter wird vom CLIENT-DIREKTEN
- * Transfer (486l) selbst signiert — der Server stellt KEINE Upload-Adresse aus.
+ * Transfer (486l) selbst signiert — der Server stellt KEINE Upload-Adresse aus und
+ * führt (486t) auch keinen Index mehr.
  */
 export function defaultCloudBackupDeps(): CloudBackupDeps {
   return {
@@ -205,69 +224,88 @@ export function defaultCloudBackupDeps(): CloudBackupDeps {
     decrypt: (blob) => decryptBackupBlob(blob),
     upload: (storageKey, blob) => uploadBackupObject(storageKey, blob),
     download: (storageKey) => downloadBackupObject(storageKey),
-    ensureFolders: async (ctx, folderNames) => {
-      // „Aregoland" (Wurzel) → je ein Kachel-Unterordner. Idempotent: vorhandene
-      // Ordner werden anhand des entschlüsselten Namens wiederverwendet.
-      const map = new Map<string, string>();
-      const roots = await listBackupFolders(ctx.deviceId, null);
-      let rootId = await findFolderId(ctx.deviceId, roots, ROOT_FOLDER_NAME);
-      if (!rootId) {
-        rootId = (await createBackupFolder(ctx.signingKey, ctx.deviceId, ROOT_FOLDER_NAME, null)).id;
-      }
-      const children = await listBackupFolders(ctx.deviceId, rootId);
-      for (const name of folderNames) {
-        let id = await findFolderId(ctx.deviceId, children, name);
-        if (!id) {
-          id = (await createBackupFolder(ctx.signingKey, ctx.deviceId, name, rootId)).id;
-        }
-        map.set(name, id);
-      }
-      return map;
-    },
-    commit: async (ctx, args) => {
-      await commitBackupFile(ctx.signingKey, ctx.deviceId, {
-        fileId: args.fileId,
-        folderId: args.folderId,
-        name: args.name,
-        contentType: args.contentType,
-        sizeBytes: args.sizeBytes,
-        storageKey: args.storageKey,
-        storageProvider: 'user-cloud',
-        changeTs: args.changeTs,
-      });
-    },
-    fetchIndex: (deviceId, since) => fetchBackupIndex(deviceId, since),
+    discover: (ctx) => discoverBackupObjects(ctx),
   };
 }
 
-async function findFolderId(
-  deviceId: string,
-  folders: { id: string; name: string }[],
-  plainName: string,
-): Promise<string | null> {
-  const { decryptCloudName } = await import('@/app/lib/cloud-crypto');
-  for (const f of folders) {
-    try {
-      if ((await decryptCloudName(deviceId, f.name)) === plainName) return f.id;
-    } catch { /* ungelesener Fremdname → überspringen */ }
+/**
+ * 486t-Discovery: erst das Hauptgerät / ein online Gerät P2P fragen, sonst das
+ * eigene Cloud-Schließfach direkt listen. Beides ohne Server.
+ */
+async function discoverBackupObjects(_ctx: BackupContext): Promise<BackupObjectMeta[]> {
+  // 1) Primärweg — P2P: „mein Stand ist von X, was ist neu?" Antwortet ein eigenes
+  //    Gerät (Hauptgerät bevorzugt, sonst irgendein online Gerät), nehmen wir das.
+  try {
+    const { requestBackupManifest } = await import('@/app/lib/cloud-backup-manifest');
+    const peer = await requestBackupManifest(null);
+    if (peer) return peer;
+  } catch { /* P2P nicht verfügbar → direktes Cloud-Listing */ }
+
+  // 2) Fallback — gar kein Partner: eigenes Cloud-Schließfach DIREKT listen.
+  const listing = await listBackupObjects(`${ROOT_FOLDER_NAME}/`);
+  const out: BackupObjectMeta[] = [];
+  for (const obj of listing) {
+    const parsed = parseBackupObjectKey(obj.storageKey);
+    if (!parsed) continue;
+    out.push({
+      storageKey: obj.storageKey,
+      category: parsed.category,
+      deviceId: parsed.deviceId,
+      updatedAt: obj.lastModified,
+      sizeBytes: obj.sizeBytes,
+    });
   }
-  return null;
+  return out;
 }
 
-// ── Pure Helfer (ohne I/O — direkt testbar) ───────────────────────────────────
+// ── Sichtbarer, parsebarer Schlüssel-Pfad ─────────────────────────────────────
 
 function b64urlEncode(s: string): string {
-  // btoa über UTF-8-sichere Bytes
   const bytes = new TextEncoder().encode(s);
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** Stabile, geräte-eigene fileId pro Inhalts-Typ — idempotent über Läufe. */
-export function backupFileId(deviceId: string, contentType: string): string {
-  return `cbfile-${b64urlEncode(`${deviceId}:${contentType}`)}`;
+function b64urlDecode(s: string): string {
+  const padded = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
 }
+
+/**
+ * Sichtbarer Schlüssel-Pfad eines Pakets: `Aregoland/<Kachel>/<typ>.<gerät>.bkv1`.
+ * `<gerät>` ist base64url(deviceId) — kollisionsfrei und im Pfad parsebar. Da
+ * base64url nie `.` enthält und kein Inhalts-Typ einen Punkt trägt, ist `.` ein
+ * eindeutiger Trenner.
+ */
+export function backupObjectKey(folderName: string, category: string, deviceId: string): string {
+  return `${ROOT_FOLDER_NAME}/${folderName}/${category}.${b64urlEncode(deviceId)}.bkv1`;
+}
+
+/** Liest `category` + `deviceId` aus einem Schlüssel-Pfad zurück (oder null). */
+export function parseBackupObjectKey(storageKey: string): { category: string; deviceId: string } | null {
+  const file = storageKey.slice(storageKey.lastIndexOf('/') + 1);
+  if (!file.endsWith('.bkv1')) return null;
+  const core = file.slice(0, -'.bkv1'.length); // <typ>.<gerät>
+  const dot = core.indexOf('.');
+  if (dot <= 0) return null;
+  const category = core.slice(0, dot);
+  try {
+    return { category, deviceId: b64urlDecode(core.slice(dot + 1)) };
+  } catch {
+    return null;
+  }
+}
+
+/** Stabiler Schlüssel-Pfad eines Inhalts-Typs auf DIESEM Gerät — idempotent über Läufe. */
+function storageKeyFor(category: string, folderName: string, deviceId: string): string {
+  return backupObjectKey(folderName, category, deviceId);
+}
+
+// ── Pure Helfer (ohne I/O — direkt testbar) ───────────────────────────────────
 
 /** Sammelt die lokalen Schlüssel eines Inhalts-Typs als Klartext-Objekt. */
 export function collectCategory(store: KVStore, source: CategorySource): Record<string, string> | null {
@@ -308,16 +346,17 @@ async function hashString(s: string): Promise<string> {
 }
 
 /**
- * Wählt pro `content_type` die NEUESTE nicht-gelöschte Datei (über alle Geräte) —
- * das ist die „neueste Änderung gewinnt"-Regel beim Wiederherstellen.
+ * Wählt pro `category` das NEUESTE Paket (über alle Geräte) — das ist die
+ * „neueste Änderung gewinnt"-Regel beim Wiederherstellen. Gelöschte Pakete
+ * tauchen weder im Cloud-Listing noch in einem P2P-Manifest auf (es gibt keinen
+ * Grabstein-Index mehr — Löschen = Objekt am Anbieter entfernen, 486t).
  */
-export function pickNewestPerContentType(files: BackupFile[]): Map<string, BackupFile> {
-  const map = new Map<string, BackupFile>();
-  for (const f of files) {
-    if (f.deleted_at) continue;
-    const cur = map.get(f.content_type);
-    if (!cur || Date.parse(f.updated_at) > Date.parse(cur.updated_at)) {
-      map.set(f.content_type, f);
+export function pickNewestPerContentType(metas: BackupObjectMeta[]): Map<string, BackupObjectMeta> {
+  const map = new Map<string, BackupObjectMeta>();
+  for (const m of metas) {
+    const cur = map.get(m.category);
+    if (!cur || Date.parse(m.updatedAt) > Date.parse(cur.updatedAt)) {
+      map.set(m.category, m);
     }
   }
   return map;
@@ -337,6 +376,32 @@ function readLoadState(store: KVStore): Record<string, string> {
     const raw = store.getItem(LOAD_STATE_KEY);
     return raw ? (JSON.parse(raw) as Record<string, string>) : {};
   } catch { return {}; }
+}
+
+/**
+ * 486t — Lokales Backup-Manifest DIESES Geräts (für die P2P-Antwort „was ist neu?"):
+ * was hat dieses Gerät zuletzt in die eigene Cloud gelegt? Quelle ist der
+ * Upload-Zustand (keine Server-Liste). Die `cloud-backup-manifest.ts`-P2P-Schicht
+ * liest das und beantwortet damit Anfragen anderer eigener Geräte.
+ */
+export function getLocalBackupManifest(
+  store: KVStore = localStorageKVStore(),
+  deviceId?: string,
+): BackupObjectMeta[] {
+  const state = readUploadState(store);
+  const out: BackupObjectMeta[] = [];
+  for (const [category, entry] of Object.entries(state)) {
+    if (!entry?.storageKey) continue;
+    const parsed = parseBackupObjectKey(entry.storageKey);
+    out.push({
+      storageKey: entry.storageKey,
+      category,
+      deviceId: parsed?.deviceId ?? deviceId ?? '',
+      updatedAt: entry.changeTs,
+      sizeBytes: 0,
+    });
+  }
+  return out;
 }
 
 // ── Master-Schalter ───────────────────────────────────────────────────────────
@@ -371,7 +436,7 @@ interface BackupItem {
 
 function backupItems(includeScope: boolean): BackupItem[] {
   const items: BackupItem[] = [
-    { category: ACCOUNT_CONTENT_TYPE, source: { keys: ACCOUNT_KEYS }, folderName: CATEGORY_FOLDER.settings, always: true },
+    { category: ACCOUNT_CONTENT_TYPE, source: { keys: ACCOUNT_KEYS }, folderName: ACCOUNT_FOLDER, always: true },
   ];
   for (const cat of CLOUD_BACKUP_CATEGORIES) {
     if (includeScope && !shouldBackupCategory(cat.id)) continue;
@@ -385,7 +450,9 @@ function backupItems(includeScope: boolean): BackupItem[] {
 /**
  * Sichert die ausgewählten Inhalts-Typen in die eigene Cloud — inkrementell
  * (unveränderte werden übersprungen). `respectScope=false` ignoriert die Pro-
- * Gerät-Auswahl (für „jetzt alles sichern").
+ * Gerät-Auswahl (für „jetzt alles sichern"). KEIN Server-Index-Eintrag mehr:
+ * das Paket landet unter seinem sichtbaren, parsebaren Schlüssel-Pfad, die
+ * Discovery findet es später P2P bzw. per Cloud-Listing (486t).
  */
 export async function runCloudBackup(
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
@@ -399,8 +466,6 @@ export async function runCloudBackup(
   result.ran = true;
 
   const items = backupItems(respectScope);
-  const folderNames = Array.from(new Set(items.map((i) => i.folderName)));
-  const folders = await deps.ensureFolders(ctx, folderNames);
   const uploadState = readUploadState(deps.store);
 
   for (const item of items) {
@@ -410,26 +475,18 @@ export async function runCloudBackup(
 
       const json = JSON.stringify(payload);
       const hash = await hashString(json);
-      const fileId = backupFileId(ctx.deviceId, item.category);
-      const prev = uploadState[fileId];
-      if (prev && prev.hash === hash) { result.unchanged.push(item.category); continue; }
+      const storageKey = storageKeyFor(item.category, item.folderName, ctx.deviceId);
+      const prev = uploadState[item.category];
+      if (prev && prev.hash === hash && prev.storageKey === storageKey) {
+        result.unchanged.push(item.category);
+        continue;
+      }
 
       const changeTs = new Date(deps.now()).toISOString();
       const blob = await deps.encrypt(new TextEncoder().encode(json).buffer as ArrayBuffer);
-      const storageKey = backupStorageKey(ctx.alId, fileId);
       await deps.upload(storageKey, blob);
 
-      const folderId = folders.get(item.folderName);
-      if (!folderId) throw new Error('folder_missing');
-      const fileName = item.category === ACCOUNT_CONTENT_TYPE
-        ? `${ACCOUNT_FILE_NAME} (${ctx.deviceId.slice(-6)})`
-        : `${item.folderName} (${ctx.deviceId.slice(-6)})`;
-      await deps.commit(ctx, {
-        fileId, folderId, name: fileName, contentType: item.category,
-        sizeBytes: blob.size, storageKey, changeTs,
-      });
-
-      uploadState[fileId] = { hash, changeTs };
+      uploadState[item.category] = { hash, changeTs, storageKey };
       result.uploaded.push(item.category);
     } catch (err) {
       result.failed.push({ category: item.category, error: err instanceof Error ? err.message : String(err) });
@@ -455,7 +512,8 @@ export interface CloudRestoreResult {
  *   - `respectScope=true`:  nur die zum Laden ausgewählten Typen (laufender Abgleich).
  *   - `respectScope=false`: ALLES (Erstabgleich / „PC verbrennt → neues Gerät", 486c).
  *   - `force=true`:         auch unveränderte erneut laden (sonst nur Neueres als zuletzt).
- * Der Konto-Anker (`account`) wird IMMER wiederhergestellt.
+ * Der Konto-Anker (`account`) wird IMMER wiederhergestellt. Welche Pakete vorliegen,
+ * kommt aus der Server-losen Discovery (486t), nicht aus einem Server-Index.
  */
 export async function runCloudRestore(
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
@@ -469,11 +527,11 @@ export async function runCloudRestore(
   if (!ctx) { result.reason = 'no-context'; return result; }
   result.ran = true;
 
-  const index = await deps.fetchIndex(ctx.deviceId, null);
-  const newest = pickNewestPerContentType(index.files);
+  const metas = await deps.discover(ctx);
+  const newest = pickNewestPerContentType(metas);
   const loadState = readLoadState(deps.store);
 
-  for (const [contentType, file] of newest) {
+  for (const [contentType, meta] of newest) {
     const isAccount = contentType === ACCOUNT_CONTENT_TYPE;
     if (!isAccount) {
       const known = CLOUD_BACKUP_CATEGORIES.some((c) => c.id === contentType);
@@ -483,16 +541,17 @@ export async function runCloudRestore(
         continue;
       }
     }
-    if (!force && loadState[file.id] && Date.parse(loadState[file.id]) >= Date.parse(file.updated_at)) {
+    const seenKey = meta.storageKey;
+    if (!force && loadState[seenKey] && Date.parse(loadState[seenKey]) >= Date.parse(meta.updatedAt)) {
       result.skipped.push(contentType);
       continue;
     }
     try {
-      const blob = await deps.download(file.storage_key);
+      const blob = await deps.download(meta.storageKey);
       const plain = await deps.decrypt(blob);
       const payload = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
       applyCategory(deps.store, payload);
-      loadState[file.id] = file.updated_at;
+      loadState[seenKey] = meta.updatedAt;
       result.restored.push(contentType);
     } catch (err) {
       result.failed.push({ category: contentType, error: err instanceof Error ? err.message : String(err) });
@@ -512,7 +571,7 @@ export async function listRestorableCategories(
 ): Promise<{ contentType: string; updatedAt: string; sizeBytes: number }[]> {
   const ctx = deps.context();
   if (!ctx) return [];
-  const index = await deps.fetchIndex(ctx.deviceId, null);
-  return Array.from(pickNewestPerContentType(index.files).values())
-    .map((f) => ({ contentType: f.content_type, updatedAt: f.updated_at, sizeBytes: f.size_bytes }));
+  const metas = await deps.discover(ctx);
+  return Array.from(pickNewestPerContentType(metas).values())
+    .map((m) => ({ contentType: m.category, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes }));
 }
