@@ -46,6 +46,13 @@ TAG="${1:-}"
 log() { printf "[desktop-release] %s\n" "$*"; }
 fail() { printf "[desktop-release] FEHLER: %s\n" "$*" >&2; exit 1; }
 
+# Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden. Die
+# Windows-Installer heißen "Aregoland Desktop_X.Y.Z_x64-setup.exe" — das
+# Leerzeichen darf nicht roh in die URL, sonst lehnt curl sie ab (HTTP 000)
+# und der Release bleibt ohne Asset (Aufgabe 481e). jq @uri ist der Standard-
+# Encoder und ohnehin schon Pflicht-Dependency.
+urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
+
 # rustup/cargo in den PATH holen (non-login-Shell aus SSH-Workflow).
 [[ -f "${HOME}/.cargo/env" ]] && . "${HOME}/.cargo/env"
 
@@ -78,6 +85,15 @@ if [[ "${build_windows}" == true && ! -f "${DESKTOP_DIR}/icons/icon.ico" ]]; the
   ( cd "${DESKTOP_DIR}" && cargo tauri icon icons/icon.png )
 fi
 
+# Schritt 2b — alte Installer aus den Bundle-Verzeichnissen räumen. Tauri
+# überschreibt nur die gleichnamige Datei; ein Installer einer früheren Version
+# (z.B. *_0.1.0_*-setup.exe) bliebe sonst liegen und würde von Schritt 5 mit
+# eingesammelt und an den neuen Release gehängt (Aufgabe 481e).
+LINUX_BUNDLE_DIR="${DESKTOP_DIR}/target/release/bundle"
+WIN_BUNDLE_DIR="${DESKTOP_DIR}/target/x86_64-pc-windows-msvc/release/bundle"
+${build_linux}   && rm -f "${LINUX_BUNDLE_DIR}/deb/"*.deb "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage 2>/dev/null || true
+${build_windows} && rm -f "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe 2>/dev/null || true
+
 # Schritt 3 — Linux-Bundle nativ (optional).
 if [[ "${build_linux}" == true ]]; then
   log "Linux-Bundle (AppImage + deb)…"
@@ -92,10 +108,7 @@ if [[ "${build_windows}" == true ]]; then
   cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc
 fi
 
-# Schritt 5 — Artefakte einsammeln.
-LINUX_BUNDLE_DIR="${DESKTOP_DIR}/target/release/bundle"
-WIN_BUNDLE_DIR="${DESKTOP_DIR}/target/x86_64-pc-windows-msvc/release/bundle"
-
+# Schritt 5 — Artefakte einsammeln (Bundle-Verzeichnisse: siehe Schritt 2b).
 FIND_DIRS=()
 ${build_linux}   && FIND_DIRS+=("${LINUX_BUNDLE_DIR}/deb" "${LINUX_BUNDLE_DIR}/appimage")
 ${build_windows} && FIND_DIRS+=("${WIN_BUNDLE_DIR}/nsis")
@@ -171,7 +184,7 @@ for f in "${ARTIFACTS[@]}"; do
   log "Lade hoch: ${name}…"
   UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
     -F "attachment=@${f};type=application/octet-stream" \
-    "${API}/releases/${RELEASE_ID}/assets?name=${name}")
+    "${API}/releases/${RELEASE_ID}/assets?name=$(urlencode "${name}")")
   URL=$(echo "${UPLOAD}" | jq -r ".browser_download_url // empty")
   [[ -n "${URL}" ]] || fail "Upload fehlgeschlagen für ${name}: ${UPLOAD}"
   log "  → ${URL}"
