@@ -40,7 +40,7 @@ import {
   getContactOutboxForTarget,
   loadContactOutbox,
 } from "@/app/lib/contact-outbox";
-import { isAccountUnverified } from "@/app/lib/child-lock";
+import { isAccountUnverified, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
@@ -388,7 +388,20 @@ export async function sendContactRequest(
   if (!identity) return { ok: false, reason: "failed" };
   // Harte Mauer (441i): ein unbestätigtes Konto darf keine Kontakt-Anfragen
   // senden — keine soziale Aktion vor dem Onboarding-Durchgang.
-  if (isAccountUnverified()) return { ok: false, reason: "failed" };
+  //
+  // 478: AUSNAHME für vom Verwalter freigegebene Kontakte. Gibt der Verwalter
+  // einem (noch unbestätigten, z.B. FSK-0-)Kind einen Kontakt frei, schickt das
+  // Kind-Gerät eine Rück-Anfrage an die Gegenseite, damit auch sie das Kind in
+  // ihrer Liste bekommt (applyApprovedContact → sendContactRequest). Diese
+  // Rück-Anfrage darf NICHT an der Mauer scheitern: die kryptografisch geprüfte
+  // Verwalter-Freigabe IST die Berechtigung (das Ziel steht durch
+  // markVerwalterApproved in `aregoland_guardian_approved`). Die Mauer bleibt für
+  // jede ANDERE — nicht freigegebene — Anfrage eines unbestätigten Kontos dicht.
+  // Persistent statt Aufruf-Flag: greift auch bei jeder Outbox-Wiederholung
+  // (redeliverOutboxItem ruft ohne Flag erneut), solange die Freigabe gilt.
+  if (isAccountUnverified() && !isContactVerwalterApproved(targetDeviceId)) {
+    return { ok: false, reason: "failed" };
+  }
   // 374 (Punkt 2): Empfänger-Schlüssel kommt jetzt aus dem live gelernten
   // Identitäts-Schlüssel-Speicher (Anwesenheits-Signal, self-zertifizierend) —
   // NICHT mehr aus dem Server-Verzeichnis (`/directory/public-key` entfällt).

@@ -234,6 +234,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         console.warn('[454af] child_contact_approved: Kontakt-Schlüssel nicht prüfbar — Freigabe verworfen');
         return false;
       }
+      // 478: Schlüssel↔ID ist hier self-zertifizierend bestätigt → als gelernten
+      // Identitäts-Schlüssel ablegen. Sonst findet die Rück-Anfrage unten
+      // (sendContactRequest → getLearnedIdentityKey) keinen Empfänger-Schlüssel,
+      // kann den Namen nicht sealen und landet nur blind in der Outbox — sie würde
+      // erst zugestellt, wenn das Kind die Gegenseite zufällig online-werden sieht.
+      // Mit dem gelernten Schlüssel sealt+liefert die Rück-Anfrage sofort.
+      storeLearnedIdentityKey(contactId, publicKeyJwk, displayName !== contactId ? displayName : undefined);
     }
 
     markVerwalterApproved(contactId);
