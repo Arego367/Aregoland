@@ -31,7 +31,7 @@ import {
   listRestorableCategories, runCloudBackup, runCloudRestore,
 } from "@/app/lib/cloud-backup-engine";
 import { getBackupCloudAccess, setBackupCloudAccess, clearBackupCloudAccess } from "@/app/lib/cloud-access-sync";
-import { isBackupTransferAvailable } from "@/app/lib/cloud-backup-transfer";
+import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/lib/cloud-backup-transfer";
 import { isCloudBackupKeyAvailable } from "@/app/lib/cloud-crypto";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
@@ -724,6 +724,36 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   );
 }
 
+/** Hetzner-Doku zum Einrichten von CORS am Object-Storage-Bucket. */
+const HETZNER_CORS_DOC_URL = 'https://docs.hetzner.com/storage/object-storage/';
+
+/**
+ * Konkrete CORS-Anleitung (CEO 486r): Weil der Backup-Transfer client-direkt
+ * läuft (Browser → eigene Cloud, kein Server-Proxy), muss der Bucket Zugriffe von
+ * DIESER App erlauben. Die erlaubte Herkunft ist die echte App-Adresse
+ * (`window.location.origin`) — in Produktion app.aregoland.eu, in der Dev-Vorschau
+ * z.B. localhost. So sieht der Nutzer genau die Adresse, die er freischalten muss.
+ */
+function CorsGuideNotice({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'app.aregoland.eu';
+  return (
+    <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>
+      <div className="space-y-1.5">
+        <p>{t('settings.cloudSyncCorsGuide')}</p>
+        <p className="font-mono text-[11px] break-all bg-surface-2 rounded px-2 py-1">{origin}</p>
+        <a
+          href={HETZNER_CORS_DOC_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-block underline text-accent hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+        >
+          {t('settings.cloudSyncCorsLink')}
+        </a>
+      </div>
+    </NoticeBox>
+  );
+}
+
 /**
  * Cloud-Geräteabgleich — Steuerung + wählbarer Sicherungs-Umfang (Aufgabe 486n).
  * Oben: Master-Schalter, Cloud-Zugang, „Jetzt sichern". Darunter (486b): pro
@@ -744,7 +774,7 @@ function CloudSyncControls({ t }: {
   const [accessKey, setAccessKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
   const [accessSaved, setAccessSaved] = useState(false);
-  const [backupState, setBackupState] = useState<'idle' | 'running' | 'done' | 'nothing' | 'failed'>('idle');
+  const [backupState, setBackupState] = useState<'idle' | 'running' | 'done' | 'nothing' | 'failed' | 'cors'>('idle');
   const [backupCount, setBackupCount] = useState(0);
 
   const keyReady = useMemo(() => isCloudBackupKeyAvailable(), []);
@@ -774,11 +804,14 @@ function CloudSyncControls({ t }: {
     setBackupState('running');
     try {
       const res = await runCloudBackup();
-      if (!res.ran || res.failed.length) { setBackupState('failed'); return; }
+      if (!res.ran || res.failed.length) {
+        setBackupState(res.failed.some(f => isBackupTransferNetworkError(f.error)) ? 'cors' : 'failed');
+        return;
+      }
       setBackupCount(res.uploaded.length);
       setBackupState(res.uploaded.length ? 'done' : 'nothing');
-    } catch {
-      setBackupState('failed');
+    } catch (err) {
+      setBackupState(isBackupTransferNetworkError(err) ? 'cors' : 'failed');
     }
   };
 
@@ -806,6 +839,7 @@ function CloudSyncControls({ t }: {
         </div>
         <p className="text-xs text-fg-muted">{t('settings.cloudSyncAccessDesc')}</p>
         <NoticeBox tone="info">{t('settings.cloudSyncS3Note')}</NoticeBox>
+        <CorsGuideNotice t={t} />
 
         {hasAccess && !showAccessForm ? (
           <div className="space-y-2">
@@ -856,6 +890,12 @@ function CloudSyncControls({ t }: {
         {backupState === 'done' && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncBackupDone', { count: backupCount })}</p>}
         {backupState === 'nothing' && <p className="text-xs text-fg-muted" role="status">{t('settings.cloudSyncBackupNothing')}</p>}
         {backupState === 'failed' && <p className="text-xs text-danger" role="alert">{t('settings.cloudSyncBackupFailed')}</p>}
+        {backupState === 'cors' && (
+          <div role="alert" className="space-y-1.5">
+            <p className="text-xs text-danger">{t('settings.cloudSyncBackupCorsFailed')}</p>
+            <CorsGuideNotice t={t} />
+          </div>
+        )}
         <p className="text-xs text-fg-muted">{t('settings.cloudSyncRestoreHint')}</p>
       </SettingsCard>
     </div>
@@ -966,15 +1006,18 @@ function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   const [restoring, setRestoring] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  const [corsError, setCorsError] = useState(false);
 
   const handleScan = async () => {
     setScanning(true);
     setError('');
+    setCorsError(false);
     try {
       const items = await listRestorableCategories();
       setAvailable(items.map(i => ({ contentType: i.contentType, updatedAt: i.updatedAt })));
-    } catch {
-      setError(t('settings.cloudRestoreFailed'));
+    } catch (err) {
+      if (isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+      else setError(t('settings.cloudRestoreFailed'));
     } finally {
       setScanning(false);
     }
@@ -983,16 +1026,23 @@ function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   const handleRestore = async () => {
     setRestoring(true);
     setError('');
+    setCorsError(false);
     try {
       const res = await runCloudRestore(undefined, { respectScope: false, force: true });
       if (!res.ran || (res.restored.length === 0 && res.failed.length > 0)) {
-        setError(t('settings.cloudRestoreFailed'));
+        if (res.failed.some(f => isBackupTransferNetworkError(f.error))) {
+          setError(t('settings.cloudRestoreCorsFailed'));
+          setCorsError(true);
+        } else {
+          setError(t('settings.cloudRestoreFailed'));
+        }
         return;
       }
       setDone(true);
       setTimeout(() => window.location.reload(), 2000);
-    } catch {
-      setError(t('settings.cloudRestoreFailed'));
+    } catch (err) {
+      if (isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+      else setError(t('settings.cloudRestoreFailed'));
     } finally {
       setRestoring(false);
     }
@@ -1053,7 +1103,12 @@ function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                   </Button>
                 </>
               )}
-              {error && <p className="text-xs text-danger text-center" role="alert">{error}</p>}
+              {error && (
+                <div role="alert" className="space-y-1.5">
+                  <p className="text-xs text-danger text-center">{error}</p>
+                  {corsError && <CorsGuideNotice t={t} />}
+                </div>
+              )}
             </>
           )}
         </div>

@@ -83,7 +83,8 @@ expect('Referenz reproduziert AWS-Doku-Signatur', awsSig, 'f0e8bdb87c964420e857b
 // ── Modul laden ──────────────────────────────────────────────────────────────
 const mod = await import('../src/app/lib/cloud-backup-transfer.ts');
 const { signS3Request, uploadBackupObject, downloadBackupObject,
-  BackupTransferUnavailableError, BackupTransferNoAccessError } = mod;
+  BackupTransferUnavailableError, BackupTransferNoAccessError,
+  isBackupTransferNetworkError, BACKUP_TRANSFER_NETWORK_CODE } = mod;
 
 const cfg = {
   endpoint: 'https://fsn1.your-objectstorage.com',
@@ -142,6 +143,21 @@ threw = null;
 try { await uploadBackupObject(key, new Blob([body]), { provider: 'custom-s3', config: { endpoint: 'https://x', bucket: 'b' } }); }
 catch (e) { threw = e; }
 expect('unvollständige S3-Config wirft', threw?.message, 'backup_transfer_s3_config_incomplete');
+
+// 5) CORS/Netz-Erkennung (486r): ein abgelehnter fetch (z.B. fehlende CORS-Freigabe
+// am Bucket) wirft „Failed to fetch" — der Transfer muss daraus einen klar als
+// Netz-/CORS markierten Fehler machen, den die UI erkennt (statt still zu scheitern).
+expect('isBackupTransferNetworkError erkennt Code', isBackupTransferNetworkError(`${BACKUP_TRANSFER_NETWORK_CODE}: Failed to fetch`), true);
+expect('isBackupTransferNetworkError ignoriert HTTP-Fehler', isBackupTransferNetworkError('backup_transfer_s3_put_403: ...'), false);
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+threw = null;
+try {
+  await uploadBackupObject(key, new Blob([body]), { provider: 'custom-s3', config: cfg });
+} catch (e) { threw = e; }
+globalThis.fetch = realFetch;
+expect('fetch-Abbruch → als Netz/CORS markiert', isBackupTransferNetworkError(threw), true);
 
 console.log(failed ? '\nFEHLGESCHLAGEN.' : '\nAlle Tests bestanden.');
 process.exit(failed ? 1 : 0);

@@ -55,6 +55,21 @@ export class BackupTransferNoAccessError extends BackupTransferError {
   }
 }
 
+/**
+ * Marker im Fehlertext: die Anfrage hat den Anbieter NIE erreicht. Bei
+ * client-direktem S3 ist das fast immer eine fehlende CORS-Freigabe am Bucket
+ * (seltener ein echtes Netz-Aus). Steckt im `message`, damit der String diesen
+ * Fehler auch dann noch trägt, wenn die Engine ihn (per `err.message`) zu Text
+ * reduziert — so kann die UI eine verständliche CORS-Meldung zeigen statt „failed".
+ */
+export const BACKUP_TRANSFER_NETWORK_CODE = 'backup_transfer_network';
+
+/** Erkennt einen Netz-/CORS-Fehler in einem (ggf. zu String reduzierten) Fehler. */
+export function isBackupTransferNetworkError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  return msg.includes(BACKUP_TRANSFER_NETWORK_CODE);
+}
+
 function resolveAccess(access?: BackupCloudAccessSync): BackupCloudAccessSync {
   const a = access ?? getBackupCloudAccess();
   if (!a) throw new BackupTransferNoAccessError();
@@ -193,11 +208,28 @@ export async function signS3Request(
   };
 }
 
+/**
+ * `fetch` mit klarer Netz-/CORS-Diagnose. Ein abgelehnter `fetch` (TypeError
+ * „Failed to fetch") heißt: die Anfrage kam beim Anbieter nie an — bei
+ * client-direktem S3 fast immer eine fehlende CORS-Freigabe am Bucket. Statt still
+ * zu scheitern, werfen wir einen Fehler mit {@link BACKUP_TRANSFER_NETWORK_CODE},
+ * den die UI als CORS-Hinweis erkennt. HTTP-Fehler (4xx/5xx) gehen am Aufrufer
+ * normal weiter — die kommen ja MIT Antwort zurück.
+ */
+async function s3Fetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    throw new BackupTransferError(`${BACKUP_TRANSFER_NETWORK_CODE}: ${detail}`);
+  }
+}
+
 async function s3Put(cfg: S3Config, key: string, blob: Blob, now: Date): Promise<void> {
   const body = await blob.arrayBuffer();
   const payloadHash = await sha256Hex(body);
   const signed = await signS3Request(cfg, 'PUT', key, payloadHash, now);
-  const res = await fetch(signed.url, {
+  const res = await s3Fetch(signed.url, {
     method: 'PUT',
     headers: { ...signed.headers, 'Content-Type': 'application/octet-stream' },
     body,
@@ -210,7 +242,7 @@ async function s3Put(cfg: S3Config, key: string, blob: Blob, now: Date): Promise
 
 async function s3Get(cfg: S3Config, key: string, now: Date): Promise<Blob> {
   const signed = await signS3Request(cfg, 'GET', key, EMPTY_SHA256, now);
-  const res = await fetch(signed.url, { method: 'GET', headers: signed.headers });
+  const res = await s3Fetch(signed.url, { method: 'GET', headers: signed.headers });
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     throw new BackupTransferError(`backup_transfer_s3_get_${res.status}: ${detail.slice(0, 200)}`, res.status);
@@ -220,7 +252,7 @@ async function s3Get(cfg: S3Config, key: string, now: Date): Promise<Blob> {
 
 async function s3Delete(cfg: S3Config, key: string, now: Date): Promise<void> {
   const signed = await signS3Request(cfg, 'DELETE', key, EMPTY_SHA256, now);
-  const res = await fetch(signed.url, { method: 'DELETE', headers: signed.headers });
+  const res = await s3Fetch(signed.url, { method: 'DELETE', headers: signed.headers });
   // S3 gibt für DELETE 204 (vorhanden) ODER 204/404-ähnlich (nicht vorhanden) zurück.
   if (!res.ok && res.status !== 404) {
     const detail = await res.text().catch(() => '');
