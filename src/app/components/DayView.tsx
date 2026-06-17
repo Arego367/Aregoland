@@ -224,7 +224,7 @@ interface DayViewProps {
   onOpenSpaceTasks?: (spaceId: string) => void;
   /**
    * 1169: Öffnet den Aufgaben-Manager (TaskManagerSheet, 5.45). Wird vom
-   * Stift-Button am Header des „Persönliche Aufgaben"-Containers gerufen —
+   * Stift-Button am Header des „Aufgaben"-Containers gerufen —
    * Listen-Container haben einen eigenen Editor, freistehende Aufgaben
    * leben dagegen direkt im Aufgaben-Manager.
    */
@@ -235,6 +235,13 @@ interface DayViewProps {
    * drei Container (Termine, Aufgaben, Listen) dieselbe Darstellung tragen.
    */
   onOpenEventsManager?: () => void;
+  /**
+   * 477: Öffnet den Listen-Manager (ListManagerSheet, 5.46) über den Stift am
+   * Header der leeren „Listen"-Karte — Gegenstück zu `onOpenTasksManager` /
+   * `onOpenEventsManager`, damit auch Listen ohne Bestand denselben Einstieg
+   * (Karte + Stift) wie Termine und Aufgaben tragen.
+   */
+  onOpenListsManager?: () => void;
 }
 
 export default function DayView({
@@ -246,6 +253,7 @@ export default function DayView({
   onOpenSpaceTasks,
   onOpenTasksManager,
   onOpenEventsManager,
+  onOpenListsManager,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -842,10 +850,32 @@ export default function DayView({
           />
         ))}
 
+        {/* 477 — Leere Listen tragen jetzt dieselbe Karte (Kopf + Stift) wie
+            Termine und Aufgaben statt eines bloßen Hinweis-Textes. Der Stift
+            öffnet den Listen-Manager, damit die erste Liste direkt anlegbar
+            ist. Bestehen Listen, sind die einzelnen Listen-Bubbles oben bereits
+            die gleichwertigen Karten. */}
         {taskLists.length === 0 && (
-          <div className="text-sm text-gray-500 italic px-2 py-3">
-            {t('day.listsEmpty')}
-          </div>
+          <ContainerBubble
+            kind="freestanding"
+            title={t('day.listsTitle')}
+            icon={<ListChecks size={18} className="text-orange-400" />}
+            items={[]}
+            allTasks={tasks}
+            subsByParentId={subsByParentId}
+            myDeviceId={myDeviceId}
+            myName={myName}
+            day={day}
+            todayIso={todayIsoStr}
+            onToggleItem={handleToggleItem}
+            onIncrementCounter={handleIncrementCounter}
+            onDecrementCounter={handleDecrementCounter}
+            onSnoozeItem={handleSnoozeItem}
+            onOpenItem={handleOpenItemEditor}
+            onOpenEditContainer={onOpenListsManager}
+            subtitleOverride={t('day.listsCount', { count: 0 })}
+            emptyLabel={t('day.listsEmpty')}
+          />
         )}
       </div>
 
@@ -1006,7 +1036,7 @@ function EventsSection({
             transition={{ duration: 0.18 }}
             className="overflow-hidden border-t border-gray-700"
           >
-            <div className="p-3 space-y-2">
+            <div className="px-2 py-2 space-y-1">
               {birthdays.map((b) => (
                 <div
                   key={b.id}
@@ -1043,7 +1073,7 @@ function EventsSection({
                 </button>
               ))}
               {empty && (
-                <div className="text-sm text-gray-500 italic px-2 py-3">
+                <div className="text-sm text-gray-500 italic px-2 py-2">
                   {t("day.eventsEmpty")}
                 </div>
               )}
@@ -1460,6 +1490,8 @@ function ContainerBubble({
   onOpenItem,
   onAddItem,
   onOpenEditContainer,
+  subtitleOverride,
+  emptyLabel,
   miniChatDeepLink,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
@@ -1470,6 +1502,11 @@ function ContainerBubble({
   title: string;
   icon: React.ReactNode;
   items: Task[];
+  /** Ersetzt den „X offen · Y insgesamt"-Untertitel (z.B. „0 Listen" für die
+   *  leere Listen-Karte, 477). */
+  subtitleOverride?: string;
+  /** Ersetzt den Standard-Leertext `day.bubbleEmpty` (z.B. Listen-Hinweis, 477). */
+  emptyLabel?: string;
   allTasks: Task[];
   subsByParentId: Map<string, Task[]>;
   myDeviceId: string;
@@ -1629,7 +1666,8 @@ function ContainerBubble({
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-semibold text-white truncate">{title}</span>
             <span className="block text-xs text-gray-500">
-              {t("day.bubbleCount", { open: openCount, total: totalCount })}
+              {subtitleOverride ??
+                t("day.bubbleCount", { open: openCount, total: totalCount })}
             </span>
           </span>
           <ChevronDown
@@ -1672,7 +1710,7 @@ function ContainerBubble({
             <div className="px-2 py-2 space-y-1">
               {visibleItems.length === 0 && blockedItems.length === 0 && (
                 <div className="text-sm text-gray-500 italic px-2 py-2">
-                  {t("day.bubbleEmpty")}
+                  {emptyLabel ?? t("day.bubbleEmpty")}
                 </div>
               )}
               {visibleItems.map((item) => (
