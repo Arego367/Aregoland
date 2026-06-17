@@ -2451,7 +2451,7 @@
         "s3": {
           "endpoint": "Endpoint-URL",
           "endpointPlaceholder": "https://s3.beispiel.de",
-          "endpointHelp": "Vom Anbieter — z.B. https://s3.nl-ams.scw.cloud oder die URL deiner MinIO-Instanz.",
+          "endpointHelp": "Vom Anbieter — z.B. https://s3.nl-ams.scw.cloud oder die URL deiner MinIO-Instanz. Fehlt das https://, ergänzen wir es automatisch.",
           "region": "Region",
           "regionPlaceholder": "eu-central",
           "bucket": "Bucket-Name",
@@ -2464,7 +2464,7 @@
         "webdav": {
           "url": "Server-Adresse",
           "urlPlaceholder": "https://dav.beispiel.de",
-          "urlHelp": "Die WebDAV-URL deines Servers (z.B. NextCloud: https://wolke.beispiel.de/remote.php/dav/files/<dein-name>/).",
+          "urlHelp": "Die WebDAV-URL deines Servers (z.B. NextCloud: https://wolke.beispiel.de/remote.php/dav/files/<dein-name>/). Fehlt das https://, ergänzen wir es automatisch.",
           "username": "Benutzername",
           "usernamePlaceholder": "alice",
           "password": "Passwort oder App-Passwort",

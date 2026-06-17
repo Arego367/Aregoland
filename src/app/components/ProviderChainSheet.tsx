@@ -99,6 +99,29 @@ function providerDisplayName(provider: string): string {
   }
 }
 
+// Ergänzt ein fehlendes Protokoll in einer Endpoint-/WebDAV-URL:
+// `nbg1.your-objectstorage.com` → `https://nbg1.your-objectstorage.com`.
+// Ein bereits gesetztes Schema (http://, https://, …) bleibt unangetastet,
+// damit z.B. lokale http-Server weiter funktionieren.
+function ensureUrlScheme(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return trimmed;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+// Normalisiert die URL-Felder einer Cred-Provider-Config vor Test/Speichern:
+// custom-s3 → endpoint, webdav → url. Alle anderen Felder bleiben unverändert.
+function normalizeProviderConfig(provider: string, config: Record<string, unknown>): Record<string, unknown> {
+  if (provider === 'custom-s3' && typeof config.endpoint === 'string') {
+    return { ...config, endpoint: ensureUrlScheme(config.endpoint) };
+  }
+  if (provider === 'webdav' && typeof config.url === 'string') {
+    return { ...config, url: ensureUrlScheme(config.url) };
+  }
+  return config;
+}
+
 // Hat ein Entry genug Config für die Adapter-Factory? Wird genutzt, um den
 // Test-Knopf zu aktivieren bzw. die Pille „nicht konfiguriert" zu zeigen.
 function isEntryConfigured(entry: ProviderChainEntry): boolean {
@@ -431,7 +454,7 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
     setTesting(true);
     setTestResult(null);
     try {
-      const res = await onTestConnection(provider, local);
+      const res = await onTestConnection(provider, normalizeProviderConfig(provider, local));
       setTestResult(res);
     } catch (err: unknown) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -442,7 +465,7 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
   }, [onTestConnection, provider, local]);
 
   const handleApply = () => {
-    onChange(local);
+    onChange(normalizeProviderConfig(provider, local));
     onClose();
   };
 
@@ -464,6 +487,7 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
         <>
           <Field label={t('cloud.providers.setup.s3.endpoint')} help={t('cloud.providers.setup.s3.endpointHelp')}>
             <input type="url" value={String(local.endpoint || '')} onChange={(e) => set('endpoint', e.target.value)}
+              onBlur={(e) => set('endpoint', ensureUrlScheme(e.target.value))}
               placeholder={t('cloud.providers.setup.s3.endpointPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.s3.region')}>
@@ -489,6 +513,7 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
         <>
           <Field label={t('cloud.providers.setup.webdav.url')} help={t('cloud.providers.setup.webdav.urlHelp')}>
             <input type="url" value={String(local.url || '')} onChange={(e) => set('url', e.target.value)}
+              onBlur={(e) => set('url', ensureUrlScheme(e.target.value))}
               placeholder={t('cloud.providers.setup.webdav.urlPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.webdav.username')}>
