@@ -455,6 +455,26 @@ self.addEventListener("push", (event) => {
       return;
     }
 
+    // 483g: STILLER Geräte-Abgleich-Weckruf (kind:'sync') — ein anderes EIGENES
+    // Gerät meldet „komm online, gleich uns ab". Nur die offene/eingefrorene App
+    // wecken (sie verbindet den device-sync-Kanal neu); KEINE Nachrichten-Meldung.
+    // userVisibleOnly verlangt eine Notification, wenn keine App offen ist —
+    // dann eine STILLE, generische zeigen (kein Ton, kein „Neue Nachricht").
+    if (data.kind === "sync") {
+      const woke = await notifyOpenClients({ type: "push-device-sync" });
+      if (!woke) {
+        await self.registration.showNotification("Aregoland", {
+          body: "Es liegt etwas für dich an.",
+          icon: "/favicon.ico",
+          badge: "/pwa-192x192.png",
+          tag: "wakeup",
+          silent: true,
+          data: { type: "wakeup" },
+        });
+      }
+      return;
+    }
+
     // Wecksignal (wakeup / unbekannt): kann eine fällige Kalender-Erinnerung
     // meinen (350b — der Server weckt zur Reminder-Zeit). Zuerst lokal fällige
     // Reminder aus dem IndexedDB feuern — Titel/Body kommen aus dem Gerät, nie

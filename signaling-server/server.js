@@ -37,6 +37,7 @@
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
+ *  POST /push/sync-wakeup       → STILLER Geräte-Abgleich-Weckruf an eigenes Gerät (483g)
  *  POST /push/call              → High-Priority-Anruf-Push an Arego-ID (Kinderschutz)
  *  POST /push/cancel            → Anruf zurücknehmen, klingelnde Notification wegräumen (424n)
  *  POST /push/reject            → Anruf abgelehnt → Anrufer-Wählbildschirm verstummen (440an)
@@ -4506,6 +4507,7 @@ const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
+const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — stiller Geräte-Abgleich-Weckruf (483g)
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -21915,6 +21917,91 @@ const server = createServer(async (req, res) => {
       // Ziel weiß, ob er Absender/Inhalt überhaupt mitschicken soll (459f-Opt-in,
       // client-seitig gecacht — Erstkontakt bleibt so von selbst inhaltsfrei).
       res.end(JSON.stringify({ ok: true, pushed, reveal: maxReveal }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
+  // ── POST /push/sync-wakeup — STILLER Geräte-Abgleich-Weckruf an EIGENE Geräte (483g) ──
+  // Weckt ein anderes verknüpftes Gerät DESSELBEN Nutzers, damit es online kommt
+  // und sich im device-sync-Raum trifft (Profil/Kontakte/Kalender/… per P2P
+  // nachziehen). STRIKT inhaltsfrei: nur ein stilles { _t:'wakeup', kind:'sync' }
+  // — KEINE sichtbare Benachrichtigung (anders als /push/wakeup, das ein
+  // „Neue Nachricht" zeigen kann). Der Server speichert NICHTS (Eiserne Regel):
+  // er löst nur den Plattform-Push aus. Signatur-Vertrag identisch zu /push/wakeup
+  // (device_id + target_device_id + timestamp), aber self-zertifizierend (424l,
+  // optionaler public_key_jwk) — der Weckruf feuert beim App-Start, oft vor dem
+  // WS-Beweis des Schlüssels. Der Server prüft nur die Unterschrift, nicht die
+  // Verwandtschaft — ein stiller Weckruf ist weniger missbrauchbar als der
+  // Nachrichten-Weckruf und folgt demselben Muster.
+  if (req.method === 'POST' && req.url === '/push/sync-wakeup') {
+    try {
+      const body = await readBody(req);
+      const { device_id, target_device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !target_device_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Eigenes Rate-Limit (getrennt vom Nachrichten-Weckruf): max 5/min pro Sender.
+      const now = Date.now();
+      const minuteAgo = now - 60_000;
+      if (!pushSyncWakeupRateLimit.has(device_id)) pushSyncWakeupRateLimit.set(device_id, []);
+      const timestamps = pushSyncWakeupRateLimit.get(device_id).filter(t => t > minuteAgo);
+      if (timestamps.length >= 5) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      // Self-zertifizierend (424l): der Weckruf feuert beim App-Start, oft BEVOR
+      // ein WS den Schlüssel des Senders bewiesen hat. Mit mitgeliefertem Public-
+      // Key prüft der Server gegen den Schlüssel, dessen Fingerabdruck die
+      // device_id IST — unabhängig vom WS-Zustand.
+      const dataToVerify = device_id + target_device_id + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT token, provider FROM push_tokens WHERE device_id = ?`,
+        [target_device_id]
+      );
+      timestamps.push(now);
+      pushSyncWakeupRateLimit.set(device_id, timestamps);
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
+        return;
+      }
+      let pushed = 0;
+      for (const [token, provider] of rows[0].values) {
+        try {
+          if (provider === 'fcm') {
+            // Stilles data-Wecksignal (kind:'sync') — KEIN notification-Block, also
+            // keine sichtbare Meldung; die native Hülle weckt nur die WebView, die
+            // den device-sync-Kanal neu verbindet.
+            await sendFcmWakeup(token, 'sync');
+            pushed++;
+          } else if (provider === 'webpush' && vapidKeys) {
+            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'sync' }, vapidKeys);
+            if (r.ok) pushed++;
+            else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
+          }
+        } catch {
+          // Token/Abo evtl. ungültig — Cleanup erledigt das, hier nicht löschen.
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, pushed }));
     } catch {
       res.writeHead(500); res.end();
     }

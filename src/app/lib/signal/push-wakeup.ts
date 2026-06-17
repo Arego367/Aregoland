@@ -214,6 +214,53 @@ export function clearMessageWakeupThrottle(targetDeviceId: string): void {
   lastMessageWakeupByTarget.delete(targetDeviceId);
 }
 
+// Stiller Geräte-Abgleich-Weckruf (483g), pro Ziel-Gerät gedrosselt. Ein rascher
+// Änderungs-Schwung (mehrere Profil-/Kontakt-Edits) soll das Server-Rate-Limit
+// von /push/sync-wakeup (5/min pro Sender) nicht ausreizen.
+const SYNC_WAKEUP_THROTTLE_MS = 15_000;
+const lastSyncWakeupByTarget = new Map<string, number>();
+
+/**
+ * STILLER Weck-Ruf an ein ANDERES verknüpftes Gerät DESSELBEN Nutzers (483g),
+ * damit es online kommt und sich im device-sync-Raum trifft (Profil/Kontakte/
+ * Kalender/… per P2P nachziehen). Anders als {@link sendMessageWakeup} zeigt das
+ * Ziel KEINE sichtbare Benachrichtigung — der Server löst nur ein stilles
+ * { _t:'wakeup', kind:'sync' } aus (kein Inhalt, kein Server-Speicher, Eiserne
+ * Regel). Best-effort und pro Ziel gedrosselt — Fehler werden geschluckt (der
+ * P2P-Abgleich + Snapshot-Catch-up laufen unabhängig).
+ */
+export async function sendSyncWakeup(
+  deviceId: string,
+  signingKey: SigningKey,
+  targetDeviceId: string,
+  publicKeyJwk: JsonWebKey,
+): Promise<void> {
+  const now = Date.now();
+  const last = lastSyncWakeupByTarget.get(targetDeviceId) ?? 0;
+  if (now - last < SYNC_WAKEUP_THROTTLE_MS) return;
+  lastSyncWakeupByTarget.set(targetDeviceId, now);
+  try {
+    const timestamp = new Date().toISOString();
+    const dataToSign = deviceId + targetDeviceId + timestamp;
+    const signature = await signData(signingKey, dataToSign);
+    await fetch(`${SIGNALING_BASE_URL}/push/sync-wakeup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+        target_device_id: targetDeviceId,
+        signature,
+        timestamp,
+        // Self-zertifizierender Public-Key (424l) — Weckruf greift auch, wenn der
+        // WS gerade nicht steht (z.B. direkt beim App-Start).
+        public_key_jwk: publicKeyJwk,
+      }),
+    });
+  } catch {
+    /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
+  }
+}
+
 /**
  * Weckt den Empfänger einer neuen Nachricht, wenn die Live-Zustellung über den
  * P2P-Kanal nicht griff (Empfänger offline / App geschlossen) — Aufgabe 350c.
