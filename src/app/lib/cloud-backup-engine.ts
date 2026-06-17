@@ -18,6 +18,13 @@
  * EIGENES Cloud-Schließfach direkt (S3 ListObjects — eigene Cloud, kein Server).
  *   → {@link CloudBackupDeps.discover}.
  *
+ * 486u — CLOUD IST VOLLQUELLE: Die eigene Cloud trägt IMMER den vollständigen Stand
+ * (alle Inhalts-Typen, nicht nur „große Sachen"). Beim Voll-Abgleich (neues/leeres
+ * Gerät) wird daher direkt das Cloud-Schließfach gelistet und ALLES Neuere geladen;
+ * die P2P-/groß-klein-Aufteilung aus 486t ist nur eine Optimierung für den laufenden
+ * Abgleich, wenn ein anderes Gerät online ist. Der cloud-only-Weg liefert jederzeit
+ * den ganzen Stand.
+ *
  * WAS DIESER MOTOR TUT:
  *   runCloudBackup()  — sammelt pro Inhalts-Typ (Kachel-Struktur) die lokalen Daten,
  *     verschlüsselt sie auf DIESEM Gerät und lädt sie DIREKT in die eigene Cloud des
@@ -181,8 +188,15 @@ export interface CloudBackupDeps {
   /**
    * 486t — Entdeckt OHNE Server, welche Pakete in der eigenen Cloud liegen:
    * zuerst P2P (Hauptgerät/online Gerät fragen), sonst direktes Cloud-Listing.
+   *
+   * 486u — `full: true` macht das DIREKTE Cloud-Listing zur Quelle und überspringt
+   * die P2P-Abkürzung: für den Voll-Abgleich (neues/leeres Gerät, „PC verbrennt")
+   * ist die eigene Cloud die VOLLSTÄNDIGE Quelle (sie trägt immer den ganzen Stand),
+   * während eine P2P-Antwort nur die Uploads der gerade online Geräte abbildet und
+   * damit unvollständig sein kann. Die P2P-Abkürzung bleibt nur die Optimierung für
+   * den laufenden, inkrementellen Abgleich.
    */
-  discover(ctx: BackupContext): Promise<BackupObjectMeta[]>;
+  discover(ctx: BackupContext, opts?: { full?: boolean }): Promise<BackupObjectMeta[]>;
 }
 
 function localStorageKVStore(): KVStore {
@@ -224,24 +238,35 @@ export function defaultCloudBackupDeps(): CloudBackupDeps {
     decrypt: (blob) => decryptBackupBlob(blob),
     upload: (storageKey, blob) => uploadBackupObject(storageKey, blob),
     download: (storageKey) => downloadBackupObject(storageKey),
-    discover: (ctx) => discoverBackupObjects(ctx),
+    discover: (ctx, opts) => discoverBackupObjects(ctx, opts),
   };
 }
 
 /**
- * 486t-Discovery: erst das Hauptgerät / ein online Gerät P2P fragen, sonst das
+ * 486t/486u-Discovery: erst das Hauptgerät / ein online Gerät P2P fragen, sonst das
  * eigene Cloud-Schließfach direkt listen. Beides ohne Server.
+ *
+ * `opts.full` (486u): für den Voll-Abgleich die P2P-Abkürzung GANZ überspringen und
+ * direkt das Cloud-Schließfach listen — die eigene Cloud ist die vollständige Quelle,
+ * eine P2P-Antwort (nur online Geräte) wäre evtl. unvollständig.
  */
-async function discoverBackupObjects(_ctx: BackupContext): Promise<BackupObjectMeta[]> {
+async function discoverBackupObjects(
+  _ctx: BackupContext,
+  opts?: { full?: boolean },
+): Promise<BackupObjectMeta[]> {
   // 1) Primärweg — P2P: „mein Stand ist von X, was ist neu?" Antwortet ein eigenes
   //    Gerät (Hauptgerät bevorzugt, sonst irgendein online Gerät), nehmen wir das.
-  try {
-    const { requestBackupManifest } = await import('@/app/lib/cloud-backup-manifest');
-    const peer = await requestBackupManifest(null);
-    if (peer) return peer;
-  } catch { /* P2P nicht verfügbar → direktes Cloud-Listing */ }
+  //    Für den Voll-Abgleich (`full`) ÜBERSPRINGEN wir das: die Cloud ist Vollquelle.
+  if (!opts?.full) {
+    try {
+      const { requestBackupManifest } = await import('@/app/lib/cloud-backup-manifest');
+      const peer = await requestBackupManifest(null);
+      if (peer) return peer;
+    } catch { /* P2P nicht verfügbar → direktes Cloud-Listing */ }
+  }
 
-  // 2) Fallback — gar kein Partner: eigenes Cloud-Schließfach DIREKT listen.
+  // 2) Cloud als Vollquelle (486u) bzw. Fallback ohne Partner: eigenes Cloud-
+  //    Schließfach DIREKT listen — ALLE Pakete, nicht nur „große Sachen".
   const listing = await listBackupObjects(`${ROOT_FOLDER_NAME}/`);
   const out: BackupObjectMeta[] = [];
   for (const obj of listing) {
@@ -514,6 +539,11 @@ export interface CloudRestoreResult {
  *   - `force=true`:         auch unveränderte erneut laden (sonst nur Neueres als zuletzt).
  * Der Konto-Anker (`account`) wird IMMER wiederhergestellt. Welche Pakete vorliegen,
  * kommt aus der Server-losen Discovery (486t), nicht aus einem Server-Index.
+ *
+ * 486u — Beim Voll-Abgleich (`respectScope=false`: neues/leeres Gerät, „PC verbrennt")
+ * ist die eigene Cloud die VOLLSTÄNDIGE Quelle: die Discovery listet dann direkt das
+ * Cloud-Schließfach (ALLE Pakete) statt die evtl. unvollständige P2P-Abkürzung zu
+ * nehmen, sodass wirklich der ganze Stand zurückkommt — nicht nur „große Sachen".
  */
 export async function runCloudRestore(
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
@@ -527,7 +557,9 @@ export async function runCloudRestore(
   if (!ctx) { result.reason = 'no-context'; return result; }
   result.ran = true;
 
-  const metas = await deps.discover(ctx);
+  // 486u: Voll-Abgleich (kein Scope) → Cloud direkt als Vollquelle listen, P2P-Abkürzung
+  // überspringen. Laufender, inkrementeller Abgleich darf die P2P-Optimierung nutzen.
+  const metas = await deps.discover(ctx, { full: !respectScope });
   const newest = pickNewestPerContentType(metas);
   const loadState = readLoadState(deps.store);
 
@@ -565,13 +597,14 @@ export async function runCloudRestore(
 /**
  * Listet (ohne herunterzuladen), was in der eigenen Cloud zum Wiederherstellen
  * bereitliegt — für die Vorschau im 486c-Fluss („das findet sich in deiner Cloud").
+ * 486u: Vorschau für den Voll-Abgleich → Cloud direkt als Vollquelle listen.
  */
 export async function listRestorableCategories(
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
 ): Promise<{ contentType: string; updatedAt: string; sizeBytes: number }[]> {
   const ctx = deps.context();
   if (!ctx) return [];
-  const metas = await deps.discover(ctx);
+  const metas = await deps.discover(ctx, { full: true });
   return Array.from(pickNewestPerContentType(metas).values())
     .map((m) => ({ contentType: m.category, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes }));
 }

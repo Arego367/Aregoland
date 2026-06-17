@@ -96,8 +96,9 @@ expect('pickNewest calendar', newest.get('calendar').storageKey, 'k3');
 
 function makeCloud() {
   const objects = new Map();
+  const p2pHidden = new Set(); // Pakete, die eine P2P-Antwort NICHT kennt (486u-Test)
   let clock = Date.parse('2026-06-17T00:00:00Z');
-  return { objects, tick: () => new Date(clock += 1000).toISOString() };
+  return { objects, p2pHidden, tick: () => new Date(clock += 1000).toISOString() };
 }
 
 function depsFor(cloud, store, ctx, nowRef) {
@@ -113,11 +114,15 @@ function depsFor(cloud, store, ctx, nowRef) {
       if (!cloud.objects.has(storageKey)) throw new Error('not_found');
       return new Blob([new Uint8Array(cloud.objects.get(storageKey).bytes)]);
     },
-    discover: async () => {
+    // 486u: `full` = direkte Cloud-Liste (Vollquelle). Ohne `full` simulieren wir die
+    // P2P-Abkürzung, die nur einen UNVOLLSTÄNDIGEN Ausschnitt (online Geräte) kennt.
+    discover: async (_ctx, opts) => {
+      const full = !!opts?.full;
       const out = [];
       for (const [storageKey, obj] of cloud.objects) {
         const parsed = parseBackupObjectKey(storageKey);
         if (!parsed) continue;
+        if (!full && cloud.p2pHidden?.has(storageKey)) continue; // P2P sieht dieses Paket nicht
         out.push({ storageKey, category: parsed.category, deviceId: parsed.deviceId, updatedAt: obj.updatedAt, sizeBytes: obj.bytes.byteLength });
       }
       return out;
@@ -165,6 +170,24 @@ expect('neues Gerät hat Konto-Anker (AL-ID) zurück', freshStore.getItem('arego
 // Zweiter Restore ohne force: nichts Neues → alles übersprungen.
 const restore2 = await runCloudRestore(freshDeps, { respectScope: false });
 ok('Zweiter Restore inkrementell übersprungen', restore2.restored.length === 0);
+
+// ── 4) 486u: Cloud ist Vollquelle — Voll-Abgleich überspringt die P2P-Abkürzung ──
+//
+// Ein Paket eines OFFLINE-Geräts liegt in der Cloud, ist aber für die P2P-Abkürzung
+// unsichtbar (nur online Geräte antworten). Der Voll-Abgleich (respectScope=false)
+// muss es trotzdem laden, weil er direkt das Cloud-Schließfach als Vollquelle listet.
+const offlineKey = backupObjectKey('Profil', 'profile', 'OFFLINE-device-42');
+cloud.objects.set(offlineKey, {
+  bytes: new TextEncoder().encode(JSON.stringify({ aregoland_profile: '{"name":"Aras-NEU"}' })).buffer,
+  updatedAt: '2026-06-20T00:00:00Z', // neuer als das PC-Paket
+});
+cloud.p2pHidden.add(offlineKey); // P2P-Abkürzung kennt dieses Offline-Paket NICHT
+
+const freshStore2 = mapStore();
+const freshDeps2 = depsFor(cloud, freshStore2, { deviceId: 'NEW2-device-777', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-21T08:00:00Z') });
+const restore3 = await runCloudRestore(freshDeps2, { respectScope: false, force: true });
+ok('Voll-Abgleich holte das P2P-unsichtbare Offline-Paket aus der Cloud', restore3.restored.includes('profile'));
+expect('Profil kommt aus dem neuesten Cloud-Paket (Vollquelle)', freshStore2.getItem('aregoland_profile'), '{"name":"Aras-NEU"}');
 
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE TESTS GRÜN');
 process.exit(failed ? 1 : 0);
