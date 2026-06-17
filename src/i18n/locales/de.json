@@ -1629,6 +1629,8 @@
     "noEvents": "Keine Termine",
     "daysCount": "Wie viele Tage?",
     "daysWhich": "Welche Tage?",
+    "daysHours": "Sichtbare Stunden",
+    "daysHoursReset": "Ganzer Tag (0–24 Uhr)",
     "daysFrom": "ab",
     "weekdaysFull": [
       "Montag",

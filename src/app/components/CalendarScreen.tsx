@@ -327,10 +327,14 @@ function isDraggableOwnEvent(id: string): boolean {
 // 309c — Jahres-Picker (Monatsansicht): Konstanten + Virtualisierungs-Mathe leben
 // jetzt in @/app/lib/calendar-grid (unit-getestet, Aufgabe 324).
 
-// ── Row-based Layout Algorithm (ARE-218 v2) ─────────────────────────────────
+// ── Linear Time-Axis Layout (Aufgabe 482) ───────────────────────────────────
+// Die Tage-Ansicht legt Termine + Zeitblöcke lagegenau auf eine durchgehende
+// Zeitleiste (30-Min-Raster) statt sie in proportionale Zeilen zu packen.
 
-const MIN_ROW_PX = 24;
-const MAX_ROW_PX = 47;
+const SLOT_MIN = 30;          // Raster-Schrittweite in Minuten
+const MIN_EVENT_PX = 16;      // Mindesthöhe einer Termin-Pille (Lesbarkeit/Touch)
+const TIME_GUTTER_W = 36;     // Breite der Stunden-Beschriftungs-Spalte (px)
+const MIN_LABEL_GAP_PX = 26;  // Mindestabstand zweier Stunden-Labels im Gutter
 
 function toMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
@@ -344,210 +348,89 @@ function formatMinuteOfDay(m: number): string {
   return `${String(h).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 
-type RowPlanEntry =
-  | { kind: "free"; startMin: number; endMin: number }
-  | { kind: "event"; event: CalendarEvent; position: "only" | "top" | "bottom" };
-
-interface RowPlan {
-  rows: RowPlanEntry[];
-  droppedAddresses: boolean;
+// Termin mit aufgelöstem Minuten-Bereich.
+interface TimedEvent {
+  event: CalendarEvent;
+  startMin: number;
+  endMin: number;
 }
 
-interface PlanBlock {
-  kind: "event" | "free";
-  event?: CalendarEvent;
-  eventRows?: 1 | 2;
-  startMin?: number;
-  endMin?: number;
-  freeRows?: number;
-}
-
-function buildBlocks(
-  timed: { event: CalendarEvent; startMin: number; endMin: number }[],
-  useAddresses: boolean,
-): PlanBlock[] {
-  const blocks: PlanBlock[] = [];
-  let cursor = 0;
-  for (const t of timed) {
-    if (t.startMin > cursor) {
-      blocks.push({ kind: "free", startMin: cursor, endMin: t.startMin, freeRows: 1 });
-    }
-    const hasAddr = useAddresses && !!t.event.address?.trim();
-    blocks.push({ kind: "event", event: t.event, eventRows: hasAddr ? 2 : 1 });
-    cursor = Math.max(cursor, t.endMin);
-  }
-  if (cursor < 24 * 60) {
-    blocks.push({ kind: "free", startMin: cursor, endMin: 24 * 60, freeRows: 1 });
-  }
-  if (blocks.length === 0) {
-    blocks.push({ kind: "free", startMin: 0, endMin: 24 * 60, freeRows: 1 });
-  }
-  return blocks;
-}
-
-function totalRows(blocks: PlanBlock[]): number {
-  return blocks.reduce(
-    (s, b) => s + (b.kind === "event" ? b.eventRows! : b.freeRows!),
-    0,
-  );
-}
-
-function distributeSplits(blocks: PlanBlock[], neededExtras: number): void {
-  if (neededExtras <= 0) return;
-  const freeBlocks = blocks.filter((b) => b.kind === "free");
-  if (freeBlocks.length === 0) return;
-  const totalFreeMin = freeBlocks.reduce((s, b) => s + (b.endMin! - b.startMin!), 0);
-  if (totalFreeMin <= 0) return;
-  let assigned = 0;
-  for (let i = 0; i < freeBlocks.length; i++) {
-    const b = freeBlocks[i];
-    const share = (b.endMin! - b.startMin!) / totalFreeMin;
-    const extra =
-      i === freeBlocks.length - 1
-        ? neededExtras - assigned
-        : Math.round(share * neededExtras);
-    b.freeRows! += Math.max(0, extra);
-    assigned += extra;
-  }
-  // Cap each free block at its minute count (don't split 10min into 30 rows).
-  for (const b of freeBlocks) {
-    const maxSplits = Math.max(1, b.endMin! - b.startMin!);
-    if (b.freeRows! > maxSplits) b.freeRows = maxSplits;
-  }
-}
-
-function computeRowPlan(events: CalendarEvent[], H: number): RowPlan {
-  const timed = events
+/** Termine eines Tages auf ihren Minuten-Bereich abbilden (ganztägige raus). */
+function timedEventsOf(events: CalendarEvent[]): TimedEvent[] {
+  return events
     .filter((e) => e.duration !== "allday")
     .map((e) => {
       const startMin = toMinutes(e.startTime);
-      const endMin = Math.min(24 * 60, startMin + durationMinutes(e.duration, e.customDurationMinutes));
+      const endMin = Math.min(24 * 60, startMin + Math.max(1, durationMinutes(e.duration, e.customDurationMinutes)));
       return { event: e, startMin, endMin };
     })
     .sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
-
-  const effectiveH = Math.max(0, H);
-
-  // Step 1: try with addresses
-  let blocks = buildBlocks(timed, true);
-  let T = totalRows(blocks);
-
-  if (effectiveH > 0) {
-    const targetMin = Math.ceil(effectiveH / MAX_ROW_PX); // need ≥ this many rows so base ≤ MAX
-    const targetMax = Math.max(1, Math.floor(effectiveH / MIN_ROW_PX)); // at most this before rows shrink below MIN
-    const targetT = Math.max(T, Math.min(targetMin, targetMax));
-    distributeSplits(blocks, targetT - T);
-    T = totalRows(blocks);
-  }
-
-  let base = effectiveH > 0 ? effectiveH / Math.max(1, T) : MIN_ROW_PX;
-  let droppedAddresses = false;
-
-  // Step 2: if still too tight (rows would shrink below MIN), drop addresses and re-split
-  if (effectiveH > 0 && base < MIN_ROW_PX) {
-    droppedAddresses = true;
-    blocks = buildBlocks(timed, false);
-    T = totalRows(blocks);
-    const targetMin = Math.ceil(effectiveH / MAX_ROW_PX);
-    const targetMax = Math.max(1, Math.floor(effectiveH / MIN_ROW_PX));
-    const targetT = Math.max(T, Math.min(targetMin, targetMax));
-    distributeSplits(blocks, targetT - T);
-    T = totalRows(blocks);
-    base = effectiveH / Math.max(1, T);
-  }
-
-  const rows: RowPlanEntry[] = [];
-  for (const b of blocks) {
-    if (b.kind === "event") {
-      const n = b.eventRows!;
-      if (n === 1) {
-        rows.push({ kind: "event", event: b.event!, position: "only" });
-      } else {
-        rows.push({ kind: "event", event: b.event!, position: "top" });
-        rows.push({ kind: "event", event: b.event!, position: "bottom" });
-      }
-    } else {
-      const n = Math.max(1, b.freeRows!);
-      const span = (b.endMin! - b.startMin!) / n;
-      for (let i = 0; i < n; i++) {
-        rows.push({
-          kind: "free",
-          startMin: b.startMin! + i * span,
-          endMin: b.startMin! + (i + 1) * span,
-        });
-      }
-    }
-  }
-
-  return { rows, droppedAddresses };
 }
 
 /**
- * Zeitbereich (startMin/endMin) je Raster-Zeile eines RowPlan. Die Zeilen sind
- * im Grid gleich hoch (`minmax(0,1fr)`) — diese Karte verbindet die optische
- * Zeilen-Position mit der tatsächlichen Uhrzeit. Snap (Pointer→Zeit) und das
- * Drag-Markier-Band (Zeit→Position) teilen sich diese Karte, sonst driftet das
- * Band von der gehoverten Zeile weg (159b).
+ * Effektives Stunden-Fenster (in Minuten) für die Tage-Ansicht. Geht vom
+ * eingestellten Fenster aus und dehnt sich automatisch so weit, dass jeder
+ * Termin/Zeitblock außerhalb vollständig sichtbar wird (Aufgabe 482, Punkt 3).
+ * Gedehnte Kanten werden auf 30-Min-Grenzen gerundet, damit das Raster sauber bleibt.
  */
-function planRowTimes(plan: RowPlan): { startMin: number; endMin: number }[] {
-  const rowTimes: { startMin: number; endMin: number }[] = [];
-  for (const row of plan.rows) {
-    if (row.kind === "free") {
-      rowTimes.push({ startMin: row.startMin, endMin: row.endMin });
-    } else {
-      const ev = row.event;
-      const evStart = toMinutes(ev.startTime);
-      const evEnd = Math.min(24 * 60, evStart + durationMinutes(ev.duration, ev.customDurationMinutes));
-      if (row.position === "only") rowTimes.push({ startMin: evStart, endMin: evEnd });
-      else if (row.position === "top") rowTimes.push({ startMin: evStart, endMin: (evStart + evEnd) / 2 });
-      else rowTimes.push({ startMin: (evStart + evEnd) / 2, endMin: evEnd });
-    }
+function computeDaysWindow(
+  startHour: number,
+  endHour: number,
+  bounds: { startMin: number; endMin: number }[],
+): { startMin: number; endMin: number } {
+  let startMin = startHour * 60;
+  let endMin = endHour * 60;
+  for (const b of bounds) {
+    if (b.startMin < startMin) startMin = b.startMin;
+    if (b.endMin > endMin) endMin = b.endMin;
   }
-  return rowTimes;
+  startMin = Math.max(0, Math.floor(startMin / SLOT_MIN) * SLOT_MIN);
+  endMin = Math.min(24 * 60, Math.ceil(endMin / SLOT_MIN) * SLOT_MIN);
+  if (endMin <= startMin) { startMin = 0; endMin = 24 * 60; } // Sicherheitsnetz
+  return { startMin, endMin };
 }
 
 /**
- * Pointer-Y → 15-Min-Slot, abgeleitet aus der tatsächlich gehoverten Raster-Zeile.
- * Findet die Zeile unter dem Zeiger (gleich hohe Zeilen) und interpoliert innerhalb
- * ihres Zeitbereichs, statt global-linear über 0..1440 zu rechnen.
+ * Überlappende Termine in nebeneinanderliegende Spuren legen (Intervall-Partition).
+ * Jeder Termin bekommt `lane` (Spalten-Index) und `lanes` (Spaltenzahl seines
+ * Überlapp-Clusters) — daraus ergeben sich Breite/Position der Pille auf der Leiste.
  */
-function snapPointerToRowSlot(
+function assignLanes(timed: TimedEvent[]): { ev: TimedEvent; lane: number; lanes: number }[] {
+  const out: { ev: TimedEvent; lane: number; lanes: number }[] = [];
+  let cluster: { ev: TimedEvent; lane: number }[] = [];
+  let clusterEnd = -1;
+  const flush = () => {
+    const lanes = cluster.reduce((m, c) => Math.max(m, c.lane + 1), 1);
+    for (const c of cluster) out.push({ ev: c.ev, lane: c.lane, lanes });
+    cluster = [];
+    clusterEnd = -1;
+  };
+  for (const ev of timed) {
+    if (cluster.length > 0 && ev.startMin >= clusterEnd) flush();
+    const used = new Set(cluster.filter((c) => c.ev.endMin > ev.startMin).map((c) => c.lane));
+    let lane = 0;
+    while (used.has(lane)) lane++;
+    cluster.push({ ev, lane });
+    clusterEnd = Math.max(clusterEnd, ev.endMin);
+  }
+  if (cluster.length > 0) flush();
+  return out;
+}
+
+/** Pointer-Y → 30-Min-Slot, linear auf dem sichtbaren Stunden-Fenster. */
+function snapPointerToWindow(
   pointerY: number,
   rect: { top: number; height: number },
-  rowTimes: { startMin: number; endMin: number }[],
+  windowStartMin: number,
+  windowEndMin: number,
 ): { startMin: number; endMin: number } {
-  const N = rowTimes.length;
-  if (rect.height <= 0 || N === 0) return { startMin: 0, endMin: 15 };
+  const range = Math.max(1, windowEndMin - windowStartMin);
+  if (rect.height <= 0) return { startMin: windowStartMin, endMin: windowStartMin + SLOT_MIN };
   const ratio = Math.max(0, Math.min(1, (pointerY - rect.top) / rect.height));
-  const rf = ratio * N;
-  let idx = Math.floor(rf);
-  if (idx >= N) idx = N - 1;
-  if (idx < 0) idx = 0;
-  const frac = Math.max(0, Math.min(1, rf - idx));
-  const row = rowTimes[idx];
-  const raw = row.startMin + frac * (row.endMin - row.startMin);
-  const snapped = Math.floor(raw / 15) * 15;
-  const clamped = Math.min(24 * 60 - 15, Math.max(0, snapped));
-  return { startMin: clamped, endMin: clamped + 15 };
-}
-
-/**
- * Uhrzeit (Minute im Tag) → vertikale Position 0..1 in der Tagesspalte.
- * Umkehrung von snapPointerToRowSlot — positioniert das Drag-Markier-Band über
- * der gehoverten Zeile statt an der global-linearen Zeit-Position.
- */
-function minuteToRowFraction(min: number, rowTimes: { startMin: number; endMin: number }[]): number {
-  const N = rowTimes.length;
-  if (N === 0) return 0;
-  for (let i = 0; i < N; i++) {
-    const r = rowTimes[i];
-    if (min < r.endMin || i === N - 1) {
-      const span = r.endMin - r.startMin;
-      const f = span > 0 ? Math.max(0, Math.min(1, (min - r.startMin) / span)) : 0;
-      return (i + f) / N;
-    }
-  }
-  return 1;
+  const raw = windowStartMin + ratio * range;
+  const snapped = Math.round(raw / SLOT_MIN) * SLOT_MIN;
+  const clamped = Math.min(24 * 60 - SLOT_MIN, Math.max(0, snapped));
+  return { startMin: clamped, endMin: clamped + SLOT_MIN };
 }
 
 function useElementHeight<T extends HTMLElement>(
@@ -567,11 +450,14 @@ function useElementHeight<T extends HTMLElement>(
   return h;
 }
 
-interface DayRowStackProps {
+interface DayTimeColumnProps {
   events: CalendarEvent[];
   onSelectEvent: (ev: CalendarEvent) => void;
   onClickFreeSlot?: (startMin: number, endMin: number) => void;
   height: number;
+  /** sichtbares Stunden-Fenster (in Minuten) — bereits auto-erweitert in DaysView */
+  windowStartMin: number;
+  windowEndMin: number;
   freeLabel: string;
   density?: "normal" | "compact";
   timeBlocks?: TimeBlock[];
@@ -581,21 +467,22 @@ interface DayRowStackProps {
   dateStr: string;
 }
 
-/** 1085 — Drag-fähige Event-Pille. Nutzt useDraggable mit Long-Press-Activation. */
+/** Drag-fähige Event-Pille — absolut auf der Zeitleiste positioniert (Aufgabe 482). */
 interface DraggableEventPillProps {
   event: CalendarEvent;
   dateStr: string;
-  position: "top" | "bottom" | "only";
   compact: boolean;
   onSelectEvent: (ev: CalendarEvent) => void;
-  evTc: ReturnType<typeof tbColor> | null;
-  evTbHex: boolean;
+  /** Lage auf der Leiste (px / %) */
+  topPx: number;
+  heightPx: number;
+  leftPct: number;
+  widthPct: number;
 }
 
-function DraggableEventPill({ event, dateStr, position, compact, onSelectEvent, evTc, evTbHex }: DraggableEventPillProps) {
-  // Drag nur am Top/Only-Row aktiv — Bottom-Row (Adresse) bleibt klick-only.
+function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, heightPx, leftPct, widthPct }: DraggableEventPillProps) {
   // 159c: fremde/synthetische Termine bleiben klick-only (kein scheinbarer Drag).
-  const enableDrag = (position === "top" || position === "only") && isDraggableOwnEvent(event.id);
+  const enableDrag = isDraggableOwnEvent(event.id);
   const dragId = `event:${event.id}:${dateStr}`;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: dragId,
@@ -603,172 +490,179 @@ function DraggableEventPill({ event, dateStr, position, compact, onSelectEvent, 
     disabled: !enableDrag,
   });
 
-  const isTop = position === "top" || position === "only";
-  const isBottom = position === "bottom" || position === "only";
-  const cornerClass = `${isTop ? "rounded-t-md" : ""} ${isBottom ? "rounded-b-md mb-0.5" : ""}`;
+  const hasAddr = !!event.address?.trim();
+  const showTime = heightPx >= 26;
+  const showAddr = hasAddr && !compact && heightPx >= 42;
 
   return (
-    <div className={`relative ${evTc && !evTbHex ? evTc.bgFaint : ""}`} style={evTc && evTbHex ? evTc.styleFaint : undefined}>
-      <button
-        ref={enableDrag ? setNodeRef : undefined}
-        {...(enableDrag ? attributes : {})}
-        {...(enableDrag ? listeners : {})}
-        onClick={() => onSelectEvent(event)}
-        className={`w-full h-full flex items-center ${compact ? "px-1.5 gap-1" : "px-2 gap-2"} text-start text-white ${colorBgClass(event.color)} ${cornerClass} overflow-hidden focus:outline-none focus:ring-2 focus:ring-white/40 ${enableDrag ? "touch-none" : ""}`}
-        style={{ ...colorStyle(event.color), zIndex: 1, opacity: isDragging ? 0.4 : 1 }}
-      >
-        {position === "top" || position === "only" ? (
-          <>
-            {!compact && (
-              <span className="text-[10px] font-semibold opacity-80 shrink-0 tabular-nums">
-                {event.startTime}
-              </span>
-            )}
-            <span className={`truncate font-semibold ${compact ? "text-[10px]" : "text-xs sm:text-sm"}`}>
-              {event.title}
-            </span>
-          </>
-        ) : (
-          <span className={`truncate opacity-90 ${compact ? "text-[9px] ps-1" : "text-[11px] ps-2"}`}>
-            📍 {event.address}
-          </span>
+    <button
+      ref={enableDrag ? setNodeRef : undefined}
+      {...(enableDrag ? attributes : {})}
+      {...(enableDrag ? listeners : {})}
+      onClick={() => onSelectEvent(event)}
+      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start text-white ${colorBgClass(event.color)} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${enableDrag ? "touch-none" : ""}`}
+      style={{
+        top: topPx, height: heightPx, insetInlineStart: `${leftPct}%`, width: `calc(${widthPct}% - 2px)`,
+        ...colorStyle(event.color), zIndex: 2, opacity: isDragging ? 0.4 : 1,
+      }}
+    >
+      <span className={`flex items-baseline gap-1 min-w-0 leading-tight ${compact ? "text-[10px]" : "text-[11px] sm:text-xs"}`}>
+        {showTime && !compact && (
+          <span className="font-semibold opacity-80 shrink-0 tabular-nums">{event.startTime}</span>
         )}
-      </button>
+        <span className="truncate font-semibold">{event.title}</span>
+      </span>
+      {showAddr && (
+        <span className="truncate opacity-90 text-[10px] leading-tight">📍 {event.address}</span>
+      )}
+    </button>
+  );
+}
+
+/** Stunden-Beschriftung links neben den Tagesspalten (geteilt über alle Spalten). */
+function TimeGutter({ windowStartMin, windowEndMin, height }: { windowStartMin: number; windowEndMin: number; height: number }) {
+  const range = windowEndMin - windowStartMin;
+  if (height <= 0 || range <= 0) return <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />;
+  const pxPerMin = height / range;
+  const hourPx = 60 * pxPerMin;
+  const labelStep = Math.max(1, Math.ceil(MIN_LABEL_GAP_PX / Math.max(1, hourPx)));
+  const firstHour = Math.ceil(windowStartMin / 60);
+  const labels: number[] = [];
+  for (let h = firstHour; h * 60 <= windowEndMin; h++) {
+    if ((h - firstHour) % labelStep === 0) labels.push(h);
+  }
+  return (
+    <div className="shrink-0 relative" style={{ width: TIME_GUTTER_W, height }} aria-hidden="true">
+      {labels.map((h) => (
+        <span
+          key={h}
+          className="absolute end-1 text-[10px] leading-none tabular-nums text-fg-muted"
+          style={{ top: Math.max(0, (h * 60 - windowStartMin) * pxPerMin) }}
+        >
+          {String(h).padStart(2, "0")}
+        </span>
+      ))}
     </div>
   );
 }
 
-function DayRowStack({
+function DayTimeColumn({
   events,
   onSelectEvent,
   onClickFreeSlot,
   height,
+  windowStartMin,
+  windowEndMin,
   freeLabel,
   density = "normal",
   timeBlocks,
   dragHoverSlot,
   dateStr,
-}: DayRowStackProps) {
-  const plan = useMemo(() => computeRowPlan(events, height), [events, height]);
+}: DayTimeColumnProps) {
+  const range = windowEndMin - windowStartMin;
+  const timed = useMemo(() => timedEventsOf(events), [events]);
+  const laid = useMemo(() => assignLanes(timed), [timed]);
 
-  // Compute time-block grid overlays
-  const tbOverlays = useMemo(() => {
-    if (!timeBlocks || timeBlocks.length === 0 || plan.rows.length === 0) return [];
-    // Build time range for each row
-    const rowTimes = planRowTimes(plan);
-    // For each timeBlock, find overlapping row range
-    return timeBlocks.map((tb) => {
-      const tbStart = toMinutes(tb.startTime);
-      const tbEnd = toMinutes(tb.endTime);
-      let firstRow = -1;
-      let lastRow = -1;
-      for (let r = 0; r < rowTimes.length; r++) {
-        if (rowTimes[r].endMin > tbStart && rowTimes[r].startMin < tbEnd) {
-          if (firstRow === -1) firstRow = r;
-          lastRow = r;
-        }
-      }
-      if (firstRow === -1) return null;
-      return { tb, gridRowStart: firstRow + 1, gridRowEnd: lastRow + 2 };
-    }).filter(Boolean) as { tb: TimeBlock; gridRowStart: number; gridRowEnd: number }[];
-  }, [timeBlocks, plan]);
-
-  // Map each row index to its covering TimeBlock (if any)
-  const rowTimeBlock = useMemo(() => {
-    const map = new Map<number, TimeBlock>();
-    for (const ov of tbOverlays) {
-      for (let r = ov.gridRowStart - 1; r < ov.gridRowEnd - 1; r++) {
-        map.set(r, ov.tb);
-      }
-    }
-    return map;
-  }, [tbOverlays]);
-
-  if (height <= 0 || plan.rows.length === 0) return null;
+  if (height <= 0 || range <= 0) return null;
   const compact = density === "compact";
+  const pxPerMin = height / range;
+  const yOf = (min: number) => (Math.max(windowStartMin, Math.min(windowEndMin, min)) - windowStartMin) * pxPerMin;
 
-  // 1085/159b — Drag-Hover-Highlight: Band über die 15-Min-Range, die der Drop
-  // ergeben würde. Position aus der gehoverten Raster-Zeile abgeleitet (gleiche
-  // Karte wie der Snap), damit das Band an der optisch angepeilten Zeile sitzt
-  // und nicht an einer global-linearen Zeit-Position daneben.
-  const hoverOverlay = (() => {
-    if (!dragHoverSlot) return null;
-    const rowTimes = planRowTimes(plan);
-    const topFrac = minuteToRowFraction(dragHoverSlot.startMin, rowTimes);
-    const botFrac = minuteToRowFraction(dragHoverSlot.endMin, rowTimes);
-    const minHPct = height > 0 ? (10 / height) * 100 : 2; // mind. ~10px sichtbar
-    const hPct = Math.max(minHPct, (botFrac - topFrac) * 100);
-    let topPct = topFrac * 100;
-    if (topPct + hPct > 100) topPct = Math.max(0, 100 - hPct);
+  // Covering time block at a given minute (last match wins — höhere Priorität liegt hinten).
+  const tbAt = (mid: number): TimeBlock | undefined => {
+    let found: TimeBlock | undefined;
+    for (const tb of timeBlocks ?? []) {
+      if (toMinutes(tb.startTime) <= mid && mid < toMinutes(tb.endTime)) found = tb;
+    }
+    return found;
+  };
+
+  // Zeitblock-Bänder als durchgehender Hintergrund mit einem Namens-Label.
+  const bands = (timeBlocks ?? [])
+    .map((tb) => {
+      const s = Math.max(toMinutes(tb.startTime), windowStartMin);
+      const e = Math.min(toMinutes(tb.endTime), windowEndMin);
+      if (e <= s) return null;
+      return { tb, top: yOf(s), height: (e - s) * pxPerMin };
+    })
+    .filter(Boolean) as { tb: TimeBlock; top: number; height: number }[];
+
+  // 30-Min-Raster-Zellen — gleichzeitig anklickbare freie Slots (Raster-Linien via border-t).
+  const cells: { start: number; end: number }[] = [];
+  for (let m = windowStartMin; m < windowEndMin; m += SLOT_MIN) {
+    cells.push({ start: m, end: Math.min(m + SLOT_MIN, windowEndMin) });
+  }
+
+  const hoverOverlay = dragHoverSlot ? (() => {
+    const top = yOf(dragHoverSlot.startMin);
+    const h = Math.max(8, (Math.min(dragHoverSlot.endMin, windowEndMin) - Math.max(dragHoverSlot.startMin, windowStartMin)) * pxPerMin);
     return (
       <div
         className="absolute start-0 end-0 bg-blue-500/30 border-y border-blue-400/70 pointer-events-none"
-        style={{ top: `${topPct}%`, height: `${hPct}%`, zIndex: 5 }}
+        style={{ top, height: h, zIndex: 5 }}
       />
     );
-  })();
+  })() : null;
 
   return (
-    <div
-      className="w-full h-full grid overflow-hidden relative"
-      style={{ gridTemplateRows: `repeat(${plan.rows.length}, minmax(0, 1fr))` }}
-    >
-      {plan.rows.map((row, i) => {
-        const tb = rowTimeBlock.get(i);
-        if (row.kind === "free") {
-          if (tb) {
-            // Row inside a time block — show block background + name
-            const interruptible = tb.isInterruptible;
-            const tc = tbColor(tb.color);
-            const isHex = tb.color?.startsWith("#");
-            return (
-              <button
-                key={i}
-                onClick={interruptible ? () => onClickFreeSlot?.(row.startMin, row.endMin) : undefined}
-                className={`flex items-center ${compact ? "px-1.5" : "px-3"} border-t overflow-hidden text-start transition-colors ${
-                  isHex ? "" : interruptible ? `${tc.bg} ${tc.text} hover:brightness-125 cursor-pointer` : `${tc.bgFaint} ${tc.textFaint} cursor-not-allowed opacity-80`
-                }`}
-                style={{
-                  fontSize: compact ? "10px" : "11px", lineHeight: 1,
-                  ...(isHex ? (interruptible ? tc.style : tc.styleFaint) : {}),
-                }}
-                disabled={!interruptible}
-              >
-                <span className="truncate">
-                  {formatMinuteOfDay(row.startMin)} – {formatMinuteOfDay(row.endMin)} · {tb.name}
-                </span>
-              </button>
-            );
-          }
-          return (
-            <button
-              key={i}
-              onClick={() => onClickFreeSlot?.(row.startMin, row.endMin)}
-              className={`flex items-center ${compact ? "px-1.5" : "px-3"} border-t border-gray-800/40 text-gray-500 italic hover:bg-gray-800/40 cursor-pointer overflow-hidden text-start transition-colors`}
-              style={{ fontSize: compact ? "10px" : "11px", lineHeight: 1 }}
-            >
-              <span className="truncate">
-                {formatMinuteOfDay(row.startMin)} – {formatMinuteOfDay(row.endMin)} · {freeLabel}
-              </span>
-            </button>
-          );
-        }
-        const ev = row.event;
-        const evTc = tb ? tbColor(tb.color) : null;
-        const evTbHex = !!tb?.color?.startsWith("#");
+    <div className="relative w-full overflow-hidden" style={{ height }}>
+      {/* Zeitblock-Bänder (Hintergrund) */}
+      {bands.map(({ tb, top, height: h }, i) => {
+        const tc = tbColor(tb.color);
+        const isHex = tb.color?.startsWith("#");
         return (
-          <DraggableEventPill
-            key={`${i}:${ev.id}`}
-            event={ev}
-            dateStr={dateStr}
-            position={row.position}
-            compact={compact}
-            onSelectEvent={onSelectEvent}
-            evTc={evTc}
-            evTbHex={evTbHex}
+          <div
+            key={`band:${tb.id}:${i}`}
+            className={`absolute start-0 end-0 overflow-hidden ${isHex ? "" : tc.bgFaint}`}
+            style={{ top, height: h, zIndex: 0, ...(isHex ? tc.styleFaint : {}) }}
+          >
+            <span className={`block truncate px-1.5 pt-0.5 text-[10px] leading-none ${isHex ? "" : tc.textFaint}`} style={isHex ? { color: tc.styleFaint.color } : undefined}>
+              {tb.name}
+            </span>
+          </div>
+        );
+      })}
+
+      {/* 30-Min-Raster + freie Slots */}
+      {cells.map(({ start, end }) => {
+        const mid = start + (end - start) / 2;
+        const tb = tbAt(mid);
+        const blocked = !!tb && !tb.isInterruptible;
+        const isHour = start % 60 === 0;
+        return (
+          <button
+            key={start}
+            onClick={blocked ? undefined : () => onClickFreeSlot?.(start, end)}
+            disabled={blocked}
+            aria-label={blocked ? undefined : `${freeLabel} ${formatMinuteOfDay(start)}`}
+            className={`absolute start-0 end-0 border-t ${isHour ? "border-line" : "border-gray-800/40"} ${
+              blocked ? "cursor-not-allowed" : "hover:bg-gray-500/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500"
+            }`}
+            style={{ top: yOf(start), height: (end - start) * pxPerMin, zIndex: 1 }}
           />
         );
       })}
+
+      {/* Termin-Pillen */}
+      {laid.map(({ ev, lane, lanes }) => {
+        const s = Math.max(ev.startMin, windowStartMin);
+        const e = Math.min(ev.endMin, windowEndMin);
+        const widthPct = 100 / lanes;
+        return (
+          <DraggableEventPill
+            key={ev.event.id}
+            event={ev.event}
+            dateStr={dateStr}
+            compact={compact}
+            onSelectEvent={onSelectEvent}
+            topPx={yOf(s)}
+            heightPx={Math.max(MIN_EVENT_PX, (e - s) * pxPerMin)}
+            leftPct={lane * widthPct}
+            widthPct={widthPct}
+          />
+        );
+      })}
+
       {hoverOverlay}
     </div>
   );
@@ -855,17 +749,25 @@ const DAYS_CONFIG_KEY = "aregoland_calendar_days_config";
 interface DaysConfig {
   count: number;          // 1–5
   selectedDays: number[]; // 0=Mo … 6=So (subset)
+  startHour: number;      // 0–23 — untere Kante des sichtbaren Stunden-Fensters
+  endHour: number;        // 1–24 — obere Kante (> startHour)
 }
 
-const DEFAULT_DAYS_CONFIG: DaysConfig = { count: 3, selectedDays: [0, 1, 2, 3, 4, 5, 6] };
+const DEFAULT_DAYS_CONFIG: DaysConfig = { count: 3, selectedDays: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24 };
 
 function loadDaysConfig(): DaysConfig {
   try {
     const raw = JSON.parse(localStorage.getItem(DAYS_CONFIG_KEY) ?? "null");
     if (raw && typeof raw.count === "number" && Array.isArray(raw.selectedDays)) {
+      // Stunden-Fenster: clampen + sicherstellen, dass end > start (sonst Default 0–24).
+      let startHour = typeof raw.startHour === "number" ? Math.max(0, Math.min(23, Math.round(raw.startHour))) : 0;
+      let endHour = typeof raw.endHour === "number" ? Math.max(1, Math.min(24, Math.round(raw.endHour))) : 24;
+      if (endHour <= startHour) { startHour = 0; endHour = 24; }
       return {
         count: Math.max(1, Math.min(5, raw.count)),
         selectedDays: raw.selectedDays.length > 0 ? raw.selectedDays : [0],
+        startHour,
+        endHour,
       };
     }
   } catch { /* ignore */ }
@@ -2137,18 +2039,17 @@ export default function CalendarScreen({
   } | null>(null);
 
   /**
-   * Pointer-Y → 15-Min-Slot, abgeleitet aus der gehoverten Raster-Zeile dieser
-   * Spalte (159b). `overData` liefert dieselbe Termin-Liste + Höhe wie der
-   * DayRowStack, daher ergibt computeRowPlan exakt dieselbe Zeilen-Karte — der
-   * Slot landet an der optisch angepeilten Zeile statt global-linear daneben.
+   * Pointer-Y → 30-Min-Slot, linear auf dem sichtbaren Stunden-Fenster dieser
+   * Spalte (Aufgabe 482). `overData` liefert die Fenster-Grenzen (windowStartMin/
+   * windowEndMin), die der DayTimeColumn ebenfalls nutzt — Drop landet exakt auf
+   * der angepeilten Raster-Position.
    */
   const computeSnappedSlot = (
     pointerY: number,
     rect: { top: number; height: number },
-    overData: { events?: CalendarEvent[]; planHeight?: number } | undefined,
+    overData: { windowStartMin?: number; windowEndMin?: number } | undefined,
   ): { startMin: number; endMin: number } => {
-    const plan = computeRowPlan(overData?.events ?? [], overData?.planHeight ?? rect.height);
-    return snapPointerToRowSlot(pointerY, rect, planRowTimes(plan));
+    return snapPointerToWindow(pointerY, rect, overData?.windowStartMin ?? 0, overData?.windowEndMin ?? 24 * 60);
   };
 
   const handleEventDragStart = useCallback((_e: DragStartEvent) => {
@@ -2157,7 +2058,7 @@ export default function CalendarScreen({
   }, []);
 
   const handleEventDragMove = useCallback((e: DragMoveEvent) => {
-    const overData = e.over?.data?.current as { dateStr?: string; events?: CalendarEvent[]; planHeight?: number } | undefined;
+    const overData = e.over?.data?.current as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
     const dateStr = overData?.dateStr;
     if (!dateStr || !e.over) {
       setDragOverDate(null);
@@ -2173,7 +2074,7 @@ export default function CalendarScreen({
 
   const handleEventDragEnd = useCallback((e: DragEndEvent) => {
     const dragData = e.active.data?.current as { eventId?: string; instanceDate?: string } | undefined;
-    const overData = e.over?.data?.current as { dateStr?: string; events?: CalendarEvent[]; planHeight?: number } | undefined;
+    const overData = e.over?.data?.current as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
     setDragOverDate(null);
     setDragHoverSlot(null);
     if (!dragData?.eventId || !dragData.instanceDate || !overData?.dateStr || !e.over) return;
@@ -2611,6 +2512,57 @@ export default function CalendarScreen({
                     </button>
                   ))}
                 </>
+              )}
+
+              {/* Sichtbares Stunden-Fenster (Aufgabe 482) */}
+              <div className="border-t border-gray-700 my-1" />
+              <div className="text-[10px] font-bold text-gray-500 uppercase px-2 pb-1">{t('calendar.daysHours')}</div>
+              <div className="flex items-center gap-2 px-2 pb-1">
+                <select
+                  aria-label={t('calendar.from')}
+                  value={daysConfig.startHour}
+                  onChange={(e) => {
+                    const startHour = Number(e.target.value);
+                    const endHour = Math.max(startHour + 1, daysConfig.endHour);
+                    const cfg = { ...daysConfig, startHour, endHour };
+                    setDaysConfig(cfg);
+                    saveDaysConfig(cfg);
+                  }}
+                  className="flex-1 min-w-0 bg-gray-700 text-gray-200 text-xs rounded-lg px-2 min-h-[44px] select-chevron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  {Array.from({ length: 24 }, (_, h) => h).map((h) => (
+                    <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
+                  ))}
+                </select>
+                <span className="text-xs text-gray-500" aria-hidden="true">–</span>
+                <select
+                  aria-label={t('calendar.to')}
+                  value={daysConfig.endHour}
+                  onChange={(e) => {
+                    const endHour = Number(e.target.value);
+                    const startHour = Math.min(endHour - 1, daysConfig.startHour);
+                    const cfg = { ...daysConfig, startHour, endHour };
+                    setDaysConfig(cfg);
+                    saveDaysConfig(cfg);
+                  }}
+                  className="flex-1 min-w-0 bg-gray-700 text-gray-200 text-xs rounded-lg px-2 min-h-[44px] select-chevron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  {Array.from({ length: 24 }, (_, i) => i + 1).map((h) => (
+                    <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
+                  ))}
+                </select>
+              </div>
+              {(daysConfig.startHour !== 0 || daysConfig.endHour !== 24) && (
+                <button
+                  onClick={() => {
+                    const cfg = { ...daysConfig, startHour: 0, endHour: 24 };
+                    setDaysConfig(cfg);
+                    saveDaysConfig(cfg);
+                  }}
+                  className="w-full text-start px-2 py-1.5 text-[11px] text-blue-400 hover:text-blue-300 rounded-lg hover:bg-gray-700 transition-colors"
+                >
+                  {t('calendar.daysHoursReset')}
+                </button>
               )}
 
               <button
@@ -3371,18 +3323,18 @@ function MonthView({
 
 /** 1085 — Tagsspalte mit useDroppable, damit der ganze Bereich Drop-Target ist und die Pointer-Y-Berechnung über `over.rect` läuft. */
 function DroppableDayColumn({
-  dateStr, isToday, children, dragOverActive, events, planHeight,
+  dateStr, isToday, children, dragOverActive, windowStartMin, windowEndMin,
 }: {
   dateStr: string;
   isToday: boolean;
   children: React.ReactNode;
   dragOverActive: boolean;
-  /** 159b — gleiche Termin-Liste + Höhe wie DayRowStack, damit der Drop-Handler
-   * dieselbe Raster-Zeilen-Karte rekonstruieren kann (Snap = optische Zeile). */
-  events: CalendarEvent[];
-  planHeight: number;
+  /** Aufgabe 482 — sichtbares Stunden-Fenster, damit der Drop-Handler linear
+   * auf dieselbe Raster-Position snappt wie die DayTimeColumn darstellt. */
+  windowStartMin: number;
+  windowEndMin: number;
 }) {
-  const { setNodeRef } = useDroppable({ id: `day-col:${dateStr}`, data: { dateStr, events, planHeight } });
+  const { setNodeRef } = useDroppable({ id: `day-col:${dateStr}`, data: { dateStr, windowStartMin, windowEndMin } });
   return (
     <div
       ref={setNodeRef}
@@ -3421,15 +3373,42 @@ function DaysView({
     [anchor, config.count, config.selectedDays],
   );
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const containerHeight = useElementHeight(containerRef);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const gridHeight = useElementHeight(gridRef);
+
+  // Pro sichtbarem Tag: getimte Termine + an diesem Tag geltende Zeitblöcke.
+  const perDay = useMemo(() => visibleDates.map((d) => {
+    const ds = toDateStr(d);
+    const dayEvs = eventsMap.get(ds) ?? [];
+    const timed = dayEvs.filter((e) => e.duration !== "allday").sort((a, b) => a.startTime.localeCompare(b.startTime));
+    const dayOfWeek = weekdayMon(d);
+    const dayTbs = timeBlocks?.filter((tb) => {
+      if (!tb.daysOfWeek.includes(dayOfWeek)) return false;
+      if (tb.exceptions?.some((ex) => ds >= ex.startDate && ds <= ex.endDate)) return false;
+      return true;
+    });
+    return { d, ds, isToday: ds === todayStr, timed, dayTbs };
+  }), [visibleDates, eventsMap, timeBlocks, todayStr]);
+
+  // Effektives Stunden-Fenster: eingestelltes Fenster, auto-erweitert um alle
+  // Termine/Zeitblöcke, die außerhalb liegen (Aufgabe 482, Punkt 2+3). Gilt für
+  // alle Spalten gemeinsam, damit eine durchgehende Zeitleiste entsteht.
+  const windowMin = useMemo(() => {
+    const bounds: { startMin: number; endMin: number }[] = [];
+    for (const day of perDay) {
+      for (const te of timedEventsOf(day.timed)) bounds.push({ startMin: te.startMin, endMin: te.endMin });
+      for (const tb of day.dayTbs ?? []) bounds.push({ startMin: toMinutes(tb.startTime), endMin: toMinutes(tb.endTime) });
+    }
+    return computeDaysWindow(config.startHour, config.endHour, bounds);
+  }, [perDay, config.startHour, config.endHour]);
 
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Horizontal column layout */}
-      <div ref={containerRef} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {/* Column headers row */}
         <div className="shrink-0 flex flex-row">
+          <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
           {/* Day column headers */}
           {visibleDates.map((d) => {
             const ds = toDateStr(d);
@@ -3451,6 +3430,7 @@ function DaysView({
         {/* Birthday banner row */}
         {visibleDates.some((d) => (birthdaysMap.get(toDateStr(d)) ?? []).length > 0) && (
           <div className="shrink-0 flex flex-row border-b border-pink-500/20 bg-pink-500/5">
+            <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const dayBds = birthdaysMap.get(ds) ?? [];
@@ -3480,6 +3460,7 @@ function DaysView({
         {/* All-day row (if any day has all-day events) */}
         {visibleDates.some((d) => (eventsMap.get(toDateStr(d)) ?? []).some((e) => e.duration === "allday")) && (
           <div className="shrink-0 flex flex-row border-b border-gray-800/60">
+            <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const allDay = (eventsMap.get(ds) ?? []).filter((e) => e.duration === "allday");
@@ -3517,44 +3498,33 @@ function DaysView({
           </div>
         )}
 
-        {/* Time grid + day columns */}
-        <div className="flex-1 min-h-0 flex flex-row overflow-y-auto">
-          {/* Day columns with timed events */}
-          {visibleDates.map((d) => {
-            const ds = toDateStr(d);
-            const dayEvs = eventsMap.get(ds) ?? [];
-            const timed = dayEvs.filter((e) => e.duration !== "allday").sort((a, b) => a.startTime.localeCompare(b.startTime));
-            const stackH = Math.max(0, containerHeight - 56);
-            const dayOfWeek = weekdayMon(d);
-            const dayTbs = timeBlocks?.filter((tb) => {
-              if (!tb.daysOfWeek.includes(dayOfWeek)) return false;
-              if (tb.exceptions?.some(ex => ds >= ex.startDate && ds <= ex.endDate)) return false;
-              return true;
-            });
-
-            return (
-              <DroppableDayColumn
-                key={ds}
-                dateStr={ds}
-                isToday={ds === todayStr}
-                dragOverActive={dragOverDate === ds}
+        {/* Time grid: shared hour gutter + day columns on one linear axis */}
+        <div ref={gridRef} className="flex-1 min-h-0 flex flex-row overflow-hidden">
+          <TimeGutter windowStartMin={windowMin.startMin} windowEndMin={windowMin.endMin} height={gridHeight} />
+          {perDay.map(({ ds, isToday, timed, dayTbs }) => (
+            <DroppableDayColumn
+              key={ds}
+              dateStr={ds}
+              isToday={isToday}
+              dragOverActive={dragOverDate === ds}
+              windowStartMin={windowMin.startMin}
+              windowEndMin={windowMin.endMin}
+            >
+              <DayTimeColumn
                 events={timed}
-                planHeight={stackH}
-              >
-                <DayRowStack
-                  events={timed}
-                  onSelectEvent={onSelectEvent}
-                  onClickFreeSlot={onClickFreeSlot ? (startMin, endMin) => onClickFreeSlot(ds, startMin, endMin) : undefined}
-                  height={stackH}
-                  freeLabel={t('calendar.free')}
-                  density={config.count === 1 ? "normal" : "compact"}
-                  timeBlocks={dayTbs}
-                  dateStr={ds}
-                  dragHoverSlot={dragOverDate === ds ? dragHoverSlot ?? null : null}
-                />
-              </DroppableDayColumn>
-            );
-          })}
+                onSelectEvent={onSelectEvent}
+                onClickFreeSlot={onClickFreeSlot ? (startMin, endMin) => onClickFreeSlot(ds, startMin, endMin) : undefined}
+                height={gridHeight}
+                windowStartMin={windowMin.startMin}
+                windowEndMin={windowMin.endMin}
+                freeLabel={t('calendar.free')}
+                density={config.count === 1 ? "normal" : "compact"}
+                timeBlocks={dayTbs}
+                dateStr={ds}
+                dragHoverSlot={dragOverDate === ds ? dragHoverSlot ?? null : null}
+              />
+            </DroppableDayColumn>
+          ))}
         </div>
       </div>
     </div>
