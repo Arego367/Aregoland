@@ -15,6 +15,7 @@ import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscription
 import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
+import { sendGuardianDelivery, calendarDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -404,6 +405,22 @@ export async function approveCalendarSubscriptionForChild(args: {
         timestamp: ts,
       }),
     });
+    // 483h: Kein Server-Offline-Puffer mehr (guardian_settings_sync). Die Freigabe
+    // wird lokal gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf +
+    // Backoff) ans Kind geschickt, bis es quittiert — auch wenn es offline ist.
+    if (res.ok) {
+      sendGuardianDelivery(childId, calendarDeliveryKey(spaceId), {
+        type: "child_calendar_sub_approved",
+        parent_id: identity.deviceId,
+        child_id: childId,
+        space_id: spaceId,
+        space_name_encrypted: spaceNameEncrypted,
+        ...(spaceName ? { space_name: spaceName } : {}),
+        parent_public_key_jwk: identity.publicKeyJwk,
+        signature: sig,
+        timestamp: ts,
+      });
+    }
     // 368l: Raum-Namen NUR lokal + geräte-synchron festhalten (Server hält nur
     // Art + Datum, 368g). JOIN über die Server-Audit-ID.
     if (res.ok && spaceName) {

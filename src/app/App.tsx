@@ -101,6 +101,7 @@ import {
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/call-permits";
+import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { sendMessageWakeup, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
@@ -474,6 +475,10 @@ export default function App() {
   // nötig. Backoff (30s → ~17min, gedeckelt) verhindert Spam. Hat ein neuer Widerruf
   // den Puffer befüllt, läuft der Treiber beim nächsten Tick ohnehin wieder an; der
   // Sofort-Versuch passiert direkt in notifyContactRevoked.
+  // 483h: Derselbe Backoff-Treiber stellt auch die gehaltenen Verwalter→Kind-
+  // Zustellungen (guardian-delivery-outbox: Einstellungen/Kontakte/Kalender) erneut
+  // zu — ein konsistenter Weck-Ruf-+-Backoff-Pfad für ALLE P2P-Zustellungen ohne
+  // Server-Speicher. Der Backoff wächst nur, solange irgendetwas offen ist.
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -481,8 +486,13 @@ export default function App() {
     const MAX_DELAY = 17 * 60_000;
     const tick = () => {
       if (cancelled) return;
-      if (!hasPendingContactRevokes()) { delay = 30_000; }
-      else { void flushPendingContactRevokes(); delay = Math.min(delay * 2, MAX_DELAY); }
+      const hasWork = hasPendingContactRevokes() || hasGuardianDeliveries();
+      if (!hasWork) { delay = 30_000; }
+      else {
+        void flushPendingContactRevokes();
+        flushGuardianDeliveries();
+        delay = Math.min(delay * 2, MAX_DELAY);
+      }
       timer = setTimeout(tick, delay);
     };
     // Erster Lauf kurz nach Start, sobald der Inbox-WS stehen kann.

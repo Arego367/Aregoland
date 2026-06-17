@@ -51,7 +51,8 @@
  *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
  *  GET  /child-settings/audit/:child_id  → Audit-Log abrufen (Verwalter + Kind ab FSK 12)
  *  POST /child-settings/self-determination → Kind ab FSK 16 deaktiviert Verwalter-Zugriff
- *  GET  /child-settings/pending/:child_id → Ausstehende Sync-Einträge abholen + löschen
+ *  (483h: GET /child-settings/pending entfernt — kein Server-Offline-Puffer mehr;
+ *   Verwalter→Kind-Zustellung läuft P2P Hold-und-Pull, guardian-delivery-outbox.ts)
  *  GET  /child-settings/export/:child_id  → DSGVO Art. 20 Datenexport
  *  DELETE /child-settings/data/:child_id  → DSGVO Art. 17 Löschung ohne Vorbehalt
  *
@@ -424,11 +425,10 @@ async function initDb() {
   // Tabellen umbenennen, dann Spalten umbenennen — vor CREATE TABLE IF NOT EXISTS,
   // sonst kollidiert die neue Definition mit der alten Tabelle.
   try { db.run(`ALTER TABLE verwalter_audit_log RENAME TO guardian_audit_log`); } catch {}
-  try { db.run(`ALTER TABLE verwalter_settings_sync RENAME TO guardian_settings_sync`); } catch {}
   try { db.run(`ALTER TABLE guardian_audit_log RENAME COLUMN verwalter_id TO guardian_id`); } catch {}
   try { db.run(`ALTER TABLE guardian_audit_log RENAME COLUMN kind_id TO child_id`); } catch {}
-  try { db.run(`ALTER TABLE guardian_settings_sync RENAME COLUMN verwalter_id TO guardian_id`); } catch {}
-  try { db.run(`ALTER TABLE guardian_settings_sync RENAME COLUMN kind_id TO child_id`); } catch {}
+  // 483h: guardian_settings_sync ist ausgebaut — die früheren RENAME-Migrationen
+  // dafür entfallen (die Tabelle wird unten ohnehin per DROP abgeräumt).
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_1 TO guardian_1`); } catch {}
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_2 TO guardian_2`); } catch {}
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_einstellungen_erlaubt TO guardian_settings_allowed`); } catch {}
@@ -754,18 +754,11 @@ async function initDb() {
     )
   `);
 
-  // Verwalter-Settings-Sync (Offline-Queue, sofort nach Abholung löschen — VG-1)
-  db.run(`
-    CREATE TABLE IF NOT EXISTS guardian_settings_sync (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      child_id TEXT NOT NULL,
-      guardian_id TEXT NOT NULL,
-      settings_kategorie TEXT NOT NULL,
-      payload_encrypted TEXT NOT NULL,
-      erstellt_am TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (child_id) REFERENCES user_auth(device_id)
-    )
-  `);
+  // 483h: Verwalter-Settings-Sync (guardian_settings_sync) ENTFERNT — der Server
+  // puffert keine Verwalter→Kind-Zustellungen mehr (eiserne Regel). Bestands-DBs
+  // mit der Tabelle räumen wir aktiv ab; der Ersatz ist die lokale Hold-und-Pull-
+  // Outbox auf dem Verwalter-Gerät (guardian-delivery-outbox.ts, Inbox-Relay).
+  try { db.run(`DROP TABLE IF EXISTS guardian_settings_sync`); } catch {}
   // Pending child_profile_sync — SQLite-Buffer bis ACK (max 48h TTL)
   db.run(`
     CREATE TABLE IF NOT EXISTS pending_child_sync (
@@ -2075,7 +2068,7 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // Aufgabe 1226a: Replica-Bookkeeping des Geräts mit weg.
   try { db.run(`DELETE FROM user_cloud_file_replicas WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
-  try { db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
+  // 483h: guardian_settings_sync ist ausgebaut — beim Konto-Reset nichts mehr zu löschen.
   try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [deviceId, deviceId, deviceId]); } catch {}
   try { db.run(`DELETE FROM pending_call_permits WHERE contact_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [deviceId]); } catch {}
@@ -4372,9 +4365,7 @@ function runMaintenanceTick() {
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
-  // Settings-Sync: Einträge älter als 30 Tage löschen (TTL)
-  const syncCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM guardian_settings_sync WHERE erstellt_am < ?`, [syncCutoff]);
+  // 483h: guardian_settings_sync-TTL-Cleanup entfällt — die Tabelle ist ausgebaut.
   // Pending child_profile_sync: Einträge älter als 48h löschen (TTL)
   const childSyncCutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM pending_child_sync WHERE created_at < ?`, [childSyncCutoff]);
@@ -19501,18 +19492,12 @@ const server = createServer(async (req, res) => {
           if (ws.readyState === 1) { ws.send(notify); delivered = true; }
         }
       }
-      if (!delivered && payload_encrypted) {
-        // Offline → in Sync-Queue (max 50 Einträge, FIFO)
-        db.run(
-          `INSERT INTO guardian_settings_sync (child_id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am) VALUES (?, ?, ?, ?, ?)`,
-          [child_id, guardian_id, kategorie, payload_encrypted, now]
-        );
-        // FIFO: älteste löschen wenn > 50
-        db.run(
-          `DELETE FROM guardian_settings_sync WHERE child_id = ? AND id NOT IN (SELECT id FROM guardian_settings_sync WHERE child_id = ? ORDER BY id DESC LIMIT 50)`,
-          [child_id, child_id]
-        );
-      }
+      // 483h: KEIN Server-Offline-Puffer mehr (guardian_settings_sync entfernt —
+      // eiserne Regel „Server speichert nichts"). Ist das Kind offline, hält das
+      // VERWALTER-Gerät die Einstellung lokal und stellt sie über den Inbox-Relay
+      // (Hold-und-Pull, Weck-Ruf + Backoff + Kind-Pull) erneut zu, bis das Kind
+      // quittiert. Der Server reicht den Online-Push nur durch (Relay) und hält
+      // bei FSK zusätzlich den server-autoritativen Anker (oben, erlaubte Ausnahme).
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
     } catch {
@@ -19607,17 +19592,6 @@ const server = createServer(async (req, res) => {
       // diesen Schlüssel scheiterte die Signaturprüfung still und der Kontakt kam
       // nie an. Der Server reicht ihn nur durch (reine Metadaten, die Echtheit
       // rechnet das Kind selbst nach: Fingerabdruck des Keys == parent_id).
-      const contactPayload = JSON.stringify({
-        contact_device_id,
-        display_name_encrypted: display_name_encrypted ?? '',
-        ...(contact_display_name ? { contact_display_name } : {}),
-        contact_public_key_jwk: contact_public_key_jwk ?? null,
-        parent_public_key_jwk: parent_public_key_jwk ?? null,
-        parent_id,
-        child_id,
-        signature,
-        timestamp,
-      });
       const notify = JSON.stringify({
         type: 'child_contact_approved',
         parent_id,
@@ -19637,19 +19611,10 @@ const server = createServer(async (req, res) => {
           if (ws.readyState === 1) { ws.send(notify); delivered = true; }
         }
       }
-      if (!delivered) {
-        // Offline → Sync-Queue mit Kategorie 'contact_approved'; payload = JSON-Kontaktdaten.
-        // Kind holt beim nächsten auth_ok via GET /child-settings/pending/:child_id ab.
-        db.run(
-          `INSERT INTO guardian_settings_sync (child_id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am) VALUES (?, ?, ?, ?, ?)`,
-          [child_id, parent_id, 'contact_approved', contactPayload, now]
-        );
-        // FIFO max 50 Einträge pro Kind
-        db.run(
-          `DELETE FROM guardian_settings_sync WHERE child_id = ? AND id NOT IN (SELECT id FROM guardian_settings_sync WHERE child_id = ? ORDER BY id DESC LIMIT 50)`,
-          [child_id, child_id]
-        );
-      }
+      // 483h: KEIN Server-Offline-Puffer mehr für die Kontakt-Freigabe. Ist das
+      // Kind offline, hält das VERWALTER-Gerät die Freigabe lokal (guardian-delivery-
+      // outbox) und stellt sie über den Inbox-Relay (Hold-und-Pull) erneut zu, bis
+      // das Kind quittiert.
       // ── Anruf-Erlaubnis-Schein zusätzlich ans Anrufer-Gerät ausliefern (84a) ──
       // Der Verwalter signiert beim Freigeben einen Schein „Kontakt darf Kind
       // anklingeln". Der Server reicht ihn NUR an den Kontakt durch (online via WS,
@@ -19782,16 +19747,6 @@ const server = createServer(async (req, res) => {
       // 467: Verwalter-Public-Key (self-zertifizierend gegen parent_id) ans Kind
       // durchreichen — wie bei approve-contact, damit die Signaturprüfung auch
       // dann gelingt, wenn das Kind den Verwalter nicht als Kontakt kennt.
-      const subPayload = JSON.stringify({
-        space_id,
-        space_name_encrypted: space_name_encrypted ?? '',
-        ...(space_name ? { space_name } : {}),
-        parent_public_key_jwk: parent_public_key_jwk ?? null,
-        parent_id,
-        child_id,
-        signature,
-        timestamp,
-      });
       const notify = JSON.stringify({
         type: 'child_calendar_sub_approved',
         parent_id,
@@ -19810,19 +19765,10 @@ const server = createServer(async (req, res) => {
           if (ws.readyState === 1) { ws.send(notify); delivered = true; }
         }
       }
-      if (!delivered) {
-        // Offline → Sync-Queue mit Kategorie 'calendar_sub_approved'; payload = JSON.
-        // Kind holt beim nächsten auth_ok via GET /child-settings/pending/:child_id ab.
-        db.run(
-          `INSERT INTO guardian_settings_sync (child_id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am) VALUES (?, ?, ?, ?, ?)`,
-          [child_id, parent_id, 'calendar_sub_approved', subPayload, now]
-        );
-        // FIFO max 50 Einträge pro Kind
-        db.run(
-          `DELETE FROM guardian_settings_sync WHERE child_id = ? AND id NOT IN (SELECT id FROM guardian_settings_sync WHERE child_id = ? ORDER BY id DESC LIMIT 50)`,
-          [child_id, child_id]
-        );
-      }
+      // 483h: KEIN Server-Offline-Puffer mehr für die Kalender-Freigabe. Ist das
+      // Kind offline, hält das VERWALTER-Gerät die Freigabe lokal (guardian-delivery-
+      // outbox) und stellt sie über den Inbox-Relay (Hold-und-Pull) erneut zu, bis
+      // das Kind quittiert.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
     } catch {
@@ -19947,53 +19893,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /child-settings/pending/:child_id — Ausstehende Sync-Einträge abrufen + löschen ──
-  const pendingMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/pending\/([^?]+)/);
-  if (pendingMatch) {
-    try {
-      const kindId = decodeURIComponent(pendingMatch[1]);
-      const url = new URL(req.url, `http://localhost:${PORT}`);
-      const requesterId = url.searchParams.get('requester_id');
-      const sig = url.searchParams.get('signature');
-      const ts = url.searchParams.get('timestamp');
-      if (!requesterId || !sig || !ts) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
-        return;
-      }
-      // Nur das Kind selbst darf ausstehende Einträge abholen
-      if (requesterId !== kindId) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'access_denied', message: 'Nur das Kind selbst kann ausstehende Einträge abholen' }));
-        return;
-      }
-      // ECDSA-Signaturverifikation
-      const valid = await verifyEcdsaSignature(requesterId, sig, kindId + 'pending' + ts);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Ausstehende Einträge abrufen
-      const syncRows = db.exec(
-        `SELECT id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am FROM guardian_settings_sync WHERE child_id = ? ORDER BY erstellt_am ASC`,
-        [kindId]
-      );
-      const pending = syncRows.length ? syncRows[0].values.map(r => ({
-        id: r[0], guardian_id: r[1], kategorie: r[2], payload_encrypted: r[3], erstellt_am: r[4],
-      })) : [];
-      // Sofort nach Abholung löschen (VG-1: DELETE, kein Soft-Delete)
-      if (pending.length > 0) {
-        const ids = pending.map(p => p.id);
-        db.run(`DELETE FROM guardian_settings_sync WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ pending }));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
+  // 483h: GET /child-settings/pending/:child_id ENTFERNT. Es war die Abhol-Seite
+  // des Server-Offline-Puffers (guardian_settings_sync) und verstieß gegen die
+  // eiserne Regel „Server speichert nichts". Verpasste Verwalter→Kind-Zustellungen
+  // holt das Kind jetzt rein P2P nach (child_pull_guardian_settings → der Verwalter
+  // stellt seine lokal gehaltene Outbox erneut zu, guardian-delivery-outbox.ts).
 
   // ── GET /child-settings/export/:child_id — DSGVO Art. 20 Export ─────────────
   const exportMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/export\/([^?]+)/);
@@ -20052,15 +19956,8 @@ const server = createServer(async (req, res) => {
       const auditLog = auditRows.length ? auditRows[0].values.map(r => ({
         id: r[0], guardian_id: r[1], aktion: r[2], kategorie: r[3], zeitstempel: r[4],
       })) : [];
-      // Pending sync (verschlüsselt)
-      const syncRows = db.exec(
-        `SELECT id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am FROM guardian_settings_sync WHERE child_id = ?`,
-        [kindId]
-      );
-      const pendingSync = syncRows.length ? syncRows[0].values.map(r => ({
-        id: r[0], guardian_id: r[1], kategorie: r[2], payload_encrypted: r[3], erstellt_am: r[4],
-      })) : [];
-
+      // 483h: pending_sync entfällt aus dem Export — der Server hält keinen
+      // Verwalter→Kind-Puffer mehr (guardian_settings_sync ausgebaut).
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         export: {
@@ -20070,7 +19967,6 @@ const server = createServer(async (req, res) => {
           einstellungen_erlaubt: !!einstellungenErlaubt,
           fsk_stufe: fsk,
           audit_log: auditLog,
-          pending_sync: pendingSync,
         },
       }));
     } catch {
@@ -20116,11 +20012,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'access_denied' }));
         return;
       }
-      // Art. 17: Ohne Vorbehalt löschen — keine Aufbewahrungspflicht
+      // Art. 17: Ohne Vorbehalt löschen — keine Aufbewahrungspflicht.
+      // 483h: guardian_settings_sync ist ausgebaut — es gibt keinen Server-Puffer
+      // mehr zu löschen (die gehaltene Outbox liegt rein lokal beim Verwalter).
       db.run(`DELETE FROM guardian_audit_log WHERE child_id = ?`, [kindId]);
-      db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ?`, [kindId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, deleted: { audit_log: true, settings_sync: true } }));
+      res.end(JSON.stringify({ ok: true, deleted: { audit_log: true } }));
     } catch {
       res.writeHead(400); res.end();
     }

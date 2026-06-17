@@ -1,0 +1,42 @@
+/**
+ * Inbox-Relay — reine Server-Vermittlung an `inbox:<targetId>`, KEIN Speicher.
+ *
+ * Schickt EINE typisierte Nachricht über den Signaling-Relay an die Inbox eines
+ * Ziel-Geräts. Der Server leitet sie nur an gerade online-Geräte weiter (+ Multi-
+ * Device-Fallback) und löst beim offline-Ziel einen INHALTSLOSEN Weck-Ruf aus
+ * (wakeupTargetDevices) — er puffert nichts. Mehrere Sende-Versuche über ~9 s
+ * fangen ein kurzes Verbindungs-Loch des Ziels ab; die DAUERHAFTE Zustellung über
+ * lange Offline-Zeiten leisten die jeweiligen Hold-und-Pull-Treiber (Kontakt-
+ * Widerrufe 454cx, Verwalter→Kind-Zustellungen 483h) plus der Empfänger-Pull.
+ *
+ * Eigenes Mini-Modul (statt in call-permits.ts), damit sowohl `call-permits.ts`
+ * als auch `guardian-delivery-outbox.ts` es nutzen können, ohne sich gegenseitig
+ * zu importieren (Zyklus-frei).
+ */
+
+/**
+ * Schickt EINE Nachricht an `inbox:<targetId>` (best-effort, ein paar Wiederholungen).
+ */
+export function relayToInbox(targetId: string, message: Record<string, unknown>): void {
+  if (!targetId) return;
+  if (typeof WebSocket === "undefined" || typeof location === "undefined") return;
+  try {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws-signal`);
+    const text = JSON.stringify(message);
+    const delays = [0, 1500, 4000, 9000];
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const send = () => {
+      try { if (ws.readyState === WebSocket.OPEN) ws.send(text); } catch { /* ignore */ }
+    };
+    ws.onopen = () => {
+      try { ws.send(JSON.stringify({ type: "join", roomId: `inbox:${targetId}` })); } catch { /* ignore */ }
+      for (const d of delays) timers.push(setTimeout(send, d));
+      timers.push(setTimeout(() => { try { ws.close(); } catch { /* ignore */ } }, delays[delays.length - 1] + 1500));
+    };
+    ws.onerror = () => {
+      for (const t of timers) clearTimeout(t);
+      try { ws.close(); } catch { /* ignore */ }
+    };
+  } catch { /* best-effort */ }
+}

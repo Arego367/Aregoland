@@ -14,6 +14,7 @@ import { addContactRequest, removeContactRequest } from "@/app/lib/contact-reque
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { storeCallPermit, handleCallPermitRevoked, handleContactRevokedAck, relayToInbox, flushPendingContactRevokes, type CallPermit } from "@/app/lib/call-permits";
+import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
@@ -47,7 +48,6 @@ import { onContactTargetOnline, flushContactOutbox, learnPairedSignalBundle } fr
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
-import { applyGuardianSettingEncrypted } from "@/app/lib/guardian-settings";
 
 interface SpaceDeepLink {
   spaceId: string;
@@ -225,6 +225,14 @@ export function useInboxListener(args: InboxListenerArgs) {
         for (const guardianId of getVerwalter()) {
           relayToInbox(guardianId, {
             type: 'child_pull_contact_revokes',
+            child_id: identity.deviceId,
+          });
+          // 483h (Hold-und-Pull, Kind-Seite): Auch nach offenen Verwalter→Kind-
+          // Zustellungen fragen (Einstellungen/Kontakte/Kalender), die das Kind im
+          // Offline-Fenster verpasst hat. Der Verwalter relayed seine gehaltene
+          // Outbox für dieses Kind erneut — ganz ohne Server-Speicher.
+          relayToInbox(guardianId, {
+            type: 'child_pull_guardian_settings',
             child_id: identity.deviceId,
           });
         }
@@ -495,48 +503,11 @@ export function useInboxListener(args: InboxListenerArgs) {
           // fängt Schlüssel ab, die erst in diesem auth_ok kamen (417d).
           void syncFamilyContacts();
 
-          // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
-          if (identity && msg.is_child) {
-            const ts = new Date().toISOString();
-            signData(getSigningKey(identity), identity.deviceId + 'pending' + ts).then(sig => {
-              const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
-              fetch(`/child-settings/pending/${encodeURIComponent(identity.deviceId)}?${params}`)
-                .then(r => r.ok ? r.json() : null)
-                .then(data => {
-                  if (data?.pending?.length) {
-                    for (const entry of data.pending) {
-                      // 1186e: Verwalter hat fremden Kontakt offline genehmigt — Kontakt + Approval anwenden.
-                      if (entry.kategorie === 'contact_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
-                        try {
-                          const parsed = JSON.parse(entry.payload_encrypted);
-                          // 467: belegen, dass die Freigabe über den Offline-Nachhol-Pfad
-                          // (GET /child-settings/pending) ankommt.
-                          console.info('[467] contact_approved über Offline-Queue eingespielt', { contact: parsed?.contact_device_id, child: parsed?.child_id });
-                          void child.applyApprovedContact(parsed);
-                        } catch { /* ignore */ }
-                      } else if (entry.kategorie === 'calendar_sub_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
-                        // 154q: Offline freigegebener Kalender-Abo-Wunsch — Signatur prüfen + Abo anlegen.
-                        try {
-                          const parsed = JSON.parse(entry.payload_encrypted);
-                          void child.handleChildCalendarSubApproved(parsed);
-                        } catch { /* ignore */ }
-                      } else if (typeof entry.payload_encrypted === 'string' && entry.payload_encrypted && identity.privateKeyJwk) {
-                        // Aufgabe 80/1083: Sprache, Start-Bildschirm, Benachrichtigungen,
-                        // Sichtbarkeit, sichtbare Kalender — gemeinsame Übernahme-Logik.
-                        // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt;
-                        // lokal mit dem eigenen Private-Key entschlüsseln.
-                        void applyGuardianSettingEncrypted(
-                          entry.kategorie, entry.payload_encrypted, identity.privateKeyJwk, identity.deviceId,
-                        );
-                      }
-                      window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
-                        detail: { type: 'child_settings_update', child_id: identity.deviceId, kategorie: entry.kategorie, guardian_id: entry.guardian_id, payload_encrypted: entry.payload_encrypted },
-                      }));
-                    }
-                  }
-                }).catch(() => {});
-            }).catch(() => {});
-          }
+          // 483h: Der Server-Offline-Puffer (GET /child-settings/pending) ist WEG —
+          // er verstieß gegen die eiserne Regel „Server speichert nichts". Verpasste
+          // Verwalter→Kind-Zustellungen (Einstellungen/Kontakte/Kalender) holt das
+          // Kind jetzt rein P2P nach: der Kind-Pull oben (child_pull_guardian_settings)
+          // lässt den Verwalter seine lokal gehaltene Outbox erneut zustellen.
 
           // Aufgabe 1209: Beim Reconnect Erben-Übergabe-Status für alle bekannten
           // Spaces synchronisieren — fängt Offline-verpasste Server-Pushes ab.
@@ -1000,6 +971,21 @@ export function useInboxListener(args: InboxListenerArgs) {
         // erneut zustellen (Pull). Kein Server-Speicher.
         if (msg.type === 'child_pull_contact_revokes' && typeof msg.child_id === 'string') {
           void flushPendingContactRevokes(msg.child_id);
+          return;
+        }
+
+        // Verwalter (483h, Hold-und-Pull): Ein Kind ist online gegangen und fragt
+        // nach offenen Verwalter→Kind-Zustellungen → gehaltene Outbox für genau
+        // dieses Kind erneut zustellen (Pull). Kein Server-Speicher.
+        if (msg.type === 'child_pull_guardian_settings' && typeof msg.child_id === 'string') {
+          flushGuardianDeliveries(msg.child_id);
+          return;
+        }
+
+        // Verwalter (483h): Das Kind quittiert den Empfang einer Zustellung
+        // (signiert) → gehaltenen Outbox-Eintrag prüfen und löschen.
+        if (msg.type === 'guardian_delivery_ack' && typeof msg.child_id === 'string') {
+          void handleGuardianDeliveryAck(msg);
           return;
         }
 

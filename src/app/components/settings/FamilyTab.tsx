@@ -17,6 +17,7 @@ import {
   type PendingChildCalendarRequest,
 } from "@/app/lib/parent-inbox";
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
+import { sendGuardianDelivery, settingDeliveryKey, clearGuardianDeliveriesForChild } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
   removeChildDecisionNotice,
@@ -699,6 +700,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({}));
           console.error('child-settings/update Fehler:', err);
+        } else {
+          // 483h: Kein Server-Offline-Puffer mehr. Die Zustellung wird lokal
+          // gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf + Backoff)
+          // ans Kind geschickt, bis es quittiert — auch wenn es gerade offline ist.
+          sendGuardianDelivery(
+            activeChild.child_id,
+            settingDeliveryKey(kategorie),
+            {
+              type: 'child_settings_update',
+              guardian_id: identity.deviceId,
+              child_id: activeChild.child_id,
+              kategorie,
+              aktion,
+              payload_encrypted: payloadEncrypted,
+            },
+          );
         }
       } catch (err) {
         console.error('child-settings/update Netzwerkfehler:', err);
@@ -775,6 +792,21 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setLinkedChildren(prev => prev.map(c =>
             c.child_id === activeChild.child_id ? { ...c, fsk_stufe: level } : c
           ));
+          // 483h: FSK ist server-autoritativer Anker (greift dort sofort), die
+          // lokale Übernahme am Kind-Gerät läuft über dieselbe Hold-und-Pull-Outbox
+          // wie die übrigen Einstellungen (kein Server-Offline-Puffer).
+          sendGuardianDelivery(
+            activeChild.child_id,
+            settingDeliveryKey('fsk'),
+            {
+              type: 'child_settings_update',
+              guardian_id: identity.deviceId,
+              child_id: activeChild.child_id,
+              kategorie: 'fsk',
+              aktion: 'update',
+              payload_encrypted: payloadEncrypted,
+            },
+          );
           setChildSettingToast(level === 6 ? 'FSK 6 fürs Kind gesetzt' : 'FSK 0 fürs Kind gesetzt');
           window.setTimeout(() => setChildSettingToast(null), 2600);
         } else {
@@ -981,6 +1013,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           }),
         });
         if (resp.ok) {
+          // 483h: Kontakt-Abbruch → ganze gehaltene Verwalter→Kind-Outbox für
+          // dieses Kind löschen (kein Nachzustellen an ein gelöstes Kind mehr).
+          clearGuardianDeliveriesForChild(activeChild.child_id);
           setLinkedChildren(prev => prev.filter(c => c.child_id !== activeChild.child_id));
           setShowUnlinkConfirm(false);
           setSelectedChild(null);

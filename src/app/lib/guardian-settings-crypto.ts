@@ -3,9 +3,10 @@
  *
  * Die Einstellungen, die ein Verwalter ans Kind-Gerät schickt (sichtbare Räume,
  * Sprache, Start-Bildschirm, Benachrichtigungen, Sichtbarkeit), laufen über das
- * Server-Feld `payload_encrypted` (`/child-settings/update` → WebSocket oder
- * Offline-Queue `guardian_settings_sync`). Bis 154f war das Feld trotz Namen
- * Klartext — der Server konnte mitlesen, welche Raum-IDs ein Verwalter freigibt.
+ * Feld `payload_encrypted` (`/child-settings/update` → Server-Relay und 483h:
+ * lokal gehaltene Verwalter→Kind-Outbox per Inbox-Relay, kein Server-Puffer mehr).
+ * Bis 154f war das Feld trotz Namen Klartext — der Server konnte mitlesen, welche
+ * Raum-IDs ein Verwalter freigibt.
  *
  * Jetzt echt Ende-zu-Ende: Der Verwalter verschlüsselt mit dem ECDH-fähigen
  * P-256-Identitäts-Public-Key des Kindes (verankert in `identity_key_anchors`,

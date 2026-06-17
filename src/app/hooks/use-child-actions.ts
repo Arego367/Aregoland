@@ -18,6 +18,13 @@ import { relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/call-permits";
+import {
+  sendGuardianDeliveryAck,
+  settingDeliveryKey,
+  contactDeliveryKey,
+  calendarDeliveryKey,
+  clearGuardianDeliveriesForChild,
+} from "@/app/lib/guardian-delivery-outbox";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -281,6 +288,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     manager.ensureFreshConnection(rid);
     setContactsVersion(v => v + 1);
     setChatListVersion(v => v + 1);
+    // 483h: Empfang dem Verwalter quittieren (signiert) → er löscht die gehaltene
+    // Zustellung und hört auf nachzustellen. Kein Server-Puffer mehr.
+    void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId));
     return true;
   };
 
@@ -438,6 +448,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       sessionStorage.removeItem(`child_linked_${msg.child_id}_`);
       removeLinkedChildFromCache(msg.child_id);
       removeChildProfile(msg.child_id);
+      // 483h: Kontakt-Abbruch → gehaltene Verwalter→Kind-Outbox für dieses Kind löschen.
+      clearGuardianDeliveriesForChild(msg.child_id);
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
       showFlashToast('Kind wurde aus deiner Familie entfernt.', 'blue');
       return;
@@ -660,6 +672,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // Geräte broadcasten, damit das Profil auf allen Geräten verschwindet).
       try {
         removeChildProfile(msg.child_id);
+        // 483h: eigenständig gewordenes Kind → gehaltene Outbox dafür löschen.
+        if (typeof msg.child_id === 'string') clearGuardianDeliveriesForChild(msg.child_id);
         window.dispatchEvent(new Event('aregoland-child-profile-updated'));
       } catch {}
       showFlashToast(`Dein Kind (FSK ${msg.new_fsk}) ist jetzt eigenständig.`, 'blue', { durationMs: 5000 });
@@ -703,10 +717,18 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildSettingsUpdate: ChildActionHandlers['handleChildSettingsUpdate'] = (msg) => {
     const kategorie = typeof msg.kategorie === 'string' ? msg.kategorie : '';
     const payload = typeof msg.payload_encrypted === 'string' ? msg.payload_encrypted : '';
+    const guardianId = typeof msg.guardian_id === 'string' ? msg.guardian_id : '';
     // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt — lokal mit dem
     // eigenen Private-Key entschlüsseln, bevor die Einstellung angewendet wird.
     if (identity?.privateKeyJwk) {
-      void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.deviceId);
+      void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.deviceId)
+        .then((applied) => {
+          // 483h: Erst NACH erfolgreicher Übernahme dem Verwalter quittieren
+          // (signiert) → er löscht die gehaltene Zustellung. Kein Server-Puffer mehr.
+          if (applied && identity && guardianId) {
+            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie));
+          }
+        });
     }
     window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
     showFlashToast(childSettingToastText(kategorie), 'blue');
@@ -887,6 +909,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     const sub = await applyApprovedCalendarSubscription({ id: spaceId, name: spaceName, color: 'purple' });
     if (sub) {
+      // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
+      // fällt weg. Kein Server-Puffer mehr.
+      void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId));
       showFlashToast('Dein Verwalter hat den Kalender freigegeben.', 'green', { wide: true, durationMs: 5000 });
     }
   };

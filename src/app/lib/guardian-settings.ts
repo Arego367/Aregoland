@@ -1,10 +1,12 @@
 // Aufgabe 80: Verwalter-Einstellungen fürs Kinderkonto wirklich anwenden.
 //
-// Der Verwalter wählt einen Wert (FamilyTab), der Server stellt ihn ans
-// Kind-Gerät zu — live per WebSocket (`child_settings_update`) oder über die
-// Offline-Nachhol-Schlange (`guardian_settings_sync`). Beide Zustellwege rufen
-// hier `applyGuardianSetting()` auf, damit eine einzige Stelle die Übernahme
-// auf dem Kind-Gerät erledigt (kein doppelter Code in Live- und Offline-Pfad).
+// Der Verwalter wählt einen Wert (FamilyTab). Die Zustellung läuft als
+// `child_settings_update`-Paket ans Kind-Gerät — live per Server-Relay UND (483h)
+// über die lokal gehaltene Verwalter→Kind-Outbox (Hold-und-Pull, Inbox-Relay,
+// guardian-delivery-outbox.ts), die ein offline verpasstes Update nachstellt, bis
+// das Kind quittiert. Der frühere Server-Offline-Puffer (`guardian_settings_sync`)
+// ist ENTFERNT (eiserne Regel). `applyGuardianSetting()` ist die EINE Stelle, die
+// die Übernahme auf dem Kind-Gerät erledigt — egal über welchen Zustellweg.
 import i18n from "@/i18n/i18n";
 import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";

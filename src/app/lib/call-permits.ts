@@ -27,6 +27,8 @@ import {
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
+import { sendGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { relayToInbox } from "@/app/lib/inbox-relay";
 
 /** Gültigkeitsdauer eines frisch ausgestellten Scheins: 14 Tage. */
 export const PERMIT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -455,37 +457,11 @@ export async function handleContactRevokedAck(msg: {
 
 // ── Relay-Zustellung (reine Server-Vermittlung, kein Speicher) ────────────────
 
-/**
- * Schickt EINE typisierte Nachricht über den Server-Relay an `inbox:<targetId>`.
- * Reine Vermittlung wie contact_reverse: der Server speichert nichts, leitet nur
- * an online-Geräte weiter (+ Multi-Device-Fallback/Weckruf). Best-effort mit ein
- * paar Wiederholungen über ~9s, falls das Ziel im Widerruf-Moment kurz weg ist.
- * Die DAUERHAFTE Zustellung über lange Offline-Zeiten leistet der Backoff-Treiber
- * (`flushPendingContactRevokes`) + der Kind-Pull — nicht diese eine WS-Sitzung.
- */
-export function relayToInbox(targetId: string, message: Record<string, unknown>): void {
-  if (!targetId) return;
-  if (typeof WebSocket === "undefined" || typeof location === "undefined") return;
-  try {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}/ws-signal`);
-    const text = JSON.stringify(message);
-    const delays = [0, 1500, 4000, 9000];
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const send = () => {
-      try { if (ws.readyState === WebSocket.OPEN) ws.send(text); } catch { /* ignore */ }
-    };
-    ws.onopen = () => {
-      try { ws.send(JSON.stringify({ type: "join", roomId: `inbox:${targetId}` })); } catch { /* ignore */ }
-      for (const d of delays) timers.push(setTimeout(send, d));
-      timers.push(setTimeout(() => { try { ws.close(); } catch { /* ignore */ } }, delays[delays.length - 1] + 1500));
-    };
-    ws.onerror = () => {
-      for (const t of timers) clearTimeout(t);
-      try { ws.close(); } catch { /* ignore */ }
-    };
-  } catch { /* best-effort */ }
-}
+// 483h: relayToInbox lebt jetzt in `inbox-relay.ts` (zyklusfrei für
+// guardian-delivery-outbox.ts) und wird hier re-exportiert — bestehende
+// Importeure (`@/app/lib/call-permits`) bleiben unverändert. Der Import bringt
+// es zugleich in den lokalen Scope (relayRevokeFor nutzt es).
+export { relayToInbox };
 
 /**
  * Relayed EINEN Widerruf (child+contact) an Kind UND Anrufer. Frisch signiert:
@@ -666,6 +642,22 @@ export async function approveContactForChild(args: {
     contactDisplayName,
     contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
     rid,
+  });
+  // 483h: Kein Server-Offline-Puffer mehr (guardian_settings_sync). Die Freigabe
+  // wird lokal gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf +
+  // Backoff) ans Kind geschickt, bis es quittiert — auch wenn es offline ist.
+  // Gleiches Paket wie der frühere Server-Push (child_contact_approved).
+  sendGuardianDelivery(childId, contactDeliveryKey(contactDeviceId), {
+    type: "child_contact_approved",
+    parent_id: guardianId,
+    child_id: childId,
+    contact_device_id: contactDeviceId,
+    display_name_encrypted: displayNameEncrypted,
+    ...(contactDisplayName ? { contact_display_name: contactDisplayName } : {}),
+    contact_public_key_jwk: contactPublicKeyJwk ?? null,
+    parent_public_key_jwk: parentPublicKeyJwk,
+    signature: sig,
+    timestamp: ts,
   });
   // 368l: Den Klartext-Namen NUR lokal + geräte-synchron festhalten — der Server
   // hält vom Verlauf nur Art + Datum (368g). JOIN über die Server-Audit-ID.
