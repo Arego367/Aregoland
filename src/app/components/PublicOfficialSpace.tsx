@@ -121,7 +121,7 @@ export default function PublicOfficialSpace() {
             <div className="space-y-4">
               <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
                 <p className="text-sm text-gray-300 leading-relaxed">
-                  Der offizielle Space für Neuigkeiten und Support.
+                  Das offizielle Haus für Neuigkeiten und Support.
                 </p>
               </div>
               <div className="space-y-2">
