@@ -365,11 +365,6 @@ export function ProviderChainSheet({
           <p className="text-xs text-gray-500 mb-4">{t('cloud.providers.comingSoonHint')}</p>
 
           <div className="flex justify-end gap-2">
-            <DialogClose asChild>
-              <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
-                {t('common.cancel')}
-              </button>
-            </DialogClose>
             <button
               type="button"
               onClick={handleSave}
