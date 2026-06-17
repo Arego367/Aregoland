@@ -3837,7 +3837,9 @@ function EventFormModal({
   const [labelText, setLabelText] = useState(initial?.label ?? defaults.label ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
-  const [shielded, setShielded] = useState<boolean>(initial?.shielded ?? false);
+  // Neue Termine: „Privat" standardmäßig AN (App-Default, Aufgabe 484).
+  // Bearbeiten: gespeicherten Wert bewahren (Bestand ohne Flag = false).
+  const [shielded, setShielded] = useState<boolean>(initial ? (initial.shielded ?? false) : true);
   // Privacy-Shield Voll (1179) — Whitelist berechtigter Empfänger.
   // `undefined` (Bestand) = Lite-Verhalten (lokal, kein Versand).
   // `[]`           = blocked-only an alle Eingeladenen, keiner sieht Title/Ort.
