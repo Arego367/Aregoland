@@ -1688,6 +1688,9 @@ async function initDb() {
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_provider_accounts_owner ON user_cloud_provider_accounts(owner_device_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_provider_accounts_owner_provider ON user_cloud_provider_accounts(owner_device_id, provider)`); } catch {}
+  // 488d: Vom Nutzer angegebenes (bzw. vom Anbieter gemeldetes) Gesamt-
+  // Kontingent in Bytes. NULL = unbekannt (dann zeigt die UI nur „belegt").
+  try { db.run(`ALTER TABLE user_cloud_provider_accounts ADD COLUMN quota_bytes INTEGER`); } catch {}
 
   // ── Aufgabe 1224c: OAuth-State-Cache (Cross-Site-Schutz) ─────────────────
   //
@@ -10235,19 +10238,45 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok
+        `SELECT id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok, quota_bytes
            FROM user_cloud_provider_accounts
           WHERE owner_device_id = ?
           ORDER BY created_at ASC`,
         [String(callerId)],
       );
+      // 488d: Belegung pro Anbieter-TYP — Summe aller (nicht gelöschten)
+      // Aregoland-Datei-Größen je `storage_provider`. Der Anbieter ist die
+      // Speicher-Einheit; teilen sich mehrere Ordner einen Anbieter, teilen sie
+      // sich auch diese Zahl. `size_bytes` ist die verschlüsselte Blob-Größe —
+      // also exakt das, was beim Anbieter belegt ist. Hinweis: bei mehreren
+      // Konten desselben Typs lässt sich aus `storage_provider` allein nicht
+      // unterscheiden, welches Konto eine Datei trägt — dann zeigen beide die
+      // gemeinsame Summe. Ehrliche Grenze, Sicherheitsnetz bleibt der echte
+      // „voll"-Fehler des Anbieters (Provider-Kette springt weiter).
+      const usedByProvider = new Map();
+      try {
+        const usedRows = db.exec(
+          `SELECT storage_provider, COALESCE(SUM(size_bytes), 0)
+             FROM user_cloud_files
+            WHERE owner_device_id = ? AND deleted_at IS NULL
+            GROUP BY storage_provider`,
+          [String(callerId)],
+        );
+        if (usedRows.length && usedRows[0].values.length) {
+          for (const [prov, sum] of usedRows[0].values) {
+            usedByProvider.set(String(prov), Number(sum) || 0);
+          }
+        }
+      } catch (errUsed) {
+        console.error('[Cloud-488d] used-by-provider:', errUsed.message);
+      }
       // 488a: Pro Konto die maskierte Config (Cred-Provider zeigen z.B.
       // Endpoint/Bucket ohne Secrets, damit man Anbieter unterscheiden kann)
       // plus die Identitäts-Schlüssel für den Ordner-Abgleich aufbauen.
       const byId = new Map();        // account_id → account-Objekt
       const byIdentity = new Map();  // "provider|credIdentityKey" → account_id
       const accounts = rows.length && rows[0].values.length
-        ? rows[0].values.map(([id, provider, label, encConfig, createdAt, updatedAt, lastTestAt, lastTestOk]) => {
+        ? rows[0].values.map(([id, provider, label, encConfig, createdAt, updatedAt, lastTestAt, lastTestOk, quotaBytes]) => {
             const providerStr = String(provider);
             let cfg = {};
             try { const plain = decryptConfigJson(String(encConfig || '')); cfg = plain ? JSON.parse(plain) : {}; } catch {}
@@ -10261,6 +10290,8 @@ const server = createServer(async (req, res) => {
               label: String(label || ''),
               config: publicCfg,
               folders: [],
+              quota_bytes: (quotaBytes == null) ? null : Number(quotaBytes),
+              used_bytes: usedByProvider.get(providerStr) || 0,
               created_at: String(createdAt),
               updated_at: String(updatedAt),
               last_test_at: String(lastTestAt || ''),
@@ -10339,6 +10370,10 @@ const server = createServer(async (req, res) => {
       const provider = String(parsed.provider || '');
       const label = String(parsed.label || '').slice(0, 60);
       const config = (parsed.config && typeof parsed.config === 'object') ? parsed.config : {};
+      // 488d: optionales Gesamt-Kontingent (Bytes). Leer/0/ungültig → null
+      // (dann versucht der Verbindungstest, es beim Anbieter abzufragen).
+      const quotaNum = Number(parsed.quota_bytes);
+      const quotaBytes = Number.isFinite(quotaNum) && quotaNum > 0 ? Math.round(quotaNum) : null;
       const signature = parsed.signature;
       const timestamp = parsed.timestamp;
       if (!owner || owner !== String(callerId)) {
@@ -10445,9 +10480,9 @@ const server = createServer(async (req, res) => {
       const encrypted = encryptConfigJson(JSON.stringify(cleanCfg));
       db.run(
         `INSERT INTO user_cloud_provider_accounts
-           (id, owner_device_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-        [accountId, owner, provider, label, encrypted, nowIso, nowIso, ''],
+           (id, owner_device_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok, quota_bytes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        [accountId, owner, provider, label, encrypted, nowIso, nowIso, '', quotaBytes],
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -10456,6 +10491,8 @@ const server = createServer(async (req, res) => {
           id: accountId,
           provider,
           label,
+          quota_bytes: quotaBytes,
+          used_bytes: 0,
           created_at: nowIso,
           updated_at: nowIso,
           last_test_at: '',
@@ -10711,8 +10748,8 @@ const server = createServer(async (req, res) => {
       const encrypted = encryptConfigJson(JSON.stringify(cleanCfg));
       db.run(
         `INSERT INTO user_cloud_provider_accounts
-           (id, owner_device_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+           (id, owner_device_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok, quota_bytes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL)`,
         [accountId, owner, provider, label, encrypted, nowIso, nowIso, nowIso],
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -10722,6 +10759,8 @@ const server = createServer(async (req, res) => {
           id: accountId,
           provider,
           label,
+          quota_bytes: null,
+          used_bytes: 0,
           created_at: nowIso,
           updated_at: nowIso,
           last_test_at: nowIso,
@@ -10775,7 +10814,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const accRows = db.exec(
-        `SELECT provider FROM user_cloud_provider_accounts WHERE id = ? AND owner_device_id = ?`,
+        `SELECT provider, quota_bytes FROM user_cloud_provider_accounts WHERE id = ? AND owner_device_id = ?`,
         [String(accountId), owner],
       );
       if (!accRows.length || !accRows[0].values.length) {
@@ -10784,6 +10823,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const provider = String(accRows[0].values[0][0]);
+      const currentQuota = accRows[0].values[0][1];
       const cfg = hydrateAccountConfig(db, provider, String(accountId), owner);
       if (!cfg) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -10798,15 +10838,91 @@ const server = createServer(async (req, res) => {
       } catch (err) {
         detail = err.message || String(err);
       }
+      // 488d: Kontingent vom Anbieter nachziehen, sofern er es meldet und der
+      // Nutzer keinen eigenen Wert gesetzt hat (currentQuota == NULL). Ein
+      // manuell gesetzter Wert hat Vorrang und wird nie überschrieben.
+      let quotaBytes = (currentQuota == null) ? null : Number(currentQuota);
+      if (okTest && currentQuota == null && typeof adapter.getQuota === 'function') {
+        try {
+          const fetched = await adapter.getQuota();
+          if (typeof fetched === 'number' && fetched > 0) quotaBytes = Math.round(fetched);
+        } catch { /* best-effort, ignorieren */ }
+      }
       const nowIso = new Date().toISOString();
       db.run(
-        `UPDATE user_cloud_provider_accounts SET last_test_at = ?, last_test_ok = ?, updated_at = ? WHERE id = ?`,
-        [nowIso, okTest ? 1 : 0, nowIso, String(accountId)],
+        `UPDATE user_cloud_provider_accounts SET last_test_at = ?, last_test_ok = ?, quota_bytes = ?, updated_at = ? WHERE id = ?`,
+        [nowIso, okTest ? 1 : 0, quotaBytes, nowIso, String(accountId)],
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: okTest, detail, last_test_at: nowIso }));
+      res.end(JSON.stringify({ ok: okTest, detail, last_test_at: nowIso, quota_bytes: quotaBytes }));
     } catch (err) {
       console.error('[Cloud-1224c] POST /user-cloud-provider/:id/test:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // PATCH /user-cloud-provider/:id — 488d: Gesamt-Kontingent des Anbieters
+  // manuell setzen/korrigieren. Body: { owner, quota_bytes (number|null),
+  // signature, timestamp }. Canonical: `cloud-provider-update|<id>|<owner>|<quota ?? "">|<ts>`.
+  // `quota_bytes: null` (oder 0) löscht den Wert → der nächste Verbindungstest
+  // darf ihn wieder beim Anbieter abfragen.
+  if (req.method === 'PATCH' && /^\/user-cloud-provider\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
+        return;
+      }
+      const accountId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const quotaNum = Number(parsed.quota_bytes);
+      const quotaBytes = Number.isFinite(quotaNum) && quotaNum > 0 ? Math.round(quotaNum) : null;
+      const canonical = `cloud-provider-update|${accountId}|${owner}|${quotaBytes ?? ''}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const accRows = db.exec(
+        `SELECT id FROM user_cloud_provider_accounts WHERE id = ? AND owner_device_id = ?`,
+        [String(accountId), owner],
+      );
+      if (!accRows.length || !accRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_not_found' }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE user_cloud_provider_accounts SET quota_bytes = ?, updated_at = ? WHERE id = ? AND owner_device_id = ?`,
+        [quotaBytes, nowIso, String(accountId), owner],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, quota_bytes: quotaBytes, updated_at: nowIso }));
+    } catch (err) {
+      console.error('[Cloud-488d] PATCH /user-cloud-provider/:id:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }

@@ -498,6 +498,7 @@ async function run() {
         body: JSON.stringify({
           owner: aliceId, provider: 'nextcloud', label,
           config: { url: NEXTCLOUD_BASE, username: 'alice', password: 'apppw' },
+          quota_bytes: 2_000_000_000_000,
           signature: sig, timestamp: ts,
         }),
       });
@@ -506,6 +507,7 @@ async function run() {
       assertEq(res.status, 200, 'create nextcloud status');
       assertEq(data.account.provider, 'nextcloud', 'created provider');
       assertTrue(typeof data.account.id === 'string' && data.account.id.length > 0, 'account id');
+      assertEq(data.account.quota_bytes, 2_000_000_000_000, 'created quota_bytes echoed');
       nextcloudAccountId = data.account.id;
     });
 
@@ -520,6 +522,30 @@ async function run() {
       assertTrue(data.accepted_providers.includes('onedrive'), 'onedrive accepted');
       assertTrue(data.accepted_providers.includes('google-drive'), 'gdrive accepted');
       assertTrue(data.accepted_providers.includes('nextcloud'), 'nextcloud accepted');
+      // 488d: Kontingent + Belegung pro Anbieter
+      assertEq(data.accounts[0].quota_bytes, 2_000_000_000_000, 'quota_bytes in list');
+      assertTrue(typeof data.accounts[0].used_bytes === 'number', 'used_bytes present');
+    });
+
+    // 488d: PATCH setzt das Kontingent neu; null löscht es wieder.
+    await check('Wallet: PATCH /user-cloud-provider/:id setzt Speicherplatz (488d)', async () => {
+      const ts = Date.now();
+      const newQuota = 500_000_000_000;
+      const canonical = `cloud-provider-update|${nextcloudAccountId}|${aliceId}|${newQuota}|${ts}`;
+      const sig = await signCanonical(alice.privateKey, canonical);
+      const res = await fetch(`${BASE}/user-cloud-provider/${nextcloudAccountId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
+        body: JSON.stringify({ owner: aliceId, quota_bytes: newQuota, signature: sig, timestamp: ts }),
+      });
+      assertJsonContentType(res, 'PATCH /user-cloud-provider/:id');
+      const data = await res.json();
+      assertEq(res.status, 200, 'patch status');
+      assertEq(data.quota_bytes, newQuota, 'patch echoes new quota');
+      // Gegenprobe per GET
+      const listRes = await fetch(`${BASE}/user-cloud-provider`, { headers: { 'x-aregoland-id': aliceId } });
+      const listData = await listRes.json();
+      assertEq(listData.accounts[0].quota_bytes, newQuota, 'GET reflects patched quota');
     });
 
     await check('Wallet: POST /user-cloud-provider/:id/test (Verbindung steht)', async () => {

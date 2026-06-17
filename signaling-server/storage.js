@@ -345,6 +345,21 @@ function createWebDAVAdapter({ url, username, password }, label) {
         return false;
       }
     },
+    // 488d: Gesamt-Kontingent in Bytes (used + available), wenn der Server es per
+    // WebDAV-Quota meldet (NextCloud tut das). `available` kann "unknown"/
+    // "unlimited" sein → dann kein verlässliches Limit, wir geben null zurück.
+    async getQuota() {
+      try {
+        const q = await client.getQuota();
+        if (!q || typeof q.available !== 'number') return null;
+        const used = Number(q.used) || 0;
+        const total = used + q.available;
+        return total > 0 ? total : null;
+      } catch (err) {
+        console.error(`[Storage] WebDAV-Quota nicht ermittelbar (${label}): ${err.message}`);
+        return null;
+      }
+    },
   };
 }
 
@@ -651,6 +666,20 @@ function createOneDriveAdapter({ refreshToken, clientId, clientSecret, accessTok
         return false;
       }
     },
+    // 488d: Gesamt-Kontingent in Bytes — Microsoft Graph liefert `quota.total`
+    // pro Drive. Null, wenn der Wert fehlt.
+    async getQuota() {
+      try {
+        const res = await graphFetch('/me/drive');
+        if (!res.ok) return null;
+        const j = await res.json().catch(() => null);
+        const total = j?.quota?.total;
+        return (typeof total === 'number' && total > 0) ? total : null;
+      } catch (err) {
+        console.error(`[Storage] OneDrive-Quota nicht ermittelbar (${label}): ${err.message}`);
+        return null;
+      }
+    },
   };
 }
 
@@ -851,6 +880,21 @@ function createGoogleDriveAdapter({ refreshToken, clientId, clientSecret, access
       } catch (err) {
         console.error(`[Storage] Google-Drive-Verbindung fehlgeschlagen (${label}): ${err.message}`);
         return false;
+      }
+    },
+    // 488d: Gesamt-Kontingent in Bytes — Drive `about.storageQuota.limit`.
+    // Unbegrenzte Konten (Workspace) lassen `limit` weg → null.
+    async getQuota() {
+      try {
+        const res = await driveFetch('/drive/v3/about?fields=storageQuota');
+        if (!res.ok) return null;
+        const j = await res.json().catch(() => null);
+        const limit = j?.storageQuota?.limit;
+        const n = limit != null ? Number(limit) : NaN;
+        return Number.isFinite(n) && n > 0 ? n : null;
+      } catch (err) {
+        console.error(`[Storage] Google-Drive-Quota nicht ermittelbar (${label}): ${err.message}`);
+        return null;
       }
     },
   };

@@ -38,6 +38,12 @@ export interface CloudProviderAccount {
   config?: Record<string, unknown>;
   /** 488a: Ordner, in deren Anbieter-Kette dieses Konto steckt. */
   folders?: CloudProviderFolderRef[];
+  /** 488d: Gesamt-Kontingent in Bytes (vom Nutzer angegeben oder vom Anbieter
+   *  gemeldet). `null` = unbekannt → UI zeigt nur „belegt". */
+  quota_bytes?: number | null;
+  /** 488d: Belegt in Bytes — Summe aller Aregoland-Dateien dieses Anbieter-Typs
+   *  über alle Ordner (`storage_provider`-Summe, verschlüsselte Blob-Größen). */
+  used_bytes?: number;
   created_at: string;
   updated_at: string;
   last_test_at: string;
@@ -87,7 +93,7 @@ export async function getOAuthConfig(): Promise<OAuthConfig> {
 export async function createNextcloudAccount(
   signingKey: SigningKey,
   owner: string,
-  args: { label: string; url: string; username: string; password: string },
+  args: { label: string; url: string; username: string; password: string; quotaBytes?: number | null },
 ): Promise<CloudProviderAccount> {
   const timestamp = Date.now();
   const canonical = `cloud-provider-create|${owner}|nextcloud|${args.label}|${timestamp}`;
@@ -100,6 +106,7 @@ export async function createNextcloudAccount(
       provider: 'nextcloud',
       label: args.label,
       config: { url: args.url, username: args.username, password: args.password },
+      quota_bytes: args.quotaBytes ?? null,
       signature,
       timestamp,
     }),
@@ -118,7 +125,7 @@ export async function createCredProviderAccount(
   signingKey: SigningKey,
   owner: string,
   provider: CredProviderId,
-  args: { label: string; config: Record<string, unknown> },
+  args: { label: string; config: Record<string, unknown>; quotaBytes?: number | null },
 ): Promise<CloudProviderAccount> {
   const timestamp = Date.now();
   const canonical = `cloud-provider-create|${owner}|${provider}|${args.label}|${timestamp}`;
@@ -131,6 +138,7 @@ export async function createCredProviderAccount(
       provider,
       label: args.label,
       config: args.config,
+      quota_bytes: args.quotaBytes ?? null,
       signature,
       timestamp,
     }),
@@ -190,7 +198,7 @@ export async function testProviderAccount(
   signingKey: SigningKey,
   owner: string,
   accountId: string,
-): Promise<{ ok: boolean; detail?: string; last_test_at: string }> {
+): Promise<{ ok: boolean; detail?: string; last_test_at: string; quota_bytes?: number | null }> {
   const timestamp = Date.now();
   const canonical = `cloud-provider-test|${accountId}|${owner}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -199,7 +207,30 @@ export async function testProviderAccount(
     headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
     body: JSON.stringify({ owner, signature, timestamp }),
   });
-  return await jsonOrThrow(res, 'testProviderAccount') as { ok: boolean; detail?: string; last_test_at: string };
+  return await jsonOrThrow(res, 'testProviderAccount') as { ok: boolean; detail?: string; last_test_at: string; quota_bytes?: number | null };
+}
+
+/**
+ * 488d: Gesamt-Kontingent eines Anbieters manuell setzen/korrigieren.
+ * `quotaBytes = null` löscht den Wert (nächster Test darf ihn wieder beim
+ * Anbieter abfragen). Canonical: `cloud-provider-update|<id>|<owner>|<quota ?? "">|<ts>`.
+ */
+export async function updateProviderQuota(
+  signingKey: SigningKey,
+  owner: string,
+  accountId: string,
+  quotaBytes: number | null,
+): Promise<{ ok: boolean; quota_bytes: number | null }> {
+  const timestamp = Date.now();
+  const normalized = (typeof quotaBytes === 'number' && quotaBytes > 0) ? Math.round(quotaBytes) : null;
+  const canonical = `cloud-provider-update|${accountId}|${owner}|${normalized ?? ''}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-provider/${encodeURIComponent(accountId)}`, {
+    method: 'PATCH',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, quota_bytes: normalized, signature, timestamp }),
+  });
+  return await jsonOrThrow(res, 'updateProviderQuota') as { ok: boolean; quota_bytes: number | null };
 }
 
 export async function deleteProviderAccount(

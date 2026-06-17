@@ -20,17 +20,18 @@ import {
   DialogDescription,
   DialogClose,
 } from '@/app/components/ui/AppDialog';
-import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   consumePendingOAuth, createNextcloudAccount, createCredProviderAccount, deleteProviderAccount,
   getOAuthConfig, CRED_PROVIDER_IDS,
   listProviderAccounts, rememberPendingOAuth, startOAuthFlow, testProviderAccount,
-  completeOAuthFlow,
+  completeOAuthFlow, updateProviderQuota,
   type CloudProviderAccount, type CredProviderId, type OAuthConfig,
 } from '@/app/lib/cloud-provider-api';
 import {
   CredProviderFields, providerDisplayName, normalizeProviderConfig,
+  CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
 } from '@/app/components/cloud/CredProviderFields';
 
 interface CloudProviderSettingsSheetProps {
@@ -174,7 +175,14 @@ export function CloudProviderSettingsSheet({
     try {
       const res = await testProviderAccount(signingKey, owner, accountId);
       setAccounts((prev) => prev.map((a) => a.id === accountId
-        ? { ...a, last_test_at: res.last_test_at, last_test_ok: res.ok }
+        ? {
+            ...a,
+            last_test_at: res.last_test_at,
+            last_test_ok: res.ok,
+            // 488d: Test zieht das Anbieter-Kontingent nach (sofern gemeldet und
+            // nicht manuell gesetzt) — Anzeige sofort aktualisieren.
+            quota_bytes: res.quota_bytes !== undefined ? res.quota_bytes : a.quota_bytes,
+          }
         : a,
       ));
       if (!res.ok) setError(res.detail || 'test_failed');
@@ -197,6 +205,27 @@ export function CloudProviderSettingsSheet({
       setError(err instanceof Error ? err.message : 'delete_failed');
     }
   }, [signingKey, owner, t, onAccountsChanged]);
+
+  // ── 488d: Kontingent eines bestehenden Anbieters bearbeiten ────────────────
+  const [editingQuota, setEditingQuota] = useState<{ id: string; num: string; unit: CapacityUnit } | null>(null);
+
+  const openQuotaEditor = useCallback((a: CloudProviderAccount) => {
+    const cap = bytesToCapacity(a.quota_bytes);
+    setEditingQuota({ id: a.id, num: cap.value, unit: cap.unit });
+  }, []);
+
+  const handleSaveQuota = useCallback(async () => {
+    if (!signingKey || !editingQuota) return;
+    const bytes = capacityToBytes(editingQuota.num, editingQuota.unit);
+    setError(null);
+    try {
+      const res = await updateProviderQuota(signingKey, owner, editingQuota.id, bytes);
+      setAccounts((prev) => prev.map((a) => a.id === editingQuota.id ? { ...a, quota_bytes: res.quota_bytes } : a));
+      setEditingQuota(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'quota_update_failed');
+    }
+  }, [signingKey, owner, editingQuota]);
 
   const handleStartOAuth = useCallback(async (provider: 'onedrive' | 'google-drive', label: string) => {
     if (!signingKey) return;
@@ -223,10 +252,13 @@ export function CloudProviderSettingsSheet({
   const [ncUser, setNcUser] = useState('');
   const [ncPw, setNcPw] = useState('');
   const [ncBusy, setNcBusy] = useState(false);
+  const [ncCapNum, setNcCapNum] = useState('');
+  const [ncCapUnit, setNcCapUnit] = useState<CapacityUnit>('TB');
 
   useEffect(() => {
     if (addState.kind !== 'nextcloud-form') {
       setNcLabel(''); setNcUrl(''); setNcUser(''); setNcPw(''); setNcBusy(false);
+      setNcCapNum(''); setNcCapUnit('TB');
     }
   }, [addState]);
 
@@ -241,6 +273,7 @@ export function CloudProviderSettingsSheet({
         url: ncUrl.trim(),
         username: ncUser.trim(),
         password: ncPw,
+        quotaBytes: capacityToBytes(ncCapNum, ncCapUnit),
       });
       setAccounts((prev) => prev.concat([account]));
       setAddState({ kind: 'idle' });
@@ -254,7 +287,7 @@ export function CloudProviderSettingsSheet({
     } finally {
       setNcBusy(false);
     }
-  }, [signingKey, owner, ncLabel, ncUrl, ncUser, ncPw, t, onAccountsChanged, handleTest]);
+  }, [signingKey, owner, ncLabel, ncUrl, ncUser, ncPw, ncCapNum, ncCapUnit, t, onAccountsChanged, handleTest]);
 
   // ── 488a: Cred-Provider-Inline-Form (custom-s3 / webdav / sftp) ────────────
   // Dieselben Felder wie im Ordner-Ketten-Editor (geteilter Baustein
@@ -262,10 +295,13 @@ export function CloudProviderSettingsSheet({
   const [credCfg, setCredCfg] = useState<Record<string, unknown>>({});
   const [credBusy, setCredBusy] = useState(false);
   const [credTest, setCredTest] = useState<{ ok: boolean; detail?: string } | null>(null);
+  const [credCapNum, setCredCapNum] = useState('');
+  const [credCapUnit, setCredCapUnit] = useState<CapacityUnit>('TB');
 
   useEffect(() => {
     if (addState.kind !== 'cred-form') {
       setCredCfg({}); setCredBusy(false); setCredTest(null);
+      setCredCapNum(''); setCredCapUnit('TB');
     }
   }, [addState]);
 
@@ -303,7 +339,9 @@ export function CloudProviderSettingsSheet({
     try {
       const cfg = normalizeProviderConfig(credProvider, credCfg);
       const label = String(cfg.label || '').trim();
-      const account = await createCredProviderAccount(signingKey, owner, credProvider, { label, config: cfg });
+      const account = await createCredProviderAccount(signingKey, owner, credProvider, {
+        label, config: cfg, quotaBytes: capacityToBytes(credCapNum, credCapUnit),
+      });
       setAccounts((prev) => prev.concat([account]));
       setAddState({ kind: 'idle' });
       setStatusNote(t('cloud.providers.accountAddedStatus', { provider: providerDisplayName(credProvider) }));
@@ -315,7 +353,7 @@ export function CloudProviderSettingsSheet({
     } finally {
       setCredBusy(false);
     }
-  }, [signingKey, owner, credProvider, credCfg, t, onAccountsChanged, handleTest]);
+  }, [signingKey, owner, credProvider, credCfg, credCapNum, credCapUnit, t, onAccountsChanged, handleTest]);
 
   const accountsByProvider = useMemo(() => {
     const map: Record<string, CloudProviderAccount[]> = {};
@@ -427,6 +465,73 @@ export function CloudProviderSettingsSheet({
                     <span className="text-gray-400">{t('cloud.providers.notAssigned')}</span>
                   )}
                 </div>
+                {/* 488d: Speicherplatz — „X von Y belegt" (Y = Kontingent, X =
+                    Summe der Aregoland-Dateien dieses Anbieters). */}
+                <div className="mt-1.5 ms-6">
+                  {editingQuota?.id === a.id ? (
+                    <div className="space-y-2 bg-gray-950/60 border border-gray-700 rounded-lg p-2">
+                      <CapacityInput
+                        value={editingQuota.num}
+                        unit={editingQuota.unit}
+                        onValue={(v) => setEditingQuota((q) => q ? { ...q, num: v } : q)}
+                        onUnit={(u) => setEditingQuota((q) => q ? { ...q, unit: u } : q)}
+                      />
+                      <div className="flex gap-2 justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setEditingQuota(null)}
+                          className="px-3 py-1.5 text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                        >
+                          {t('common.cancel')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveQuota}
+                          className="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-1.5"
+                        >
+                          <Check size={14} aria-hidden="true" />
+                          <span>{t('cloud.providers.setup.save')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-xs text-gray-400">
+                      <HardDrive size={12} className="text-gray-500 shrink-0" aria-hidden="true" />
+                      <span className="flex-1 min-w-0">
+                        {(a.quota_bytes && a.quota_bytes > 0)
+                          ? t('cloud.providers.storageUsedOf', {
+                              used: formatStorage(a.used_bytes || 0),
+                              total: formatStorage(a.quota_bytes),
+                            })
+                          : t('cloud.providers.storageUsedOnly', { used: formatStorage(a.used_bytes || 0) })}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={t('cloud.providers.editCapacity', { label: a.label || providerDisplayName(a.provider) })}
+                        onClick={() => openQuotaEditor(a)}
+                        className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      >
+                        <Pencil size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                  {(a.quota_bytes && a.quota_bytes > 0 && editingQuota?.id !== a.id) ? (() => {
+                    const pct = Math.min(100, Math.round(((a.used_bytes || 0) / a.quota_bytes) * 100));
+                    const barColor = pct >= 95 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-teal-500';
+                    return (
+                      <div
+                        className="mt-1 h-1.5 w-full bg-gray-800 rounded-full overflow-hidden"
+                        role="progressbar"
+                        aria-valuenow={pct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={t('cloud.providers.storageBarAria', { percent: pct })}
+                      >
+                        <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
+                      </div>
+                    );
+                  })() : null}
+                </div>
               </li>
             ))}
           </ul>
@@ -512,6 +617,7 @@ export function CloudProviderSettingsSheet({
                 {t('cloud.providers.setup.title', { provider: providerDisplayName(addState.provider) })}
               </div>
               <CredProviderFields provider={addState.provider} local={credCfg} set={setCredField} />
+              <CapacityInput value={credCapNum} unit={credCapUnit} onValue={setCredCapNum} onUnit={setCredCapUnit} />
               <p className="text-xs text-gray-500">{t('cloud.providers.setup.encryptedHint')}</p>
               {credTest ? (
                 <div role="status" aria-live="polite"
@@ -600,6 +706,7 @@ export function CloudProviderSettingsSheet({
                   className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
                 />
               </label>
+              <CapacityInput value={ncCapNum} unit={ncCapUnit} onValue={setNcCapNum} onUnit={setNcCapUnit} />
               <div className="flex gap-2 justify-end mt-2">
                 <button
                   type="button"

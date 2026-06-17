@@ -2429,6 +2429,10 @@
       "statusOk": "Verbindung steht",
       "statusFailed": "Verbindung fehlgeschlagen",
       "statusUnknown": "Noch nicht geprüft",
+      "storageUsedOf": "{{used}} von {{total}} belegt",
+      "storageUsedOnly": "{{used}} belegt",
+      "storageBarAria": "Speicher zu {{percent}}% belegt",
+      "editCapacity": "Speicherplatz von {{label}} ändern",
       "account": {
         "pick": "{{provider}}-Konto wählen",
         "pickHint": "Konto wählen",
@@ -2457,6 +2461,10 @@
         "label": "Eigene Bezeichnung (optional)",
         "labelPlaceholder": "z.B. Hetzner Nürnberg",
         "labelHelp": "Ein eigener Name, um mehrere Zugänge zu unterscheiden. Leer lassen für die Standard-Bezeichnung.",
+        "capacity": "Speicherplatz",
+        "capacityPlaceholder": "z.B. 1",
+        "capacityUnit": "Einheit des Speicherplatzes",
+        "capacityHelp": "Wie viel Platz dieser Anbieter insgesamt hat. Aregoland zeigt dir dann, wie viel davon belegt ist. Leer lassen, wenn der Anbieter es selbst meldet — dann tragen wir es beim Verbindungstest ein.",
         "s3": {
           "endpoint": "Endpoint-URL",
           "endpointPlaceholder": "https://s3.beispiel.de",

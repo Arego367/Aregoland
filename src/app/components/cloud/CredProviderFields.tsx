@@ -60,6 +60,67 @@ export function normalizeProviderConfig(provider: string, config: Record<string,
 
 export const INPUT_CLASS = 'w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white placeholder-gray-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none';
 
+// ── 488d: Speicherplatz (Kontingent) ───────────────────────────────────────
+// Anbieter werben in Dezimal-Einheiten (1 TB = 1000 GB = 10^12 Byte), darum
+// rechnen wir hier dezimal — so bleibt „1 TB" auch in der Anzeige „1 TB".
+export type CapacityUnit = 'GB' | 'TB';
+const CAPACITY_FACTOR: Record<CapacityUnit, number> = { GB: 1_000_000_000, TB: 1_000_000_000_000 };
+
+/** Eingabe (Zahl + Einheit) → Bytes. Leer/ungültig/0 → null. */
+export function capacityToBytes(value: string, unit: CapacityUnit): number | null {
+  const n = Number(String(value).replace(',', '.').trim());
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * CAPACITY_FACTOR[unit]);
+}
+
+/** Bytes → Eingabe-Form (Zahl-String + Einheit) zum Vorbefüllen des Feldes. */
+export function bytesToCapacity(bytes: number | null | undefined): { value: string; unit: CapacityUnit } {
+  if (!bytes || bytes <= 0) return { value: '', unit: 'TB' };
+  if (bytes >= CAPACITY_FACTOR.TB) return { value: String(+(bytes / CAPACITY_FACTOR.TB).toFixed(2)), unit: 'TB' };
+  return { value: String(+(bytes / CAPACITY_FACTOR.GB).toFixed(2)), unit: 'GB' };
+}
+
+/** Bytes → menschenlesbar (dezimal, passend zu den Eingabe-Einheiten). */
+export function formatStorage(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+  let i = 0;
+  let n = bytes;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+  const rounded = (i === 0 || n >= 100) ? Math.round(n) : +n.toFixed(1);
+  return `${rounded} ${units[i]}`;
+}
+
+/** Zahl-Feld + Einheiten-Auswahl für das Anbieter-Kontingent. */
+export function CapacityInput({ value, unit, onValue, onUnit }: {
+  value: string;
+  unit: CapacityUnit;
+  onValue: (v: string) => void;
+  onUnit: (u: CapacityUnit) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Field label={t('cloud.providers.setup.capacity')} help={t('cloud.providers.setup.capacityHelp')}>
+      <div className="flex gap-2">
+        <input
+          type="number" min={0} step="any" inputMode="decimal"
+          value={value} onChange={(e) => onValue(e.target.value)}
+          placeholder={t('cloud.providers.setup.capacityPlaceholder')}
+          className={`${INPUT_CLASS} flex-1`}
+        />
+        <select
+          value={unit} onChange={(e) => onUnit(e.target.value as CapacityUnit)}
+          aria-label={t('cloud.providers.setup.capacityUnit')}
+          className="px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+        >
+          <option value="GB">GB</option>
+          <option value="TB">TB</option>
+        </select>
+      </div>
+    </Field>
+  );
+}
+
 export function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
   return (
     <label className="block space-y-1">
