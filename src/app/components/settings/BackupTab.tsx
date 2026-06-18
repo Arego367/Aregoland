@@ -849,7 +849,7 @@ function CloudSyncControls({ t }: {
           <p className="text-sm font-medium">{t('settings.cloudSyncAccessTitle')}</p>
         </div>
         <p className="text-xs text-fg-muted">{t('settings.cloudSyncAccessDesc')}</p>
-        <NoticeBox tone="info">{t('settings.cloudSyncS3Note')}</NoticeBox>
+        <NoticeBox tone="info">{t(isNativeHttpAvailable() ? 'settings.cloudSyncS3NoteNative' : 'settings.cloudSyncS3Note')}</NoticeBox>
         <CorsGuideNotice t={t} />
 
         {hasAccess && !showAccessForm ? (
