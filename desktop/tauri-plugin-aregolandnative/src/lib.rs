@@ -1,0 +1,72 @@
+// Aregoland-Native-Brücke — Tauri-2-Plugin (Aufgabe 497y, Deckblatt 497).
+//
+// Native Hälfte zur Frontend-Brücke (497n, src/app/lib/native/bridge.ts): das
+// Frontend ruft die Befehle bereits über Tauri-IPC (`plugin:aregolandnative|*`);
+// dieses Plugin führt sie auf Android wirklich aus. Auf Desktop liefert der
+// desktop.rs-Stub bewusst „kein Android-Shell" (shell_info -> None), damit der
+// PC-Tauri (wie heute) NICHT als Native-Shell erkannt wird und der PC-Build
+// sauber durchkompiliert.
+//
+// Befehle (Parität zur alten window.AregoNative-Brücke, erste einfache Runde):
+//   shell_info       — Steckbrief (platform/applicationId/versionCode …)
+//   open_play_store  — market://-Deep-Link auf den eigenen Play-Store-Eintrag
+//   set_quiet_hours  — Ruhezeit-Fenster in app-private SharedPreferences spiegeln
+//   set_notif_prefs  — Master-Schalter (push/messages/calls/sounds) spiegeln
+//
+// Plugin-Name "aregolandnative" == Konstante TAURI_NATIVE_PLUGIN im Frontend.
+
+use tauri::{
+    plugin::{Builder, TauriPlugin},
+    Manager, Runtime,
+};
+
+mod commands;
+mod error;
+mod models;
+
+#[cfg(desktop)]
+mod desktop;
+#[cfg(mobile)]
+mod mobile;
+
+pub use error::{Error, Result};
+pub use models::ShellInfo;
+
+#[cfg(desktop)]
+use desktop::AregolandNative;
+#[cfg(mobile)]
+use mobile::AregolandNative;
+
+/// Zugriff auf die plattform-spezifische Implementierung über jeden Manager
+/// (AppHandle/App/Window). In den `#[tauri::command]`-Funktionen genutzt.
+pub trait AregolandNativeExt<R: Runtime> {
+    fn aregolandnative(&self) -> &AregolandNative<R>;
+}
+
+impl<R: Runtime, T: Manager<R>> AregolandNativeExt<R> for T {
+    fn aregolandnative(&self) -> &AregolandNative<R> {
+        self.state::<AregolandNative<R>>().inner()
+    }
+}
+
+/// In desktop/src-tauri/src/lib.rs als `.plugin(tauri_plugin_aregolandnative::init())`
+/// einbinden — auf ALLEN Plattformen. Auf Android registriert das Setup das
+/// Kotlin-Plugin, auf Desktop den No-Op-Stub.
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("aregolandnative")
+        .invoke_handler(tauri::generate_handler![
+            commands::shell_info,
+            commands::open_play_store,
+            commands::set_quiet_hours,
+            commands::set_notif_prefs,
+        ])
+        .setup(|app, api| {
+            #[cfg(mobile)]
+            let aregolandnative = mobile::init(app, api)?;
+            #[cfg(desktop)]
+            let aregolandnative = desktop::init(app, api)?;
+            app.manage(aregolandnative);
+            Ok(())
+        })
+        .build()
+}

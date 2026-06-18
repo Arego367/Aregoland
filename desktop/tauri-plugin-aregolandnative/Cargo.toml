@@ -1,0 +1,27 @@
+# Aregoland-Native-Brücke als Tauri-2-Mobil-Plugin (Aufgabe 497y, Deckblatt 497).
+#
+# Ersetzt die alte window.AregoNative-Eigenbau-WebView-Brücke (android/) durch
+# ein sauberes Tauri-Plugin (Rust + Kotlin) — KEIN Hineinpfuschen ins generierte
+# gen/android-Projekt (CEO 497g/497j B), passt zur Fork-bar-Begründung der
+# Tauri-Freigabe. Wird in desktop/src-tauri als Cargo-Pfad-Dependency gezogen.
+#
+# `links` ist PFLICHT für Tauri-Plugins: nur damit reicht das build.rs die
+# generierten Permission-Dateien über die DEP_-Cargo-Metadata an die App-Crate
+# (tauri_build::build()) weiter. Ohne `links` findet die App die Permissions nicht.
+[package]
+name = "tauri-plugin-aregolandnative"
+version = "0.1.0"
+description = "Native Android-Brücke (Geräte-Info, Play-Store-Link, Ruhezeiten, Benachrichtigungs-Schalter) als Tauri-Plugin"
+authors = ["Aregoland <hallo@aregoland.de>"]
+edition = "2021"
+rust-version = "1.77"
+links = "tauri-plugin-aregolandnative"
+
+[dependencies]
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

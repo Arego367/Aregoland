@@ -1,6 +1,6 @@
 [package]
 name = "aregoland-desktop"
-version = "0.4.3"
+version = "0.4.4"
 description = "Aregoland Desktop — Tauri-Wrapper mit lokalem Wolke-Adapter (Aufgabe 1227a)"
 authors = ["Aregoland <hallo@aregoland.de>"]
 edition = "2021"
@@ -25,6 +25,14 @@ serde_json = "1"
 # und brauchen kein CORS am Bucket. rustls-tls statt System-OpenSSL.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 base64 = "0.22"
+
+# Aufgabe 497y: native Android-Brücke (Geräte-Info, Play-Store-Link, Ruhezeiten,
+# Benachrichtigungs-Schalter) als sauberes Tauri-Mobil-Plugin (Rust+Kotlin) —
+# ersetzt die alte window.AregoNative-Eigenbau-Brücke (android/), KEIN
+# Hineinpfuschen ins generierte gen/android (CEO 497g/497j B). Auf ALLEN
+# Plattformen eingebunden: auf Desktop liefert der Plugin-Stub bewusst „kein
+# Android-Shell", sodass der PC-Build sauber durchkompiliert.
+tauri-plugin-aregolandnative = { path = "../tauri-plugin-aregolandnative" }
 
 # Aufgabe 497m: Desktop-only-Plugins. Updater/Process/Window-State sind reine
 # Desktop-Schicht (Fenster-Geometrie, signierter NSIS-Selbst-Updater) und

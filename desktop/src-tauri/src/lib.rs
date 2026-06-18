@@ -249,7 +249,14 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
-    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        // Aufgabe 497y: native Android-Brücke als Tauri-Plugin. Auf ALLEN
+        // Plattformen registriert — auf Android führt es die vier Brücken-Befehle
+        // (shell_info/open_play_store/set_quiet_hours/set_notif_prefs) per Kotlin
+        // aus, auf Desktop liefert der Stub bewusst „kein Android-Shell" (das
+        // Frontend behandelt PC-Tauri damit wie heute als Nicht-nativ).
+        .plugin(tauri_plugin_aregolandnative::init());
 
     // Aufgabe 497m: Desktop-only-Plugins. Auf Android/iOS gibt es keine Fenster
     // (window-state) und keinen Eigenbau-Selbst-Updater — die Mobil-Hülle wird
