@@ -458,7 +458,7 @@ export async function createAndroidKeystoreCredential(): Promise<AndroidKeystore
   if (!isAndroidKeystoreAvailable()) throw new Error("android_keystore_unavailable");
   const alias = `aregoland-identity-${randomHex(16)}`;
   const challenge = crypto.getRandomValues(new Uint8Array(32));
-  const result = nativeGenerateHardwareKey(alias, challenge);
+  const result = await nativeGenerateHardwareKey(alias, challenge);
   return {
     keystoreAlias: alias,
     publicKeyJwk: result.publicKeyJwk,
@@ -468,7 +468,7 @@ export async function createAndroidKeystoreCredential(): Promise<AndroidKeystore
 }
 
 async function signWithAndroidKeystore(alias: string, data: string): Promise<string> {
-  return nativeSignWithHardwareKey(alias, new TextEncoder().encode(data));
+  return await nativeSignWithHardwareKey(alias, new TextEncoder().encode(data));
 }
 
 function randomHex(byteCount: number): string {

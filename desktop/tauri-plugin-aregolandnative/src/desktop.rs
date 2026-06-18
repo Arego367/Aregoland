@@ -15,7 +15,8 @@
 use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
-use crate::models::ShellInfo;
+use crate::models::{HardwareKeyResult, ShellInfo, SignatureResult};
+use crate::Error;
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
     app: &AppHandle<R>,
@@ -44,5 +45,32 @@ impl<R: Runtime> AregolandNative<R> {
 
     pub fn set_notif_prefs(&self, _prefs_json: String) -> crate::Result<()> {
         Ok(())
+    }
+
+    // Hardware-Schlüssel gibt es nur auf Android (AndroidKeyStore). Auf Desktop
+    // ruft das Frontend diese Befehle nie auf (es prüft vorher hasTauriAndroidShell()
+    // bzw. die gecachte ShellInfo). Die Stubs müssen nur sauber kompilieren.
+    pub fn has_hardware_key(&self, _alias: String) -> crate::Result<bool> {
+        Ok(false)
+    }
+
+    pub fn generate_hardware_key(
+        &self,
+        _alias: String,
+        _attestation_challenge_b64: String,
+    ) -> crate::Result<HardwareKeyResult> {
+        Err(Error::Other("hardware_keystore_unavailable".into()))
+    }
+
+    pub fn sign_with_hardware_key(
+        &self,
+        _alias: String,
+        _data_b64: String,
+    ) -> crate::Result<SignatureResult> {
+        Err(Error::Other("hardware_keystore_unavailable".into()))
+    }
+
+    pub fn delete_hardware_key(&self, _alias: String) -> crate::Result<bool> {
+        Ok(false)
     }
 }

@@ -22,3 +22,36 @@ pub struct ShellInfo {
     pub cert_pinning: bool,
     pub play_integrity_available: bool,
 }
+
+/// Ergebnis von `generate_hardware_key` (Aufgabe 497o). Gegenstück zur TS-
+/// `NativeHardwareKeyResult` in src/app/lib/native/bridge.ts. Vom Kotlin-Plugin
+/// gefüllt (AndroidKeyStore, ECDSA P-256), auf Desktop nie erzeugt.
+///
+/// `public_key_jwk` bleibt ein roher JSON-Wert ({ kty,crv,x,y }) — das Frontend
+/// reicht ihn unverändert an die Aregoland-ID-Ableitung weiter. `attestation`
+/// fehlt (None), wenn der Hersteller keine Attestation-Chain liefert.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardwareKeyResult {
+    pub public_key_jwk: serde_json::Value,
+    pub attestation: Option<String>,
+    pub security_level: String,
+}
+
+/// Ergebnis von `sign_with_hardware_key` (Aufgabe 497o): raw IEEE-P1363-Signatur
+/// (64 B r||s) als Standard-Base64 — drop-in zum bestehenden Software-Pfad.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureResult {
+    pub signature_base64: String,
+}
+
+/// Boolean-Ergebnis von `has_hardware_key`/`delete_hardware_key`. Das native
+/// Mobil-Plugin kann nur ein Objekt auflösen (kein nackter bool), darum gewrappt.
+/// Nur auf Mobil konstruiert (mobile.rs) — auf Desktop liefern die Stubs direkt
+/// Ok(false), darum dort dead_code erlaubt.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BoolResult {
+    pub value: bool,
+}

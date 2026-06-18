@@ -37,6 +37,23 @@ class NotifPrefsArgs {
     var prefsJson: String? = null
 }
 
+@InvokeArg
+class AliasArgs {
+    var alias: String? = null
+}
+
+@InvokeArg
+class GenerateHardwareKeyArgs {
+    var alias: String? = null
+    var attestationChallengeB64: String? = null
+}
+
+@InvokeArg
+class SignHardwareKeyArgs {
+    var alias: String? = null
+    var dataB64: String? = null
+}
+
 @TauriPlugin
 class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
@@ -46,9 +63,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * aus der BuildConfig dieses Plugin-Moduls (die trägt die Plugin-Version,
      * nicht die App-Version). versionCode ist numerisch (version-sync.ts).
      *
-     * Es wird NUR gemeldet, was in dieser Runde wirklich implementiert ist:
-     * fcmAvailable/hardwareKeystore/playIntegrityAvailable/certPinning/
-     * rootDetected stehen auf false und werden in 497o/497p/497r echt geschaltet.
+     * Es wird NUR gemeldet, was wirklich implementiert ist: hardwareKeystore ist
+     * seit 497o true (AndroidKeyStore-Befehle unten). fcmAvailable (497p),
+     * playIntegrityAvailable/certPinning/rootDetected (497r) bleiben false, bis sie
+     * in ihren Schritten echt geschaltet werden.
      */
     @Command
     fun shellInfo(invoke: Invoke) {
@@ -75,7 +93,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         ret.put("versionName", versionName)
         ret.put("versionCode", versionCode)
         ret.put("fcmAvailable", false)
-        ret.put("hardwareKeystore", false)
+        ret.put("hardwareKeystore", true)
         ret.put("rootDetected", false)
         ret.put("certPinning", false)
         ret.put("playIntegrityAvailable", false)
@@ -122,6 +140,66 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(NotifPrefsArgs::class.java)
         NotifPrefsStore.save(activity.applicationContext, args.prefsJson)
         invoke.resolve()
+    }
+
+    // ── Hardware-Schlüssel (Aufgabe 497o) ────────────────────────────────────
+    //
+    // AndroidKeyStore-Hardware-Schlüssel (ECDSA P-256, StrongBox/TEE, Attestation).
+    // PFLICHT für die Android-Anmeldung. Krypto in [HardwareKeyStore]. Ergebnis-
+    // Objekte spiegeln NativeHardwareKeyResult/SignatureResult (src-tauri/models.rs);
+    // Fehler über invoke.reject (-> Rust-Error -> Frontend wirft).
+
+    /** Prüft, ob unter dem Alias bereits ein Hardware-Schlüssel angelegt ist. */
+    @Command
+    fun hasHardwareKey(invoke: Invoke) {
+        val args = invoke.parseArgs(AliasArgs::class.java)
+        val ret = JSObject()
+        ret.put("value", HardwareKeyStore.has(args.alias ?: ""))
+        invoke.resolve(ret)
+    }
+
+    /**
+     * Legt einen ECDSA-P-256-Schlüssel an (StrongBox bevorzugt, TEE-Fallback) und
+     * liefert { publicKeyJwk, securityLevel, attestation? }.
+     */
+    @Command
+    fun generateHardwareKey(invoke: Invoke) {
+        val args = invoke.parseArgs(GenerateHardwareKeyArgs::class.java)
+        try {
+            val result = HardwareKeyStore.generate(args.alias ?: "", args.attestationChallengeB64 ?: "")
+            val ret = JSObject()
+            ret.put("publicKeyJwk", result.publicKeyJwk)
+            ret.put("securityLevel", result.securityLevel)
+            if (result.attestation != null) ret.put("attestation", result.attestation)
+            invoke.resolve(ret)
+        } catch (t: Throwable) {
+            Log.w(TAG, "generateHardwareKey failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** Signiert die Bytes (Base64) mit dem Hardware-Schlüssel: { signatureBase64 }. */
+    @Command
+    fun signWithHardwareKey(invoke: Invoke) {
+        val args = invoke.parseArgs(SignHardwareKeyArgs::class.java)
+        try {
+            val sig = HardwareKeyStore.sign(args.alias ?: "", args.dataB64 ?: "")
+            val ret = JSObject()
+            ret.put("signatureBase64", sig)
+            invoke.resolve(ret)
+        } catch (t: Throwable) {
+            Log.w(TAG, "signWithHardwareKey failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** Entfernt den Hardware-Schlüssel-Eintrag: { value: Boolean }. */
+    @Command
+    fun deleteHardwareKey(invoke: Invoke) {
+        val args = invoke.parseArgs(AliasArgs::class.java)
+        val ret = JSObject()
+        ret.put("value", HardwareKeyStore.delete(args.alias ?: ""))
+        invoke.resolve(ret)
     }
 
     companion object {

@@ -398,26 +398,48 @@ export function nativeNotifyCallEnded(): void {
   try { api.notifyCallEnded(); } catch { /* ignore */ }
 }
 
-// ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────────
+// ── Hardware-Keystore (Aufgabe 1074b; Tauri-Android-Pfad 497o) ────────────────
+//
+// Drei Laufzeit-Welten, gleicher Web-Code (siehe Tauri-IPC-Block oben):
+//   • Tauri-Android  → Tauri-Plugin (`plugin:aregolandnative|*_hardware_key`),
+//                       async — die Funktionen geben hier ein Promise zurück.
+//   • alte Kotlin-APK → window.AregoNative (synchrones JS-Interface, Fallback).
+//   • Browser/PWA + PC-Tauri → kein Hardware-Keystore (Software-/WebAuthn-Pfad).
+//
+// Die Tauri-Befehle liefern bereits getypte Objekte (kein JSON-String mehr); das
+// Result-/Fehler-Format bleibt drop-in zum Software-Pfad (raw IEEE-P1363, 64 B).
 
-/** True wenn die native Bruecke die Keystore-API anbietet (Android-Shell ab APK 0.1.2). */
+/** True wenn dieses Gerät die Hardware-Keystore-API anbietet (native Android-Shell). */
 export function hasNativeHardwareKeyApi(): boolean {
+  // Tauri-Android: die gecachte ShellInfo meldet, ob das Plugin den Keystore kann.
+  if (tauriShellInfo) return tauriShellInfo.hardwareKeystore === true;
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   return !!api?.generateHardwareKey && !!api?.signWithHardwareKey;
 }
 
 /** Prüft ob unter dem Alias bereits ein Hardware-Schlüssel angelegt ist. */
-export function nativeHasHardwareKey(alias: string): boolean {
+export async function nativeHasHardwareKey(alias: string): Promise<boolean> {
+  if (tauriShellInfo) {
+    try { return await invokeNativePlugin<boolean>('has_hardware_key', { alias }); }
+    catch { return false; }
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.hasHardwareKey) return false;
   try { return !!api.hasHardwareKey(alias); } catch { return false; }
 }
 
-/** Entfernt den Hardware-Schlüssel-Eintrag (z.B. nach Identity-Reset). */
-export function nativeDeleteHardwareKey(alias: string): boolean {
+/**
+ * Entfernt den Hardware-Schlüssel-Eintrag (z.B. nach fehlgeschlagener Anmeldung).
+ * Best-effort-Aufräumen — auf Tauri-Android fire-and-forget (invoke ist async).
+ */
+export function nativeDeleteHardwareKey(alias: string): void {
+  if (tauriShellInfo) {
+    void invokeNativePlugin<boolean>('delete_hardware_key', { alias }).catch(() => {});
+    return;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.deleteHardwareKey) return false;
-  try { return !!api.deleteHardwareKey(alias); } catch { return false; }
+  if (!api?.deleteHardwareKey) return;
+  try { api.deleteHardwareKey(alias); } catch { /* ignore */ }
 }
 
 /**
@@ -425,13 +447,26 @@ export function nativeDeleteHardwareKey(alias: string): boolean {
  * TEE-Fallback). Ergebnis enthält den Public-Key als JWK + Attestation +
  * Security-Level für die UI-Anzeige.
  */
-export function nativeGenerateHardwareKey(
+export async function nativeGenerateHardwareKey(
   alias: string,
   attestationChallenge: Uint8Array,
-): NativeHardwareKeyResult {
+): Promise<NativeHardwareKeyResult> {
+  const challengeB64 = bufferToBase64Url(attestationChallenge);
+  if (tauriShellInfo) {
+    // Plugin wirft (invoke rejected) bei Keystore-Fehler — direkt durchreichen.
+    const r = await invokeNativePlugin<{
+      publicKeyJwk: JsonWebKey;
+      attestation?: string | null;
+      securityLevel?: string;
+    }>('generate_hardware_key', { alias, attestationChallengeB64: challengeB64 });
+    return {
+      publicKeyJwk: r.publicKeyJwk,
+      attestation: typeof r.attestation === 'string' ? r.attestation : null,
+      securityLevel: normalizeSecurityLevel(r.securityLevel),
+    };
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.generateHardwareKey) throw new Error('native_hardware_key_unavailable');
-  const challengeB64 = bufferToBase64Url(attestationChallenge);
   const raw = api.generateHardwareKey(alias, challengeB64);
   const parsed = safeParseJson(raw);
   if (!parsed || !parsed.ok) {
@@ -449,10 +484,17 @@ export function nativeGenerateHardwareKey(
  * Signatur (64 B r||s) als Standard-Base64 — drop-in zum bestehenden
  * Software-Pfad (signWithJwk).
  */
-export function nativeSignWithHardwareKey(alias: string, data: Uint8Array): string {
+export async function nativeSignWithHardwareKey(alias: string, data: Uint8Array): Promise<string> {
+  const dataB64 = bufferToBase64Url(data);
+  if (tauriShellInfo) {
+    const r = await invokeNativePlugin<{ signatureBase64?: string }>(
+      'sign_with_hardware_key', { alias, dataB64 });
+    if (!r || typeof r.signatureBase64 !== 'string') throw new Error('native_hardware_sign_failed');
+    return r.signatureBase64;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.signWithHardwareKey) throw new Error('native_hardware_key_unavailable');
-  const raw = api.signWithHardwareKey(alias, bufferToBase64Url(data));
+  const raw = api.signWithHardwareKey(alias, dataB64);
   const parsed = safeParseJson(raw);
   if (!parsed || !parsed.ok || typeof parsed.signatureBase64 !== 'string') {
     throw new Error(parsed?.error ? `native_hardware_sign_${parsed.error}` : 'native_hardware_sign_failed');

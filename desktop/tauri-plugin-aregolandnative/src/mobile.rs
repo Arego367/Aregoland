@@ -9,7 +9,7 @@ use tauri::{
     AppHandle, Runtime,
 };
 
-use crate::models::ShellInfo;
+use crate::models::{BoolResult, HardwareKeyResult, ShellInfo, SignatureResult};
 
 #[cfg(target_os = "android")]
 const PLUGIN_IDENTIFIER: &str = "eu.aregoland.plugin.nativebridge";
@@ -43,6 +43,26 @@ struct SetNotifPrefsPayload {
     prefs_json: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AliasPayload {
+    alias: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GenerateHardwareKeyPayload {
+    alias: String,
+    attestation_challenge_b64: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SignHardwareKeyPayload {
+    alias: String,
+    data_b64: String,
+}
+
 impl<R: Runtime> AregolandNative<R> {
     pub fn shell_info(&self) -> crate::Result<Option<ShellInfo>> {
         let info: ShellInfo = self.0.run_mobile_plugin("shellInfo", ())?;
@@ -70,5 +90,45 @@ impl<R: Runtime> AregolandNative<R> {
             SetNotifPrefsPayload { prefs_json },
         )?;
         Ok(())
+    }
+
+    pub fn has_hardware_key(&self, alias: String) -> crate::Result<bool> {
+        let r: BoolResult = self
+            .0
+            .run_mobile_plugin("hasHardwareKey", AliasPayload { alias })?;
+        Ok(r.value)
+    }
+
+    pub fn generate_hardware_key(
+        &self,
+        alias: String,
+        attestation_challenge_b64: String,
+    ) -> crate::Result<HardwareKeyResult> {
+        let r: HardwareKeyResult = self.0.run_mobile_plugin(
+            "generateHardwareKey",
+            GenerateHardwareKeyPayload {
+                alias,
+                attestation_challenge_b64,
+            },
+        )?;
+        Ok(r)
+    }
+
+    pub fn sign_with_hardware_key(
+        &self,
+        alias: String,
+        data_b64: String,
+    ) -> crate::Result<SignatureResult> {
+        let r: SignatureResult = self
+            .0
+            .run_mobile_plugin("signWithHardwareKey", SignHardwareKeyPayload { alias, data_b64 })?;
+        Ok(r)
+    }
+
+    pub fn delete_hardware_key(&self, alias: String) -> crate::Result<bool> {
+        let r: BoolResult = self
+            .0
+            .run_mobile_plugin("deleteHardwareKey", AliasPayload { alias })?;
+        Ok(r.value)
     }
 }

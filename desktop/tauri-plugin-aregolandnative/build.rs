@@ -13,6 +13,10 @@ const COMMANDS: &[&str] = &[
     "open_play_store",
     "set_quiet_hours",
     "set_notif_prefs",
+    "has_hardware_key",
+    "generate_hardware_key",
+    "sign_with_hardware_key",
+    "delete_hardware_key",
 ];
 
 fn main() {
