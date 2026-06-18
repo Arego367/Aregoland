@@ -746,6 +746,7 @@ function CorsGuideNotice({ t }: { t: (key: string, opts?: Record<string, unknown
   return (
     <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>
       <div className="space-y-1.5">
+        <p className="font-medium">{t('settings.cloudSyncCorsUseApp')}</p>
         <p>{t('settings.cloudSyncCorsGuide')}</p>
         <p className="font-mono text-[11px] break-all bg-surface-2 rounded px-2 py-1">{origin}</p>
         <a

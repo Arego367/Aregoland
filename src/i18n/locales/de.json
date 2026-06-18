@@ -1163,6 +1163,7 @@
     "cloudSyncAccessTitle": "Deine Cloud",
     "cloudSyncAccessDesc": "Trage hier deinen eigenen Speicher ein. Die Daten werden auf diesem Gerät verschlüsselt und gehen direkt zu dir — nie über unseren Server.",
     "cloudSyncS3Note": "In der Web-App funktioniert nur ein S3-kompatibler Speicher (z.B. Hetzner Object Storage), und der Speicher muss Zugriffe von dieser App erlauben (CORS). WebDAV/SFTP (z.B. Hetzner Storage Box) gehen erst mit der App fürs Handy/den PC.",
+    "cloudSyncCorsUseApp": "Am einfachsten: Nutze die installierte App für Windows oder dein Handy. Dort braucht dein Speicher gar kein CORS und der Abgleich läuft sofort. Bleibst du im Browser, musst du CORS an deinem Speicher selbst einrichten:",
     "cloudSyncCorsGuide": "Dein Speicher schickt die Daten direkt von diesem Gerät zu dir — unser Server ist bewusst nicht dazwischen. Damit das klappt, musst du deinem Speicher erlauben, Zugriffe von dieser App-Adresse anzunehmen (das nennt sich CORS). Trage diese Adresse als erlaubte Herkunft ein, mit den Methoden GET, PUT und DELETE:",
     "cloudSyncCorsLink": "So richtest du CORS bei Hetzner ein",
     "cloudSyncFieldEndpoint": "Server-Adresse (Endpoint)",
