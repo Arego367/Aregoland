@@ -4,6 +4,13 @@
 // übrigen Befehle sind No-Ops; das Frontend ruft sie auf Desktop ohnehin nicht
 // (es prüft vorher hasTauriAndroidShell()). Wichtig: dieser Stub MUSS sauber
 // kompilieren, sonst bricht der PC-Build (Aufgabe 497y / 497x).
+//
+// Der Wrapper hält den AppHandle<R> statt PhantomData<R>: AppHandle ist auf
+// jeder Runtime Send + Sync, PhantomData<R> dagegen nur, wenn R selbst
+// Send + Sync ist — was tauri::Runtime nicht garantiert. Mit PhantomData
+// scheiterten app.manage()/state() am Send-+-Sync-Bound und der GESAMTE
+// Desktop-Build (Linux + Windows) brach (Aufgabe 497ab). AppHandle erfüllt den
+// Bound auf allen Plattformen und spiegelt das Mobil-Pendant (PluginHandle<R>).
 
 use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
@@ -11,13 +18,16 @@ use tauri::{plugin::PluginApi, AppHandle, Runtime};
 use crate::models::ShellInfo;
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
-    _app: &AppHandle<R>,
+    app: &AppHandle<R>,
     _api: PluginApi<R, C>,
 ) -> crate::Result<AregolandNative<R>> {
-    Ok(AregolandNative(std::marker::PhantomData))
+    Ok(AregolandNative(app.clone()))
 }
 
-pub struct AregolandNative<R: Runtime>(std::marker::PhantomData<R>);
+/// Desktop-Wrapper. Hält den AppHandle (Send + Sync) statt PhantomData<R>; das
+/// Feld wird von den No-Op-Stubs nicht gelesen (daher dead_code erlaubt).
+#[allow(dead_code)]
+pub struct AregolandNative<R: Runtime>(AppHandle<R>);
 
 impl<R: Runtime> AregolandNative<R> {
     pub fn shell_info(&self) -> crate::Result<Option<ShellInfo>> {
