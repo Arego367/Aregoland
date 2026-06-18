@@ -1,0 +1,9 @@
+# Aregoland Desktop/Mobil — generierte Build-Artefakte (Aufgabe 497m).
+#
+# /target  — Rust-Build-Ausgaben (Desktop + Android-Cross-Targets).
+# /gen     — von `cargo tauri android init` (bzw. ios init) erzeugtes natives
+#            Projekt (gen/android, gen/schemas). Wird im CI bei JEDEM Build frisch
+#            erzeugt (kein Hineinpfuschen ins generierte Projekt, CEO 497g/497j) —
+#            darf nicht eingecheckt werden, sonst überlebt ein veralteter Stand.
+/target
+/gen

@@ -17,12 +17,6 @@ serde_json = "1"
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
-tauri-plugin-window-state = "2"
-# Aufgabe 493: signierter Selbst-Updater der Windows-/Desktop-Hülle. updater
-# lädt + verifiziert das signierte NSIS-Setup, process startet die App nach dem
-# Update neu (relaunch). Offizielle Tauri-Plugins — kein Eigenbau.
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Aufgabe 486v: nativer HTTP-Client für den Cloud-Backup-Transfer. Die S3-Anfragen
@@ -31,6 +25,20 @@ serde_json = "1"
 # und brauchen kein CORS am Bucket. rustls-tls statt System-OpenSSL.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 base64 = "0.22"
+
+# Aufgabe 497m: Desktop-only-Plugins. Updater/Process/Window-State sind reine
+# Desktop-Schicht (Fenster-Geometrie, signierter NSIS-Selbst-Updater) und
+# kompilieren/laufen nicht sinnvoll auf Android/iOS. Auf Mobil wird die Hülle
+# über den Play Store / App Store aktualisiert, nicht per Eigenbau-Updater
+# (CEO 497g/497j) — darum hier nur für Nicht-Mobil-Targets eingebunden.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Aufgabe 491: merkt Fenster-Größe/-Position über App-Neustarts.
+tauri-plugin-window-state = "2"
+# Aufgabe 493: signierter Selbst-Updater der Windows-/Desktop-Hülle. updater
+# lädt + verifiziert das signierte NSIS-Setup, process startet die App nach dem
+# Update neu (relaunch). Offizielle Tauri-Plugins — kein Eigenbau.
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

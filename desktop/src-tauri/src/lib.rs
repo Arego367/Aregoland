@@ -248,21 +248,31 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        // Aufgabe 493: signierter Selbst-Updater der Hülle. Der `updater`-Plugin
-        // prüft + lädt das signierte NSIS-Setup (Endpoint + Public-Key stehen in
-        // tauri.conf.json); `process` liefert den Neustart (relaunch) nach der
-        // Installation. Beide werden von der live geladenen Web-Seite per IPC
-        // angesteuert (Berechtigungen in capabilities/default.json).
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
-        // Fenster-Größe + -Position über App-Neustarts merken (Aufgabe 491).
-        // Der offizielle window-state-Plugin speichert beim Beenden
-        // Größe/Position/Maximiert-Status und stellt sie beim nächsten Start
-        // wieder her — sonst öffnet Tauri jedes Mal mit den Default-Maßen aus
-        // tauri.conf.json.
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+    #[allow(unused_mut)]
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+
+    // Aufgabe 497m: Desktop-only-Plugins. Auf Android/iOS gibt es keine Fenster
+    // (window-state) und keinen Eigenbau-Selbst-Updater — die Mobil-Hülle wird
+    // über den Play Store / App Store aktualisiert (CEO 497g/497j). Auf Mobil
+    // sind diese Plugins gar nicht erst als Dependency vorhanden (Cargo.toml
+    // target-cfg), darum hier mit `#[cfg(desktop)]` ausgeklammert.
+    #[cfg(desktop)]
+    {
+        builder = builder
+            // Aufgabe 493: signierter Selbst-Updater der Hülle. Der `updater`-
+            // Plugin prüft + lädt das signierte NSIS-Setup (Endpoint + Public-Key
+            // stehen in tauri.conf.json); `process` liefert den Neustart
+            // (relaunch) nach der Installation. Beide werden von der live
+            // geladenen Web-Seite per IPC angesteuert (capabilities/default.json).
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_process::init())
+            // Fenster-Größe + -Position über App-Neustarts merken (Aufgabe 491).
+            // Speichert beim Beenden Größe/Position/Maximiert-Status und stellt
+            // sie beim nächsten Start wieder her.
+            .plugin(tauri_plugin_window_state::Builder::default().build());
+    }
+
+    builder
         .setup(|app| {
             let initial = read_persisted_root(&app.handle());
             app.manage(RootFolderState(Mutex::new(initial)));

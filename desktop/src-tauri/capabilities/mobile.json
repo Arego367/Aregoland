@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "Mobile capabilities (Android/iOS, Aufgabe 497m) — der Web-App-Webview (app.aregoland.eu) darf core-IPC und den Dateiauswahl-Dialog nutzen. KEINE Desktop-Plugins: der Eigenbau-Selbst-Updater, Window-State und Process gibt es auf Mobil nicht — die Hülle wird über den Play Store / App Store aktualisiert, der Web-Inhalt ist ohnehin live (CEO 497g/497j). `remote.urls` gibt der live geladenen Production-Seite IPC-Zugriff, analog zur Desktop-Capability.",
+  "platforms": ["android", "iOS"],
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://app.aregoland.eu"]
+  },
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "dialog:allow-open"
+  ]
+}

@@ -183,7 +183,7 @@ test('Fall 1+7: Audio-Anruf durch — beide aktiv, Anruf-Zeile im Chat', async (
     const { a, b } = await setupBoth(browser);
 
     // A ruft B an (Audio)
-    const audioBtn = a.page.locator('[aria-label="chat.callAudio"]').or(a.page.getByTitle('Anruf')).first();
+    const audioBtn = a.page.locator('[aria-label="Sprachanruf starten"]').or(a.page.getByTitle('Anruf')).first();
     await audioBtn.click();
     await a.page.waitForTimeout(2000);
 
@@ -224,7 +224,7 @@ test('Fall 2+8: Video-Anruf — beide aktiv, Local-PiP vorhanden', async () => {
   try {
     const { a, b } = await setupBoth(browser);
 
-    const videoBtn = a.page.locator('[aria-label="chat.callVideo"]').or(a.page.getByTitle('Videoanruf')).first();
+    const videoBtn = a.page.locator('[aria-label="Videoanruf starten"]').or(a.page.getByTitle('Videoanruf')).first();
     await videoBtn.click();
     await a.page.waitForTimeout(2000);
 
@@ -251,7 +251,7 @@ test('Fall 3: A legt auf BEVOR B rangeht → B klingelt nicht mehr', async () =>
   try {
     const { a, b } = await setupBoth(browser);
 
-    const audioBtn = a.page.locator('[aria-label="chat.callAudio"]').or(a.page.getByTitle('Anruf')).first();
+    const audioBtn = a.page.locator('[aria-label="Sprachanruf starten"]').or(a.page.getByTitle('Anruf')).first();
     await audioBtn.click();
     await a.page.waitForTimeout(2000);
 
@@ -278,7 +278,7 @@ test('Fall 4+9: B lehnt ab → A sieht "abgelehnt", Chat-Zeile bei B rot', async
   try {
     const { a, b } = await setupBoth(browser);
 
-    const audioBtn = a.page.locator('[aria-label="chat.callAudio"]').or(a.page.getByTitle('Anruf')).first();
+    const audioBtn = a.page.locator('[aria-label="Sprachanruf starten"]').or(a.page.getByTitle('Anruf')).first();
     await audioBtn.click();
     await a.page.waitForTimeout(2000);
 
@@ -301,7 +301,7 @@ test('Fall 5: B nimmt nicht ab → Timeout nach ~30s, beide zurück', async () =
   try {
     const { a, b } = await setupBoth(browser);
 
-    const audioBtn = a.page.locator('[aria-label="chat.callAudio"]').or(a.page.getByTitle('Anruf')).first();
+    const audioBtn = a.page.locator('[aria-label="Sprachanruf starten"]').or(a.page.getByTitle('Anruf')).first();
     await audioBtn.click();
 
     // B klingelt
@@ -329,7 +329,7 @@ test('Fall 6: Mic-Toggle im aktiven Anruf', async () => {
   try {
     const { a, b } = await setupBoth(browser);
 
-    const audioBtn = a.page.locator('[aria-label="chat.callAudio"]').or(a.page.getByTitle('Anruf')).first();
+    const audioBtn = a.page.locator('[aria-label="Sprachanruf starten"]').or(a.page.getByTitle('Anruf')).first();
     await audioBtn.click();
     await a.page.waitForTimeout(2000);
 
@@ -364,7 +364,7 @@ test('440ah-Regression: Verbindung 10s stabil nach Annahme', async () => {
   try {
     const { a, b } = await setupBoth(browser);
 
-    const audioBtn = a.page.locator('[aria-label="chat.callAudio"]').or(a.page.getByTitle('Anruf')).first();
+    const audioBtn = a.page.locator('[aria-label="Sprachanruf starten"]').or(a.page.getByTitle('Anruf')).first();
     await audioBtn.click();
     await a.page.waitForTimeout(2000);
 

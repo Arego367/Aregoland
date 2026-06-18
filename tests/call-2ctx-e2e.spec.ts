@@ -65,23 +65,29 @@ test.afterAll(async () => {
   }
 });
 
-type Identity = { deviceId: string; displayName: string; is_child?: boolean; guardians?: string[] };
-
 /**
  * Ein echter Teilnehmer-Kontext: eigener Browser-Kontext, eigener WebSocket auf
  * den Test-Server, echter P2PManager + CallManager, in den Pair-Room verbunden.
  * Manager liegen auf window, damit Folge-Schritte (call/accept/hangup) sie finden.
  */
-async function setupParticipant(
+type Party = { ctx: BrowserContext; page: Page; deviceId: string };
+
+/**
+ * Phase 1 (497w) — eigener Browser-Kontext + ECHTE Software-Identität. Die
+ * Geräte-ID wird aus dem Identitäts-Schlüssel ABGELEITET (createIdentity →
+ * deriveDeviceId); frei erfundene IDs gehen seit 454cn nicht mehr, weil die
+ * geprüfte Signal-Linie (454k) das Bundle self-zertifizierend an genau diese ID
+ * bindet (verifyPeerBundle: deriveDeviceIdFromJwk muss die ID treffen). Darum
+ * werden BEIDE Identitäten zuerst erzeugt; der Pair-Room ergibt sich dann aus den
+ * abgeleiteten IDs. P2P/Call werden hier noch NICHT verdrahtet (das macht
+ * connectParticipant in Phase 2, sobald beide IDs feststehen).
+ */
+async function createParticipant(
   browser: Browser,
-  identity: Identity,
-  peerId: string,
-  room: string,
-  // 454v: optional einen bekannten Kontakt vorab in den Kontakt-Store legen.
-  // Nötig, damit beim Kind das 454ar-Empfänger-Gate (Unbekannte werden verworfen)
-  // NICHT greift und allein das 454g-ECDH-Gate den Anruf fail-closed verwirft.
-  seedContacts: { deviceId: string; displayName: string }[] = [],
-): Promise<{ ctx: BrowserContext; page: Page }> {
+  displayName: string,
+  // optional: Kind-Konto, das diesen Verwalter (echte abgeleitete ID) trägt.
+  childGuardianId?: string,
+): Promise<Party> {
   const ctx = await browser.newContext({ permissions: ['camera', 'microphone'], ignoreHTTPSErrors: true });
 
   // Test-seitiger Shim: lenkt JEDEN WebSocket auf /ws-signal auf den Test-Server.
@@ -101,6 +107,8 @@ async function setupParticipant(
   // STUN-only erzwingen: /turn-credentials schnell auf 404 → buildIceServers fällt
   // sofort auf STUN zurück (kein Hänger). Loopback verbindet über Host-Kandidaten.
   await page.route('**/turn-credentials', (r) => r.fulfill({ status: 404, body: '' }));
+  // ID-Kollisionsprüfung deterministisch auf „frei" — kein Netz-Hänger bei createIdentity.
+  await page.route('**/identity/id-taken*', (r) => r.fulfill({ contentType: 'application/json', body: '{"taken":false}' }));
   // Leere Seite auf dem Vite-Origin: die App bootet NICHT (würde sich neu laden),
   // aber die /src-Modul-Importe gehen an den echten Dev-Server.
   await page.route('**/e2e-2ctx-blank', (r) =>
@@ -108,11 +116,46 @@ async function setupParticipant(
   );
   await page.goto('/e2e-2ctx-blank');
 
-  await page.evaluate(async ({ identity, peerId, room, seedContacts }) => {
+  const deviceId = await page.evaluate(async ({ displayName, childGuardianId }) => {
+    const { createIdentity } = await import('/src/app/auth/identity.ts');
+    const id = await createIdentity(displayName);
+    if (childGuardianId) {
+      // Kind-Konto markieren — isChildAccount() liest is_child aus der Identität.
+      const stored = JSON.parse(localStorage.getItem('aregoland_identity')!);
+      stored.is_child = true;
+      stored.guardians = [childGuardianId];
+      localStorage.setItem('aregoland_identity', JSON.stringify(stored));
+    }
+    return id.deviceId as string;
+  }, { displayName, childGuardianId });
+
+  return { ctx, page, deviceId };
+}
+
+/**
+ * Phase 2 (497w) — P2PManager + CallManager im schon erzeugten Kontext verdrahten
+ * und in den Pair-Room verbinden. `withSignal` schaltet die geprüfte Signal-Linie
+ * ein (Key-Manager + signiertes Live-Bundle wie in der echten App, App.tsx) —
+ * nötig, seit 454cn Anrufe für ALLE Konten fail-closed NUR über die geprüfte
+ * Linie zulässt. Ohne `withSignal` bleibt es bei der reinen ECDH-Erstkontakt-
+ * Leitung — genau das braucht der 454g-fail-closed-Test, der das Blockieren über
+ * ECDH prüft.
+ */
+async function connectParticipant(
+  party: Party,
+  peerId: string,
+  room: string,
+  withSignal: boolean,
+  // 454v: optional einen bekannten Kontakt vorab in den Kontakt-Store legen.
+  // Nötig, damit beim Kind das 454ar-Empfänger-Gate (Unbekannte werden verworfen)
+  // NICHT greift und allein das 454g-ECDH-Gate den Anruf fail-closed verwirft.
+  seedContacts: { deviceId: string; displayName: string }[] = [],
+): Promise<void> {
+  await party.page.evaluate(async ({ peerId, room, withSignal, seedContacts }) => {
     const { P2PManager } = await import('/src/app/lib/p2p-manager.ts');
     const { CallManager } = await import('/src/app/lib/call-manager.ts');
+    const identity = JSON.parse(localStorage.getItem('aregoland_identity')!);
 
-    localStorage.setItem('aregoland_identity', JSON.stringify({ ...identity, createdAt: new Date().toISOString() }));
     if (seedContacts.length) {
       // Minimaler Kontakt-Eintrag — für isUnknownSender (454ar) zählt nur die deviceId.
       localStorage.setItem('aregoland_contacts', JSON.stringify(
@@ -121,7 +164,23 @@ async function setupParticipant(
     }
 
     const p2p = new P2PManager();
-    p2p.setIdentityPayload(JSON.stringify(identity));
+    // Identity-Payload MIT publicKeyJwk — die Gegenseite prüft das Bundle gegen
+    // diesen Schlüssel (self-zertifizierend an die abgeleitete Geräte-ID).
+    p2p.setIdentityPayload(JSON.stringify({
+      deviceId: identity.deviceId, displayName: identity.displayName, publicKeyJwk: identity.publicKeyJwk,
+    }));
+
+    if (withSignal) {
+      // Geprüfte Signal-Linie aufsetzen — exakt wie App.tsx beim Start: Key-Manager
+      // initialisieren, Store + signiertes Live-Bundle in den P2PManager geben. Das
+      // Bundle reist im id-Handshake mit, beide Seiten leiten die X3DH-Session ab.
+      const { getSigningKey } = await import('/src/app/auth/identity.ts');
+      const { initializeKeyManager } = await import('/src/app/lib/signal/key-manager.ts');
+      const result = await initializeKeyManager(identity.deviceId, getSigningKey(identity));
+      p2p.setSignalStore(result.store);
+      if (result.bundle) p2p.setSignalBundle(result.bundle);
+    }
+
     const cm = new CallManager();
     cm.setDeviceIds(identity.deviceId, peerId);
 
@@ -140,9 +199,7 @@ async function setupParticipant(
     w.__room = room;
     w.__send = (s: any) => p2p.sendCallSignal(room, s);
     p2p.connect(room);
-  }, { identity, peerId, room, seedContacts });
-
-  return { ctx, page };
+  }, { peerId, room, withSignal, seedContacts });
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -167,6 +224,20 @@ async function waitForState(page: Page, state: string, ms: number): Promise<bool
 
 async function getState(page: Page): Promise<string> {
   return page.evaluate(() => (window as any).__cm.getState());
+}
+
+/**
+ * 497w: Wartet, bis die GEPRÜFTE Signal-Linie (454k) im Pair-Room konvergiert ist
+ * (getCallChannelSecurity === 'signal'). Erst dann lässt 454cn einen Anruf raus —
+ * vorher (reine ECDH-Erstkontakt-Leitung) wird der Offer fail-closed blockiert.
+ */
+async function waitSignalReady(page: Page, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await page.evaluate(() => (window as any).__p2p.getCallChannelSecurity((window as any).__room) === 'signal')) return true;
+    await sleep(150);
+  }
+  return false;
 }
 
 /** Anruf starten (Anrufer-Seite). */
@@ -195,13 +266,18 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
   test.describe.configure({ timeout: 90_000 });
 
   test('Voller Audio-Anruf: anrufen → annehmen (Chat zu, übers Banner) → aktiv beidseitig → auflegen → idle', async ({ browser }) => {
-    const room = ['AC-CALLER-AUD', 'AC-CALLEE-AUD'].sort().join(':');
-    const caller = await setupParticipant(browser, { deviceId: 'AC-CALLER-AUD', displayName: 'Anrufer' }, 'AC-CALLEE-AUD', room);
-    const callee = await setupParticipant(browser, { deviceId: 'AC-CALLEE-AUD', displayName: 'Angerufener' }, 'AC-CALLER-AUD', room);
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    await connectParticipant(caller, callee.deviceId, room, true);
+    await connectParticipant(callee, caller.deviceId, room, true);
 
     try {
       expect(await waitP2PConnected(caller.page, 25_000), 'Anrufer-P2P verbindet').toBe(true);
       expect(await waitP2PConnected(callee.page, 25_000), 'Angerufener-P2P verbindet').toBe(true);
+      // 497w: erst wenn die geprüfte Signal-Linie steht, lässt 454cn den Anruf raus.
+      expect(await waitSignalReady(caller.page, 20_000), 'Anrufer: geprüfte Signal-Linie steht').toBe(true);
+      expect(await waitSignalReady(callee.page, 20_000), 'Angerufener: geprüfte Signal-Linie steht').toBe(true);
 
       await startCall(caller.page, 'audio');
       expect(await waitForState(callee.page, 'incoming', 15_000), 'Angerufener klingelt (Offer über DataChannel angekommen)').toBe(true);
@@ -223,13 +299,17 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
   });
 
   test('Video-Anruf erreicht aktiv auf beiden Seiten', async ({ browser }) => {
-    const room = ['AC-CALLER-VID', 'AC-CALLEE-VID'].sort().join(':');
-    const caller = await setupParticipant(browser, { deviceId: 'AC-CALLER-VID', displayName: 'Anrufer' }, 'AC-CALLEE-VID', room);
-    const callee = await setupParticipant(browser, { deviceId: 'AC-CALLEE-VID', displayName: 'Angerufener' }, 'AC-CALLER-VID', room);
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    await connectParticipant(caller, callee.deviceId, room, true);
+    await connectParticipant(callee, caller.deviceId, room, true);
 
     try {
       expect(await waitP2PConnected(caller.page, 25_000)).toBe(true);
       expect(await waitP2PConnected(callee.page, 25_000)).toBe(true);
+      expect(await waitSignalReady(caller.page, 20_000)).toBe(true);
+      expect(await waitSignalReady(callee.page, 20_000)).toBe(true);
 
       await startCall(caller.page, 'video');
       expect(await waitForState(callee.page, 'incoming', 15_000)).toBe(true);
@@ -244,13 +324,17 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
   });
 
   test('Angerufener lehnt ab → Anrufer hört auf zu klingeln (über echten Kanal)', async ({ browser }) => {
-    const room = ['AC-CALLER-REJ', 'AC-CALLEE-REJ'].sort().join(':');
-    const caller = await setupParticipant(browser, { deviceId: 'AC-CALLER-REJ', displayName: 'Anrufer' }, 'AC-CALLEE-REJ', room);
-    const callee = await setupParticipant(browser, { deviceId: 'AC-CALLEE-REJ', displayName: 'Angerufener' }, 'AC-CALLER-REJ', room);
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    await connectParticipant(caller, callee.deviceId, room, true);
+    await connectParticipant(callee, caller.deviceId, room, true);
 
     try {
       expect(await waitP2PConnected(caller.page, 25_000)).toBe(true);
       expect(await waitP2PConnected(callee.page, 25_000)).toBe(true);
+      expect(await waitSignalReady(caller.page, 20_000)).toBe(true);
+      expect(await waitSignalReady(callee.page, 20_000)).toBe(true);
 
       await startCall(caller.page, 'audio');
       expect(await waitForState(callee.page, 'incoming', 15_000)).toBe(true);
@@ -281,16 +365,18 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
     // Damit hier wirklich 454g (ECDH) der Grund ist und nicht das 454ar-Gate
     // (Unbekannte werden beim Kind verworfen): das Kind trägt den Verwalter als
     // bekannten Kontakt (seedContacts) → das 454ar-Gate lässt durch, allein das
-    // ECDH-Gate hält den Anruf zurück.
-    const parentId = 'AC-ELTERN-EK';
-    const childId = 'AC-KIND-EK';
-    const room = [parentId, childId].sort().join(':');
+    // ECDH-Gate hält den Anruf zurück. 497w: BEIDE Seiten verbinden bewusst OHNE
+    // Signal-Linie (connectParticipant withSignal=false) — nur ECDH, exakt der
+    // Fall, den 454g/454cn fail-closed blockieren.
 
     // Richtung 1: Eltern (Erwachsen) ruft Kind an → Offer kommt am Kind an, wird
     // beim Empfangen aber fail-closed verworfen (dispatchCallSignal, 454g).
     {
-      const parent = await setupParticipant(browser, { deviceId: parentId, displayName: 'Eltern' }, childId, room);
-      const child = await setupParticipant(browser, { deviceId: childId, displayName: 'Emma', is_child: true, guardians: [parentId] }, parentId, room, [{ deviceId: parentId, displayName: 'Eltern' }]);
+      const parent = await createParticipant(browser, 'Eltern');
+      const child = await createParticipant(browser, 'Emma', parent.deviceId);
+      const room = [parent.deviceId, child.deviceId].sort().join(':');
+      await connectParticipant(parent, child.deviceId, room, false);
+      await connectParticipant(child, parent.deviceId, room, false, [{ deviceId: parent.deviceId, displayName: 'Eltern' }]);
       try {
         expect(await waitP2PConnected(parent.page, 25_000), 'Eltern-Kind-P2P verbindet').toBe(true);
         expect(await waitP2PConnected(child.page, 25_000)).toBe(true);
@@ -312,8 +398,11 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
     // Richtung 2: Kind ruft Eltern an → der Offer wird schon beim SENDEN blockiert
     // (sendCallSignal, 454g) → die Eltern bekommen nie ein 'incoming'.
     {
-      const parent = await setupParticipant(browser, { deviceId: parentId, displayName: 'Eltern' }, childId, room);
-      const child = await setupParticipant(browser, { deviceId: childId, displayName: 'Emma', is_child: true, guardians: [parentId] }, parentId, room, [{ deviceId: parentId, displayName: 'Eltern' }]);
+      const parent = await createParticipant(browser, 'Eltern');
+      const child = await createParticipant(browser, 'Emma', parent.deviceId);
+      const room = [parent.deviceId, child.deviceId].sort().join(':');
+      await connectParticipant(parent, child.deviceId, room, false);
+      await connectParticipant(child, parent.deviceId, room, false, [{ deviceId: parent.deviceId, displayName: 'Eltern' }]);
       try {
         expect(await waitP2PConnected(parent.page, 25_000)).toBe(true);
         expect(await waitP2PConnected(child.page, 25_000)).toBe(true);
@@ -354,15 +443,21 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
   }
 
   test('Notweg-Relay: DataChannel tot → Anruf verbindet trotzdem über den versiegelten Server-Relay (Aras 448au)', async ({ browser }) => {
-    const room = ['AC-CALLER-RLY', 'AC-CALLEE-RLY'].sort().join(':');
-    const caller = await setupParticipant(browser, { deviceId: 'AC-CALLER-RLY', displayName: 'Anrufer' }, 'AC-CALLEE-RLY', room);
-    const callee = await setupParticipant(browser, { deviceId: 'AC-CALLEE-RLY', displayName: 'Angerufener' }, 'AC-CALLER-RLY', room);
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    await connectParticipant(caller, callee.deviceId, room, true);
+    await connectParticipant(callee, caller.deviceId, room, true);
 
     try {
       // 1. P2P muss erst sauber stehen — die Session (Versiegelung) entsteht im
       //    DataChannel-Handshake; der Notweg nutzt SIE, nicht den Kanal selbst.
       expect(await waitP2PConnected(caller.page, 25_000), 'Anrufer-P2P verbindet').toBe(true);
       expect(await waitP2PConnected(callee.page, 25_000), 'Angerufener-P2P verbindet').toBe(true);
+      // 497w: die geprüfte Signal-Linie konvergiert über den DataChannel-id-Handshake
+      // — das MUSS vor dem Einfrieren passieren, sonst stünde nur ECDH (454cn blockt).
+      expect(await waitSignalReady(caller.page, 20_000), 'Anrufer: geprüfte Signal-Linie steht').toBe(true);
+      expect(await waitSignalReady(callee.page, 20_000), 'Angerufener: geprüfte Signal-Linie steht').toBe(true);
 
       // 2. Beide DataChannels „einfrieren": ab jetzt kommt KEIN Anruf-Signal mehr
       //    über den direkten Kanal durch — nur noch der Notweg-Relay kann liefern.

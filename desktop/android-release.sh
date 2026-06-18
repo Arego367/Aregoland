@@ -1,0 +1,308 @@
+#!/usr/bin/env bash
+# Aregoland Android (Tauri) — Release-Build (Aufgabe 497m, Deckblatt 497).
+#
+# Baut die Aregoland-Android-App aus DERSELBEN Tauri-Hülle wie der Desktop
+# (desktop/src-tauri) und hängt das signierte APK an einen Forgejo-Release.
+# Löst schrittweise die alte Kotlin-Eigenbau-Hülle (android/) ab; der WebView
+# lädt — wie Desktop und die alte Android-WebView — live https://app.aregoland.eu
+# (frontendDist als Remote-URL, KEIN eingepacktes Bundle, KEIN Eigenbau-OTA;
+# CEO 497g/497j: Web-Inhalt immer live, native Hülle übers Play-Store-Update).
+#
+# Pattern wie desktop/release.sh: wird vom Forgejo-Workflow
+# `android-tauri-release.yml` per SSH auf dem Aregoland-Server aufgerufen (dort
+# liegen Rust-Toolchain, Android-SDK/NDK, cargo-tauri und der Release-Keystore;
+# Server-Setup siehe Aufgabe 497l).
+#
+# Generiertes Projekt: `cargo tauri android init` erzeugt gen/android bei JEDEM
+# Build frisch (gen/ ist gitignored) — kein Hineinpfuschen ins generierte
+# Projekt (CEO 497j B). Die Release-Signierung wird hier ins generierte
+# app/build.gradle.kts injiziert (Standard-Tauri-Android-Signier-Weg), die
+# nativen Zusatzstücke (Brücke, Hardware-Schlüssel, FCM, Anruf …) kommen in
+# späteren Schritten als eigenes Tauri-Plugin dazu.
+#
+# Usage:  ./android-release.sh <tag>          # z.B. ./android-release.sh android-tauri-v0.4.3
+#
+# Env:
+#   AREGOLAND_VERSION_CODE   versionCode (Default 620 — > 619 der Kotlin-Hülle,
+#                            damit Aras in-place per Sideload aktualisieren kann).
+#                            Pro Release +1 (Aufgabe 497t).
+#   AREGOLAND_ANDROID_FORMATS  Komma-Liste aus { apk, aab }. Default: apk
+#                            (Schritt 497m liefert ein Test-APK; AAB kommt mit
+#                            der Auslieferung 497t).
+#
+# Server-Voraussetzungen (Aufgabe 497l):
+#   - rustup + stable + Android-Targets (aarch64/armv7/i686/x86_64-linux-android)
+#   - cargo-tauri@2 (mit Mobil-Unterstützung)
+#   - Android-SDK (ANDROID_HOME) + NDK (NDK_HOME) + JDK 17 (JAVA_HOME)
+#   - secrets/keystore.env  (AREGOLAND_KEYSTORE_PATH, AREGOLAND_KEYSTORE_PASSWORD,
+#                            AREGOLAND_KEY_ALIAS, AREGOLAND_KEY_PASSWORD)
+#   - secrets/forgejo.env   (FORGEJO_BASE, FORGEJO_REPO, FORGEJO_TOKEN)
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TAURI_DIR="${REPO_ROOT}/desktop/src-tauri"
+SECRETS="${REPO_ROOT}/secrets"
+FORGEJO_ENV="${SECRETS}/forgejo.env"
+KEYSTORE_ENV="${SECRETS}/keystore.env"
+
+TAG="${1:-}"
+[[ -n "${TAG}" ]] || { echo "[android-tauri] FEHLER: Tag-Argument fehlt (z.B. android-tauri-v0.4.3)" >&2; exit 1; }
+
+VERSION_CODE="${AREGOLAND_VERSION_CODE:-620}"
+FORMATS="${AREGOLAND_ANDROID_FORMATS:-apk}"
+
+log()  { printf "[android-tauri] %s\n" "$*"; }
+fail() { printf "[android-tauri] FEHLER: %s\n" "$*" >&2; exit 1; }
+
+# Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden (wie release.sh).
+urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
+
+# Toolchain in den PATH/Env holen (non-login-Shell aus SSH-Workflow).
+[[ -f "${HOME}/.cargo/env" ]] && . "${HOME}/.cargo/env"
+: "${ANDROID_HOME:=/opt/android-sdk}"
+export ANDROID_HOME
+: "${NDK_HOME:=${ANDROID_HOME}/ndk/27.3.13750724}"
+export NDK_HOME
+export ANDROID_NDK_ROOT="${NDK_HOME}"
+if [[ -z "${JAVA_HOME:-}" ]]; then
+  JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+  export JAVA_HOME
+fi
+log "ANDROID_HOME=${ANDROID_HOME} NDK_HOME=${NDK_HOME} JAVA_HOME=${JAVA_HOME}"
+[[ -d "${NDK_HOME}" ]] || fail "Android-NDK fehlt: ${NDK_HOME} (Server-Setup 497l)"
+
+# Formate parsen.
+build_apk=false; build_aab=false
+IFS=',' read -ra _fmts <<< "${FORMATS}"
+for f in "${_fmts[@]}"; do
+  case "$(echo "$f" | tr -d '[:space:]')" in
+    apk) build_apk=true ;;
+    aab) build_aab=true ;;
+    "")  ;;
+    *) fail "Unbekanntes Format '${f}' in AREGOLAND_ANDROID_FORMATS (erlaubt: apk, aab)" ;;
+  esac
+done
+${build_apk} || ${build_aab} || fail "Kein Format gewählt (AREGOLAND_ANDROID_FORMATS=${FORMATS})"
+log "Formate: apk=${build_apk} aab=${build_aab} | versionCode=${VERSION_CODE} | Tag=${TAG}"
+
+cd "${TAURI_DIR}"
+
+# Schritt 1 — versionCode in die Android-Config schreiben (jq, ephemer; git
+# reset --hard im CI stellt den committeten Stand vorher wieder her).
+TMP_CONF="$(mktemp)"
+jq --argjson vc "${VERSION_CODE}" '.bundle.android.versionCode = $vc' \
+  tauri.android.conf.json > "${TMP_CONF}" && mv "${TMP_CONF}" tauri.android.conf.json
+log "versionCode=${VERSION_CODE} in tauri.android.conf.json gesetzt"
+
+# Schritt 2 — generiertes Android-Projekt frisch erzeugen (gen/ ist gitignored).
+log "cargo tauri android init…"
+rm -rf gen/android
+cargo tauri android init
+
+# Schritt 3 — Icon-Set frisch aus icons/icon.png (wie desktop/release.sh). Legt
+# u.a. die Android-Mipmaps ins generierte Projekt.
+log "Icon-Set aus icons/icon.png erzeugen…"
+cargo tauri icon icons/icon.png
+
+# Schritt 4 — Release-Signierung ins generierte Projekt injizieren.
+[[ -f "${KEYSTORE_ENV}" ]] || fail "Keystore-Env fehlt: ${KEYSTORE_ENV}"
+set -a; . "${KEYSTORE_ENV}"; set +a
+: "${AREGOLAND_KEYSTORE_PATH:?AREGOLAND_KEYSTORE_PATH fehlt in ${KEYSTORE_ENV}}"
+: "${AREGOLAND_KEYSTORE_PASSWORD:?AREGOLAND_KEYSTORE_PASSWORD fehlt}"
+: "${AREGOLAND_KEY_ALIAS:?AREGOLAND_KEY_ALIAS fehlt}"
+: "${AREGOLAND_KEY_PASSWORD:?AREGOLAND_KEY_PASSWORD fehlt}"
+[[ -f "${AREGOLAND_KEYSTORE_PATH}" ]] || fail "Keystore-Datei fehlt: ${AREGOLAND_KEYSTORE_PATH}"
+
+GRADLE_DIR="gen/android"
+# keystore.properties — vom injizierten signingConfig gelesen, NICHT committed
+# (gen/ gitignored, zudem stehen hier Passwörter).
+cat > "${GRADLE_DIR}/keystore.properties" <<EOF
+storeFile=${AREGOLAND_KEYSTORE_PATH}
+storePassword=${AREGOLAND_KEYSTORE_PASSWORD}
+keyAlias=${AREGOLAND_KEY_ALIAS}
+keyPassword=${AREGOLAND_KEY_PASSWORD}
+EOF
+
+# app/build.gradle.kts patchen: signingConfigs-Block + release-signingConfig.
+# Die Anker stammen aus dem deterministischen Tauri-Android-Template; bricht der
+# Patch (Anker nicht gefunden), scheitert der Build laut statt unsigniert zu
+# liefern.
+python3 - "${GRADLE_DIR}/app/build.gradle.kts" <<'PYEOF'
+import sys
+path = sys.argv[1]
+src = open(path, encoding="utf-8").read()
+
+signing_block = '''    signingConfigs {
+        create("release") {
+            val keystoreProperties = Properties()
+            val keystorePropertiesFile = rootProject.file("keystore.properties")
+            if (keystorePropertiesFile.exists()) {
+                keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+            }
+        }
+    }
+'''
+
+anchor_android = "android {\n"
+if anchor_android not in src:
+    sys.exit("PATCH-FEHLER: Anker 'android {' nicht gefunden")
+src = src.replace(anchor_android, anchor_android + signing_block, 1)
+
+anchor_release = '        getByName("release") {\n'
+if anchor_release not in src:
+    sys.exit("PATCH-FEHLER: Anker 'getByName(\"release\")' nicht gefunden")
+src = src.replace(
+    anchor_release,
+    anchor_release + "            signingConfig = signingConfigs.getByName(\"release\")\n",
+    1,
+)
+
+open(path, "w", encoding="utf-8").write(src)
+print("signingConfig injiziert")
+PYEOF
+
+# Schritt 5 — bauen.
+ARTIFACTS=()
+if [[ "${build_apk}" == true ]]; then
+  log "cargo tauri android build --apk (Release, signiert)…"
+  cargo tauri android build --apk
+fi
+if [[ "${build_aab}" == true ]]; then
+  log "cargo tauri android build --aab (Release, signiert)…"
+  cargo tauri android build --aab
+fi
+
+# Schritt 6 — Artefakte einsammeln. Universal-Bündel bevorzugt (ein File, läuft
+# auf jedem Gerät — ideal zum Sideload-Testen).
+OUT_BASE="${GRADLE_DIR}/app/build/outputs"
+collect() {
+  local glob="$1" label="$2"
+  local found
+  found="$(ls -1 ${glob} 2>/dev/null | head -n1 || true)"
+  [[ -n "${found}" ]] || fail "Kein ${label} gefunden (${glob}) — Build-Output prüfen"
+  ARTIFACTS+=("${found}")
+  log "  ${label}: $(basename "${found}") ($(stat -c%s "${found}") Bytes)"
+}
+if [[ "${build_apk}" == true ]]; then
+  collect "${OUT_BASE}/apk/universal/release/*-universal-release.apk" "APK (universal)"
+fi
+if [[ "${build_aab}" == true ]]; then
+  collect "${OUT_BASE}/bundle/universalRelease/*.aab" "AAB"
+fi
+
+# Artefakte mit sprechenden, versionierten Namen kopieren.
+STAGE="$(mktemp -d)"
+RENAMED=()
+for f in "${ARTIFACTS[@]}"; do
+  case "$f" in
+    *.apk) name="Aregoland-${TAG}.apk" ;;
+    *.aab) name="Aregoland-${TAG}.aab" ;;
+    *)     name="$(basename "$f")" ;;
+  esac
+  cp "$f" "${STAGE}/${name}"
+  RENAMED+=("${STAGE}/${name}")
+done
+
+# Schritt 7 — Forgejo-Release anlegen + Artefakte als Assets anhängen
+# (Asset-Logik wie desktop/release.sh: gleichnamiges Alt-Asset vor dem Upload
+# löschen → Re-Run ersetzt statt anzuhäufen).
+[[ -f "${FORGEJO_ENV}" ]] || fail "Forgejo-Env fehlt: ${FORGEJO_ENV}"
+set -a; . "${FORGEJO_ENV}"; set +a
+: "${FORGEJO_BASE:?FORGEJO_BASE muss gesetzt sein}"
+: "${FORGEJO_REPO:?FORGEJO_REPO muss gesetzt sein}"
+: "${FORGEJO_TOKEN:?FORGEJO_TOKEN muss gesetzt sein}"
+
+API="${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}"
+AUTH=(-H "Authorization: token ${FORGEJO_TOKEN}")
+
+EXISTING=$(curl -sk -o /tmp/android-tauri-release-existing.json -w "%{http_code}" "${AUTH[@]}" \
+  "${API}/releases/tags/${TAG}")
+if [[ "${EXISTING}" == "200" ]]; then
+  RELEASE_ID=$(jq -r ".id // empty" /tmp/android-tauri-release-existing.json)
+  log "Release ${TAG} existiert bereits (id=${RELEASE_ID}) — Artefakte anhängen."
+else
+  cd "${REPO_ROOT}"
+  COMMIT=$(git rev-parse HEAD)
+  NOTES=$(cat <<NOTE
+**Aregoland für Android (Tauri-Hülle) — ${TAG}**
+
+Erste Android-App aus der gemeinsamen Tauri-Hülle (Aufgabe 497, Schritt 497m
+Gerüst). Lädt live https://app.aregoland.eu im nativen WebView — kein
+eingepacktes Bundle, Aktualisierung der Web-App ohne neuen App-Download.
+
+> Interner Test-Build (Sideload). versionCode \`${VERSION_CODE}\` (> 619 der
+> Kotlin-Hülle) — auf einem Gerät mit der alten Kotlin-App installiert sich das
+> als In-Place-Update. Die nativen Zusatzstücke (Brücke, Hardware-Schlüssel,
+> FCM, Kamera, Anruf) folgen in den nächsten Schritten.
+
+| Datei | Zweck |
+|-------|-------|
+$(for f in "${RENAMED[@]}"; do
+    n=$(basename "$f")
+    case "$n" in
+      *.apk) echo "| \`$n\` | Sideload-Installation (alle Geräte) |" ;;
+      *.aab) echo "| \`$n\` | Play-Console-Upload |" ;;
+    esac
+  done)
+
+| Feld | Wert |
+|------|------|
+| Commit | \`${COMMIT}\` |
+| versionCode | \`${VERSION_CODE}\` |
+NOTE
+)
+  PAYLOAD=$(jq -n \
+    --arg tag "${TAG}" \
+    --arg target "${COMMIT}" \
+    --arg name "Aregoland Android ${TAG}" \
+    --arg body "${NOTES}" \
+    '{tag_name:$tag, target_commitish:$target, name:$name, body:$body, draft:false, prerelease:true}')
+  RESP=$(curl -sk -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
+    -d "${PAYLOAD}" "${API}/releases")
+  RELEASE_ID=$(echo "${RESP}" | jq -r ".id // empty")
+  [[ -n "${RELEASE_ID}" ]] || fail "Release-Erstellung fehlgeschlagen: ${RESP}"
+  log "Release angelegt (id=${RELEASE_ID})"
+fi
+
+EXISTING_ASSETS=$(curl -sk "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets")
+delete_existing_asset() {
+  local target="$1"
+  echo "${EXISTING_ASSETS}" | jq -r --arg n "${target}" '.[]? | select(.name == $n) | .id' | while read -r aid; do
+    [[ -n "${aid}" ]] || continue
+    log "  Lösche Alt-Asset ${target} (id=${aid})…"
+    curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets/${aid}" >/dev/null
+  done
+}
+
+for f in "${RENAMED[@]}"; do
+  name=$(basename "$f")
+  delete_existing_asset "${name}"
+  log "Lade hoch: ${name}…"
+  UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
+    -F "attachment=@${f};type=application/octet-stream" \
+    "${API}/releases/${RELEASE_ID}/assets?name=$(urlencode "${name}")")
+  URL=$(echo "${UPLOAD}" | jq -r ".browser_download_url // empty")
+  [[ -n "${URL}" ]] || fail "Upload fehlgeschlagen für ${name}: ${UPLOAD}"
+  log "  → ${URL}"
+done
+
+# SHA256SUMS-Asset (Standard-sha256sum-Format) — für manuelles Nachprüfen.
+log "Erzeuge + lade SHA256SUMS…"
+SUMS_FILE="$(mktemp -t aregoland-android-sha256.XXXXXX)"
+for f in "${RENAMED[@]}"; do
+  printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$(basename "$f")" >> "${SUMS_FILE}"
+done
+delete_existing_asset "SHA256SUMS"
+SUMS_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
+  -F "attachment=@${SUMS_FILE};type=text/plain" \
+  "${API}/releases/${RELEASE_ID}/assets?name=SHA256SUMS")
+SUMS_URL=$(echo "${SUMS_UPLOAD}" | jq -r ".browser_download_url // empty")
+[[ -n "${SUMS_URL}" ]] || fail "SHA256SUMS-Upload fehlgeschlagen: ${SUMS_UPLOAD}"
+rm -f "${SUMS_FILE}"; rm -rf "${STAGE}"
+log "  → ${SUMS_URL}"
+
+log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${TAG}"

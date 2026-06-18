@@ -1,0 +1,102 @@
+name: Build Aregoland Android (Tauri)
+
+# Tauri-Android-Release (Aufgabe 497, Deckblatt 497 — Umzug der Android-Hülle
+# von Kotlin-Eigenbau auf die gemeinsame Tauri-Hülle). Baut das signierte APK
+# der Tauri-Android-App und hängt es an einen Forgejo-Release; Aras zieht es
+# zum Sideload-Test aufs Handy (Variante A, stückweise — Aras 497h).
+#
+# Trigger:
+#   - workflow_dispatch        (manuell aus der Forgejo-UI, mit version_code-Eingabe)
+#   - push auf tags android-tauri-v*
+#
+# Pattern wie desktop-release.yml: Action-Runner ist nur SSH-Proxy, der Build
+# läuft auf dem Aregoland-Server (Rust-Android-Toolchain, NDK, cargo-tauri,
+# Release-Keystore — Server-Setup Aufgabe 497l). Kein Play-Console-Upload
+# (interne Testphase; Aras lädt selbst, Dev-Job = Bauen + Release).
+#
+# Eigener Workflow neben android-internal.yml/android-release.yml (Kotlin): die
+# alte Hülle bleibt als Rückfall bestehen, bis die Tauri-Version am Gerät
+# bewährt ist. Kein Push-Auto-Trigger auf android/** — Tauri-Builds startet man
+# bewusst per Tag/Dispatch, solange stückweise getestet wird.
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Android versionCode (> 619, +1 pro Release)'
+        required: false
+        default: '620'
+  push:
+    tags:
+      - 'android-tauri-v*'
+
+# Android-Builds (Gradle/Keystore) strikt serialisieren.
+concurrency:
+  group: android-tauri
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Pull latest code on server
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              cd /root/Aregoland
+              git fetch origin --tags
+              git reset --hard ${{ github.sha }}
+            '
+
+      - name: Build signed APK + upload to Forgejo release
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              set -euo pipefail
+              cd /root/Aregoland
+              export AREGOLAND_VERSION_CODE="${{ github.event.inputs.version_code }}"
+              [ -n "$AREGOLAND_VERSION_CODE" ] || export AREGOLAND_VERSION_CODE=620
+              ./desktop/android-release.sh "${{ github.ref_name }}"
+            '
+
+      # Wie desktop-release.yml: bei Fehler ein Forgejo-Issue anlegen, das der
+      # KZ-Poller zur Developer-Aufgabe macht — kein stilles Scheitern.
+      - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_SUPPORT_BOT_TOKEN }}
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ]; then
+            echo "FORGEJO_SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            exit 0
+          fi
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          payload = {
+            "title": f"[Android-Tauri-Build-Failure] Aregoland-Android-Release fehlgeschlagen — {os.environ['REF']}",
+            "body": (
+              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Tag/Ref:** `{os.environ['REF']}`\n"
+              f"**Commit:** `{os.environ['COMMIT']}`\n\n"
+              f"Der Tauri-Android-Release-Build (desktop/android-release.sh) ist "
+              f"gescheitert — es entstand kein APK-Release. Welcher Schritt rot wurde "
+              f"und die Fehlermeldung stehen im Forgejo-Run-Log.\n"
+            ),
+          }
+          print(json.dumps(payload))
+          PYEOF
+          curl -sk -X POST "$REPO_API" \
+            -H "Authorization: token $FORGEJO_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d @/tmp/issue.json \
+            || true
