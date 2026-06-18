@@ -132,6 +132,12 @@ import sys
 path = sys.argv[1]
 src = open(path, encoding="utf-8").read()
 
+# `Properties()` (java.util.Properties) muss importiert sein — das generierte
+# Tauri-Android-Template importiert es nicht zwangsläufig. Kotlin-DSL verlangt
+# Imports ganz oben; idempotent voranstellen, sonst scheitert der Gradle-Build.
+if "java.util.Properties" not in src:
+    src = "import java.util.Properties\n" + src
+
 signing_block = '''    signingConfigs {
         create("release") {
             val keystoreProperties = Properties()
