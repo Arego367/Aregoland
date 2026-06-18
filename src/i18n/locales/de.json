@@ -2791,7 +2791,7 @@
     "officialSupportErrNetwork": "Server nicht erreichbar. Bitte versuche es später.",
     "officialWorldComingTitle": "Kommt bald",
     "officialWorldComingText": "Welt öffnet Aregoland für öffentliche Inhalte — kuratiert, sicher, ohne Algorithmen.",
-    "officialDownloadIntro": "Hol dir Aregoland auf deine Geräte. Die Installer liegen auf unserer eigenen Infrastruktur — kein App-Store nötig. Zu jeder Datei steht eine Prüfsumme, mit der du nachprüfen kannst, dass die Datei unverändert bei dir ankommt.",
+    "officialDownloadIntro": "Hol dir Aregoland auf deine Geräte. Die Installer liegen auf unserer eigenen Infrastruktur — kein App-Store nötig. Jeder Installer ist von uns signiert; daran erkennt dein Gerät, dass die Datei echt und unverändert ist. Wer von Hand nachrechnen möchte, findet im jeweiligen Release eine SHA256SUMS-Datei mit den Prüfsummen.",
     "officialDownloadLoading": "Lade Downloads …",
     "officialDownloadError": "Konnte die Downloads gerade nicht laden ({{error}}). Bitte später nochmal versuchen.",
     "officialDownloadEmpty": "Aktuell sind keine Installer veröffentlicht. Schau bald wieder vorbei.",
