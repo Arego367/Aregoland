@@ -39,6 +39,13 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    // FCM gibt es nur auf Android (Google-Push). Auf Desktop kein Token; das
+    // Frontend ruft get_fcm_token hier ohnehin nicht auf (fcmAvailable ist nur
+    // im Android-Plugin true). Leerer String = „kein Token".
+    pub fn get_fcm_token(&self) -> crate::Result<String> {
+        Ok(String::new())
+    }
+
     pub fn set_quiet_hours(&self, _windows_json: String) -> crate::Result<()> {
         Ok(())
     }

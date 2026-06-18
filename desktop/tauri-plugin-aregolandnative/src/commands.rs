@@ -22,6 +22,14 @@ pub(crate) fn open_play_store<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     app.aregolandnative().open_play_store()
 }
 
+/// Liefert den zuletzt bekannten FCM-Token (leerer String, wenn keiner da ist)
+/// und stößt zugleich einen Refresh an — ein neu rotiertes Token kommt asynchron
+/// als `fcmTokenChanged`-Plugin-Event ins JS (Aufgabe 497p). Desktop -> "".
+#[tauri::command]
+pub(crate) fn get_fcm_token<R: Runtime>(app: AppHandle<R>) -> Result<String> {
+    app.aregolandnative().get_fcm_token()
+}
+
 /// Spiegelt die scharfen Ruhezeit-Fenster (JSON-Array) in app-private
 /// SharedPreferences. Liegt brach, bis der FCM-Dienst (497p) sie liest.
 #[tauri::command]

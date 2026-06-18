@@ -181,6 +181,55 @@ export async function initNativeBridge(): Promise<void> {
   } catch {
     // Plugin (noch) nicht vorhanden oder PC-Tauri ohne Mobil-Plugin → kein Shell.
   }
+  // Nach erkanntem Android-Shell die nativen Plugin-Events auf die window-Events
+  // spiegeln (Aufgabe 497p), damit die bestehenden JS-Hörer unverändert greifen.
+  await bridgeTauriNativeEvents();
+}
+
+// ── Tauri-Plugin-Events → window-CustomEvents (Aufgabe 497p) ──────────────────
+//
+// Das native Plugin feuert Ereignisse über Tauris Plugin-Event-Kanal (Kotlin
+// `trigger(name, data)`); JS hört sie über `addPluginListener`. Die gesamte
+// bestehende App hört aber auf `window`-CustomEvents `aregolandnative:*` (alte
+// Kotlin-Hülle injizierte die per WebView-`dispatchEvent`). Damit sich an den
+// Hörern (use-p2p-handlers, device-sync, setupNativePushRegistration unten)
+// nichts ändert, spiegeln wir die Plugin-Events 1:1 auf dieselben window-Events:
+//
+//   Plugin `fcmTokenChanged` {token}  → window `aregolandnative:fcm-token-changed`
+//   Plugin `pushWakeup`     {_t,room} → window `aregolandnative:push-wakeup`
+//
+// Einmalig beim Start; nur auf Tauri-Android. Fehlt die Event-Unterstützung
+// (älteres Gerüst-Plugin ohne FCM), bleibt es still ein No-Op.
+
+let tauriEventsBridged = false;
+
+async function bridgeTauriNativeEvents(): Promise<void> {
+  if (tauriEventsBridged || !hasTauriAndroidShell()) return;
+  tauriEventsBridged = true;
+  try {
+    const { addPluginListener } = await import('@tauri-apps/api/core');
+    const relay = (winEvent: string) => (payload: unknown) => {
+      window.dispatchEvent(new CustomEvent(winEvent, { detail: payload ?? {} }));
+    };
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'fcmTokenChanged', relay('aregolandnative:fcm-token-changed'));
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'pushWakeup', relay('aregolandnative:push-wakeup'));
+  } catch {
+    // Plugin ohne Event-Unterstützung → keine Brücke, kein Fehler.
+  }
+}
+
+/**
+ * Holt den FCM-Token über das Tauri-Plugin (Aufgabe 497p). invoke ist async,
+ * darum getrennt vom synchronen `getNativeFcmToken()` (window.AregoNative).
+ * Liefert null, wenn (noch) kein Token da ist oder das Plugin fehlt.
+ */
+async function getTauriFcmToken(): Promise<string | null> {
+  try {
+    const t = await invokeNativePlugin<string>('get_fcm_token');
+    return t && t.length > 0 ? t : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getShellInfo(): ShellInfo | null {
@@ -260,6 +309,12 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   // gecachten) Token erneut abfragen und registrieren — dedupliziert über
   // lastRegistered, also ein No-Op, sobald der Token einmal sitzt.
   const recheck = () => {
+    // Tauri-Android: Token kommt async über das Plugin (497p). Sonst der
+    // synchrone window.AregoNative-Pfad der alten Kotlin-Hülle.
+    if (hasTauriAndroidShell()) {
+      void getTauriFcmToken().then((t) => { if (t) void registerIfFresh(t); });
+      return;
+    }
     const t = getNativeFcmToken();
     if (t) void registerIfFresh(t);
   };

@@ -2,16 +2,22 @@ package eu.aregoland.plugin.nativebridge
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.webkit.WebView
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import com.google.firebase.messaging.FirebaseMessaging
 
 /**
  * Native Android-Brücke als Tauri-Plugin (Aufgabe 497y, Deckblatt 497).
@@ -57,6 +63,48 @@ class SignHardwareKeyArgs {
 @TauriPlugin
 class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
+    // ── FCM-Wecksignal-Brücke (Aufgabe 497p) ─────────────────────────────────
+    //
+    // Der FirebaseMessagingService ([AregolandFcmService]) läuft entkoppelt von
+    // der WebView (er kann auch ohne sie starten). Er meldet Wecksignal + neue
+    // Tokens per LocalBroadcast; dieser Empfänger fängt sie und feuert das
+    // entsprechende Plugin-Event in die WebView (`pushWakeup`/`fcmTokenChanged`).
+    // Das Frontend (src/app/lib/native/bridge.ts) spiegelt diese Plugin-Events
+    // auf die gewohnten window-CustomEvents `aregolandnative:push-wakeup` /
+    // `aregolandnative:fcm-token-changed` — derselbe Vertrag wie die alte
+    // Kotlin-Hülle, daher ändert sich an den JS-Hörern nichts.
+    private val fcmReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                AregolandFcmService.ACTION_NEW_TOKEN -> {
+                    val token = intent.getStringExtra(AregolandFcmService.EXTRA_TOKEN) ?: return
+                    trigger("fcmTokenChanged", JSObject().put("token", token))
+                }
+                AregolandFcmService.ACTION_WAKEUP -> {
+                    val raw = intent.getStringExtra(AregolandFcmService.EXTRA_PAYLOAD) ?: "{}"
+                    // Inhaltsloses Routing-Payload (z.B. {_t,room}) 1:1 ins JS reichen.
+                    trigger("pushWakeup", runCatching { JSObject(raw) }.getOrElse { JSObject() })
+                }
+            }
+        }
+    }
+
+    /**
+     * Plugin-Lifecycle: sobald die WebView lädt, den FCM-Broadcast-Empfänger
+     * registrieren. Idempotent über das App-Leben (Tauri lädt eine WebView);
+     * nicht abgemeldet — der Empfänger lebt mit dem App-Prozess.
+     */
+    override fun load(webView: WebView) {
+        super.load(webView)
+        LocalBroadcastManager.getInstance(activity.applicationContext).registerReceiver(
+            fcmReceiver,
+            IntentFilter().apply {
+                addAction(AregolandFcmService.ACTION_NEW_TOKEN)
+                addAction(AregolandFcmService.ACTION_WAKEUP)
+            }
+        )
+    }
+
     /**
      * Steckbrief der Hülle. applicationId/versionName/versionCode kommen aus dem
      * PackageManager der WIRKLICH installierten App (eu.aregoland.app) — NICHT
@@ -64,9 +112,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * nicht die App-Version). versionCode ist numerisch (version-sync.ts).
      *
      * Es wird NUR gemeldet, was wirklich implementiert ist: hardwareKeystore ist
-     * seit 497o true (AndroidKeyStore-Befehle unten). fcmAvailable (497p),
-     * playIntegrityAvailable/certPinning/rootDetected (497r) bleiben false, bis sie
-     * in ihren Schritten echt geschaltet werden.
+     * seit 497o true (AndroidKeyStore-Befehle unten), fcmAvailable seit 497p true
+     * (FCM-Wecksignal, getFcmToken unten). playIntegrityAvailable/certPinning/
+     * rootDetected (497r) bleiben false, bis sie in ihren Schritten echt geschaltet
+     * werden.
      */
     @Command
     fun shellInfo(invoke: Invoke) {
@@ -92,7 +141,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         ret.put("applicationId", pkgName)
         ret.put("versionName", versionName)
         ret.put("versionCode", versionCode)
-        ret.put("fcmAvailable", false)
+        ret.put("fcmAvailable", true)
         ret.put("hardwareKeystore", true)
         ret.put("rootDetected", false)
         ret.put("certPinning", false)
@@ -124,6 +173,42 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             Log.w(TAG, "openPlayStore failed", t)
         }
         invoke.resolve()
+    }
+
+    /**
+     * FCM-Wecksignal (Aufgabe 497p). Liefert das zuletzt bekannte FCM-Token (oder
+     * "" wenn noch keins da ist) und stößt zugleich einen Refresh an: ein neu
+     * rotiertes Token wird gespeichert und als `fcmTokenChanged`-Plugin-Event in
+     * die WebView gefeuert (über den LocalBroadcast oben). Das Frontend
+     * registriert das Token signiert beim Signaling-Server (setupNativePush-
+     * Registration). Inhaltslos — nur der opake Token-String.
+     *
+     * Vorlage: alte Kotlin-Hülle NativeBridge.getFcmToken. FirebaseMessaging ist
+     * über die Ressourcen-Konfiguration (res/values/aregoland_firebase.xml) per
+     * FirebaseInitProvider initialisiert — kein google-services-Gradle-Plugin nötig.
+     */
+    @Command
+    fun getFcmToken(invoke: Invoke) {
+        val ctx = activity.applicationContext
+        try {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val token = task.result
+                    if (!token.isNullOrEmpty() && token != PushTokenStore.getToken(ctx)) {
+                        PushTokenStore.setToken(ctx, token)
+                        LocalBroadcastManager.getInstance(ctx).sendBroadcast(
+                            Intent(AregolandFcmService.ACTION_NEW_TOKEN)
+                                .putExtra(AregolandFcmService.EXTRA_TOKEN, token)
+                        )
+                    }
+                } else {
+                    Log.w(TAG, "FirebaseMessaging.token failed", task.exception)
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "FirebaseMessaging.token threw", t)
+        }
+        invoke.resolve(JSObject().put("token", PushTokenStore.getToken(ctx) ?: ""))
     }
 
     /** Ruhezeit-Fenster (JSON-Array) in app-private SharedPreferences spiegeln. */

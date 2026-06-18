@@ -14,6 +14,9 @@
 //   set_notif_prefs  — Master-Schalter (push/messages/calls/sounds) spiegeln
 //   *_hardware_key   — AndroidKeyStore-Hardware-Schlüssel (ECDSA P-256, Aufgabe
 //                      497o): has/generate/sign/delete — PFLICHT für die Anmeldung
+//   get_fcm_token    — FCM-Wecksignal (Aufgabe 497p): zuletzt bekanntes Token +
+//                      Refresh; rotiertes Token/Weckruf kommen als Plugin-Events
+//                      `fcmTokenChanged`/`pushWakeup` ins JS (inhaltslos).
 //
 // Plugin-Name "aregolandnative" == Konstante TAURI_NATIVE_PLUGIN im Frontend.
 
@@ -59,6 +62,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .invoke_handler(tauri::generate_handler![
             commands::shell_info,
             commands::open_play_store,
+            commands::get_fcm_token,
             commands::set_quiet_hours,
             commands::set_notif_prefs,
             commands::has_hardware_key,

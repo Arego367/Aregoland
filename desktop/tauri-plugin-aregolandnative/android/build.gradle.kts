@@ -40,4 +40,16 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation(project(":tauri-android"))
+
+    // FCM-Wecksignal (Aufgabe 497p). firebase-messaging = der Google-Plattform-
+    // Push — keine Wahl-Abhängigkeit (Plattform-Dienst, ausdrücklich erlaubt,
+    // KZ Inhalt.md „Plattform ≠ Fremd-Lib"); identische Lib + BOM-Version wie die
+    // alte Kotlin-Hülle (android/app/build.gradle), damit derselbe Push-Kanal
+    // greift. Initialisiert ohne das google-services-Gradle-Plugin über die
+    // String-Ressourcen in res/values/aregoland_firebase.xml.
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging-ktx")
+    // Entkoppelt den FirebaseMessagingService von der (ggf. toten) WebView:
+    // Dienst -> LocalBroadcast -> Plugin feuert das JS-Event.
+    implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
 }

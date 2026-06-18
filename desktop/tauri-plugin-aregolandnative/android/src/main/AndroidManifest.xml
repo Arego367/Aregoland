@@ -1,2 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<!--
+  Manifest des Tauri-Native-Plugins. Wird beim Android-Build in die App
+  (gen/android) gemergt — KEIN Eingriff ins generierte Projekt (CEO 497g/497j B).
+
+  FCM-Wecksignal (Aufgabe 497p): der FirebaseMessagingService empfängt das
+  inhaltslose Google-Push-Wecksignal. POST_NOTIFICATIONS wird hier NICHT
+  angefragt — dieser Schritt postet keine sichtbare Benachrichtigung; die
+  Anruf-/Nachrichten-Benachrichtigungen (mit ihrer Permission) kommen in 497s/497r.
+  Die Firebase-Init-Komponenten (FirebaseInitProvider) bringt die firebase-
+  messaging-AAR selbst per Manifest-Merge mit; konfiguriert über die
+  String-Ressourcen in res/values/aregoland_firebase.xml.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="eu.aregoland.plugin.nativebridge.AregolandFcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

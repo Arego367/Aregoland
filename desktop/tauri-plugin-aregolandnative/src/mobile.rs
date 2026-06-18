@@ -9,7 +9,7 @@ use tauri::{
     AppHandle, Runtime,
 };
 
-use crate::models::{BoolResult, HardwareKeyResult, ShellInfo, SignatureResult};
+use crate::models::{BoolResult, FcmTokenResult, HardwareKeyResult, ShellInfo, SignatureResult};
 
 #[cfg(target_os = "android")]
 const PLUGIN_IDENTIFIER: &str = "eu.aregoland.plugin.nativebridge";
@@ -74,6 +74,11 @@ impl<R: Runtime> AregolandNative<R> {
         self.0
             .run_mobile_plugin::<serde_json::Value>("openPlayStore", ())?;
         Ok(())
+    }
+
+    pub fn get_fcm_token(&self) -> crate::Result<String> {
+        let r: FcmTokenResult = self.0.run_mobile_plugin("getFcmToken", ())?;
+        Ok(r.token)
     }
 
     pub fn set_quiet_hours(&self, windows_json: String) -> crate::Result<()> {

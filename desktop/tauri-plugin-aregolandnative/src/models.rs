@@ -55,3 +55,13 @@ pub struct SignatureResult {
 pub struct BoolResult {
     pub value: bool,
 }
+
+/// Ergebnis von `get_fcm_token` (Aufgabe 497p). Das native Mobil-Plugin kann nur
+/// ein Objekt auflösen (kein nackter String), darum gewrappt; der Rust-Command
+/// reicht nur das `token`-Feld als String ans Frontend weiter. Nur auf Mobil
+/// konstruiert (mobile.rs) — auf Desktop liefert der Stub direkt Ok("").
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FcmTokenResult {
+    pub token: String,
+}
