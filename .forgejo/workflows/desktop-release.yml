@@ -46,3 +46,42 @@ jobs:
               cd /root/Aregoland
               ./desktop/release.sh "${{ github.ref_name }}"
             '
+
+      # Aufgabe 493: Ohne diese Meldung scheiterte ein Desktop-Build STILL — der
+      # 0.3.0-Build brach am fehlenden llvm-lib ab, niemand erfuhr es, in „Haus"
+      # kam nie eine neue Version an. Wie deploy.yml legen wir bei Fehler ein
+      # Forgejo-Issue an, das der KZ-Poller zur Developer-Aufgabe macht.
+      - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_SUPPORT_BOT_TOKEN }}
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ]; then
+            echo "FORGEJO_SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            exit 0
+          fi
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          payload = {
+            "title": f"[Desktop-Build-Failure] Aregoland-Desktop-Release fehlgeschlagen — {os.environ['REF']}",
+            "body": (
+              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Tag:** `{os.environ['REF']}`\n"
+              f"**Commit:** `{os.environ['COMMIT']}`\n\n"
+              f"Der Desktop-Release-Build (desktop/release.sh, Windows-Cross-Compile) ist "
+              f"gescheitert — es entstand kein Release, in „Haus\" kommt keine neue Version an. "
+              f"Welcher Schritt rot wurde und die Fehlermeldung stehen im Forgejo-Run-Log.\n"
+            ),
+          }
+          print(json.dumps(payload))
+          PYEOF
+          curl -sk -X POST "$REPO_API" \
+            -H "Authorization: token $FORGEJO_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d @/tmp/issue.json \
+            || true

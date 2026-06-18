@@ -23,9 +23,12 @@
 #   - Windows:  cargo-xwin       (`cargo install cargo-xwin`)
 #               Windows-MSVC-Target (`rustup target add x86_64-pc-windows-msvc`)
 #               clang + lld      (cargo-xwin-Linker)
-#               llvm-rc          (Windows-Ressourcen-Compiler für tauri-winres;
-#                                  Ubuntu liefert nur versioniert, daher Symlink
-#                                  `/usr/local/bin/llvm-rc -> /usr/bin/llvm-rc-NN`)
+#               llvm-rc, llvm-lib (Windows-Ressourcen-Compiler für tauri-winres
+#                                  bzw. Archiver für die C-Krypto aus `ring`,
+#                                  Aufgabe 493). Ubuntu liefert nur versioniert
+#                                  (…-NN); Schritt 4 legt die unversionierten
+#                                  Symlinks in /usr/local/bin selbst an, falls
+#                                  sie fehlen — kein manueller Schritt mehr.)
 #               nsis             (`makensis`, baut den NSIS-Setup-Installer;
 #                                  apt-Paket `nsis`)
 #   - Linux:    Build-Pakete     (libwebkit2gtk-4.1-dev libssl-dev libgtk-3-dev
@@ -118,6 +121,21 @@ fi
 
 # Schritt 4 — Windows-Bundle via cargo-xwin (MSVC-Cross-Compile, NSIS-Setup).
 if [[ "${build_windows}" == true ]]; then
+  # LLVM-Cross-Tools sicherstellen. Ubuntu liefert nur versionierte Binaries
+  # (llvm-rc-NN, llvm-lib-NN); cc-rs/tauri-winres suchen aber die unversionierten
+  # Namen. Ohne llvm-rc bricht der Ressourcen-Compile ab, ohne llvm-lib das
+  # Archivieren der C-Krypto aus `ring` (kam mit dem Updater-Plugin dazu,
+  # Aufgabe 493) — Fehler: `failed to find tool "llvm-lib"`. Statt der früheren
+  # manuellen Symlinks legen wir sie hier selbst an, falls sie fehlen (greift
+  # auch nach einem Host-Neuaufbau).
+  for tool in llvm-rc llvm-lib; do
+    if ! command -v "${tool}" >/dev/null 2>&1; then
+      versioned=$(ls /usr/bin/${tool}-* 2>/dev/null | sort -V | tail -n1 || true)
+      [[ -n "${versioned}" ]] || fail "${tool} fehlt und keine versionierte Variante /usr/bin/${tool}-* gefunden (LLVM installieren)"
+      ln -sf "${versioned}" "/usr/local/bin/${tool}"
+      log "${tool}-Symlink angelegt: /usr/local/bin/${tool} -> ${versioned}"
+    fi
+  done
   log "Windows-Bundle (NSIS-Setup)…"
   cd "${DESKTOP_DIR}"
   cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc
