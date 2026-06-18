@@ -230,6 +230,13 @@ const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
 const DOWNLOADS_CACHE_TTL_MS = 10 * 60 * 1000;
 let _downloadsCache = { at: 0, data: null };
 
+// Aufgabe 493: Cache für /api/desktop-update (Tauri-Update-Manifest der
+// Desktop-Hülle). Gleiche Idee wie /api/downloads — Releases ändern sich
+// selten, der Cache hält die Forgejo-API + den .sig-Abruf von Last frei.
+// `fetched` trennt „noch nie geladen" von „geladen, aber kein Release" (data
+// === null), damit auch der Null-Fall gecacht wird.
+let _desktopUpdateCache = { at: 0, fetched: false, data: null };
+
 // Klassifiziert ein Release-Asset zu einem Betriebssystem + Anzeigelabel für den
 // Download-Tab (Aufgabe 375). Liefert null für Dateien, die der Nutzer nicht
 // direkt installiert (AAB = nur Play Store, SHA256SUMS = Prüfsummen-Liste,
@@ -325,6 +332,66 @@ async function buildDownloadsPayload() {
   const ORDER = ['android', 'windows', 'macos', 'linux'];
   const groups = ORDER.map(os => groupsByOs.get(os)).filter(Boolean);
   return { generated_at: Date.now(), groups };
+}
+
+// Aufgabe 493: Ordnet ein Release-Asset einem Tauri-Updater-Target zu. Tauri
+// erwartet im Manifest Plattform-Schlüssel wie `windows-x86_64`. Nur die
+// installierbaren Hüllen-Artefakte (NSIS-Setup, AppImage) bekommen einen
+// Updater-Pfad; alles andere (MSI, .deb, Prüfsummen) ignoriert der Updater.
+function tauriTargetForAsset(name) {
+  const n = String(name || '').toLowerCase();
+  if (n.endsWith('-setup.exe')) return 'windows-x86_64';
+  if (n.endsWith('.appimage')) return 'linux-x86_64';
+  return null;
+}
+
+// Aufgabe 493: Baut das Tauri-Update-Manifest für die Desktop-Hülle aus dem
+// jüngsten `desktop-v*`-Release. Für jedes installierbare Artefakt wird die
+// zugehörige `<datei>.sig` (Tauri-Signatur, von `createUpdaterArtifacts`
+// erzeugt) geladen und als `signature` eingsetzt. Der Tauri-Updater vergleicht
+// die `version` selbst mit der laufenden Hülle und entscheidet, ob aktualisiert
+// wird. Reiner Proxy auf öffentliche Release-Daten — nichts wird gespeichert.
+async function buildDesktopUpdatePayload() {
+  const headers = { Accept: 'application/json' };
+  if (FORGEJO_SUPPORT_BOT_TOKEN) headers.Authorization = `token ${FORGEJO_SUPPORT_BOT_TOKEN}`;
+  const api = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
+
+  const listRes = await fetch(`${api}/releases?limit=30`, { headers });
+  if (!listRes.ok) throw new Error(`forgejo releases HTTP ${listRes.status}`);
+  const releases = await listRes.json();
+  if (!Array.isArray(releases)) throw new Error('forgejo releases not an array');
+
+  const release = releases.find(r => r && !r.draft && /^desktop-v/.test(r.tag_name || ''));
+  if (!release || !Array.isArray(release.assets)) return null;
+
+  // Version aus dem Tag: "desktop-v0.3.0" → "0.3.0".
+  const version = String(release.tag_name).replace(/^desktop-v/, '');
+  const assetByName = new Map(release.assets.map(a => [String(a.name || ''), a]));
+
+  const platforms = {};
+  for (const asset of release.assets) {
+    const target = tauriTargetForAsset(asset.name);
+    if (!target) continue;
+    const sigAsset = assetByName.get(`${asset.name}.sig`);
+    if (!sigAsset || !sigAsset.browser_download_url) continue; // ohne Signatur kein Updater-Eintrag
+    let signature = '';
+    try {
+      const sRes = await fetch(sigAsset.browser_download_url, { headers });
+      if (!sRes.ok) continue;
+      signature = (await sRes.text()).trim();
+    } catch { continue; }
+    if (!signature) continue;
+    platforms[target] = { signature, url: asset.browser_download_url };
+  }
+
+  if (Object.keys(platforms).length === 0) return null;
+
+  return {
+    version,
+    notes: String(release.name || release.body || `Aregoland Desktop ${version}`).slice(0, 1000),
+    pub_date: release.published_at || release.created_at || new Date().toISOString(),
+    platforms,
+  };
 }
 
 // Aufgabe 1178b: Admin-Token für Slug-Aktivierung/-Ablehnung. Wird per Bearer-
@@ -8166,6 +8233,41 @@ const server = createServer(async (req, res) => {
       } else {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'downloads_unavailable' }));
+      }
+    }
+    return;
+  }
+
+  // ── GET /api/desktop-update — Tauri-Update-Manifest der Desktop-Hülle ────────
+  // Aufgabe 493: Der signierte Tauri-Updater der Windows-/Desktop-Hülle fragt
+  // diesen Endpoint (tauri.conf.json → plugins.updater.endpoints). Antwort ist
+  // das jüngste `desktop-v*`-Release als Tauri-Manifest (version + signature +
+  // url je Plattform). 204 = kein installierbares signiertes Release vorhanden
+  // → Updater meldet "kein Update". 10-Min-Cache, Stale-while-error wie bei
+  // /api/downloads. Public-Read, kein Nutzer-Bezug, nichts gespeichert.
+  if (req.method === 'GET' && req.url === '/api/desktop-update') {
+    const now = Date.now();
+    const sendManifest = (data, maxAge) => {
+      if (!data) { res.writeHead(204); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${maxAge}` });
+      res.end(JSON.stringify(data));
+    };
+    if (_desktopUpdateCache.fetched && (now - _desktopUpdateCache.at) < DOWNLOADS_CACHE_TTL_MS) {
+      sendManifest(_desktopUpdateCache.data, 600);
+      return;
+    }
+    try {
+      const payload = await buildDesktopUpdatePayload();
+      _desktopUpdateCache = { at: now, fetched: true, data: payload }; // payload kann null sein (kein Release)
+      sendManifest(payload, 600);
+    } catch (err) {
+      console.error('[DesktopUpdate-493] Fehler:', err.message);
+      if (_desktopUpdateCache.fetched) {
+        sendManifest(_desktopUpdateCache.data, 60);
+      } else {
+        // Kein gültiger Stand bekannt — 204 statt 5xx, damit der Updater den
+        // Versuch sauber als "kein Update" verbucht und nicht den Nutzer stört.
+        res.writeHead(204); res.end();
       }
     }
     return;

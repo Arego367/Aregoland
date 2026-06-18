@@ -56,6 +56,19 @@ urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
 # rustup/cargo in den PATH holen (non-login-Shell aus SSH-Workflow).
 [[ -f "${HOME}/.cargo/env" ]] && . "${HOME}/.cargo/env"
 
+# Aufgabe 493 — Tauri-Update-Signier-Schlüssel. Liegt server-seitig (nicht im
+# Repo, nicht als Action-Secret — der Build läuft auf dem Server, nicht im
+# Runner). Sind beide Variablen gesetzt, signiert `cargo tauri build`
+# automatisch die Updater-Artefakte (*-setup.exe.sig). Fehlt die Datei, bricht
+# der Build mit einer klaren Meldung ab — ein unsigniertes Setup würde der
+# Updater später ohnehin ablehnen.
+TAURI_SIGNING_ENV="${SECRETS}/tauri-signing.env"
+if [[ -f "${TAURI_SIGNING_ENV}" ]]; then
+  set -a; . "${TAURI_SIGNING_ENV}"; set +a
+fi
+: "${TAURI_SIGNING_PRIVATE_KEY:?Signier-Schlüssel fehlt — ${TAURI_SIGNING_ENV} mit TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD anlegen (Aufgabe 493)}"
+: "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:?TAURI_SIGNING_PRIVATE_KEY_PASSWORD fehlt in ${TAURI_SIGNING_ENV}}"
+
 # Plattform-Auswahl. Default windows (Aufgabe 375c).
 PLATFORMS="${DESKTOP_PLATFORMS:-windows}"
 build_linux=false; build_windows=false
@@ -91,8 +104,10 @@ fi
 # eingesammelt und an den neuen Release gehängt (Aufgabe 481e).
 LINUX_BUNDLE_DIR="${DESKTOP_DIR}/target/release/bundle"
 WIN_BUNDLE_DIR="${DESKTOP_DIR}/target/x86_64-pc-windows-msvc/release/bundle"
-${build_linux}   && rm -f "${LINUX_BUNDLE_DIR}/deb/"*.deb "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage 2>/dev/null || true
-${build_windows} && rm -f "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe 2>/dev/null || true
+# Aufgabe 493: auch die alten Updater-Signaturen (*.sig) wegräumen, sonst
+# hängt Schritt 7 eine Signatur einer früheren Version an den neuen Release.
+${build_linux}   && rm -f "${LINUX_BUNDLE_DIR}/deb/"*.deb "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage.sig 2>/dev/null || true
+${build_windows} && rm -f "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe.sig 2>/dev/null || true
 
 # Schritt 3 — Linux-Bundle nativ (optional).
 if [[ "${build_linux}" == true ]]; then
@@ -113,8 +128,13 @@ FIND_DIRS=()
 ${build_linux}   && FIND_DIRS+=("${LINUX_BUNDLE_DIR}/deb" "${LINUX_BUNDLE_DIR}/appimage")
 ${build_windows} && FIND_DIRS+=("${WIN_BUNDLE_DIR}/nsis")
 
+# Aufgabe 493: die `*.sig`-Signaturen der Updater-Artefakte werden mit
+# hochgeladen — der Server-Endpoint /api/desktop-update liest sie und baut
+# daraus das Tauri-Update-Manifest (signature + url). Der Download-Tab blendet
+# `.sig` aus (classifyDownloadAsset), sie tauchen also nur im Updater auf.
 mapfile -t ARTIFACTS < <(find "${FIND_DIRS[@]}" \
-  -maxdepth 1 -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*-setup.exe" \) 2>/dev/null)
+  -maxdepth 1 -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*-setup.exe" \
+    -o -name "*.AppImage.sig" -o -name "*-setup.exe.sig" \) 2>/dev/null)
 
 [[ ${#ARTIFACTS[@]} -gt 0 ]] || fail "Keine Artefakte gefunden — Build-Output prüfen"
 log "Artefakte (${#ARTIFACTS[@]}):"

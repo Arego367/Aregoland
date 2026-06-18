@@ -1,0 +1,100 @@
+import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import {
+  DESKTOP_UPDATE_EVENT,
+  checkForShellUpdate,
+  getPendingShellUpdate,
+  installShellUpdate,
+  isDesktopShell,
+  type ShellUpdate,
+} from "@/app/lib/desktop-updater";
+
+/**
+ * Soft-Hinweis auf eine neue Version der Desktop-Hülle (Aufgabe 493).
+ *
+ * Erscheint nur in der Aregoland-Desktop-App (Tauri), nachdem die Start-Prüfung
+ * (`runStartupShellUpdateCheck` in App.tsx) ein Update gefunden und das
+ * `DESKTOP_UPDATE_EVENT` gefeuert hat. Ein Klick auf „Installieren" lädt das
+ * signierte Setup, installiert es und startet die App neu (Windows zeigt dabei
+ * einmal seine UAC-Abfrage). Im Browser/Android ist die Komponente unsichtbar.
+ *
+ * EAA: role="status"/aria-live für Screenreader, aria-label am Schließen-Knopf,
+ * Fokus sichtbar, Aktion via Enter/Space, Touch-Ziele ≥ 44 px. Anderer Farbton
+ * (Akzent/Blau) als der grüne Android-Play-Store-Banner, damit Nutzer die
+ * beiden Update-Wege unterscheiden.
+ */
+export default function DesktopUpdateBanner() {
+  const { t } = useTranslation();
+  const [update, setUpdate] = useState<ShellUpdate | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!isDesktopShell()) return;
+    const onEvent = () => {
+      // Das Event trägt nur die Versionsnummer; das Update-Objekt selbst hält
+      // die Lib aus der Start-Prüfung (nicht über CustomEvent transportierbar).
+      // Fallback: einmal frisch prüfen, falls der Cache leer ist.
+      const cached = getPendingShellUpdate();
+      if (cached) { setUpdate(cached); setDismissed(false); return; }
+      checkForShellUpdate()
+        .then(u => { if (u) { setUpdate(u); setDismissed(false); } })
+        .catch(() => { /* still — der Settings-Tab bietet den manuellen Weg. */ });
+    };
+    window.addEventListener(DESKTOP_UPDATE_EVENT, onEvent);
+    return () => window.removeEventListener(DESKTOP_UPDATE_EVENT, onEvent);
+  }, []);
+
+  if (!update || dismissed) return null;
+
+  const handleInstall = async () => {
+    if (installing) return;
+    setInstalling(true);
+    setError(false);
+    try {
+      await installShellUpdate(update); // installiert + startet neu
+    } catch {
+      setError(true);
+      setInstalling(false);
+    }
+  };
+
+  return (
+    <div className="px-3 pt-3">
+      <div
+        role="status"
+        aria-live="polite"
+        className="max-w-2xl mx-auto bg-surface border border-accent rounded-2xl shadow-lg"
+      >
+        <div className="p-3 flex items-center gap-3">
+          <div className="bg-accent/15 p-2 rounded-lg shrink-0" aria-hidden="true">
+            <Download size={20} className="text-accent" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold text-fg">{t("version.desktopUpdateBannerTitle")}</p>
+            <p className="text-xs text-fg-muted mt-0.5">
+              {error ? t("version.desktopUpdateBannerError") : t("version.desktopUpdateBannerDesc")}
+            </p>
+          </div>
+          <button
+            onClick={handleInstall}
+            disabled={installing}
+            aria-label={t("version.desktopUpdateBannerInstall")}
+            className="shrink-0 min-h-[44px] min-w-[44px] bg-accent text-accent-fg hover:brightness-110 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-60 font-semibold text-sm px-3 py-2 rounded-xl transition-colors"
+          >
+            {installing ? t("version.desktopUpdateBannerInstalling") : t("version.desktopUpdateBannerInstall")}
+          </button>
+          <button
+            onClick={() => setDismissed(true)}
+            aria-label={t("version.desktopUpdateBannerDismissAria")}
+            className="shrink-0 min-h-[44px] min-w-[44px] text-fg-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none px-2 rounded-lg"
+          >
+            ×
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

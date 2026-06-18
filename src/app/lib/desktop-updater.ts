@@ -1,0 +1,133 @@
+/**
+ * Aregoland — Desktop-Selbst-Updater (Aufgabe 493).
+ *
+ * Schmale Brücke zum offiziellen Tauri-Updater-Plugin. Nur die installierte
+ * Desktop-Hülle (Tauri-Webview) hat den Updater; im normalen Browser und in der
+ * Android-Hülle ist alles hier ein No-Op (`isTauri()` ist dort falsch).
+ *
+ * WAS DER UPDATER MACHT (nur die Hülle, nicht der Web-Inhalt):
+ *   - `getShellVersion()`  liefert die Version der installierten .exe.
+ *   - `checkForShellUpdate()` fragt den Server-Endpoint (tauri.conf.json →
+ *     plugins.updater.endpoints = https://app.aregoland.eu/api/desktop-update)
+ *     und gibt das Update-Objekt zurück, falls eine neuere, SIGNIERTE Version
+ *     bereitliegt — sonst null. Die Signatur prüft das Plugin gegen den
+ *     Public-Key aus der Config; ein gefälschtes Setup wird abgelehnt.
+ *   - `installShellUpdate()` lädt + installiert das Setup und startet die App
+ *     neu. Windows zeigt dabei einmal seine normale UAC-Abfrage — voll lautlos
+ *     geht bei Windows nicht.
+ *
+ * EINSTELLUNGEN (lokal, pro Gerät — kein Server):
+ *   - autoCheck   (Default an):  beim Start im Hintergrund nach Updates suchen
+ *                                und melden ("Update verfügbar"-Banner).
+ *   - autoInstall (Default aus):  gefundenes Update sofort + ohne Nachfrage
+ *                                 herunterladen, installieren und neu starten.
+ *
+ * Der Inhalt der App (alle Bildschirme) aktualisiert sich davon unabhängig
+ * weiter von selbst, weil er live von app.aregoland.eu geladen wird. Hier geht
+ * es ausschließlich um die native Hülle.
+ */
+
+import { isTauri } from './tauri-bridge';
+
+const AUTO_CHECK_KEY = 'aregoland_desktop_auto_check';
+const AUTO_INSTALL_KEY = 'aregoland_desktop_auto_install';
+
+/** Event, das eine gefundene neue Hüllen-Version meldet (siehe DesktopUpdateBanner). */
+export const DESKTOP_UPDATE_EVENT = 'aregoland:desktop-update-available';
+
+/** Minimal-Form des Tauri-Update-Objekts, das wir hier nutzen. */
+export interface ShellUpdate {
+  version: string;
+  downloadAndInstall: (onEvent?: (e: unknown) => void) => Promise<void>;
+}
+
+/** True nur in der Aregoland-Desktop-Hülle (Tauri). */
+export function isDesktopShell(): boolean {
+  return isTauri();
+}
+
+// Das zuletzt gefundene Update — von der Start-Prüfung gesetzt, vom Banner
+// abgeholt (das Update-Objekt lässt sich nicht über ein CustomEvent
+// transportieren, darum hier gehalten).
+let pendingUpdate: ShellUpdate | null = null;
+
+/** Das aus der Start-Prüfung gemerkte Update (oder null). */
+export function getPendingShellUpdate(): ShellUpdate | null {
+  return pendingUpdate;
+}
+
+/** „Beim Start automatisch nach Updates suchen" — Default an. */
+export function isAutoCheckEnabled(): boolean {
+  return localStorage.getItem(AUTO_CHECK_KEY) !== 'false';
+}
+
+export function setAutoCheckEnabled(on: boolean): void {
+  localStorage.setItem(AUTO_CHECK_KEY, on ? 'true' : 'false');
+}
+
+/** „Gefundene Updates vollautomatisch installieren" — Default aus. */
+export function isAutoInstallEnabled(): boolean {
+  return localStorage.getItem(AUTO_INSTALL_KEY) === 'true';
+}
+
+export function setAutoInstallEnabled(on: boolean): void {
+  localStorage.setItem(AUTO_INSTALL_KEY, on ? 'true' : 'false');
+}
+
+/** Version der installierten Hülle (z.B. "0.3.0"). null außerhalb von Tauri. */
+export async function getShellVersion(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const mod = await import('@tauri-apps/api/app');
+  return await mod.getVersion();
+}
+
+/**
+ * Nach einem Hüllen-Update suchen. Gibt das Update-Objekt zurück, wenn eine
+ * neuere signierte Version bereitliegt, sonst null. Wirft bei Netz-/Server-
+ * Fehlern — die Aufrufer behandeln das als „konnte nicht prüfen", NICHT als
+ * Grund zum Sperren (offline-zuerst).
+ */
+export async function checkForShellUpdate(): Promise<ShellUpdate | null> {
+  if (!isTauri()) return null;
+  const mod = await import('@tauri-apps/plugin-updater');
+  const update = await mod.check();
+  if (!update) return null;
+  return update as unknown as ShellUpdate;
+}
+
+/**
+ * Update herunterladen, installieren und die App neu starten. Der Aufrufer
+ * sollte vorher eine "wird installiert …"-Anzeige zeigen — nach `relaunch()`
+ * startet der Prozess neu.
+ */
+export async function installShellUpdate(update: ShellUpdate): Promise<void> {
+  await update.downloadAndInstall();
+  const proc = await import('@tauri-apps/plugin-process');
+  await proc.relaunch();
+}
+
+/**
+ * Beim App-Start einmalig im Hintergrund prüfen (nur in der Desktop-Hülle und
+ * nur wenn autoCheck an ist). Findet sich ein Update:
+ *   - autoInstall an  → sofort installieren + neu starten.
+ *   - autoInstall aus → `DESKTOP_UPDATE_EVENT` feuern, damit der Banner es
+ *                       meldet (1 Klick zum Installieren).
+ * Fehler werden geschluckt (offline ist kein Fehlerfall für den Nutzer).
+ */
+export async function runStartupShellUpdateCheck(): Promise<void> {
+  if (!isTauri() || !isAutoCheckEnabled()) return;
+  try {
+    const update = await checkForShellUpdate();
+    if (!update) return;
+    if (isAutoInstallEnabled()) {
+      await installShellUpdate(update);
+      return;
+    }
+    pendingUpdate = update;
+    window.dispatchEvent(
+      new CustomEvent(DESKTOP_UPDATE_EVENT, { detail: { version: update.version } }),
+    );
+  } catch (err) {
+    console.warn('[Desktop-Updater-493] Start-Prüfung fehlgeschlagen:', err);
+  }
+}

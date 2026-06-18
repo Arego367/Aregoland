@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Aregoland Desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "eu.aregoland.desktop",
   "build": {
     "frontendDist": "https://app.aregoland.eu",
@@ -23,8 +23,17 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM4N0YzM0EzRDNGRkVFOTIKUldTUzd2L1Rvek4vT0U0eWtCYXRjODUxdW9nZjI0ZWJEY29jZ1Y1ZTJUa2trTWFWWWc0cThlUXYK",
+      "endpoints": [
+        "https://app.aregoland.eu/api/desktop-update"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["deb", "appimage", "rpm", "msi", "nsis"],
     "icon": [
       "icons/32x32.png",

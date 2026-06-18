@@ -163,6 +163,13 @@ fn desktop_delete_file(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Aufgabe 493: signierter Selbst-Updater der Hülle. Der `updater`-Plugin
+        // prüft + lädt das signierte NSIS-Setup (Endpoint + Public-Key stehen in
+        // tauri.conf.json); `process` liefert den Neustart (relaunch) nach der
+        // Installation. Beide werden von der live geladenen Web-Seite per IPC
+        // angesteuert (Berechtigungen in capabilities/default.json).
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         // Fenster-Größe + -Position über App-Neustarts merken (Aufgabe 491).
         // Der offizielle window-state-Plugin speichert beim Beenden
         // Größe/Position/Maximiert-Status und stellt sie beim nächsten Start

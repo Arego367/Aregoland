@@ -28,6 +28,7 @@ import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
+import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
@@ -97,6 +98,7 @@ import {
   ensureRootFolderOnStart as ensureDesktopRootFolderOnStart,
   isTauri as isAregolandDesktop,
 } from "@/app/lib/tauri-bridge";
+import { runStartupShellUpdateCheck } from "@/app/lib/desktop-updater";
 import {
   ensureProfilesInitialized, getActiveProfileId,
   switchProfile, type ProfileMeta,
@@ -453,6 +455,14 @@ export default function App() {
     ensureDesktopRootFolderOnStart().catch((err) => {
       console.warn('[Desktop-1227a] Wurzel-Ordner-Setup fehlgeschlagen:', err);
     });
+  }, []);
+
+  // 493: Aregoland-Desktop — beim Start im Hintergrund nach einem Hüllen-Update
+  // suchen (nur wenn der Nutzer „automatisch suchen" anhat, Default an). Findet
+  // sich eins: vollautomatisch installieren ODER per DesktopUpdateBanner melden.
+  useEffect(() => {
+    if (!isAregolandDesktop()) return;
+    void runStartupShellUpdateCheck();
   }, []);
 
   // 1254b: Wolke-Direkt-Download-Sender-Host starten, sobald die Identität geladen ist.
@@ -1367,6 +1377,8 @@ export default function App() {
       {/* 1261b/38: Versions-Drift — stilles Auto-Update im Hintergrund (startSilentAutoUpdate in main.tsx), Hard-Block nach Frist. */}
       {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android-Shell). */}
       <NativeUpdateBanner />
+      {/* 493: Update der Desktop-Hülle (nur Aregoland-Desktop/Tauri). */}
+      <DesktopUpdateBanner />
       <UpdateRequiredScreen />
       <NativeUpdateRequiredScreen />
       {accountLocked && (

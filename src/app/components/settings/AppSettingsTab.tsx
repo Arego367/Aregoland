@@ -1,9 +1,23 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Check } from "lucide-react";
+import { ChevronDown, Check, RefreshCw, Download, Info } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { LANGUAGES } from "@/app/lib/languages";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
+import Toggle from "../Toggle";
+import SettingsCard from "../SettingsCard";
+import {
+  isDesktopShell,
+  getShellVersion,
+  checkForShellUpdate,
+  installShellUpdate,
+  isAutoCheckEnabled,
+  setAutoCheckEnabled,
+  isAutoInstallEnabled,
+  setAutoInstallEnabled,
+  type ShellUpdate,
+} from "@/app/lib/desktop-updater";
 
 type SectionKey = "lang" | null;
 
@@ -137,6 +151,144 @@ function SettingsDropdown({
   );
 }
 
+/**
+ * Aufgabe 493 — Selbst-Updater der Desktop-Hülle. Rendert NUR in der
+ * Aregoland-Desktop-App (Tauri); im Browser/Android gibt der Aufrufer null
+ * zurück, bevor diese Komponente überhaupt eingehängt wird.
+ */
+type CheckState =
+  | { kind: "idle" }
+  | { kind: "checking" }
+  | { kind: "upToDate" }
+  | { kind: "available"; update: ShellUpdate }
+  | { kind: "installing" }
+  | { kind: "error" };
+
+function DesktopUpdateSection() {
+  const { t } = useTranslation();
+  const [version, setVersion] = useState<string | null>(null);
+  const [state, setState] = useState<CheckState>({ kind: "idle" });
+  const [autoCheck, setAutoCheck] = useState(isAutoCheckEnabled);
+  const [autoInstall, setAutoInstall] = useState(isAutoInstallEnabled);
+
+  useEffect(() => {
+    let cancelled = false;
+    getShellVersion()
+      .then(v => { if (!cancelled) setVersion(v); })
+      .catch(() => { /* Version optional — Anzeige fällt auf "unbekannt" zurück. */ });
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleCheck = useCallback(async () => {
+    setState({ kind: "checking" });
+    try {
+      const update = await checkForShellUpdate();
+      setState(update ? { kind: "available", update } : { kind: "upToDate" });
+    } catch {
+      setState({ kind: "error" });
+    }
+  }, []);
+
+  const handleInstall = useCallback(async (update: ShellUpdate) => {
+    setState({ kind: "installing" });
+    try {
+      await installShellUpdate(update); // installiert + startet neu
+    } catch {
+      setState({ kind: "error" });
+    }
+  }, []);
+
+  const busy = state.kind === "checking" || state.kind === "installing";
+
+  return (
+    <div className="space-y-2">
+      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">
+        {t("settings.desktopUpdate.title")}
+      </h3>
+      <SettingsCard className="space-y-4">
+        <p className="text-xs text-fg-muted">{t("settings.desktopUpdate.intro")}</p>
+
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-fg-muted">{t("settings.desktopUpdate.versionLabel")}</span>
+          <span className="text-sm font-semibold text-fg">
+            {version ?? t("settings.desktopUpdate.versionUnknown")}
+          </span>
+        </div>
+
+        {state.kind === "available" ? (
+          <Button
+            variant="primary"
+            block
+            onClick={() => handleInstall(state.update)}
+            disabled={busy}
+            aria-label={t("settings.desktopUpdate.install")}
+          >
+            <Download size={16} aria-hidden="true" />
+            {t("settings.desktopUpdate.install")}
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            block
+            onClick={handleCheck}
+            disabled={busy}
+            aria-label={t("settings.desktopUpdate.check")}
+          >
+            <RefreshCw size={16} aria-hidden="true" className={state.kind === "checking" ? "animate-spin" : undefined} />
+            {state.kind === "checking" ? t("settings.desktopUpdate.checking") : t("settings.desktopUpdate.check")}
+          </Button>
+        )}
+
+        <div role="status" aria-live="polite" className="min-h-[1.25rem]">
+          {state.kind === "installing" && (
+            <p className="text-sm text-fg-muted">{t("settings.desktopUpdate.installing")}</p>
+          )}
+          {state.kind === "available" && (
+            <p className="text-sm font-medium text-accent">
+              {t("settings.desktopUpdate.available", { version: state.update.version })}
+            </p>
+          )}
+          {state.kind === "upToDate" && (
+            <p className="text-sm text-fg-muted">{t("settings.desktopUpdate.upToDate")}</p>
+          )}
+          {state.kind === "error" && (
+            <p className="text-sm text-warning">{t("settings.desktopUpdate.checkError")}</p>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-fg">{t("settings.desktopUpdate.autoCheck")}</p>
+            <p className="text-xs text-fg-muted">{t("settings.desktopUpdate.autoCheckDesc")}</p>
+          </div>
+          <Toggle
+            checked={autoCheck}
+            onChange={next => { setAutoCheck(next); setAutoCheckEnabled(next); }}
+            aria-label={t("settings.desktopUpdate.autoCheck")}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-fg">{t("settings.desktopUpdate.autoInstall")}</p>
+            <p className="text-xs text-fg-muted">{t("settings.desktopUpdate.autoInstallDesc")}</p>
+          </div>
+          <Toggle
+            checked={autoInstall}
+            onChange={next => { setAutoInstall(next); setAutoInstallEnabled(next); }}
+            aria-label={t("settings.desktopUpdate.autoInstall")}
+          />
+        </div>
+
+        <div className="flex items-start gap-2 rounded-xl bg-surface-2 p-3">
+          <Info size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-xs text-fg-muted leading-relaxed">{t("settings.desktopUpdate.uacHint")}</p>
+        </div>
+      </SettingsCard>
+    </div>
+  );
+}
+
 interface AppSettingsTabProps {
   onBack: () => void;
   onOpenProfile: () => void;
@@ -194,6 +346,9 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
             onToggle={() => toggleSection('lang')}
             searchable
           />
+
+          {/* Aufgabe 493: Selbst-Updater nur in der Desktop-Hülle (Tauri). */}
+          {isDesktopShell() && <DesktopUpdateSection />}
 
         </div>
       </div>
