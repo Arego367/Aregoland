@@ -256,6 +256,30 @@ function classifyDownloadAsset(name) {
   return null;
 }
 
+// Forgejo erlaubt — anders als GitHub — MEHRERE Release-Assets mit demselben
+// Dateinamen. Lief der desktop-release.yml-Workflow für einen Tag zweimal (Re-
+// Run, doppelter Trigger), hängte release.sh die Installer ein zweites Mal an,
+// sodass z.B. „…_x64-setup.exe" doppelt im Release stand — und im Download-Tab
+// (375) doppelt erschien (Aufgabe 486ac, Aras' Meldung „zwei Dateien, beide
+// gleich"). Diese Funktion entfernt Namens-Dubletten und behält je Name das
+// ZULETZT hochgeladene Asset (höchste id = neuester Build). Der Download-Tab und
+// das Updater-Manifest sehen so jede Datei genau einmal, auch wenn der Release
+// verschmutzt ist.
+function dedupeAssetsByName(assets) {
+  if (!Array.isArray(assets)) return [];
+  const byName = new Map(); // name → asset (späteres überschreibt früheres)
+  for (const asset of assets) {
+    const name = String((asset && asset.name) || '');
+    if (!name) continue;
+    const prev = byName.get(name);
+    // „Zuletzt hochgeladen" = höhere id; fehlt die id, gewinnt die spätere Position.
+    if (!prev || (typeof asset.id === 'number' && typeof prev.id === 'number' && asset.id > prev.id) || typeof prev.id !== 'number') {
+      byName.set(name, asset);
+    }
+  }
+  return [...byName.values()];
+}
+
 // Parst eine SHA256SUMS-Datei (Standard-`sha256sum`-Ausgabe: "<hash>  <datei>"
 // pro Zeile, optional "*" vor dem Dateinamen) in eine Map dateiname → hash.
 function parseSha256Sums(text) {
@@ -302,7 +326,7 @@ async function buildDownloadsPayload() {
         if (sRes.ok) sums = parseSha256Sums(await sRes.text());
       } catch { /* Prüfsummen optional — UI zeigt "noch nicht verfügbar". */ }
     }
-    for (const asset of release.assets) {
+    for (const asset of dedupeAssetsByName(release.assets)) {
       const cls = classifyDownloadAsset(asset.name);
       if (!cls) continue;
       if (!groupsByOs.has(cls.os)) {
@@ -366,10 +390,14 @@ async function buildDesktopUpdatePayload() {
 
   // Version aus dem Tag: "desktop-v0.3.0" → "0.3.0".
   const version = String(release.tag_name).replace(/^desktop-v/, '');
-  const assetByName = new Map(release.assets.map(a => [String(a.name || ''), a]));
+  // Namens-Dubletten entfernen (s. dedupeAssetsByName): ein verschmutzter Release
+  // mit doppeltem setup.exe/.sig darf nicht zu einem gemischten exe/sig-Paar
+  // führen — wir nehmen je Name das zuletzt hochgeladene Asset.
+  const dedupedAssets = dedupeAssetsByName(release.assets);
+  const assetByName = new Map(dedupedAssets.map(a => [String(a.name || ''), a]));
 
   const platforms = {};
-  for (const asset of release.assets) {
+  for (const asset of dedupedAssets) {
     const target = tauriTargetForAsset(asset.name);
     if (!target) continue;
     const sigAsset = assetByName.get(`${asset.name}.sig`);

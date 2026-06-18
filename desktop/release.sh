@@ -222,9 +222,27 @@ NOTE
   log "Release angelegt (id=${RELEASE_ID})"
 fi
 
+# Bestehende Asset-Liste des Releases laden (Name → id). Forgejo erlaubt — anders
+# als GitHub — mehrere Assets mit demselben Namen; lief dieser Workflow für den Tag
+# schon einmal (Re-Run, doppelter Trigger), lägen die Installer sonst DOPPELT im
+# Release (Aufgabe 486ac: Aras sah „zwei Dateien, beide gleich"). Darum vor jedem
+# Upload das gleichnamige Alt-Asset löschen → Re-Run ersetzt statt anzuhäufen.
+EXISTING_ASSETS=$(curl -sk "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets")
+
+# Löscht alle vorhandenen Assets mit dem gegebenen Namen (idempotenter Upload).
+delete_existing_asset() {
+  local target="$1"
+  echo "${EXISTING_ASSETS}" | jq -r --arg n "${target}" '.[]? | select(.name == $n) | .id' | while read -r aid; do
+    [[ -n "${aid}" ]] || continue
+    log "  Lösche Alt-Asset ${target} (id=${aid})…"
+    curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets/${aid}" >/dev/null
+  done
+}
+
 # Schritt 7 — alle Artefakte einzeln hochladen.
 for f in "${ARTIFACTS[@]}"; do
   name=$(basename "$f")
+  delete_existing_asset "${name}"
   log "Lade hoch: ${name}…"
   UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
     -F "attachment=@${f};type=application/octet-stream" \
@@ -242,6 +260,7 @@ SUMS_FILE="$(mktemp -t aregoland-desktop-sha256.XXXXXX)"
 for f in "${ARTIFACTS[@]}"; do
   printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$(basename "$f")" >> "${SUMS_FILE}"
 done
+delete_existing_asset "SHA256SUMS"
 SUMS_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
   -F "attachment=@${SUMS_FILE};type=text/plain" \
   "${API}/releases/${RELEASE_ID}/assets?name=SHA256SUMS")
