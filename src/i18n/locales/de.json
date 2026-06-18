@@ -2797,6 +2797,7 @@
     "officialDownloadEmpty": "Aktuell sind keine Installer veröffentlicht. Schau bald wieder vorbei.",
     "officialDownloadVersion": "Version {{version}}",
     "officialDownloadSideload": "Die APK ist von uns signiert. Beim Öffnen fragt Android, ob du „Installation aus unbekannten Quellen\" erlauben willst — das musst du einmal bestätigen. Der Weg über den Play Store bleibt parallel der offizielle Android-Weg.",
+    "officialDownloadLinuxHint": "Zwei Wege: Die AppImage ist tragbar — du musst nichts installieren. Lade sie herunter, markiere sie als ausführbar (Rechtsklick → Eigenschaften → „Ausführen erlauben\") und starte sie per Doppelklick. Die .deb ist für Debian und Ubuntu — per Doppelklick installieren oder im Terminal mit „sudo apt install ./<Dateiname>.deb\".",
     "officialStatusAria": "App-Status und Sicherheits-Übersicht",
     "officialStatusHeading": "App-Status",
     "officialStatusChannel": "Channel",

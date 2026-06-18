@@ -144,6 +144,15 @@ export function DownloadPanel() {
                 </div>
               )}
 
+              {group.os === "linux" && (
+                <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl px-3 py-2 flex items-start gap-2 mb-3">
+                  <Info size={14} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="text-[11px] text-blue-200/90 leading-relaxed">
+                    {t("spaces.officialDownloadLinuxHint")}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-2">
                 {group.files.map(file => (
                   <div

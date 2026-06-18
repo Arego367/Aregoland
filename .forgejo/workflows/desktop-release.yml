@@ -44,7 +44,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               cd /root/Aregoland
-              ./desktop/release.sh "${{ github.ref_name }}"
+              DESKTOP_PLATFORMS=windows,linux ./desktop/release.sh "${{ github.ref_name }}"
             '
 
       # Aufgabe 493: Ohne diese Meldung scheiterte ein Desktop-Build STILL — der

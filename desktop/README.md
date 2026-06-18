@@ -37,9 +37,13 @@ Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut auf Tag `desktop-v*
 Aregoland-Server (`desktop/release.sh`).
 
 `DESKTOP_PLATFORMS` wählt die Plattformen (Komma-Liste aus `windows`, `linux`).
-**Default: `windows`** (Aufgabe 375c — Windows zuerst). Windows-Installer
-(`*-setup.exe`, NSIS) werden via `cargo-xwin` aus Linux cross-kompiliert;
-MSI/WiX (braucht Wine) und die Linux-Bundles folgen später.
+Der Skript-Default ist `windows`; die beiden CI-Workflows (`desktop-release.yml`
+und `desktop-autobuild.yml`) rufen `release.sh` aber mit
+`DESKTOP_PLATFORMS=windows,linux` auf — seit Aufgabe 497b wird Linux offiziell
+mitgebaut und im Download-Tab angeboten. Windows-Installer (`*-setup.exe`, NSIS)
+werden via `cargo-xwin` aus Linux cross-kompiliert; die Linux-Bundles (`.deb` +
+`.AppImage`) baut der Server nativ (Build-Pakete siehe `release.sh`-Kopf). MSI/WiX
+(braucht Wine) bleibt ausgelassen.
 
 Das Installer-Icon wird in `desktop/release.sh` (Schritt 2) bei JEDEM Build frisch
 aus `src-tauri/icons/icon.png` erzeugt (`cargo tauri icon`). Wer das App-Icon ändern

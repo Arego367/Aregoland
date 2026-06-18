@@ -58,7 +58,7 @@ jobs:
                 exit 0
               fi
               echo "[auto-build] Neue Desktop-Version $VER — baue Release $TAG…"
-              ./desktop/release.sh "$TAG"
+              DESKTOP_PLATFORMS=windows,linux ./desktop/release.sh "$TAG"
             '
 
       # Wie desktop-release.yml: ein gescheiterter Auto-Build darf NICHT still
