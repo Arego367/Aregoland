@@ -12,6 +12,31 @@
   String-Ressourcen in res/values/aregoland_firebase.xml.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      Kamera/Mikrofon für getUserMedia (Aufgabe 497q). Die WebView-Permission-
+      Anfrage UND die Android-Laufzeit-Permissions erledigt die Tauri/wry-WebView
+      selbst (RustWebChromeClient.onPermissionRequest, wry 0.55.1): VIDEO_CAPTURE
+      -> CAMERA, AUDIO_CAPTURE -> MODIFY_AUDIO_SETTINGS + RECORD_AUDIO, dann
+      permissionLauncher.launch(). Wir bauen also KEINEN eigenen WebChromeClient
+      (das dupliziert wrys Logik und bräche dessen Datei-Auswahl) — wir müssen nur
+      die Permissions im gemergten App-Manifest deklarieren. Fehlt eine, weist
+      Android die Laufzeit-Anfrage stumm ab und getUserMedia stirbt.
+
+      MODIFY_AUDIO_SETTINGS ist kritisch: ohne sie gibt Androids Audio-Subsystem
+      das Mikrofon trotz erteiltem RECORD_AUDIO nicht an die WebView -> NotReadableError.
+      Normale Install-Time-Permission (kein Laufzeit-Dialog). Spiegelt die alte
+      Kotlin-Hülle (android/app/src/main/AndroidManifest.xml).
+
+      uses-feature jeweils required="false": Aregoland ist auch Messenger und muss
+      auf Geräten ohne Kamera/Mikrofon installierbar bleiben.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
     <application>
         <service
             android:name="eu.aregoland.plugin.nativebridge.AregolandFcmService"
