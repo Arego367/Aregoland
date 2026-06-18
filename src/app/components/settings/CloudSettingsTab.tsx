@@ -13,8 +13,9 @@ import { useTranslation } from "react-i18next";
 import {
   Cloud, Camera, Smartphone, AlertTriangle, Check, History,
   HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
-  Film, FileText,
+  Film, FileText, ChevronRight,
 } from "lucide-react";
+import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import {
   isPhotoBackupAvailable,
@@ -46,10 +47,13 @@ interface Props {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSearch: () => void;
+  /** Tief-Einstieg: direkt „Geräte & Sicherung" öffnen (Verweis aus Mein Konto → Geräte). */
+  initialView?: 'main' | 'devices-backup';
 }
 
-export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: Props) {
+export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, initialView }: Props) {
   const { t } = useTranslation();
+  const [view, setView] = useState<'main' | 'devices-backup'>(initialView ?? 'main');
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   const [enabled, setEnabled] = useState<boolean>(false);
   const [available, setAvailable] = useState<boolean>(false);
@@ -164,6 +168,9 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const toggleLabel = enabled ? t("cloud.photoBackup.toggleOn") : t("cloud.photoBackup.toggleOff");
   const canFlip = available && !!identity && !busy;
 
+  const subHeaderProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch };
+  if (view === 'devices-backup') return <CloudDeviceBackupTab onBack={() => setView('main')} {...subHeaderProps} />;
+
   return (
     <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
       <AppHeader
@@ -179,6 +186,27 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
+
+          {/* Geräte & Sicherung (494e) — Geräte-Liste, automatischer Abgleich
+              und das optionale Sicherungs-Ziel; eigener Bereich in der Wolke. */}
+          <SettingsCard padding="none">
+            <button
+              onClick={() => setView('devices-backup')}
+              className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-label={t('settings.cloudDevicesTitle')}
+            >
+              <div className="flex items-center gap-3">
+                <div className="bg-icon-teal-soft p-2 rounded-lg text-icon-teal">
+                  <Smartphone size={20} aria-hidden="true" />
+                </div>
+                <div className="text-start">
+                  <span className="text-sm font-medium block">{t('settings.cloudDevicesTitle')}</span>
+                  <span className="text-xs text-fg-muted">{t('settings.cloudDevicesEntryDesc')}</span>
+                </div>
+              </div>
+              <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
+            </button>
+          </SettingsCard>
 
           <CloudStatsSection t={t} deviceId={identity?.deviceId ?? null} />
 
