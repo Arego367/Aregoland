@@ -150,12 +150,14 @@ const TAURI_NATIVE_PLUGIN = 'aregolandnative';
 let tauriShellInfo: ShellInfo | null = null;
 let tauriInitDone = false;
 
-/** True, sobald initNativeBridge() ein Android-Tauri-Shell erkannt hat. */
-function hasTauriAndroidShell(): boolean {
+/** True, sobald initNativeBridge() ein Android-Tauri-Shell erkannt hat. Exportiert
+ *  für die Geschwister-Module der Brücke (z.B. photo-backup-bridge), damit auch
+ *  sie zwischen Tauri-Android-Plugin und altem window.Arego*-Pfad routen können. */
+export function hasTauriAndroidShell(): boolean {
   return tauriShellInfo !== null;
 }
 
-async function invokeNativePlugin<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function invokeNativePlugin<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   // Dynamischer Import — Vite bündelt das Tauri-Core-Modul in einen eigenen Chunk,
   // der im reinen Browser nie geladen wird (isTauri()-Schranke greift vorher).
   const { invoke } = await import('@tauri-apps/api/core');
@@ -197,6 +199,8 @@ export async function initNativeBridge(): Promise<void> {
 //
 //   Plugin `fcmTokenChanged` {token}  → window `aregolandnative:fcm-token-changed`
 //   Plugin `pushWakeup`     {_t,room} → window `aregolandnative:push-wakeup`
+//   Plugin `photoBackupBatch` {family,items} → window `aregolandnative:photo-backup-batch`
+//   Plugin `photoBackupPermissionResult` {granted} → window `…photo-backup-permission-result`
 //
 // Einmalig beim Start; nur auf Tauri-Android. Fehlt die Event-Unterstützung
 // (älteres Gerüst-Plugin ohne FCM), bleibt es still ein No-Op.
@@ -213,6 +217,10 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     };
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'fcmTokenChanged', relay('aregolandnative:fcm-token-changed'));
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'pushWakeup', relay('aregolandnative:push-wakeup'));
+    // Foto-Sicherung (Aufgabe 497ap): neue Aufnahmen + Permission-Ergebnis auf
+    // dieselben window-Events spiegeln, die photo-backup-bridge schon hört.
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'photoBackupBatch', relay('aregolandnative:photo-backup-batch'));
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'photoBackupPermissionResult', relay('aregolandnative:photo-backup-permission-result'));
   } catch {
     // Plugin ohne Event-Unterstützung → keine Brücke, kein Fehler.
   }

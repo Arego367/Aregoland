@@ -139,8 +139,9 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
   const deviceId = identity.deviceId;
   const signing = getSigningKey(identity);
 
-  // 1) Bytes via Bridge.
-  const bytes = readMediaItemBytes(item.uri);
+  // 1) Bytes via Bridge. ASYNC (497ap): Tauri-IPC liefert die (ggf. mehrere MB
+  //    großen) Bytes als Promise — darum await statt des alten synchronen Pfads.
+  const bytes = await readMediaItemBytes(item.uri);
   if (!bytes) {
     throw new Error('read_media_failed');
   }
@@ -258,12 +259,16 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
 
   // Pref → Observer-State synchronisieren. Wir aktivieren den nativen
   // Observer nur, wenn beide Bedingungen erfüllt sind: Pref on UND
-  // Permissions erteilt.
+  // Permissions erteilt. hasMediaPermissions/bridgeEnable sind auf Tauri-Android
+  // async (497ap) — darum in einer eigenen async-Sequenz, ohne die synchrone
+  // Cleanup-Rückgabe von initPhotoBackupManager zu blockieren.
   if (isPhotoBackupEnabledPref(identity.deviceId)) {
-    if (hasMediaPermissions()) bridgeEnable(false);
-    // Hat Pref aber keine Permission: der Settings-Toggle ist sichtbar und
-    // erklärt das. Beim nächsten Settings-Besuch oder Permission-Result-Event
-    // wird automatisch erneut versucht.
+    void (async () => {
+      if (await hasMediaPermissions()) await bridgeEnable(false);
+      // Hat Pref aber keine Permission: der Settings-Toggle ist sichtbar und
+      // erklärt das. Beim nächsten Settings-Besuch oder Permission-Result-Event
+      // wird automatisch erneut versucht.
+    })();
   }
 
   const unlisten = addPhotoBatchListener((batch) => {
@@ -285,9 +290,9 @@ export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boo
   setPhotoBackupEnabledPref(identity.deviceId, enabled);
   if (!isPhotoBackupAvailable()) return { ok: true };
   if (!enabled) {
-    return bridgeDisable();
+    return await bridgeDisable();
   }
-  if (!hasMediaPermissions()) {
+  if (!(await hasMediaPermissions())) {
     return { ok: false, error: 'no_media_permission' };
   }
   // Beim Anschalten zugleich den Aufnahmen-Ordner auf dem Server anlegen, damit
@@ -295,7 +300,7 @@ export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boo
   try { await ensureAufnahmenFolder(identity); } catch (err) {
     console.warn('[photo-backup] ensureAufnahmenFolder failed', err);
   }
-  return bridgeEnable(false);
+  return await bridgeEnable(false);
 }
 
 /** Für Tests/Diagnose: aktuelle Queue-Länge (in Erinnerung + Retry-Persist). */

@@ -17,6 +17,10 @@
 //   get_fcm_token    — FCM-Wecksignal (Aufgabe 497p): zuletzt bekanntes Token +
 //                      Refresh; rotiertes Token/Weckruf kommen als Plugin-Events
 //                      `fcmTokenChanged`/`pushWakeup` ins JS (inhaltslos).
+//   *_photo_backup / *_media_* — Foto-Sicherung (Aufgabe 497ap): MediaStore-
+//                      ContentObserver; neue Aufnahmen kommen als `photoBackupBatch`-
+//                      Event, das Permission-Ergebnis als `photoBackupPermissionResult`-
+//                      Event ins JS. read_media_item_bytes ist async (Base64-Blobs).
 //
 // Plugin-Name "aregolandnative" == Konstante TAURI_NATIVE_PLUGIN im Frontend.
 
@@ -69,6 +73,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::generate_hardware_key,
             commands::sign_with_hardware_key,
             commands::delete_hardware_key,
+            commands::is_photo_backup_running,
+            commands::has_media_permissions,
+            commands::request_media_permissions,
+            commands::enable_photo_backup,
+            commands::disable_photo_backup,
+            commands::read_media_item_bytes,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

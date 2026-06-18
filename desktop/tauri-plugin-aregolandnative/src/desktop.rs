@@ -15,7 +15,7 @@
 use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
-use crate::models::{HardwareKeyResult, ShellInfo, SignatureResult};
+use crate::models::{HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult};
 use crate::Error;
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
@@ -79,5 +79,32 @@ impl<R: Runtime> AregolandNative<R> {
 
     pub fn delete_hardware_key(&self, _alias: String) -> crate::Result<bool> {
         Ok(false)
+    }
+
+    // Foto-Sicherung gibt es nur auf Android (MediaStore-ContentObserver). Auf
+    // Desktop ruft das Frontend diese Befehle nie auf (es prüft vorher
+    // hasTauriAndroidShell()). Die Stubs müssen nur sauber kompilieren.
+    pub fn is_photo_backup_running(&self) -> crate::Result<bool> {
+        Ok(false)
+    }
+
+    pub fn has_media_permissions(&self) -> crate::Result<bool> {
+        Ok(false)
+    }
+
+    pub fn request_media_permissions(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn enable_photo_backup(&self, _include_existing: bool) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn disable_photo_backup(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn read_media_item_bytes(&self, _uri: String) -> crate::Result<MediaBytesResult> {
+        Err(Error::Other("photo_backup_unavailable".into()))
     }
 }

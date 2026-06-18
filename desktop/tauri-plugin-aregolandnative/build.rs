@@ -18,6 +18,12 @@ const COMMANDS: &[&str] = &[
     "generate_hardware_key",
     "sign_with_hardware_key",
     "delete_hardware_key",
+    "is_photo_backup_running",
+    "has_media_permissions",
+    "request_media_permissions",
+    "enable_photo_backup",
+    "disable_photo_backup",
+    "read_media_item_bytes",
 ];
 
 fn main() {

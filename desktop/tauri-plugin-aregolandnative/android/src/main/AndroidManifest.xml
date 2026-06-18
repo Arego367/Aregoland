@@ -44,6 +44,21 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
+    <!--
+      Foto-Sicherung (Aufgabe 497ap): Lese-Permissions für den MediaStore-
+      ContentObserver. READ_MEDIA_IMAGES/VIDEO sind die granularen Laufzeit-
+      Permissions ab Android 13 (API 33); davor deckt READ_EXTERNAL_STORAGE die
+      Galerie ab — mit maxSdkVersion="32", damit Android 13+ es nicht mehr verlangt.
+      Laufzeit-Dialog über requestPermissionForAlias("media", …) im Plugin; das
+      Ergebnis kommt als `photoBackupPermissionResult`-Event. EISERNE REGEL:
+      die gelesenen Bytes verschlüsselt das Frontend und lädt sie direkt in die
+      eigene Wolke des Nutzers — nichts läuft über den Server.
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <application
         android:networkSecurityConfig="@xml/network_security_config"
         tools:replace="android:networkSecurityConfig">

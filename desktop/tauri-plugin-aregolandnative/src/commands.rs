@@ -5,7 +5,7 @@
 
 use tauri::{AppHandle, Runtime};
 
-use crate::models::{HardwareKeyResult, ShellInfo, SignatureResult};
+use crate::models::{HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult};
 use crate::AregolandNativeExt;
 use crate::Result;
 
@@ -85,4 +85,60 @@ pub(crate) fn sign_with_hardware_key<R: Runtime>(
 #[tauri::command]
 pub(crate) fn delete_hardware_key<R: Runtime>(app: AppHandle<R>, alias: String) -> Result<bool> {
     app.aregolandnative().delete_hardware_key(alias)
+}
+
+// ── Foto-Sicherung (Aufgabe 497ap) ────────────────────────────────────────────
+//
+// MediaStore-ContentObserver-Foto-Backup: neue Aufnahmen (Bilder/Videos) werden
+// vom JS-Manager (photo-backup-manager.ts) verschlüsselt in den Aufnahmen-Ordner
+// der eigenen Wolke hochgeladen. EISERNE REGEL: nichts läuft über den Server —
+// die Bytes gehen direkt in die Nutzer-Wolke. Neu hinzugekommene Items kommen als
+// `photoBackupBatch`-Plugin-Event ins JS; das Permission-Ergebnis als
+// `photoBackupPermissionResult`-Event (beide auf window-Events gespiegelt).
+
+/// True, wenn der MediaStore-Observer aktuell läuft (Activity-State).
+#[tauri::command]
+pub(crate) fn is_photo_backup_running<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
+    app.aregolandnative().is_photo_backup_running()
+}
+
+/// True, wenn die Lese-Permissions für Bilder/Videos erteilt sind
+/// (READ_MEDIA_IMAGES+READ_MEDIA_VIDEO ab Android 13, sonst READ_EXTERNAL_STORAGE).
+#[tauri::command]
+pub(crate) fn has_media_permissions<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
+    app.aregolandnative().has_media_permissions()
+}
+
+/// Stößt die Laufzeit-Permission-Anfrage an. Das Ergebnis kommt asynchron als
+/// `photoBackupPermissionResult`-Plugin-Event (fire-and-forget für das Frontend).
+#[tauri::command]
+pub(crate) fn request_media_permissions<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().request_media_permissions()
+}
+
+/// Observer einschalten. `include_existing=false` (Default) sichert nur neu
+/// hinzukommende Aufnahmen ab einer Baseline; `true` auch den Bestand.
+#[tauri::command]
+pub(crate) fn enable_photo_backup<R: Runtime>(
+    app: AppHandle<R>,
+    include_existing: bool,
+) -> Result<()> {
+    app.aregolandnative().enable_photo_backup(include_existing)
+}
+
+/// Observer ausschalten (ContentObserver abmelden).
+#[tauri::command]
+pub(crate) fn disable_photo_backup<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().disable_photo_backup()
+}
+
+/// Liest die Bytes einer MediaStore-Aufnahme (content://media/...) und gibt sie
+/// als Base64 zurück. ASYNC (GOTCHA): die Blobs können mehrere MB groß sein —
+/// darum ein eigener async Plugin-Command statt der alten synchronen JS-Methode.
+#[tauri::command]
+pub(crate) fn read_media_item_bytes<R: Runtime>(
+    app: AppHandle<R>,
+    uri: String,
+) -> Result<MediaBytesResult> {
+    app.aregolandnative().read_media_item_bytes(uri)
 }

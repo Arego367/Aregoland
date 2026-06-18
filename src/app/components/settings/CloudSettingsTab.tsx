@@ -117,7 +117,8 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     const id = loadIdentity();
     setIdentity(id);
     setAvailable(isPhotoBackupAvailable());
-    setPermitted(hasMediaPermissions());
+    // hasMediaPermissions ist auf Tauri-Android async (497ap) — Ergebnis nachreichen.
+    void hasMediaPermissions().then(setPermitted);
     if (id) setEnabled(isPhotoBackupEnabledPref(id.deviceId));
   }, []);
 

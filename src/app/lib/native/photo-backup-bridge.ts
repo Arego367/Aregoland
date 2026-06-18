@@ -1,12 +1,23 @@
 /**
- * Aregoland — Foto-Backup-Bridge (Aufgabe 1228b, Card 10.14).
+ * Aregoland — Foto-Backup-Bridge (Aufgabe 1228b, Card 10.14; Tauri-Android 497ap).
  *
- * Schmale Brücke zur nativen MediaStore-Observer-Schicht der Android-Hülle
- * (`AregoPhotoBackup`): hängt einen ContentObserver an MediaStore.Images/Video
- * und postet Batches per CustomEvent.
+ * Schmale Brücke zur nativen MediaStore-Observer-Schicht: hängt einen
+ * ContentObserver an MediaStore.Images/Video und postet Batches per Event.
  *
- * Im Browser: kein Effekt — alle Helfer geben `null`/`false` zurück.
+ * Drei Laufzeit-Welten, gleicher Web-Code (wie der Rest der Brücke, bridge.ts):
+ *   • Tauri-Android  → Tauri-Plugin (`plugin:aregolandnative|*`, async)
+ *   • alte Kotlin-APK → window.AregoPhotoBackup (synchrones JS-Interface, Fallback)
+ *   • Browser/PWA + PC-Tauri → kein Effekt (Helfer geben null/false zurück)
+ *
+ * GOTCHA (497ap): Tauri-IPC ist async, die alte window-Brücke war synchron. Die
+ * Abfragen/Befehle, die das Plugin brauchen, geben darum ein Promise zurück; nur
+ * `isPhotoBackupAvailable()` bleibt synchron (für Tauri aus der erkannten Shell
+ * ableitbar, kein IPC). Die Batch-/Permission-Events kommen über den Plugin→window-
+ * Spiegel (bridge.ts bridgeTauriNativeEvents) auf denselben window-Events an wie
+ * die alte Hülle — die Hörer unten ändern sich nicht.
  */
+
+import { hasTauriAndroidShell, invokeNativePlugin } from '@/app/lib/native/bridge';
 
 interface PhotoBackupNativeApi {
   isPhotoBackupAvailable(): boolean;
@@ -48,15 +59,29 @@ function safeParse(raw: string): { ok?: boolean; error?: string; [k: string]: un
   try { return JSON.parse(raw) as { ok?: boolean; error?: string }; } catch { return null; }
 }
 
-/** True genau dann, wenn die Bridge auf diesem Gerät verfügbar ist. */
+function base64ToBytes(base64: string): Uint8Array {
+  const bin = atob(base64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** True genau dann, wenn die Bridge auf diesem Gerät verfügbar ist. Synchron —
+ *  für Tauri-Android aus der erkannten Shell abgeleitet (das Plugin kann es immer,
+ *  minSdk 24), sonst über die alte window-Brücke. */
 export function isPhotoBackupAvailable(): boolean {
+  if (hasTauriAndroidShell()) return true;
   const api = getApi();
   if (!api?.isPhotoBackupAvailable) return false;
   try { return !!api.isPhotoBackupAvailable(); } catch { return false; }
 }
 
 /** True wenn der Observer aktuell läuft (Activity-State). */
-export function isPhotoBackupRunning(): boolean {
+export async function isPhotoBackupRunning(): Promise<boolean> {
+  if (hasTauriAndroidShell()) {
+    try { return await invokeNativePlugin<boolean>('is_photo_backup_running'); }
+    catch { return false; }
+  }
   const api = getApi();
   if (!api?.isPhotoBackupEnabled) return false;
   try { return !!api.isPhotoBackupEnabled(); } catch { return false; }
@@ -64,15 +89,23 @@ export function isPhotoBackupRunning(): boolean {
 
 /** True wenn READ_MEDIA_IMAGES + READ_MEDIA_VIDEO (Android 13+) bzw.
  *  READ_EXTERNAL_STORAGE (≤ 12) erteilt sind. */
-export function hasMediaPermissions(): boolean {
+export async function hasMediaPermissions(): Promise<boolean> {
+  if (hasTauriAndroidShell()) {
+    try { return await invokeNativePlugin<boolean>('has_media_permissions'); }
+    catch { return false; }
+  }
   const api = getApi();
   if (!api?.hasMediaPermissions) return false;
   try { return !!api.hasMediaPermissions(); } catch { return false; }
 }
 
 /** Startet die Permission-Anfrage. Ergebnis kommt asynchron als
- *  'aregolandnative:photo-backup-permission-result'-Event. */
+ *  'aregolandnative:photo-backup-permission-result'-Event (fire-and-forget). */
 export function requestMediaPermissions(): void {
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('request_media_permissions').catch(() => {});
+    return;
+  }
   const api = getApi();
   if (!api?.requestMediaPermissions) return;
   try { api.requestMediaPermissions(); } catch (err) {
@@ -87,7 +120,15 @@ export interface EnableResult {
 
 /** Observer einschalten. `includeExisting=false` ist der Default — nur neu
  *  hinzukommende Aufnahmen werden gesichert (Baseline-Snapshot). */
-export function enablePhotoBackup(includeExisting: boolean = false): EnableResult {
+export async function enablePhotoBackup(includeExisting: boolean = false): Promise<EnableResult> {
+  if (hasTauriAndroidShell()) {
+    try {
+      await invokeNativePlugin<void>('enable_photo_backup', { includeExisting });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'enable_failed' };
+    }
+  }
   const api = getApi();
   if (!api?.enablePhotoBackup) return { ok: false, error: 'unavailable' };
   try {
@@ -99,7 +140,15 @@ export function enablePhotoBackup(includeExisting: boolean = false): EnableResul
   }
 }
 
-export function disablePhotoBackup(): EnableResult {
+export async function disablePhotoBackup(): Promise<EnableResult> {
+  if (hasTauriAndroidShell()) {
+    try {
+      await invokeNativePlugin<void>('disable_photo_backup');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'disable_failed' };
+    }
+  }
   const api = getApi();
   if (!api?.disablePhotoBackup) return { ok: false, error: 'unavailable' };
   try {
@@ -113,17 +162,25 @@ export function disablePhotoBackup(): EnableResult {
 
 /** Bytes eines MediaStore-Items via Bridge nachladen. Liefert `null` bei
  *  Fehler — der Aufrufer überspringt dann das Item und versucht es beim
- *  nächsten Observer-Tick wieder. */
-export function readMediaItemBytes(uri: string): Uint8Array | null {
+ *  nächsten Observer-Tick wieder. ASYNC (GOTCHA): die Blobs können mehrere MB
+ *  groß sein, Tauri-IPC ist async. */
+export async function readMediaItemBytes(uri: string): Promise<Uint8Array | null> {
+  if (hasTauriAndroidShell()) {
+    try {
+      const r = await invokeNativePlugin<{ base64: string }>('read_media_item_bytes', { uri });
+      if (!r || typeof r.base64 !== 'string') return null;
+      return base64ToBytes(r.base64);
+    } catch (err) {
+      console.warn('[photo-backup-bridge] readMediaItemBytes (tauri) failed', err);
+      return null;
+    }
+  }
   const api = getApi();
   if (!api?.readMediaItemBytes) return null;
   try {
     const parsed = safeParse(api.readMediaItemBytes(uri));
     if (!parsed?.ok || typeof parsed.base64 !== 'string') return null;
-    const bin = atob(parsed.base64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
+    return base64ToBytes(parsed.base64);
   } catch (err) {
     console.warn('[photo-backup-bridge] readMediaItemBytes failed', err);
     return null;

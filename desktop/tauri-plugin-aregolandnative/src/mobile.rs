@@ -9,7 +9,9 @@ use tauri::{
     AppHandle, Runtime,
 };
 
-use crate::models::{BoolResult, FcmTokenResult, HardwareKeyResult, ShellInfo, SignatureResult};
+use crate::models::{
+    BoolResult, FcmTokenResult, HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult,
+};
 
 #[cfg(target_os = "android")]
 const PLUGIN_IDENTIFIER: &str = "eu.aregoland.plugin.nativebridge";
@@ -61,6 +63,18 @@ struct GenerateHardwareKeyPayload {
 struct SignHardwareKeyPayload {
     alias: String,
     data_b64: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EnablePhotoBackupPayload {
+    include_existing: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadMediaPayload {
+    uri: String,
 }
 
 impl<R: Runtime> AregolandNative<R> {
@@ -135,5 +149,46 @@ impl<R: Runtime> AregolandNative<R> {
             .0
             .run_mobile_plugin("deleteHardwareKey", AliasPayload { alias })?;
         Ok(r.value)
+    }
+
+    // ── Foto-Sicherung (Aufgabe 497ap) ───────────────────────────────────────
+
+    pub fn is_photo_backup_running(&self) -> crate::Result<bool> {
+        let r: BoolResult = self.0.run_mobile_plugin("isPhotoBackupRunning", ())?;
+        Ok(r.value)
+    }
+
+    pub fn has_media_permissions(&self) -> crate::Result<bool> {
+        let r: BoolResult = self.0.run_mobile_plugin("hasMediaPermissions", ())?;
+        Ok(r.value)
+    }
+
+    pub fn request_media_permissions(&self) -> crate::Result<()> {
+        // Ergebnis verwerfen — das Resultat kommt als `photoBackupPermissionResult`-
+        // Plugin-Event ins JS (fire-and-forget, wie die alte Kotlin-Hülle).
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("requestMediaPermissions", ())?;
+        Ok(())
+    }
+
+    pub fn enable_photo_backup(&self, include_existing: bool) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "enablePhotoBackup",
+            EnablePhotoBackupPayload { include_existing },
+        )?;
+        Ok(())
+    }
+
+    pub fn disable_photo_backup(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("disablePhotoBackup", ())?;
+        Ok(())
+    }
+
+    pub fn read_media_item_bytes(&self, uri: String) -> crate::Result<MediaBytesResult> {
+        let r: MediaBytesResult = self
+            .0
+            .run_mobile_plugin("readMediaItemBytes", ReadMediaPayload { uri })?;
+        Ok(r)
     }
 }

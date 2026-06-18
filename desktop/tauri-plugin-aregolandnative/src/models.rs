@@ -65,3 +65,14 @@ pub struct BoolResult {
 pub struct FcmTokenResult {
     pub token: String,
 }
+
+/// Ergebnis von `read_media_item_bytes` (Foto-Sicherung, Aufgabe 497ap): die
+/// Roh-Bytes der MediaStore-Aufnahme als Standard-Base64. Kann mehrere MB groß
+/// sein — der GOTCHA-Grund, warum dieser Befehl async ist (Tauri-IPC). Nur auf
+/// Mobil konstruiert (mobile.rs); auf Desktop liefert der Stub einen Fehler.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaBytesResult {
+    pub base64: String,
+}

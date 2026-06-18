@@ -1,5 +1,6 @@
 package eu.aregoland.plugin.nativebridge
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -14,6 +15,8 @@ import android.widget.Toast
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
@@ -61,7 +64,35 @@ class SignHardwareKeyArgs {
     var dataB64: String? = null
 }
 
-@TauriPlugin
+@InvokeArg
+class EnablePhotoBackupArgs {
+    var includeExisting: Boolean? = null
+}
+
+@InvokeArg
+class ReadMediaArgs {
+    var uri: String? = null
+}
+
+@TauriPlugin(
+    permissions = [
+        // Foto-Sicherung (Aufgabe 497ap): Lese-Permissions für Bilder/Videos.
+        // READ_MEDIA_IMAGES/VIDEO ab Android 13, READ_EXTERNAL_STORAGE darunter.
+        // requestPermissionForAlias("media", …) fragt alle an; das System ignoriert
+        // die jeweils SDK-fremde Permission stumm (maxSdkVersion im Manifest).
+        Permission(
+            strings = [
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+            ],
+            // Literal statt der companion-Konstante: eine Klassen-Annotation
+            // kann companion-Member nicht als bloßen Namen auflösen. Wert muss
+            // == MEDIA_PERMISSION_ALIAS bleiben (im Klassenrumpf unten genutzt).
+            alias = "media",
+        )
+    ]
+)
 class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
     // ── FCM-Wecksignal-Brücke (Aufgabe 497p) ─────────────────────────────────
@@ -93,6 +124,15 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     // Einmal pro Prozess berechnetes Root-Signal (Aufgabe 497r). Der Check liest
     // Dateipfade/Build-Tags und ruft `which su` — nicht jedes Mal neu ausführen.
     private val rooted: Boolean by lazy { RootDetector.isDeviceRooted() }
+
+    // Foto-Sicherung (Aufgabe 497ap). Lazy: der ContentObserver wird erst beim
+    // ersten Enable registriert. Der emit-Callback feuert das Tauri-Plugin-Event
+    // `photoBackupBatch` auf dem UI-Thread (trigger erreicht so sicher die WebView).
+    private val photoBackup: PhotoBackupObserver by lazy {
+        PhotoBackupObserver(activity.applicationContext) { batch ->
+            activity.runOnUiThread { trigger("photoBackupBatch", batch) }
+        }
+    }
 
     /**
      * Plugin-Lifecycle: sobald die WebView lädt, zuerst die Root-Detection
@@ -318,7 +358,97 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(ret)
     }
 
+    // ── Foto-Sicherung (Aufgabe 497ap) ───────────────────────────────────────
+    //
+    // MediaStore-ContentObserver in [PhotoBackupObserver]. Neue Aufnahmen kommen
+    // als `photoBackupBatch`-Event, das Permission-Ergebnis als
+    // `photoBackupPermissionResult`-Event (beide auf window-Events gespiegelt,
+    // bridge.ts). EISERNE REGEL: der Upload geht direkt in die Nutzer-Wolke (JS),
+    // nichts über den Server.
+
+    /** Läuft der Observer gerade? { value: Boolean }. */
+    @Command
+    fun isPhotoBackupRunning(invoke: Invoke) {
+        invoke.resolve(JSObject().put("value", photoBackup.isRunning()))
+    }
+
+    /** Sind die Lese-Permissions erteilt? { value: Boolean }. */
+    @Command
+    fun hasMediaPermissions(invoke: Invoke) {
+        invoke.resolve(JSObject().put("value", photoBackup.hasPermissions()))
+    }
+
+    /**
+     * Stößt die Laufzeit-Permission-Anfrage an. Sind die Permissions schon da,
+     * direkt das Ergebnis-Event feuern; sonst über den Tauri-Permission-Mechanismus
+     * (requestPermissionForAlias) anfragen — das Resultat liefert [onMediaPermissionResult].
+     * Fire-and-forget für das Frontend: der invoke wird (vom Callback) aufgelöst,
+     * das eigentliche Ergebnis kommt als Event.
+     */
+    @Command
+    fun requestMediaPermissions(invoke: Invoke) {
+        if (photoBackup.hasPermissions()) {
+            trigger("photoBackupPermissionResult", JSObject().put("granted", true))
+            invoke.resolve()
+            return
+        }
+        requestPermissionForAlias(MEDIA_PERMISSION_ALIAS, invoke, "onMediaPermissionResult")
+    }
+
+    /** Callback nach der Permission-Anfrage: Ergebnis als Event feuern + invoke lösen. */
+    @PermissionCallback
+    fun onMediaPermissionResult(invoke: Invoke) {
+        val granted = photoBackup.hasPermissions()
+        trigger("photoBackupPermissionResult", JSObject().put("granted", granted))
+        invoke.resolve()
+    }
+
+    /** Observer einschalten. includeExisting=false (Default) sichert nur Neues. */
+    @Command
+    fun enablePhotoBackup(invoke: Invoke) {
+        val args = invoke.parseArgs(EnablePhotoBackupArgs::class.java)
+        try {
+            photoBackup.enable(args.includeExisting ?: false)
+            invoke.resolve()
+        } catch (t: Throwable) {
+            Log.w(TAG, "enablePhotoBackup failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** Observer ausschalten. */
+    @Command
+    fun disablePhotoBackup(invoke: Invoke) {
+        try {
+            photoBackup.disable()
+            invoke.resolve()
+        } catch (t: Throwable) {
+            Log.w(TAG, "disablePhotoBackup failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * Bytes einer MediaStore-Aufnahme als Base64: { base64 }. ASYNC (GOTCHA) —
+     * die Blobs können mehrere MB groß sein. Fehler über invoke.reject (-> Rust-
+     * Error -> Frontend liefert null und überspringt das Item).
+     */
+    @Command
+    fun readMediaItemBytes(invoke: Invoke) {
+        val args = invoke.parseArgs(ReadMediaArgs::class.java)
+        try {
+            val base64 = photoBackup.readBytesBase64(args.uri ?: "")
+            invoke.resolve(JSObject().put("base64", base64))
+        } catch (t: Throwable) {
+            Log.w(TAG, "readMediaItemBytes failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     companion object {
         private const val TAG = "AregoNativePlugin"
+
+        /** Permission-Alias für die Foto-Sicherung (Aufgabe 497ap). */
+        const val MEDIA_PERMISSION_ALIAS = "media"
     }
 }
