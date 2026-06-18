@@ -309,7 +309,15 @@ async function buildDownloadsPayload() {
   if (!Array.isArray(releases)) throw new Error('forgejo releases not an array');
 
   const live = releases.filter(r => r && !r.draft);
-  const android = live.find(r => /^v\d/.test(r.tag_name || ''));
+  // Android: die gemeinsame Tauri-Hülle (Tag `android-tauri-v*`) löst die alte
+  // Kotlin-Eigenbau-Hülle (Tag `v<zahl>`) ab (Aufgabe 497, Aras-Richtung
+  // „Android wandert auf Tauri"). Den neuesten Tauri-Release bevorzugen; nur
+  // solange noch keiner existiert, fällt der Download-Tab auf die alte
+  // Kotlin-APK zurück. `releases` ist neueste-zuerst → `.find` liefert den
+  // jüngsten passenden Release.
+  const android =
+    live.find(r => /^android-tauri-v/.test(r.tag_name || '')) ||
+    live.find(r => /^v\d/.test(r.tag_name || ''));
   const desktop = live.find(r => /^desktop-v/.test(r.tag_name || ''));
 
   const groupsByOs = new Map(); // os → group
