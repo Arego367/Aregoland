@@ -21,14 +21,19 @@
  * jeden P2P-Partner sieht, welche Pakete vorliegen („gar kein anderes Gerät da" aus
  * 486t). Das ist die eigene Cloud des Nutzers, KEIN Server.
  *
- * PLATTFORM-REICHWEITE (ehrlich): Browser-direkt erreichbar ist nur ein
- * S3-kompatibler Anbieter (`custom-s3`, z.B. Hetzner Object Storage) — vorausgesetzt,
- * der Nutzer hat am Bucket CORS für die App-Herkunft freigeschaltet (PUT/GET/DELETE
- * + die `x-amz-*`/`authorization`-Header). WebDAV und SFTP lassen sich aus einem
- * reinen Browser NICHT direkt ansprechen (CORS bzw. gar kein SFTP im Browser); sie
- * brauchen einen nativen Pfad (Tauri/Capacitor) und werfen hier bis dahin einen
- * klaren {@link BackupTransferUnavailableError}. So baut der Sicherungs-Motor (486c)
- * auf einer ehrlichen Grundlage auf und die UI kann unpassende Anbieter aussperren.
+ * PLATTFORM-REICHWEITE (ehrlich): Unterstützt ist ein S3-kompatibler Anbieter
+ * (`custom-s3`, z.B. Hetzner Object Storage). Der HTTP-Transport läuft über
+ * {@link s3Fetch}:
+ *   • NATIVE Hülle (Tauri-Desktop/Windows, Android — Aufgabe 486v): über den
+ *     nativen HTTP-Client (`native/http.ts`), NICHT über WebView-`fetch`. Damit
+ *     greift KEINE Browser-CORS-Policy — es braucht GAR KEIN CORS am Bucket. Das ist
+ *     der Pfad, den Aras (beide Geräte nativ) nutzt.
+ *   • Reiner BROWSER: nur `fetch`, das der CORS-Policy unterliegt — der Bucket
+ *     braucht dann eine CORS-Freigabe für die App-Herkunft. Das ist der Randfall.
+ * WebDAV und SFTP sind weiter nicht angebunden (eigenes Protokoll, kein SigV4) und
+ * werfen einen klaren {@link BackupTransferUnavailableError}. So baut der
+ * Sicherungs-Motor (486c) auf einer ehrlichen Grundlage auf und die UI kann
+ * unpassende Anbieter aussperren.
  *
  * Die Pakete sind beim Eintreffen hier BEREITS verschlüsselt (BKv1) — dieser Modul
  * transportiert nur Bytes und kennt den Klartext nie.
@@ -36,6 +41,7 @@
 
 import type { BackupCloudAccessSync } from '@/app/lib/device-sync';
 import { getBackupCloudAccess } from '@/app/lib/cloud-access-sync';
+import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
 
 /** Anbieter ist gültig, aber auf dieser Plattform nicht direkt erreichbar (z.B. WebDAV/SFTP im Browser). */
 export class BackupTransferUnavailableError extends Error {
@@ -352,20 +358,73 @@ export async function listBackupObjects(
 }
 
 /**
- * `fetch` mit klarer Netz-/CORS-Diagnose. Ein abgelehnter `fetch` (TypeError
- * „Failed to fetch") heißt: die Anfrage kam beim Anbieter nie an — bei
- * client-direktem S3 fast immer eine fehlende CORS-Freigabe am Bucket. Statt still
- * zu scheitern, werfen wir einen Fehler mit {@link BACKUP_TRANSFER_NETWORK_CODE},
- * den die UI als CORS-Hinweis erkennt. HTTP-Fehler (4xx/5xx) gehen am Aufrufer
- * normal weiter — die kommen ja MIT Antwort zurück.
+ * Transport einer signierten S3-Anfrage — nativer HTTP-Client wenn vorhanden,
+ * sonst WebView-`fetch`.
+ *
+ * NATIV (Aufgabe 486v): In der Tauri-/Android-Hülle läuft die Anfrage über den
+ * nativen HTTP-Client (`native/http.ts`) — NICHT über WebView-`fetch`. Damit greift
+ * KEINE Browser-CORS-Policy und es braucht GAR KEIN CORS am Bucket. Das ist der
+ * Pfad, den Aras (Windows + Android, beide nativ) nutzt.
+ *
+ * BROWSER-FALLBACK: Ohne native Hülle bleibt nur `fetch`, das der Browser-CORS-
+ * Policy unterliegt. Ein abgelehnter `fetch` (TypeError „Failed to fetch") heißt:
+ * die Anfrage kam beim Anbieter nie an — fast immer eine fehlende CORS-Freigabe am
+ * Bucket. Statt still zu scheitern, werfen wir einen Fehler mit
+ * {@link BACKUP_TRANSFER_NETWORK_CODE}, den die UI als CORS-Hinweis erkennt.
+ * HTTP-Fehler (4xx/5xx) gehen am Aufrufer normal weiter — die kommen ja MIT
+ * Antwort zurück (auch über den nativen Pfad).
  */
 async function s3Fetch(url: string, init: RequestInit): Promise<Response> {
+  if (isNativeHttpAvailable()) {
+    return await nativeS3Fetch(url, init);
+  }
   try {
     return await fetch(url, init);
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
     throw new BackupTransferError(`${BACKUP_TRANSFER_NETWORK_CODE}: ${detail}`);
   }
+}
+
+/**
+ * Führt die Anfrage über den nativen HTTP-Client aus und verpackt das Ergebnis in
+ * ein Standard-`Response`-Objekt — so bleibt der restliche Code (`res.ok`,
+ * `res.text()`, `res.blob()`) unverändert. Ein Transport-Fehler (Anbieter nie
+ * erreicht) wird wie im Browser-Pfad als {@link BACKUP_TRANSFER_NETWORK_CODE}
+ * gemeldet; HTTP-Status-Fehler kommen MIT Antwort normal zurück.
+ */
+async function nativeS3Fetch(url: string, init: RequestInit): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const headers = (init.headers as Record<string, string> | undefined) ?? {};
+  const body = init.body == null ? null : toRequestBytes(init.body);
+  let res;
+  try {
+    res = await nativeHttpRequest({ method, url, headers, body });
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    throw new BackupTransferError(`${BACKUP_TRANSFER_NETWORK_CODE}: ${detail}`);
+  }
+  // 204/205/304 (und HEAD) dürfen laut Fetch-Spec keinen Body tragen — sonst wirft
+  // der Response-Konstruktor. S3 liefert bei erfolgreichem DELETE ein 204.
+  const nullBody =
+    res.body.length === 0 || method === 'HEAD' ||
+    res.status === 204 || res.status === 205 || res.status === 304;
+  return new Response(nullBody ? null : (res.body as BlobPart), {
+    status: res.status,
+    headers: res.headers,
+  });
+}
+
+/** Anfrage-Body (immer ein vom Modul erzeugter ArrayBuffer) in Bytes wandeln. */
+function toRequestBytes(body: BodyInit): Uint8Array {
+  if (body instanceof Uint8Array) return body;
+  if (body instanceof ArrayBuffer) return new Uint8Array(body);
+  if (ArrayBuffer.isView(body)) {
+    const view = body as ArrayBufferView;
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+  }
+  if (typeof body === 'string') return new TextEncoder().encode(body);
+  throw new BackupTransferError('backup_transfer_unsupported_body');
 }
 
 async function s3Put(cfg: S3Config, key: string, blob: Blob, now: Date): Promise<void> {

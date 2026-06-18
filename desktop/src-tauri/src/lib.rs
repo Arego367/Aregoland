@@ -19,11 +19,14 @@
 // Persistenz des Wurzel-Pfads: einzeilige UTF-8-Datei `root.txt` in
 // `app_local_data_dir()`. Idempotent — der Pfad überlebt App-Neustarts.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use std::str::FromStr;
 use std::sync::Mutex;
 
+use base64::Engine;
 use tauri::Manager;
 
 struct RootFolderState(Mutex<Option<PathBuf>>);
@@ -159,6 +162,90 @@ fn desktop_delete_file(
     }
 }
 
+// ── Aufgabe 486v: nativer HTTP-Client (Cloud-Backup-Transfer, CORS umgehen) ───
+//
+// Die Web-Seite signiert ihre S3-Anfragen selbst (SigV4, cloud-backup-transfer.ts)
+// und ruft hier den nativen Rust-HTTP-Client auf, statt über WebView-fetch zu
+// gehen. Damit unterliegt der Transfer NICHT der Browser-CORS-Policy und braucht
+// kein CORS am Bucket. Bytes laufen base64-kodiert über die IPC-Grenze; die Pakete
+// sind ohnehin schon Ende-zu-Ende verschlüsselt (BKv1). Der Aregoland-Server ist
+// hier NICHT beteiligt — das Gerät spricht den eigenen Cloud-Anbieter direkt an.
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeHttpRequest {
+    method: String,
+    url: String,
+    headers: HashMap<String, String>,
+    body_b64: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeHttpResponse {
+    status: u16,
+    headers: HashMap<String, String>,
+    body_b64: String,
+}
+
+#[tauri::command]
+async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
+    let method = reqwest::Method::from_str(&request.method)
+        .map_err(|err| format!("bad_method: {err}"))?;
+
+    let mut header_map = reqwest::header::HeaderMap::new();
+    for (name, value) in &request.headers {
+        let header_name = reqwest::header::HeaderName::from_str(name)
+            .map_err(|err| format!("bad_header_name: {err}"))?;
+        let header_value = reqwest::header::HeaderValue::from_str(value)
+            .map_err(|err| format!("bad_header_value: {err}"))?;
+        header_map.insert(header_name, header_value);
+    }
+
+    let body: Vec<u8> = match request.body_b64 {
+        Some(ref b64) if !b64.is_empty() => base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .map_err(|err| format!("bad_body_base64: {err}"))?,
+        _ => Vec::new(),
+    };
+
+    let client = reqwest::Client::builder()
+        .build()
+        .map_err(|err| format!("client_build: {err}"))?;
+
+    let mut builder = client.request(method, &request.url).headers(header_map);
+    if !body.is_empty() {
+        builder = builder.body(body);
+    }
+
+    // Ein Transport-Fehler (Anbieter nie erreicht) wird als Err zurückgegeben —
+    // die Web-Seite meldet das wie einen Netz-/CORS-Fehler. HTTP-Status-Fehler
+    // (4xx/5xx) kommen MIT Antwort normal zurück (status im Ergebnis).
+    let response = builder
+        .send()
+        .await
+        .map_err(|err| format!("request_failed: {err}"))?;
+
+    let status = response.status().as_u16();
+    let mut headers = HashMap::new();
+    for (name, value) in response.headers() {
+        if let Ok(v) = value.to_str() {
+            headers.insert(name.as_str().to_string(), v.to_string());
+        }
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|err| format!("read_body: {err}"))?;
+    let body_b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+
+    Ok(NativeHttpResponse {
+        status,
+        headers,
+        body_b64,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -187,6 +274,7 @@ pub fn run() {
             desktop_write_file,
             desktop_read_file,
             desktop_delete_file,
+            native_http_request,
         ])
         .run(tauri::generate_context!())
         .expect("error while running aregoland-desktop");

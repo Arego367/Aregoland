@@ -97,6 +97,13 @@ interface NativeBridgeApi {
   // wann der Anruf endet (Gerät wieder sperren). No-Op im Browser.
   notifyCallScreenVisible?(): void;
   notifyCallEnded?(): void;
+  // Aufgabe 486v: Nativer HTTP-Pfad für den Cloud-Backup-Transfer. Die WebView
+  // ruft asynchron auf (kein Rückgabewert über die JS-Grenze); die Antwort kommt
+  // als 'aregolandnative:http-response'-Event mit `requestId`. So laufen die
+  // S3-Anfragen über den nativen HTTP-Client (HttpURLConnection) statt über
+  // WebView-fetch und unterliegen NICHT der Browser-CORS-Policy. Siehe
+  // `src/app/lib/native/http.ts`.
+  httpRequest?(requestId: string, method: string, url: string, headersJson: string, bodyB64: string | null): void;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';

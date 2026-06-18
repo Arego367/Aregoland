@@ -257,7 +257,13 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
-            addJavascriptInterface(NativeBridge(applicationContext), NativeBridge.NAME)
+            // 486v: dispatchEvent als Event-Sink, damit die native HTTP-Antwort
+            // (httpRequest) als 'aregolandnative:http-response'-Event zurueck in die
+            // WebView kommt.
+            addJavascriptInterface(
+                NativeBridge(applicationContext) { name, detail -> dispatchEvent(name, detail) },
+                NativeBridge.NAME,
+            )
             // 1228b: Foto-Backup-Bruecke — separate JS-Interface-Klasse, damit
             // die Verantwortlichkeiten klar bleiben (AregoNative = Shell/Push/
             // Keystore; AregoPhotoBackup = MediaStore-Observer + Bytes-Lesen).

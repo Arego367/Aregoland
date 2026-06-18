@@ -25,6 +25,12 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Aufgabe 486v: nativer HTTP-Client für den Cloud-Backup-Transfer. Die S3-Anfragen
+# (Upload/Download, cloud-backup-transfer.ts) laufen über diesen Rust-HTTP-Client
+# statt über WebView-fetch — damit unterliegen sie NICHT der Browser-CORS-Policy
+# und brauchen kein CORS am Bucket. rustls-tls statt System-OpenSSL.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+base64 = "0.22"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

@@ -16,7 +16,10 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.app.weather.WeatherWidgetProvider
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.math.BigInteger
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -26,6 +29,7 @@ import java.security.Signature
 import java.security.cert.X509Certificate
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
+import java.util.concurrent.Executors
 
 /**
  * Bruecke vom WebView in den nativen Shell.
@@ -34,8 +38,20 @@ import java.security.spec.ECGenParameterSpec
  * sind aus JavaScript via window.AregoNative.<methode>() aufrufbar.
  *
  * Nur Strings/primitive Typen ueber die Grenze, JSON wird beidseitig serialisiert.
+ *
+ * [dispatchToWebView] reicht asynchrone Ergebnisse (z.B. die HTTP-Antwort aus
+ * [httpRequest]) als CustomEvent zurueck in die WebView — MainActivity uebergibt
+ * dafuer seinen dispatchEvent-Aufruf.
  */
-class NativeBridge(private val ctx: Context) {
+class NativeBridge(
+    private val ctx: Context,
+    private val dispatchToWebView: ((String, JSONObject) -> Unit)? = null,
+) {
+
+    // Aufgabe 486v: kleiner Thread-Pool fuer die nativen HTTP-Anfragen. Netz darf
+    // nicht auf dem JavaScript-Bridge-Thread laufen (blockt die WebView-JS), darum
+    // wird jede Anfrage hier abgesetzt und die Antwort asynchron als Event geliefert.
+    private val httpExecutor = Executors.newFixedThreadPool(4)
 
     /** Steckbriefkennung — JS prueft window.AregoNative?.getShellInfo() um den nativen Shell zu erkennen. */
     @JavascriptInterface
@@ -56,6 +72,106 @@ class NativeBridge(private val ctx: Context) {
         info.put("certPinning", true)
         info.put("playIntegrityAvailable", true)
         return info.toString()
+    }
+
+    // ── Nativer HTTP-Pfad (Aufgabe 486v) — CORS umgehen ───────────────────────
+    //
+    // Die WebView signiert ihre S3-Anfragen selbst (SigV4, cloud-backup-transfer.ts)
+    // und ruft hier den nativen HTTP-Client (HttpURLConnection) auf, statt ueber
+    // WebView-fetch zu gehen. Damit unterliegt der Cloud-Backup-Transfer NICHT der
+    // Browser-CORS-Policy und braucht kein CORS am Bucket. Der Aregoland-Server ist
+    // NICHT beteiligt — das Geraet spricht den eigenen Cloud-Anbieter direkt an. Die
+    // Pakete sind ohnehin schon Ende-zu-Ende verschluesselt (BKv1).
+    //
+    // Asynchron: die JS-Bridge-Methode darf das Netz nicht blockieren, also kehrt
+    // sie sofort zurueck; die Antwort kommt als 'aregolandnative:http-response'-
+    // Event mit demselben requestId. Antwort-JSON:
+    //   { requestId, ok:true,  status, headersJson, bodyB64 }
+    //   { requestId, ok:false, error:"<code>" }   ← Transport nie angekommen
+
+    @JavascriptInterface
+    fun httpRequest(
+        requestId: String,
+        method: String,
+        url: String,
+        headersJson: String?,
+        bodyB64: String?,
+    ) {
+        httpExecutor.execute {
+            val result = try {
+                performHttpRequest(method, url, headersJson, bodyB64).apply {
+                    put("requestId", requestId)
+                    put("ok", true)
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "httpRequest failed", t)
+                JSONObject().apply {
+                    put("requestId", requestId)
+                    put("ok", false)
+                    put("error", t.message ?: t.javaClass.simpleName)
+                }
+            }
+            dispatchToWebView?.invoke("aregolandnative:http-response", result)
+        }
+    }
+
+    private fun performHttpRequest(
+        method: String,
+        url: String,
+        headersJson: String?,
+        bodyB64: String?,
+    ): JSONObject {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method.uppercase()
+            conn.connectTimeout = 30_000
+            conn.readTimeout = 120_000
+            conn.instanceFollowRedirects = false
+
+            if (!headersJson.isNullOrEmpty()) {
+                val headers = JSONObject(headersJson)
+                for (key in headers.keys()) {
+                    conn.setRequestProperty(key, headers.getString(key))
+                }
+            }
+
+            val body = if (!bodyB64.isNullOrEmpty()) Base64.decode(bodyB64, Base64.DEFAULT) else null
+            if (body != null && body.isNotEmpty()) {
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.outputStream.use { it.write(body) }
+            }
+
+            val status = conn.responseCode
+            val stream = if (status in 200..399) conn.inputStream else conn.errorStream
+            val respBytes = stream?.use { readAllBytes(it) } ?: ByteArray(0)
+
+            val respHeaders = JSONObject()
+            for ((name, values) in conn.headerFields) {
+                if (name != null && values != null && values.isNotEmpty()) {
+                    respHeaders.put(name, values.last())
+                }
+            }
+
+            return JSONObject().apply {
+                put("status", status)
+                put("headersJson", respHeaders.toString())
+                put("bodyB64", Base64.encodeToString(respBytes, Base64.NO_WRAP))
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun readAllBytes(input: java.io.InputStream): ByteArray {
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(16 * 1024)
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            buffer.write(chunk, 0, read)
+        }
+        return buffer.toByteArray()
     }
 
     // ── Play-Integrity-API (Aufgabe 1261d) ────────────────────────────────────

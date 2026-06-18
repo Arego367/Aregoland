@@ -32,6 +32,7 @@ import {
 } from "@/app/lib/cloud-backup-engine";
 import { getBackupCloudAccess, setBackupCloudAccess, clearBackupCloudAccess } from "@/app/lib/cloud-access-sync";
 import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/lib/cloud-backup-transfer";
+import { isNativeHttpAvailable } from "@/app/lib/native/http";
 import { isCloudBackupKeyAvailable } from "@/app/lib/cloud-crypto";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
@@ -733,8 +734,14 @@ const HETZNER_CORS_DOC_URL = 'https://docs.hetzner.com/storage/object-storage/';
  * DIESER App erlauben. Die erlaubte Herkunft ist die echte App-Adresse
  * (`window.location.origin`) — in Produktion app.aregoland.eu, in der Dev-Vorschau
  * z.B. localhost. So sieht der Nutzer genau die Adresse, die er freischalten muss.
+ *
+ * 486v: In der nativen Hülle (Tauri/Android) läuft der Transfer über den nativen
+ * HTTP-Client — KEINE Browser-CORS-Policy, also kein CORS am Bucket nötig. Dann
+ * wäre die Anleitung irreführend → nichts anzeigen. Sie bleibt nur im reinen
+ * Web-Build (dem Randfall).
  */
 function CorsGuideNotice({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
+  if (isNativeHttpAvailable()) return null;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'app.aregoland.eu';
   return (
     <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>
@@ -805,13 +812,16 @@ function CloudSyncControls({ t }: {
     try {
       const res = await runCloudBackup();
       if (!res.ran || res.failed.length) {
-        setBackupState(res.failed.some(f => isBackupTransferNetworkError(f.error)) ? 'cors' : 'failed');
+        // 486v: 'cors' nur im reinen Web-Build — nativ gibt es keine CORS-Sperre,
+        // ein Netzfehler ist dort ein echter Verbindungsfehler ('failed').
+        const corsLikely = !isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error));
+        setBackupState(corsLikely ? 'cors' : 'failed');
         return;
       }
       setBackupCount(res.uploaded.length);
       setBackupState(res.uploaded.length ? 'done' : 'nothing');
     } catch (err) {
-      setBackupState(isBackupTransferNetworkError(err) ? 'cors' : 'failed');
+      setBackupState(!isNativeHttpAvailable() && isBackupTransferNetworkError(err) ? 'cors' : 'failed');
     }
   };
 
@@ -1016,7 +1026,8 @@ function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
       const items = await listRestorableCategories();
       setAvailable(items.map(i => ({ contentType: i.contentType, updatedAt: i.updatedAt })));
     } catch (err) {
-      if (isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+      // 486v: CORS-Diagnose nur im reinen Web-Build (nativ greift keine CORS-Sperre).
+      if (!isNativeHttpAvailable() && isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
       else setError(t('settings.cloudRestoreFailed'));
     } finally {
       setScanning(false);
@@ -1030,7 +1041,7 @@ function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
     try {
       const res = await runCloudRestore(undefined, { respectScope: false, force: true });
       if (!res.ran || (res.restored.length === 0 && res.failed.length > 0)) {
-        if (res.failed.some(f => isBackupTransferNetworkError(f.error))) {
+        if (!isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error))) {
           setError(t('settings.cloudRestoreCorsFailed'));
           setCorsError(true);
         } else {
@@ -1041,7 +1052,7 @@ function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
       setDone(true);
       setTimeout(() => window.location.reload(), 2000);
     } catch (err) {
-      if (isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+      if (!isNativeHttpAvailable() && isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
       else setError(t('settings.cloudRestoreFailed'));
     } finally {
       setRestoring(false);
