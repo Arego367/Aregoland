@@ -79,6 +79,7 @@ export function outboxKey(event: DeviceSyncEvent): string {
     a.childId ??
     a.profile?.auditId ?? a.entry?.auditId ??
     a.spaceId ??
+    a.settingKey ??
     "";
   return `${event.type}:${id}`;
 }

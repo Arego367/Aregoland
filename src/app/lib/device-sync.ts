@@ -187,7 +187,14 @@ export type DeviceSyncEvent =
   // Cloud gelegt hat — KEINE Bytes, nur Pfade + Zeitstempel). Reine Koordination;
   // die Bytes holt der Frager danach client-direkt aus der eigenen Cloud (486l).
   | { type: 'backup_manifest_request'; since: string | null; ts: string }
-  | { type: 'backup_manifest'; entries: BackupManifestEntry[]; ts: string };
+  | { type: 'backup_manifest'; entries: BackupManifestEntry[]; ts: string }
+  // Kleine App-/Modul-Einstellungen (Aufgabe 483m) — z.B. der Wetter-Heimstandort.
+  // Ein registry-getriebener generischer Kanal (`settings-sync.ts`): pro Einstellung
+  // ein stabiler `settingKey` + ein JSON-serialisierbarer `value`. LWW via
+  // `updatedAt` (echter Änderungs-Zeitpunkt, nicht Abgleich-Zeitpunkt — wie beim
+  // eigenen Profil). Läuft rein P2P über denselben Kanal, KEINE Cloud nötig.
+  | { type: 'app_setting_upsert'; settingKey: string; value: unknown; updatedAt: string; ts: string }
+  | { type: 'app_settings_snapshot'; entries: { settingKey: string; value: unknown; updatedAt: string }[]; ts: string };
 
 export interface ContactSyncRecord {
   deviceId: string;

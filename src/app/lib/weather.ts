@@ -551,6 +551,29 @@ export function removeLocation(id: string): void {
   if (getActiveLocationId() === id) setActiveLocationId(list[0]?.id ?? null);
 }
 
+// ── P2P-Geräte-Abgleich der Standorte (Aufgabe 483m) ─────────────────────────
+// Heimstandort + manuell gesuchte Städte folgen dem Nutzer über seine Geräte —
+// rein P2P über den device-sync-Kanal, OHNE Cloud-Pflicht (siehe settings-sync.ts).
+// Der GPS-Eintrag (`kind: 'gps'`) ist gerätegebunden und wird bewusst NICHT
+// synchronisiert (jedes Gerät hat seine eigene Position).
+
+/** Synchronisierbare Standorte: alles außer dem gerätegebundenen GPS-Eintrag. */
+export function syncableLocations(): WeatherLocation[] {
+  return loadLocations().filter((l) => l.kind !== 'gps');
+}
+
+/**
+ * Vom Geräte-Abgleich empfangene Standorte anwenden, OHNE erneut zu broadcasten.
+ * Ersetzt die lokalen Nicht-GPS-Einträge durch die eingehenden; der lokale
+ * GPS-Eintrag bleibt erhalten (gerätegebunden). Heim-/Manuell-Einträge zuerst,
+ * damit `getActiveLocation` (Fallback `list[0]`) sinnvoll greift.
+ */
+export function internalApplySyncableLocations(incoming: WeatherLocation[]): void {
+  const gps = loadLocations().filter((l) => l.kind === 'gps');
+  const clean = incoming.filter((l) => l && typeof l.id === 'string' && l.kind !== 'gps');
+  saveLocations([...clean, ...gps]);
+}
+
 // ── Cache ──────────────────────────────────────────────────────────────────
 
 export function loadCachedSnapshot(locationId: string): WeatherSnapshot | null {
