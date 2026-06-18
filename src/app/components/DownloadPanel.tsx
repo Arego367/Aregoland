@@ -1,29 +1,24 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Download,
-  Copy,
-  Check,
-  Smartphone,
-  Monitor,
-  ShieldCheck,
-  AlertTriangle,
-  Info,
-} from "lucide-react";
+import { Download, Smartphone, Monitor, Info } from "lucide-react";
 
 // Aufgabe 375 — Download-Panel im Aregoland Official Raum.
 // Liest /api/downloads (Server-Proxy auf die Forgejo-Release-Assets) und bietet
 // die fertigen Desktop-Installer + die signierte Android-APK zum Herunterladen
-// an. Pro Datei eine SHA-256-Prüfsumme (aus der SHA256SUMS-Release-Asset), damit
-// der Download verifizierbar ist. Eingebunden in App (SpacesScreen) und auf der
-// öffentlichen aregoland.eu-Seite (PublicOfficialSpace) — gleiche Komponente.
+// an. Eingebunden in App (SpacesScreen) und auf der öffentlichen
+// aregoland.eu-Seite (PublicOfficialSpace) — gleiche Komponente.
+//
+// Aufgabe 493 — die früher pro Datei angezeigte SHA-256-Prüfsumme samt
+// Prüf-Hinweis wurde entfernt: Eine Prüfsumme von derselben Seite, von der man
+// auch lädt, schützt nicht gegen Manipulation der Seite und suggeriert nur
+// falsche Sicherheit. Manipulationsschutz läuft über die signierten Installer
+// (Tauri-Update-Signatur), nicht über eine Selbst-Prüfsumme.
 
 interface DownloadFile {
   label: string;
   filename: string;
   url: string;
   size: number;
-  sha256: string | null;
 }
 
 interface DownloadGroup {
@@ -59,55 +54,6 @@ function formatSize(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   if (mb < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${mb.toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;
-}
-
-function ChecksumRow({ sha256 }: { sha256: string | null }) {
-  const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-
-  if (!sha256) {
-    return (
-      <p className="text-[11px] text-gray-600 leading-snug">
-        {t("spaces.officialDownloadChecksumPending")}
-      </p>
-    );
-  }
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(sha256);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      /* Clipboard nicht verfügbar — Nutzer kann den Text markieren. */
-    }
-  };
-
-  return (
-    <div className="mt-2">
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-[10px] uppercase tracking-wider text-gray-500 font-bold flex items-center gap-1">
-          <ShieldCheck size={11} className="text-emerald-400" aria-hidden="true" />
-          SHA-256
-        </span>
-        <button
-          onClick={copy}
-          className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-white px-2 min-h-[44px] -my-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
-          aria-label={copied ? t("spaces.officialDownloadChecksumCopied") : t("spaces.officialDownloadChecksumCopy")}
-        >
-          {copied ? (
-            <Check size={12} className="text-emerald-400" aria-hidden="true" />
-          ) : (
-            <Copy size={12} aria-hidden="true" />
-          )}
-          {copied ? t("spaces.officialDownloadCopied") : t("spaces.officialDownloadCopy")}
-        </button>
-      </div>
-      <code className="block text-[10px] text-gray-400 font-mono break-all bg-gray-900/60 border border-gray-700/50 rounded-lg px-2.5 py-1.5 leading-relaxed">
-        {sha256}
-      </code>
-    </div>
-  );
 }
 
 export function DownloadPanel() {
@@ -223,33 +169,12 @@ export function DownloadPanel() {
                         </div>
                       </div>
                     </a>
-                    <ChecksumRow sha256={file.sha256} />
                   </div>
                 ))}
               </div>
             </div>
           );
         })}
-
-      {!loading && !error && data && data.groups.length > 0 && (
-        <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-4 py-3 flex items-start gap-2">
-          <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="text-[11px] text-gray-400 leading-relaxed space-y-1.5">
-            <p>{t("spaces.officialDownloadVerifyIntro")}</p>
-            <ul className="space-y-1">
-              <li>
-                {t("spaces.officialDownloadVerifyLinux")}{" "}
-                <code className="font-mono text-gray-300">sha256sum datei</code>
-              </li>
-              <li>
-                {t("spaces.officialDownloadVerifyWindows")}{" "}
-                <code className="font-mono text-gray-300">certutil -hashfile datei SHA256</code>
-              </li>
-            </ul>
-            <p>{t("spaces.officialDownloadVerifyOutro")}</p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
