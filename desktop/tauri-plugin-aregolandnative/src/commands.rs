@@ -166,3 +166,53 @@ pub(crate) fn set_weather_widget_location<R: Runtime>(
 pub(crate) fn refresh_weather_widget<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     app.aregolandnative().refresh_weather_widget()
 }
+
+// ── Anruf (Aufgabe 497s) ──────────────────────────────────────────────────────
+//
+// Kernstück: Anruf in der Tauri-Android-Hülle genau wie in der alten Kotlin-Hülle
+// (Sperrbildschirm-Banner, echter Klingelton geloopt + Vibration, Aufwachen per
+// FCM). Die native Klingel-Benachrichtigung zeigt der FCM-Dienst bei geschlossener
+// App selbst; diese Befehle decken den Vordergrund-/Sperrbildschirm-Anruf der
+// lebenden WebView ab. Native -> JS Ereignisse (callIncoming/callAccepted/
+// callRejected) kommen als Plugin-Events ins JS (bridge.ts spiegelt sie auf
+// window-Events). Tauri übersetzt {name} -> name. Desktop -> No-Op.
+
+/// Startet den echten Standard-Geräte-Klingelton (geloopt) fürs In-App-Banner.
+#[tauri::command]
+pub(crate) fn start_ringtone<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().start_ringtone()
+}
+
+/// Stoppt den Klingelton (annehmen/ablehnen/Timeout).
+#[tauri::command]
+pub(crate) fn stop_ringtone<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().stop_ringtone()
+}
+
+/// Reicht den REIN LOKAL aufgelösten Anrufer-Namen an die System-Anruf-
+/// Benachrichtigung + das Sperrbildschirm-Deckblatt nach (NIE aus dem Push, 440y).
+#[tauri::command]
+pub(crate) fn set_incoming_caller_name<R: Runtime>(app: AppHandle<R>, name: String) -> Result<()> {
+    app.aregolandnative().set_incoming_caller_name(name)
+}
+
+/// Meldet, dass der Anruf-Screen der WebView sichtbar ist — native „Verbindung
+/// wird aufgebaut"-Abdeckung über dem Sperrbildschirm entfernen (440am).
+#[tauri::command]
+pub(crate) fn notify_call_screen_visible<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().notify_call_screen_visible()
+}
+
+/// Meldet, dass der Anruf beendet ist — lief er über dem Sperrbildschirm, wieder
+/// sperren (440am).
+#[tauri::command]
+pub(crate) fn notify_call_ended<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().notify_call_ended()
+}
+
+/// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer
+/// (Mount) — gepufferte Kaltstart-Anruf-Events ins JS spülen, künftige live.
+#[tauri::command]
+pub(crate) fn drain_pending_call_events<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().drain_pending_call_events()
+}

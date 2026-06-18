@@ -26,6 +26,12 @@ const COMMANDS: &[&str] = &[
     "read_media_item_bytes",
     "set_weather_widget_location",
     "refresh_weather_widget",
+    "start_ringtone",
+    "stop_ringtone",
+    "set_incoming_caller_name",
+    "notify_call_screen_visible",
+    "notify_call_ended",
+    "drain_pending_call_events",
 ];
 
 fn main() {

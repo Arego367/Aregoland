@@ -42,13 +42,51 @@ class AregolandFcmService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
-        // Nur die (inhaltslosen) Routing-Metadaten weiterreichen — die WebView
-        // wacht auf, verbindet P2P neu und holt den eigentlichen Inhalt
-        // verschlüsselt über den P2P-Kanal. Kein Server-Inhalt, keine sichtbare
-        // Benachrichtigung in diesem Schritt.
+        val data = remoteMessage.data
         val payload = JSONObject().apply {
-            remoteMessage.data.forEach { (k, v) -> put(k, v) }
+            data.forEach { (k, v) -> put(k, v) }
         }
+
+        when (data["_t"]) {
+            "callcancel" -> {
+                // Aufgabe 424n: Der Anrufer hat aufgelegt, BEVOR angenommen wurde —
+                // die noch klingelnde Anruf-Benachrichtigung wegräumen, sonst klingelt
+                // das geschlossene/gesperrte Gerät endlos weiter. Und (440r) einem ggf.
+                // ueber dem Sperrbildschirm stehenden Anruf-Deckblatt Bescheid geben.
+                IncomingCallNotifier.cancel(applicationContext)
+                LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
+                    Intent(ACTION_CALL_CANCELLED)
+                )
+                return
+            }
+            "call" -> {
+                // Eingehender Anruf (Aufgabe 84b). Variante A: der Push traegt nur
+                // Routing-Metadaten (room + optional callType), KEINEN Namen/Foto.
+                // Nur bei NICHT sichtbarer App (Hintergrund/gesperrt) die native
+                // Anruf-Benachrichtigung (Klingelton/Vibration/Sperrbildschirm) zeigen
+                // — eine offene App zeigt ihr eigenes In-App-Klingel-Banner (kein
+                // Doppel). Und nur, wenn Push UND Anrufe nicht abgeschaltet sind.
+                val room = data["room"] ?: ""
+                val callType = data["callType"] ?: "audio"
+                if (!AregolandNativePlugin.isAppVisible.get()
+                    && NotifPrefsStore.pushEnabled(applicationContext)
+                    && NotifPrefsStore.callsEnabled(applicationContext)
+                ) {
+                    IncomingCallNotifier.show(applicationContext, room, callType)
+                }
+                // Zusaetzlich die (ggf. lebende) WebView wecken, damit P2P sich neu
+                // verbindet und das WebRTC-Offer ueber den verschluesselten Kanal
+                // ankommt — dieselbe Bruecke wie der stille Wakeup.
+                LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
+                    Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
+                )
+                return
+            }
+        }
+
+        // Stiller Wakeup: nur die (inhaltslosen) Routing-Metadaten weiterreichen —
+        // die WebView wacht auf, verbindet P2P neu und holt den eigentlichen Inhalt
+        // verschlüsselt über den P2P-Kanal. Kein Server-Inhalt.
         LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
             Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
         )
@@ -59,6 +97,8 @@ class AregolandFcmService : FirebaseMessagingService() {
 
         const val ACTION_NEW_TOKEN = "eu.aregoland.plugin.nativebridge.NEW_TOKEN"
         const val ACTION_WAKEUP = "eu.aregoland.plugin.nativebridge.WAKEUP"
+        // 440r: Anrufer hat vor dem Annehmen aufgelegt → Sperrbildschirm-Deckblatt wegräumen.
+        const val ACTION_CALL_CANCELLED = "eu.aregoland.plugin.nativebridge.CALL_CANCELLED"
         const val EXTRA_TOKEN = "token"
         const val EXTRA_PAYLOAD = "payload"
     }

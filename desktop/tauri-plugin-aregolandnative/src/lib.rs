@@ -21,6 +21,12 @@
 //                      ContentObserver; neue Aufnahmen kommen als `photoBackupBatch`-
 //                      Event, das Permission-Ergebnis als `photoBackupPermissionResult`-
 //                      Event ins JS. read_media_item_bytes ist async (Base64-Blobs).
+//   *_ringtone / set_incoming_caller_name / notify_call_* / drain_pending_call_events
+//                    — Anruf (Aufgabe 497s): Klingelton, Sperrbildschirm-Deckblatt,
+//                      Anrufer-Name (NIE aus Push). callIncoming/callAccepted/
+//                      callRejected kommen als Plugin-Events ins JS. Die native
+//                      Klingel-Benachrichtigung am gesperrten Gerät zeigt der
+//                      FCM-Dienst selbst (IncomingCallNotifier).
 //
 // Plugin-Name "aregolandnative" == Konstante TAURI_NATIVE_PLUGIN im Frontend.
 
@@ -81,6 +87,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::read_media_item_bytes,
             commands::set_weather_widget_location,
             commands::refresh_weather_widget,
+            commands::start_ringtone,
+            commands::stop_ringtone,
+            commands::set_incoming_caller_name,
+            commands::notify_call_screen_visible,
+            commands::notify_call_ended,
+            commands::drain_pending_call_events,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

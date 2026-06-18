@@ -2,16 +2,32 @@ package eu.aregoland.plugin.nativebridge
 
 import android.Manifest
 import android.app.Activity
+import android.app.Application
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -23,6 +39,7 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Native Android-Brücke als Tauri-Plugin (Aufgabe 497y, Deckblatt 497).
@@ -80,6 +97,11 @@ class WeatherWidgetLocationArgs {
     var locationJson: String? = null
 }
 
+@InvokeArg
+class CallerNameArgs {
+    var name: String? = null
+}
+
 @TauriPlugin(
     permissions = [
         // Foto-Sicherung (Aufgabe 497ap): Lese-Permissions für Bilder/Videos.
@@ -123,9 +145,48 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
                     // Inhaltsloses Routing-Payload (z.B. {_t,room}) 1:1 ins JS reichen.
                     trigger("pushWakeup", runCatching { JSObject(raw) }.getOrElse { JSObject() })
                 }
+                AregolandFcmService.ACTION_CALL_CANCELLED -> {
+                    // 440r: Der Anrufer hat aufgelegt, bevor angenommen wurde — ein
+                    // ueber dem Sperrbildschirm stehendes Anruf-Deckblatt wegraeumen,
+                    // sonst bleibt es haengen.
+                    activity.runOnUiThread {
+                        if (lockCallOverlay != null) {
+                            dismissLockCallOverlay()
+                            moveToBackground()
+                        }
+                    }
+                }
             }
         }
     }
+
+    // ── Anruf-Status (Aufgabe 497s) ──────────────────────────────────────────
+    //
+    // Sperrbildschirm-Deckblatt + Verbindungs-Abdeckung der Tauri-Activity. Die
+    // Felder werden ausschliesslich vom UI-Thread gelesen/geschrieben (alle
+    // Overlay-Methoden laufen ueber activity.runOnUiThread). Spiegelt das Verhalten
+    // der alten Kotlin-Huelle (android/.../MainActivity.kt, 440r/440am/440y/448ab).
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lockCallOverlay: View? = null
+    private var lockCallTimeout: Runnable? = null
+    private var lockCallTitle: TextView? = null
+    private var pendingCallerName: String? = null
+    private var callOverLockscreen = false
+
+    // Native -> JS Anruf-Ereignisse werden gepuffert, bis das Frontend nach dem
+    // Mount seine window-Hoerer registriert und drainPendingCallEvents() ruft
+    // (Kaltstart ueber das Antippen der Anruf-Benachrichtigung — die Events
+    // entstehen in load(), lange bevor JS bereit ist). Analog zum pendingScripts/
+    // pageReady-Mechanismus der alten Huelle.
+    private val callEventLock = Any()
+    private var callJsReady = false
+    private val pendingCallEvents = ArrayList<Pair<String, JSObject>>()
+
+    // Aktivitaets-Sichtbarkeit prozessweit (der FCM-Dienst liest sie, um bei
+    // sichtbarer App KEINE native Anruf-Benachrichtigung zu zeigen — dann greift
+    // das In-App-Banner). Ueber registerActivityLifecycleCallbacks gepflegt, statt
+    // auf Tauri-Lifecycle-Weiterleitung zu setzen.
+    private var lifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
 
     // Einmal pro Prozess berechnetes Root-Signal (Aufgabe 497r). Der Check liest
     // Dateipfade/Build-Tags und ruft `which su` — nicht jedes Mal neu ausführen.
@@ -175,8 +236,29 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             IntentFilter().apply {
                 addAction(AregolandFcmService.ACTION_NEW_TOKEN)
                 addAction(AregolandFcmService.ACTION_WAKEUP)
+                addAction(AregolandFcmService.ACTION_CALL_CANCELLED)
             }
         )
+
+        // Sichtbarkeit der Activity prozessweit pflegen (Aufgabe 497s): der
+        // FCM-Dienst liest isAppVisible, um bei offener App KEINE native Anruf-
+        // Benachrichtigung zu zeigen (dann greift das In-App-Banner — kein Doppel).
+        registerVisibilityTracking()
+
+        // Kaltstart: wurde die App durch das Antippen der Anruf-Benachrichtigung
+        // (Annehmen/Ablehnen/Full-Screen) gestartet, traegt der Launch-Intent die
+        // Anruf-Action — jetzt verarbeiten (Events puffern bis drainPendingCallEvents).
+        consumeCallIntent(activity.intent)
+    }
+
+    /**
+     * Anruf-Intents der laufenden Activity (singleTask): Annehmen/Ablehnen/Full-
+     * Screen aus der Anruf-Benachrichtigung kommen hier an, wenn der Prozess schon
+     * lebt. Beim Kaltstart greift stattdessen der activity.intent-Pfad in load().
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        consumeCallIntent(intent)
     }
 
     /**
@@ -486,10 +568,419 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    // ── Anruf (Aufgabe 497s, Deckblatt 497) ──────────────────────────────────
+    //
+    // Kernstueck: Anruf in der Tauri-Android-Huelle genau wie in der alten Kotlin-
+    // Huelle. Native Klingel-Benachrichtigung (Klingelton + Vibration + Full-Screen
+    // ueber dem Sperrbildschirm) zeigt der FCM-Dienst bei geschlossener/gesperrter
+    // App ([AregolandFcmService] -> [IncomingCallNotifier]). Diese Befehle decken
+    // den Vordergrund-/Sperrbildschirm-Anruf der lebenden WebView ab:
+    //  - start_ringtone/stop_ringtone: echter Geraete-Klingelton geloopt fuers
+    //    In-App-Banner (call-tone.ts; Hintergrund klingelt der Notif-Kanal selbst).
+    //  - set_incoming_caller_name: lokal aufgeloester Name ans Sperrbildschirm-
+    //    Deckblatt + die System-Benachrichtigung (NIE aus dem Push, 440y).
+    //  - notify_call_screen_visible/notify_call_ended: Sperrbildschirm-Abdeckung
+    //    entfernen bzw. nach dem Auflegen wieder sperren (440am).
+    // Native -> JS Ereignisse (callIncoming/callAccepted/callRejected) feuert das
+    // Plugin per trigger(); bridge.ts spiegelt sie auf die window-Events
+    // aregolandnative:call-incoming/-accepted/-rejected (use-p2p-handlers/App.tsx).
+
+    /** Echten Standard-Klingelton geloopt starten (In-App-Banner im Vordergrund). */
+    @Command
+    fun startRingtone(invoke: Invoke) {
+        try { RingtonePlayer.start(activity.applicationContext) }
+        catch (t: Throwable) { Log.w(TAG, "startRingtone failed", t) }
+        invoke.resolve()
+    }
+
+    /** Klingelton stoppen (annehmen/ablehnen/Timeout). */
+    @Command
+    fun stopRingtone(invoke: Invoke) {
+        try { RingtonePlayer.stop() }
+        catch (t: Throwable) { Log.w(TAG, "stopRingtone failed", t) }
+        invoke.resolve()
+    }
+
+    /**
+     * Lokal aufgeloesten Anrufer-Namen nachreichen (440y): an die System-Anruf-
+     * Benachrichtigung UND ans native Sperrbildschirm-Deckblatt. Steht NIE im Push.
+     */
+    @Command
+    fun setIncomingCallerName(invoke: Invoke) {
+        val name = invoke.parseArgs(CallerNameArgs::class.java).name
+        if (!name.isNullOrBlank()) {
+            try {
+                IncomingCallNotifier.updateCaller(activity.applicationContext, name)
+            } catch (t: Throwable) {
+                Log.w(TAG, "updateCaller failed", t)
+            }
+            activity.runOnUiThread {
+                pendingCallerName = name
+                lockCallTitle?.text = name
+            }
+        }
+        invoke.resolve()
+    }
+
+    /**
+     * 440am: Der Anruf-Screen der WebView ist sichtbar — die native "Verbindung
+     * wird aufgebaut"-Abdeckung entfernen (Ton/Bild ueber dem Sperrbildschirm
+     * sichtbar). No-Op auf entsperrtem Geraet (callOverLockscreen == false).
+     */
+    @Command
+    fun notifyCallScreenVisible(invoke: Invoke) {
+        activity.runOnUiThread { if (callOverLockscreen) removeLockCallOverlayView() }
+        invoke.resolve()
+    }
+
+    /**
+     * 440am: Anruf beendet — lief er ueber dem Sperrbildschirm, wieder sperren
+     * (Rest-Abdeckung weg, Flag zurueck, App in den Hintergrund). No-Op sonst.
+     */
+    @Command
+    fun notifyCallEnded(invoke: Invoke) {
+        activity.runOnUiThread { relockAfterCall() }
+        invoke.resolve()
+    }
+
+    /**
+     * Das Frontend ruft diesen Befehl, sobald es nach dem Mount seine
+     * window-Hoerer (use-p2p-handlers/App.tsx) registriert hat. Ab jetzt gepufferte
+     * Kaltstart-Anruf-Events (callIncoming/callAccepted/callRejected) ins JS spuelen
+     * und kuenftige Events live durchreichen.
+     */
+    @Command
+    fun drainPendingCallEvents(invoke: Invoke) {
+        val toFlush: List<Pair<String, JSObject>>
+        synchronized(callEventLock) {
+            callJsReady = true
+            toFlush = ArrayList(pendingCallEvents)
+            pendingCallEvents.clear()
+        }
+        activity.runOnUiThread { toFlush.forEach { trigger(it.first, it.second) } }
+        invoke.resolve()
+    }
+
+    /**
+     * Native -> JS Anruf-Event. Ist JS bereit (drainPendingCallEvents lief),
+     * direkt feuern; sonst puffern (Kaltstart, JS noch nicht gemountet).
+     */
+    private fun emitCall(event: String, data: JSObject) {
+        synchronized(callEventLock) {
+            if (!callJsReady) {
+                pendingCallEvents.add(event to data)
+                return
+            }
+        }
+        activity.runOnUiThread { trigger(event, data) }
+    }
+
+    /**
+     * Anruf-Intent der Benachrichtigung verarbeiten (Vorlage MainActivity.
+     * consumeCallIntent, 440r/440am): Annehmen/Ablehnen/Full-Screen. Die Action
+     * wird konsumiert (auf null gesetzt), damit ein erneutes onResume sie nicht
+     * wiederholt.
+     */
+    private fun consumeCallIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action ?: return
+        val room = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_ROOM) ?: ""
+        val callType = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_TYPE) ?: "audio"
+
+        when (action) {
+            IncomingCallNotifier.ACTION_CALL_DECLINE -> {
+                intent.action = null
+                IncomingCallNotifier.cancel(activity.applicationContext)
+                emitCall("callRejected", JSObject().put("room", room).put("callType", callType))
+                activity.runOnUiThread {
+                    if (lockCallOverlay != null) dismissLockCallOverlay()
+                    moveToBackground()
+                }
+            }
+            IncomingCallNotifier.ACTION_CALL_INCOMING, IncomingCallNotifier.ACTION_CALL_ACCEPT -> {
+                intent.action = null
+                // App immer auf den Anruf vorbereiten (Verbindung zum Room hochziehen,
+                // damit das WebRTC-Offer ankommt) — bei gesperrtem Geraet bleibt die
+                // WebView hinter dem nativen Deckblatt verborgen.
+                emitCall("callIncoming", JSObject().put("room", room).put("callType", callType))
+                val autoAccept = action == IncomingCallNotifier.ACTION_CALL_ACCEPT
+                activity.runOnUiThread {
+                    if (isDeviceLocked() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        wakeOverLockscreen()
+                        showLockCallOverlay(room, callType, autoAccept)
+                    } else if (autoAccept) {
+                        acceptCall(room, callType)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isDeviceLocked(): Boolean {
+        val km = activity.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        return km?.isKeyguardLocked == true
+    }
+
+    /** Activity ueber den Sperrbildschirm bringen und Bildschirm wecken (Anruf-Standard). */
+    private fun wakeOverLockscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            activity.setShowWhenLocked(true)
+            activity.setTurnScreenOn(true)
+        }
+    }
+
+    /** Benachrichtigung abbrechen und die Annahme an die WebView melden (WebRTC laeuft dort). */
+    private fun acceptCall(room: String, callType: String) {
+        IncomingCallNotifier.cancel(activity.applicationContext)
+        emitCall("callAccepted", JSObject().put("room", room).put("callType", callType))
+    }
+
+    private fun rootContainer(): ViewGroup? =
+        activity.findViewById(android.R.id.content)
+
+    /** App in den Hintergrund schicken (Sperrbildschirm erscheint wieder). */
+    private fun moveToBackground() {
+        try { activity.moveTaskToBack(true) } catch (_: Throwable) {}
+    }
+
+    /**
+     * 440r/440am: Natives Anruf-Deckblatt ueber dem Sperrbildschirm. Verdeckt die
+     * WebView und bietet nur Annehmen/Ablehnen. Annehmen entsperrt NICHT — der
+     * Anruf laeuft ueber dem Sperrbildschirm (acceptFromLock).
+     */
+    private fun showLockCallOverlay(room: String, callType: String, autoAccept: Boolean) {
+        val container = rootContainer() ?: return
+        if (lockCallOverlay == null) {
+            val overlay = buildLockCallOverlay(room, callType)
+            lockCallOverlay = overlay
+            container.addView(overlay)
+            // Sicherheitsnetz: legt der Anrufer auf und geht der Wegraeum-Push
+            // verloren, verschwindet das Deckblatt nach 35s von selbst.
+            val timeout = Runnable { declineFromLock(room, callType) }
+            lockCallTimeout = timeout
+            mainHandler.postDelayed(timeout, 35_000L)
+        }
+        if (autoAccept) acceptFromLock(room, callType)
+    }
+
+    private fun buildLockCallOverlay(room: String, callType: String): View {
+        val layout = LinearLayout(activity).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.aregoland_blue))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        val title = TextView(activity).apply {
+            text = pendingCallerName ?: activity.getString(R.string.call_incoming_title)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        lockCallTitle = title
+        val hint = TextView(activity).apply {
+            text = activity.getString(R.string.call_locked_hint)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(40))
+        }
+        // WCAG-AA: weisser Text auf gruen/rot ueber 4.5:1; Touch-Ziel >= 44dp.
+        val accept = lockCallButton(
+            activity.getString(R.string.call_accept), 0xFF15803D.toInt(),
+        ) { acceptFromLock(room, callType) }
+        val decline = lockCallButton(
+            activity.getString(R.string.call_decline), 0xFFB91C1C.toInt(),
+        ) { declineFromLock(room, callType) }
+        val declineMsg = lockCallButton(
+            activity.getString(R.string.call_decline_message), 0xFF374151.toInt(),
+        ) { declineWithMessageFromLock(room, callType) }
+        layout.addView(title)
+        layout.addView(hint)
+        layout.addView(accept)
+        layout.addView(decline)
+        layout.addView(declineMsg)
+        return layout
+    }
+
+    private fun lockCallButton(label: String, bgColor: Int, onClick: () -> Unit): Button =
+        Button(activity).apply {
+            text = label
+            contentDescription = label
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            minHeight = dp(56)
+            minimumHeight = dp(56)
+            minWidth = dp(220)
+            minimumWidth = dp(220)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(bgColor)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+            setOnClickListener { onClick() }
+        }
+
+    /**
+     * 440am: Annehmen vom Sperrbildschirm — OHNE Entsperr-Zwang. Die Knoepfe
+     * weichen einer "Verbindung wird aufgebaut"-Abdeckung; das Geraet bleibt per
+     * setShowWhenLocked(true) sichtbar, die WebView nimmt den Anruf an. Nach dem
+     * Auflegen (notify_call_ended) wird wieder gesperrt.
+     */
+    private fun acceptFromLock(room: String, callType: String) {
+        callOverLockscreen = true
+        showConnectingCover()
+        acceptCall(room, callType)
+    }
+
+    /** Knopflose "Verbindung wird aufgebaut"-Abdeckung, bis die WebView ihren Anruf-Screen meldet. */
+    private fun showConnectingCover() {
+        val container = rootContainer() ?: return
+        removeLockCallOverlayView()
+        val cover = buildConnectingCover()
+        lockCallOverlay = cover
+        container.addView(cover)
+        val timeout = Runnable { relockAfterCall() }
+        lockCallTimeout = timeout
+        mainHandler.postDelayed(timeout, 45_000L)
+    }
+
+    private fun buildConnectingCover(): View {
+        val layout = LinearLayout(activity).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.aregoland_blue))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        val title = TextView(activity).apply {
+            text = pendingCallerName ?: activity.getString(R.string.call_incoming_title)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        val sub = TextView(activity).apply {
+            text = activity.getString(R.string.call_connecting)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+        }
+        layout.addView(title)
+        layout.addView(sub)
+        return layout
+    }
+
+    /** Ablehnen/verpasst vom Sperrbildschirm: Deckblatt weg, Auflegen-Signal, zurueck zum Sperrbildschirm. */
+    private fun declineFromLock(room: String, callType: String) {
+        dismissLockCallOverlay()
+        IncomingCallNotifier.cancel(activity.applicationContext)
+        emitCall("callRejected", JSObject().put("room", room).put("callType", callType))
+        moveToBackground()
+    }
+
+    /** 448ab: Mit Nachricht ablehnen vom Sperrbildschirm — Marker rejectMessage=true. */
+    private fun declineWithMessageFromLock(room: String, callType: String) {
+        dismissLockCallOverlay()
+        IncomingCallNotifier.cancel(activity.applicationContext)
+        emitCall(
+            "callRejected",
+            JSObject().put("room", room).put("callType", callType).put("rejectMessage", true),
+        )
+        moveToBackground()
+    }
+
+    /** Nur die Deckblatt-/Abdeckungs-View entfernen (Timeout + Refs), ohne das Sperr-Flag zu aendern. */
+    private fun removeLockCallOverlayView() {
+        lockCallTimeout?.let { mainHandler.removeCallbacks(it) }
+        lockCallTimeout = null
+        lockCallOverlay?.let { rootContainer()?.removeView(it) }
+        lockCallOverlay = null
+        lockCallTitle = null
+    }
+
+    /** Deckblatt entfernen und das Ueber-Sperrbildschirm-Flag zuruecknehmen (Abbruch VOR der Annahme). */
+    private fun dismissLockCallOverlay() {
+        removeLockCallOverlayView()
+        pendingCallerName = null
+        callOverLockscreen = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            activity.setShowWhenLocked(false)
+            activity.setTurnScreenOn(false)
+        }
+    }
+
+    /**
+     * 440am: Nach dem Auflegen eines ueber dem Sperrbildschirm angenommenen Anrufs
+     * wieder sperren — Rest-Abdeckung weg, Flag zurueck, App in den Hintergrund.
+     * No-Op, wenn der Anruf nicht ueber dem Sperrbildschirm lief.
+     */
+    private fun relockAfterCall() {
+        if (!callOverLockscreen) return
+        removeLockCallOverlayView()
+        pendingCallerName = null
+        callOverLockscreen = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            activity.setShowWhenLocked(false)
+            activity.setTurnScreenOn(false)
+        }
+        moveToBackground()
+    }
+
+    private fun dp(v: Int): Int =
+        (v * activity.resources.displayMetrics.density).toInt()
+
+    /** Activity-Sichtbarkeit prozessweit pflegen (FCM-Dienst liest isAppVisible). */
+    private fun registerVisibilityTracking() {
+        if (lifecycleCallbacks != null) return
+        val app = activity.application
+        val self = activity
+        val cb = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: Activity) { if (a === self) isAppVisible.set(true) }
+            override fun onActivityPaused(a: Activity) { if (a === self) isAppVisible.set(false) }
+            override fun onActivityCreated(a: Activity, s: Bundle?) {}
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, s: Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {
+                if (a === self) {
+                    isAppVisible.set(false)
+                    lifecycleCallbacks?.let { app.unregisterActivityLifecycleCallbacks(it) }
+                    lifecycleCallbacks = null
+                }
+            }
+        }
+        lifecycleCallbacks = cb
+        app.registerActivityLifecycleCallbacks(cb)
+    }
+
     companion object {
         private const val TAG = "AregoNativePlugin"
 
         /** Permission-Alias für die Foto-Sicherung (Aufgabe 497ap). */
         const val MEDIA_PERMISSION_ALIAS = "media"
+
+        /**
+         * Aufgabe 497s: Ist die Activity gerade sichtbar (resumed)? Der FCM-Dienst
+         * ([AregolandFcmService]) liest das, um bei offener App KEINE native Anruf-/
+         * Nachrichten-Benachrichtigung zu zeigen (dann greift das In-App-Banner).
+         * Prozessweit (companion), weil der Dienst ohne lebende WebView laufen kann.
+         */
+        val isAppVisible = AtomicBoolean(false)
     }
 }

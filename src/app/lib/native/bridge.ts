@@ -226,6 +226,13 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     // dieselben window-Events spiegeln, die photo-backup-bridge schon hört.
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'photoBackupBatch', relay('aregolandnative:photo-backup-batch'));
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'photoBackupPermissionResult', relay('aregolandnative:photo-backup-permission-result'));
+    // Anruf (Aufgabe 497s): native Anruf-Ereignisse auf dieselben window-Events
+    // spiegeln, die use-p2p-handlers (call-incoming) und App.tsx (call-accepted/
+    // -rejected) bereits hören. Gepufferte Kaltstart-Events holt das Frontend per
+    // flushNativeColdStartCalls() nach, sobald seine Hörer stehen.
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'callIncoming', relay('aregolandnative:call-incoming'));
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'callAccepted', relay('aregolandnative:call-accepted'));
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'callRejected', relay('aregolandnative:call-rejected'));
   } catch {
     // Plugin ohne Event-Unterstützung → keine Brücke, kein Fehler.
   }
@@ -362,6 +369,13 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
  * dann fällt der Aufrufer auf den synthetisierten Ton zurück.
  */
 export function nativeStartRingtone(): boolean {
+  // Tauri-Android: das native Plugin spielt den Geräte-Klingelton (497s). invoke
+  // ist async; wir feuern fire-and-forget und melden „nativ verfügbar" (true),
+  // damit call-tone.ts NICHT zusätzlich den synthetisierten Ton startet.
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('start_ringtone').catch(() => {});
+    return true;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.startRingtone || !api?.stopRingtone) return false;
   try { api.startRingtone(); return true; } catch { return false; }
@@ -369,6 +383,10 @@ export function nativeStartRingtone(): boolean {
 
 /** Stoppt den nativen Standard-Klingelton. No-Op im Browser. */
 export function nativeStopRingtone(): void {
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('stop_ringtone').catch(() => {});
+    return;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.stopRingtone) return;
   try { api.stopRingtone(); } catch { /* ignore */ }
@@ -383,8 +401,13 @@ export function nativeStopRingtone(): void {
  * Firebase. No-Op im Browser oder wenn die Hülle die Methode nicht kennt.
  */
 export function nativeSetIncomingCallerName(name: string): void {
+  if (!name) return;
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('set_incoming_caller_name', { name }).catch(() => {});
+    return;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.setIncomingCallerName || !name) return;
+  if (!api?.setIncomingCallerName) return;
   try { api.setIncomingCallerName(name); } catch { /* ignore */ }
 }
 
@@ -450,6 +473,10 @@ export function nativeSetNotifPrefs(prefsJson: string): void {
  * prüft selbst, ob der Anruf über dem Sperrbildschirm lief).
  */
 export function nativeNotifyCallScreenVisible(): void {
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('notify_call_screen_visible').catch(() => {});
+    return;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.notifyCallScreenVisible) return;
   try { api.notifyCallScreenVisible(); } catch { /* ignore */ }
@@ -461,9 +488,32 @@ export function nativeNotifyCallScreenVisible(): void {
  * erscheint, restliche App bleibt geschützt). No-Op im Browser.
  */
 export function nativeNotifyCallEnded(): void {
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('notify_call_ended').catch(() => {});
+    return;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.notifyCallEnded) return;
   try { api.notifyCallEnded(); } catch { /* ignore */ }
+}
+
+/**
+ * Aufgabe 497s: Auf Tauri-Android werden eingehende Anruf-Ereignisse, die beim
+ * Kaltstart über das Antippen der Anruf-Benachrichtigung entstehen
+ * (callIncoming/callAccepted/callRejected), nativ gepuffert, bis das Frontend
+ * seine window-Hörer registriert hat. Diese Funktion gibt der Hülle das
+ * „bin bereit"-Signal und spült die gepufferten Ereignisse nach.
+ *
+ * Per setTimeout(0) verzögert, damit sie ERST läuft, nachdem alle Mount-Effekte
+ * (use-p2p-handlers für call-incoming, App.tsx für call-accepted/-rejected) ihre
+ * Hörer angehängt haben — sonst feuerten die nachgespülten window-Events ins
+ * Leere. No-Op außerhalb von Tauri-Android.
+ */
+export function flushNativeColdStartCalls(): void {
+  if (!hasTauriAndroidShell()) return;
+  setTimeout(() => {
+    void invokeNativePlugin<void>('drain_pending_call_events').catch(() => {});
+  }, 0);
 }
 
 // ── Hardware-Keystore (Aufgabe 1074b; Tauri-Android-Pfad 497o) ────────────────

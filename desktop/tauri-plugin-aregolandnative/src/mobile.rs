@@ -83,6 +83,12 @@ struct SetWeatherWidgetLocationPayload {
     location_json: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CallerNamePayload {
+    name: String,
+}
+
 impl<R: Runtime> AregolandNative<R> {
     pub fn shell_info(&self) -> crate::Result<Option<ShellInfo>> {
         let info: ShellInfo = self.0.run_mobile_plugin("shellInfo", ())?;
@@ -211,6 +217,46 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn refresh_weather_widget(&self) -> crate::Result<()> {
         self.0
             .run_mobile_plugin::<serde_json::Value>("refreshWeatherWidget", ())?;
+        Ok(())
+    }
+
+    // ── Anruf (Aufgabe 497s) ──────────────────────────────────────────────────
+
+    pub fn start_ringtone(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("startRingtone", ())?;
+        Ok(())
+    }
+
+    pub fn stop_ringtone(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("stopRingtone", ())?;
+        Ok(())
+    }
+
+    pub fn set_incoming_caller_name(&self, name: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "setIncomingCallerName",
+            CallerNamePayload { name },
+        )?;
+        Ok(())
+    }
+
+    pub fn notify_call_screen_visible(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("notifyCallScreenVisible", ())?;
+        Ok(())
+    }
+
+    pub fn notify_call_ended(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("notifyCallEnded", ())?;
+        Ok(())
+    }
+
+    pub fn drain_pending_call_events(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("drainPendingCallEvents", ())?;
         Ok(())
     }
 }

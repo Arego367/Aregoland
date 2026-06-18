@@ -95,6 +95,7 @@ import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { mountCloudShareHost, unmountCloudShareHost } from "@/app/lib/cloud-share-host";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
+import { flushNativeColdStartCalls } from "@/app/lib/native/bridge";
 import {
   ensureRootFolderOnStart as ensureDesktopRootFolderOnStart,
   isTauri as isAregolandDesktop,
@@ -1309,6 +1310,10 @@ export default function App() {
     };
     window.addEventListener('aregolandnative:call-accepted', onAccepted);
     window.addEventListener('aregolandnative:call-rejected', onRejected);
+    // 497s: Jetzt, da die Anruf-Hörer (hier + use-p2p-handlers für call-incoming)
+    // stehen, der Tauri-Hülle „bereit" melden — gepufferte Kaltstart-Anruf-Events
+    // (Antippen der Anruf-Benachrichtigung bei beendeter App) werden nachgespült.
+    flushNativeColdStartCalls();
     return () => {
       window.removeEventListener('aregolandnative:call-accepted', onAccepted);
       window.removeEventListener('aregolandnative:call-rejected', onRejected);

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Anruf-Ressourcen (Aufgabe 497s, Deckblatt 497). Portiert aus der alten Kotlin-
+  Huelle (android/.../res/values/strings.xml, Aufgaben 84b/440f/440y/440am/448ab).
+  Liegt im Plugin-Modul; der Resource-Merge zieht die Strings ins generierte
+  App-Projekt (gen/android), KEIN Eingriff dort (CEO 497g/497j B). Nur de-Locale
+  (KZ-Regel: neue UI-Strings nur Deutsch). aregoland_blue liegt bereits in
+  weather_widget.xml — hier nicht doppeln.
+-->
+<resources>
+    <!-- Anruf-Benachrichtigungskanal -->
+    <string name="call_channel_name">Anrufe</string>
+    <string name="call_channel_desc">Klingelt bei eingehenden Anrufen — auch auf dem Sperrbildschirm.</string>
+
+    <!-- Eingehender-Anruf-Benachrichtigung + Sperrbildschirm-Deckblatt -->
+    <string name="call_incoming_title">Eingehender Anruf</string>
+    <string name="call_incoming_title_video">Eingehender Videoanruf</string>
+    <string name="call_incoming_video_label">Videoanruf</string>
+    <string name="call_incoming_audio_label">Sprachanruf</string>
+    <string name="call_accept">Annehmen</string>
+    <string name="call_decline">Ablehnen</string>
+    <string name="call_decline_message">Mit Nachricht ablehnen</string>
+    <string name="call_locked_hint">Annehmen oder ablehnen — ohne das Gerät zu entsperren.</string>
+    <string name="call_connecting">Verbindung wird aufgebaut …</string>
+</resources>

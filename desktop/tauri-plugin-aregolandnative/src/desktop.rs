@@ -118,4 +118,31 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn refresh_weather_widget(&self) -> crate::Result<()> {
         Ok(())
     }
+
+    // Anruf gibt es nur auf Android (Klingelton/Sperrbildschirm/FCM). Auf Desktop
+    // No-Op — das Frontend ruft diese Befehle nie auf (es prüft vorher
+    // hasTauriAndroidShell()). Die Stubs müssen nur sauber kompilieren.
+    pub fn start_ringtone(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn stop_ringtone(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn set_incoming_caller_name(&self, _name: String) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn notify_call_screen_visible(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn notify_call_ended(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn drain_pending_call_events(&self) -> crate::Result<()> {
+        Ok(())
+    }
 }
