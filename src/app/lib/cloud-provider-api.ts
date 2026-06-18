@@ -10,6 +10,7 @@
  * Storage-Roundtrip läuft über den Server-Proxy (`/user-cloud-proxy/*`).
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { decryptCloudName } from '@/app/lib/cloud-crypto';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -78,11 +79,34 @@ async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
   return data;
 }
 
+// 492: Die „genutzt in Ordnern"-Referenzen tragen den Ordner-Namen
+// verschlüsselt (`enc:wn1:…`, Server sieht nur Ciphertext). Beim Lesen den
+// Klartext herstellen, sonst zeigt das Wallet-Sheet den langen Ciphertext-Blob
+// (überläuft den Dialog). Schlägt die Entschlüsselung fehl (fremdes Gerät ohne
+// Master-Key), bleibt ein Schloss-Symbol statt Crash — wie in cloud-api.ts.
+const LOCKED_NAME = '🔒';
+
+async function decryptFolderRefName(owner: string, stored: string): Promise<string> {
+  if (!stored) return stored;
+  try {
+    return await decryptCloudName(owner, stored);
+  } catch {
+    return LOCKED_NAME;
+  }
+}
+
 export async function listProviderAccounts(owner: string): Promise<CloudProviderListResponse> {
   const res = await fetch(`${BASE}/user-cloud-provider`, {
     headers: { 'x-aregoland-id': owner },
   });
-  return await jsonOrThrow(res, 'listProviderAccounts') as CloudProviderListResponse;
+  const data = await jsonOrThrow(res, 'listProviderAccounts') as CloudProviderListResponse;
+  await Promise.all(data.accounts.map(async (a) => {
+    if (!a.folders) return;
+    a.folders = await Promise.all(a.folders.map(async (f) => ({
+      ...f, name: await decryptFolderRefName(owner, f.name),
+    })));
+  }));
+  return data;
 }
 
 export async function getOAuthConfig(): Promise<OAuthConfig> {

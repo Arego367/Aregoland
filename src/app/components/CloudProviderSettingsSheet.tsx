@@ -456,7 +456,7 @@ export function CloudProviderSettingsSheet({
                     <span className="flex flex-wrap gap-1">
                       <span className="sr-only">{t('cloud.providers.usedInFolders')}</span>
                       {a.folders.map((f) => (
-                        <span key={f.folder_id} className="bg-gray-800 border border-gray-700 text-gray-300 rounded px-1.5 py-0.5">
+                        <span key={f.folder_id} className="bg-gray-800 border border-gray-700 text-gray-300 rounded px-1.5 py-0.5 max-w-full break-all">
                           {f.name || t('cloud.providers.unnamedFolder')}
                         </span>
                       ))}
