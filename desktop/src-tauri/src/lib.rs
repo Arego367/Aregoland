@@ -163,6 +163,12 @@ fn desktop_delete_file(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Fenster-Größe + -Position über App-Neustarts merken (Aufgabe 491).
+        // Der offizielle window-state-Plugin speichert beim Beenden
+        // Größe/Position/Maximiert-Status und stellt sie beim nächsten Start
+        // wieder her — sonst öffnet Tauri jedes Mal mit den Default-Maßen aus
+        // tauri.conf.json.
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
             let initial = read_persisted_root(&app.handle());
             app.manage(RootFolderState(Mutex::new(initial)));
