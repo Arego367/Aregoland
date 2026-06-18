@@ -12,9 +12,13 @@
  * LÖSUNG: In der nativen Hülle laufen die HTTP-Anfragen über den NATIVEN
  * HTTP-Client statt über WebView-`fetch` — damit greift KEINE Browser-CORS-Policy
  * und es braucht GAR KEIN CORS am Bucket.
- *   • Desktop/Windows (Tauri): Rust-`reqwest` über das `native_http_request`-Command.
- *   • Android: `HttpURLConnection` über `window.AregoNative.httpRequest` (asynchron,
- *     Antwort als `aregolandnative:http-response`-Event).
+ *   • Tauri (PC + Android, Deckblatt 497): Rust-`reqwest` über das
+ *     `native_http_request`-Command — dieselbe Hülle, dasselbe Command auf allen
+ *     Tauri-Plattformen. `isTauri()` greift vor dem Android-Fallback, der nativen
+ *     HTTP-Pfad der Tauri-Android-Brücke (497n) deckt dieser Tauri-Zweig also mit ab.
+ *   • Alte Kotlin-APK (Fallback): `HttpURLConnection` über
+ *     `window.AregoNative.httpRequest` (asynchron, Antwort als
+ *     `aregolandnative:http-response`-Event).
  *
  * Im reinen Browser ist {@link isNativeHttpAvailable} `false` — der Aufrufer fällt
  * dann auf WebView-`fetch` zurück (CORS nötig, der Randfall aus 486v).

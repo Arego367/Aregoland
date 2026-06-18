@@ -12,6 +12,7 @@ import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { loadNotifSettings } from '@/app/lib/notif-settings';
 import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { armedQuietWindows } from '@/app/lib/quiet-hours';
+import { isTauri } from '@/app/lib/tauri-bridge';
 
 /** Event, das eine erneute Push-Registrierung anstößt, wenn der Nutzer die
  *  Benachrichtigungs-Einstellungen ändert (459f). */
@@ -121,7 +122,71 @@ declare global {
   }
 }
 
+// ── Tauri-IPC-Brücke (Aufgabe 497n) ──────────────────────────────────────────
+//
+// Die native Android-Hülle zieht von der Kotlin-Eigenbau-WebView auf Tauri um
+// (Deckblatt 497). Die JS-zu-Native-Brücke `window.AregoNative` wird dabei durch
+// Tauri-IPC abgelöst — die nativen Funktionen leben künftig in einem eigenen
+// Tauri-Plugin (`plugin:aregolandnative|*`, Rust+Kotlin; CEO 497g/497j B). Drei
+// Laufzeit-Welten teilen sich denselben live geladenen Web-Code:
+//
+//   • Tauri-Android  → Tauri-Plugin (dieser Pfad, sobald das Plugin steht)
+//   • alte Kotlin-APK → window.AregoNative (Fallback, bleibt für die noch
+//                       installierte Eigenbau-Hülle; Rückfall-Plan aus 497)
+//   • Browser/PWA + PC-Tauri → kein Android-Shell (getShellInfo() == null)
+//
+// Tauri-`invoke` ist asynchron; die bestehende `getShellInfo()`-API ist synchron
+// und hat viele synchrone Aufrufer (Identitäts-/Version-/Sicherheits-Logik). Damit
+// die nicht alle async werden müssen, wird die ShellInfo EINMALIG beim App-Start
+// über `initNativeBridge()` geholt und gecacht; `getShellInfo()` liest danach den
+// Cache synchron. Nur das Android-Tauri-Plugin meldet `platform: 'android'` — PC-
+// Tauri liefert das nicht, bleibt also (wie heute) KEIN Native-Shell.
+//
+// Sicher in jeder Welt: fehlt das Plugin (z.B. Tauri-Gerüst vor 497o), wirft
+// `invoke` und wir fallen still auf den window.AregoNative- bzw. No-Op-Pfad zurück.
+
+const TAURI_NATIVE_PLUGIN = 'aregolandnative';
+
+let tauriShellInfo: ShellInfo | null = null;
+let tauriInitDone = false;
+
+/** True, sobald initNativeBridge() ein Android-Tauri-Shell erkannt hat. */
+function hasTauriAndroidShell(): boolean {
+  return tauriShellInfo !== null;
+}
+
+async function invokeNativePlugin<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  // Dynamischer Import — Vite bündelt das Tauri-Core-Modul in einen eigenen Chunk,
+  // der im reinen Browser nie geladen wird (isTauri()-Schranke greift vorher).
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(`plugin:${TAURI_NATIVE_PLUGIN}|${command}`, args);
+}
+
+/**
+ * Einmalig beim App-Start aufrufen (main.tsx, vor dem ersten Render). Holt im
+ * Tauri-Android-Webview die ShellInfo über das native Plugin und cacht sie für
+ * die synchronen `getShellInfo()`-Aufrufer.
+ *
+ * No-Op im reinen Browser/PWA (isTauri() == false) und in PC-Tauri (das Plugin
+ * meldet dort kein `platform: 'android'`). Wirft nie — ein fehlendes Plugin
+ * (Tauri-Gerüst vor dem Brücken-Plugin) lässt das Shell schlicht „nicht nativ".
+ */
+export async function initNativeBridge(): Promise<void> {
+  if (tauriInitDone) return;
+  tauriInitDone = true;
+  if (!isTauri()) return;
+  try {
+    const info = await invokeNativePlugin<ShellInfo | null>('shell_info');
+    if (info && info.platform === 'android') tauriShellInfo = info;
+  } catch {
+    // Plugin (noch) nicht vorhanden oder PC-Tauri ohne Mobil-Plugin → kein Shell.
+  }
+}
+
 export function getShellInfo(): ShellInfo | null {
+  // Tauri-Android: gecachte ShellInfo aus initNativeBridge() (synchron).
+  if (tauriShellInfo) return tauriShellInfo;
+  // Fallback: alte Kotlin-WebView (synchrones JS-Interface).
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.getShellInfo) return null;
   try {
@@ -281,6 +346,12 @@ export function nativeSetIncomingMessageContent(title: string, body: string, cha
  * — nur Zeitfenster + Wochentage, keine Kontakte. No-Op im Browser.
  */
 export function nativeSetQuietHours(windowsJson: string): void {
+  // Tauri-Android: über das native Plugin spiegeln (fire-and-forget — der
+  // FCM-Dienst liest die gespiegelten Werte erst beim nächsten Wecksignal).
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('set_quiet_hours', { windowsJson }).catch(() => {});
+    return;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.setQuietHours) return;
   try { api.setQuietHours(windowsJson); } catch { /* ignore */ }
@@ -292,6 +363,10 @@ export function nativeSetQuietHours(windowsJson: string): void {
  * eine Anruf-/Nachrichten-Benachrichtigung zeigt. No-Op im Browser.
  */
 export function nativeSetNotifPrefs(prefsJson: string): void {
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('set_notif_prefs', { prefsJson }).catch(() => {});
+    return;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.setNotifPrefs) return;
   try { api.setNotifPrefs(prefsJson); } catch { /* ignore */ }
@@ -409,6 +484,13 @@ function bufferToBase64Url(bytes: Uint8Array): string {
  * Aufrufer sehen nur „opened" / „failed" ueber den Boolean-Rueckgabewert.
  */
 export function openPlayStore(): boolean {
+  // Tauri-Android: native Brücke feuert den `market://`-Intent. invoke ist async;
+  // wir feuern und melden optimistisch „geöffnet" (wie der window.open-Pfad auch
+  // keinen echten Erfolg zurückmelden kann).
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<boolean>('open_play_store').catch(() => {});
+    return true;
+  }
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (api?.openPlayStore) {
     try { return !!api.openPlayStore(); } catch { return false; }
