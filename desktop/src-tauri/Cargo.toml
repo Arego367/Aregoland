@@ -1,6 +1,6 @@
 [package]
 name = "aregoland-desktop"
-version = "0.4.1"
+version = "0.4.2"
 description = "Aregoland Desktop — Tauri-Wrapper mit lokalem Wolke-Adapter (Aufgabe 1227a)"
 authors = ["Aregoland <hallo@aregoland.de>"]
 edition = "2021"
