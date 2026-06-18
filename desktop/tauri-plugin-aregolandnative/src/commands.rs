@@ -142,3 +142,27 @@ pub(crate) fn read_media_item_bytes<R: Runtime>(
 ) -> Result<MediaBytesResult> {
     app.aregolandnative().read_media_item_bytes(uri)
 }
+
+// ── Wetter-Widget (Aufgabe 497aq) ─────────────────────────────────────────────
+//
+// Homescreen-AppWidget über die Tauri-Brücke. Das Widget hat keinen localStorage-
+// Zugriff — das Frontend spiegelt den aktiven Standort als JSON in app-private
+// SharedPreferences, der WeatherWidgetProvider rendert von dort und holt Open-Meteo
+// selbst (direkt vom Gerät, kein Server — eiserne Regel). Tauri übersetzt das
+// JS-camelCase-Argument {locationJson} -> location_json. Desktop -> No-Op.
+
+/// Spiegelt den aktiven Wetter-Standort (JSON) in app-private SharedPreferences;
+/// leerer String entfernt ihn. Der Provider rendert von dort und holt Open-Meteo.
+#[tauri::command]
+pub(crate) fn set_weather_widget_location<R: Runtime>(
+    app: AppHandle<R>,
+    location_json: String,
+) -> Result<()> {
+    app.aregolandnative().set_weather_widget_location(location_json)
+}
+
+/// Stößt ein sofortiges Update aller installierten Wetter-Widgets an.
+#[tauri::command]
+pub(crate) fn refresh_weather_widget<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().refresh_weather_widget()
+}

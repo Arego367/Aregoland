@@ -77,6 +77,12 @@ struct ReadMediaPayload {
     uri: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetWeatherWidgetLocationPayload {
+    location_json: String,
+}
+
 impl<R: Runtime> AregolandNative<R> {
     pub fn shell_info(&self) -> crate::Result<Option<ShellInfo>> {
         let info: ShellInfo = self.0.run_mobile_plugin("shellInfo", ())?;
@@ -190,5 +196,21 @@ impl<R: Runtime> AregolandNative<R> {
             .0
             .run_mobile_plugin("readMediaItemBytes", ReadMediaPayload { uri })?;
         Ok(r)
+    }
+
+    // ── Wetter-Widget (Aufgabe 497aq) ─────────────────────────────────────────
+
+    pub fn set_weather_widget_location(&self, location_json: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "setWeatherWidgetLocation",
+            SetWeatherWidgetLocationPayload { location_json },
+        )?;
+        Ok(())
+    }
+
+    pub fn refresh_weather_widget(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("refreshWeatherWidget", ())?;
+        Ok(())
     }
 }

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aregoland-Wetter-Widget (Aufgabe 1311).
+  Reines RemoteViews-kompatibles Layout — LinearLayout + TextView reichen,
+  Vektor-Drawables und ConstraintLayout sind in AppWidgets nicht erlaubt.
+
+  Inhalt von oben nach unten:
+   - grosses Wetter-Emoji (Sonne/Wolke/Regen ...)
+   - grosse Temperatur ("21°")
+   - Stadt-Name (klein)
+   - Aktualisiert-um-Zeit (sehr klein)
+
+  Im Leerzustand (kein Standort) wird per RemoteViews der gleiche
+  Container mit Aufruf-Text ueberschrieben (siehe WeatherWidgetProvider).
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/weather_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:gravity="center"
+              android:background="@drawable/weather_widget_background"
+              android:padding="12dp">
+
+    <TextView
+        android:id="@+id/weather_widget_icon"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="🌡️"
+        android:textSize="32sp"
+        android:contentDescription="@string/weather_widget_icon_desc" />
+
+    <TextView
+        android:id="@+id/weather_widget_temp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="—"
+        android:textColor="@color/white"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/weather_widget_place"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="@string/weather_widget_setup"
+        android:textColor="@color/white"
+        android:textSize="13sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+
+    <TextView
+        android:id="@+id/weather_widget_updated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text=""
+        android:textColor="@color/white"
+        android:textSize="10sp"
+        android:alpha="0.75" />
+
+</LinearLayout>

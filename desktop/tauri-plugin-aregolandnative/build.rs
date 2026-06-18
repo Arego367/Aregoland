@@ -24,6 +24,8 @@ const COMMANDS: &[&str] = &[
     "enable_photo_backup",
     "disable_photo_backup",
     "read_media_item_bytes",
+    "set_weather_widget_location",
+    "refresh_weather_widget",
 ];
 
 fn main() {

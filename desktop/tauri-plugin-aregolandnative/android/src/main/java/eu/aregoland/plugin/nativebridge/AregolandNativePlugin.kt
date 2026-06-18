@@ -22,6 +22,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import com.google.firebase.messaging.FirebaseMessaging
+import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
 
 /**
  * Native Android-Brücke als Tauri-Plugin (Aufgabe 497y, Deckblatt 497).
@@ -72,6 +73,11 @@ class EnablePhotoBackupArgs {
 @InvokeArg
 class ReadMediaArgs {
     var uri: String? = null
+}
+
+@InvokeArg
+class WeatherWidgetLocationArgs {
+    var locationJson: String? = null
 }
 
 @TauriPlugin(
@@ -441,6 +447,41 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(JSObject().put("base64", base64))
         } catch (t: Throwable) {
             Log.w(TAG, "readMediaItemBytes failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    // ── Wetter-Widget (Aufgabe 497aq) ────────────────────────────────────────
+    //
+    // Homescreen-AppWidget ([WeatherWidgetProvider]). Das Widget hat keinen
+    // Zugriff auf localStorage der WebView — das Frontend spiegelt den aktiven
+    // Standort als JSON in app-private SharedPreferences, der Provider rendert
+    // von dort und holt Open-Meteo selbst (direkt vom Gerät, kein Server —
+    // eiserne Regel). setWeatherWidgetLocation legt den Standort ab (leer/null
+    // entfernt ihn), refreshWeatherWidget stößt ein sofortiges Update aller
+    // installierten Widgets an (z.B. nach Pull-to-refresh im Web).
+
+    /** Aktiven Standort (JSON) in SharedPreferences spiegeln; leer/null entfernt ihn. */
+    @Command
+    fun setWeatherWidgetLocation(invoke: Invoke) {
+        val args = invoke.parseArgs(WeatherWidgetLocationArgs::class.java)
+        try {
+            WeatherWidgetProvider.saveLocation(activity.applicationContext, args.locationJson)
+            invoke.resolve()
+        } catch (t: Throwable) {
+            Log.w(TAG, "setWeatherWidgetLocation failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** Sofortiges Refresh aller installierten Wetter-Widgets. */
+    @Command
+    fun refreshWeatherWidget(invoke: Invoke) {
+        try {
+            WeatherWidgetProvider.requestUpdate(activity.applicationContext)
+            invoke.resolve()
+        } catch (t: Throwable) {
+            Log.w(TAG, "refreshWeatherWidget failed", t)
             invoke.reject(t.message ?: t.javaClass.simpleName)
         }
     }

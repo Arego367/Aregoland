@@ -69,5 +69,31 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!--
+          Wetter-Widget (Aufgabe 497aq). Homescreen-AppWidget; liest den aktiven
+          Standort aus app-privaten SharedPreferences (von der WebView über den
+          Plugin-Befehl setWeatherWidgetLocation gefüllt), holt Open-Meteo direkt
+          vom Gerät — kein Aregoland-Server/-Proxy (eiserne Regel). Provider liegt
+          im Plugin-Paket; der Manifest-Merge zieht Receiver + provider-XML +
+          Layouts ins App-Projekt (gen/android), kein Eingriff dort.
+
+          exported=true ist für AppWidget-Receiver Pflicht. Im Intent-Filter NUR
+          die System-Action APPWIDGET_UPDATE — keine eigene Refresh-Action, sonst
+          könnte jede Fremd-App Widget-Refreshs (und Open-Meteo-Abrufe) auslösen.
+          Der App-interne Refresh läuft über den direkten Aufruf requestUpdate()
+          (Plugin-Brücke), nicht über einen Broadcast (Audit 113/3.16).
+        -->
+        <receiver
+            android:name="eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider"
+            android:exported="true"
+            android:label="@string/weather_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_widget_info" />
+        </receiver>
     </application>
 </manifest>

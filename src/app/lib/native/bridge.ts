@@ -105,6 +105,11 @@ interface NativeBridgeApi {
   // WebView-fetch und unterliegen NICHT der Browser-CORS-Policy. Siehe
   // `src/app/lib/native/http.ts`.
   httpRequest?(requestId: string, method: string, url: string, headersJson: string, bodyB64: string | null): void;
+  // Aufgabe 1311: Homescreen-Wetter-Widget. Aktiven Standort (JSON) in app-private
+  // SharedPreferences spiegeln (leer = entfernen) bzw. ein sofortiges Widget-Refresh
+  // anstoßen. Das Widget hat keinen localStorage-Zugriff, daher der Hand-over.
+  setWeatherWidgetLocation?(locationJson: string): void;
+  refreshWeatherWidget?(): void;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
@@ -661,5 +666,44 @@ export function requestNativePlayIntegrityToken(nonce: Uint8Array): PlayIntegrit
     ageMs: typeof parsed.ageMs === 'number' ? parsed.ageMs : null,
     error: null,
   };
+}
+
+// ── Wetter-Widget (Aufgabe 1311; Tauri-Android-Pfad 497aq) ────────────────────
+//
+// Homescreen-AppWidget. Das Widget hat keinen localStorage-Zugriff — die WebView
+// spiegelt den aktiven Standort als JSON in app-private SharedPreferences, der
+// native WeatherWidgetProvider rendert von dort und holt Open-Meteo selbst
+// (direkt vom Gerät, kein Server — eiserne Regel). Drei Laufzeit-Welten, gleicher
+// Web-Code (siehe Tauri-IPC-Block oben):
+//   • Tauri-Android  → Tauri-Plugin (`plugin:aregolandnative|*_weather_widget*`),
+//                       async fire-and-forget (invoke ist async, kein Rückgabewert
+//                       nötig — das Widget rendert eigenständig).
+//   • alte Kotlin-APK → window.AregoNative (synchrones JS-Interface, Fallback).
+//   • Browser/PWA + PC-Tauri → kein Widget (No-Op).
+
+/**
+ * Spiegelt den aktiven Wetter-Standort (JSON) an die native Hülle, die ihn in
+ * app-private SharedPreferences ablegt; leerer String entfernt ihn. No-Op im
+ * Browser/auf Plattformen ohne Widget.
+ */
+export function nativeSetWeatherWidgetLocation(locationJson: string): void {
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('set_weather_widget_location', { locationJson }).catch(() => {});
+    return;
+  }
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.setWeatherWidgetLocation) return;
+  try { api.setWeatherWidgetLocation(locationJson); } catch { /* ignore */ }
+}
+
+/** Stößt ein sofortiges Refresh aller installierten Wetter-Widgets an. No-Op im Browser. */
+export function nativeRefreshWeatherWidget(): void {
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('refresh_weather_widget').catch(() => {});
+    return;
+  }
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.refreshWeatherWidget) return;
+  try { api.refreshWeatherWidget(); } catch { /* ignore */ }
 }
 

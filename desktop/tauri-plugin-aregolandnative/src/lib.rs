@@ -79,6 +79,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::enable_photo_backup,
             commands::disable_photo_backup,
             commands::read_media_item_bytes,
+            commands::set_weather_widget_location,
+            commands::refresh_weather_widget,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

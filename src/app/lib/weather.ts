@@ -26,43 +26,30 @@ const STORAGE_AIR_CACHE_PREFIX = 'aregoland_air_cache_';
 const STORAGE_MARINE_CACHE_PREFIX = 'aregoland_marine_cache_';
 const STORAGE_CLIMATE_CACHE_PREFIX = 'aregoland_climate_cache_';
 
-// ── Native-Widget-Brücke (Aufgabe 1311) ────────────────────────────────────
+// ── Native-Widget-Brücke (Aufgabe 1311; Tauri-Android-Pfad 497aq) ───────────
 // Wenn die App in der nativen Hülle läuft, pflegt sie ein Homescreen-Widget.
 // Das Widget hat keinen Zugriff auf localStorage — wir schicken den aktiven
-// Standort als JSON an die NativeBridge, dort landet er in SharedPreferences,
-// und der WeatherWidgetProvider rendert von dort.
+// Standort als JSON an die native Brücke, dort landet er in SharedPreferences,
+// und der WeatherWidgetProvider rendert von dort. Die Brücke routet selbst
+// zwischen Tauri-Android-Plugin und der alten Kotlin-Hülle (window.AregoNative)
+// und ist im Browser/PC-Tauri ein No-Op.
 
-interface AregoNativeWeatherWidget {
-  setWeatherWidgetLocation?: (json: string) => void;
-  refreshWeatherWidget?: () => void;
-}
-
-function nativeWidget(): AregoNativeWeatherWidget | null {
-  if (typeof window === 'undefined') return null;
-  const api = (window as unknown as { AregoNative?: AregoNativeWeatherWidget }).AregoNative;
-  return api ?? null;
-}
+import { nativeSetWeatherWidgetLocation, nativeRefreshWeatherWidget } from '@/app/lib/native/bridge';
 
 function pushWidgetActiveLocation(): void {
-  const api = nativeWidget();
-  if (!api?.setWeatherWidgetLocation) return;
   const loc = getActiveLocation();
-  try {
-    if (!loc) {
-      api.setWeatherWidgetLocation('');
-      return;
-    }
-    api.setWeatherWidgetLocation(
-      JSON.stringify({
-        name: loc.name,
-        latitude: loc.latitude,
-        longitude: loc.longitude,
-        timezone: loc.timezone,
-      }),
-    );
-  } catch (err) {
-    console.warn('[weather] setWeatherWidgetLocation failed', err);
+  if (!loc) {
+    nativeSetWeatherWidgetLocation('');
+    return;
   }
+  nativeSetWeatherWidgetLocation(
+    JSON.stringify({
+      name: loc.name,
+      latitude: loc.latitude,
+      longitude: loc.longitude,
+      timezone: loc.timezone,
+    }),
+  );
 }
 
 /** Standort-Eintrag im lokalen Speicher. */
@@ -595,7 +582,7 @@ function saveCachedSnapshot(locationId: string, snap: WeatherSnapshot): void {
   // ebenfalls refreshen — es macht seinen eigenen Open-Meteo-Aufruf, wir
   // teilen ihm nur „neuer Datenstand verfuegbar" mit.
   if (locationId === getActiveLocationId()) {
-    nativeWidget()?.refreshWeatherWidget?.();
+    nativeRefreshWeatherWidget();
   }
 }
 

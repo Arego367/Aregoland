@@ -107,4 +107,15 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn read_media_item_bytes(&self, _uri: String) -> crate::Result<MediaBytesResult> {
         Err(Error::Other("photo_backup_unavailable".into()))
     }
+
+    // Wetter-Widget gibt es nur auf Android (Homescreen-AppWidget). Auf Desktop
+    // No-Op — das Frontend ruft diese Befehle nie auf (es prüft vorher
+    // hasTauriAndroidShell()). Die Stubs müssen nur sauber kompilieren.
+    pub fn set_weather_widget_location(&self, _location_json: String) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn refresh_weather_widget(&self) -> crate::Result<()> {
+        Ok(())
+    }
 }

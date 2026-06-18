@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Wetter-Widget — breite Variante (≥3 Zellen breit, niedrig). Links aktueller
+  Zustand, rechts Stunden-Verlauf (4 Spalten). Aufgabe 411 (Widget 1x1..4x4).
+  Reines RemoteViews-Layout: nur LinearLayout + TextView.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/weather_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="horizontal"
+              android:gravity="center_vertical"
+              android:background="@drawable/weather_widget_background"
+              android:padding="12dp">
+
+    <!-- Aktueller Zustand -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:layout_marginEnd="12dp">
+
+        <TextView
+            android:id="@+id/wide_emoji"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🌡️"
+            android:textSize="30sp"
+            android:contentDescription="@string/weather_widget_icon_desc" />
+
+        <TextView
+            android:id="@+id/wide_temp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="—"
+            android:textColor="@color/white"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/wide_place"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/weather_widget_setup"
+            android:textColor="@color/white"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+    </LinearLayout>
+
+    <!-- Stunden-Verlauf -->
+    <LinearLayout
+        android:id="@+id/wide_hourly"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/wide_h0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/wide_h0_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/white" android:textSize="11sp" android:alpha="0.85" />
+            <TextView android:id="@+id/wide_h0_emoji" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="16sp" />
+            <TextView android:id="@+id/wide_h0_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/white" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/wide_h1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/wide_h1_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/white" android:textSize="11sp" android:alpha="0.85" />
+            <TextView android:id="@+id/wide_h1_emoji" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="16sp" />
+            <TextView android:id="@+id/wide_h1_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/white" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/wide_h2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/wide_h2_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/white" android:textSize="11sp" android:alpha="0.85" />
+            <TextView android:id="@+id/wide_h2_emoji" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="16sp" />
+            <TextView android:id="@+id/wide_h2_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/white" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/wide_h3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/wide_h3_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/white" android:textSize="11sp" android:alpha="0.85" />
+            <TextView android:id="@+id/wide_h3_emoji" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="16sp" />
+            <TextView android:id="@+id/wide_h3_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/white" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+</LinearLayout>

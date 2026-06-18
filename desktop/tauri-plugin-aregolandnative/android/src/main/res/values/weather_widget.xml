@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Wetter-Widget-Ressourcen (Aufgabe 497aq, Deckblatt 497). Portiert aus der
+  alten Kotlin-Hülle (android/.../res/values/{strings,colors}.xml, Aufgabe 1311).
+  Liegt im Plugin-Modul; der Resource-Merge zieht Strings + Farben ins
+  generierte App-Projekt (gen/android), KEIN Eingriff dort (CEO 497g/497j B).
+  Die Strings sind die deutschen UI-Texte des Widgets (nur de-Locale, KZ-Regel).
+  Die Farben spiegeln das Aregoland-Blau-Widget-Design der Vorlage; sollte das
+  App-Projekt eine Farbe gleichen Namens definieren, gewinnt der App-Wert beim
+  Merge (kein Konflikt).
+-->
+<resources>
+    <!-- Wetter-Widget-Texte -->
+    <string name="weather_widget_label">Aregoland-Wetter</string>
+    <string name="weather_widget_description">Wetter am Heimat-Standort — Privacy-First, keine Werbung.</string>
+    <string name="weather_widget_setup">Standort wählen</string>
+    <string name="weather_widget_icon_desc">Wetter-Symbol</string>
+    <string name="weather_widget_loading">Lädt …</string>
+    <string name="weather_widget_offline">Keine Verbindung</string>
+    <string name="weather_widget_today">Heute</string>
+
+    <!-- Widget-Farben (RemoteViews referenzieren @color/…) -->
+    <color name="aregoland_blue">#1D4ED8</color>
+    <color name="white">#FFFFFF</color>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aregoland-Wetter-Widget — Provider-Konfiguration (Aufgabe 1311).
+  updatePeriodMillis = 1.800.000 ms (30 Minuten). Android erzwingt sowieso
+  ein Minimum von 30 Min fuer AppWidget-Update-Triggers; der Provider
+  triggert zusaetzlich beim Klick und beim Push aus der App.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+                    android:minWidth="40dp"
+                    android:minHeight="40dp"
+                    android:minResizeWidth="40dp"
+                    android:minResizeHeight="40dp"
+                    android:maxResizeWidth="400dp"
+                    android:maxResizeHeight="400dp"
+                    android:targetCellWidth="2"
+                    android:targetCellHeight="2"
+                    android:updatePeriodMillis="1800000"
+                    android:initialLayout="@layout/weather_widget"
+                    android:previewLayout="@layout/weather_widget"
+                    android:resizeMode="horizontal|vertical"
+                    android:widgetCategory="home_screen"
+                    android:description="@string/weather_widget_description" />
