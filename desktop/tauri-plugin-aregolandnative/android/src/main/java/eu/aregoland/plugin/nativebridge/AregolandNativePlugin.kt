@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -89,13 +90,40 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    // Einmal pro Prozess berechnetes Root-Signal (Aufgabe 497r). Der Check liest
+    // Dateipfade/Build-Tags und ruft `which su` — nicht jedes Mal neu ausführen.
+    private val rooted: Boolean by lazy { RootDetector.isDeviceRooted() }
+
     /**
-     * Plugin-Lifecycle: sobald die WebView lädt, den FCM-Broadcast-Empfänger
+     * Plugin-Lifecycle: sobald die WebView lädt, zuerst die Root-Detection
+     * (Aufgabe 497r — harter Block der nativen Hülle wie die alte Kotlin-Hülle:
+     * gerootetes Gerät -> app.aregoland.eu im System-Browser öffnen und Activity
+     * beenden, der Web-Pfad bleibt offen). Sonst den FCM-Broadcast-Empfänger
      * registrieren. Idempotent über das App-Leben (Tauri lädt eine WebView);
      * nicht abgemeldet — der Empfänger lebt mit dem App-Prozess.
      */
     override fun load(webView: WebView) {
         super.load(webView)
+        if (rooted) {
+            Log.w(TAG, "Root erkannt — native Hülle wird beendet, Browser-Fallback")
+            try {
+                Toast.makeText(
+                    activity.applicationContext,
+                    "Aregoland läuft auf gerooteten Geräten nur im Browser.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (_: Throwable) {}
+            try {
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://app.aregoland.eu"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (t: Throwable) {
+                Log.w(TAG, "Browser-Fallback fehlgeschlagen", t)
+            }
+            activity.finish()
+            return
+        }
         LocalBroadcastManager.getInstance(activity.applicationContext).registerReceiver(
             fcmReceiver,
             IntentFilter().apply {
@@ -113,9 +141,12 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      *
      * Es wird NUR gemeldet, was wirklich implementiert ist: hardwareKeystore ist
      * seit 497o true (AndroidKeyStore-Befehle unten), fcmAvailable seit 497p true
-     * (FCM-Wecksignal, getFcmToken unten). playIntegrityAvailable/certPinning/
-     * rootDetected (497r) bleiben false, bis sie in ihren Schritten echt geschaltet
-     * werden.
+     * (FCM-Wecksignal, getFcmToken unten). certPinning seit 497r true
+     * (NetworkSecurityConfig, AndroidManifest -> res/xml/network_security_config.xml).
+     * rootDetected meldet den real berechneten Wert (497r) — in der Praxis false,
+     * weil gerootete Geräte schon in load() geblockt werden und die WebView/JS gar
+     * nicht erst erreichen. playIntegrityAvailable bleibt false, bis Play-Integrity
+     * in seinem eigenen Schritt geschaltet wird.
      */
     @Command
     fun shellInfo(invoke: Invoke) {
@@ -143,8 +174,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         ret.put("versionCode", versionCode)
         ret.put("fcmAvailable", true)
         ret.put("hardwareKeystore", true)
-        ret.put("rootDetected", false)
-        ret.put("certPinning", false)
+        ret.put("rootDetected", rooted)
+        ret.put("certPinning", true)
         ret.put("playIntegrityAvailable", false)
         invoke.resolve(ret)
     }

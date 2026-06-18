@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Certificate-Pinning der Tauri-Android-Hülle (Aufgabe 497r, Deckblatt 497).
+
+  1:1-Portierung der alten Kotlin-Hülle (android/app/src/main/res/xml/
+  network_security_config.xml, Aufgabe 1261d). Wird beim Android-Build über den
+  Manifest-Merge des Plugins (AndroidManifest.xml -> android:networkSecurityConfig)
+  in die App (gen/android) gemergt — KEIN Eingriff ins generierte Projekt
+  (CEO 497g/497j B). Die System-WebView von wry/Tauri lädt app.aregoland.eu über
+  den Plattform-Netzwerk-Stack und unterliegt damit diesen Pins.
+
+  Pin-Strategie (Banking-Standard mit Let's-Encrypt-Realität):
+
+  Die Hülle lädt ausschließlich app.aregoland.eu (frontendDist in tauri.conf.json,
+  live geladen). Wir pinnen daher nur diesen Host. dev.aregoland.eu hat keinen
+  Native-Build und braucht kein Pin.
+
+  TLS-Cert wird via certbot (Let's Encrypt) ausgestellt, ECDSA-Schlüssel,
+  Renewal alle ~60 Tage ohne reuse-key. Heißt: Leaf-Cert SPKI rotiert monatlich
+  — pinnen wäre selbst-zerstörerisch. Wir pinnen stattdessen die LE-ECDSA-
+  Intermediates (E5/E6/E7) plus ISRG Root X1/X2 als Rotations-Reserve. Android
+  matcht, wenn IRGENDEIN Cert der Kette IRGENDEINEN Pin trifft — die Kette endet
+  immer an einem ISRG-Root, daher sperrt sich die App auch bei Intermediate-
+  Rotation (E7 -> E8 -> …) NICHT selbst aus, MITM mit fremder Root-CA bricht ab.
+
+  Die SPKI-Hashes wurden mit OpenSSL über das jeweilige Cert-PEM berechnet
+  (sha256 über DER-encoded SubjectPublicKeyInfo, Base64).
+
+  Bezug zur Doku: 2 Mein Konto.md -> 2.9.4 Manipulations-Prüfung.
+-->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="false">app.aregoland.eu</domain>
+        <pin-set>
+            <!-- LE Intermediate E5 (ECDSA, ISRG Root X2) -->
+            <pin digest="SHA-256">NYbU7PBwV4y9J67c4guWTki8FJ+uudrXL0a4V4aRcrg=</pin>
+            <!-- LE Intermediate E6 (ECDSA, ISRG Root X2) -->
+            <pin digest="SHA-256">0Bbh/jEZSKymTy3kTOhsmlHKBB32EDu1KojrP3YfV9c=</pin>
+            <!-- LE Intermediate E7 (ECDSA, ISRG Root X1) — derzeit aktiv -->
+            <pin digest="SHA-256">y7xVm0TVJNahMr2sZydE2jQH8SquXV9yLF9seROHHHU=</pin>
+            <!-- ISRG Root X1 (LE Root, RSA, langlebig) — Reserve für Rotation -->
+            <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
+            <!-- ISRG Root X2 (LE Root, ECDSA, langlebig) — Reserve für Rotation -->
+            <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
+        </pin-set>
+    </domain-config>
+</network-security-config>

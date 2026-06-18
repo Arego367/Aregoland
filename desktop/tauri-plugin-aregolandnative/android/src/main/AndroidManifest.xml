@@ -10,8 +10,15 @@
   Die Firebase-Init-Komponenten (FirebaseInitProvider) bringt die firebase-
   messaging-AAR selbst per Manifest-Merge mit; konfiguriert über die
   String-Ressourcen in res/values/aregoland_firebase.xml.
+
+  Certificate-Pinning (Aufgabe 497r): android:networkSecurityConfig auf der
+  <application> verweist auf res/xml/network_security_config.xml (Pins für
+  app.aregoland.eu). tools:replace stellt sicher, dass unser Wert auch dann
+  greift, wenn das generierte App-Manifest (gen/android) bereits eine eigene
+  Network-Security-Config setzt — sonst bräche der Manifest-Merge mit Konflikt.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!--
       Kamera/Mikrofon für getUserMedia (Aufgabe 497q). Die WebView-Permission-
       Anfrage UND die Android-Laufzeit-Permissions erledigt die Tauri/wry-WebView
@@ -37,7 +44,9 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
-    <application>
+    <application
+        android:networkSecurityConfig="@xml/network_security_config"
+        tools:replace="android:networkSecurityConfig">
         <service
             android:name="eu.aregoland.plugin.nativebridge.AregolandFcmService"
             android:exported="false">
