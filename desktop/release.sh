@@ -93,13 +93,19 @@ log "Plattformen: linux=${build_linux} windows=${build_windows}"
 # Damit ist der Desktop immer automatisch aktuell und trägt keinen lokal
 # manipulierbaren App-Code. Ein dist-app-Build entfällt.
 
-# Schritt 2 — Icon-Set sicherstellen. Der Windows-Build braucht icon.ico;
-# das Repo hält nur die Quell-PNG. `cargo tauri icon` erzeugt das vollständige
-# Set (icon.ico, icon.icns, *.png) aus der Quell-PNG.
-if [[ "${build_windows}" == true && ! -f "${DESKTOP_DIR}/icons/icon.ico" ]]; then
-  log "icon.ico fehlt — Icon-Set aus icon.png erzeugen…"
-  ( cd "${DESKTOP_DIR}" && cargo tauri icon icons/icon.png )
-fi
+# Schritt 2 — Icon-Set IMMER frisch aus der Quell-PNG erzeugen. Der Build
+# braucht das vollständige Set (icon.ico, icon.icns, *.png); das Repo hält nur
+# die Quell-PNG (icons/icon.png). `cargo tauri icon` überschreibt die Ausgaben
+# deterministisch.
+#
+# Früher lief das nur, wenn icon.ico FEHLTE. Das war der Fehler aus Aufgabe
+# 493q: die generierten Icons sind untracked und überleben `git reset --hard`;
+# stand also noch ein Icon-Set einer früheren Version herum, übersprang der
+# Build die Neu-Erzeugung und der Installer trug das ALTE Icon — ein geändertes
+# icon.png kam nie im Release an. Jetzt jedes Mal neu erzeugen, dann passt das
+# Installer-Icon garantiert zur committeten icons/icon.png.
+log "Icon-Set aus icons/icon.png erzeugen…"
+( cd "${DESKTOP_DIR}" && cargo tauri icon icons/icon.png )
 
 # Schritt 2b — alte Installer aus den Bundle-Verzeichnissen räumen. Tauri
 # überschreibt nur die gleichnamige Datei; ein Installer einer früheren Version

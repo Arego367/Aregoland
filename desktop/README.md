@@ -41,6 +41,25 @@ Aregoland-Server (`desktop/release.sh`).
 (`*-setup.exe`, NSIS) werden via `cargo-xwin` aus Linux cross-kompiliert;
 MSI/WiX (braucht Wine) und die Linux-Bundles folgen später.
 
+Das Installer-Icon wird in `desktop/release.sh` (Schritt 2) bei JEDEM Build frisch
+aus `src-tauri/icons/icon.png` erzeugt (`cargo tauri icon`). Wer das App-Icon ändern
+will, ersetzt nur diese eine Quell-PNG — das vollständige Set (`icon.ico`/`icon.icns`/
+`*.png`) ist untracked und wird im Build regeneriert (Aufgabe 493q).
+
+### Auto-Release bei Desktop-Änderung (Aufgabe 493q)
+
+Regel für den Developer: **Bei jeder Desktop-Änderung die Version in
+`src-tauri/tauri.conf.json` um +1 heben** (und `src-tauri/Cargo.toml` mitziehen).
+Sobald die Änderung auf `main` ist, baut `.forgejo/workflows/desktop-autobuild.yml`
+automatisch: Es liest die Version, prüft per Forgejo-API, ob für `desktop-v<version>`
+schon ein Release existiert, und ruft bei einer NEUEN Version `desktop/release.sh
+desktop-v<version>` auf — derselbe signierte Build wie ein Tag-Release. Ohne
+Versions-Bump (z.B. reine Doku-Änderung unter `desktop/`) existiert das Release
+schon und es wird nichts gebaut. So baut sich „nur wenn etwas geändert werden muss"
+von selbst. Scheitert der Auto-Build, legt der Workflow ein Forgejo-Issue an (wird
+zur Developer-Aufgabe) — kein stilles Scheitern. Der installierte Selbst-Updater
+zieht das neue Release beim nächsten Start.
+
 ## Cross-Device-Pfad
 
 In 1227a deckt der Adapter nur den Single-Device-Pfad ab: die Tauri-App selbst greift auf ihren
