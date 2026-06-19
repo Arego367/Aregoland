@@ -172,6 +172,14 @@ export type DeviceSyncEvent =
   // getrennt vom Kontakt-Teilen-Zeitstempel — siehe own-profile-sync.ts).
   | { type: 'own_profile_upsert'; profile: OwnProfileSync; updatedAt: string; ts: string }
   | { type: 'own_profile_snapshot'; profile: OwnProfileSync; updatedAt: string; ts: string }
+  // Konto-Geräte-Liste (Aufgabe 506, Multi-Device Phase 1) — jedes Gerät kündigt
+  // sich selbst (deviceId + Public-Key + Hauptgerät-Marker) E2E auf dem
+  // Geräte-Sync-Kanal an, sodass jedes verknüpfte Gerät die VOLLE Liste aller
+  // Konto-Geräte kennt. Grundlage dafür, die Liste anschließend signiert an
+  // Kontakte zu teilen (Phase 2, account-devices.ts / contact-device-rosters.ts),
+  // damit ein Anruf/Chat alle Geräte erreicht. LWW via `device.updatedAt`.
+  | { type: 'account_device_announce'; device: AccountDevice; ts: string }
+  | { type: 'account_devices_snapshot'; devices: AccountDevice[]; ts: string }
   // Cloud-Zugang Geräteabgleich (Aufgabe 486k) — die Zugangsdaten der EIGENEN Cloud
   // des Nutzers (z.B. Hetzner) werden NUR P2P E2E zwischen den eigenen verknüpften
   // Geräten verteilt, NIE über den Server (Variante C, Aras' Entscheidung). Da der
@@ -201,6 +209,21 @@ export interface ContactSyncRecord {
   displayName: string;
   publicKeyJwk: JsonWebKey;
   addedAt: string;
+}
+
+/**
+ * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
+ * `deviceId` ist der Fingerabdruck von `publicKeyJwk` (siehe
+ * `deriveDeviceIdFromJwk`), darum kann jeder Empfänger die Echtheit eines
+ * Eintrags allein prüfen — er muss nur nachrechnen, dass die ID zum Schlüssel
+ * passt. `isMain` markiert das Hauptgerät. `updatedAt` (ISO, echter Änderungs-
+ * Zeitpunkt) trägt die Last-Write-Wins-Auflösung beim Zusammenführen.
+ */
+export interface AccountDevice {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  isMain: boolean;
+  updatedAt: string;
 }
 
 /**

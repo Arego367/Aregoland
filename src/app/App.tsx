@@ -88,6 +88,7 @@ import { initWorldSync } from "@/app/lib/world-sync";
 import { initChildProfileSync } from "@/app/lib/child-profile-sync";
 import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
+import { initAccountDevices } from "@/app/lib/account-devices";
 import { initCloudAccessSync } from "@/app/lib/cloud-access-sync";
 import { initSettingsSync } from "@/app/lib/settings-sync";
 import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
@@ -121,6 +122,7 @@ import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
+import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
@@ -288,6 +290,7 @@ export default function App() {
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
   // sobald es sich ändert.
   useProfileBroadcast(manager, identity?.deviceId);
+  useDeviceRosterBroadcast(manager, identity?.deviceId);
 
   // ── Verbindungen starten wenn Identität da ────────────────────────────────
   useEffect(() => {
@@ -650,7 +653,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initCloudAccessSync(); initSettingsSync(); initCloudBackupManifest(); initCloudBackupScheduler(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initCloudAccessSync(); initSettingsSync(); initCloudBackupManifest(); initCloudBackupScheduler(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP

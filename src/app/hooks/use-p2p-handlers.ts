@@ -31,6 +31,10 @@ import {
   chunkAvatar,
 } from "@/app/lib/shared-contact-profiles";
 import {
+  buildMyDeviceRosterMessage,
+  handleIncomingDeviceRoster,
+} from "@/app/lib/device-roster-share";
+import {
   addInvitation,
   removeInvitation,
   removeCalendarPending,
@@ -389,6 +393,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         flushPendingAbsence(roomId);
         flushPendingWelcome(roomId);
         flushProfileShare(roomId);
+        flushDeviceRoster(roomId);
       }
     });
 
@@ -440,6 +445,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           );
         }
       }
+    }
+
+    // 506 (Phase 2): Beim (Re-)Connect dem Kontakt die eigene Konto-Geräte-Liste
+    // nachreichen, damit er nach Offline-Phasen alle Geräte kennt (Anruf/Chat an
+    // alle). Reuse der zwischengespeicherten Signatur — kein Hardware-Touch.
+    async function flushDeviceRoster(roomId: string) {
+      if (!roomId.includes(':')) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !loadContacts().some((c) => c.deviceId === peerId)) return;
+      const msg = await buildMyDeviceRosterMessage();
+      if (msg) await manager.sendDeviceRoster(roomId, msg);
     }
 
     async function flushPendingTasks(roomId: string) {
@@ -1107,6 +1125,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       void handleIncomingWelcome(inner, me.deviceId).then((joined) => {
         if (joined) console.info('[mls/380a] Gruppe beigetreten aus P2P-Welcome', inner.spaceId);
       });
+    });
+
+    // 506 (Phase 2): Eine vom Kontakt geteilte Konto-Geräte-Liste empfangen,
+    // prüfen (Signatur + Selbst-Zert. je Eintrag) und unter seiner bekannten
+    // Geräte-ID speichern. Die Bindung „gehört zu diesem Kontakt" stammt aus dem
+    // bereits authentifizierten 1:1-Kanal (peerId der Room).
+    manager.onDeviceRoster((roomId, roster) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !loadContacts().some((c) => c.deviceId === peerId)) return;
+      void handleIncomingDeviceRoster(peerId, roster);
     });
 
     manager.onProfileShare((_roomId, share) => {

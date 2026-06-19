@@ -3,6 +3,7 @@
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
 import { loadIdentity } from "@/app/auth/identity";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
+import { removeContactRoster, deleteContactDeviceRosters } from "@/app/lib/contact-device-rosters";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
@@ -129,6 +130,8 @@ function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombs
   if (filtered.length === all.length) return;
   // 63b: eigene lokale Notizen zum Kontakt gehen mit dem Kontakt.
   deleteContactNote(deviceId);
+  // 506: die vom Kontakt geteilte Geräte-Liste geht mit dem Kontakt.
+  removeContactRoster(deviceId);
   // 382: der lokale Verifikations-Status (Sicherheitsnummer) gilt nur für diesen
   // Schlüssel — mit dem Kontakt entfernen, sonst würde ein gleichnamiger neuer
   // Kontakt fälschlich als „geprüft" erscheinen.
@@ -141,6 +144,7 @@ export function deleteContacts(): void {
   localStorage.removeItem(CONTACTS_KEY);
   localStorage.removeItem(NONCES_KEY);
   deleteSharedContactProfiles();
+  deleteContactDeviceRosters();
   deleteAllContactNotes();
   deleteAllContactVerifications(); // 382: lokale Sicherheitsnummern-Bestätigungen
   notifyContactsChanged();

@@ -37,6 +37,7 @@ import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/mensche
 import { loadIdentity } from '@/app/auth/identity';
 import { resolveCallSecurity } from '@/app/lib/call-security';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
+import type { AccountDevice } from '@/app/lib/device-sync';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 
 export type P2PStatus =
@@ -265,6 +266,7 @@ type ContactRemovedCb = (roomId: string, deviceId: string) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => void;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => void;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
+type DeviceRosterCb = (roomId: string, msg: DeviceRosterMessage) => void;
 /** 380a: direkt P2P empfangenes MLS-Welcome (RFC 9420 §12.4). */
 type MlsWelcomeCb = (roomId: string, inner: MlsWelcomeInner) => void;
 
@@ -539,6 +541,27 @@ export interface ProfileShareMessage {
   updatedAt: string;
 }
 
+/**
+ * Geräte-Liste teilen — Multi-Device Phase 2 (Aufgabe 506). Ein Nutzer teilt die
+ * Liste ALLER seiner Konto-Geräte (deviceId + Public-Key + Hauptgerät-Marker) mit
+ * einem Kontakt, verschlüsselt über dieselbe 1:1-Pair-Room wie der restliche
+ * P2P-Verkehr. Damit kennt der Kontakt jedes Gerät und kann Anruf/Chat an alle
+ * richten (Phase 3/4). Empfänger speichert getrennt pro Kontakt
+ * (`contact-device-rosters.ts`). LWW über `updatedAt`.
+ *
+ * `signature` ist über die kanonische Liste + `updatedAt` vom sendenden Gerät
+ * signiert (leer, wenn das Konto nur mit Hardware-Touch signieren könnte — dann
+ * trägt allein der bereits authentifizierte 1:1-Kanal + die Selbst-Zertifizierung
+ * jedes Eintrags die Echtheit, wie beim ungesignten `profile_share`).
+ */
+export interface DeviceRosterMessage {
+  _t: 'device_roster';
+  senderDeviceId: string;
+  devices: AccountDevice[];
+  updatedAt: string;
+  signature: string;
+}
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
@@ -588,6 +611,7 @@ export class P2PManager {
   private groupMessageCb: GroupMessageCb | null = null;
   private groupEventCb: GroupEventCb | null = null;
   private profileShareCb: ProfileShareCb | null = null;
+  private deviceRosterCb: DeviceRosterCb | null = null;
   private mlsWelcomeCb: MlsWelcomeCb | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
@@ -753,6 +777,7 @@ export class P2PManager {
   onGroupMessage(cb: GroupMessageCb) { this.groupMessageCb = cb; }
   onGroupEvent(cb: GroupEventCb) { this.groupEventCb = cb; }
   onProfileShare(cb: ProfileShareCb) { this.profileShareCb = cb; }
+  onDeviceRoster(cb: DeviceRosterCb) { this.deviceRosterCb = cb; }
   onMlsWelcome(cb: MlsWelcomeCb) { this.mlsWelcomeCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
@@ -1536,6 +1561,17 @@ export class P2PManager {
     } catch { return false; }
   }
 
+  /** Sendet die eigene Konto-Geräte-Liste an einen Kontakt (Aufgabe 506, Phase 2). */
+  async sendDeviceRoster(roomId: string, msg: DeviceRosterMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'device_roster');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
   /**
    * Sendet die Segmente eines großen Avatars stückweise über den
    * `profile_share`-Kanal (Aufgabe 69b). Drosselt wie `sendFile` über
@@ -2216,6 +2252,13 @@ export class P2PManager {
             const share = JSON.parse(text) as ProfileShareMessage;
             if (share._t === 'profile_share' && share.senderDeviceId && (share.profile || share.deleted || share.avatarChunk)) {
               this.profileShareCb?.(c.roomId, share);
+            }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'device_roster') {
+          try {
+            const roster = JSON.parse(text) as DeviceRosterMessage;
+            if (roster._t === 'device_roster' && roster.senderDeviceId && Array.isArray(roster.devices) && roster.updatedAt) {
+              this.deviceRosterCb?.(c.roomId, roster);
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'file') {

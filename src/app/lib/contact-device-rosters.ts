@@ -1,0 +1,127 @@
+/**
+ * Geteilte Geräte-Listen der Kontakte — Multi-Device Phase 2 (Aufgabe 506).
+ *
+ * Gegenstück zu {@link account-devices} auf der Empfangsseite: Was ein Kontakt
+ * über den P2P-`device_roster`-Kanal an uns teilt — die Liste ALLER seiner Geräte
+ * (deviceId + Public-Key + Hauptgerät-Marker) — landet hier, getrennt pro Kontakt.
+ * Grundlage dafür, einen Anruf/Chat an alle Geräte des Kontakts zu richten und pro
+ * Gerät E2E zu verschlüsseln (Phase 3/4).
+ *
+ * Schlüssel pro Kontakt ist dessen BEKANNTE Geräte-ID (die `deviceId`, über die der
+ * P2P-Kanal authentifiziert ist) — also genau die ID, unter der der Kontakt in
+ * `contacts` steht. Die Bindung „diese Liste gehört zu Kontakt X" stammt aus dem
+ * bereits Ende-zu-Ende authentifizierten 1:1-Kanal (wie beim `profile_share`).
+ *
+ * Echtheit jedes EINZELNEN Geräte-Eintrags: selbst-zertifizierend — übernommen
+ * wird nur, wenn `deviceId` der Fingerabdruck von `publicKeyJwk` ist. So kann kein
+ * Eintrag mit fremdem Schlüssel untergeschoben werden. LWW über `updatedAt`.
+ */
+
+import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import type { AccountDevice } from "@/app/lib/device-sync";
+
+const STORE_KEY = "aregoland_contact_device_rosters";
+
+interface StoredRoster {
+  devices: AccountDevice[];
+  updatedAt: string; // ISO — LWW gegen ältere Empfänge
+}
+
+type RosterStore = Record<string, StoredRoster>;
+
+function loadStore(): RosterStore {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" ? (parsed as RosterStore) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStore(store: RosterStore): void {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* Quota */ }
+}
+
+/**
+ * Die geteilten Geräte eines Kontakts (über seine bekannte Geräte-ID). Leeres
+ * Array, wenn der Kontakt (noch) keine Liste geteilt hat.
+ */
+export function getContactDevices(contactDeviceId: string): AccountDevice[] {
+  if (!contactDeviceId) return [];
+  return loadStore()[contactDeviceId]?.devices ?? [];
+}
+
+/**
+ * Findet den Kontakt-Schlüssel (bekannte Geräte-ID), zu dessen geteilter Liste die
+ * gegebene Geräte-ID gehört. Für die Empfangsseite in Phase 4: ein eingehender
+ * Absender mit einer NICHT als Kontakt bekannten Geräte-ID wird so einem bekannten
+ * Kontakt zugeordnet (es ist eines seiner weiteren Geräte). Gibt null zurück, wenn
+ * keine geteilte Liste die ID enthält.
+ */
+export function findContactByDevice(deviceId: string): string | null {
+  if (!deviceId) return null;
+  const store = loadStore();
+  for (const [contactDeviceId, entry] of Object.entries(store)) {
+    if (entry.devices.some((d) => d.deviceId === deviceId)) return contactDeviceId;
+  }
+  return null;
+}
+
+/** Selbst-zertifizierte Geräte-Einträge herausfiltern (ID == Fingerabdruck). */
+async function keepSelfCertified(devices: AccountDevice[]): Promise<AccountDevice[]> {
+  const out: AccountDevice[] = [];
+  for (const d of devices) {
+    if (!d || !d.deviceId || !d.publicKeyJwk) continue;
+    try {
+      if (await deriveDeviceIdFromJwk(d.publicKeyJwk) === d.deviceId) {
+        out.push({
+          deviceId: d.deviceId,
+          publicKeyJwk: d.publicKeyJwk,
+          isMain: d.isMain === true,
+          updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : updatedAtFallback(),
+        });
+      }
+    } catch { /* ungültiger Schlüssel → verwerfen */ }
+  }
+  return out;
+}
+
+function updatedAtFallback(): string {
+  return new Date(0).toISOString();
+}
+
+/**
+ * Speichert die von einem Kontakt geteilte Geräte-Liste per LWW. Jeder Eintrag wird
+ * selbst-zertifizierend geprüft; ungültige Einträge fallen raus. Gibt `true` zurück,
+ * wenn geschrieben wurde (neuer als der vorhandene Stand und mind. ein gültiges Gerät).
+ */
+export async function saveContactRoster(
+  contactDeviceId: string,
+  devices: AccountDevice[],
+  updatedAt: string,
+): Promise<boolean> {
+  if (!contactDeviceId || !updatedAt || !Array.isArray(devices)) return false;
+  const store = loadStore();
+  const existing = store[contactDeviceId];
+  if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) return false;
+
+  const verified = await keepSelfCertified(devices);
+  if (!verified.length) return false;
+  store[contactDeviceId] = { devices: verified, updatedAt };
+  saveStore(store);
+  return true;
+}
+
+/** Entfernt die geteilte Liste EINES Kontakts — mit dem Kontakt zu entfernen. */
+export function removeContactRoster(contactDeviceId: string): void {
+  if (!contactDeviceId) return;
+  const store = loadStore();
+  if (!(contactDeviceId in store)) return;
+  delete store[contactDeviceId];
+  saveStore(store);
+}
+
+/** Löscht alle geteilten Kontakt-Geräte-Listen — beim vollständigen Account-Reset. */
+export function deleteContactDeviceRosters(): void {
+  localStorage.removeItem(STORE_KEY);
+}
