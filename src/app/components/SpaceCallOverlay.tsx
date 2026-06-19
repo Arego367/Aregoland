@@ -118,10 +118,23 @@ function ParticipantTile({
   const videoRef = useRef<HTMLVideoElement>(null);
   const hasVideo = participant.stream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled) ?? false;
 
+  // 504h: EIN dauerhaftes, nicht stummgeschaltetes <video> pro Teilnehmer trägt
+  // Bild UND Ton. Vorgeschichte (analog 504g): Bei Audio-only-Teilnehmern wurde
+  // ein verstecktes <audio className="hidden"> (display:none) gerendert und das
+  // videoRef per `as any` darauf umgehängt. Auf der Android-System-WebView spielt
+  // ein display:none-Element einen Remote-WebRTC-Stream aber NICHT ab — also
+  // blieben Audio-only-Teilnehmer stumm; zusätzlich riss der Wechsel
+  // <video>↔<audio> (Remount bei hasVideo-Änderung) srcObject ab. Jetzt bleibt das
+  // <video> dauerhaft gemountet (nie display:none, nur auf 1px verkleinert, wenn
+  // kein Bild da ist — Ton läuft weiter, Avatar liegt darüber). play() explizit,
+  // weil ein nachträglich per srcObject gefülltes Element auf der WebView nicht von
+  // allein startet.
   useEffect(() => {
-    if (videoRef.current && participant.stream) {
-      videoRef.current.srcObject = participant.stream;
-    }
+    const el = videoRef.current;
+    if (!el) return;
+    const stream = participant.stream ?? null;
+    if (el.srcObject !== stream) el.srcObject = stream;
+    if (stream) void el.play().catch(() => {});
   }, [participant.stream]);
 
   const initials = displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -137,24 +150,29 @@ function ParticipantTile({
         isPrimarySpeaker && isSpeakerView ? 'col-span-2 row-span-2' : ''
       } ${isActiveSpeaker ? 'ring-2 ring-green-400' : 'ring-1 ring-gray-700'} bg-gray-900`}
     >
-      {hasVideo ? (
+      {/* Dauerhaftes Remote-<video>: trägt Bild UND Ton, nie display:none. Mit Bild
+          füllt es die Kachel; ohne Bild auf 1px verkleinert — der Ton läuft weiter,
+          der Avatar darunter liegt darüber. */}
+      {participant.stream && (
         <video
           ref={videoRef}
           autoPlay
           playsInline
-          className="w-full h-full object-cover"
+          aria-hidden="true"
+          className={
+            hasVideo
+              ? 'w-full h-full object-cover'
+              : 'absolute top-0 start-0 w-px h-px opacity-0 pointer-events-none'
+          }
         />
-      ) : (
+      )}
+      {!hasVideo && (
         <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gray-900">
           <div className={`w-16 h-16 rounded-full flex items-center justify-center text-xl font-bold ${
             isActiveSpeaker ? 'bg-green-600 text-white' : 'bg-gray-700 text-gray-300'
           }`}>
             {initials}
           </div>
-          {/* Audio element fuer Ton */}
-          {participant.stream && (
-            <audio ref={videoRef as any} autoPlay className="hidden" />
-          )}
         </div>
       )}
 
