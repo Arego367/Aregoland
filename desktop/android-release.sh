@@ -48,7 +48,11 @@ KEYSTORE_ENV="${SECRETS}/keystore.env"
 TAG="${1:-}"
 [[ -n "${TAG}" ]] || { echo "[android-tauri] FEHLER: Tag-Argument fehlt (z.B. android-tauri-v0.4.3)" >&2; exit 1; }
 
-VERSION_CODE="${AREGOLAND_VERSION_CODE:-620}"
+# versionCode: ohne Env-Override gilt der committete Wert aus
+# tauri.android.conf.json (Single Source of Truth, pro Release dort +1). Früher
+# stand hier ein hartes 620 als Default — das überschrieb beim Tag-Push den
+# committeten Wert, sodass jeder Tag-Build dieselbe 620 bekam (Aufgabe 504s).
+VERSION_CODE="${AREGOLAND_VERSION_CODE:-$(jq -r '.bundle.android.versionCode' "${TAURI_DIR}/tauri.android.conf.json")}"
 FORMATS="${AREGOLAND_ANDROID_FORMATS:-apk}"
 
 log()  { printf "[android-tauri] %s\n" "$*"; }

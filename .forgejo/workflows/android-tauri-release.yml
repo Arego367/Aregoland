@@ -60,8 +60,14 @@ jobs:
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               set -euo pipefail
               cd /root/Aregoland
-              export AREGOLAND_VERSION_CODE="${{ github.event.inputs.version_code }}"
-              [ -n "$AREGOLAND_VERSION_CODE" ] || export AREGOLAND_VERSION_CODE=620
+              # versionCode nur überschreiben, wenn per Dispatch ausdrücklich
+              # angegeben. Beim Tag-Push (Eingabe leer) gilt der committete Wert
+              # aus tauri.android.conf.json (Aufgabe 504s — kein hartes 620 mehr,
+              # das sonst jeden Tag-Build auf dieselbe versionCode zwang).
+              VC="${{ github.event.inputs.version_code }}"
+              [ -n "$VC" ] && export AREGOLAND_VERSION_CODE="$VC"
+              # AAB (Play-Console-Upload durch Aras) + APK (Sideload-Test).
+              export AREGOLAND_ANDROID_FORMATS=aab,apk
               ./desktop/android-release.sh "${{ github.ref_name }}"
             '
 
