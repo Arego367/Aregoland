@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
@@ -123,6 +123,24 @@ function auditEntryLabel(kategorie: string, aktion: string): string {
   }
 }
 
+// 417o/503c: /child-unlink-Fehlercode → ehrliche, konkrete deutsche Meldung.
+// Wird sowohl beim Lösen der ganzen Verknüpfung (alle Geräte) als auch beim
+// Entfernen eines einzelnen Geräts genutzt.
+function unlinkErrorMessage(code: string): string {
+  switch (code) {
+    case "invalid_signature":
+      return "Geht gerade nicht: Dein Verwalter-Konto lässt sich nicht bestätigen. Bitte richte dein Konto einmal neu ein (abmelden und neu anmelden) und versuche es dann erneut.";
+    case "not_guardian":
+      return "Du bist nicht als Verwalter dieses Kindes hinterlegt.";
+    case "timestamp_expired":
+      return "Die Uhrzeit deines Geräts weicht zu stark ab. Bitte Datum und Uhrzeit prüfen und erneut versuchen.";
+    case "child_not_found":
+      return "Dieses Gerät ist nicht mehr verknüpft.";
+    default:
+      return "Konnte nicht entfernt werden.";
+  }
+}
+
 type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "quiet_hours" | null;
 
 interface FamilyTabProps {
@@ -191,6 +209,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // 417k: „Verknüpfung lösen" (Kind aus der Familie entfernen) + Bestätigungsdialog.
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
+  // 503c: ein EINZELNES Gerät eines Kindes entfernen (Verwalter-Slot nur dieses
+  // Geräts lösen). removeDeviceTarget öffnet den Bestätigungs-Dialog.
+  const [removeDeviceTarget, setRemoveDeviceTarget] = useState<{ deviceId: string; label: string } | null>(null);
+  const [removingDevice, setRemovingDevice] = useState(false);
   // Aufgabe 80: aktive Auswahl-Dialoge + parent-seitig zuletzt gesetzte Werte je Kind
   const [settingDialog, setSettingDialog] = useState<GuardianSettingDialog>(null);
   const [childGuardianSettings, setChildGuardianSettings] = useState<ChildGuardianSettings>({});
@@ -585,7 +607,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   if (activeChild) {
     const childDisplayName = [activeChild.firstName, activeChild.lastName].filter(Boolean).join(' ') || activeChild.displayName || activeChild.al_id || t("menschen.unknownLabel");
     const childInitial = (activeChild.firstName?.[0] || activeChild.al_id?.[0] || '?').toUpperCase();
-    const childFsk = activeChild.fsk_stufe ?? 0;
+    // 503c: Alle Geräte DIESES Kindes (gleiche group_id). Mehrere Geräte desselben
+    // Kind-Menschen erscheinen als EINE Karte; hier liegt die Geräte-Liste fürs
+    // Detail (Anzeige + „Gerät entfernen"). FSK ist kontoweit → höchste Stufe.
+    const groupId = activeChild.group_id ?? activeChild.child_id;
+    const groupDevices = linkedChildren.filter(c => (c.group_id ?? c.child_id) === groupId);
+    const childFsk = Math.max(activeChild.fsk_stufe ?? 0, ...groupDevices.map(d => d.fsk_stufe ?? 0));
     const isFsk16Plus = childFsk >= 16;
 
     // 464 — „Kontakte freigeben": Anzeige-Name eines eigenen Kontakts, nie die
@@ -1010,64 +1037,58 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       } catch (err) { console.error('child-settings calls_enabled Fehler:', err); }
     };
 
-    // 417k: Verknüpfung zu diesem Kind lösen (signiert, /child-unlink). Leert
-    // serverseitig den Verwalter-Slot dieses Kindes; danach Detail schließen und
-    // die Liste auffrischen. Das Kinderkonto selbst bleibt bestehen.
+    // 417k/503c: Verwalter-Slot EINES Kind-Geräts lösen (signiert, /child-unlink).
+    // Das Kinderkonto/Gerät selbst bleibt bestehen — es ist danach nur nicht mehr
+    // mit diesem Verwalter verknüpft. Rückgabe { ok, code? } für den Aufrufer.
+    const unlinkOneDevice = async (childId: string): Promise<{ ok: boolean; code?: string }> => {
+      if (!identity) return { ok: false, code: 'no_identity' };
+      const ts = new Date().toISOString();
+      const sig = await signData(getSigningKey(identity), childId + 'child_unlink' + ts);
+      const resp = await fetch('/child-unlink', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          child_id: childId,
+          guardian_id: identity.deviceId,
+          signature: sig,
+          timestamp: ts,
+          // 417r: selbst-zertifizierenden Public-Key mitschicken, damit der Server
+          // den Eigentümer auch ohne live im WS bewiesenen Schlüssel bestätigt
+          // (verifyIdentityOwnership) — analog zu child_public_key_jwk bei /child-link.
+          guardian_public_key_jwk: identity.publicKeyJwk,
+        }),
+      });
+      if (resp.ok) {
+        // 483h: ganze gehaltene Verwalter→Kind-Outbox für dieses Gerät löschen.
+        clearGuardianDeliveriesForChild(childId);
+        return { ok: true };
+      }
+      const err = await resp.json().catch(() => ({}));
+      const code = (err && typeof err === 'object' ? (err as { error?: string }).error : '') || '';
+      console.error('child-unlink Fehler:', resp.status, code);
+      return { ok: false, code };
+    };
+
+    // 417k/503c: Die ganze Verknüpfung lösen — ALLE Geräte dieses Kindes (alle
+    // Einträge derselben group_id), nicht nur das gerade gewählte. Sonst bliebe
+    // ein zweites Gerät als verwaister Kind-Eintrag zurück.
     const handleUnlinkChild = async () => {
       if (!identity || unlinking) return;
       setUnlinking(true);
       try {
-        const ts = new Date().toISOString();
-        const sig = await signData(getSigningKey(identity), activeChild.child_id + 'child_unlink' + ts);
-        const resp = await fetch('/child-unlink', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            child_id: activeChild.child_id,
-            guardian_id: identity.deviceId,
-            signature: sig,
-            timestamp: ts,
-            // 417r: selbst-zertifizierenden Public-Key mitschicken, damit der Server
-            // den Eigentümer auch ohne live im WS bewiesenen Schlüssel bestätigt
-            // (verifyIdentityOwnership) — analog zu child_public_key_jwk bei /child-link.
-            guardian_public_key_jwk: identity.publicKeyJwk,
-          }),
-        });
-        if (resp.ok) {
-          // 483h: Kontakt-Abbruch → ganze gehaltene Verwalter→Kind-Outbox für
-          // dieses Kind löschen (kein Nachzustellen an ein gelöstes Kind mehr).
-          clearGuardianDeliveriesForChild(activeChild.child_id);
-          setLinkedChildren(prev => prev.filter(c => c.child_id !== activeChild.child_id));
+        let anyOk = false;
+        let lastErr = '';
+        for (const d of groupDevices) {
+          const r = await unlinkOneDevice(d.child_id);
+          if (r.ok) anyOk = true; else lastErr = r.code ?? '';
+        }
+        if (anyOk) {
+          setLinkedChildren(prev => prev.filter(c => (c.group_id ?? c.child_id) !== groupId));
           setShowUnlinkConfirm(false);
           setSelectedChild(null);
           setFamilyRefreshBump(v => v + 1);
         } else {
-          // 417o: Ehrliche, konkrete Meldung statt pauschalem „konnte nicht
-          // gelöst werden". Häufigster Fall ist invalid_signature: der Server
-          // kann den Verwalter-Schlüssel nicht live bestätigen — typisch bei
-          // einem Alt-Konto, das sich seit dem Signatur-Gate (281/374) nicht
-          // mehr selbst zertifiziert. Lösung wie kindseitig: Konto neu einrichten.
-          const err = await resp.json().catch(() => ({}));
-          const code = (err && typeof err === 'object' ? (err as { error?: string }).error : '') || '';
-          console.error('child-unlink Fehler:', resp.status, code);
-          let msg: string;
-          switch (code) {
-            case 'invalid_signature':
-              msg = 'Verknüpfung lösen geht gerade nicht: Dein Verwalter-Konto lässt sich nicht bestätigen. Bitte richte dein Konto einmal neu ein (abmelden und neu anmelden) und versuche es dann erneut.';
-              break;
-            case 'not_guardian':
-              msg = 'Du bist nicht als Verwalter dieses Kindes hinterlegt.';
-              break;
-            case 'timestamp_expired':
-              msg = 'Die Uhrzeit deines Geräts weicht zu stark ab. Bitte Datum und Uhrzeit prüfen und erneut versuchen.';
-              break;
-            case 'child_not_found':
-              msg = 'Dieses Kind ist nicht mehr verknüpft.';
-              break;
-            default:
-              msg = 'Verknüpfung konnte nicht gelöst werden.';
-          }
-          setChildSettingToast(msg);
+          setChildSettingToast(unlinkErrorMessage(lastErr));
           window.setTimeout(() => setChildSettingToast(null), 7000);
         }
       } catch (err) {
@@ -1076,6 +1097,33 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         window.setTimeout(() => setChildSettingToast(null), 5000);
       }
       setUnlinking(false);
+    };
+
+    // 503c: Ein EINZELNES Gerät des Kindes entfernen. Bleiben weitere Geräte übrig,
+    // bleibt das Kind in der Familie; war es das letzte (bzw. das gerade geöffnete
+    // Hauptgerät), schließt die Detailansicht. Liste danach frisch vom Server holen.
+    const handleRemoveDevice = async (deviceId: string) => {
+      if (!identity || removingDevice) return;
+      setRemovingDevice(true);
+      try {
+        const r = await unlinkOneDevice(deviceId);
+        if (r.ok) {
+          setLinkedChildren(prev => prev.filter(c => c.child_id !== deviceId));
+          setRemoveDeviceTarget(null);
+          if (deviceId === activeChild.child_id || groupDevices.length <= 1) setSelectedChild(null);
+          setFamilyRefreshBump(v => v + 1);
+        } else {
+          setRemoveDeviceTarget(null);
+          setChildSettingToast(unlinkErrorMessage(r.code ?? ''));
+          window.setTimeout(() => setChildSettingToast(null), 7000);
+        }
+      } catch (err) {
+        console.error('child-unlink (Gerät) Fehler:', err);
+        setRemoveDeviceTarget(null);
+        setChildSettingToast('Gerät konnte nicht entfernt werden — keine Verbindung zum Server.');
+        window.setTimeout(() => setChildSettingToast(null), 5000);
+      }
+      setRemovingDevice(false);
     };
 
     const handleChildAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1418,6 +1466,39 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 </div>
               </div>
 
+              {/* 503c: Geräte des Kindes — ein Kind kann mehrere Geräte haben (alle
+                  mit demselben Account-Anker). Hier listet der Verwalter sie und kann
+                  ein einzelnes Gerät entfernen (löst nur dessen Verwalter-Slot). */}
+              <SettingsCard className="space-y-3">
+                <div className="flex items-center gap-2"><Smartphone size={16} className="text-accent" aria-hidden="true" /><h3 className="font-medium text-sm">Geräte</h3></div>
+                <p className="text-xs text-fg-muted">{groupDevices.length > 1
+                  ? `${childDisplayName} ist auf ${groupDevices.length} Geräten angemeldet. Du kannst ein einzelnes Gerät entfernen — die anderen bleiben mit dir verknüpft.`
+                  : `${childDisplayName} ist auf einem Gerät angemeldet.`}</p>
+                <ul className="space-y-2">
+                  {groupDevices.map((d) => {
+                    const label = d.al_id ?? d.child_id;
+                    const isPrimary = d.child_id === groupId;
+                    return (
+                      <li key={d.child_id} className="flex items-center gap-3 p-2 rounded-xl bg-surface-2">
+                        <div className="w-9 h-9 rounded-full bg-icon-blue-solid/15 flex items-center justify-center shrink-0"><Smartphone size={16} className="text-icon-blue" aria-hidden="true" /></div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-mono truncate">{label}</div>
+                          {isPrimary && <div className="text-[11px] text-fg-muted">Hauptgerät</div>}
+                        </div>
+                        <button
+                          onClick={() => setRemoveDeviceTarget({ deviceId: d.child_id, label })}
+                          disabled={removingDevice}
+                          aria-label={`Gerät ${label} von ${childDisplayName} entfernen`}
+                          className="shrink-0 w-11 h-11 flex items-center justify-center text-fg-muted hover:text-danger rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors disabled:opacity-50"
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </SettingsCard>
+
               {/* 417k: Verknüpfung lösen — Kind aus der Familie entfernen */}
               <SettingsCard className="space-y-3 border border-danger/30">
                 <div className="flex items-center gap-2"><Trash2 size={16} className="text-danger" aria-hidden="true" /><h3 className="font-medium text-sm">Verknüpfung lösen</h3></div>
@@ -1601,6 +1682,20 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           <div className="flex gap-2 justify-end">
             <Button variant="secondary" onClick={() => setShowUnlinkConfirm(false)} disabled={unlinking}>Abbrechen</Button>
             <Button variant="danger" onClick={() => void handleUnlinkChild()} disabled={unlinking}>{unlinking ? '...' : 'Verknüpfung lösen'}</Button>
+          </div>
+        </CenteredDialog>
+
+        {/* 503c: Einzelnes Gerät entfernen — Bestätigung */}
+        <CenteredDialog open={!!removeDeviceTarget} onClose={() => setRemoveDeviceTarget(null)} size="sm" ariaLabel="Gerät entfernen bestätigen">
+          <DialogTitle className="text-lg font-bold mb-1">Gerät entfernen?</DialogTitle>
+          <DialogDescription className="text-sm text-fg-muted mb-4">
+            {groupDevices.length > 1
+              ? `Das Gerät ${removeDeviceTarget?.label} wird von ${childDisplayName} entfernt. Die anderen Geräte bleiben mit dir verknüpft.`
+              : `Das ist das einzige Gerät von ${childDisplayName}. Entfernst du es, ist das Kind nicht mehr mit dir verknüpft. Das Konto selbst bleibt bestehen.`}
+          </DialogDescription>
+          <div className="flex gap-2 justify-end">
+            <Button variant="secondary" onClick={() => setRemoveDeviceTarget(null)} disabled={removingDevice}>Abbrechen</Button>
+            <Button variant="danger" onClick={() => { if (removeDeviceTarget) void handleRemoveDevice(removeDeviceTarget.deviceId); }} disabled={removingDevice}>{removingDevice ? '...' : 'Gerät entfernen'}</Button>
           </div>
         </CenteredDialog>
       </div>
@@ -1811,19 +1906,31 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 </SettingsCard>
               ) : (
                 <SettingsCard padding="none">
-                  {linkedChildren.map((child) => {
-                    const name = [child.firstName, child.lastName].filter(Boolean).join(' ') || child.displayName || child.al_id || child.child_id;
-                    const initial = (child.firstName?.[0] || child.child_id[0] || '?').toUpperCase();
-                    return (
-                      <button key={child.child_id} onClick={() => setSelectedChild(child.child_id)} className="w-full p-4 border-b border-line last:border-0 flex items-center justify-between hover:bg-surface-2 transition-colors text-start">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center text-white font-bold text-sm">{initial}</div>
-                          <div><div className="font-medium">{name}</div><div className="text-xs text-fg-muted">FSK {child.fsk_stufe} — {t('settings.childFskProtected')}</div></div>
-                        </div>
-                        <ChevronRight size={20} className="text-fg-muted rtl-mirror" />
-                      </button>
-                    );
-                  })}
+                  {/* 503c: Geräte desselben Kindes (gleiche group_id) zu EINER Zeile
+                      bündeln — sonst erschien ein Kind mit zwei Geräten doppelt. */}
+                  {(() => {
+                    const groups = new Map<string, LinkedChild[]>();
+                    for (const c of linkedChildren) {
+                      const gid = c.group_id ?? c.child_id;
+                      const arr = groups.get(gid);
+                      if (arr) arr.push(c); else groups.set(gid, [c]);
+                    }
+                    return [...groups.entries()].map(([gid, devices]) => {
+                      const rep = devices.find(d => d.child_id === gid) ?? devices[0];
+                      const name = [rep.firstName, rep.lastName].filter(Boolean).join(' ') || rep.displayName || rep.al_id || rep.child_id;
+                      const initial = (rep.firstName?.[0] || rep.child_id[0] || '?').toUpperCase();
+                      const fsk = Math.max(...devices.map(d => d.fsk_stufe ?? 0));
+                      return (
+                        <button key={gid} onClick={() => setSelectedChild(rep.child_id)} className="w-full p-4 border-b border-line last:border-0 flex items-center justify-between hover:bg-surface-2 transition-colors text-start">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center text-white font-bold text-sm">{initial}</div>
+                            <div><div className="font-medium">{name}</div><div className="text-xs text-fg-muted">FSK {fsk} — {t('settings.childFskProtected')}{devices.length > 1 ? ` · ${devices.length} Geräte` : ''}</div></div>
+                          </div>
+                          <ChevronRight size={20} className="text-fg-muted rtl-mirror" />
+                        </button>
+                      );
+                    });
+                  })()}
                 </SettingsCard>
               )}
             </div>

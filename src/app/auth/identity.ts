@@ -240,6 +240,14 @@ export interface LinkedChild {
    * verschlüsseln kann (Aufgabe 154f). Fehlt bei Konten ohne Schlüssel-Anker.
    */
   public_key_jwk?: JsonWebKey;
+  /**
+   * Gruppen-Schlüssel mehrerer Geräte DESSELBEN Kind-Menschen (Aufgabe 503c). Alle
+   * Geräte eines Kindes (gleicher Account-Anker) tragen denselben `group_id` — die
+   * `child_id` des primären Geräts. Der Verwalter zeigt sie als EINE Kind-Karte mit
+   * Geräte-Liste. Geräte ohne Anker (Einzelgerät) tragen ihre eigene `child_id` als
+   * `group_id`. Der Account-Anker selbst verlässt den Server nie.
+   */
+  group_id?: string;
 }
 
 const STORAGE_KEY = "aregoland_identity";

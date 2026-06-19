@@ -19772,11 +19772,35 @@ const server = createServer(async (req, res) => {
            WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
           [...guardianIds, ...guardianIds]
         );
+        const childDeviceIds = childRows.length ? childRows[0].values.map(r => r[0]) : [];
+        // Aufgabe 503c: Mehrere Geräte DESSELBEN Kind-Menschen (gleicher Account-
+        // Anker = eudi_hash) zu EINER Kind-Karte gruppieren — der Verwalter sah
+        // bisher pro Gerät einen eigenen Eintrag mit gleichem Namen. Der Anker
+        // verlässt den Server NICHT; als Gruppen-Schlüssel dient die child_id des
+        // primären Geräts (bereits sichtbar). Geräte ohne Anker (Single-Device,
+        // nie /identity/link) bleiben ihre eigene Gruppe — unverändertes Verhalten.
+        const anchorByChild = new Map(); // child_id → eudi_hash | null
+        for (const cid of childDeviceIds) anchorByChild.set(cid, findEudiHashForDeviceId(cid));
+        const childSet = new Set(childDeviceIds);
+        const repByHash = new Map(); // eudi_hash → Repräsentant-child_id
+        for (const [, h] of anchorByChild) {
+          if (!h || repByHash.has(h)) continue;
+          // Geschwister-Geräte dieses Ankers, die zu DIESEM Verwalter gehören.
+          const sibs = [...anchorByChild].filter(([, hh]) => hh === h).map(([id]) => id);
+          // Primäres Gerät bevorzugen, sonst stabil die lexikografisch kleinste ID.
+          const primary = listLinkedIdentities(h).find(d => d.is_primary && childSet.has(d.device_id));
+          repByHash.set(h, primary?.device_id ?? sibs.slice().sort()[0]);
+        }
         const linked_children = childRows.length ? childRows[0].values.map(r => {
+          const cid = r[0];
+          const h = anchorByChild.get(cid);
           return {
-            child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
+            child_id: cid, fsk_stufe: r[1], nickname_self_edit: !!r[2],
             calls_enabled: !!r[3], max_call_participants: r[4] ?? 2,
             al_id: r[5] ?? null,
+            // 503c: Gruppen-Schlüssel (child_id des primären Geräts). Gleicher Wert
+            // = dasselbe Kind, mehrere Geräte. Ohne Anker = eigene Gruppe (= child_id).
+            group_id: h ? (repByHash.get(h) ?? cid) : cid,
           };
         }) : [];
 

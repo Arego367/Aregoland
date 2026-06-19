@@ -115,6 +115,15 @@ try {
   assertTrue(childIds.includes(C1.id), 'A sieht erstes Kind-Gerät C1');
   assertTrue(childIds.includes(C2.id), 'A sieht zweites Kind-Gerät C2 (Symptom 1 behoben)');
 
+  // 503c: Beide Kind-Geräte teilen denselben Gruppen-Schlüssel (group_id) — der
+  // Verwalter zeigt sie als EIN Kind mit zwei Geräten, nicht als zwei Einträge.
+  const entries = whoA.linked_children || [];
+  const eC1 = entries.find((k) => k.child_id === C1.id);
+  const eC2 = entries.find((k) => k.child_id === C2.id);
+  assertTrue(!!eC1?.group_id, 'C1 hat eine group_id');
+  assertEq(eC2.group_id, eC1.group_id, 'C2 teilt dieselbe group_id wie C1 (eine Kind-Karte)');
+  assertTrue(childIds.includes(eC1.group_id), 'group_id verweist auf ein reales Kind-Gerät (primär)');
+
   // Symptom 2: Das zweite Gerät kennt seinen Verwalter.
   const whoC2 = await whoami(C2.id, C2);
   assertEq(whoC2.is_child, true, 'C2 ist Kind-Konto (Symptom 2 behoben)');
