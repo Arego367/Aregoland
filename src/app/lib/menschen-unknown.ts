@@ -13,6 +13,7 @@
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
 import { isChildAccount } from "@/app/lib/child-lock";
+import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 
 const UNKNOWN_POLICY_KEY = "aregoland_unknown_policy";
 const MIGRATION_MARKER_KEY = "aregoland_unknown_policy_migrated_v1";
@@ -35,10 +36,16 @@ export function setUnknownPolicy(p: UnknownPolicy): void {
   try { window.dispatchEvent(new Event("aregoland-unknown-policy-changed")); } catch { /* SSR */ }
 }
 
-/** Sender ist „unbekannt", wenn er nicht im Kontakt-Store steht. */
+/** Sender ist „unbekannt", wenn er weder ein direkter Kontakt ist NOCH ein
+ *  weiteres Gerät eines bekannten Kontakts (Multi-Device Phase 2: dessen geteilte
+ *  Geräte-Liste, {@link contact-device-rosters}). Letzteres löst Aras' Symptom
+ *  „sende von Windows, keiner sieht es": die Windows-Geräte-ID steht nicht direkt in
+ *  den Kontakten, aber im geteilten Roster des bekannten Kontakts (= seinem Handy),
+ *  darf also nicht als Unbekannter verworfen werden. */
 export function isUnknownSender(deviceId: string): boolean {
   if (!deviceId) return true;
-  return !loadContacts().some((c) => c.deviceId === deviceId);
+  if (loadContacts().some((c) => c.deviceId === deviceId)) return false;
+  return findContactByDevice(deviceId) === null;
 }
 
 /** True wenn ein eingehendes Paket des Senders verworfen werden soll

@@ -76,6 +76,7 @@ import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
 import {
   getPeerIdFromRoomId,
+  resolveCanonicalRoomId,
   readNotifSettings,
   routeStrangerForChildLock,
   resolveSenderDisplayName,
@@ -190,7 +191,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
   useEffect(() => {
     // Eingehende P2P-Nachricht
-    manager.onMessage((roomId, msg) => {
+    manager.onMessage((transportRoomId, msg) => {
+      // Multi-Device (506): Nachrichten von JEDEM Gerät eines bekannten Kontakts
+      // in DESSEN eine Unterhaltung führen. Die Transport-Room-ID gehört zum
+      // sendenden Gerät; die kanonische Room-ID bündelt alle Geräte des Kontakts.
+      // Für direkte Kontakte/Unbekannte unverändert (= transportRoomId).
+      const meId = loadIdentity()?.deviceId;
+      const roomId = resolveCanonicalRoomId(transportRoomId, meId);
       const chat = loadPersistedChats().find((c) => c.roomId === roomId);
 
       // Kind-Konto (4.9-Hardlock): Nachricht von Unbekanntem geht in die

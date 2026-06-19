@@ -8,6 +8,7 @@ import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { type GroupMember } from "@/app/lib/menschen-group-members";
 import { deriveRoomId } from "@/app/auth/share";
 import { loadContacts } from "@/app/auth/contacts";
+import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -98,6 +99,27 @@ export function getPeerIdFromRoomId(roomId: string, myId: string | null | undefi
   if (!myId || !roomId.includes(':')) return null;
   const parts = roomId.split(':');
   return parts.find((p) => p !== myId) ?? null;
+}
+
+/**
+ * Multi-Device Phase 4 (Aufgabe 506): mappt eine Transport-Room-ID auf die
+ * KANONISCHE Room-ID des Kontakts. Jedes Gerät eines Kontakts bildet mit mir eine
+ * eigene Pair-Room (`deriveRoomId(myId, geräteId)`). Damit alle Geräte EINES
+ * Kontakts in DERSELBEN Unterhaltung landen (Aras sieht einen Chat, egal von
+ * welchem Gerät der Kontakt schreibt), wird ein Absender-Gerät, das nicht der
+ * bekannten Kontakt-ID entspricht, aber im geteilten Geräte-Roster eines bekannten
+ * Kontakts steht, auf die Room-ID dieses Kontakts (sein bekanntes Gerät) normiert.
+ *
+ * Für direkte Kontakte und echte Unbekannte bleibt die Room-ID unverändert — der
+ * Ein-Geräte-Pfad verhält sich exakt wie bisher (keine Regression).
+ */
+export function resolveCanonicalRoomId(roomId: string, myId: string | null | undefined): string {
+  if (!myId) return roomId;
+  const peerId = getPeerIdFromRoomId(roomId, myId);
+  if (!peerId) return roomId;
+  const contactDeviceId = findContactByDevice(peerId);
+  if (contactDeviceId && contactDeviceId !== peerId) return deriveRoomId(myId, contactDeviceId);
+  return roomId;
 }
 
 /**
