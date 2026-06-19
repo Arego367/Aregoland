@@ -750,7 +750,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
   }
 }
 
-/** Default-Gerätename aus User-Agent / Plattform — vom Nutzer in DevicesTab überschreibbar. */
+/** Default-Gerätename aus User-Agent / Plattform — vom Nutzer in der Geräte-Liste (CloudDeviceBackupTab) überschreibbar. */
 export function defaultDeviceName(): string {
   if (typeof navigator === 'undefined') return 'Unbekanntes Gerät';
   const ua = navigator.userAgent || '';
@@ -917,7 +917,7 @@ export async function replaceDeviceOnEudi(
       }),
     });
   } catch {
-    // Schon hinzugefügt — Unlink kann nachträglich vom DevicesTab erledigt werden
+    // Schon hinzugefügt — Unlink kann nachträglich über die Geräte-Liste (CloudDeviceBackupTab) erledigt werden
   }
   return identity;
 }
@@ -994,7 +994,7 @@ export async function setLinkedDeviceName(targetDeviceId: string, name: string):
 // wird in 1175c der Sender-Keys-Träger für Raum-Channel-E2E. Server speichert
 // den Marker in `aregoland_main_device` und broadcastet Wechsel an alle online
 // verknüpften Geräte. Default beim ersten Gerät = Hauptgerät; Wechsel über die
-// DevicesTab-UI.
+// Geräte-Liste in der Wolke (CloudDeviceBackupTab).
 
 const MAIN_DEVICE_INIT_MARKER = 'aregoland_main_device_init_v1_done';
 

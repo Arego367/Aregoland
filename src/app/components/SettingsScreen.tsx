@@ -20,7 +20,6 @@ import HeaderActionsSettingsTab from "./settings/HeaderActionsSettingsTab";
 import PrivacyTab from "./settings/PrivacyTab";
 import FskTab from "./settings/FskTab";
 import FamilyTab from "./settings/FamilyTab";
-import DevicesTab from "./settings/DevicesTab";
 import ProfilesTab from "./settings/ProfilesTab";
 import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
@@ -44,11 +43,8 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "theme" | "privacy" | "appLock" | "family" | "notifications" | "fsk" | "devices" | "profiles" | "module" | "startScreen" | "headerActions" | "backup">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "theme" | "privacy" | "appLock" | "family" | "notifications" | "fsk" | "profiles" | "module" | "startScreen" | "headerActions" | "backup">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
-  // 494e: Tief-Einstieg in den Wolke-Bereich „Geräte & Sicherung" (Verweis aus
-  // Mein Konto → Geräte). Bei normalem Öffnen der Wolke-Einstellungen 'main'.
-  const [cloudInitialView, setCloudInitialView] = useState<'main' | 'devices-backup'>('main');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -62,12 +58,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
     return () => window.removeEventListener("aregoland-open-fsk", handler);
   }, []);
 
-  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView("main"); };
+  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); };
 
-  const openModuleSettings = (id: ModuleSettingsId) => { setCloudInitialView("main"); setModuleSubmenuId(id); setActiveSubmenu("module"); };
-
-  // 494e: Verweis aus Mein Konto → Geräte direkt in den Wolke-Bereich „Geräte & Sicherung".
-  const openCloudDevices = () => { setCloudInitialView("devices-backup"); setModuleSubmenuId("cloud"); setActiveSubmenu("module"); };
+  const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };
 
   // Sub-Tabs koennen die Settings-Suche oeffnen — sie navigieren zurueck zum
   // Hauptmenue und aktivieren dort den Suche-Toggle.
@@ -113,11 +106,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   if (activeSubmenu === "backup") return <BackupTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
-  if (activeSubmenu === "devices") return <DevicesTab onBack={goMain} onOpenCloudBackup={openCloudDevices} {...subHeaderProps} />;
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} initialView={cloudInitialView} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
@@ -176,7 +168,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           <SoftBlocksSection t={t} />
 
           {/* Gruppe 1: Konto */}
-          {groupVisible([t('settings.fskSection'), 'Geräte', 'Profile']) && (
+          {groupVisible([t('settings.fskSection'), 'Profile']) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <SettingsCard padding="none">
@@ -186,14 +178,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                   icon={<div className={`${loadFsk()?.verified ? moduleColor('money').bgSoft : moduleColor('community').bgSoft} p-2 rounded-lg ${loadFsk()?.verified ? moduleColor('money').text : moduleColor('community').text}`}><Shield size={20} aria-hidden="true" /></div>}
                   label={t('settings.fskSection')}
                   sublabel={!loadFsk()?.verified ? <span className="text-warning">{t('settings.fskNotVerified')}</span> : null}
-                />
-              )}
-
-              {rowVisible('Geräte') && (
-                <ListRow
-                  onClick={() => setActiveSubmenu("devices")}
-                  icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Smartphone size={20} aria-hidden="true" /></div>}
-                  label="Geräte"
                 />
               )}
 

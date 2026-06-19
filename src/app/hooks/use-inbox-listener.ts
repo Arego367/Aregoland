@@ -583,7 +583,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Aufgabe 1175b: Hauptgerät-Markierung wurde gewechselt — Server pusht
         // den neuen Träger an alle online verknüpften Geräte. Lokales Flag
         // anpassen, damit `getMyMainDevice()` korrekt antwortet, und ein Event
-        // dispatchen, damit die DevicesTab-UI live reagieren kann.
+        // dispatchen, damit die Geräte-UI (CloudDeviceBackupTab) live reagieren kann.
         if (msg.type === 'main_device_changed') {
           const mainId = typeof msg.main_device_id === 'string' ? msg.main_device_id : null;
           applyMainDeviceFlag(mainId);
@@ -597,7 +597,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         // Aufgabe 1226a: Wolke-Speicher-Modus eines verknüpften Geräts wurde
-        // umgestellt. Lokale UI (DevicesTab) refresht über den CustomEvent.
+        // umgestellt. Lokale UI (CloudDeviceBackupTab) refresht über den CustomEvent.
         if (msg.type === 'cloud_device_mode_changed') {
           window.dispatchEvent(new CustomEvent('aregoland-cloud-device-mode-changed', {
             detail: {
