@@ -208,6 +208,10 @@ export default function CallOverlay({
   // keinen unsicheren Zustand zum Anzeigen (Aras 454cm).
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  // 504a: Eigener, dauerhafter Remote-Audio-Ausgang. Das <video>-Element wird
+  // stummgeschaltet (nur Bild) — der Ton läuft IMMER über dieses <audio>, egal
+  // ob Audio- oder Video-Anruf, egal ob die Kamera an/aus geht.
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
@@ -270,11 +274,32 @@ export default function CallOverlay({
     }
   }, [localStream, callState, callType]);
 
+  // Remote-VIDEO nur fürs Bild binden (stummgeschaltet — Ton kommt aus dem
+  // dedizierten <audio> unten). play() explizit, weil ein nachträglich gefülltes
+  // srcObject auf der Android-WebView nicht von allein startet.
   useEffect(() => {
-    if (remoteVideoRef.current && remoteStream) {
-      remoteVideoRef.current.srcObject = remoteStream;
+    const el = remoteVideoRef.current;
+    if (el && remoteStream) {
+      el.srcObject = remoteStream;
+      void el.play().catch(() => {});
     }
   }, [remoteStream, callState, callType]);
+
+  // 504a — Einweg-Audio-Fix: Remote-Audio über EIN dauerhaft vorhandenes
+  // <audio>-Element abspielen. Auf der Android-System-WebView greift das
+  // autoPlay-Attribut nur beim ersten Mount; ein NACH dem Mount per srcObject
+  // gefülltes Element bleibt pausiert. Trifft der Remote-Track erst nach dem
+  // Zustandswechsel ein (schnelle Desktop-Browser-Gegenstelle erreicht 'active'
+  // vor dem 'ontrack' des Anrufers), blieb der Ton stumm → der Browser hört das
+  // Handy, das Handy aber nicht den Browser. Darum hier srcObject setzen UND
+  // explizit play() aufrufen; das Sink-Element lebt die ganze Anruf-Dauer, es
+  // gibt keine Mount-/Bind-Lücke mehr.
+  useEffect(() => {
+    const el = remoteAudioRef.current;
+    if (!el) return;
+    if (el.srcObject !== remoteStream) el.srcObject = remoteStream;
+    if (remoteStream) void el.play().catch(() => {});
+  }, [remoteStream]);
 
   const toggleMute = useCallback(() => {
     if (!localStream) return;
@@ -316,6 +341,10 @@ export default function CallOverlay({
       className="fixed inset-0 z-[100] bg-gray-950 flex flex-col"
       onClick={handleScreenTap}
     >
+      {/* 504a: dauerhafter Remote-Audio-Ausgang (Einweg-Audio-Fix). Lebt die
+          ganze Anruf-Dauer, damit der Ton ohne Mount-/Bind-Lücke spielt. */}
+      <audio ref={remoteAudioRef} autoPlay className="hidden" aria-hidden="true" />
+
       {/* ── Video-Anruf aktiv ──────────────────────────────────────────────── */}
       {isVideoCallActive ? (
         <>
@@ -325,6 +354,7 @@ export default function CallOverlay({
               ref={remoteVideoRef}
               autoPlay
               playsInline
+              muted
               className="absolute inset-0 w-full h-full object-cover"
             />
           ) : (
@@ -334,7 +364,6 @@ export default function CallOverlay({
               </div>
               <h2 className="text-xl font-bold text-white">{contactName}</h2>
               <p className="text-gray-400 text-sm">{formatTime(elapsed)}</p>
-              <audio ref={remoteVideoRef as any} autoPlay className="hidden" />
             </div>
           )}
 
@@ -441,8 +470,6 @@ export default function CallOverlay({
           {callState === 'active' && recording?.consent === 'rejected' && (
             <span className="text-xs text-red-400">{t('call.recordConsentRejected')}</span>
           )}
-          {callType === 'audio' && callState === 'active' && <audio ref={remoteVideoRef as any} autoPlay />}
-
           {/* Aufnahme-Einwilligungsdialog (Audio) */}
           <AnimatePresence>
             {recording?.incomingRequest && recordingActions && (
