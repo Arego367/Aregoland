@@ -1,9 +1,8 @@
 import { useEffect } from "react";
 import type { P2PManager } from "@/app/lib/p2p-manager";
-import { loadContacts } from "@/app/auth/contacts";
 import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
-import { buildMyDeviceRosterMessage } from "@/app/lib/device-roster-share";
+import { buildMyDeviceRosterMessage, isRosterPeer } from "@/app/lib/device-roster-share";
 
 /**
  * Multi-Device Phase 2 (Aufgabe 506): Teilt die eigene Konto-Geräte-Liste an alle
@@ -21,11 +20,10 @@ export function useDeviceRosterBroadcast(manager: P2PManager, myDeviceId: string
       void (async () => {
         const msg = await buildMyDeviceRosterMessage();
         if (!msg) return;
-        const contactIds = new Set(loadContacts().map((c) => c.deviceId));
         for (const roomId of manager.getRoomIds()) {
           if (!roomId.includes(':')) continue;
           const peerId = getPeerIdFromRoomId(roomId, myDeviceId);
-          if (!peerId || !contactIds.has(peerId)) continue;
+          if (!peerId || !isRosterPeer(peerId)) continue;
           void manager.sendDeviceRoster(roomId, msg);
         }
       })();

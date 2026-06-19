@@ -44,6 +44,13 @@ import {
   isPersistableRoom,
   type StoredMessage,
 } from "@/app/lib/chats";
+import { loadIdentity } from "@/app/auth/identity";
+import { deriveRoomId } from "@/app/auth/share";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { findContactByDevice } from "@/app/lib/contact-device-rosters";
+import { loadContacts } from "@/app/auth/contacts";
+import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
 
 /** Höchstens so viele Nachrichten je Room im Backfill-Snapshot (Größe/Kosten). */
 const SNAPSHOT_PER_ROOM = 50;
@@ -68,6 +75,43 @@ function previewFor(msg: StoredMessage): string {
  * Fügt einen gespiegelten Eintrag in den lokalen Verlauf ein (Entdopplung über
  * msgId). Gibt true zurück, wenn die Nachricht neu war (geschrieben wurde).
  */
+/**
+ * Übersetzt eine gespiegelte Room-ID auf die LOKALE Room-ID DIESES Geräts für
+ * denselben Kontakt. Die Room-ID, unter der das sendende Schwestergerät spiegelt,
+ * ist `deriveRoomId(senderGerät, kontaktGerät)` — sie enthält die Geräte-ID des
+ * SENDERS, die sich je Gerät unterscheidet. Ohne Übersetzung läge die gespiegelte
+ * Nachricht unter einer Room-ID, die dieses Gerät nie anzeigt (sein eigener Chat
+ * mit dem Kontakt ist `deriveRoomId(meinGerät, kontaktGerät)`) — der Spiegel wäre
+ * unsichtbar (Aras: „schreibe auf PC, sehe es nicht auf dem Handy"). Wir bestimmen
+ * den Kontakt-Anteil der Room-ID (der Teil, der NICHT ein eigenes Konto-Gerät ist)
+ * und bilden daraus die lokale (kanonische) Room-ID.
+ */
+function localizeMirroredRoomId(incomingRoomId: string): string {
+  const me = loadIdentity()?.deviceId;
+  if (!me || !incomingRoomId.includes(":")) return incomingRoomId;
+  const parts = incomingRoomId.split(":");
+  // Enthält die Room-ID bereits mein Gerät, ist sie schon lokal → nur kanonisieren.
+  if (parts.includes(me)) return resolveCanonicalRoomId(incomingRoomId, me);
+
+  // Eigene Konto-Geräte (Schwestergeräte) ausschließen; übrig bleibt der Kontakt.
+  const ownIds = new Set<string>(getAccountRoster().map((d) => d.deviceId));
+  ownIds.add(me);
+  const foreign = parts.filter((p) => !ownIds.has(p));
+  let contactId: string | null = foreign.length === 1 ? foreign[0] : null;
+
+  // Mehrdeutig (Konto-Roster noch nicht synchron) → über Kontakt-Wissen auflösen.
+  if (!contactId) {
+    for (const p of parts) {
+      const known = findContactByDevice(p);
+      if (known) { contactId = known; break; }
+      if (loadContacts().some((c) => c.deviceId === p)) { contactId = p; break; }
+      if (loadLinkedChildren().some((c) => c.childId === p)) { contactId = p; break; }
+    }
+  }
+  if (!contactId) return incomingRoomId; // nicht auflösbar → unverändert ablegen
+  return resolveCanonicalRoomId(deriveRoomId(me, contactId), me);
+}
+
 function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean {
   if (!isPersistableRoom(canonicalRoomId)) return false;
   const history = loadHistory(canonicalRoomId);
@@ -123,11 +167,12 @@ export function initChatMirrorSync(): void {
   sync.onEvent((event: DeviceSyncEvent) => {
     switch (event.type) {
       case "chat_message_mirror": {
-        if (mergeMirrored(event.canonicalRoomId, event.message)) {
-          applyMirroredChatPreview(event.canonicalRoomId, previewFor(event.message));
+        const localRoomId = localizeMirroredRoomId(event.canonicalRoomId);
+        if (mergeMirrored(localRoomId, event.message)) {
+          applyMirroredChatPreview(localRoomId, previewFor(event.message));
           window.dispatchEvent(
             new CustomEvent("aregoland-chat-history-changed", {
-              detail: { roomId: event.canonicalRoomId },
+              detail: { roomId: localRoomId },
             }),
           );
         }
@@ -135,16 +180,17 @@ export function initChatMirrorSync(): void {
       }
       case "chat_messages_snapshot": {
         for (const conv of event.conversations) {
+          const localRoomId = localizeMirroredRoomId(conv.roomId);
           let changed = false;
           for (const message of conv.messages) {
-            if (mergeMirrored(conv.roomId, message)) changed = true;
+            if (mergeMirrored(localRoomId, message)) changed = true;
           }
           // Backfill ändert NICHT die Vorschau/Sortierung (kein „nach oben
           // springen" alter Unterhaltungen) — nur ein Refresh-Signal je Room.
           if (changed) {
             window.dispatchEvent(
               new CustomEvent("aregoland-chat-history-changed", {
-                detail: { roomId: conv.roomId },
+                detail: { roomId: localRoomId },
               }),
             );
           }

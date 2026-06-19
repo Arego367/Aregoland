@@ -33,6 +33,7 @@ import {
 import {
   buildMyDeviceRosterMessage,
   handleIncomingDeviceRoster,
+  isRosterPeer,
 } from "@/app/lib/device-roster-share";
 import {
   addInvitation,
@@ -475,7 +476,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !loadContacts().some((c) => c.deviceId === peerId)) return;
+      if (!peerId || !isRosterPeer(peerId)) return;
       const msg = await buildMyDeviceRosterMessage();
       if (msg) await manager.sendDeviceRoster(roomId, msg);
     }
@@ -1160,7 +1161,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !loadContacts().some((c) => c.deviceId === peerId)) return;
+      if (!peerId || !isRosterPeer(peerId)) return;
       void handleIncomingDeviceRoster(peerId, roster);
     });
 

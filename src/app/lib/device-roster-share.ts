@@ -17,13 +17,33 @@
  * Echtheit (wie beim ungesignten `profile_share`).
  */
 
-import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey, requiresTouchToSign, getVerwalter } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster, getShareUpdatedAt, type AccountDevice } from "@/app/lib/account-devices";
 import { saveContactRoster } from "@/app/lib/contact-device-rosters";
+import { loadContacts } from "@/app/auth/contacts";
+import { isMyChild } from "@/app/lib/guardian-children";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 
 const SIG_CACHE_KEY = "aregoland_account_devices_share_sig";
+
+/**
+ * 506: An wen die eigene Konto-Geräte-Liste geteilt werden darf. Nicht nur
+ * normale Kontakte (`aregoland_contacts`), sondern AUCH die Verwalter↔Kind-Linie:
+ * ein Verwalter teilt seine Geräte-Liste mit seinem verknüpften Kind (das Kind
+ * steht in `linked_children`, NICHT in den Kontakten) und ein Kind mit seinen
+ * Verwaltern. Ohne das lernt das Kind die Zweitgeräte des Verwalters (z.B. PC)
+ * nie kennen und verwirft ihre Nachrichten als „Unbekannt" (4.9-Hardlock) —
+ * genau Aras' Symptom „schreibe vom PC ans Kind, kommt nicht an". Die Geräte des
+ * Verwalters sind für das Kind ohnehin vertrauenswürdig.
+ */
+export function isRosterPeer(peerId: string): boolean {
+  if (!peerId) return false;
+  if (loadContacts().some((c) => c.deviceId === peerId)) return true;
+  if (isMyChild(peerId)) return true;               // Verwalter → Kind
+  if (getVerwalter().includes(peerId)) return true; // Kind → Verwalter
+  return false;
+}
 
 /** Deterministische Serialisierung der Liste fürs Signieren/Prüfen. */
 function canonicalRoster(devices: AccountDevice[], updatedAt: string): string {
