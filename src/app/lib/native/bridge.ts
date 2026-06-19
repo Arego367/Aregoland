@@ -516,6 +516,24 @@ export function flushNativeColdStartCalls(): void {
   }, 0);
 }
 
+// ── Anruf-Ton-Routing (Aufgabe 504o) ─────────────────────────────────────────
+
+/**
+ * Steuert über die native Android-Hülle, ob der Anruf-Ton auf dem Ohr-Hörer
+ * (`speaker=false`, Standard — normales Telefonat) oder dem Lautsprecher
+ * (`speaker=true`) läuft. `active=true` schaltet beim Anruf-Start in den
+ * Telefonat-Modus, `active=false` setzt ihn beim Auflegen zurück.
+ *
+ * Die Web-Plattform bietet KEINE API, um die Audio-Route zu wählen — die WebView
+ * routet sonst unbestimmt. Darum nativ (AudioManager). No-Op im Browser/Desktop
+ * und in der alten Kotlin-Hülle (die den Befehl nicht kennt).
+ */
+export function nativeSetCallAudioMode(active: boolean, speaker: boolean): void {
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('set_call_audio_mode', { active, speaker }).catch(() => {});
+  }
+}
+
 // ── Hardware-Keystore (Aufgabe 1074b; Tauri-Android-Pfad 497o) ────────────────
 //
 // Drei Laufzeit-Welten, gleicher Web-Code (siehe Tauri-IPC-Block oben):

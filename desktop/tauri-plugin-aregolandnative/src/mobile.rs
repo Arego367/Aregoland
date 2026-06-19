@@ -89,6 +89,13 @@ struct CallerNamePayload {
     name: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CallAudioModePayload {
+    active: bool,
+    speaker: bool,
+}
+
 impl<R: Runtime> AregolandNative<R> {
     pub fn shell_info(&self) -> crate::Result<Option<ShellInfo>> {
         let info: ShellInfo = self.0.run_mobile_plugin("shellInfo", ())?;
@@ -257,6 +264,14 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn drain_pending_call_events(&self) -> crate::Result<()> {
         self.0
             .run_mobile_plugin::<serde_json::Value>("drainPendingCallEvents", ())?;
+        Ok(())
+    }
+
+    pub fn set_call_audio_mode(&self, active: bool, speaker: bool) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "setCallAudioMode",
+            CallAudioModePayload { active, speaker },
+        )?;
         Ok(())
     }
 }

@@ -32,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "notify_call_screen_visible",
     "notify_call_ended",
     "drain_pending_call_events",
+    "set_call_audio_mode",
 ];
 
 fn main() {

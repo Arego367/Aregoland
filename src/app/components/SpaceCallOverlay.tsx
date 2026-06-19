@@ -12,12 +12,13 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
-  CameraOff, Users, Crown, X, Volume2,
+  CameraOff, Users, Crown, X, Volume2, VolumeX,
   RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { loadFsk } from '@/app/auth/fsk';
+import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import Button from './Button';
 import type {
@@ -314,6 +315,10 @@ export default function SpaceCallOverlay({
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  // 504o — Lautsprecher/Hörer wie im 1:1-Anruf (CallOverlay): Start IMMER Hörer,
+  // Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle (AudioManager).
+  const speakerSupported = isNativeShell();
+  const [speaker, setSpeaker] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -368,6 +373,19 @@ export default function SpaceCallOverlay({
     const t = setInterval(() => setElapsed(s => s + 1), 1000);
     return () => clearInterval(t);
   }, [callState]);
+
+  // ── 504o: Anruf-Ton-Routing (Hörer/Lautsprecher) auf nativer Android-Hülle ──
+  useEffect(() => {
+    if (!speakerSupported) return;
+    if (callState === 'active') nativeSetCallAudioMode(true, speaker);
+  }, [callState, speaker, speakerSupported]);
+
+  useEffect(() => {
+    if (!speakerSupported) return;
+    return () => { nativeSetCallAudioMode(false, false); };
+  }, [speakerSupported]);
+
+  const toggleSpeaker = useCallback(() => setSpeaker(s => !s), []);
 
   // ── Auto-Hide Controls ────────────────────────────────────────────────────
   const resetHideTimer = useCallback(() => {
@@ -608,6 +626,19 @@ export default function SpaceCallOverlay({
               >
                 {isScreenSharing ? <MonitorOff size={24} aria-hidden="true" /> : <Monitor size={24} aria-hidden="true" />}
               </button>
+
+              {/* Lautsprecher/Hörer (504o) — nur auf nativer Android-Hülle */}
+              {speakerSupported && callState === 'active' && (
+                <button
+                  onClick={toggleSpeaker}
+                  className={`p-4 rounded-full transition-colors ${
+                    speaker ? 'bg-red-600/80 text-white' : 'bg-gray-800/90 text-gray-300 hover:bg-gray-700'
+                  }`}
+                  aria-label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
+                >
+                  {speaker ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
+                </button>
+              )}
 
               {/* Teilnehmer hinzufügen */}
               {onAddParticipant && (

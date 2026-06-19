@@ -145,4 +145,8 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn drain_pending_call_events(&self) -> crate::Result<()> {
         Ok(())
     }
+
+    pub fn set_call_audio_mode(&self, _active: bool, _speaker: bool) -> crate::Result<()> {
+        Ok(())
+    }
 }

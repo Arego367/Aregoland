@@ -93,6 +93,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::notify_call_screen_visible,
             commands::notify_call_ended,
             commands::drain_pending_call_events,
+            commands::set_call_audio_mode,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

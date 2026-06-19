@@ -1966,6 +1966,8 @@
     "micOff": "Mikrofon aus",
     "cameraOn": "Kamera an",
     "cameraOff": "Kamera aus",
+    "speakerOn": "Lautsprecher an",
+    "speakerOff": "Lautsprecher aus",
     "hangup": "Auflegen",
     "noCamera": "Keine Kamera",
     "cameraUnavailable": "Kamera nicht verfügbar — nur Audio",

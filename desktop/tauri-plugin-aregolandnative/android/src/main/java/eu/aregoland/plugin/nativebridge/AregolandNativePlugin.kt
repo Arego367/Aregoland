@@ -102,6 +102,12 @@ class CallerNameArgs {
     var name: String? = null
 }
 
+@InvokeArg
+class CallAudioModeArgs {
+    var active: Boolean? = null
+    var speaker: Boolean? = null
+}
+
 @TauriPlugin(
     permissions = [
         // Foto-Sicherung (Aufgabe 497ap): Lese-Permissions für Bilder/Videos.
@@ -658,6 +664,24 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             pendingCallEvents.clear()
         }
         activity.runOnUiThread { toFlush.forEach { trigger(it.first, it.second) } }
+        invoke.resolve()
+    }
+
+    /**
+     * 504o: Anruf-Ton-Routing ueber den nativen AudioManager. Bei active=true
+     * Telefonat-Modus + Route auf Ohr-Hoerer (speaker=false) bzw. Lautsprecher
+     * (speaker=true); bei active=false zurueck auf Normal-Modus + Route frei.
+     * Die WebRTC-WebView spielt nicht von allein deterministisch auf einer Route —
+     * darum nativ (CallAudioRouter). Aufruf aus CallOverlay/SpaceCallOverlay.
+     */
+    @Command
+    fun setCallAudioMode(invoke: Invoke) {
+        val args = invoke.parseArgs(CallAudioModeArgs::class.java)
+        CallAudioRouter.setMode(
+            activity.applicationContext,
+            args.active ?: false,
+            args.speaker ?: false,
+        )
         invoke.resolve()
     }
 

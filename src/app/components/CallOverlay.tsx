@@ -7,12 +7,13 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square } from 'lucide-react';
+import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Volume2, VolumeX } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import Button from '@/app/components/Button';
 import { CallTone } from '@/app/lib/call-tone';
+import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
@@ -89,12 +90,17 @@ interface CallControlsProps {
   onAddParticipant?: () => void;
   recording?: CallRecordingState;
   onRecordToggle?: () => void;
+  /** 504o: Lautsprecher/Hörer-Umschaltung — nur auf nativer Android-Hülle. */
+  speakerSupported?: boolean;
+  isSpeaker?: boolean;
+  onToggleSpeaker?: () => void;
 }
 
 function CallControls({
   callType, callState, cameraUnavailable, isMuted, isCameraOff,
   onToggleMute, onToggleCamera, onHangup, onAddParticipant,
   recording, onRecordToggle,
+  speakerSupported, isSpeaker, onToggleSpeaker,
 }: CallControlsProps) {
   const { t } = useTranslation();
   return (
@@ -111,6 +117,14 @@ function CallControls({
           onClick={onToggleCamera}
           active={isCameraOff}
           label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
+        />
+      )}
+      {callState === 'active' && speakerSupported && onToggleSpeaker && (
+        <ControlButton
+          icon={isSpeaker ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
+          onClick={onToggleSpeaker}
+          active={isSpeaker}
+          label={isSpeaker ? t('call.speakerOff') : t('call.speakerOn')}
         />
       )}
       {callState === 'active' && onAddParticipant && (
@@ -215,6 +229,11 @@ export default function CallOverlay({
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  // 504o — Lautsprecher/Hörer. Start IMMER Hörer (false) = normales Telefonat;
+  // der Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle wirksam
+  // (AudioManager); im Browser/Desktop gibt es keine Audio-Route-API.
+  const speakerSupported = isNativeShell();
+  const [speaker, setSpeaker] = useState(false);
   // 504m — Trägt das Remote-<video> wirklich ein Bild? Wird aus den echten
   // Frame-Maßen des Elements gespeist (videoWidth > 0 nach 'loadedmetadata'/
   // 'resize'), NICHT aus dem Track-readyState. Der Track meldet schon 'live',
@@ -252,6 +271,24 @@ export default function CallOverlay({
     const t = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [callState]);
+
+  // 504o — Anruf-Ton-Routing auf nativer Android-Hülle deterministisch setzen:
+  // sobald der Anruf aktiv ist, den AudioManager in den Telefonat-Modus mit der
+  // aktuellen Hörer/Lautsprecher-Wahl bringen. Default speaker=false → Ohr-Hörer.
+  // Web/Desktop: No-Op (nativeSetCallAudioMode prüft die Hülle selbst).
+  useEffect(() => {
+    if (!speakerSupported) return;
+    if (callState === 'active') nativeSetCallAudioMode(true, speaker);
+  }, [callState, speaker, speakerSupported]);
+
+  // Beim Verlassen des Overlays (Auflegen → Unmount) den Audio-Modus zurück auf
+  // Normal stellen, damit die Telefonat-Route nicht über den Anruf hinaus klebt.
+  useEffect(() => {
+    if (!speakerSupported) return;
+    return () => { nativeSetCallAudioMode(false, false); };
+  }, [speakerSupported]);
+
+  const toggleSpeaker = useCallback(() => setSpeaker((s) => !s), []);
 
   // Anruf-Töne: 'ringing' → Rufton (Anrufer, immer hörbar — eigenes Feedback);
   // 'incoming' → Klingelton (nur wenn Ruhe-Regeln es erlauben). Hör-Variante;
@@ -579,6 +616,9 @@ export default function CallOverlay({
                 onAddParticipant={onAddParticipant}
                 recording={recording}
                 onRecordToggle={callState === 'active' && recordingActions ? handleRecordToggle : undefined}
+                speakerSupported={speakerSupported}
+                isSpeaker={speaker}
+                onToggleSpeaker={toggleSpeaker}
               />
             )}
           </motion.div>
