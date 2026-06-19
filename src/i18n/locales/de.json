@@ -2005,6 +2005,8 @@
     "recordConsentReject": "Ablehnen",
     "recordConsentWaiting": "Warte auf Zustimmung…",
     "recordConsentRejected": "Aufnahme abgelehnt",
+    "remoteAudioAlive": "Ton kommt an",
+    "remoteAudioSilent": "Kein Ton vom Gegenüber",
     "recordSaved": "Aufnahme gespeichert",
     "logIncoming": "Eingehender Anruf",
     "logIncomingVideo": "Eingehender Videoanruf",

@@ -215,6 +215,11 @@ export default function CallOverlay({
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  // 504k — Diagnose-Status des ankommenden Tons: 'unknown' (noch kein Urteil),
+  // 'alive' (echte Ton-Daten gemessen), 'silent' (Audio-Track da, aber seit
+  // Sekunden kein Pegel). Macht im Anruf sichtbar, ob das Problem am Transport
+  // (nie 'alive') oder an der Wiedergabe (misst 'alive', aber nichts hörbar) liegt.
+  const [remoteAudioStatus, setRemoteAudioStatus] = useState<'unknown' | 'alive' | 'silent'>('unknown');
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -290,6 +295,48 @@ export default function CallOverlay({
     if (remoteStream) void el.play().catch(() => {});
   }, [remoteStream, callState, callType]);
 
+  // 504k — Diagnose-Pegelmesser: greift den entfernten Audio-Track über die
+  // Web-Audio-API ab und misst per RMS, ob wirklich Ton-Daten ankommen. Der
+  // Analyser hört nur mit (kein connect zur Ausgabe) — die Wiedergabe läuft
+  // unverändert über das <video> oben. Beantwortet die offene 504a/504g-Frage
+  // direkt am Gerät: kommt der Ton an, ist aber stumm → Plattform-Ausgabe; kommt
+  // nie ein Pegel → Transport/Codec.
+  useEffect(() => {
+    if (callState !== 'active') { setRemoteAudioStatus('unknown'); return; }
+    const audioTrack = remoteStream?.getAudioTracks()[0];
+    if (!remoteStream || !audioTrack) { setRemoteAudioStatus('unknown'); return; }
+
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+
+    let ctx: AudioContext | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    try {
+      ctx = new AC();
+      void ctx.resume?.();
+      const source = ctx.createMediaStreamSource(remoteStream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      let lastSound = Date.now();
+      timer = setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        const rms = Math.sqrt(sum / buf.length);
+        const now = Date.now();
+        if (rms > 0.01) { lastSound = now; setRemoteAudioStatus('alive'); }
+        else if (now - lastSound > 3000) { setRemoteAudioStatus('silent'); }
+      }, 400);
+    } catch { /* Web-Audio nicht verfügbar — Diagnose entfällt, Anruf läuft normal */ }
+
+    return () => {
+      if (timer) clearInterval(timer);
+      void ctx?.close?.();
+    };
+  }, [remoteStream, callState]);
+
   const toggleMute = useCallback(() => {
     if (!localStream) return;
     const audio = localStream.getAudioTracks()[0];
@@ -320,6 +367,25 @@ export default function CallOverlay({
   const hasRemoteVideo = remoteStream?.getVideoTracks().some(t => t.readyState === 'live') ?? false;
   const isVideoCallActive = callType === 'video' && callState === 'active';
   const showControls = controlsVisible || !isVideoCallActive;
+
+  // 504k — Sichtbarer Diagnose-Hinweis zum ankommenden Ton (nur im aktiven Anruf,
+  // sobald ein Urteil vorliegt). Grün = Ton-Daten kommen an; Bernstein-Warnung =
+  // kein Pegel. So kann am echten Gerät direkt abgelesen werden, woran es hakt.
+  const remoteAudioBadge = callState === 'active' && remoteAudioStatus !== 'unknown' ? (
+    <span
+      role="status"
+      aria-live="polite"
+      className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${
+        remoteAudioStatus === 'alive' ? 'bg-black/40 text-green-300' : 'bg-amber-900/70 text-amber-100'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`w-2 h-2 rounded-full ${remoteAudioStatus === 'alive' ? 'bg-green-400' : 'bg-amber-400'}`}
+      />
+      {remoteAudioStatus === 'alive' ? t('call.remoteAudioAlive') : t('call.remoteAudioSilent')}
+    </span>
+  ) : null;
 
   return (
     <motion.div
@@ -387,6 +453,7 @@ export default function CallOverlay({
                     {t('call.recordConsentRejected')}
                   </span>
                 )}
+                {remoteAudioBadge}
               </motion.div>
             )}
           </AnimatePresence>
@@ -460,6 +527,7 @@ export default function CallOverlay({
             {callState === 'connecting' && t('call.connecting')}
             {callState === 'active' && formatTime(elapsed)}
           </p>
+          {remoteAudioBadge}
           {callState === 'active' && recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
           {callState === 'active' && recording?.consent === 'requesting' && (
             <span className="text-xs text-yellow-400">{t('call.recordConsentWaiting')}</span>

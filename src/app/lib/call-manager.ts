@@ -95,6 +95,13 @@ export class CallManager {
   // stößt bei einem Verbindungsabbruch den ICE-Neustart an — so kann es keine
   // gleichzeitigen Neustarts beider Seiten (Glare) geben.
   private isCaller = false;
+  // 504k — Diagnose: pollt nach Verbindungsaufbau die WebRTC-Statistik des
+  // ankommenden Audio-Stroms (inbound-rtp). Beantwortet die offene Frage aus
+  // 504a/504g — kommt der Ton der Gegenseite überhaupt am Gerät an (packets/
+  // bytes/audioLevel > 0)? Falls ja, der Nutzer hört aber nichts, liegt es an
+  // der Audio-AUSGABE der Plattform, nicht am Transport. Nur console.log.
+  private statsTimer: ReturnType<typeof setInterval> | null = null;
+  private lastInboundAudioPackets = 0;
 
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
@@ -557,6 +564,51 @@ export class CallManager {
     this.clearConnectTimeout();
     this.clearReconnect();
     if (this.state === 'connecting') this.setState('active');
+    this.startStatsDiag();
+  }
+
+  /**
+   * 504k — Diagnose-Poller für den ankommenden Audio-Strom. Liest alle 2 s die
+   * inbound-rtp-Audio-Statistik und loggt, ob Pakete/Bytes/Pegel ankommen. So
+   * lässt sich Transport (kommt nichts an) von Wiedergabe (kommt an, ist aber
+   * stumm) sauber trennen — die Kernfrage aus 504a/504g. Reines Logging.
+   */
+  private startStatsDiag(): void {
+    if (this.statsTimer || !this.pc) return;
+    const pc = this.pc;
+    this.statsTimer = setInterval(() => {
+      pc.getStats().then((stats) => {
+        let inPackets = 0, inBytes = 0, inLevel = -1, codec = '?', outAudioPackets = 0;
+        stats.forEach((r) => {
+          if (r.type === 'inbound-rtp' && (r as RTCInboundRtpStreamStats).kind === 'audio') {
+            const a = r as RTCInboundRtpStreamStats & { audioLevel?: number; codecId?: string };
+            inPackets = a.packetsReceived ?? 0;
+            inBytes = a.bytesReceived ?? 0;
+            if (typeof a.audioLevel === 'number') inLevel = a.audioLevel;
+          }
+          if (r.type === 'outbound-rtp' && (r as RTCOutboundRtpStreamStats).kind === 'audio') {
+            outAudioPackets = (r as RTCOutboundRtpStreamStats).packetsSent ?? 0;
+          }
+          if (r.type === 'codec') {
+            const mime = (r as { mimeType?: string }).mimeType;
+            if (mime?.startsWith('audio')) codec = mime;
+          }
+        });
+        const delta = inPackets - this.lastInboundAudioPackets;
+        this.lastInboundAudioPackets = inPackets;
+        console.log(
+          `[CallManager] Audio-Diag — IN packets:${inPackets} (+${delta}/2s) bytes:${inBytes} ` +
+          `level:${inLevel.toFixed?.(3) ?? inLevel} codec:${codec} | OUT packets:${outAudioPackets}` +
+          (delta === 0 ? '  ⚠️ KEIN ankommender Audio-Strom' :
+            inLevel === 0 ? '  ⚠️ Audio kommt an, aber Pegel 0 (Gegenseite stumm/Mic aus?)' : ''),
+        );
+      }).catch(() => {});
+    }, 2000);
+  }
+
+  private clearStatsDiag(): void {
+    if (this.statsTimer) { clearInterval(this.statsTimer); this.statsTimer = null; }
+    this.lastInboundAudioPackets = 0;
   }
 
   /**
@@ -625,6 +677,7 @@ export class CallManager {
     this.clearRingTimeout();
     this.clearConnectTimeout();
     this.clearReconnect();
+    this.clearStatsDiag();
     this.clearOutgoing();
     this.isCaller = false;
     this.media.cleanup();
