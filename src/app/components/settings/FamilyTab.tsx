@@ -645,15 +645,27 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       setReleaseDone(null);
       setReleaseBusyId(c.deviceId);
       try {
-        await approveContactForChild({
-          signingKey: getSigningKey(identity),
-          guardianId: identity.deviceId,
-          childId: activeChild.child_id,
-          contactDeviceId: c.deviceId,
-          contactDisplayName: contactName(c),
-          contactPublicKeyJwk: c.publicKeyJwk,
-          childPublicKeyJwk: activeChild.public_key_jwk ?? getChildPublicKey(activeChild.child_id),
-        });
+        // 503d: Freigabe auf ALLE Geräte des Kindes (gleiche group_id) ausführen,
+        // je Gerät mit dessen eigenem Schlüssel E2E verschlüsselt. Vorher erreichte
+        // der Anruf-Erlaubnis-Schein nur das Hauptgerät; das zweite Gerät bekam
+        // für einen frisch freigegebenen Kontakt keinen gültigen Schein.
+        let anyOk = false;
+        let lastErr: unknown = null;
+        for (const d of groupDevices) {
+          try {
+            await approveContactForChild({
+              signingKey: getSigningKey(identity),
+              guardianId: identity.deviceId,
+              childId: d.child_id,
+              contactDeviceId: c.deviceId,
+              contactDisplayName: contactName(c),
+              contactPublicKeyJwk: c.publicKeyJwk,
+              childPublicKeyJwk: d.public_key_jwk ?? getChildPublicKey(d.child_id),
+            });
+            anyOk = true;
+          } catch (err) { lastErr = err; }
+        }
+        if (!anyOk) throw lastErr ?? new Error('release failed');
         setReleaseDone(contactName(c));
         setGrantsVersion(v => v + 1);
       } catch {
@@ -673,8 +685,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       if (!identity) return;
       setRevokeReleaseBusy(true);
       try {
-        removeCallGrant(activeChild.child_id, deviceId);
-        await notifyContactRevoked([{ childId: activeChild.child_id, contactId: deviceId }]);
+        // 503d: Widerruf über ALLE Geräte des Kindes — sonst behält ein zweites
+        // Gerät die Freigabe (und seinen erneuerten Schein).
+        for (const d of groupDevices) removeCallGrant(d.child_id, deviceId);
+        await notifyContactRevoked(groupDevices.map(d => ({ childId: d.child_id, contactId: deviceId })));
         setGrantsVersion(v => v + 1);
         setReleaseDone(null);
       } finally {
@@ -692,57 +706,64 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       if (!identity) return;
       setChildSettingSaving(true);
       try {
-        let payloadEncrypted = '';
-        if (payload) {
-          // 417e: Der Server liefert seit 374 keinen Kind-Schlüssel mehr in
-          // linked_children (activeChild.public_key_jwk ist daher immer leer).
-          // Auf den live gelernten bzw. beim Verknüpfen als Kontakt abgelegten
-          // Schlüssel zurückfallen (getChildPublicKey), sonst scheitert jede
-          // Verwalter-Einstellung mit „Schlüssel des Kindes fehlt", obwohl er
-          // längst vorliegt.
-          const childKey = activeChild.public_key_jwk ?? getChildPublicKey(activeChild.child_id);
-          if (!childKey) {
-            setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
-            window.setTimeout(() => setChildSettingToast(null), 4000);
-            setChildSettingSaving(false);
-            return;
+        // 503d: Einstellung an ALLE Geräte des Kindes (gleiche group_id) zustellen,
+        // je Gerät mit dessen eigenem Schlüssel E2E verschlüsselt. Vorher erreichte
+        // eine gesetzte Einstellung nur das Hauptgerät.
+        let anyKey = false;
+        for (const d of groupDevices) {
+          let payloadEncrypted = '';
+          if (payload) {
+            // 417e: Der Server liefert seit 374 keinen Kind-Schlüssel mehr in
+            // linked_children (d.public_key_jwk ist daher meist leer). Auf den
+            // live gelernten bzw. beim Verknüpfen als Kontakt abgelegten Schlüssel
+            // zurückfallen (getChildPublicKey). Ohne Schlüssel dieses Geräts kein
+            // E2E — das Gerät überspringen (kein Klartext-Versand).
+            const childKey = d.public_key_jwk ?? getChildPublicKey(d.child_id);
+            if (!childKey) continue;
+            anyKey = true;
+            payloadEncrypted = await encryptGuardianSettingPayload(d.child_id, childKey, payload);
+          } else {
+            anyKey = true;
           }
-          payloadEncrypted = await encryptGuardianSettingPayload(activeChild.child_id, childKey, payload);
-        }
-        const ts = new Date().toISOString();
-        const sig = await signData(getSigningKey(identity), activeChild.child_id + kategorie + ts);
-        const resp = await fetch('/child-settings/update', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            guardian_id: identity.deviceId,
-            child_id: activeChild.child_id,
-            kategorie,
-            aktion,
-            payload_encrypted: payloadEncrypted,
-            signature: sig,
-            timestamp: ts,
-          }),
-        });
-        if (!resp.ok) {
-          const err = await resp.json().catch(() => ({}));
-          console.error('child-settings/update Fehler:', err);
-        } else {
-          // 483h: Kein Server-Offline-Puffer mehr. Die Zustellung wird lokal
-          // gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf + Backoff)
-          // ans Kind geschickt, bis es quittiert — auch wenn es gerade offline ist.
-          sendGuardianDelivery(
-            activeChild.child_id,
-            settingDeliveryKey(kategorie),
-            {
-              type: 'child_settings_update',
+          const ts = new Date().toISOString();
+          const sig = await signData(getSigningKey(identity), d.child_id + kategorie + ts);
+          const resp = await fetch('/child-settings/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
               guardian_id: identity.deviceId,
-              child_id: activeChild.child_id,
+              child_id: d.child_id,
               kategorie,
               aktion,
               payload_encrypted: payloadEncrypted,
-            },
-          );
+              signature: sig,
+              timestamp: ts,
+            }),
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            console.error('child-settings/update Fehler:', err);
+          } else {
+            // 483h: Kein Server-Offline-Puffer mehr. Die Zustellung wird lokal
+            // gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf + Backoff)
+            // ans Kind geschickt, bis es quittiert — auch wenn es gerade offline ist.
+            sendGuardianDelivery(
+              d.child_id,
+              settingDeliveryKey(kategorie),
+              {
+                type: 'child_settings_update',
+                guardian_id: identity.deviceId,
+                child_id: d.child_id,
+                kategorie,
+                aktion,
+                payload_encrypted: payloadEncrypted,
+              },
+            );
+          }
+        }
+        if (payload && !anyKey) {
+          setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
+          window.setTimeout(() => setChildSettingToast(null), 4000);
         }
       } catch (err) {
         console.error('child-settings/update Netzwerkfehler:', err);
@@ -761,7 +782,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // Aufgabe 154f: ohne Kind-Schlüssel kann nicht E2E verschlüsselt werden —
       // fail-closed (kein optimistisches Übernehmen, keine Erfolgsmeldung).
       // 417e: gelernten/Kontakt-Schlüssel mitzählen (Server liefert seit 374 keinen).
-      if (!activeChild.public_key_jwk && !getChildPublicKey(activeChild.child_id)) {
+      // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
+      if (!groupDevices.some(d => d.public_key_jwk ?? getChildPublicKey(d.child_id))) {
         setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
         window.setTimeout(() => setChildSettingToast(null), 4000);
         return;
@@ -786,59 +808,74 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // aktualisiert. 12/16/18 bleiben EUDI-pflichtig (Kind selbst).
     const pushFskLevel = async (level: 0 | 6) => {
       if (!identity || childSettingSaving) return;
-      if ((activeChild.fsk_stufe ?? 0) === level) return;
+      // FSK ist kontoweit; childFsk ist die höchste Stufe über alle Geräte.
+      if (childFsk === level) return;
       // 417e: Server liefert seit 374 keinen Kind-Schlüssel in linked_children —
       // auf den live gelernten/Kontakt-Schlüssel zurückfallen, sonst meldet das
       // FSK-Setzen „Schlüssel des Kindes fehlt", obwohl der Schlüssel da ist.
-      const childKey = activeChild.public_key_jwk ?? getChildPublicKey(activeChild.child_id);
-      if (!childKey) {
+      // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
+      const hasAnyKey = groupDevices.some(d => d.public_key_jwk ?? getChildPublicKey(d.child_id));
+      if (!hasAnyKey) {
         setChildSettingToast('Konnte FSK nicht sicher senden — Schlüssel des Kindes fehlt.');
         window.setTimeout(() => setChildSettingToast(null), 4000);
         return;
       }
       setChildSettingSaving(true);
       try {
-        const payloadEncrypted = await encryptGuardianSettingPayload(activeChild.child_id, childKey, String(level));
-        const ts = new Date().toISOString();
-        const sig = await signData(getSigningKey(identity), activeChild.child_id + 'fsk' + ts);
-        const resp = await fetch('/child-settings/update', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            guardian_id: identity.deviceId,
-            child_id: activeChild.child_id,
-            kategorie: 'fsk',
-            aktion: 'update',
-            fsk_level: level,
-            payload_encrypted: payloadEncrypted,
-            signature: sig,
-            timestamp: ts,
-          }),
-        });
-        if (resp.ok) {
-          setLinkedChildren(prev => prev.map(c =>
-            c.child_id === activeChild.child_id ? { ...c, fsk_stufe: level } : c
-          ));
-          // 483h: FSK ist server-autoritativer Anker (greift dort sofort), die
-          // lokale Übernahme am Kind-Gerät läuft über dieselbe Hold-und-Pull-Outbox
-          // wie die übrigen Einstellungen (kein Server-Offline-Puffer).
-          sendGuardianDelivery(
-            activeChild.child_id,
-            settingDeliveryKey('fsk'),
-            {
-              type: 'child_settings_update',
+        // 503d: FSK an ALLE Geräte des Kindes (gleiche group_id). FSK ist
+        // serverseitig kontoweit, muss aber je Geräte-Zeile als Klartext-Feld
+        // `fsk_level` gesetzt UND der E2E-Payload je Gerät mit dessen eigenem
+        // Schlüssel verschlüsselt werden.
+        let anyOk = false;
+        for (const d of groupDevices) {
+          const childKey = d.public_key_jwk ?? getChildPublicKey(d.child_id);
+          if (!childKey) continue;
+          const payloadEncrypted = await encryptGuardianSettingPayload(d.child_id, childKey, String(level));
+          const ts = new Date().toISOString();
+          const sig = await signData(getSigningKey(identity), d.child_id + 'fsk' + ts);
+          const resp = await fetch('/child-settings/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
               guardian_id: identity.deviceId,
-              child_id: activeChild.child_id,
+              child_id: d.child_id,
               kategorie: 'fsk',
               aktion: 'update',
+              fsk_level: level,
               payload_encrypted: payloadEncrypted,
-            },
-          );
+              signature: sig,
+              timestamp: ts,
+            }),
+          });
+          if (resp.ok) {
+            anyOk = true;
+            // 483h: FSK ist server-autoritativer Anker (greift dort sofort), die
+            // lokale Übernahme am Kind-Gerät läuft über dieselbe Hold-und-Pull-Outbox
+            // wie die übrigen Einstellungen (kein Server-Offline-Puffer).
+            sendGuardianDelivery(
+              d.child_id,
+              settingDeliveryKey('fsk'),
+              {
+                type: 'child_settings_update',
+                guardian_id: identity.deviceId,
+                child_id: d.child_id,
+                kategorie: 'fsk',
+                aktion: 'update',
+                payload_encrypted: payloadEncrypted,
+              },
+            );
+          } else {
+            const err = await resp.json().catch(() => ({}));
+            console.error('child-settings/update FSK Fehler:', err);
+          }
+        }
+        if (anyOk) {
+          setLinkedChildren(prev => prev.map(c =>
+            (c.group_id ?? c.child_id) === groupId ? { ...c, fsk_stufe: level } : c
+          ));
           setChildSettingToast(level === 6 ? 'FSK 6 fürs Kind gesetzt' : 'FSK 0 fürs Kind gesetzt');
           window.setTimeout(() => setChildSettingToast(null), 2600);
         } else {
-          const err = await resp.json().catch(() => ({}));
-          console.error('child-settings/update FSK Fehler:', err);
           setChildSettingToast('FSK konnte nicht gesetzt werden.');
           window.setTimeout(() => setChildSettingToast(null), 4000);
         }
