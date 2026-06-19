@@ -164,7 +164,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
 
   if (!eudi) {
     return (
-      <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader
           title="Profile"
           onBack={onBack}
@@ -191,7 +191,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title="Profile"
         onBack={onBack}

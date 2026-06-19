@@ -2,6 +2,10 @@
   import { createRoot } from "react-dom/client";
   import App from "./app/App";
   import "./styles/index.css";
+  // 501c: Dokument fest an den sichtbaren Bereich nageln (nur App, nicht die
+  // öffentlichen Seiten). Verhindert das Ziehen/Overscrollen hinter Kamera und
+  // System-Navigationsleiste auf Android.
+  import "./styles/app-lock.css";
   import "./i18n/i18n";
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";

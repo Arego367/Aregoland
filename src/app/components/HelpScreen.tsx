@@ -76,7 +76,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
       <AppHeader
         title={t("help.title")}
         onBack={onBack}
@@ -149,7 +149,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
 
 function TabLoading() {
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white items-center justify-center">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white items-center justify-center">
       <div className="h-6 w-6 rounded-full border-2 border-gray-700 border-t-emerald-400 animate-spin" />
     </div>
   );

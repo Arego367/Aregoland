@@ -81,7 +81,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
 }) {
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.backup')}
         onBack={onBack}
@@ -186,7 +186,7 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.backupFileEntryTitle')}
         onBack={() => { setCreated(false); onBack(); }}
@@ -297,7 +297,7 @@ function RestoreHubView({ onBack, onOpen, t, onOpenProfile, onOpenQRCode, onOpen
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
 }) {
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.restoreEntryTitle')}
         onBack={onBack}
@@ -404,7 +404,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.restoreHubFileTitle')}
         onBack={() => { setImportFile(null); setImportError(''); setImportSuccess(false); onBack(); }}
@@ -563,7 +563,7 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.restoreHubStep1Title')}
         onBack={onBack}

@@ -85,7 +85,7 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   const mySpaces = spaces.filter(s => s.members?.some(m => m.deviceId === myId));
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('dashboard.spacesLabel')}
         onBack={onBack}

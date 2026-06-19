@@ -32,7 +32,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
   const [privacyToastError, setPrivacyToastError] = useState(false);
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       {/* Toast */}
       <AnimatePresence>
         {privacyToast && (

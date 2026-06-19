@@ -391,7 +391,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
       {/* Success Toast */}
       <AnimatePresence>
         {toast && (

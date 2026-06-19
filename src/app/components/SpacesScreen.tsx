@@ -4500,7 +4500,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── LIST VIEW ──
   if (view === "list") {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         <AppHeader
           title={t('spaces.title')}
           onBack={onBack}
@@ -4651,7 +4651,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // statt Klickfalle.
     const canCreateSpace = userFsk?.level === 18 && userFsk.verified;
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('spaces.newSpace'), () => setView("list"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-3 max-w-lg mx-auto">
@@ -4719,7 +4719,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── DISCOVER — Öffentliche Spaces ──
   if (view === "discover") {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {renderHeader("Spaces entdecken", () => setView("newMenu"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
@@ -4913,7 +4913,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── SCAN INVITE — Einladung annehmen (Kamera + Code-Eingabe) ──
   if (view === "scanInvite") {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {renderHeader("Einladung annehmen", () => { stopInviteScanner(); setView("newMenu"); })}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
@@ -4978,7 +4978,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── TEMPLATE SELECTION ──
   if (view === "templates") {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('spaces.chooseTemplate'), () => { setExpandedTemplate(null); setView("newMenu"); })}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-3">
@@ -5045,7 +5045,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── FEATURES (Häkchen-Sicht, 1170b) ──
   if (view === "features" && selectedTemplate) {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('spaces.featuresStep_title'), () => setView("templates"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto pb-24">
@@ -5105,7 +5105,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const tmpl = getTemplate(selectedTemplate);
     const bannerClass = spaceBanner?.type === "color" ? `bg-gradient-to-br ${spaceBanner.value}` : `bg-gradient-to-br ${tmpl.gradient}`;
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('spaces.createSpace'), () => setView("templates"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-5">
@@ -5326,7 +5326,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
 
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {/* Header */}
         <div className={`relative ${currentOfficialTab === "overview" ? "h-36" : "h-20"} shrink-0 overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 transition-all`}>
           <div className="absolute inset-0 bg-gradient-to-b from-gray-900/30 to-gray-900 pointer-events-none" />
@@ -5789,7 +5789,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (onShowToast) onShowToast(t('call.participantAdded', { name: contact.displayName }), 'info');
         }}
       />
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {/* Aufgabe 1304/1307/1360: Haus-Detail-Header über AppHeader — gleiche
             Linie wie Haus-Liste, Menschen, Settings. Pfeil-zurück links,
             Haus-Name als Titel, Suche-Lupe + Plus + Mein-Konto-Avatar rechts.

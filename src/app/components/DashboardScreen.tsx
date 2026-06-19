@@ -142,7 +142,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   );
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
       {/* 1309: Dashboard nutzt jetzt denselben `AppHeader` wie alle anderen Screens.
           Kein Pfeil-zurück (Startbildschirm). Wetter-Mini-Anzeige (1306) sitzt im
           `leadingContent`-Slot. Avatar-Maße und Dropdown-Inhalt kommen vom AppHeader. */}

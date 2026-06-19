@@ -1088,7 +1088,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     };
 
     return (
-      <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AnimatePresence>
           {childNameToast && (
             <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
@@ -1612,7 +1612,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const isFsk18 = fskLevel >= 18;
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.familyChildren')}
         onBack={() => { onBack(); setShowAddChild(false); setQrDataUrl(null); }}

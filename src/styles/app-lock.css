@@ -1,0 +1,40 @@
+/* 501c: App-Schale fest an den sichtbaren Bildschirm nageln.
+   Nur die App (main.tsx) lädt diese Datei — die öffentlichen Seiten
+   (public.html/get.html) bleiben normal scrollbare Web-Seiten und sind
+   bewusst NICHT betroffen.
+
+   Problem (Aufgabe 501c, Aras' Samsung): Die Modul-Bildschirme nutzten
+   `h-screen` (= volle physische Bildschirmhöhe inkl. unter Kamera/Statusleiste
+   und Navigationsleiste, weil die WebView seit 501a edge-to-edge zeichnet).
+   Die App-Schale rückt diese Streifen per Safe-Area-Polster ein — dadurch wurde
+   der Inhalt um genau diese Streifen höher als der sichtbare Bereich und das
+   ganze Dokument ließ sich ein Stück ziehen/„gummibandeln", sodass Inhalt hinter
+   Kamera und Knöpfe rutschte.
+
+   Lösung: Das Dokument selbst fest an den sichtbaren Bereich klemmen — kein
+   Seiten-Scroll, kein Overscroll/Gummiband. Echtes Scrollen passiert nur noch
+   in den inneren Listen (overflow-y-auto); ist dort nichts zu scrollen, bewegt
+   sich auch nichts. Die Modul-Bildschirme füllen jetzt `h-full` (die eingerückte
+   Schale) statt `h-screen` (den ganzen Bildschirm) — siehe Komponenten.
+   Pinch-Zoom bleibt erlaubt (kein Eingriff in die Zoom-Geste, EAA/WCAG 1.4.4). */
+
+html {
+  height: 100%;
+  /* Kein Gummiband-Effekt am Dokument-Rand (Android/iOS). */
+  overscroll-behavior: none;
+}
+
+body {
+  /* Body fest an den sichtbaren Bereich nageln: keine Verschiebung, kein
+     Pull-to-Refresh, kein Überziehen hinter die System-Leisten. */
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#root {
+  /* Bezugshöhe für die `h-full`-Kette der Schale und Bildschirme. */
+  height: 100%;
+  overflow: hidden;
+}

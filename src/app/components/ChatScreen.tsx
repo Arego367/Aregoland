@@ -1192,7 +1192,7 @@ export default function ChatScreen({
   // ── UI ─────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white relative">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white relative">
       {/* Header */}
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
         <div className="flex items-center gap-3 min-w-0 flex-1">

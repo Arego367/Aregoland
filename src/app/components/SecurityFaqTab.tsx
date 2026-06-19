@@ -68,7 +68,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
   const { t } = useTranslation();
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
       <AppHeader
         title={t("help.securityFaq")}
         onBack={onBack}

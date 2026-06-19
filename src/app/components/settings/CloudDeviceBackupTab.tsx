@@ -286,7 +286,7 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
 
   if (!eudi) {
     return (
-      <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {header}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto">
@@ -300,7 +300,7 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       {header}
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-6">
@@ -836,7 +836,7 @@ function CloudBackupScopeView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSe
 }) {
   const [scope, setScope] = useState<CloudBackupScope>(() => getCloudBackupScope());
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.cloudSyncEntryTitle')}
         onBack={onBack}
@@ -951,7 +951,7 @@ function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.cloudRestoreEntryTitle')}
         onBack={onBack}

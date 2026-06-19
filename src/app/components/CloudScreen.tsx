@@ -1104,7 +1104,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   ), [fileMenuItems, t]);
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
       {/* 1309: Wolke nutzt jetzt denselben AppHeader wie alle anderen Screens.
           Breadcrumb-Navigation sitzt im `leadingContent`-Slot statt eigenen
           Header-Pfad. Plus-Knopf (Ordner/Upload-Dropdown) zentral, Filter +

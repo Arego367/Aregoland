@@ -332,7 +332,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       {/* Toast */}
       <AnimatePresence>
         {toast && (

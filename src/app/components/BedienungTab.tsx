@@ -118,7 +118,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
 
   if (active) {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         <AppHeader
           title={active.title}
           onBack={() => setActiveFile(null)}
@@ -140,7 +140,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
       <AppHeader
         title={t("help.usage")}
         onBack={onBack}

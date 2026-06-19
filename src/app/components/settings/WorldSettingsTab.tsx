@@ -71,7 +71,7 @@ export default function WorldSettingsTab({
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("world.title")}
         onBack={onBack}

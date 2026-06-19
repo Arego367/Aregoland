@@ -173,7 +173,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   if (view === 'devices-backup') return <CloudDeviceBackupTab onBack={() => setView('main')} {...subHeaderProps} />;
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("dashboard.cloud")}
         titleIcon={<Cloud size={20} className="text-icon-teal" aria-hidden="true" />}

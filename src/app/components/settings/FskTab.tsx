@@ -44,7 +44,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
   ];
 
   return (
-    <div className="flex flex-col h-screen w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.fskSection')}
         onBack={onBack}

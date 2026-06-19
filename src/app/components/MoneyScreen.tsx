@@ -134,7 +134,7 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
       <AppHeader
         title={t("money.title")}
         titleIcon={

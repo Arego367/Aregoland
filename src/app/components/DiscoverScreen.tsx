@@ -95,7 +95,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
   if (view === "create") {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('discover.createSpace'), () => setView("overview"))}
         
         <div className="flex-1 overflow-y-auto p-4 pb-24">
@@ -179,7 +179,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans relative">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans relative">
       {renderHeader(t('discover.title'), onBack)}
       
       <div className="flex-1 overflow-y-auto p-4 pb-24">

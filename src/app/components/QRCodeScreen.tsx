@@ -371,7 +371,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
       <AppHeader
         title={t('qrScreen.title')}
         onBack={() => { stopScanner(); onBack(); }}

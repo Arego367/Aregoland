@@ -350,7 +350,7 @@ export default function WeatherScreen({
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
       <AppHeader
         title={t('weather.title')}
         onBack={onBack}

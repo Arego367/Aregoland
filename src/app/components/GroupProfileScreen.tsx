@@ -144,7 +144,7 @@ export default function GroupProfileScreen({
 
   if (!meta) {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white">
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white">
         <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800">
           <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
             <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
@@ -160,7 +160,7 @@ export default function GroupProfileScreen({
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white">
       {/* Header */}
       <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800 sticky top-0 z-10">
         <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>

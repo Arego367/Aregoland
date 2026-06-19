@@ -142,7 +142,7 @@ export default function WorldContentView({
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
       <AppHeader
         title={
           entity.kind === "list" && entity.builtin === "forLater"
