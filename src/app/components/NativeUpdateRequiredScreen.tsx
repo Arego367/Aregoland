@@ -52,7 +52,7 @@ export default function NativeUpdateRequiredScreen() {
       aria-modal="true"
       aria-labelledby="native-update-required-title"
       aria-describedby="native-update-required-desc"
-      className="fixed inset-0 z-[81] bg-gray-950 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[81] bg-gray-950 flex items-center justify-center safe-area"
     >
       <div className="bg-gray-900 border border-emerald-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">

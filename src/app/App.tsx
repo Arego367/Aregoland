@@ -1358,7 +1358,18 @@ export default function App() {
         onComplete={() => { setShowOnboarding(false); setFskStatus(loadFsk()); }}
       />
     )}
-    <div className="size-full flex flex-col">
+    {/* 501a: Safe-Area rundum — bei Android edge-to-edge (viewport-fit=cover in
+        index.html) zeichnet die WebView bis unter Kamera/Statusleiste (oben) und
+        System-Navigationsleiste (unten, Zurück/Gesten-Bar) sowie seitliche
+        Display-Aussparungen (Querformat). Die App-Schale polstert genau diese
+        Streifen aus, sodass auf keinem Screen Inhalt darunter rutscht — wie die
+        alte native Hülle, die die ganze WebView einrückte. Die fest am Rand
+        sitzenden Vollbild-Overlays (LockScreen, Anruf, Banner) liegen außerhalb
+        dieser Schale und rücken sich per `safe-*`-Klassen selbst ein (theme.css).
+        Inset = 0 auf Web/Desktop → unverändert. */}
+    <div
+      className="size-full flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+    >
       <div className="flex-1 min-h-0 relative">
       {profilePicker && (
         <ProfilePickerModal

@@ -54,7 +54,7 @@ export default function IntrusionAlertBanner({ onSelfLock, onOpenEmergencyContac
   if (!alert) return null;
 
   return (
-    <div className="fixed inset-x-0 top-0 z-[60] p-3">
+    <div className="fixed inset-x-0 top-0 z-[60] px-3 pb-3 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
       <div className="max-w-2xl mx-auto bg-red-950/95 backdrop-blur-md border-2 border-red-500/60 rounded-2xl shadow-2xl">
         <div className="p-4 space-y-3">
           <div className="flex items-start gap-3">

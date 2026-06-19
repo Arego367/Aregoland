@@ -192,6 +192,10 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
             'max-h-[92vh] flex flex-col',
             CARD_BASE,
             'rounded-t-2xl border-t',
+            // 501a: Safe-Area unten — das Sheet sitzt am unteren Rand, dort wo die
+            // System-Navigationsleiste liegt. Inneren Abstand reservieren, damit der
+            // letzte Inhalt (meist Aktions-Knöpfe) nicht unter die Leiste rutscht.
+            'pb-[env(safe-area-inset-bottom)]',
             SHEET_ANIM,
             className,
           )}
@@ -241,6 +245,16 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
   } = props;
 
   const padCls = padding === 'none' ? '' : padding === 'compact' ? 'p-4' : 'p-6';
+  // 501a: Safe-Area unten — auf Mobile sitzt das Sheet am unteren Rand (System-
+  // Navigationsleiste). Bottom-Padding = Grund-Abstand + System-Streifen, damit
+  // der untere Inhalt frei bleibt; auf Web/Desktop ist der Inset 0 → nur der
+  // Grund-Abstand. Ab `sm:` ist das Sheet zentriert, der Wert schadet dort nicht.
+  const safeBottomCls =
+    padding === 'none'
+      ? 'pb-[env(safe-area-inset-bottom)]'
+      : padding === 'compact'
+        ? 'pb-[calc(1rem_+_env(safe-area-inset-bottom))]'
+        : 'pb-[calc(1.5rem_+_env(safe-area-inset-bottom))]';
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -260,6 +274,7 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
             CARD_BASE,
             'rounded-t-2xl border-t',
             padCls,
+            safeBottomCls,
             'sm:inset-x-auto sm:start-1/2 sm:top-1/2 sm:bottom-auto',
             'sm:-translate-x-1/2 sm:rtl:translate-x-1/2 sm:-translate-y-1/2',
             'sm:w-[92vw]',

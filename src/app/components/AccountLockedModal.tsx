@@ -52,7 +52,7 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-gray-950 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[70] bg-gray-950 flex items-center justify-center safe-area">
       <div className="bg-gray-900 border border-amber-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
           <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400">

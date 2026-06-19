@@ -345,7 +345,7 @@ export default function CallOverlay({
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="absolute top-0 inset-x-0 z-20 pt-12 pb-4 flex flex-wrap justify-center items-center gap-2 bg-gradient-to-b from-gray-950/70 to-transparent"
+                className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 flex flex-wrap justify-center items-center gap-2 bg-gradient-to-b from-gray-950/70 to-transparent"
               >
                 <span className="text-white/80 text-sm font-medium bg-black/30 px-4 py-1 rounded-full backdrop-blur-sm">
                   {formatTime(elapsed)}
@@ -464,7 +464,7 @@ export default function CallOverlay({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.2 }}
-            className="relative z-20 pb-12 pt-6 px-6 bg-gradient-to-t from-gray-950 via-gray-950/80 to-transparent"
+            className="relative z-20 pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-gray-950 via-gray-950/80 to-transparent"
             onClick={(e) => e.stopPropagation()}
           >
             {callState === 'incoming' ? (

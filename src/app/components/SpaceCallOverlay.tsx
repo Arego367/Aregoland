@@ -392,7 +392,7 @@ export default function SpaceCallOverlay({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[100] bg-gray-950 flex flex-col items-center justify-center gap-6"
+        className="fixed inset-0 z-[100] bg-gray-950 flex flex-col items-center justify-center gap-6 safe-area"
       >
         <div className="w-20 h-20 rounded-full bg-blue-600/20 flex items-center justify-center">
           <Phone size={32} className="text-blue-400 animate-pulse" aria-hidden="true" />
@@ -437,7 +437,7 @@ export default function SpaceCallOverlay({
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="absolute top-0 inset-x-0 z-20 pt-12 pb-4 px-4 bg-gradient-to-b from-gray-950/80 to-transparent flex items-center justify-between"
+            className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 px-4 bg-gradient-to-b from-gray-950/80 to-transparent flex items-center justify-between"
           >
             <div className="flex items-center gap-2">
               <span className="text-white font-bold text-sm truncate max-w-[180px]">{spaceName}</span>
@@ -528,7 +528,7 @@ export default function SpaceCallOverlay({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.2 }}
-            className="absolute bottom-0 inset-x-0 z-20 pb-10 pt-6 px-6 bg-gradient-to-t from-gray-950 via-gray-950/80 to-transparent"
+            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-gray-950 via-gray-950/80 to-transparent"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex justify-center gap-5">

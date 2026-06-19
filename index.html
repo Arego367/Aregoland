@@ -4,7 +4,11 @@
     <head>
       <meta charset="UTF-8" />
       <!-- EAA/WCAG 1.4.4: Pinch-Zoom muss erlaubt bleiben — kein maximum-scale, kein user-scalable=no. -->
-      <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+      <!-- viewport-fit=cover: WebView zeichnet bis unter Kamera/Statusleiste und
+           Navigationsleiste (Android edge-to-edge). Damit liefert env(safe-area-inset-*)
+           erst die echten Abstände, die AppHeader (oben) + App-Schale (unten/seitlich)
+           als Sicherheitsabstand auspolstern (Aufgabe 501a). -->
+      <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content, viewport-fit=cover" />
       <link rel="icon" href="/favicon.ico" />
       <title>Aregoland</title>
 

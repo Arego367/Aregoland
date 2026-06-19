@@ -2,3 +2,24 @@
 @source '../**/*.{js,ts,jsx,tsx}';
 
 @import 'tw-animate-css';
+
+/* 501a: Safe-Area-Helfer für Vollbild-Overlays, die außerhalb der App-Schale
+   (App.tsx) direkt am Bildschirmrand kleben — bei Android edge-to-edge zeichnet
+   die WebView bis unter Kamera/Statusleiste und System-Navigationsleiste. Auf
+   Web/Desktop sind die env()-Insets 0 → keine Wirkung.
+   `safe-area`  = Innenabstand rundum, mindestens 1rem, wächst auf den jeweiligen
+                  System-Streifen (für zentrierte Vollbild-Modale; ersetzt p-4).
+   `safe-edges` = reiner System-Streifen ohne Grund-Abstand (für randbündige
+                  Vollbild-Flächen wie Anruf-Overlay / Onboarding-Scrollfläche). */
+@utility safe-area {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+}
+@utility safe-edges {
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+}

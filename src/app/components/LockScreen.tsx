@@ -131,7 +131,7 @@ export default function LockScreen({ onUnlock }: Props) {
   if (recovery) {
     return (
       <div
-        className="fixed inset-0 z-[80] bg-gray-950 flex items-center justify-center p-4"
+        className="fixed inset-0 z-[80] bg-gray-950 flex items-center justify-center safe-area"
         role="dialog"
         aria-modal="true"
         aria-labelledby="app-lock-recovery-title"

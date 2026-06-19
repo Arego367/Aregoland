@@ -85,7 +85,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -100, opacity: 0 }}
           role="alert"
-          className="fixed top-0 inset-x-0 z-[200] p-4 bg-gray-900/95 backdrop-blur-xl border-b border-gray-700 shadow-2xl"
+          className="fixed top-0 inset-x-0 z-[200] px-4 pb-4 pt-[calc(1rem_+_env(safe-area-inset-top))] bg-gray-900/95 backdrop-blur-xl border-b border-gray-700 shadow-2xl"
         >
           <div className="max-w-lg mx-auto">
             <div className="flex items-center gap-4">

@@ -151,7 +151,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
   const goBackToChoice = () => { stopScanner(); setMode("choice"); setScanError(null); setEudiNote(null); };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background text-fg overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-background text-fg overflow-y-auto safe-edges">
       <div className="min-h-full flex flex-col items-center px-5 py-8">
         <div className="w-full max-w-md mx-auto space-y-6">
 
