@@ -1114,6 +1114,48 @@ async function initDb() {
     }
   } catch {}
 
+  // Aufgabe 503: Backfill der Verwalter-Beziehung über die Geräte eines Kindes.
+  // Bestehende Kind-Konten, die schon ein zweites Gerät verknüpft haben, BEVOR die
+  // Propagation (propagateGuardianToNewDevice) existierte: deren Zweitgerät-Zeile
+  // trägt keinen Verwalter und fsk_stufe = 0 — der Verwalter sieht es nicht, und es
+  // entgeht allen Kinderschutz-Sperren. Für jeden EUDI-Hash mit mindestens einem
+  // guardian-tragenden, nicht-abgespaltenen Gerät: Verwalter + FSK auf alle nicht-
+  // abgespaltenen Geschwister-Zeilen ohne Verwalter übertragen.
+  try {
+    const groups = db.exec(
+      `SELECT DISTINCT eil.eudi_hash
+         FROM eudi_identity_link eil
+         JOIN user_auth ua ON ua.device_id = eil.device_id
+        WHERE eil.is_separated = 0
+          AND (ua.guardian_1 IS NOT NULL OR ua.guardian_2 IS NOT NULL)`
+    );
+    if (groups.length && groups[0].values.length) {
+      for (const [eudiHash] of groups[0].values) {
+        const src = db.exec(
+          `SELECT ua.guardian_1, ua.guardian_2, ua.fsk_stufe
+             FROM eudi_identity_link eil
+             JOIN user_auth ua ON ua.device_id = eil.device_id
+            WHERE eil.eudi_hash = ? AND eil.is_separated = 0
+              AND (ua.guardian_1 IS NOT NULL OR ua.guardian_2 IS NOT NULL)
+            ORDER BY (ua.fsk_stufe > 0) DESC, ua.fsk_stufe ASC
+            LIMIT 1`,
+          [eudiHash]
+        );
+        if (!src.length || !src[0].values.length) continue;
+        const [g1, g2, fsk] = src[0].values[0];
+        db.run(
+          `UPDATE user_auth SET guardian_1 = ?, guardian_2 = ?, fsk_stufe = ?
+            WHERE device_id IN (
+              SELECT eil.device_id FROM eudi_identity_link eil
+               WHERE eil.eudi_hash = ? AND eil.is_separated = 0
+            )
+            AND guardian_1 IS NULL AND guardian_2 IS NULL`,
+          [g1 ?? null, g2 ?? null, fsk ?? 0, eudiHash]
+        );
+      }
+    }
+  } catch {}
+
   // Aufgabe 1175b: Hauptgerät-Markierung pro EUDI-Hash. Eine Zeile pro Aregoland-ID,
   // die aktuell als Hauptgerät markiert ist — die App-Logik garantiert max. eine
   // pro EUDI-Hash (Wechsel = DELETE der alten + INSERT der neuen unter dem gleichen
@@ -6189,6 +6231,64 @@ function pushToGuardianDevices(guardianDeviceId, payload, excludeId) {
 // Alias (ohne excludeId) und bleibt für die Kind-Bridge-Aufrufstelle erhalten.
 function pushToGuardianDevicesLive(guardianDeviceId, payload) {
   pushToGuardianDevices(guardianDeviceId, payload);
+}
+
+/**
+ * Aufgabe 503: Die Verwalter-Beziehung (guardian_1/2) und die FSK-Stufe sind ein
+ * Merkmal des MENSCHEN (EUDI-Hash), nicht des einzelnen Geräts. Sie liegen aber
+ * pro `device_id` in `user_auth`. Linkt ein Kind ein ZWEITES Gerät (/identity/link),
+ * bekam dessen frische user_auth-Zeile nur `eudi_hash` — KEINEN Verwalter und
+ * fsk_stufe = 0 (Default). Folge: (1) der Verwalter sah das zweite Gerät nicht
+ * (linked_children matcht nur Zeilen mit guardian_1/2), (2) das zweite Gerät wusste
+ * nichts von seinem Verwalter und entging damit allen Kinderschutz-Sperren
+ * (Kind-Lock, FSK-Filter, Kontakt-Freigabe-Bridge).
+ *
+ * Diese Funktion zieht Verwalter + FSK von einer guardian-tragenden, nicht-
+ * abgespaltenen Geschwister-Zeile desselben EUDI-Hashes auf das neue Gerät. Sie
+ * läuft auf JEDEM /identity/link, ist für Erwachsenen-Konten (keine Geschwister-
+ * Zeile mit Verwalter) ein No-op und gibt dann `null` zurück. Bei einem Kind-Konto
+ * gibt sie die Verwalter-IDs zurück, damit der Aufrufer deren Geräte benachrichtigen
+ * kann (linked_children nachladen). Abgespaltene Geräte (is_separated = 1, eigener
+ * Profil-Cluster) syncen bewusst nicht mit und werden hier weder gelesen noch
+ * geschrieben.
+ */
+function propagateGuardianToNewDevice(eudiHash, newDeviceId) {
+  if (!eudiHash || !newDeviceId || !db) return null;
+  try {
+    // Geschwister-Zeile mit gesetztem Verwalter. Eine alters-verifizierte Stufe
+    // (fsk > 0) gewinnt vor einer 0, damit das neue Gerät nicht unverifiziert bleibt.
+    const sib = db.exec(
+      `SELECT ua.guardian_1, ua.guardian_2, ua.fsk_stufe
+         FROM eudi_identity_link eil
+         JOIN user_auth ua ON ua.device_id = eil.device_id
+        WHERE eil.eudi_hash = ? AND eil.is_separated = 0
+          AND eil.device_id != ?
+          AND (ua.guardian_1 IS NOT NULL OR ua.guardian_2 IS NOT NULL)
+        ORDER BY (ua.fsk_stufe > 0) DESC, ua.fsk_stufe ASC
+        LIMIT 1`,
+      [eudiHash, newDeviceId]
+    );
+    if (!sib.length || !sib[0].values.length) return null;
+    const [g1, g2, fsk] = sib[0].values[0];
+    if (!g1 && !g2) return null;
+    const now = new Date().toISOString();
+    const exists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [newDeviceId]);
+    if (exists.length && exists[0].values.length) {
+      db.run(
+        `UPDATE user_auth SET guardian_1 = ?, guardian_2 = ?, fsk_stufe = ? WHERE device_id = ?`,
+        [g1 ?? null, g2 ?? null, fsk ?? 0, newDeviceId]
+      );
+    } else {
+      db.run(
+        `INSERT INTO user_auth (device_id, eudi_hash, guardian_1, guardian_2, fsk_stufe, letzter_heartbeat)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [newDeviceId, eudiHash, g1 ?? null, g2 ?? null, fsk ?? 0, now]
+      );
+    }
+    return [g1, g2].filter(Boolean);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -21332,6 +21432,16 @@ const server = createServer(async (req, res) => {
             `INSERT INTO user_auth (device_id, eudi_hash, letzter_heartbeat) VALUES (?, ?, ?)`,
             [id, normalized, now]
           );
+        }
+        // Aufgabe 503: Kind-Konto? Verwalter + FSK von einem Geschwister-Gerät auf
+        // das neue Gerät ziehen, sonst entginge es allen Kinderschutz-Sperren und
+        // bliebe für den Verwalter unsichtbar. Bei Erwachsenen-Konten ein No-op.
+        const propagatedGuardians = propagateGuardianToNewDevice(normalized, id);
+        if (propagatedGuardians && propagatedGuardians.length) {
+          // Verwalter-Geräte benachrichtigen → ihre linked_children-Liste lädt das
+          // neue Kind-Gerät nach (online → WS, offline → inhaltsfreier Weck-Ruf).
+          const notifyParent = JSON.stringify({ type: 'child_linked', child_id: id, role: 'parent' });
+          for (const gId of propagatedGuardians) pushToGuardianDevices(gId, notifyParent);
         }
       }
 
