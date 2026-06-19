@@ -17,7 +17,8 @@ import Button from "./Button";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
-import { CallManager, type CallState, type CallType } from '@/app/lib/call-manager';
+import { type CallState, type CallType } from '@/app/lib/call-manager';
+import { CallOrchestrator } from '@/app/lib/call-orchestrator';
 import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
 import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
@@ -73,10 +74,17 @@ interface ChatScreenProps {
   /** App.tsx ruft handler() auf wenn der Peer den ganzen Verlauf löscht */
   registerClearHandler: (handler: () => void) => void;
   unregisterClearHandler: () => void;
-  /** Anruf-Signaling */
-  sendCallSignal: (signal: CallSignal) => Promise<boolean>;
-  registerCallSignalHandler: (handler: (signal: CallSignal) => void) => void;
+  /**
+   * Anruf-Signaling — Multi-Device-tauglich (506): pro Pair-Room (Gerät) statt fix
+   * an die eine Chat-Room. Der Anruf-Orchestrator fächert über mehrere Geräte aus.
+   */
+  sendCallSignal: (roomId: string, signal: CallSignal) => Promise<boolean>;
+  /** Warmt die Signaling-/P2P-Verbindung zu einer Ziel-Room (Fan-out, lazy mesh). */
+  connectCallRoom: (roomId: string) => void;
+  registerCallSignalHandler: (handler: (roomId: string, signal: CallSignal) => void) => void;
   unregisterCallSignalHandler: () => void;
+  /** Meldet App.tsx die Pair-Rooms des laufenden Anrufs (Signal-Routing). */
+  setActiveCallRooms: (rooms: string[]) => void;
   /**
    * 454g — Transport-Sicherheit der Anruf-Leitung (geprüfte Signal-Sitzung vs.
    * ungeprüfter ECDH-Schlüssel). Quelle für den sichtbaren Sicherheits-Status im
@@ -277,7 +285,8 @@ export default function ChatScreen({
   registerEditHandler, unregisterEditHandler,
   registerDeleteHandler, unregisterDeleteHandler,
   registerClearHandler, unregisterClearHandler,
-  sendCallSignal, registerCallSignalHandler, unregisterCallSignalHandler,
+  sendCallSignal, connectCallRoom, registerCallSignalHandler, unregisterCallSignalHandler,
+  setActiveCallRooms,
   getCallChannelSecurity,
   onChatCleared,
   deepLinkMessageId,
@@ -480,8 +489,26 @@ export default function ChatScreen({
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
 
-  const callManagerRef = useRef<CallManager | null>(null);
-  if (!callManagerRef.current) callManagerRef.current = new CallManager();
+  // Stable refs für die Anruf-Anbindung — der Orchestrator wird EINMAL gebaut und
+  // liest die jeweils aktuelle Prop über diese Refs (Props können je Render eine
+  // neue Identität haben).
+  const sendCallSignalRef = useRef(sendCallSignal);
+  useEffect(() => { sendCallSignalRef.current = sendCallSignal; }, [sendCallSignal]);
+  const connectCallRoomRef = useRef(connectCallRoom);
+  useEffect(() => { connectCallRoomRef.current = connectCallRoom; }, [connectCallRoom]);
+  const setActiveCallRoomsRef = useRef(setActiveCallRooms);
+  useEffect(() => { setActiveCallRoomsRef.current = setActiveCallRooms; }, [setActiveCallRooms]);
+
+  // Anruf-Orchestrator: kapselt den Multi-Device-Fan-out, bietet aber die gleiche
+  // Oberfläche wie der frühere einzelne CallManager (FAST-PATH = ein Gerät).
+  const callManagerRef = useRef<CallOrchestrator | null>(null);
+  if (!callManagerRef.current) {
+    callManagerRef.current = new CallOrchestrator({
+      sendForRoom: (roomId, signal) => sendCallSignalRef.current(roomId, signal),
+      connect: (roomId) => connectCallRoomRef.current(roomId),
+      onRoomsChange: (rooms) => setActiveCallRoomsRef.current(rooms),
+    });
+  }
   const cm = callManagerRef.current;
 
   // 424n: true zwischen „ausgehenden Anruf-Push abgeschickt" und „Anruf
@@ -505,10 +532,6 @@ export default function ChatScreen({
     const identity = loadIdentity();
     if (identity) cm.setDeviceIds(identity.deviceId, chatId);
   }, [cm, chatId]);
-
-  // Stable ref für sendCallSignal
-  const sendCallSignalRef = useRef(sendCallSignal);
-  useEffect(() => { sendCallSignalRef.current = sendCallSignal; }, [sendCallSignal]);
 
   // Stable ref für showToast — so bleibt der CallManager-Effekt an [cm]
   // gebunden und ruft nicht bei jedem showToast-Wechsel cm.destroy() im Cleanup.
@@ -573,7 +596,9 @@ export default function ChatScreen({
     // 440ae: ausgehenden Anruf vormerken — die genaue Richtung/Dauer wird beim
     // Anruf-Ende protokolliert.
     callMetaRef.current = { direction: 'outgoing', startedAt: Date.now(), activeAt: 0, wasActive: false };
-    await cm.startCall(type, (signal) => sendCallSignalRef.current(signal));
+    // Der Orchestrator fächert selbst über alle Geräte des Kontakts auf und sendet
+    // pro Ziel-Room (sendForRoom im Konstruktor).
+    await cm.startCall(type);
   }, [p2pStatus, p2pError, chatLockReason, cm, showToast, getCallChannelSecurity, t]);
 
   const acceptCall = useCallback(async () => {
@@ -623,9 +648,12 @@ export default function ChatScreen({
   // P2PManager (fail-closed), wird hier aber nicht mehr für eine Anzeige gelesen.
 
   // ── Call-Recording ──────────────────────────────────────────────────────────
+  // Recording-Signale gehen an den GEWINNER des Anrufs (das Gerät, mit dem das
+  // Gespräch läuft) — fällt zurück auf die bekannte Chat-Room, falls noch kein
+  // Anruf steht.
   const sendRecordSignal = useCallback(
-    (signal: CallSignal) => sendCallSignalRef.current(signal),
-    [],
+    (signal: CallSignal) => sendCallSignalRef.current(cm.getPrimaryRoom() ?? roomId, signal),
+    [cm, roomId],
   );
   const [recordingState, recordingActions] = useCallRecording(
     sendRecordSignal, callType, localStream, remoteStream, chatName,
@@ -727,13 +755,14 @@ export default function ChatScreen({
   const recordingActionsRef = useRef(recordingActions);
   useEffect(() => { recordingActionsRef.current = recordingActions; }, [recordingActions]);
   useEffect(() => {
-    const handler = (signal: CallSignal) => {
-      // Recording-Signale an den Hook weiterleiten (über Ref → kein Re-Subscribe)
+    const handler = (signalRoomId: string, signal: CallSignal) => {
+      // Recording-Signale an den Hook weiterleiten (über Ref → kein Re-Subscribe).
+      // Sie kommen über die Gewinner-Room; der Hook braucht die Room nicht.
       if (['record-request', 'record-accept', 'record-reject', 'record-stop'].includes(signal.action)) {
         recordingActionsRef.current.handleRecordingSignal(signal.action);
         return;
       }
-      cm.handleSignal(signal, (s) => sendCallSignalRef.current(s));
+      void cm.handleSignal(signalRoomId, signal);
     };
     registerCallSignalHandler(handler);
     return () => unregisterCallSignalHandler();

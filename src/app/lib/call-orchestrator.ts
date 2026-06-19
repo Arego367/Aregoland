@@ -1,0 +1,333 @@
+/**
+ * Call-Orchestrator — Anruf-Fan-out über mehrere Geräte (Multi-Device Phase 3b, 506).
+ *
+ * Heute geht ein 1:1-Anruf an GENAU EINE Pair-Room — es klingelt nur das eine
+ * bekannte (Haupt-)Gerät der Gegenseite. Damit ALLE Geräte des Kontakts klingeln,
+ * fächert der Anrufer den Ruf über jede Geräte-ID aus der vom Kontakt geteilten
+ * Liste auf ({@link call-targets}): pro Ziel-Gerät eine eigene Pair-Room und damit
+ * ein eigener {@link CallManager} mit eigener WebRTC-Aushandlung.
+ *
+ * Der Orchestrator kapselt diese N CallManager und bietet nach außen die GLEICHE
+ * Oberfläche wie ein einzelner CallManager — der ChatScreen merkt vom Fan-out fast
+ * nichts. Er bündelt die Zustände/Streams aller Ziele zu EINER UI-Sicht:
+ *
+ *   • Ausgehend: alle Ziele klingeln gleichzeitig. Das ERSTE Ziel, das den Ring
+ *     verlässt (Answer da → 'connecting'/'active'), wird Primär; an alle übrigen
+ *     geht ein Hangup + Cleanup (first-answer-wins). Ab da bindet die UI an den
+ *     Gewinner.
+ *   • Eingehend: jedes meiner Geräte bekommt seinen eigenen Offer auf der Pair-Room
+ *     (callerGerät, meinGerät) und klingelt unabhängig — der Orchestrator führt
+ *     diesen einen eingehenden CallManager und ist damit faktisch Einzel-Gerät.
+ *
+ * FAST-PATH: Hat der Kontakt nur EIN Gerät (oder noch keine geteilte Liste), gibt
+ * es genau ein Ziel — der Orchestrator verhält sich dann exakt wie der heutige
+ * Einzel-Geräte-Pfad (null Regression).
+ *
+ * EISERNE REGEL: Der Server vermittelt nur (Signaling/Presence); die Geräte-Liste
+ * stammt P2P vom Kontakt, die Anruf-Krypto (ECDH/Signal) macht je Pair-Room der
+ * P2PManager selbst.
+ */
+
+import { CallManager, type CallState, type CallType } from "@/app/lib/call-manager";
+import { resolveCallTargets, ensureCallTargetsConnected } from "@/app/lib/call-targets";
+import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
+import type { CallSignal } from "@/app/lib/p2p-manager";
+
+type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
+type StateChangeCb = (state: CallState, callType: CallType) => void;
+type StreamsChangeCb = (
+  localStream: MediaStream | null,
+  remoteStream: MediaStream | null,
+  cameraUnavailable: boolean,
+) => void;
+type ErrorCb = (err: unknown, phase: "start" | "accept") => void;
+
+export interface CallOrchestratorOptions {
+  /** Sendet ein Anruf-Signal an eine BESTIMMTE Pair-Room (statt fix an eine Room). */
+  sendForRoom: (roomId: string, signal: CallSignal) => Promise<boolean>;
+  /** Warmt die Signaling-/P2P-Verbindung zu einer Ziel-Room (idempotent). */
+  connect: (roomId: string) => void;
+  /**
+   * Meldet die Menge der Pair-Rooms, über die der laufende Anruf verteilt ist —
+   * App.tsx liefert eingehende Antworten/ICE genau dieser Rooms an den aktiven
+   * Handler weiter (sonst fielen die Zusatz-Geräte-Signale durch, weil ihre Room
+   * ≠ die aktive Chat-Room ist). Leeres Array, sobald kein Anruf mehr läuft.
+   */
+  onRoomsChange?: (rooms: string[]) => void;
+}
+
+export class CallOrchestrator {
+  private managers = new Map<string, CallManager>();
+  private primaryRoom: string | null = null;
+  /** Bis ein Gewinner feststeht: aus dieser Room speist sich die UI (Streams/State). */
+  private provisionalRoom: string | null = null;
+  private localDeviceId: string | null = null;
+  private peerDeviceId: string | null = null;
+  private type: CallType = "audio";
+
+  private stateChangeCb: StateChangeCb | null = null;
+  private streamsChangeCb: StreamsChangeCb | null = null;
+  private errorCb: ErrorCb | null = null;
+
+  private lastState: CallState = "idle";
+
+  constructor(private readonly opts: CallOrchestratorOptions) {}
+
+  // ── Callbacks registrieren (gleiche Oberfläche wie CallManager) ──────────
+
+  onStateChange(cb: StateChangeCb) { this.stateChangeCb = cb; }
+  onStreamsChange(cb: StreamsChangeCb) { this.streamsChangeCb = cb; }
+  onError(cb: ErrorCb) { this.errorCb = cb; }
+
+  /** Eigene + bekannte Gegenstellen-ID (für Glare-Resolution + Ziel-Auflösung). */
+  setDeviceIds(localId: string, peerId: string) {
+    this.localDeviceId = localId;
+    this.peerDeviceId = peerId;
+  }
+
+  // ── Getter ───────────────────────────────────────────────────────────────
+
+  getState(): CallState { return this.lastState; }
+  getCallType(): CallType { return this.type; }
+  /** Die Pair-Room des Gewinners (für Recording-Signale ans richtige Gerät). */
+  getPrimaryRoom(): string | null { return this.primaryRoom ?? this.provisionalRoom; }
+
+  private primary(): CallManager | null {
+    const room = this.primaryRoom ?? this.provisionalRoom;
+    return room ? this.managers.get(room) ?? null : null;
+  }
+
+  getLocalStream(): MediaStream | null { return this.primary()?.getLocalStream() ?? null; }
+  getRemoteStream(): MediaStream | null { return this.primary()?.getRemoteStream() ?? null; }
+  isCameraUnavailable(): boolean { return this.primary()?.isCameraUnavailable() ?? false; }
+
+  // ── Ausgehender Anruf (Fan-out) ──────────────────────────────────────────
+
+  async startCall(type: CallType): Promise<void> {
+    if (this.managers.size > 0) {
+      console.warn("[CallOrchestrator] startCall ignoriert — Anruf läuft bereits");
+      return;
+    }
+    if (!this.localDeviceId || !this.peerDeviceId) {
+      console.warn("[CallOrchestrator] startCall ohne Device-IDs");
+      return;
+    }
+    this.type = type;
+
+    const targets = resolveCallTargets(this.localDeviceId, this.peerDeviceId);
+    ensureCallTargetsConnected(this.opts.connect, targets);
+    // Bis ein Gewinner feststeht speist die UI aus dem bekannten (Haupt-)Gerät.
+    this.provisionalRoom = targets[0]?.roomId ?? null;
+
+    // Erst alle Manager anlegen UND die Ziel-Rooms melden — bevor der erste Offer
+    // rausgeht, damit die Antworten/ICE der Zusatz-Geräte schon durchgereicht
+    // werden (App.tsx prüft activeCallRooms beim Eintreffen).
+    for (const t of targets) this.createManager(t.roomId, t.deviceId);
+    this.emitRooms();
+
+    // Pro Ziel ein CallManager — Offer-Fan-out an alle gleichzeitig.
+    await Promise.all(
+      targets.map(async (t) => {
+        const m = this.managers.get(t.roomId);
+        if (!m) return;
+        try {
+          await m.startCall(type, (signal) => this.opts.sendForRoom(t.roomId, signal));
+        } catch (err) {
+          console.warn("[CallOrchestrator] startCall Ziel fehlgeschlagen:", t.roomId, err);
+        }
+      }),
+    );
+    this.recompute();
+  }
+
+  // ── Eingehende Signale ───────────────────────────────────────────────────
+
+  /**
+   * Eingehendes Anruf-Signal für eine BESTIMMTE Pair-Room verarbeiten. Existiert
+   * für die Room noch kein Manager (eingehender Anruf), wird er bei einem Offer/ICE
+   * lazy erzeugt — so klingelt jedes meiner Geräte über seinen eigenen Offer.
+   */
+  async handleSignal(roomId: string, signal: CallSignal, _send?: SendSignalFn): Promise<void> {
+    let m = this.managers.get(roomId);
+    if (!m) {
+      if (signal.action === "hangup" || signal.action === "answer") return;
+      const peerId = getPeerIdFromRoomId(roomId, this.localDeviceId) ?? roomId;
+      m = this.createManager(roomId, peerId);
+      // Eingehend: die UI speist aus dieser Room, solange kein Gewinner feststeht.
+      if (!this.provisionalRoom) this.provisionalRoom = roomId;
+      this.emitRooms();
+    }
+    await m.handleSignal(signal, (s) => this.opts.sendForRoom(roomId, s));
+    this.recompute();
+  }
+
+  // ── Annehmen / Auflegen / Ablehnen ───────────────────────────────────────
+
+  async acceptCall(): Promise<void> {
+    // Eingehend: genau ein Manager. Den (provisorischen) Primär annehmen.
+    await this.primary()?.acceptCall();
+    this.recompute();
+  }
+
+  hangup(): void {
+    // Alle Ziele auflegen (deckt sowohl den noch klingelnden Fan-out als auch den
+    // bereits verbundenen Gewinner ab).
+    for (const m of this.managers.values()) m.hangup();
+    this.recompute();
+  }
+
+  reject(): void {
+    this.primary()?.reject();
+    this.recompute();
+  }
+
+  // ── Media-Controls (an den Gewinner durchreichen) ────────────────────────
+
+  toggleMic(): boolean { return this.primary()?.toggleMic() ?? false; }
+  toggleCamera(): boolean { return this.primary()?.toggleCamera() ?? false; }
+  isMicEnabled(): boolean { return this.primary()?.isMicEnabled() ?? false; }
+  isCameraEnabled(): boolean { return this.primary()?.isCameraEnabled() ?? false; }
+  async switchCamera(): Promise<void> { await this.primary()?.switchCamera(); }
+
+  destroy(): void {
+    for (const m of this.managers.values()) this.detachAndDestroy(m);
+    this.managers.clear();
+    this.primaryRoom = null;
+    this.provisionalRoom = null;
+    this.emitRooms();
+    this.stateChangeCb = null;
+    this.streamsChangeCb = null;
+    this.errorCb = null;
+  }
+
+  // ── Intern ───────────────────────────────────────────────────────────────
+
+  private createManager(roomId: string, peerDeviceId: string): CallManager {
+    const m = new CallManager();
+    if (this.localDeviceId) m.setDeviceIds(this.localDeviceId, peerDeviceId);
+    m.onStateChange(() => this.recompute());
+    m.onStreamsChange((local, remote, camUnavail) => {
+      const effective = this.primaryRoom ?? this.provisionalRoom;
+      if (roomId === effective) this.streamsChangeCb?.(local, remote, camUnavail);
+    });
+    m.onError((err, phase) => this.errorCb?.(err, phase));
+    this.managers.set(roomId, m);
+    return m;
+  }
+
+  /** Callbacks abklemmen, damit das Cleanup beim Zerstören nicht zurückfeuert. */
+  private detachAndDestroy(m: CallManager): void {
+    m.onStateChange(() => {});
+    m.onStreamsChange(() => {});
+    m.onError(() => {});
+    m.destroy();
+  }
+
+  /**
+   * Gewinner küren (first-answer-wins): an alle übrigen Ziele Hangup + Cleanup,
+   * danach speist die UI nur noch aus dem Gewinner.
+   */
+  private promote(winnerRoom: string): void {
+    this.primaryRoom = winnerRoom;
+    for (const [room, m] of [...this.managers]) {
+      if (room === winnerRoom) continue;
+      m.hangup(); // den übrigen Geräten Bescheid geben, dass woanders abgenommen wurde
+      this.detachAndDestroy(m);
+      this.managers.delete(room);
+    }
+    this.emitRooms();
+    const winner = this.managers.get(winnerRoom);
+    if (winner) {
+      this.streamsChangeCb?.(
+        winner.getLocalStream(), winner.getRemoteStream(), winner.isCameraUnavailable(),
+      );
+    }
+  }
+
+  /**
+   * Aus den Einzel-Zuständen aller Ziele EINEN UI-Zustand bilden. Reihenfolge:
+   * 1) steht ein Gewinner fest → dessen Zustand; 2) erreicht ein Ziel
+   * 'connecting'/'active' → es wird Gewinner; 3) eingehend ('incoming'); 4) noch
+   * klingelnd ('ringing'); 5) alle weg → ended → idle.
+   */
+  private recompute(): void {
+    // Kein Ziel (mehr) → sicher auf idle, aber kein erneutes ended-Feuern, wenn
+    // ohnehin schon idle (z.B. hangup ohne laufenden Anruf).
+    if (this.managers.size === 0) {
+      if (this.lastState !== "idle") { this.surface("ended", this.type); this.surface("idle", this.type); }
+      this.primaryRoom = null;
+      this.provisionalRoom = null;
+      return;
+    }
+
+    if (this.primaryRoom) {
+      const p = this.managers.get(this.primaryRoom);
+      const s = p ? p.getState() : "idle";
+      this.surface(s, p ? p.getCallType() : this.type);
+      // Gewinner ist aufgelegt/beendet → den ganzen Anruf abräumen.
+      if (s === "idle") this.cleanupAll();
+      return;
+    }
+
+    // Gewinner-Erkennung: erstes Ziel, das den Ring verlassen hat.
+    for (const [room, m] of this.managers) {
+      const s = m.getState();
+      if (s === "connecting" || s === "active") {
+        this.promote(room);
+        const p = this.managers.get(room);
+        if (p) this.surface(p.getState(), p.getCallType());
+        return;
+      }
+    }
+
+    // Eingehend: der einzige Manager ist Primär.
+    for (const [room, m] of this.managers) {
+      if (m.getState() === "incoming") {
+        this.primaryRoom = room;
+        this.provisionalRoom = room;
+        this.surface("incoming", m.getCallType());
+        return;
+      }
+    }
+
+    let anyRinging = false;
+    let anyAlive = false;
+    for (const m of this.managers.values()) {
+      const s = m.getState();
+      if (s !== "idle" && s !== "ended") anyAlive = true;
+      if (s === "ringing") anyRinging = true;
+    }
+    if (anyRinging) { this.surface("ringing", this.type); return; }
+    if (!anyAlive) {
+      // Alle Ziele beendet/abgelaufen, ohne Verbindung.
+      if (this.lastState !== "idle") { this.surface("ended", this.type); this.surface("idle", this.type); }
+      this.cleanupAll();
+    }
+  }
+
+  private surface(state: CallState, type: CallType): void {
+    this.type = type;
+    if (state === this.lastState) {
+      // Reiner Stream-Refresh ohne State-Wechsel passiert über onStreamsChange.
+      return;
+    }
+    this.lastState = state;
+    this.stateChangeCb?.(state, type);
+    if (state === "idle" || state === "ended") {
+      this.streamsChangeCb?.(null, null, false);
+    }
+  }
+
+  private cleanupAll(): void {
+    for (const m of this.managers.values()) this.detachAndDestroy(m);
+    this.managers.clear();
+    this.primaryRoom = null;
+    this.provisionalRoom = null;
+    this.emitRooms();
+  }
+
+  private emitRooms(): void {
+    const rooms = this.primaryRoom ? [this.primaryRoom] : [...this.managers.keys()];
+    this.opts.onRoomsChange?.(rooms);
+  }
+}

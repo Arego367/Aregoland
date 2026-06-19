@@ -217,7 +217,11 @@ export default function App() {
   // Handler-Refs: wenn ein ChatScreen offen ist, leitet er eingehende Nachrichten/Status-Updates/Call-Signale hierüber
   const activeChatHandlerRef = useRef<((msg: StoredMessage) => void) | null>(null);
   const activeChatStatusRef = useRef<((msgId: string, newStatus: StoredMessage['status']) => void) | null>(null);
-  const activeChatCallRef = useRef<((signal: CallSignal) => void) | null>(null);
+  const activeChatCallRef = useRef<((roomId: string, signal: CallSignal) => void) | null>(null);
+  // 506 Multi-Device: Pair-Rooms, über die der laufende Anruf verteilt ist (Fan-out
+  // über alle Geräte des Kontakts). Antworten/ICE dieser Rooms gehen an den aktiven
+  // Anruf-Handler — auch wenn die Room ≠ die offene Chat-Room ist.
+  const activeCallRoomsRef = useRef<Set<string>>(new Set());
   const activeChatEditRef = useRef<((msgId: string, newText: string) => void) | null>(null);
   const activeChatDeleteRef = useRef<((msgId: string) => void) | null>(null);
   const activeChatClearRef = useRef<(() => void) | null>(null);
@@ -247,8 +251,10 @@ export default function App() {
   const unregisterDeleteHandlerCb = useCallback(() => { activeChatDeleteRef.current = null; }, []);
   const registerClearHandlerCb = useCallback((h: () => void) => { activeChatClearRef.current = h; }, []);
   const unregisterClearHandlerCb = useCallback(() => { activeChatClearRef.current = null; }, []);
-  const registerCallSignalHandlerCb = useCallback((h: (signal: CallSignal) => void) => { activeChatCallRef.current = h; }, []);
+  const registerCallSignalHandlerCb = useCallback((h: (roomId: string, signal: CallSignal) => void) => { activeChatCallRef.current = h; }, []);
   const unregisterCallSignalHandlerCb = useCallback(() => { activeChatCallRef.current = null; }, []);
+  // 506: Der Orchestrator meldet die Pair-Rooms des laufenden Anrufs.
+  const setActiveCallRoomsCb = useCallback((rooms: string[]) => { activeCallRoomsRef.current = new Set(rooms); }, []);
 
   // ── P2P Connection Manager ─────────────────────────────────────────────────
   const managerRef = useRef<P2PManager | null>(null);
@@ -277,6 +283,7 @@ export default function App() {
   useP2PHandlers({
     manager,
     activeChatHandlerRef, activeChatStatusRef, activeChatCallRef,
+    activeCallRoomsRef,
     activeChatEditRef, activeChatDeleteRef, activeChatClearRef,
     activeChatDataRef, currentScreenRef,
     pendingCallOfferRef, pendingCallIceRef,
@@ -1194,8 +1201,8 @@ export default function App() {
         // soll den Anruf direkt annehmen, sobald der Offer als 'incoming' verarbeitet
         // ist — statt erneut den Klingel-Screen mit zweitem Annehmen-Knopf zu zeigen.
         window.dispatchEvent(new CustomEvent("aregoland-accept-incoming-call"));
-        if (pendingCallOfferRef.current) activeChatCallRef.current(pendingCallOfferRef.current);
-        for (const ice of pendingCallIceRef.current) activeChatCallRef.current(ice);
+        if (pendingCallOfferRef.current) activeChatCallRef.current(roomId, pendingCallOfferRef.current);
+        for (const ice of pendingCallIceRef.current) activeChatCallRef.current(roomId, ice);
         pendingCallOfferRef.current = null;
         pendingCallIceRef.current = [];
       } else {
@@ -1478,10 +1485,12 @@ export default function App() {
           unregisterDeleteHandler={unregisterDeleteHandlerCb}
           registerClearHandler={registerClearHandlerCb}
           unregisterClearHandler={unregisterClearHandlerCb}
-          sendCallSignal={async (signal) => manager.sendCallSignal(activeChatData.roomId, signal)}
+          sendCallSignal={async (roomId, signal) => manager.sendCallSignal(roomId, signal)}
+          connectCallRoom={(roomId) => manager.connect(roomId)}
           getCallChannelSecurity={() => manager.getCallChannelSecurity(activeChatData.roomId)}
           registerCallSignalHandler={registerCallSignalHandlerCb}
           unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
+          setActiveCallRooms={setActiveCallRoomsCb}
           onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
           deepLinkMessageId={chatDeepLinkMessageId}
           onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}

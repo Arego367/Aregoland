@@ -131,7 +131,14 @@ export interface UseP2PHandlersArgs {
   manager: P2PManager;
   activeChatHandlerRef: MutableRefObject<((msg: StoredMessage) => void) | null>;
   activeChatStatusRef: MutableRefObject<((msgId: string, newStatus: StoredMessage['status']) => void) | null>;
-  activeChatCallRef: MutableRefObject<((signal: CallSignal) => void) | null>;
+  activeChatCallRef: MutableRefObject<((roomId: string, signal: CallSignal) => void) | null>;
+  /**
+   * 506 Multi-Device: Pair-Rooms des laufenden Anrufs (Fan-out über alle Geräte
+   * des Kontakts). Call-Signale dieser Rooms gehen an den aktiven Handler, auch
+   * wenn die Room ≠ die offene Chat-Room ist (sonst fielen die Antworten/ICE der
+   * Zusatz-Geräte durch).
+   */
+  activeCallRoomsRef: MutableRefObject<Set<string>>;
   activeChatEditRef: MutableRefObject<((msgId: string, newText: string) => void) | null>;
   activeChatDeleteRef: MutableRefObject<((msgId: string) => void) | null>;
   activeChatClearRef: MutableRefObject<(() => void) | null>;
@@ -170,6 +177,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     activeChatHandlerRef,
     activeChatStatusRef,
     activeChatCallRef,
+    activeCallRoomsRef,
     activeChatEditRef,
     activeChatDeleteRef,
     activeChatClearRef,
@@ -640,10 +648,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Anruf-Signaling → an ChatScreen oder globalen Handler weiterleiten
     manager.onCallSignal((roomId, signal) => {
-      console.log('[App] Call-Signal empfangen:', signal.action, 'roomId:', roomId, 'chatOffen:', activeChatDataRef.current?.roomId === roomId, 'handler:', !!activeChatCallRef.current);
+      console.log('[App] Call-Signal empfangen:', signal.action, 'roomId:', roomId, 'chatOffen:', activeChatDataRef.current?.roomId === roomId, 'imAnruf:', activeCallRoomsRef.current.has(roomId), 'handler:', !!activeChatCallRef.current);
 
-      if (activeChatDataRef.current?.roomId === roomId && activeChatCallRef.current) {
-        activeChatCallRef.current(signal);
+      // 506 Multi-Device: an den aktiven Anruf-Handler liefern, wenn die Room die
+      // offene Chat-Room IST oder zum laufenden Anruf-Fan-out gehört (Zusatz-Geräte).
+      if (
+        activeChatCallRef.current &&
+        (activeChatDataRef.current?.roomId === roomId || activeCallRoomsRef.current.has(roomId))
+      ) {
+        activeChatCallRef.current(roomId, signal);
         return;
       }
 
