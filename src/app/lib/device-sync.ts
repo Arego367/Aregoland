@@ -63,6 +63,7 @@ import type {
 import type { ChildProfileEntry } from "@/app/lib/guardian-children";
 import type { GuardianAuditDetail } from "@/app/lib/guardian-audit-local";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
+import type { StoredMessage } from "@/app/lib/chats";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -202,7 +203,18 @@ export type DeviceSyncEvent =
   // `updatedAt` (echter Änderungs-Zeitpunkt, nicht Abgleich-Zeitpunkt — wie beim
   // eigenen Profil). Läuft rein P2P über denselben Kanal, KEINE Cloud nötig.
   | { type: 'app_setting_upsert'; settingKey: string; value: unknown; updatedAt: string; ts: string }
-  | { type: 'app_settings_snapshot'; entries: { settingKey: string; value: unknown; updatedAt: string }[]; ts: string };
+  | { type: 'app_settings_snapshot'; entries: { settingKey: string; value: unknown; updatedAt: string }[]; ts: string }
+  // Chat-Spiegel (Aufgabe 506, Multi-Device Phase 4c) — eine gesendete/empfangene
+  // Nachricht E2E zwischen den EIGENEN verknüpften Geräten spiegeln, damit die
+  // Unterhaltung auf ALLEN eigenen Geräten erscheint (nicht nur auf dem Gerät, das
+  // die P2P-Nachricht zufällig bekam/sendete). `canonicalRoomId` bündelt alle
+  // Geräte EINES Kontakts in eine Unterhaltung (resolveCanonicalRoomId, 506h);
+  // Entdopplung über `message.id` (msgId, wie 454n). Server speichert nichts —
+  // reiner P2P-Relay-Spiegel, KEIN Server-Index der Nachrichten.
+  | { type: 'chat_message_mirror'; canonicalRoomId: string; message: StoredMessage; ts: string }
+  // Backfill für ein neu verknüpftes / offline gewesenes eigenes Gerät: gedeckelt
+  // (letzte N je Room) und OHNE Datei-Bytes (nur Text/Anruf/Marker) — Größe/Kosten.
+  | { type: 'chat_messages_snapshot'; conversations: { roomId: string; messages: StoredMessage[] }[]; ts: string };
 
 export interface ContactSyncRecord {
   deviceId: string;

@@ -51,7 +51,13 @@ function isTransient(event: DeviceSyncEvent): boolean {
     // 486t: Cloud-Backup-Manifest ist reine Live-Koordination („was ist neu?") —
     // beim nächsten Abgleich-Lauf eh frisch angefragt, gehört nicht in die Outbox.
     event.type === "backup_manifest_request" ||
-    event.type === "backup_manifest"
+    event.type === "backup_manifest" ||
+    // 506 Phase 4c: Chat-Snapshots sind Live-Backfill, kommen nie in die Outbox.
+    // Ein Chat-Spiegel MIT Datei-Bytes wird ebenfalls NICHT persistiert — eine
+    // 5-MB-Base64-Datei würde das localStorage-Kontingent sprengen (gleiche
+    // Härtung wie pending-file-store). Datei-Spiegel laufen rein live (best-
+    // effort); Text-/Anruf-/Marker-Spiegel überleben offline in der Outbox.
+    (event.type === "chat_message_mirror" && !!event.message?.fileData)
   );
 }
 
@@ -80,6 +86,9 @@ export function outboxKey(event: DeviceSyncEvent): string {
     a.profile?.auditId ?? a.entry?.auditId ??
     a.spaceId ??
     a.settingKey ??
+    // 506 Phase 4c: ein Chat-Spiegel dedupliziert pro Nachricht (msgId) — jede
+    // Nachricht ist ein eigener Outbox-Eintrag, nicht ein sich überschreibender.
+    a.message?.id ??
     "";
   return `${event.type}:${id}`;
 }

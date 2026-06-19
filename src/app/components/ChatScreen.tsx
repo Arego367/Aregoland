@@ -13,6 +13,8 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
+import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
+import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
 import Button from "./Button";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
@@ -962,6 +964,55 @@ export default function ChatScreen({
   useEffect(() => {
     if (isRealP2PRoom(roomId)) saveHistory(roomId, messages);
   }, [messages, roomId]);
+
+  // 506 Phase 4c: EIGENE gesendete Nachrichten an die eigenen verknüpften Geräte
+  // spiegeln (der Kontakt schickt sie nicht an meine anderen Geräte zurück).
+  // Eingehende 'them'-Nachrichten spiegelt der Empfangspfad (use-p2p-handlers).
+  // `seededRoom` markiert die initial geladene Historie als „schon gespiegelt",
+  // damit beim Öffnen nicht die ganze Alt-Historie neu broadcastet wird (nur ab
+  // jetzt). IDs aus dem Live-Merge (Schwestergerät → history-changed) werden dort
+  // vorab eingetragen, damit ein gespiegelter eigener Eintrag nicht zurück-echot.
+  const mirroredIdsRef = useRef<Set<string>>(new Set());
+  const seededRoomRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isRealP2PRoom(roomId)) return;
+    const canonical = resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId);
+    if (seededRoomRef.current !== roomId) {
+      seededRoomRef.current = roomId;
+      mirroredIdsRef.current = new Set(messages.map((m) => m.id));
+      return;
+    }
+    for (const m of messages) {
+      if (m.sender !== "me" || mirroredIdsRef.current.has(m.id)) continue;
+      mirroredIdsRef.current.add(m.id);
+      mirrorChatMessage(canonical, m as StoredMessage);
+    }
+  }, [messages, roomId]);
+
+  // 506 Phase 4c: ein gespiegelter Eintrag eines Schwestergeräts landet im lokalen
+  // Verlauf (chat-mirror-sync) und feuert 'aregoland-chat-history-changed'. Ist der
+  // betroffene Chat gerade offen, fehlende Einträge live aus dem Verlauf in den
+  // State mischen (Entdopplung über die msgId).
+  useEffect(() => {
+    if (!isRealP2PRoom(roomId)) return;
+    const canonical = resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId);
+    const onHistoryChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ roomId?: string }>).detail;
+      if (detail?.roomId !== canonical && detail?.roomId !== roomId) return;
+      const stored = loadHistory(canonical);
+      setMessages((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        const fresh = stored.filter((m) => !have.has(m.id));
+        if (fresh.length === 0) return prev;
+        // Vor dem Einfügen als „gespiegelt" merken — sonst würde der Mirror-Send-
+        // Effekt einen eigenen ('me') Eintrag von einem anderen Gerät zurück-echoen.
+        for (const m of fresh) mirroredIdsRef.current.add(m.id);
+        return [...prev, ...fresh];
+      });
+    };
+    window.addEventListener("aregoland-chat-history-changed", onHistoryChanged);
+    return () => window.removeEventListener("aregoland-chat-history-changed", onHistoryChanged);
+  }, [roomId]);
 
   const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   useEffect(() => { scrollToBottom(); }, [messages, replyTo, editingMessageId]);

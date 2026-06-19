@@ -54,6 +54,31 @@ export function updateChatLastMessage(id: string, text: string): void {
   localStorage.setItem(CHATS_KEY, JSON.stringify(all));
 }
 
+/**
+ * Multi-Device (506, Phase 4c): aktualisiert Vorschau-Text + Sortierung eines
+ * Chats aus einem GESPIEGELTEN Eintrag eines eigenen Geräts. Anders als
+ * {@link updateChatLastMessage} (Sender-Sicht) wird der Ungelesen-Zähler NICHT
+ * angefasst — der reguläre Empfangspfad (use-p2p-handlers) verwaltet ihn; der
+ * Spiegel würde ihn sonst doppelt zählen, wenn dieselbe Nachricht auch direkt per
+ * Fan-out (Phase 4b) ankam. Existiert kein Chat-Eintrag, passiert nichts (der
+ * Spiegel legt keine Chats an — die Kontaktliste synct über ihren eigenen Kanal).
+ */
+export function applyMirroredChatPreview(roomId: string, text: string): void {
+  const all = loadPersistedChats();
+  const idx = all.findIndex((c) => c.roomId === roomId);
+  if (idx < 0) return;
+  const now = new Date();
+  const updated: PersistedChat = {
+    ...all[idx],
+    lastMessage: text,
+    time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    sortKey: now.getTime(),
+  };
+  all.splice(idx, 1);
+  all.unshift(updated);
+  localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+}
+
 /** Ungelesene Nachrichten um 1 erhöhen (ohne lastMessage zu ändern) */
 export function incrementChatUnread(id: string): void {
   const all = loadPersistedChats();
@@ -162,6 +187,19 @@ export function saveHistory(roomId: string, messages: StoredMessage[]): void {
 /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */
 export function clearHistory(roomId: string): void {
   localStorage.removeItem(HISTORY_PREFIX + roomId);
+}
+
+/**
+ * Multi-Device (506, Phase 4c): alle Rooms, für die lokal ein Nachrichtenverlauf
+ * existiert. Quelle für den Chat-Spiegel-Snapshot (chat-mirror-sync.ts), der einem
+ * neu verknüpften / offline gewesenen eigenen Gerät die jüngste Historie nachreicht.
+ */
+export function listHistoryRoomIds(): string[] {
+  const ids: string[] = [];
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(HISTORY_PREFIX)) ids.push(key.slice(HISTORY_PREFIX.length));
+  }
+  return ids;
 }
 
 /** Aktualisiert den Status bestimmter Nachrichten in der History */

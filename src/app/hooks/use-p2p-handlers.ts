@@ -85,6 +85,7 @@ import type { AppToastInfo } from "@/app/components/AppToast";
 import { nativeSetIncomingCallerName, nativeSetIncomingMessageContent } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
+import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import i18n from "@/i18n/i18n";
 
 /**
@@ -270,6 +271,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!history.some((m) => m.id === msgId)) {
           history.push(stored);
           saveHistory(roomId, history);
+          // 506 Phase 4c: an die eigenen verknüpften Geräte spiegeln.
+          mirrorChatMessage(roomId, stored);
         }
         activeChatHandlerRef.current!(stored);
         // 454az: KEINE Lese-/Zustell-Quittung mehr an die Gegenseite — app-weit
@@ -287,6 +290,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (history.some((m) => m.id === msgId)) return;
         history.push(stored);
         saveHistory(roomId, history);
+        // 506 Phase 4c: an die eigenen verknüpften Geräte spiegeln.
+        mirrorChatMessage(roomId, stored);
       }
 
       // 1155d: Offene Mini-Chats in der DayView-Bubble auf neue Diskussions-
