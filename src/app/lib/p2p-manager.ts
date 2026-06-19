@@ -562,6 +562,28 @@ export interface DeviceRosterMessage {
   signature: string;
 }
 
+/**
+ * Interne `_t`-Steuerpaket-Typen — Pakete, die der Empfänger STILL verarbeitet und
+ * NIE als Chat-Text rendert (507b). Normalerweise trägt jedes dieser Pakete einen
+ * Envelope-Typ (`msg.t`) und wird oben im Empfangs-Switch sauber abgezweigt. Geht
+ * der Envelope-Typ unterwegs verloren (z.B. Transport-Race rund um 503/506) und
+ * fällt das Paket in den Chat-Fallback durch, fängt diese Liste es dort ab: ein
+ * `_t`, das hier steht, ist garantiert kein Chat-Inhalt und darf nie als rohes
+ * JSON in der Unterhaltung auftauchen. Die im Fallback regulär gerenderten
+ * Chat-Typen (`file`, `group_msg`, `msg`) stehen bewusst NICHT in dieser Liste.
+ */
+const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
+  'device_roster', 'profile_share',
+  'calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp',
+  'calendar_proposal', 'calendar_proposal_response',
+  'slot_request', 'slot_response', 'event_alternative_proposal',
+  'absence_update', 'booking_relay', 'absence_relay',
+  'task_invite', 'task_status_update', 'task_list_invite', 'task_list_item_status',
+  'room_task_upsert', 'room_task_remove', 'room_task_comment',
+  'group_event', 'mls_welcome',
+  'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk',
+]);
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
@@ -2340,6 +2362,22 @@ export class P2PManager {
           const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           try {
             const parsed = JSON.parse(text);
+            // 507b: Sicherheitsnetz gegen geleakte Steuerpakete. Hat das Paket
+            // unterwegs seinen Envelope-Typ verloren (Transport-Race um 503/506)
+            // und landet hier im Chat-Fallback, darf ein internes `_t`-Steuerpaket
+            // NIE als rohes JSON in der Unterhaltung erscheinen.
+            if (typeof parsed?._t === 'string' && INTERNAL_CONTROL_TYPES.has(parsed._t)) {
+              // device_roster nachträglich auf den richtigen Kanal heben, damit der
+              // Multi-Device-Abgleich trotz verlorenem Envelope-Typ greift.
+              if (
+                parsed._t === 'device_roster' && parsed.senderDeviceId &&
+                Array.isArray(parsed.devices) && parsed.updatedAt
+              ) {
+                this.deviceRosterCb?.(c.roomId, parsed as DeviceRosterMessage);
+              }
+              // Alle übrigen Steuerpakete still verwerfen — nie als Chat rendern.
+              return;
+            }
             if (parsed._t === 'file') {
               const isAudio = parsed.fileMime?.startsWith('audio/') || /^voice\./i.test(parsed.fileName ?? '');
               this.messageCb?.(c.roomId, {
