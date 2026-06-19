@@ -771,6 +771,30 @@ export class P2PManager {
   /** Setzt das eigene signierte Live-Bundle (379e) für den id-Handshake. */
   setSignalBundle(bundle: LocalSignalBundle | null) {
     this.localSignalBundle = bundle;
+    // 502a — Startup-Race heilen: App.tsx ruft setSignalStore/setSignalBundle
+    // ASYNCHRON (await initializeKeyManager), startet die Verbindungen für
+    // persistierte Chats aber SYNCHRON davor. Conns, deren DataChannel schon offen
+    // ist, haben ihren id-Handshake dann ohne Bundle (über ECDH) verschickt — die
+    // Gegenseite konnte keine Signal-Session bauen, beide blieben fail-closed auf
+    // ECDH hängen. Anruf UND Chat werden dann still verworfen (sendCallSignal /
+    // dispatchCallSignal / chatFailClosed verlangen die geprüfte Signal-Linie). Das
+    // ist Aras' „mal geht, mal nicht". Sobald Store + Bundle stehen, den id-
+    // Handshake auf allen offenen Conns erneut senden — diesmal MIT Bundle. Beide
+    // Seiten tun das symmetrisch, sodass jede die Bundle der anderen lernt und der
+    // jeweilige Initiator die X3DH-Session aufbaut → beide konvergieren auf Signal.
+    if (this.signalStore && bundle) this.rehandshakeOpenConns();
+  }
+
+  /**
+   * 502a — id-Handshake auf allen Conns mit offenem DataChannel erneut senden.
+   * Nur sinnvoll, wenn Store + Bundle stehen (siehe setSignalBundle). Trägt das
+   * jetzt verfügbare Live-Bundle nach, damit eine vor dem Signal-Setup geöffnete
+   * Verbindung von der reinen ECDH-Leitung auf die geprüfte Signal-Linie konvergiert.
+   */
+  private rehandshakeOpenConns(): void {
+    for (const c of this.conns.values()) {
+      if (c.channel?.readyState === 'open' && !c.signalSession) void this.sendIdHandshake(c);
+    }
   }
 
   /** Verbindung starten mit Peer-Arego-ID für Signal-Session-Lookup */

@@ -486,4 +486,73 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
       await callee.ctx.close();
     }
   });
+
+  /**
+   * 502a — Startup-Race: In App.tsx werden die Verbindungen für persistierte Chats
+   * gestartet, WÄHREND der Signal-Key-Manager (Store + Bundle) noch asynchron lädt.
+   * connectParticipant oben setzt Store/Bundle korrekt VOR connect — dieser Test
+   * dreht die Reihenfolge bewusst um (erst connect, Signal erst danach), genau wie
+   * die App es real tat. Vor dem Fix blieb die Verbindung dann dauerhaft auf der
+   * ECDH-Leitung hängen (Bundle fehlte im id-Handshake) → 454cn verwarf Anruf UND
+   * Chat still ("mal geht, mal nicht"). setSignalBundle heilt offene Conns jetzt
+   * per erneutem id-Handshake → beide konvergieren doch auf Signal und der Anruf
+   * baut auf. Deckt damit dieselbe Gate (geprüfte Signal-Linie), die auch der Chat
+   * (chatFailClosed) verlangt.
+   */
+  async function connectDeferredSignal(party: Party, peerId: string, room: string): Promise<void> {
+    await party.page.evaluate(async ({ peerId, room }) => {
+      const { P2PManager } = await import('/src/app/lib/p2p-manager.ts');
+      const { CallManager } = await import('/src/app/lib/call-manager.ts');
+      const identity = JSON.parse(localStorage.getItem('aregoland_identity')!);
+      const p2p = new P2PManager();
+      p2p.setIdentityPayload(JSON.stringify({
+        deviceId: identity.deviceId, displayName: identity.displayName, publicKeyJwk: identity.publicKeyJwk,
+      }));
+      const cm = new CallManager();
+      cm.setDeviceIds(identity.deviceId, peerId);
+      const w = window as any;
+      w.__states = [];
+      cm.onStateChange((s: string) => w.__states.push(s));
+      p2p.onCallSignal((rid: string, sig: any) => { void cm.handleSignal(sig, (s: any) => p2p.sendCallSignal(rid, s)); });
+      w.__p2p = p2p; w.__cm = cm; w.__room = room; w.__send = (s: any) => p2p.sendCallSignal(room, s);
+
+      // *** Genau die App-Reihenfolge: erst verbinden, Signal-Setup kommt ASYNC danach. ***
+      p2p.connect(room);
+      setTimeout(() => {
+        void (async () => {
+          const { getSigningKey } = await import('/src/app/auth/identity.ts');
+          const { initializeKeyManager } = await import('/src/app/lib/signal/key-manager.ts');
+          const result = await initializeKeyManager(identity.deviceId, getSigningKey(identity));
+          p2p.setSignalStore(result.store);
+          if (result.bundle) p2p.setSignalBundle(result.bundle);
+        })();
+      }, 600);
+    }, { peerId, room });
+  }
+
+  test('Startup-Race (502a): Signal-Setup erst NACH connect → konvergiert doch, Anruf baut auf', async ({ browser }) => {
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    await connectDeferredSignal(caller, callee.deviceId, room);
+    await connectDeferredSignal(callee, caller.deviceId, room);
+
+    try {
+      expect(await waitP2PConnected(caller.page, 25_000)).toBe(true);
+      expect(await waitP2PConnected(callee.page, 25_000)).toBe(true);
+      // KERN: trotz verkehrter Reihenfolge konvergieren beide auf die geprüfte
+      // Signal-Linie (das Race-Netz in setSignalBundle heilt die offenen Conns).
+      expect(await waitSignalReady(caller.page, 25_000), 'Anrufer konvergiert auf Signal').toBe(true);
+      expect(await waitSignalReady(callee.page, 25_000), 'Angerufener konvergiert auf Signal').toBe(true);
+
+      await startCall(caller.page, 'audio');
+      expect(await waitForState(callee.page, 'incoming', 15_000), 'Offer kommt an').toBe(true);
+      expect(await acceptCall(callee.page, 12_000), 'Annehmen greift').toBe(true);
+      expect(await waitForState(caller.page, 'active', 30_000), 'Anrufer wird aktiv').toBe(true);
+      expect(await waitForState(callee.page, 'active', 30_000), 'Angerufener wird aktiv').toBe(true);
+    } finally {
+      await caller.ctx.close();
+      await callee.ctx.close();
+    }
+  });
 });

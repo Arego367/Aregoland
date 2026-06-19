@@ -302,6 +302,30 @@ export default function App() {
       }),
     );
 
+    // Für jeden persistierten Chat eine Verbindung starten.
+    // 502a: NICHT mehr synchron vor dem Signal-Setup — sonst öffnet der
+    // DataChannel, bevor Store + Bundle stehen, und der id-Handshake geht ohne
+    // Bundle über ECDH raus. Die Gegenseite kann dann keine Signal-Session bauen,
+    // beide bleiben fail-closed auf ECDH hängen und Anruf/Chat werden still
+    // verworfen ("mal geht, mal nicht"). Erst Store + Bundle setzen, DANN
+    // verbinden. setSignalBundle heilt zusätzlich bereits offene Conns (Race-Netz).
+    const startPersistedConnections = () => {
+      const chats = loadPersistedChats();
+      const me = identity ?? loadIdentity();
+      for (const chat of chats) {
+        if (chat.roomId.includes(':')) {
+          manager.connect(chat.roomId);
+        } else if (chat.isGroup && me && isGroupId(chat.roomId)) {
+          // 1188: Gruppen-Chat — pro Mitglied (außer mir) die Pair-Room aufmachen,
+          // damit eingehende Gruppen-Nachrichten live ankommen.
+          for (const m of loadGroupMembers(chat.roomId)) {
+            if (m.deviceId === me.deviceId) continue;
+            manager.connect(deriveRoomId(me.deviceId, m.deviceId));
+          }
+        }
+      }
+    };
+
     // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
     // signierte Live-Bundle geht im id-Handshake direkt P2P raus).
     import('@/app/auth/identity').then(({ getSigningKey }) => {
@@ -317,7 +341,10 @@ export default function App() {
             );
             console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
           })
-          .catch((err) => console.warn('[App] Signal Key-Manager Fehler:', err));
+          .catch((err) => console.warn('[App] Signal Key-Manager Fehler:', err))
+          // 502a: Verbindungen erst NACH dem Signal-Setup starten (auch bei Fehler,
+          // damit die App nicht offline bleibt — dann greift das ECDH-/Reconnect-Netz).
+          .finally(startPersistedConnections);
       });
     });
 
@@ -331,22 +358,6 @@ export default function App() {
     import('@/app/lib/mls/key-package')
       .then(({ replenishHandshakeKeyPackages }) => replenishHandshakeKeyPackages(identity.deviceId))
       .catch((err) => console.warn('[App] MLS-Handshake-Pool konnte nicht gefüllt werden:', err));
-
-    // Für jeden persistierten Chat eine Verbindung starten
-    const chats = loadPersistedChats();
-    const me = identity ?? loadIdentity();
-    for (const chat of chats) {
-      if (chat.roomId.includes(':')) {
-        manager.connect(chat.roomId);
-      } else if (chat.isGroup && me && isGroupId(chat.roomId)) {
-        // 1188: Gruppen-Chat — pro Mitglied (außer mir) die Pair-Room aufmachen,
-        // damit eingehende Gruppen-Nachrichten live ankommen.
-        for (const m of loadGroupMembers(chat.roomId)) {
-          if (m.deviceId === me.deviceId) continue;
-          manager.connect(deriveRoomId(me.deviceId, m.deviceId));
-        }
-      }
-    }
 
     // Notification-Permission anfordern
     if ('Notification' in window && Notification.permission === 'default') {
