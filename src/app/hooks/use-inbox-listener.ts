@@ -609,6 +609,18 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Aufgabe 503e: Gerät-per-QR-Pairing — ein bestehendes Gerät hat den
+        // verschlüsselten Account-Anker an dieses (neue) Gerät zugestellt. Reines
+        // Durchreichen per CustomEvent an den Onboarding-Screen, der mit dem
+        // eigenen Private-Key entschlüsselt und sich verknüpft. Der Anker ist
+        // Ende-zu-Ende verschlüsselt (PWCv1) — der Server sah nur Ciphertext.
+        if (msg.type === 'device_add_anchor' && typeof msg.sealed === 'string') {
+          window.dispatchEvent(new CustomEvent('aregoland-device-add-anchor', {
+            detail: { sealed: msg.sealed, from: typeof msg.from === 'string' ? msg.from : null },
+          }));
+          return;
+        }
+
         // 1175c: Sender-Key-Share von einem anderen Raum-Mitglied empfangen.
         // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
         // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.

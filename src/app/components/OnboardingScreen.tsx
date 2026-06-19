@@ -1,16 +1,25 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { ShieldCheck, Users, Camera, X, ArrowLeft, Sparkles, ChevronRight } from "lucide-react";
+import { ShieldCheck, Users, Camera, X, ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2 } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
+import QRCode from "react-qr-code";
 import {
   loadIdentity,
   getEudiHash,
   generateEudiHashCandidate,
   registerEudiHash,
   decodeChildLinkPayload,
+  recoverByEudiHash,
+  addThisDeviceToEudi,
+  defaultDeviceName,
 } from "@/app/auth/identity";
 import { upgradeFskViaEudi, linkToGuardian } from "@/app/lib/fsk-actions";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
+import {
+  buildDeviceAddQrPayload,
+  decodeReceivedAccountAnchor,
+  DEVICE_ADD_ANCHOR_EVENT,
+} from "@/app/lib/device-pairing";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 
@@ -33,7 +42,7 @@ interface Props {
   onComplete: () => void;
 }
 
-type Mode = "choice" | "eudi" | "guardian";
+type Mode = "choice" | "eudi" | "guardian" | "device";
 
 // EUDI-Stufen, die ein Mensch beim ersten Start selbst über die Wallet bestätigt.
 const EUDI_LEVELS = [6, 12, 16, 18] as const;
@@ -148,7 +157,56 @@ export default function OnboardingScreen({ onComplete }: Props) {
     return () => stopScanner();
   }, [mode, stopScanner]);
 
-  const goBackToChoice = () => { stopScanner(); setMode("choice"); setScanError(null); setEudiNote(null); };
+  // ── Tür C: Dieses Gerät zu meinem Konto hinzufügen (503e) ────────────────────
+  // Dieses (neue) Gerät zeigt einen QR mit NUR seiner öffentlichen Identität und
+  // wartet, bis ein bestehendes Gerät den verschlüsselten Account-Anker zustellt.
+  const [deviceQr, setDeviceQr] = useState<string | null>(null);
+  const [deviceState, setDeviceState] = useState<"waiting" | "joining" | "error">("waiting");
+  const [deviceError, setDeviceError] = useState<string | null>(null);
+  const deviceProcessed = useRef(false);
+
+  // QR erzeugen, sobald die Tür betreten wird.
+  useEffect(() => {
+    if (mode !== "device") { setDeviceQr(null); return; }
+    const identity = loadIdentity();
+    if (!identity) return;
+    deviceProcessed.current = false;
+    setDeviceState("waiting");
+    setDeviceError(null);
+    setDeviceQr(buildDeviceAddQrPayload(identity));
+  }, [mode]);
+
+  // Auf den verschlüsselten Account-Anker lauschen (vom Inbox-Listener gefeuert).
+  useEffect(() => {
+    if (mode !== "device") return;
+    const handler = (e: Event) => {
+      if (deviceProcessed.current) return;
+      const detail = (e as CustomEvent).detail as { sealed?: string } | undefined;
+      const sealed = detail?.sealed;
+      if (typeof sealed !== "string" || !sealed) return;
+      deviceProcessed.current = true;
+      void (async () => {
+        setDeviceState("joining");
+        setDeviceError(null);
+        try {
+          const { eudiHash } = await decodeReceivedAccountAnchor(sealed);
+          const recovered = await recoverByEudiHash(eudiHash);
+          if (!recovered.found) throw new Error("device_pairing_account_not_found");
+          await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
+          onComplete();
+        } catch (err) {
+          console.error("Gerät-Pairing fehlgeschlagen:", err);
+          deviceProcessed.current = false;
+          setDeviceState("error");
+          setDeviceError(t("onboarding.deviceAddError"));
+        }
+      })();
+    };
+    window.addEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
+    return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
+  }, [mode, onComplete, t]);
+
+  const goBackToChoice = () => { stopScanner(); setMode("choice"); setScanError(null); setEudiNote(null); setDeviceError(null); };
 
   return (
     <div className="fixed inset-0 z-50 bg-background text-fg overflow-y-auto safe-edges">
@@ -193,6 +251,21 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 <span className="flex-1">
                   <span className="block font-semibold text-fg">{t("onboarding.doorGuardianTitle")}</span>
                   <span className="block text-sm text-fg-muted mt-0.5">{t("onboarding.doorGuardianDesc")}</span>
+                </span>
+                <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMode("device")}
+                className="w-full text-start flex items-center gap-4 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <span className="shrink-0 w-12 h-12 rounded-xl bg-icon-teal-solid text-white flex items-center justify-center">
+                  <Smartphone size={24} aria-hidden="true" />
+                </span>
+                <span className="flex-1">
+                  <span className="block font-semibold text-fg">{t("onboarding.doorDeviceTitle")}</span>
+                  <span className="block text-sm text-fg-muted mt-0.5">{t("onboarding.doorDeviceDesc")}</span>
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
@@ -300,6 +373,58 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   <Camera size={18} aria-hidden="true" />
                   {linking ? t("common.loading") : t("onboarding.guardianScanBtn")}
                 </Button>
+              )}
+            </div>
+          )}
+
+          {/* ── Tür C: Dieses Gerät zu meinem Konto hinzufügen ── */}
+          {mode === "device" && (
+            <div className="space-y-4">
+              <Button variant="ghost" size="sm" onClick={goBackToChoice} aria-label={t("common.back")}>
+                <ArrowLeft size={18} className="rtl-mirror" aria-hidden="true" />
+                {t("onboarding.backToChoice")}
+              </Button>
+
+              <div className="flex items-center gap-3">
+                <span className="shrink-0 w-11 h-11 rounded-xl bg-icon-teal-solid text-white flex items-center justify-center">
+                  <Smartphone size={22} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-fg">{t("onboarding.doorDeviceTitle")}</h2>
+                  <p className="text-sm text-fg-muted">{t("onboarding.deviceShowHint")}</p>
+                </div>
+              </div>
+
+              {deviceError && (
+                <NoticeBox tone="danger">
+                  <p role="alert">{deviceError}</p>
+                </NoticeBox>
+              )}
+
+              {deviceState === "joining" ? (
+                <div className="flex flex-col items-center gap-3 py-8 text-fg-muted" role="status">
+                  <Loader2 size={28} className="animate-spin text-accent" aria-hidden="true" />
+                  <p className="text-sm">{t("onboarding.deviceJoining")}</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex justify-center">
+                    <div
+                      className="bg-white p-5 rounded-3xl shadow-xl w-full max-w-[260px] aspect-square flex items-center justify-center"
+                      role="img"
+                      aria-label={t("onboarding.deviceQrAlt")}
+                    >
+                      {deviceQr ? (
+                        <QRCode value={deviceQr} size={220} style={{ height: "100%", width: "100%" }} viewBox="0 0 220 220" />
+                      ) : (
+                        <Loader2 size={24} className="animate-spin text-gray-400" aria-hidden="true" />
+                      )}
+                    </div>
+                  </div>
+                  <NoticeBox tone="info">
+                    <p>{t("onboarding.deviceWaiting")}</p>
+                  </NoticeBox>
+                </div>
               )}
             </div>
           )}
