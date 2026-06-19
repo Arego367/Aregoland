@@ -207,11 +207,10 @@ export default function CallOverlay({
   // per fail-closed (p2p-manager) ohnehin geprüft, bevor verbunden wird — es gibt
   // keinen unsicheren Zustand zum Anzeigen (Aras 454cm).
   const localVideoRef = useRef<HTMLVideoElement>(null);
+  // 504g: EIN einziges Remote-<video>-Element trägt Bild UND Ton. Es ist NICHT
+  // stummgeschaltet und nie display:none — beides hatte auf der Android-System-
+  // WebView den Ton verschluckt (siehe Effekt + Render unten).
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  // 504a: Eigener, dauerhafter Remote-Audio-Ausgang. Das <video>-Element wird
-  // stummgeschaltet (nur Bild) — der Ton läuft IMMER über dieses <audio>, egal
-  // ob Audio- oder Video-Anruf, egal ob die Kamera an/aus geht.
-  const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
@@ -274,32 +273,22 @@ export default function CallOverlay({
     }
   }, [localStream, callState, callType]);
 
-  // Remote-VIDEO nur fürs Bild binden (stummgeschaltet — Ton kommt aus dem
-  // dedizierten <audio> unten). play() explizit, weil ein nachträglich gefülltes
-  // srcObject auf der Android-WebView nicht von allein startet.
+  // 504g — Remote-Bild UND -Ton an EIN <video>-Element binden (nicht stumm).
+  // Vorgeschichte: 504a hatte den Ton auf ein verstecktes <audio> ausgelagert und
+  // das <video> stummgeschaltet. Auf der Android-System-WebView spielt ein
+  // display:none-<audio> einen Remote-WebRTC-Stream aber NICHT ab — der Ton lief
+  // nur über ein im Layout sichtbares <video>. Folge: das Handy sah das Bild des
+  // Browsers, hörte ihn aber nicht. Jetzt trägt das <video> selbst den Ton; es ist
+  // dauerhaft gemountet (nie display:none, nur auf 1px verkleinert, wenn kein Bild
+  // anzuzeigen ist), damit es keine Mount-/Bind-Lücke gibt. play() explizit, weil
+  // ein nachträglich per srcObject gefülltes Element auf der WebView nicht von
+  // allein startet.
   useEffect(() => {
     const el = remoteVideoRef.current;
-    if (el && remoteStream) {
-      el.srcObject = remoteStream;
-      void el.play().catch(() => {});
-    }
-  }, [remoteStream, callState, callType]);
-
-  // 504a — Einweg-Audio-Fix: Remote-Audio über EIN dauerhaft vorhandenes
-  // <audio>-Element abspielen. Auf der Android-System-WebView greift das
-  // autoPlay-Attribut nur beim ersten Mount; ein NACH dem Mount per srcObject
-  // gefülltes Element bleibt pausiert. Trifft der Remote-Track erst nach dem
-  // Zustandswechsel ein (schnelle Desktop-Browser-Gegenstelle erreicht 'active'
-  // vor dem 'ontrack' des Anrufers), blieb der Ton stumm → der Browser hört das
-  // Handy, das Handy aber nicht den Browser. Darum hier srcObject setzen UND
-  // explizit play() aufrufen; das Sink-Element lebt die ganze Anruf-Dauer, es
-  // gibt keine Mount-/Bind-Lücke mehr.
-  useEffect(() => {
-    const el = remoteAudioRef.current;
     if (!el) return;
     if (el.srcObject !== remoteStream) el.srcObject = remoteStream;
     if (remoteStream) void el.play().catch(() => {});
-  }, [remoteStream]);
+  }, [remoteStream, callState, callType]);
 
   const toggleMute = useCallback(() => {
     if (!localStream) return;
@@ -341,23 +330,31 @@ export default function CallOverlay({
       className="fixed inset-0 z-[100] bg-gray-950 flex flex-col"
       onClick={handleScreenTap}
     >
-      {/* 504a: dauerhafter Remote-Audio-Ausgang (Einweg-Audio-Fix). Lebt die
-          ganze Anruf-Dauer, damit der Ton ohne Mount-/Bind-Lücke spielt. */}
-      <audio ref={remoteAudioRef} autoPlay className="hidden" aria-hidden="true" />
+      {/* 504g: EIN dauerhaftes Remote-<video> trägt Bild UND Ton. Sobald ein
+          remoteStream da ist, bleibt es gemountet (kein Remount → keine Ton-Lücke)
+          und ist NIE display:none. Beim Video-Anruf mit Bild füllt es den Schirm;
+          sonst (Audio-Anruf, Kamera aus) auf 1px unsichtbar verkleinert — der Ton
+          läuft weiter, Avatar/Status liegen darüber. */}
+      {remoteStream && (
+        <video
+          ref={remoteVideoRef}
+          autoPlay
+          playsInline
+          aria-hidden="true"
+          className={
+            isVideoCallActive && hasRemoteVideo
+              ? 'absolute inset-0 w-full h-full object-cover'
+              : 'absolute top-0 start-0 w-px h-px opacity-0 pointer-events-none'
+          }
+        />
+      )}
 
       {/* ── Video-Anruf aktiv ──────────────────────────────────────────────── */}
       {isVideoCallActive ? (
         <>
-          {/* Remote: Video oder Avatar-Fallback */}
-          {hasRemoteVideo ? (
-            <video
-              ref={remoteVideoRef}
-              autoPlay
-              playsInline
-              muted
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-          ) : (
+          {/* Remote-Bild kommt aus dem dauerhaften <video> oben; ohne Bild den
+              Avatar-Fallback darüberlegen. */}
+          {!hasRemoteVideo && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gray-950">
               <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-gray-700 shadow-2xl">
                 <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
