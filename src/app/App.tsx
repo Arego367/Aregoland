@@ -41,6 +41,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
+import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
   loadContacts, removeContact, initContactSync, saveContact, blockContact,
 } from "@/app/auth/contacts";
@@ -74,7 +75,7 @@ import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
   removePersistedChat, clearChatUnread, getTotalUnread,
   loadHistory, saveHistory, type StoredMessage,
-  savePendingMessage, savePendingFile, updateMessagesStatus,
+  updateMessagesStatus,
   savePendingChatClear, clearChatLocal,
   loadContactStatuses, setContactStatus, deleteContactStatus,
   type ContactStatus,
@@ -1107,12 +1108,16 @@ export default function App() {
     }
     const roomId = data.roomId;
     if (!roomId.includes(':')) return false;
-    const sent = await manager.send(roomId, text, msgId);
-    if (sent) return 'delivered';
-    // P2P nicht verbunden → in Pending-Queue speichern und Empfänger wecken (350c).
-    savePendingMessage(roomId, msgId, text);
-    void sendMessageWakeup(me.deviceId, getSigningKey(me), data.id);
-    return 'pending';
+    // 506 Multi-Device Phase 4b: an ALLE Geräte des Kontakts fächern. Fast-Path bei
+    // genau einem bekannten Gerät = exakt der heutige Einzel-send (keine Regression).
+    // Nicht live erreichte Geräte warten pro Ziel-Room in der Pending-Queue; wir
+    // wecken sie per inhaltslosem Push (350c), der Reconnect-Flush sendet dann nach.
+    const { delivered, pendingDeviceIds } = await fanOutText(manager, me.deviceId, data.id, text, msgId);
+    if (pendingDeviceIds.length > 0) {
+      const signingKey = getSigningKey(me);
+      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId);
+    }
+    return delivered ? 'delivered' : 'pending';
   }, [manager, identity]);
 
   /** Sendet Datei chunked über P2P DataChannel */
@@ -1142,18 +1147,17 @@ export default function App() {
     }
     const roomId = data.roomId;
     if (!roomId.includes(':')) return false;
-    const sent = await manager.sendFile(roomId, fileData, fileName, fileMime, msgId);
-    if (sent) return true;
-    // 454br: Datei NICHT still verlieren — wie eine Text-Nachricht in die Wiederhol-
-    // Queue legen und den Empfänger wecken. Greift im Kind-fail-closed-Fall (Datei
-    // über die ungeprüfte ECDH-Leitung blockiert) UND wenn P2P gerade nicht
-    // verbunden ist. Der Reconnect-/Online-/Signal-Konvergenz-Flush sendet sie nach,
-    // sobald die (geprüfte) Leitung steht. Klappt das Vormerken nicht (Datei zu groß
-    // fürs Kontingent), bleibt es beim alten Verhalten — die Datei-Bubble steht dann
-    // weiter auf 'pending'.
-    await savePendingFile(roomId, { msgId, fileData, fileName, fileMime });
-    void sendMessageWakeup(me.deviceId, getSigningKey(me), data.id);
-    return false;
+    // 506 Multi-Device Phase 4b: Datei an ALLE Geräte des Kontakts fächern (Fast-Path
+    // bei einem Gerät = heutiger Einzel-sendFile). 454br: nicht zugestellte Ziele NICHT
+    // still verlieren — pro Ziel-Room in die Datei-Wiederhol-Queue (IndexedDB) legen
+    // und das Gerät wecken; der Reconnect-/Signal-Konvergenz-Flush sendet sie nach,
+    // sobald die geprüfte Leitung steht. 'delivered' = mind. ein Gerät hat sie live.
+    const { delivered, pendingDeviceIds } = await fanOutFile(manager, me.deviceId, data.id, fileData, fileName, fileMime, msgId);
+    if (pendingDeviceIds.length > 0) {
+      const signingKey = getSigningKey(me);
+      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId);
+    }
+    return delivered;
   }, [manager, identity]);
 
   /** Sendet ein Edit-Signal an den Peer */
@@ -1273,13 +1277,14 @@ export default function App() {
     saveHistory(roomId, history);
     updateChatLastMessage(chatId, trimmed);
     setChatListVersion((v) => v + 1);
-    const sent = await manager.send(roomId, trimmed, msgId);
-    if (sent) {
-      updateMessagesStatus(roomId, [msgId], 'delivered');
-    } else {
-      // P2P steht nicht → in Pending-Queue und Empfänger wecken (wie 350c).
-      savePendingMessage(roomId, msgId, trimmed);
-      void sendMessageWakeup(me.deviceId, getSigningKey(me), chatId);
+    // 506 Multi-Device Phase 4b: auch die Ablehn-Nachricht an ALLE Geräte des Anrufers
+    // fächern (Fast-Path bei einem Gerät = heutiger Einzel-send). Nicht erreichte Geräte
+    // warten pro Ziel-Room in der Pending-Queue und werden geweckt (350c).
+    const { delivered, pendingDeviceIds } = await fanOutText(manager, me.deviceId, chatId, trimmed, msgId);
+    if (delivered) updateMessagesStatus(roomId, [msgId], 'delivered');
+    if (pendingDeviceIds.length > 0) {
+      const signingKey = getSigningKey(me);
+      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId);
     }
   }, [incomingCall, rejectIncomingCall, manager, identity]);
 

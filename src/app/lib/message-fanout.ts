@@ -1,0 +1,106 @@
+/**
+ * Nachrichten-Fan-out über mehrere Geräte — Multi-Device Phase 4b (Aufgabe 506).
+ *
+ * Heute geht eine 1:1-Nachricht an GENAU EINE Pair-Room `deriveRoomId(meinGerät,
+ * kontaktBekanntesGerät)` — nur das eine bekannte (Haupt-)Gerät der Gegenseite
+ * bekommt sie. Schreibt der Nutzer von einem Zweitgerät (PC) oder hat der Kontakt
+ * mehrere Geräte, sieht die jeweils andere Seite nichts (genau Aras' „ich schreibe
+ * vom PC, keiner sieht es"). Damit JEDES Gerät des Kontakts die Nachricht bekommt,
+ * fächert der Sender sie über jede Geräte-ID aus der vom Kontakt geteilten Liste
+ * auf ({@link contact-device-rosters}, Phase 2): eine eigene Pair-Room — und damit
+ * eine eigene geprüfte Signal-Session — pro Ziel-Gerät, mit DERSELBEN msgId. Der
+ * Empfänger entdoppelt bereits über die msgId (use-p2p-handlers), und die eigenen
+ * Geräte spiegeln sich über device-sync (Phase 4c).
+ *
+ * Die Ziel-Auflösung teilt sich den Apparat mit dem Anruf-Fan-out
+ * ({@link resolveCallTargets}): „alle Pair-Rooms zu den Geräten eines Kontakts" ist
+ * dieselbe Frage für Anruf und Chat. Die Pro-Gerät-Verschlüsselung (X3DH/Signal)
+ * baut der bestehende Pair-Room-Apparat im {@link P2PManager} je Ziel-Room selbst
+ * auf — hier wird kein Schlüssel durchgereicht.
+ *
+ * FAST-PATH (zwingend, null Regression): hat der Kontakt nur EIN bekanntes Gerät
+ * (oder noch keine geteilte Liste), gibt es genau ein Ziel und der Fan-out fällt
+ * exakt auf den heutigen Einzel-Geräte-Pfad zurück — eine Pair-Room, ein send().
+ *
+ * EISERNE REGEL: Der Server vermittelt nur (Signaling/Presence/inhaltsloser Weck-
+ * Push); die Geräte-Liste stammt P2P vom Kontakt, kein Inhalt und kein Index liegt
+ * auf dem Server. Eine nicht zustellbare Nachricht wartet pro Ziel-Room lokal in
+ * der Pending-Queue und geht beim (Wieder-)Verbinden dieses Geräts raus.
+ */
+
+import { resolveCallTargets } from "@/app/lib/call-targets";
+import { savePendingMessage, savePendingFile } from "@/app/lib/chats";
+import type { P2PManager } from "@/app/lib/p2p-manager";
+
+/** Ergebnis eines Fan-outs über alle Geräte eines Kontakts. */
+export interface FanoutResult {
+  /** Mindestens ein Ziel-Gerät hat die Nachricht live entgegengenommen. */
+  delivered: boolean;
+  /**
+   * Geräte-IDs, die NICHT live erreicht wurden — die Nachricht wartet pro Ziel-Room
+   * in der Pending-Queue. Der Aufrufer weckt diese Geräte per inhaltslosem Push, der
+   * Reconnect-Flush sendet die wartende Nachricht dann über die geprüfte Leitung nach.
+   */
+  pendingDeviceIds: string[];
+}
+
+/**
+ * Sendet eine Text-Nachricht an ALLE Geräte des Kontakts. Bei genau einem Ziel
+ * identisch zum heutigen `manager.send(roomId, …)`-Pfad. Zusatz-Geräte-Rooms werden
+ * vorher angestoßen (lazy mesh: `ensureFreshConnection` ist idempotent — eine
+ * stehende Verbindung bleibt unangetastet).
+ */
+export async function fanOutText(
+  manager: P2PManager,
+  myDeviceId: string,
+  contactDeviceId: string,
+  text: string,
+  msgId: string,
+): Promise<FanoutResult> {
+  const targets = resolveCallTargets(myDeviceId, contactDeviceId);
+  let delivered = false;
+  const pendingDeviceIds: string[] = [];
+  for (const t of targets) {
+    // Zusatz-Geräte: Leitung hochziehen, falls noch keine steht. Das bekannte Gerät
+    // ist die offene Chat-Room und ohnehin verbunden — nicht anfassen.
+    if (!t.isKnown) manager.ensureFreshConnection(t.roomId);
+    const ok = await manager.send(t.roomId, text, msgId);
+    if (ok) {
+      delivered = true;
+    } else {
+      savePendingMessage(t.roomId, msgId, text);
+      pendingDeviceIds.push(t.deviceId);
+    }
+  }
+  return { delivered, pendingDeviceIds };
+}
+
+/**
+ * Sendet eine Datei an ALLE Geräte des Kontakts (chunked, gleiche msgId). Analog
+ * zu {@link fanOutText}: nicht zugestellte Ziele landen in der Datei-Wiederhol-Queue
+ * (IndexedDB) und gehen beim (Wieder-)Verbinden des jeweiligen Geräts raus.
+ */
+export async function fanOutFile(
+  manager: P2PManager,
+  myDeviceId: string,
+  contactDeviceId: string,
+  fileData: string,
+  fileName: string,
+  fileMime: string,
+  msgId: string,
+): Promise<FanoutResult> {
+  const targets = resolveCallTargets(myDeviceId, contactDeviceId);
+  let delivered = false;
+  const pendingDeviceIds: string[] = [];
+  for (const t of targets) {
+    if (!t.isKnown) manager.ensureFreshConnection(t.roomId);
+    const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);
+    if (ok) {
+      delivered = true;
+    } else {
+      await savePendingFile(t.roomId, { msgId, fileData, fileName, fileMime });
+      pendingDeviceIds.push(t.deviceId);
+    }
+  }
+  return { delivered, pendingDeviceIds };
+}
