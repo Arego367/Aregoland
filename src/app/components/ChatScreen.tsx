@@ -14,7 +14,8 @@ import {
 } from "@/app/components/ui/AppDialog";
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
-import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
+import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
+import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
@@ -604,6 +605,12 @@ export default function ChatScreen({
   }, [p2pStatus, p2pError, chatLockReason, cm, showToast, getCallChannelSecurity, t]);
 
   const acceptCall = useCallback(async () => {
+    // 506: Nimmt dieses Gerät einen eingehenden Anruf an, den anderen eigenen
+    // Geräten Bescheid geben → ihr paralleler Ring (Fan-out) endet sofort.
+    if (cm.getState() === 'incoming') {
+      const callerId = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', loadIdentity()?.deviceId);
+      if (callerId) notifyCallHandledElsewhere(callerId);
+    }
     await cm.acceptCall();
   }, [cm]);
 
@@ -629,6 +636,9 @@ export default function ChatScreen({
   }, [cm]);
 
   const rejectCall = useCallback(() => {
+    // 506: Schwester-Geräte über das Ablehnen informieren → ihr Ring endet sofort.
+    const callerId = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', loadIdentity()?.deviceId);
+    if (callerId) notifyCallHandledElsewhere(callerId);
     cm.reject();
     // 440an: Ablehnen zusätzlich per Server-Push an den Anrufer zustellen — der
     // P2P-Kanal liefert das hangup zwar normalerweise (Chat offen), aber der Push
@@ -641,6 +651,19 @@ export default function ChatScreen({
       }
     }
   }, [cm, isGroup, chatId, roomId]);
+
+  // 506: Hat ein anderes eigenes Gerät den eingehenden Anruf bereits behandelt,
+  // beendet dieses Gerät seinen Ring (nur wenn es genau für diesen Anrufer klingelt).
+  useEffect(() => {
+    const onHandledElsewhere = (e: Event) => {
+      const callerDeviceId = (e as CustomEvent<CallHandledElsewhereDetail>).detail?.callerDeviceId;
+      if (!callerDeviceId || cm.getState() !== 'incoming') return;
+      const myCaller = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', loadIdentity()?.deviceId);
+      if (myCaller && myCaller === callerDeviceId) cm.reject();
+    };
+    window.addEventListener(CALL_HANDLED_ELSEWHERE_EVENT, onHandledElsewhere);
+    return () => window.removeEventListener(CALL_HANDLED_ELSEWHERE_EVENT, onHandledElsewhere);
+  }, [cm]);
 
   // 454cn — Keine sichtbare Verschlüsselungs-/Verifikations-Anzeige mehr (Chat
   // UND Anruf, alle Konten). Die geprüfte Signal-Linie ist durch die ID-Bindung

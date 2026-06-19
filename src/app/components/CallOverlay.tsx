@@ -587,9 +587,11 @@ export default function CallOverlay({
                 <Button
                   onClick={onAccept}
                   className="w-16 h-16 px-0 rounded-full bg-green-600 hover:bg-green-500 focus-visible:ring-green-500 shadow-lg shadow-green-900/40"
-                  aria-label={t('call.accept')}
+                  aria-label={callType === 'video' ? t('call.acceptVideo') : t('call.accept')}
                 >
-                  <Phone size={28} aria-hidden="true" />
+                  {callType === 'video'
+                    ? <Video size={28} aria-hidden="true" />
+                    : <Phone size={28} aria-hidden="true" />}
                 </Button>
               </div>
             ) : callState === 'dialing' ? (

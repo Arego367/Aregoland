@@ -91,6 +91,7 @@ import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
 import { initAccountDevices } from "@/app/lib/account-devices";
 import { initChatMirrorSync } from "@/app/lib/chat-mirror-sync";
+import { initCallRingSync, notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import { initCloudAccessSync } from "@/app/lib/cloud-access-sync";
 import { initSettingsSync } from "@/app/lib/settings-sync";
 import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
@@ -662,7 +663,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initChatMirrorSync(); initCloudAccessSync(); initSettingsSync(); initCloudBackupManifest(); initCloudBackupScheduler(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initChatMirrorSync(); initCloudAccessSync(); initSettingsSync(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -1194,6 +1195,10 @@ export default function App() {
   const acceptIncomingCall = useCallback(() => {
     if (!incomingCall) return;
     const { chatId, roomId, chatName, chatAvatar } = incomingCall;
+    // 506: Den eigenen Geräten melden, dass dieses Gerät den Anruf übernimmt —
+    // sie beenden sofort ihren parallelen Ring (Fan-out auf alle eigenen Geräte).
+    const callerId = getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
+    if (callerId) notifyCallHandledElsewhere(callerId);
     setIncomingCall(null);
 
     // Chat öffnen
@@ -1221,6 +1226,10 @@ export default function App() {
   const rejectIncomingCall = useCallback(() => {
     if (!incomingCall) return;
     const { roomId, chatId, chatName, chatAvatar, callType } = incomingCall;
+    // 506: Schwester-Geräte über das Ablehnen informieren → ihr Ring endet sofort
+    // (der Anrufer kennt beim Ablehnen den „ganzen Menschen lehnt ab"-Fall nicht).
+    const callerId = getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
+    if (callerId) notifyCallHandledElsewhere(callerId);
     manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType });
     // 440an: Ablehnen zuverlässig + sofort beim Anrufer ankommen lassen — auch wenn
     // der P2P-Kanal (oben) noch nicht stand. Der Server-Push verstummt den
@@ -1346,6 +1355,27 @@ export default function App() {
       window.removeEventListener('aregolandnative:call-rejected', onRejected);
     };
   }, [acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage, manager]);
+
+  // 506: Hat ein anderes eigenes Gerät den eingehenden Anruf bereits
+  // angenommen/abgelehnt, kommt darüber ein device-sync-Hinweis. Klingelt hier das
+  // Banner für denselben Anrufer noch, beenden wir es sofort (Hangup an den Anrufer
+  // → er nimmt dieses Gerät aus dem Fan-out) — kein Eintrag als verpasst, der Anruf
+  // ist ja anderswo behandelt.
+  useEffect(() => {
+    const onHandledElsewhere = (e: Event) => {
+      const callerDeviceId = (e as CustomEvent<CallHandledElsewhereDetail>).detail?.callerDeviceId;
+      const call = incomingCallRef.current;
+      if (!callerDeviceId || !call) return;
+      const myCaller = getPeerIdFromRoomId(call.roomId, loadIdentity()?.deviceId);
+      if (myCaller !== callerDeviceId) return;
+      manager.sendCallSignal(call.roomId, { _t: 'call', action: 'hangup', callType: call.callType });
+      pendingCallOfferRef.current = null;
+      pendingCallIceRef.current = [];
+      setIncomingCall(null);
+    };
+    window.addEventListener(CALL_HANDLED_ELSEWHERE_EVENT, onHandledElsewhere);
+    return () => window.removeEventListener(CALL_HANDLED_ELSEWHERE_EVENT, onHandledElsewhere);
+  }, [manager]);
 
   // 84b: Auto-Apply einer nativen Entscheidung, sobald das P2P-Offer das
   // incomingCall-Banner gesetzt hat (Race: Annehmen/Ablehnen kam zuerst).

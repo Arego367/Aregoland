@@ -13,7 +13,9 @@ import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscripti
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { readNotifSettings } from "@/app/lib/app-helpers";
-import { isMyChild, getChildDisplayName, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
+import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { approveContactForChild } from "@/app/lib/call-permits";
 import { relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
@@ -755,6 +757,27 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
     if (!childId || !fromId || !isMyChild(childId)) return;
     const kind = msg.kind === 'call' ? 'call' : 'message';
+
+    // 506: Der „Fremde" ist in Wahrheit ein EIGENES Gerät des Verwalters (z.B. der
+    // Verwalter schreibt seinem Kind vom PC statt vom Handy). Dann ist es absurd, den
+    // Verwalter um Erlaubnis zu fragen, sein eigenes Kind zu erreichen — wir geben das
+    // Gerät automatisch frei (signierter Freigabe-Pfad), statt es in die Inbox zu legen.
+    // Sicher: das Verwalter-Gerät prüft NUR seine EIGENE, lokal bekannte Konto-Geräte-
+    // Liste (account-devices) — niemand Fremdes kann sich hier einschleichen.
+    if (identity && getAccountRoster().some((d) => d.deviceId === fromId)) {
+      void approveContactForChild({
+        signingKey: getSigningKey(identity),
+        guardianId: identity.deviceId,
+        childId,
+        contactDeviceId: fromId,
+        contactDisplayName: typeof msg.from_display_name === 'string' && msg.from_display_name ? msg.from_display_name : fromId,
+        contactPublicKeyJwk: (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
+          ? msg.from_public_key_jwk as JsonWebKey : undefined,
+        childPublicKeyJwk: getChildPublicKey(childId),
+      }).catch(() => {});
+      return;
+    }
+
     addPendingChildRequest({
       childId,
       fromDeviceId: fromId,

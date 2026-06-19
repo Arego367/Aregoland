@@ -214,7 +214,14 @@ export type DeviceSyncEvent =
   | { type: 'chat_message_mirror'; canonicalRoomId: string; message: StoredMessage; ts: string }
   // Backfill für ein neu verknüpftes / offline gewesenes eigenes Gerät: gedeckelt
   // (letzte N je Room) und OHNE Datei-Bytes (nur Text/Anruf/Marker) — Größe/Kosten.
-  | { type: 'chat_messages_snapshot'; conversations: { roomId: string; messages: StoredMessage[] }[]; ts: string };
+  | { type: 'chat_messages_snapshot'; conversations: { roomId: string; messages: StoredMessage[] }[]; ts: string }
+  // Anruf-Klingel-Koordination (Aufgabe 506) — ein eingehender Anruf klingelt per
+  // Fan-out auf ALLEN eigenen Geräten. Nimmt/lehnt EIN Gerät den Anruf ab, sagt es
+  // den Schwester-Geräten über diesen Kanal Bescheid (`callerDeviceId` = das
+  // anrufende Gerät), damit sie den Ring SOFORT beenden — statt bis zum 30s-Timeout
+  // weiterzuklingeln (Aras: „lege ich aufs Handy auf, klingelt der PC weiter").
+  // Best-effort, rein P2P; der Server speichert nichts.
+  | { type: 'call_handled'; callerDeviceId: string; ts: string };
 
 export interface ContactSyncRecord {
   deviceId: string;
