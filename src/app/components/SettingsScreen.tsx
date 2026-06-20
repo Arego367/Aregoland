@@ -12,7 +12,6 @@ import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 import { moduleColor } from "@/app/lib/module-colors";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
-import AppLockTab from "./settings/AppLockTab";
 import NotificationsTab from "./settings/NotificationsTab";
 import StartScreenSettingsTab from "./settings/StartScreenSettingsTab";
 import PrivacyTab from "./settings/PrivacyTab";
@@ -41,7 +40,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "family" | "notifications" | "fsk" | "profiles" | "module" | "startScreen" | "backup">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "family" | "notifications" | "fsk" | "profiles" | "module" | "startScreen" | "backup">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -98,7 +97,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   if (activeSubmenu === "startScreen") return <StartScreenSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} onResetAccount={onResetAccount} {...subHeaderProps} />;
-  if (activeSubmenu === "appLock") return <AppLockTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "backup") return <BackupTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
@@ -189,9 +187,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           )}
 
           {/* Gruppe 2: Privatsphaere & Sicherheit
-              Backup & Wiederherstellung (Aufgabe 17) liegt hier neben Privacy
-              und App-Sperre. Gefahrenzone lebt in Datenschutz. */}
-          {groupVisible([t('settings.privacy'), 'App-Sperre', t('settings.backup')]) && (
+              Backup & Wiederherstellung (Aufgabe 17) liegt hier neben Privacy.
+              App-Sperre (514a) ist nach „App-Einstellungen" gewandert — sie wirkt
+              auf die ganze App auf diesem Gerät. Gefahrenzone lebt in Datenschutz. */}
+          {groupVisible([t('settings.privacy'), t('settings.backup')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
             <SettingsCard padding="none">
@@ -200,15 +199,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                   onClick={() => setActiveSubmenu("privacy")}
                   icon={<div className={`${moduleColor('money').bgSoft} p-2 rounded-lg ${moduleColor('money').text}`}><Shield size={20} aria-hidden="true" /></div>}
                   label={t('settings.privacy')}
-                />
-              )}
-
-              {rowVisible('App-Sperre') && (
-                <ListRow
-                  onClick={() => setActiveSubmenu("appLock")}
-                  ariaLabel="App-Sperre öffnen"
-                  icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Lock size={20} aria-hidden="true" /></div>}
-                  label="App-Sperre"
                 />
               )}
 

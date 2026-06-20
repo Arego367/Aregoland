@@ -77,11 +77,10 @@ Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen du
 
 **PRIVATSPHÄRE & SICHERHEIT**
 * **Datenschutz & Sicherheit** — enthält den Abschnitt „Daten löschen" (siehe unten)
-* **App-Sperre** — Biometrie oder PIN beim App-Start
 * **Backup & Wiederherstellung** — Backup erstellen, importieren, Konto wiederherstellen
 
 **APP**
-* **App Einstellungen** — hier nur die **Sprache** (27 Sprachen)
+* **App Einstellungen** — **Sprache** (27 Sprachen) und die **App-Sperre** (Biometrie oder PIN beim App-Start)
 * **Farben & Darstellung** — Hell/Dunkel, Farben, Schrift u.v.m.
 * **Benachrichtigungen** — Push, Nachrichten, Anrufe, Töne, Aufgaben-Trigger, Ruhezeiten, und was in der Benachrichtigung erscheint
 * **Startseite** — was beim App-Start zuerst kommt
@@ -147,7 +146,7 @@ Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Ec
 
 ### App-Sperre einschalten (Biometrie oder PIN)
 
-Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt drin. Wer eine zusätzliche Hürde will, schaltet in Einstellungen → PRIVATSPHÄRE & SICHERHEIT → **App-Sperre** Biometrie und/oder PIN ein:
+Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt drin. Wer eine zusätzliche Hürde will, schaltet in Einstellungen → APP → **App Einstellungen** (Abschnitt App-Sperre) Biometrie und/oder PIN ein:
 
 * **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie (nur wenn das Gerät es anbietet).
 * **PIN** — mindestens 4 Ziffern, verschlüsselt auf dem Gerät gespeichert (nie im Klartext).

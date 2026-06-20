@@ -10,6 +10,7 @@ import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import { ThemeSettingsSections } from "./ThemeTab";
+import { AppLockSettingsSections } from "./AppLockTab";
 import {
   isDesktopShell,
   getShellVersion,
@@ -241,6 +242,11 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
               u.a. Eigene Kartenliste aus ThemeTab, hier in die App-Einstellungen
               eingehängt; teilt sich den Akkordeon-Zustand der Seite. */}
           <ThemeSettingsSections openSection={openSection} onToggle={toggleSection} />
+
+          {/* App-Sperre (514a) — geräte-lokale Sperre mit Biometrie/PIN, beide
+              freiwillig. War eine eigene Top-Level-Seite, jetzt hier einsortiert
+              (App-weite Sache); teilt sich den Akkordeon-Zustand der Seite. */}
+          <AppLockSettingsSections openSection={openSection} onToggle={toggleSection} />
 
           {/* Aufgabe 493: Selbst-Updater nur in der Desktop-Hülle (Tauri). */}
           {isDesktopShell() && (
