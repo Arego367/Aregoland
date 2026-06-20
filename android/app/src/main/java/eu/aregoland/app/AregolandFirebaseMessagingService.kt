@@ -54,6 +54,13 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             // wegräumt — sonst bleibt es nach dem Auflegen hängen.
             LocalBroadcastManager.getInstance(applicationContext)
                 .sendBroadcast(Intent(ACTION_CALL_CANCELLED))
+            // 508a: Auch die (ggf. im Hintergrund lebende) WebView wecken und das
+            // inhaltslose {_t:'callcancel', room} weiterreichen — bekam sie den Offer
+            // schon über P2P, klingelt ihr eigenes In-App-Banner sonst weiter (das
+            // P2P-hangup erreicht ein wieder eingeschlafenes Gerät nicht). Der
+            // Web-Hörer räumt das Banner darauf weg (Geister-Klingeln).
+            LocalBroadcastManager.getInstance(applicationContext)
+                .sendBroadcast(Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString()))
             return
         }
 

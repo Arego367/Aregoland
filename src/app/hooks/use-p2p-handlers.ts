@@ -1475,6 +1475,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       else if (detail?._t === 'callreject' && detail.room) {
         window.dispatchEvent(new CustomEvent('aregoland-call-rejected-by-peer', { detail: { room: detail.room } }));
       }
+      // 508a: Der Anrufer hat aufgelegt, BEVOR angenommen wurde. Die native Hülle
+      // räumt ihre Klingel-Benachrichtigung über den callcancel-Push selbst weg —
+      // aber wenn die (im Hintergrund geweckte) WebView den Offer schon über P2P
+      // bekam, klingelt ZUSÄTZLICH ihr eigenes In-App-Banner + Klingelton weiter
+      // (das P2P-hangup-Signal erreicht ein wieder eingeschlafenes Gerät nicht).
+      // Darum hier denselben Weg wie ein P2P-hangup gehen: das eingehende
+      // Anruf-Banner samt Ton/Vibration sofort wegräumen (Geister-Klingeln, 508a).
+      else if (detail?._t === 'callcancel') {
+        pendingCallOfferRef.current = null;
+        pendingCallIceRef.current = [];
+        setIncomingCall(null);
+      }
     };
     window.addEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
     window.addEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
