@@ -210,6 +210,14 @@ pub(crate) fn notify_call_ended<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     app.aregolandnative().notify_call_ended()
 }
 
+/// 509a: Räumt die native System-Anruf-Benachrichtigung weg, wenn die App im
+/// Vordergrund ist (das In-App-Banner ist dann der alleinige Kanal). Über dem
+/// Sperrbildschirm bleibt die native Anzeige — das prüft die native Seite selbst.
+#[tauri::command]
+pub(crate) fn cancel_incoming_call_notification<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().cancel_incoming_call_notification()
+}
+
 /// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer
 /// (Mount) — gepufferte Kaltstart-Anruf-Events ins JS spülen, künftige live.
 #[tauri::command]

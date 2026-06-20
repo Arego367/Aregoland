@@ -83,7 +83,7 @@ import {
   resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
-import { nativeSetIncomingCallerName, nativeSetIncomingMessageContent } from "@/app/lib/native/bridge";
+import { nativeSetIncomingCallerName, nativeSetIncomingMessageContent, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
@@ -721,6 +721,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             soundEnabled: blockDnd === null || blockDnd === 'normal',
             vibrationEnabled: blockDnd !== 'silent',
           });
+          // 509a: Das In-App-Banner ist jetzt der Anzeige-Kanal. Ist die App im
+          // Vordergrund (entsperrt), eine ggf. doch gepostete native/SW-System-
+          // Anruf-Benachrichtigung wegräumen — sonst klingeln Banner UND
+          // System-Benachrichtigung doppelt (Aras 509). Über dem Sperrbildschirm
+          // bleibt die native Anzeige (508) — das prüft die native Seite selbst.
+          suppressSystemIncomingCallUi();
           // 440y: Den jetzt feststehenden Namen (inkl. Chat-Eintrag-Fallback) auch
           // ans native Sperrbildschirm-Deckblatt melden — verfeinert die frühe
           // Auflösung aus dem call-incoming-Event, falls die nun mehr weiß.

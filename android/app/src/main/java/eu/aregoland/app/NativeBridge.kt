@@ -386,6 +386,25 @@ class NativeBridge(
         }
     }
 
+    /**
+     * 509a: Die WebView zeigt ihr eigenes In-App-Klingel-Banner. Ist die App im
+     * Vordergrund (entsperrt), ist das der ALLEINIGE sichtbare Kanal — die native
+     * System-Anruf-Benachrichtigung wegräumen, damit nicht Banner UND
+     * Benachrichtigung doppelt klingeln (und nach dem Annehmen nicht weiterklingeln).
+     * Den Sperrbildschirm-Schutz (508) prüft MainActivity (callOverLockscreen/
+     * Keyguard); der Empfänger ist ohnehin nur im Vordergrund registriert.
+     */
+    @JavascriptInterface
+    fun cancelIncomingCallNotification() {
+        try {
+            LocalBroadcastManager.getInstance(ctx).sendBroadcast(
+                Intent(MainActivity.ACTION_CALL_NOTIFICATION_CANCEL)
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "cancelIncomingCallNotification failed", t)
+        }
+    }
+
     // ── Ruhezeiten / „Nicht stören" (Aufgabe 446f) ───────────────────────────
     //
     // Die WebView spiegelt die aktuell scharfen Ruhezeit-Fenster hierher in

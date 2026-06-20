@@ -142,6 +142,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn cancel_incoming_call_notification(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn drain_pending_call_events(&self) -> crate::Result<()> {
         Ok(())
     }

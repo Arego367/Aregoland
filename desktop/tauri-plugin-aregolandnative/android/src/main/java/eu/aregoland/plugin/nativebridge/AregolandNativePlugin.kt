@@ -650,6 +650,28 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
+     * 509a: Raeumt die native System-Anruf-Benachrichtigung weg, wenn die App im
+     * Vordergrund (entsperrt) ist — dann zeigt die WebView ihr eigenes In-App-
+     * Klingel-Banner und ist der ALLEINIGE sichtbare Kanal (Aras' Vorgabe: „App
+     * offen → nur in der App"). Behebt zwei Faelle: (a) ein Sichtbarkeits-Haenger
+     * liess die FCM-Seite die Benachrichtigung trotz offener App posten — Banner UND
+     * System-Benachrichtigung klingelten doppelt; (b) das Gerät klingelte im
+     * Hintergrund, der Nutzer holt die App nach vorn und nimmt im Banner an — ohne
+     * dieses Wegraeumen klingelte die alte Benachrichtigung weiter („ich ging dran,
+     * es klingelte weiter"). UEBER DEM SPERRBILDSCHIRM (508) NICHT wegraeumen — dort
+     * ist das native Anruf-Deckblatt der einzige sichtbare Kanal. Der Vordergrund-
+     * Check liegt auf der Web-Seite (document.visibilityState); hier nur der
+     * Sperrbildschirm-Schutz.
+     */
+    @Command
+    fun cancelIncomingCallNotification(invoke: Invoke) {
+        if (!callOverLockscreen && !isDeviceLocked()) {
+            IncomingCallNotifier.cancel(activity.applicationContext)
+        }
+        invoke.resolve()
+    }
+
+    /**
      * Das Frontend ruft diesen Befehl, sobald es nach dem Mount seine
      * window-Hoerer (use-p2p-handlers/App.tsx) registriert hat. Ab jetzt gepufferte
      * Kaltstart-Anruf-Events (callIncoming/callAccepted/callRejected) ins JS spuelen

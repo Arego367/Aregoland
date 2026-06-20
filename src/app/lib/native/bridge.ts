@@ -98,6 +98,10 @@ interface NativeBridgeApi {
   // wann der Anruf endet (Gerät wieder sperren). No-Op im Browser.
   notifyCallScreenVisible?(): void;
   notifyCallEnded?(): void;
+  // Aufgabe 509a: Bei offener, entsperrter App die native System-Anruf-
+  // Benachrichtigung wegräumen — das In-App-Klingel-Banner ist dann der alleinige
+  // sichtbare Kanal (kein Doppel-Klingeln, kein Weiterklingeln nach dem Annehmen).
+  cancelIncomingCallNotification?(): void;
   // Aufgabe 486v: Nativer HTTP-Pfad für den Cloud-Backup-Transfer. Die WebView
   // ruft asynchron auf (kein Rückgabewert über die JS-Grenze); die Antwort kommt
   // als 'aregolandnative:http-response'-Event mit `requestId`. So laufen die
@@ -495,6 +499,43 @@ export function nativeNotifyCallEnded(): void {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.notifyCallEnded) return;
   try { api.notifyCallEnded(); } catch { /* ignore */ }
+}
+
+/**
+ * 509a: Räumt JEDE system-seitige „Eingehender Anruf"-Anzeige weg, solange die App
+ * im VORDERGRUND ist — dann ist das In-App-Klingel-Banner der einzige sichtbare
+ * Kanal (Aras' Vorgabe: „App offen → nur in der App"). Behebt das Doppel-Klingeln
+ * (Banner + System-Benachrichtigung) und das Weiterklingeln nach dem Annehmen im
+ * Banner. Deckt beide Welten ab:
+ *  - native Android-Hülle (Tauri bzw. alte Kotlin-WebView): die FCM-Anruf-
+ *    Benachrichtigung über die Brücke wegräumen (native Seite lässt sie ÜBER DEM
+ *    SPERRBILDSCHIRM stehen — 508 bleibt unberührt),
+ *  - Browser/PWA: die Service-Worker-Anruf-Benachrichtigung schließen.
+ * Der Vordergrund-Check (document.visibilityState) liegt hier, damit ein im
+ * Hintergrund klingelndes Gerät seine Benachrichtigung behält.
+ */
+export function suppressSystemIncomingCallUi(): void {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('cancel_incoming_call_notification').catch(() => {});
+  } else {
+    const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+    if (api?.cancelIncomingCallNotification) {
+      try { api.cancelIncomingCallNotification(); } catch { /* ignore */ }
+    }
+  }
+  // Browser/PWA: eine vom Service Worker gepostete Anruf-Benachrichtigung schließen
+  // (der SW-push-Pfad zeigt sie, wenn er die Seite kurz als „nicht sichtbar" sah).
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    void navigator.serviceWorker.ready
+      .then((reg) => reg.getNotifications())
+      .then((list) => {
+        for (const n of list) {
+          if ((n.data as { type?: string } | undefined)?.type === 'call') n.close();
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 /**

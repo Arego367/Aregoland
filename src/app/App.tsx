@@ -99,7 +99,7 @@ import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { mountCloudShareHost, unmountCloudShareHost } from "@/app/lib/cloud-share-host";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
-import { flushNativeColdStartCalls } from "@/app/lib/native/bridge";
+import { flushNativeColdStartCalls, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
 import {
   ensureRootFolderOnStart as ensureDesktopRootFolderOnStart,
   isTauri as isAregolandDesktop,
@@ -1200,6 +1200,10 @@ export default function App() {
     const callerId = getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
     if (callerId) notifyCallHandledElsewhere(callerId);
     setIncomingCall(null);
+    // 509a: Im Banner angenommen → eine ggf. noch stehende native/SW-System-Anruf-
+    // Benachrichtigung wegräumen, damit sie nicht weiterklingelt („ich ging dran,
+    // es klingelte weiter"). No-Op über dem Sperrbildschirm/im Hintergrund.
+    suppressSystemIncomingCallUi();
 
     // Chat öffnen
     openChat(chatId, { id: chatId, name: chatName, avatarUrl: chatAvatar, isGroup: false, roomId });
@@ -1244,6 +1248,9 @@ export default function App() {
     pendingCallOfferRef.current = null;
     pendingCallIceRef.current = [];
     setIncomingCall(null);
+    // 509a: Im Banner abgelehnt → die native/SW-System-Anruf-Benachrichtigung
+    // wegräumen, damit sie nicht weiterklingelt. No-Op über dem Sperrbildschirm.
+    suppressSystemIncomingCallUi();
     // 440ae: Ein abgelehnter (oder über die Benachrichtigung weggetippter)
     // eingehender Anruf bei geschlossenem Chat → als verpasst protokollieren.
     // Der Banner erscheint nur bei geschlossenem Chat (bei offenem Chat läuft
@@ -1397,6 +1404,21 @@ export default function App() {
       acceptIncomingCall();
     }
   }, [incomingCall, acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage]);
+
+  // 509a: Klingelte das Gerät im Hintergrund (native System-Anruf-Benachrichtigung)
+  // und holt der Nutzer die App nach vorn, während noch ein Anruf-Banner aktiv ist,
+  // ist ab jetzt das In-App-Banner der alleinige Kanal — die native Benachrichtigung
+  // wegräumen (sonst klingelt sie neben dem Banner weiter). Greift nur bei aktivem
+  // Banner; über dem Sperrbildschirm bleibt die native Anzeige (508, native Prüfung).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && incomingCallRef.current) {
+        suppressSystemIncomingCallUi();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   // ── Kalender/Aufgaben-Sync-Outbox (CalendarScreen → P2P) ──────────────────
   useCalendarSyncOutbox({ identity, manager });

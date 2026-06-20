@@ -180,6 +180,16 @@ class MainActivity : ComponentActivity() {
                     // Flag zurück, App in den Hintergrund → Sperrbildschirm erscheint.
                     relockAfterCall()
                 }
+                ACTION_CALL_NOTIFICATION_CANCEL -> {
+                    // 509a: App im Vordergrund, In-App-Banner ist der alleinige Kanal
+                    // → die native System-Anruf-Benachrichtigung wegräumen. NICHT über
+                    // dem Sperrbildschirm (508): dort ist das native Deckblatt der
+                    // einzige sichtbare Kanal. Der Empfänger ist ohnehin nur zwischen
+                    // onStart/onStop (Vordergrund) registriert.
+                    if (!callOverLockscreen && !isDeviceLocked()) {
+                        IncomingCallNotifier.cancel(applicationContext)
+                    }
+                }
                 PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS -> {
                     launchPhotoBackupPermissionRequest()
                 }
@@ -357,6 +367,7 @@ class MainActivity : ComponentActivity() {
             addAction(ACTION_CALL_CALLER_NAME)
             addAction(ACTION_CALL_SCREEN_VISIBLE)
             addAction(ACTION_CALL_ENDED)
+            addAction(ACTION_CALL_NOTIFICATION_CANCEL)
             addAction(PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS)
         }
         LocalBroadcastManager.getInstance(this).registerReceiver(fcmReceiver, filter)
@@ -981,6 +992,14 @@ class MainActivity : ComponentActivity() {
          * wieder sperren. Kommt über NativeBridge.notifyCallEnded.
          */
         const val ACTION_CALL_ENDED = "eu.aregoland.app.CALL_ENDED"
+        /**
+         * 509a: Die WebView zeigt ihr eigenes In-App-Klingel-Banner und ist bei
+         * offener, entsperrter App der alleinige Anzeige-Kanal — die native
+         * System-Anruf-Benachrichtigung wegräumen (kein Doppel-Klingeln, kein
+         * Weiterklingeln nach dem Annehmen). Kommt über
+         * NativeBridge.cancelIncomingCallNotification.
+         */
+        const val ACTION_CALL_NOTIFICATION_CANCEL = "eu.aregoland.app.CALL_NOTIFICATION_CANCEL"
         /** SharedPreferences für native Hüllen-Flags (435a). */
         private const val PREFS_NAME = "aregoland_shell"
         /** Nutzer hat die Akku-Optimierungs-Ausnahme einmal weggetippt (435a). */
