@@ -7,20 +7,23 @@
 //         wir prüfen die Endpoint-Logik, nicht den Storage-Stream; Live-S3
 //         testet die Devs gegen dev manuell)
 //     A3) cross-owner/commit → Haus-Reihe + Patient-Reihe + Verlinkung
-//     A4) Patient listet seine user_cloud_files → Eingang-Ordner + Datei sichtbar
-//     A5) Haus-Reihe enthält recipient_device_id + recipient_user_file_id
+//     A4) commit-Antwort patient_file → Quell-Haus + received_at/created_at
+//         (LIST-Endpoints mit A6a entfernt → direkt aus dem commit gelesen)
+//     A5) commit-Antwort space_file → recipient_device_id + recipient_user_file_id
 //
 //   Block B  deletable_after
 //     B1) /space-cloud-file/commit nimmt deletable_after entgegen
 //     B2) Setz-Endpoint /space-cloud-file/:id/deletable-after überschreibt das
-//     B3) Setz-Endpoint /user-cloud-file/:id/deletable-after auf Patient-Reihe
-//     B4) GET /user-cloud-file?folder_id=... liefert created_at + deletable_after
+//     B3) Setz-Endpoint /user-cloud-file/:id/deletable-after auf Patient-Reihe;
+//         die {ok,file}-Antwort trägt created_at + deletable_after (B4 hier gefaltet,
+//         GET /user-cloud-file LIST mit A6a entfernt)
 //
 //   Block C  Lösch-Anfrage-Flow
 //     C1) Patient stellt Lösch-Anfrage → server vermerkt sie als pending
 //     C2) Admin (alice) listet pending Requests → eine Anfrage da
 //     C3) Idempotenz: zweite Anfrage zum selben File gibt dieselbe request_id
-//     C4) Admin nimmt an → beide Reihen + offene Request weg
+//     C4) Admin nimmt an → beide Reihen weg (geprüft via download-url 404,
+//         LIST-Endpoints mit A6a entfernt) + offene Request weg
 //     C5) Nach Annahme: GET delete-requests liefert leere Liste
 //
 //   Block D  Negativ-Pfade
@@ -147,6 +150,31 @@ async function registerUserPubkey(id) {
   sockets.push(await online(TEST_PORT, { id: id.deviceId, jwk: id.publicKeyJwk, priv: id.privateKey }));
 }
 
+// Publiziert eine Identität ins user_directory. Der Cross-Owner-upload-urls-Pfad
+// (server.js ~15209) verlangt den Empfänger im Verzeichnis, sonst 404
+// recipient_unknown. Canonical: `<deviceId>directory<timestamp>` (kein Separator).
+async function publishDirectory(id, displayName) {
+  const ts = Date.now();
+  const sig = await signCanonical(id.privateKey, `${id.deviceId}directory${ts}`);
+  const res = await fetch(`${BASE}/directory`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      deviceId: id.deviceId,
+      displayName,
+      firstName: displayName,
+      lastName: 'Test',
+      nickname: '',
+      publicKeyJwk: id.publicKeyJwk,
+      signature: sig,
+      timestamp: ts,
+    }),
+  });
+  if (res.status !== 200) {
+    throw new Error(`directory publish failed for ${id.deviceId}: ${res.status} ${await res.text()}`);
+  }
+}
+
 let passed = 0;
 async function pass(label) {
   passed += 1;
@@ -166,6 +194,9 @@ async function run() {
   await registerUserPubkey(alice);
   await registerUserPubkey(bob);
   await registerUserPubkey(charlie);
+  // Empfänger (bob) muss im user_directory stehen, sonst lehnt cross-owner/
+  // upload-urls mit 404 recipient_unknown ab.
+  await publishDirectory(bob, 'Bob');
 
   const spaceId = 'space-smoke-1226b';
   const spaceName = 'Praxis Schmidt';
@@ -296,7 +327,8 @@ async function run() {
 
   // A3 — cross-owner/commit.
   let commitTs = Date.now();
-  let commitCanonical = `space-cloud-file-cross-owner-commit|${spaceId}|${aliceId}|${bobId}|${upUrls.space_file_id}|${upUrls.space_storage_key}|${upUrls.patient_file_id}|${upUrls.patient_storage_key}|${topFolder.id}|||${commitTs}`;
+  // Drei Leerslots nach folderId: mlsEpoch | deletableAfter | folderKeyId (server.js ~15387).
+  let commitCanonical = `space-cloud-file-cross-owner-commit|${spaceId}|${aliceId}|${bobId}|${upUrls.space_file_id}|${upUrls.space_storage_key}|${upUrls.patient_file_id}|${upUrls.patient_storage_key}|${topFolder.id}||||${commitTs}`;
   let commitSig = await signCanonical(alice.privateKey, commitCanonical);
   let commitRes = await authPost('/space-cloud-file/cross-owner/commit', {
     space_id: spaceId,
@@ -322,29 +354,19 @@ async function run() {
   assertTrue(commitData.patient_file && commitData.patient_file.source_space_id === spaceId, 'A3 patient file references space');
   await pass('A3 cross-owner/commit erzeugt beide DB-Reihen + Verlinkung');
 
-  // A4 — Patient listet seine eigenen user_cloud_files.
-  const patientFolderList = await authGet('/user-cloud-folder', bobId);
-  assertEq(patientFolderList.status, 200, 'A4 patient folder list status');
-  const folders = (await patientFolderList.json()).folders;
-  const inbox = folders.find((f) => f.name === 'Eingang');
-  assertTrue(inbox, 'A4 Eingang-Ordner existiert');
-  const patientFileList = await authGet(`/user-cloud-file?folder_id=${encodeURIComponent(inbox.id)}`, bobId);
-  assertEq(patientFileList.status, 200, 'A4 patient file list status');
-  const patientFiles = (await patientFileList.json()).files;
-  const received = patientFiles.find((f) => f.id === upUrls.patient_file_id);
-  assertTrue(received, 'A4 Patient-Eintrag in Eingang');
+  // A4 — Patient-Reihe direkt aus der commit-Antwort lesen. Die LIST-Endpoints
+  // (GET /user-cloud-folder, GET /user-cloud-file?folder_id=...) sind mit A6a
+  // entfernt; patient_file trägt alle geprüften Felder.
+  const received = commitData.patient_file;
+  assertTrue(received && received.id === upUrls.patient_file_id, 'A4 Patient-Eintrag aus commit');
   assertEq(received.source_space_id, spaceId, 'A4 source_space_id');
   assertEq(received.source_space_name, spaceName, 'A4 source_space_name');
   assertTrue(received.received_at, 'A4 received_at gesetzt');
   assertTrue(received.created_at, 'A4 created_at gesetzt');
-  await pass('A4 Patient sieht den Cross-Owner-Eintrag in seinem Eingang');
+  await pass('A4 Patient-Eintrag aus commit (Eingang) trägt Quell-Haus + Datum');
 
-  // A5 — Haus-Reihe enthält recipient-Spuren.
-  const spaceFileList = await signedSpaceFileGet('/space-cloud-file',
-    { space_id: spaceId, folder_id: topFolder.id },
-    ['space-cloud-file-list', spaceId, topFolder.id], alice, aliceId);
-  const spaceFiles = (await spaceFileList.json()).files;
-  const spaceFile = spaceFiles.find((f) => f.id === upUrls.space_file_id);
+  // A5 — Haus-Reihe aus der commit-Antwort (GET /space-cloud-file LIST mit A6a entfernt).
+  const spaceFile = commitData.space_file;
   assertEq(spaceFile.recipient_device_id, bobId, 'A5 recipient_device_id');
   assertEq(spaceFile.recipient_user_file_id, upUrls.patient_file_id, 'A5 recipient_user_file_id');
   assertTrue(spaceFile.recipient_received_at, 'A5 recipient_received_at gesetzt');
@@ -397,16 +419,13 @@ async function run() {
       owner: bobId, deletable_after: newDate, signature: userSetSig, timestamp: userSetTs,
     }, bobId);
     assertEq(userSetRes.status, 200, 'B3 user-cloud set status');
-    await pass('B3 PATCH user-cloud-file/:id/deletable-after');
+    // B4 in B3 gefaltet: die PATCH-Antwort ({ok,file}) trägt deletable_after +
+    // created_at — GET /user-cloud-file?folder_id LIST ist mit A6a entfernt.
+    const userSetData = await userSetRes.json();
+    assertEq(userSetData.file.deletable_after, newDate, 'B4 deletable_after in PATCH-Antwort');
+    assertTrue(userSetData.file.created_at, 'B4 created_at in PATCH-Antwort');
+    await pass('B3 PATCH user-cloud-file/:id/deletable-after (+ created_at/deletable_after)');
   }
-
-  // B4 — GET liefert created_at + deletable_after.
-  const listFresh = await authGet(`/user-cloud-file?folder_id=${inbox.id}`, bobId);
-  const listFreshData = (await listFresh.json()).files;
-  const r = listFreshData.find((f) => f.id === received.id);
-  assertEq(r.deletable_after, newDate, 'B4 deletable_after in listing');
-  assertTrue(r.created_at, 'B4 created_at in listing');
-  await pass('B4 GET liefert created_at + deletable_after');
 
   // ── Block C — Lösch-Anfrage-Flow ───────────────────────────────────────
   // C1 — Patient stellt Anfrage.
@@ -456,15 +475,17 @@ async function run() {
   assertEq(decRes.status, 200, 'C4 decide status');
   const decData = await decRes.json();
   assertEq(decData.status, 'accepted', 'C4 decided status accepted');
-  // Beide Reihen müssen weg sein.
-  const checkSpace = await signedSpaceFileGet('/space-cloud-file',
-    { space_id: spaceId, folder_id: topFolder.id },
-    ['space-cloud-file-list', spaceId, topFolder.id], alice, aliceId);
-  const checkSpaceData = (await checkSpace.json()).files;
-  assertEq(checkSpaceData.find((f) => f.id === upUrls.space_file_id), undefined, 'C4 Haus-Reihe gelöscht');
-  const checkPatient = await authGet(`/user-cloud-file?folder_id=${inbox.id}`, bobId);
-  const checkPatientData = (await checkPatient.json()).files;
-  assertEq(checkPatientData.find((f) => f.id === received.id), undefined, 'C4 Patient-Reihe gelöscht');
+  // Beide Reihen müssen weg sein. LIST-Endpoints sind mit A6a entfernt — die
+  // Löschung wird über die download-url-Endpoints geprüft (404 file_not_found).
+  const checkSpace = await signedSpaceFileGet('/space-cloud-file/download-url',
+    { space_id: spaceId, file_id: upUrls.space_file_id },
+    ['space-cloud-file-download-url', spaceId, upUrls.space_file_id], alice, aliceId);
+  assertEq(checkSpace.status, 404, 'C4 Haus-Reihe gelöscht (download-url 404)');
+  assertEq((await checkSpace.json()).error, 'file_not_found', 'C4 Haus-Reihe file_not_found');
+  const checkPatient = await authGet(
+    `/user-cloud-file/download-url?file_id=${encodeURIComponent(received.id)}`, bobId);
+  assertEq(checkPatient.status, 404, 'C4 Patient-Reihe gelöscht (download-url 404)');
+  assertEq((await checkPatient.json()).error, 'file_not_found', 'C4 Patient-Reihe file_not_found');
   await pass('C4 Admin annehmen → beide Reihen gelöscht (Kaskaden-Löschung)');
 
   // C5 — Pending-Liste ist leer.
@@ -519,7 +540,7 @@ async function run() {
   {
     const ts = Date.now();
     const fakePatientKey = `user-cloud/${charlieId}/fake-file-id`; // Charlie statt Bob!
-    const can = `space-cloud-file-cross-owner-commit|${spaceId}|${aliceId}|${bobId}|fake-space|space-cloud/${spaceId}/fake-space|fake-patient|${fakePatientKey}|${topFolder.id}|||${ts}`;
+    const can = `space-cloud-file-cross-owner-commit|${spaceId}|${aliceId}|${bobId}|fake-space|space-cloud/${spaceId}/fake-space|fake-patient|${fakePatientKey}|${topFolder.id}||||${ts}`;
     const sig = await signCanonical(alice.privateKey, can);
     const res = await authPost('/space-cloud-file/cross-owner/commit', {
       space_id: spaceId, space_name: spaceName, committed_by: aliceId,
