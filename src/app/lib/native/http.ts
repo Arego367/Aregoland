@@ -14,11 +14,7 @@
  * und es braucht GAR KEIN CORS am Bucket.
  *   • Tauri (PC + Android, Deckblatt 497): Rust-`reqwest` über das
  *     `native_http_request`-Command — dieselbe Hülle, dasselbe Command auf allen
- *     Tauri-Plattformen. `isTauri()` greift vor dem Android-Fallback, der nativen
- *     HTTP-Pfad der Tauri-Android-Brücke (497n) deckt dieser Tauri-Zweig also mit ab.
- *   • Alte Kotlin-APK (Fallback): `HttpURLConnection` über
- *     `window.AregoNative.httpRequest` (asynchron, Antwort als
- *     `aregolandnative:http-response`-Event).
+ *     Tauri-Plattformen (die alte Kotlin-Hülle ist mit 508p entfernt).
  *
  * Im reinen Browser ist {@link isNativeHttpAvailable} `false` — der Aufrufer fällt
  * dann auf WebView-`fetch` zurück (CORS nötig, der Randfall aus 486v).
@@ -43,11 +39,9 @@ export interface NativeHttpResponse {
   body: Uint8Array;
 }
 
-/** True, wenn ein nativer HTTP-Client bereitsteht (Tauri-Desktop oder Android-Hülle). */
+/** True, wenn ein nativer HTTP-Client bereitsteht (Tauri-Desktop oder -Android). */
 export function isNativeHttpAvailable(): boolean {
-  if (isTauri()) return true;
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  return !!api?.httpRequest;
+  return isTauri();
 }
 
 /**
@@ -57,7 +51,6 @@ export function isNativeHttpAvailable(): boolean {
  */
 export async function nativeHttpRequest(req: NativeHttpRequest): Promise<NativeHttpResponse> {
   if (isTauri()) return tauriHttp(req);
-  if (typeof window !== 'undefined' && window.AregoNative?.httpRequest) return androidHttp(req);
   throw new Error('native_http_unavailable');
 }
 
@@ -82,84 +75,6 @@ async function tauriHttp(req: NativeHttpRequest): Promise<NativeHttpResponse> {
     headers: res.headers ?? {},
     body: res.bodyB64 ? base64ToBytes(res.bodyB64) : new Uint8Array(0),
   };
-}
-
-// ── Android: HttpURLConnection über die JS-Bridge (asynchron via Event) ───────
-
-interface PendingRequest {
-  resolve: (res: NativeHttpResponse) => void;
-  reject: (err: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-}
-
-const pending = new Map<string, PendingRequest>();
-let listenerWired = false;
-let requestCounter = 0;
-
-/** Native HTTP-Antworten dürfen großzügig dauern (große Backup-Pakete, langsames Netz). */
-const NATIVE_HTTP_TIMEOUT_MS = 5 * 60 * 1000;
-
-function ensureResponseListener(): void {
-  if (listenerWired) return;
-  listenerWired = true;
-  window.addEventListener('aregolandnative:http-response', (e: Event) => {
-    const d = (e as CustomEvent<{
-      requestId?: string;
-      ok?: boolean;
-      status?: number;
-      headersJson?: string;
-      bodyB64?: string;
-      error?: string;
-    }>).detail;
-    if (!d?.requestId) return;
-    const p = pending.get(d.requestId);
-    if (!p) return;
-    pending.delete(d.requestId);
-    clearTimeout(p.timer);
-    if (!d.ok) {
-      p.reject(new Error(d.error || 'native_http_failed'));
-      return;
-    }
-    p.resolve({
-      status: typeof d.status === 'number' ? d.status : 0,
-      headers: parseHeaders(d.headersJson),
-      body: d.bodyB64 ? base64ToBytes(d.bodyB64) : new Uint8Array(0),
-    });
-  });
-}
-
-async function androidHttp(req: NativeHttpRequest): Promise<NativeHttpResponse> {
-  ensureResponseListener();
-  const api = window.AregoNative;
-  if (!api?.httpRequest) throw new Error('native_http_unavailable');
-  const requestId = `h${Date.now()}_${requestCounter++}`;
-  const bodyB64 = req.body ? bytesToBase64(toBytes(req.body)) : null;
-  return new Promise<NativeHttpResponse>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      pending.delete(requestId);
-      reject(new Error('native_http_timeout'));
-    }, NATIVE_HTTP_TIMEOUT_MS);
-    pending.set(requestId, { resolve, reject, timer });
-    try {
-      api.httpRequest!(requestId, req.method, req.url, JSON.stringify(req.headers), bodyB64);
-    } catch (err) {
-      pending.delete(requestId);
-      clearTimeout(timer);
-      reject(err instanceof Error ? err : new Error(String(err)));
-    }
-  });
-}
-
-function parseHeaders(json?: string): Record<string, string> {
-  if (!json) return {};
-  try {
-    const parsed = JSON.parse(json) as Record<string, unknown>;
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) out[k] = String(v);
-    return out;
-  } catch {
-    return {};
-  }
 }
 
 // ── Byte ↔ Base64 (über die JS↔Native-Grenze) ────────────────────────────────

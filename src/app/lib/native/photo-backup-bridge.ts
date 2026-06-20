@@ -4,36 +4,18 @@
  * Schmale Brücke zur nativen MediaStore-Observer-Schicht: hängt einen
  * ContentObserver an MediaStore.Images/Video und postet Batches per Event.
  *
- * Drei Laufzeit-Welten, gleicher Web-Code (wie der Rest der Brücke, bridge.ts):
- *   • Tauri-Android  → Tauri-Plugin (`plugin:aregolandnative|*`, async)
- *   • alte Kotlin-APK → window.AregoPhotoBackup (synchrones JS-Interface, Fallback)
+ * Zwei Laufzeit-Welten, gleicher Web-Code (wie der Rest der Brücke, bridge.ts):
+ *   • Tauri-Android          → Tauri-Plugin (`plugin:aregolandnative|*`, async)
  *   • Browser/PWA + PC-Tauri → kein Effekt (Helfer geben null/false zurück)
  *
- * GOTCHA (497ap): Tauri-IPC ist async, die alte window-Brücke war synchron. Die
- * Abfragen/Befehle, die das Plugin brauchen, geben darum ein Promise zurück; nur
- * `isPhotoBackupAvailable()` bleibt synchron (für Tauri aus der erkannten Shell
- * ableitbar, kein IPC). Die Batch-/Permission-Events kommen über den Plugin→window-
- * Spiegel (bridge.ts bridgeTauriNativeEvents) auf denselben window-Events an wie
- * die alte Hülle — die Hörer unten ändern sich nicht.
+ * GOTCHA (497ap): Tauri-IPC ist async. Die Abfragen/Befehle, die das Plugin
+ * brauchen, geben darum ein Promise zurück; nur `isPhotoBackupAvailable()` bleibt
+ * synchron (für Tauri aus der erkannten Shell ableitbar, kein IPC). Die Batch-/
+ * Permission-Events kommen über den Plugin→window-Spiegel (bridge.ts
+ * bridgeTauriNativeEvents) auf window-Events an — die Hörer unten ändern sich nicht.
  */
 
 import { hasTauriAndroidShell, invokeNativePlugin } from '@/app/lib/native/bridge';
-
-interface PhotoBackupNativeApi {
-  isPhotoBackupAvailable(): boolean;
-  isPhotoBackupEnabled(): boolean;
-  hasMediaPermissions(): boolean;
-  requestMediaPermissions(): void;
-  enablePhotoBackup(includeExisting: boolean): string;
-  disablePhotoBackup(): string;
-  readMediaItemBytes(uriString: string): string;
-}
-
-declare global {
-  interface Window {
-    AregoPhotoBackup?: PhotoBackupNativeApi;
-  }
-}
 
 export interface PhotoBackupItem {
   family: 'image' | 'video';
@@ -50,15 +32,6 @@ export interface PhotoBackupBatch {
   items: PhotoBackupItem[];
 }
 
-function getApi(): PhotoBackupNativeApi | null {
-  if (typeof window === 'undefined') return null;
-  return window.AregoPhotoBackup ?? null;
-}
-
-function safeParse(raw: string): { ok?: boolean; error?: string; [k: string]: unknown } | null {
-  try { return JSON.parse(raw) as { ok?: boolean; error?: string }; } catch { return null; }
-}
-
 function base64ToBytes(base64: string): Uint8Array {
   const bin = atob(base64);
   const out = new Uint8Array(bin.length);
@@ -68,49 +41,31 @@ function base64ToBytes(base64: string): Uint8Array {
 
 /** True genau dann, wenn die Bridge auf diesem Gerät verfügbar ist. Synchron —
  *  für Tauri-Android aus der erkannten Shell abgeleitet (das Plugin kann es immer,
- *  minSdk 24), sonst über die alte window-Brücke. */
+ *  minSdk 24), sonst (Browser/PC-Tauri) nicht verfügbar. */
 export function isPhotoBackupAvailable(): boolean {
-  if (hasTauriAndroidShell()) return true;
-  const api = getApi();
-  if (!api?.isPhotoBackupAvailable) return false;
-  try { return !!api.isPhotoBackupAvailable(); } catch { return false; }
+  return hasTauriAndroidShell();
 }
 
 /** True wenn der Observer aktuell läuft (Activity-State). */
 export async function isPhotoBackupRunning(): Promise<boolean> {
-  if (hasTauriAndroidShell()) {
-    try { return await invokeNativePlugin<boolean>('is_photo_backup_running'); }
-    catch { return false; }
-  }
-  const api = getApi();
-  if (!api?.isPhotoBackupEnabled) return false;
-  try { return !!api.isPhotoBackupEnabled(); } catch { return false; }
+  if (!hasTauriAndroidShell()) return false;
+  try { return await invokeNativePlugin<boolean>('is_photo_backup_running'); }
+  catch { return false; }
 }
 
 /** True wenn READ_MEDIA_IMAGES + READ_MEDIA_VIDEO (Android 13+) bzw.
  *  READ_EXTERNAL_STORAGE (≤ 12) erteilt sind. */
 export async function hasMediaPermissions(): Promise<boolean> {
-  if (hasTauriAndroidShell()) {
-    try { return await invokeNativePlugin<boolean>('has_media_permissions'); }
-    catch { return false; }
-  }
-  const api = getApi();
-  if (!api?.hasMediaPermissions) return false;
-  try { return !!api.hasMediaPermissions(); } catch { return false; }
+  if (!hasTauriAndroidShell()) return false;
+  try { return await invokeNativePlugin<boolean>('has_media_permissions'); }
+  catch { return false; }
 }
 
 /** Startet die Permission-Anfrage. Ergebnis kommt asynchron als
  *  'aregolandnative:photo-backup-permission-result'-Event (fire-and-forget). */
 export function requestMediaPermissions(): void {
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('request_media_permissions').catch(() => {});
-    return;
-  }
-  const api = getApi();
-  if (!api?.requestMediaPermissions) return;
-  try { api.requestMediaPermissions(); } catch (err) {
-    console.warn('[photo-backup-bridge] requestMediaPermissions failed', err);
-  }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('request_media_permissions').catch(() => {});
 }
 
 export interface EnableResult {
@@ -121,42 +76,22 @@ export interface EnableResult {
 /** Observer einschalten. `includeExisting=false` ist der Default — nur neu
  *  hinzukommende Aufnahmen werden gesichert (Baseline-Snapshot). */
 export async function enablePhotoBackup(includeExisting: boolean = false): Promise<EnableResult> {
-  if (hasTauriAndroidShell()) {
-    try {
-      await invokeNativePlugin<void>('enable_photo_backup', { includeExisting });
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'enable_failed' };
-    }
-  }
-  const api = getApi();
-  if (!api?.enablePhotoBackup) return { ok: false, error: 'unavailable' };
+  if (!hasTauriAndroidShell()) return { ok: false, error: 'unavailable' };
   try {
-    const parsed = safeParse(api.enablePhotoBackup(includeExisting));
-    if (parsed?.ok) return { ok: true };
-    return { ok: false, error: parsed?.error || 'enable_failed' };
+    await invokeNativePlugin<void>('enable_photo_backup', { includeExisting });
+    return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'enable_threw' };
+    return { ok: false, error: err instanceof Error ? err.message : 'enable_failed' };
   }
 }
 
 export async function disablePhotoBackup(): Promise<EnableResult> {
-  if (hasTauriAndroidShell()) {
-    try {
-      await invokeNativePlugin<void>('disable_photo_backup');
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'disable_failed' };
-    }
-  }
-  const api = getApi();
-  if (!api?.disablePhotoBackup) return { ok: false, error: 'unavailable' };
+  if (!hasTauriAndroidShell()) return { ok: false, error: 'unavailable' };
   try {
-    const parsed = safeParse(api.disablePhotoBackup());
-    if (parsed?.ok) return { ok: true };
-    return { ok: false, error: parsed?.error || 'disable_failed' };
+    await invokeNativePlugin<void>('disable_photo_backup');
+    return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'disable_threw' };
+    return { ok: false, error: err instanceof Error ? err.message : 'disable_failed' };
   }
 }
 
@@ -165,24 +100,13 @@ export async function disablePhotoBackup(): Promise<EnableResult> {
  *  nächsten Observer-Tick wieder. ASYNC (GOTCHA): die Blobs können mehrere MB
  *  groß sein, Tauri-IPC ist async. */
 export async function readMediaItemBytes(uri: string): Promise<Uint8Array | null> {
-  if (hasTauriAndroidShell()) {
-    try {
-      const r = await invokeNativePlugin<{ base64: string }>('read_media_item_bytes', { uri });
-      if (!r || typeof r.base64 !== 'string') return null;
-      return base64ToBytes(r.base64);
-    } catch (err) {
-      console.warn('[photo-backup-bridge] readMediaItemBytes (tauri) failed', err);
-      return null;
-    }
-  }
-  const api = getApi();
-  if (!api?.readMediaItemBytes) return null;
+  if (!hasTauriAndroidShell()) return null;
   try {
-    const parsed = safeParse(api.readMediaItemBytes(uri));
-    if (!parsed?.ok || typeof parsed.base64 !== 'string') return null;
-    return base64ToBytes(parsed.base64);
+    const r = await invokeNativePlugin<{ base64: string }>('read_media_item_bytes', { uri });
+    if (!r || typeof r.base64 !== 'string') return null;
+    return base64ToBytes(r.base64);
   } catch (err) {
-    console.warn('[photo-backup-bridge] readMediaItemBytes failed', err);
+    console.warn('[photo-backup-bridge] readMediaItemBytes (tauri) failed', err);
     return null;
   }
 }

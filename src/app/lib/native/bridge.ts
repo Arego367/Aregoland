@@ -1,9 +1,10 @@
 /**
- * Bruecke zum nativen Shell (Android).
+ * Bruecke zum nativen Shell (Tauri-Android).
  *
- * Im Browser: kein Effekt — die Helfer geben null zurueck und Listener
- * laufen ins Leere. Im nativen Shell ist window.AregoNative durch
- * addJavascriptInterface gesetzt; native Events kommen als CustomEvents
+ * Im Browser/PC-Tauri: kein Effekt — die Helfer geben null zurueck und Listener
+ * laufen ins Leere. Im nativen Tauri-Android-Shell laufen die Aufrufe über das
+ * Tauri-Plugin (`plugin:aregolandnative|*`); native Events kommen über den
+ * Plugin→window-Spiegel (bridgeTauriNativeEvents) als CustomEvents
  * ("aregolandnative:*") am window an.
  */
 
@@ -58,70 +59,6 @@ export interface ShellInfo {
   playIntegrityAvailable?: boolean;
 }
 
-interface NativeBridgeApi {
-  getShellInfo(): string;
-  getFcmToken(): string;
-  // Aufgabe 1074b: Hardware-Keystore (synchrone JS-Interface-Methoden, JSON-Strings).
-  hasHardwareKey?(alias: string): boolean;
-  deleteHardwareKey?(alias: string): boolean;
-  generateHardwareKey?(alias: string, attestationChallengeB64: string): string;
-  signWithHardwareKey?(alias: string, dataB64: string): string;
-  // Aufgabe 1261c: Play-Store-Deep-Link auf den eigenen App-Eintrag.
-  openPlayStore?(): boolean;
-  // Aufgabe 1261d: Play-Integrity-Token-Anforderung (asynchron, Result-JSON).
-  requestPlayIntegrityToken?(nonceB64: string): string;
-  // Aufgabe 440f: Standard-Geräte-Klingelton im Vordergrund (geloopt) abspielen/stoppen.
-  startRingtone?(): void;
-  stopRingtone?(): void;
-  // Aufgabe 440y: Anrufer-Name (lokal aufgelöst, NIE aus dem Push) ans native
-  // Sperrbildschirm-Deckblatt + die System-Anruf-Benachrichtigung melden, damit
-  // dort steht, WER anruft — nicht nur „Eingehender Anruf".
-  setIncomingCallerName?(name: string): void;
-  // Aufgabe 448aq: Lokal aufgelösten Absender-Namen/Vorschau-Text an die bereits
-  // gezeigte native Nachrichten-Benachrichtigung nachreichen (Gegenstück zu
-  // setIncomingCallerName). Inhalt läuft NIE über Push/Firebase — er entsteht
-  // rein lokal in der WebView. Leere Strings = nichts nachreichen.
-  // 448bx: chatId markiert den Chat für den Tap auf die Meldung (öffnet exakt
-  // diesen Chat). Steht nie auf dem Sperrbildschirm, läuft nie über Push.
-  setIncomingMessageContent?(title: string, body: string, chatId: string): void;
-  // Aufgabe 446f: Ruhezeit-Fenster in die Hülle spiegeln (SharedPreferences),
-  // damit der FCM-Dienst die Nachrichten-Benachrichtigung am gesperrten Gerät
-  // während einer Ruhezeit unterdrückt. JSON-Array [{start,end,days}].
-  setQuietHours?(windowsJson: string): void;
-  // Aufgabe 448aj: Master-Schalter der Benachrichtigungen (push/messages/calls/
-  // sounds) in die Hülle spiegeln, damit der FCM-Dienst die native Anruf-/
-  // Nachrichten-Benachrichtigung am gesperrten Gerät nur zeigt, wenn erlaubt.
-  // JSON-Objekt { push, messages, calls, sounds }.
-  setNotifPrefs?(prefsJson: string): void;
-  // Aufgabe 440am: Ein über dem Sperrbildschirm angenommener Anruf. Die WebView
-  // meldet, wann ihr Anruf-Screen sichtbar ist (native Abdeckung entfernen) und
-  // wann der Anruf endet (Gerät wieder sperren). No-Op im Browser.
-  notifyCallScreenVisible?(): void;
-  notifyCallEnded?(): void;
-  // Aufgabe 509a: Bei offener, entsperrter App die native System-Anruf-
-  // Benachrichtigung wegräumen — das In-App-Klingel-Banner ist dann der alleinige
-  // sichtbare Kanal (kein Doppel-Klingeln, kein Weiterklingeln nach dem Annehmen).
-  cancelIncomingCallNotification?(): void;
-  // Aufgabe 509f: Lokal aufgelösten Anrufer-Namen an eine bereits gepostete
-  // „Verpasster Anruf"-Benachrichtigung nachreichen (Gegenstück zu
-  // setIncomingCallerName, aber für den verpassten Anruf). Steht NIE im Push;
-  // die Hülle aktualisiert nur eine bereits sichtbare Verpasst-Benachrichtigung
-  // (App sichtbar = No-Op, da dort die In-App-Verlaufsliste greift).
-  notifyMissedCallCaller?(name: string): void;
-  // Aufgabe 486v: Nativer HTTP-Pfad für den Cloud-Backup-Transfer. Die WebView
-  // ruft asynchron auf (kein Rückgabewert über die JS-Grenze); die Antwort kommt
-  // als 'aregolandnative:http-response'-Event mit `requestId`. So laufen die
-  // S3-Anfragen über den nativen HTTP-Client (HttpURLConnection) statt über
-  // WebView-fetch und unterliegen NICHT der Browser-CORS-Policy. Siehe
-  // `src/app/lib/native/http.ts`.
-  httpRequest?(requestId: string, method: string, url: string, headersJson: string, bodyB64: string | null): void;
-  // Aufgabe 1311: Homescreen-Wetter-Widget. Aktiven Standort (JSON) in app-private
-  // SharedPreferences spiegeln (leer = entfernen) bzw. ein sofortiges Widget-Refresh
-  // anstoßen. Das Widget hat keinen localStorage-Zugriff, daher der Hand-over.
-  setWeatherWidgetLocation?(locationJson: string): void;
-  refreshWeatherWidget?(): void;
-}
-
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
 
 export interface NativeHardwareKeyResult {
@@ -131,23 +68,14 @@ export interface NativeHardwareKeyResult {
   securityLevel: HardwareSecurityLevel;
 }
 
-declare global {
-  interface Window {
-    AregoNative?: NativeBridgeApi;
-  }
-}
-
 // ── Tauri-IPC-Brücke (Aufgabe 497n) ──────────────────────────────────────────
 //
-// Die native Android-Hülle zieht von der Kotlin-Eigenbau-WebView auf Tauri um
-// (Deckblatt 497). Die JS-zu-Native-Brücke `window.AregoNative` wird dabei durch
-// Tauri-IPC abgelöst — die nativen Funktionen leben künftig in einem eigenen
-// Tauri-Plugin (`plugin:aregolandnative|*`, Rust+Kotlin; CEO 497g/497j B). Drei
-// Laufzeit-Welten teilen sich denselben live geladenen Web-Code:
+// Die native Android-Hülle ist Tauri (Deckblatt 497; die alte Kotlin-Eigenbau-
+// WebView ist mit 508p komplett entfernt). Die nativen Funktionen leben in einem
+// eigenen Tauri-Plugin (`plugin:aregolandnative|*`, Rust+Kotlin). Zwei Laufzeit-
+// Welten teilen sich denselben live geladenen Web-Code:
 //
-//   • Tauri-Android  → Tauri-Plugin (dieser Pfad, sobald das Plugin steht)
-//   • alte Kotlin-APK → window.AregoNative (Fallback, bleibt für die noch
-//                       installierte Eigenbau-Hülle; Rückfall-Plan aus 497)
+//   • Tauri-Android          → Tauri-Plugin (dieser Pfad)
 //   • Browser/PWA + PC-Tauri → kein Android-Shell (getShellInfo() == null)
 //
 // Tauri-`invoke` ist asynchron; die bestehende `getShellInfo()`-API ist synchron
@@ -155,10 +83,10 @@ declare global {
 // die nicht alle async werden müssen, wird die ShellInfo EINMALIG beim App-Start
 // über `initNativeBridge()` geholt und gecacht; `getShellInfo()` liest danach den
 // Cache synchron. Nur das Android-Tauri-Plugin meldet `platform: 'android'` — PC-
-// Tauri liefert das nicht, bleibt also (wie heute) KEIN Native-Shell.
+// Tauri liefert das nicht, bleibt also KEIN Native-Shell.
 //
 // Sicher in jeder Welt: fehlt das Plugin (z.B. Tauri-Gerüst vor 497o), wirft
-// `invoke` und wir fallen still auf den window.AregoNative- bzw. No-Op-Pfad zurück.
+// `invoke` und wir fallen still auf den No-Op-Pfad zurück.
 
 const TAURI_NATIVE_PLUGIN = 'aregolandnative';
 
@@ -167,7 +95,7 @@ let tauriInitDone = false;
 
 /** True, sobald initNativeBridge() ein Android-Tauri-Shell erkannt hat. Exportiert
  *  für die Geschwister-Module der Brücke (z.B. photo-backup-bridge), damit auch
- *  sie zwischen Tauri-Android-Plugin und altem window.Arego*-Pfad routen können. */
+ *  sie auf den Tauri-Android-Plugin-Pfad bzw. den Browser-No-Op routen können. */
 export function hasTauriAndroidShell(): boolean {
   return tauriShellInfo !== null;
 }
@@ -249,8 +177,7 @@ async function bridgeTauriNativeEvents(): Promise<void> {
 }
 
 /**
- * Holt den FCM-Token über das Tauri-Plugin (Aufgabe 497p). invoke ist async,
- * darum getrennt vom synchronen `getNativeFcmToken()` (window.AregoNative).
+ * Holt den FCM-Token über das Tauri-Plugin (Aufgabe 497p). invoke ist async.
  * Liefert null, wenn (noch) kein Token da ist oder das Plugin fehlt.
  */
 async function getTauriFcmToken(): Promise<string | null> {
@@ -263,36 +190,13 @@ async function getTauriFcmToken(): Promise<string | null> {
 }
 
 export function getShellInfo(): ShellInfo | null {
-  // Tauri-Android: gecachte ShellInfo aus initNativeBridge() (synchron).
-  if (tauriShellInfo) return tauriShellInfo;
-  // Fallback: alte Kotlin-WebView (synchrones JS-Interface).
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.getShellInfo) return null;
-  try {
-    return JSON.parse(api.getShellInfo()) as ShellInfo;
-  } catch {
-    return null;
-  }
+  // Tauri-Android: gecachte ShellInfo aus initNativeBridge() (synchron). Sonst
+  // (Browser/PWA/PC-Tauri) kein Native-Shell.
+  return tauriShellInfo;
 }
 
 export function isNativeShell(): boolean {
   return getShellInfo() !== null;
-}
-
-/**
- * Holt den aktuellen FCM-Token von der nativen Bruecke (oder null).
- * Stoesst zugleich einen async-Refresh an — das Ergebnis kommt als
- * 'aregolandnative:fcm-token-changed'-Event.
- */
-export function getNativeFcmToken(): string | null {
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.getFcmToken) return null;
-  try {
-    const t = api.getFcmToken();
-    return t && t.length > 0 ? t : null;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -339,14 +243,12 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   // gecachten) Token erneut abfragen und registrieren — dedupliziert über
   // lastRegistered, also ein No-Op, sobald der Token einmal sitzt.
   const recheck = () => {
-    // Tauri-Android: Token kommt async über das Plugin (497p). Sonst der
-    // synchrone window.AregoNative-Pfad der alten Kotlin-Hülle.
+    // Der FCM-Token kommt nur über das Tauri-Android-Plugin (async, 497p).
+    // Browser/PC-Tauri haben keinen Wake-Token (setupNativePushRegistration ist
+    // dort ohnehin über die fcmAvailable-Schranke oben schon ausgestiegen).
     if (hasTauriAndroidShell()) {
       void getTauriFcmToken().then((t) => { if (t) void registerIfFresh(t); });
-      return;
     }
-    const t = getNativeFcmToken();
-    if (t) void registerIfFresh(t);
   };
 
   recheck();
@@ -386,20 +288,13 @@ export function nativeStartRingtone(): boolean {
     void invokeNativePlugin<void>('start_ringtone').catch(() => {});
     return true;
   }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.startRingtone || !api?.stopRingtone) return false;
-  try { api.startRingtone(); return true; } catch { return false; }
+  return false;
 }
 
 /** Stoppt den nativen Standard-Klingelton. No-Op im Browser. */
 export function nativeStopRingtone(): void {
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('stop_ringtone').catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.stopRingtone) return;
-  try { api.stopRingtone(); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('stop_ringtone').catch(() => {});
 }
 
 /**
@@ -412,13 +307,8 @@ export function nativeStopRingtone(): void {
  */
 export function nativeSetIncomingCallerName(name: string): void {
   if (!name) return;
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('set_incoming_caller_name', { name }).catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.setIncomingCallerName) return;
-  try { api.setIncomingCallerName(name); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_incoming_caller_name', { name }).catch(() => {});
 }
 
 /**
@@ -431,13 +321,8 @@ export function nativeSetIncomingCallerName(name: string): void {
  */
 export function nativeNotifyMissedCallCaller(name: string): void {
   if (!name) return;
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('notify_missed_call_caller', { name }).catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.notifyMissedCallCaller) return;
-  try { api.notifyMissedCallCaller(name); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('notify_missed_call_caller', { name }).catch(() => {});
 }
 
 /**
@@ -453,10 +338,14 @@ export function nativeNotifyMissedCallCaller(name: string): void {
  * ihn auch bei Stufe „none" (Name/Text dann leer), damit ein Tap exakt diesen Chat
  * öffnet. Er steht nie auf dem Sperrbildschirm und läuft nie über Push/Firebase.
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function nativeSetIncomingMessageContent(title: string, body: string, chatId = ''): void {
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.setIncomingMessageContent) return;
-  try { api.setIncomingMessageContent(title, body, chatId); } catch { /* ignore */ }
+  // ACHTUNG (508r): Das Tauri-Plugin hat (noch) KEIN `set_incoming_message_content`-
+  // Command — mit der Entfernung der alten Kotlin-Hülle (508p) ist diese Funktion
+  // unter Tauri-Android funktionslos (No-Op). Das lokale Nachreichen von Absender-
+  // Name/Vorschau an die bereits gezeigte Nachrichten-Benachrichtigung (448aq/448bx)
+  // braucht ein neues Plugin-Command + Kotlin-Impl, bis dahin bleibt es ein No-Op.
+  // Siehe Folge-Schritt am Deckblatt 508.
 }
 
 /**
@@ -468,13 +357,8 @@ export function nativeSetIncomingMessageContent(title: string, body: string, cha
 export function nativeSetQuietHours(windowsJson: string): void {
   // Tauri-Android: über das native Plugin spiegeln (fire-and-forget — der
   // FCM-Dienst liest die gespiegelten Werte erst beim nächsten Wecksignal).
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('set_quiet_hours', { windowsJson }).catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.setQuietHours) return;
-  try { api.setQuietHours(windowsJson); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_quiet_hours', { windowsJson }).catch(() => {});
 }
 
 /**
@@ -483,13 +367,8 @@ export function nativeSetQuietHours(windowsJson: string): void {
  * eine Anruf-/Nachrichten-Benachrichtigung zeigt. No-Op im Browser.
  */
 export function nativeSetNotifPrefs(prefsJson: string): void {
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('set_notif_prefs', { prefsJson }).catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.setNotifPrefs) return;
-  try { api.setNotifPrefs(prefsJson); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_notif_prefs', { prefsJson }).catch(() => {});
 }
 
 // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────
@@ -502,13 +381,8 @@ export function nativeSetNotifPrefs(prefsJson: string): void {
  * prüft selbst, ob der Anruf über dem Sperrbildschirm lief).
  */
 export function nativeNotifyCallScreenVisible(): void {
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('notify_call_screen_visible').catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.notifyCallScreenVisible) return;
-  try { api.notifyCallScreenVisible(); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('notify_call_screen_visible').catch(() => {});
 }
 
 /**
@@ -517,13 +391,8 @@ export function nativeNotifyCallScreenVisible(): void {
  * erscheint, restliche App bleibt geschützt). No-Op im Browser.
  */
 export function nativeNotifyCallEnded(): void {
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('notify_call_ended').catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.notifyCallEnded) return;
-  try { api.notifyCallEnded(); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('notify_call_ended').catch(() => {});
 }
 
 /**
@@ -532,9 +401,9 @@ export function nativeNotifyCallEnded(): void {
  * Kanal (Aras' Vorgabe: „App offen → nur in der App"). Behebt das Doppel-Klingeln
  * (Banner + System-Benachrichtigung) und das Weiterklingeln nach dem Annehmen im
  * Banner. Deckt beide Welten ab:
- *  - native Android-Hülle (Tauri bzw. alte Kotlin-WebView): die FCM-Anruf-
- *    Benachrichtigung über die Brücke wegräumen (native Seite lässt sie ÜBER DEM
- *    SPERRBILDSCHIRM stehen — 508 bleibt unberührt),
+ *  - native Tauri-Android-Hülle: die FCM-Anruf-Benachrichtigung über das Plugin
+ *    wegräumen (native Seite lässt sie ÜBER DEM SPERRBILDSCHIRM stehen — 508
+ *    bleibt unberührt),
  *  - Browser/PWA: die Service-Worker-Anruf-Benachrichtigung schließen.
  * Der Vordergrund-Check (document.visibilityState) liegt hier, damit ein im
  * Hintergrund klingelndes Gerät seine Benachrichtigung behält.
@@ -543,11 +412,6 @@ export function suppressSystemIncomingCallUi(): void {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
   if (hasTauriAndroidShell()) {
     void invokeNativePlugin<void>('cancel_incoming_call_notification').catch(() => {});
-  } else {
-    const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-    if (api?.cancelIncomingCallNotification) {
-      try { api.cancelIncomingCallNotification(); } catch { /* ignore */ }
-    }
   }
   // Browser/PWA: eine vom Service Worker gepostete Anruf-Benachrichtigung schließen
   // (der SW-push-Pfad zeigt sie, wenn er die Seite kurz als „nicht sichtbar" sah).
@@ -591,8 +455,7 @@ export function flushNativeColdStartCalls(): void {
  * Telefonat-Modus, `active=false` setzt ihn beim Auflegen zurück.
  *
  * Die Web-Plattform bietet KEINE API, um die Audio-Route zu wählen — die WebView
- * routet sonst unbestimmt. Darum nativ (AudioManager). No-Op im Browser/Desktop
- * und in der alten Kotlin-Hülle (die den Befehl nicht kennt).
+ * routet sonst unbestimmt. Darum nativ (AudioManager). No-Op im Browser/Desktop.
  */
 export function nativeSetCallAudioMode(active: boolean, speaker: boolean): void {
   if (hasTauriAndroidShell()) {
@@ -602,10 +465,9 @@ export function nativeSetCallAudioMode(active: boolean, speaker: boolean): void 
 
 // ── Hardware-Keystore (Aufgabe 1074b; Tauri-Android-Pfad 497o) ────────────────
 //
-// Drei Laufzeit-Welten, gleicher Web-Code (siehe Tauri-IPC-Block oben):
-//   • Tauri-Android  → Tauri-Plugin (`plugin:aregolandnative|*_hardware_key`),
-//                       async — die Funktionen geben hier ein Promise zurück.
-//   • alte Kotlin-APK → window.AregoNative (synchrones JS-Interface, Fallback).
+// Zwei Laufzeit-Welten, gleicher Web-Code (siehe Tauri-IPC-Block oben):
+//   • Tauri-Android          → Tauri-Plugin (`plugin:aregolandnative|*_hardware_key`),
+//                               async — die Funktionen geben hier ein Promise zurück.
 //   • Browser/PWA + PC-Tauri → kein Hardware-Keystore (Software-/WebAuthn-Pfad).
 //
 // Die Tauri-Befehle liefern bereits getypte Objekte (kein JSON-String mehr); das
@@ -614,20 +476,14 @@ export function nativeSetCallAudioMode(active: boolean, speaker: boolean): void 
 /** True wenn dieses Gerät die Hardware-Keystore-API anbietet (native Android-Shell). */
 export function hasNativeHardwareKeyApi(): boolean {
   // Tauri-Android: die gecachte ShellInfo meldet, ob das Plugin den Keystore kann.
-  if (tauriShellInfo) return tauriShellInfo.hardwareKeystore === true;
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  return !!api?.generateHardwareKey && !!api?.signWithHardwareKey;
+  return tauriShellInfo?.hardwareKeystore === true;
 }
 
 /** Prüft ob unter dem Alias bereits ein Hardware-Schlüssel angelegt ist. */
 export async function nativeHasHardwareKey(alias: string): Promise<boolean> {
-  if (tauriShellInfo) {
-    try { return await invokeNativePlugin<boolean>('has_hardware_key', { alias }); }
-    catch { return false; }
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.hasHardwareKey) return false;
-  try { return !!api.hasHardwareKey(alias); } catch { return false; }
+  if (!tauriShellInfo) return false;
+  try { return await invokeNativePlugin<boolean>('has_hardware_key', { alias }); }
+  catch { return false; }
 }
 
 /**
@@ -635,13 +491,8 @@ export async function nativeHasHardwareKey(alias: string): Promise<boolean> {
  * Best-effort-Aufräumen — auf Tauri-Android fire-and-forget (invoke ist async).
  */
 export function nativeDeleteHardwareKey(alias: string): void {
-  if (tauriShellInfo) {
-    void invokeNativePlugin<boolean>('delete_hardware_key', { alias }).catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.deleteHardwareKey) return;
-  try { api.deleteHardwareKey(alias); } catch { /* ignore */ }
+  if (!tauriShellInfo) return;
+  void invokeNativePlugin<boolean>('delete_hardware_key', { alias }).catch(() => {});
 }
 
 /**
@@ -667,18 +518,7 @@ export async function nativeGenerateHardwareKey(
       securityLevel: normalizeSecurityLevel(r.securityLevel),
     };
   }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.generateHardwareKey) throw new Error('native_hardware_key_unavailable');
-  const raw = api.generateHardwareKey(alias, challengeB64);
-  const parsed = safeParseJson(raw);
-  if (!parsed || !parsed.ok) {
-    throw new Error(parsed?.error ? `native_hardware_key_${parsed.error}` : 'native_hardware_key_generate_failed');
-  }
-  return {
-    publicKeyJwk: parsed.publicKeyJwk as JsonWebKey,
-    attestation: typeof parsed.attestation === 'string' ? parsed.attestation : null,
-    securityLevel: normalizeSecurityLevel(parsed.securityLevel),
-  };
+  throw new Error('native_hardware_key_unavailable');
 }
 
 /**
@@ -694,18 +534,7 @@ export async function nativeSignWithHardwareKey(alias: string, data: Uint8Array)
     if (!r || typeof r.signatureBase64 !== 'string') throw new Error('native_hardware_sign_failed');
     return r.signatureBase64;
   }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.signWithHardwareKey) throw new Error('native_hardware_key_unavailable');
-  const raw = api.signWithHardwareKey(alias, dataB64);
-  const parsed = safeParseJson(raw);
-  if (!parsed || !parsed.ok || typeof parsed.signatureBase64 !== 'string') {
-    throw new Error(parsed?.error ? `native_hardware_sign_${parsed.error}` : 'native_hardware_sign_failed');
-  }
-  return parsed.signatureBase64;
-}
-
-function safeParseJson(s: string): { ok?: boolean; error?: string; [k: string]: unknown } | null {
-  try { return JSON.parse(s) as { ok?: boolean; error?: string }; } catch { return null; }
+  throw new Error('native_hardware_key_unavailable');
 }
 
 function normalizeSecurityLevel(v: unknown): HardwareSecurityLevel {
@@ -735,10 +564,6 @@ export function openPlayStore(): boolean {
     void invokeNativePlugin<boolean>('open_play_store').catch(() => {});
     return true;
   }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (api?.openPlayStore) {
-    try { return !!api.openPlayStore(); } catch { return false; }
-  }
   if (typeof window !== 'undefined') {
     try {
       window.open(
@@ -755,6 +580,13 @@ export function openPlayStore(): boolean {
 }
 
 // ── Play-Integrity-API (Aufgabe 1261d) ────────────────────────────────────
+//
+// ACHTUNG (508r): Das Tauri-Plugin hat (noch) KEIN Command für die Play-Integrity-
+// Token-Anforderung — nur das `playIntegrityAvailable`-Feld in der ShellInfo wird
+// gemeldet. Mit der Entfernung der alten Kotlin-Hülle (508p) ist der Token-Abruf
+// unter Tauri-Android funktionslos. Diese Funktionen bleiben als honest Stubs
+// (Token immer „unavailable"), bis ein Plugin-Command + Kotlin-Impl nachgerüstet
+// ist. Es gibt derzeit keinen Aufrufer. Siehe Folge-Schritt am Deckblatt 508.
 
 export interface PlayIntegrityTokenResult {
   /** Token nicht (mehr) gecacht — Native loest einen Refresh aus. Spaeter erneut anfragen. */
@@ -768,38 +600,17 @@ export interface PlayIntegrityTokenResult {
 }
 
 export function isPlayIntegrityAvailable(): boolean {
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  return !!api?.requestPlayIntegrityToken;
+  return false;
 }
 
 /**
  * Holt ein Play-Integrity-Token fuer die uebergebene Nonce (Server-issued,
- * Replay-Schutz). Das Ergebnis kann „refreshing" sein — dann hat die
- * native Huelle einen Refresh angestossen und das Token kommt mit dem
- * naechsten Aufruf (paar Sekunden spaeter).
+ * Replay-Schutz). Derzeit ohne Tauri-Plugin-Command → immer „unavailable"
+ * (siehe Hinweis oben).
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function requestNativePlayIntegrityToken(nonce: Uint8Array): PlayIntegrityTokenResult {
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.requestPlayIntegrityToken) {
-    return { refreshing: false, token: null, ageMs: null, error: 'unavailable' };
-  }
-  const nonceB64 = bufferToBase64Url(nonce);
-  const raw = api.requestPlayIntegrityToken(nonceB64);
-  const parsed = safeParseJson(raw);
-  if (!parsed || !parsed.ok) {
-    return {
-      refreshing: false,
-      token: null,
-      ageMs: null,
-      error: typeof parsed?.error === 'string' ? parsed.error : 'request_failed',
-    };
-  }
-  return {
-    refreshing: parsed.refreshing === true,
-    token: typeof parsed.token === 'string' ? parsed.token : null,
-    ageMs: typeof parsed.ageMs === 'number' ? parsed.ageMs : null,
-    error: null,
-  };
+  return { refreshing: false, token: null, ageMs: null, error: 'unavailable' };
 }
 
 // ── Wetter-Widget (Aufgabe 1311; Tauri-Android-Pfad 497aq) ────────────────────
@@ -807,12 +618,11 @@ export function requestNativePlayIntegrityToken(nonce: Uint8Array): PlayIntegrit
 // Homescreen-AppWidget. Das Widget hat keinen localStorage-Zugriff — die WebView
 // spiegelt den aktiven Standort als JSON in app-private SharedPreferences, der
 // native WeatherWidgetProvider rendert von dort und holt Open-Meteo selbst
-// (direkt vom Gerät, kein Server — eiserne Regel). Drei Laufzeit-Welten, gleicher
+// (direkt vom Gerät, kein Server — eiserne Regel). Zwei Laufzeit-Welten, gleicher
 // Web-Code (siehe Tauri-IPC-Block oben):
-//   • Tauri-Android  → Tauri-Plugin (`plugin:aregolandnative|*_weather_widget*`),
-//                       async fire-and-forget (invoke ist async, kein Rückgabewert
-//                       nötig — das Widget rendert eigenständig).
-//   • alte Kotlin-APK → window.AregoNative (synchrones JS-Interface, Fallback).
+//   • Tauri-Android          → Tauri-Plugin (`plugin:aregolandnative|*_weather_widget*`),
+//                               async fire-and-forget (invoke ist async, kein Rückgabewert
+//                               nötig — das Widget rendert eigenständig).
 //   • Browser/PWA + PC-Tauri → kein Widget (No-Op).
 
 /**
@@ -821,23 +631,13 @@ export function requestNativePlayIntegrityToken(nonce: Uint8Array): PlayIntegrit
  * Browser/auf Plattformen ohne Widget.
  */
 export function nativeSetWeatherWidgetLocation(locationJson: string): void {
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('set_weather_widget_location', { locationJson }).catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.setWeatherWidgetLocation) return;
-  try { api.setWeatherWidgetLocation(locationJson); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_weather_widget_location', { locationJson }).catch(() => {});
 }
 
 /** Stößt ein sofortiges Refresh aller installierten Wetter-Widgets an. No-Op im Browser. */
 export function nativeRefreshWeatherWidget(): void {
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('refresh_weather_widget').catch(() => {});
-    return;
-  }
-  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
-  if (!api?.refreshWeatherWidget) return;
-  try { api.refreshWeatherWidget(); } catch { /* ignore */ }
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('refresh_weather_widget').catch(() => {});
 }
 

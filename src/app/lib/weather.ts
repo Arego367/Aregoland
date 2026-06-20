@@ -30,9 +30,8 @@ const STORAGE_CLIMATE_CACHE_PREFIX = 'aregoland_climate_cache_';
 // Wenn die App in der nativen Hülle läuft, pflegt sie ein Homescreen-Widget.
 // Das Widget hat keinen Zugriff auf localStorage — wir schicken den aktiven
 // Standort als JSON an die native Brücke, dort landet er in SharedPreferences,
-// und der WeatherWidgetProvider rendert von dort. Die Brücke routet selbst
-// zwischen Tauri-Android-Plugin und der alten Kotlin-Hülle (window.AregoNative)
-// und ist im Browser/PC-Tauri ein No-Op.
+// und der WeatherWidgetProvider rendert von dort. Die Brücke läuft über das
+// Tauri-Android-Plugin und ist im Browser/PC-Tauri ein No-Op.
 
 import { nativeSetWeatherWidgetLocation, nativeRefreshWeatherWidget } from '@/app/lib/native/bridge';
 
