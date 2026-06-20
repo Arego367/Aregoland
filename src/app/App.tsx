@@ -85,6 +85,7 @@ import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
+import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
 import { initChildProfileSync } from "@/app/lib/child-profile-sync";
 import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
@@ -663,7 +664,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initChatMirrorSync(); initCloudAccessSync(); initSettingsSync(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initChatMirrorSync(); initCloudAccessSync(); initSettingsSync(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP

@@ -64,6 +64,11 @@ import type { ChildProfileEntry } from "@/app/lib/guardian-children";
 import type { GuardianAuditDetail } from "@/app/lib/guardian-audit-local";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import type { StoredMessage } from "@/app/lib/chats";
+import type {
+  CloudIndexKind,
+  CloudIndexRecord,
+  CloudIndexSnapshotRecords,
+} from "@/app/lib/cloud-index-sync";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -135,6 +140,15 @@ export type DeviceSyncEvent =
   // Wolke (Aufgabe 1226a) — Datei wurde gelöscht; andere Geräte räumen ihren
   // lokalen Cache mit weg (sonst halten sie ewig tote Bytes).
   | { type: 'cloud_file_removed'; fileId: string; ts: string }
+  // Wolke-Index (Aufgabe 524a, Schritt A1) — der Metadaten-Index der Nutzer-Wolke
+  // (Ordner/Dateien/Versionen/Tags/Replikate/Share-Meta/Settings/Anbieter-Konten)
+  // wandert vom Server auf die Geräte und gleicht sich hier P2P ab. Generischer
+  // Kanal: `kind` benennt die Record-Art, `record` trägt den Datensatz (id +
+  // updatedAt). LWW via `record.updatedAt` auf Empfänger-Seite (cloud-index-sync.ts).
+  | { type: 'cloudidx_add'; kind: CloudIndexKind; record: CloudIndexRecord; ts: string }
+  | { type: 'cloudidx_update'; kind: CloudIndexKind; record: CloudIndexRecord; ts: string }
+  | { type: 'cloudidx_remove'; kind: CloudIndexKind; id: string; ts: string }
+  | { type: 'cloudidx_snapshot'; records: CloudIndexSnapshotRecords; tombstones?: TombstoneBundle; ts: string }
   // Welt (Aufgabe 1382) — Filter, Listen, Gesehen-Status und globale Welt-
   // Einstellungen syncen über LWW analog Tasks/Calendar.
   | { type: 'world_filter_add'; filter: WorldFilter; ts: string }
