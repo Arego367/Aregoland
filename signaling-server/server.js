@@ -4852,6 +4852,44 @@ function getHausWeitNodeSocketsForSpace(spaceId) {
   return result;
 }
 
+// ── Aufgabe 529 (Card 6.73, SFU-Steuer-Ebene): SFU-Inserat der Knoten ────────
+//
+// Ein Knoten, der eine LiveKit-SFU hostet, meldet das beim `node_auth` als
+// `sfu: {url, threshold}`. Der Server merkt es in der Knoten-Session und gibt
+// es den Call-Clients beim `space_call_joined` mit (`sfuAvailable`/
+// `sfuThreshold`), damit sie ab der Schwelle vom 8er-Mesh auf die SFU DIESES
+// Knotens wechseln. Das `secret` der SFU bleibt lokal auf dem Knoten — es
+// verlässt ihn nie; der Server sieht nur URL + Schwelle.
+//
+// Parst/saniert das (von der Knoten-Signatur NICHT gedeckte, additive)
+// SFU-Inserat. Nur ein bereits per Knoten-Signatur authentifizierter Knoten
+// erreicht die Auswertungs-Stelle, daher ist das Inserat vertrauenswürdig.
+function parseNodeSfuInserat(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const url = typeof raw.url === 'string' ? raw.url.slice(0, 256).trim() : '';
+  if (!url) return null;
+  let threshold = Number(raw.threshold);
+  if (!Number.isFinite(threshold) || threshold < 1) threshold = 6; // Default-Schwelle
+  threshold = Math.min(Math.floor(threshold), MAX_SPACE_CALL_PARTICIPANTS_SFU);
+  return { url, threshold };
+}
+
+// Liefert das SFU-Inserat eines Space, falls aktuell ein SFU-Knoten online ist
+// (erster online Knoten des Space mit gültigem `sfu`-Inserat), sonst null. Da
+// die Knoten-Session beim WS-close aus `nodeSocketsBySpaceId` fällt, spiegelt
+// das automatisch den Online-Stand — kein separater Aufräum-Pfad nötig.
+function getSpaceSfu(spaceId) {
+  if (!spaceId) return null;
+  const sockets = nodeSocketsBySpaceId.get(spaceId);
+  if (!sockets || sockets.size === 0) return null;
+  for (const ws of sockets) {
+    if (ws.readyState !== 1) continue;
+    const session = wsNodeSessions.get(ws);
+    if (session && session.sfu && session.sfu.url) return session.sfu;
+  }
+  return null;
+}
+
 // 379a: replayPendingToNode/replayPendingToHelper sind ersatzlos entfallen — der
 // Server puffert keine `space-chat:`/`space-meta:`-Pakete mehr, also gibt es beim
 // (Re)Connect eines Knotens/Helfers nichts nachzureichen. Live-Verkehr läuft
@@ -4915,12 +4953,29 @@ function parseSpaceIdFromWsRoom(roomId) {
 // spaceId → { participants: Map<deviceId, WebSocket>, moderatorId, startTime }
 const spaceCalls = new Map();
 
-// Aufgabe 25: harter Mesh-Cap pro Space-Call. Aregoland-Linie ist Mesh-only
-// (kein SFU, kein zentraler Relay für Bild/Ton), die Qualität rauscht ab 8-10
-// Teilnehmern. Lieber ein ehrliches Limit setzen als „funktioniert irgendwie".
-// Globales Limit für alle Konten — Kinderschutz-Caps aus user_auth bleiben
-// zusätzlich aktiv und können kleiner sein, aber nie größer als hier.
+// Aufgabe 529: offene SFU-Token-Anfragen. requestId → { ws, spaceId, deviceId,
+// expires }. Ein Call-Teilnehmer fragt ein SFU-Token an; der Server stempelt die
+// `identity` aus der authentifizierten Session, relayt die Anfrage an die
+// SFU-Knoten des Space und routet deren Antwort per requestId zurück an genau
+// den anfragenden Client. Rein RAM, kurzlebig (TTL unten).
+const sfuTokenRequests = new Map();
+const SFU_TOKEN_REQUEST_TTL_MS = 30_000;
+
+// Aufgabe 25: harter Mesh-Cap pro Space-Call. Ohne SFU-Knoten ist Aregoland
+// reines P2P-Mesh (kein zentraler Relay für Bild/Ton), dessen Qualität ab 8-10
+// Teilnehmern abrauscht — lieber ein ehrliches Limit als „funktioniert
+// irgendwie". Globales Limit für alle Konten — Kinderschutz-Caps aus user_auth
+// bleiben zusätzlich aktiv und können kleiner sein. Mit einem self-hosted
+// SFU-Knoten des Hauses (Aufgabe 529, Card 6.73) wächst der Call darüber hinaus
+// (MAX_SPACE_CALL_PARTICIPANTS_SFU) — der Medien-Relay bleibt der EIGENE Knoten,
+// kein fremder/zentraler Server.
 const MAX_SPACE_CALL_PARTICIPANTS = 8;
+
+// Aufgabe 529 (SFU): Hostet ein Knoten des Space eine LiveKit-SFU, trägt diese
+// den Medien-Verkehr und der Call darf über die 8er-Mesh-Grenze wachsen. Der
+// höhere Cap gilt NUR, solange ein SFU-Knoten online ist — ohne ihn bleibt es
+// beim 8er-Mesh (ein 9er-Mesh rauscht ab). Konfigurierbar, Vorschlag 50.
+const MAX_SPACE_CALL_PARTICIPANTS_SFU = Number(process.env.MAX_SPACE_CALL_PARTICIPANTS_SFU) || 50;
 
 // Abgelaufene Einträge jede Minute bereinigen
 setInterval(() => {
@@ -4929,6 +4984,10 @@ setInterval(() => {
   // 358n: abgelaufene persistierte Codes mit aufräumen.
   try { db.run(`DELETE FROM pairing_codes WHERE expires < ?`, [now]); } catch {}
   // 379a: inboxPending-Aufräumschleife entfällt — es gibt keinen Puffer mehr.
+  // 529: abgelaufene SFU-Token-Anfragen (Karteileichen, falls kein Knoten antwortet).
+  for (const [reqId, p] of sfuTokenRequests) {
+    if (p.expires < now) sfuTokenRequests.delete(reqId);
+  }
   // 1227c: steckengebliebene Desktop-Relays abräumen (373: kein 24h-Queue mehr).
   for (const [requestId, relay] of desktopRelays) {
     if (relay.expires && relay.expires < now) {
@@ -22128,10 +22187,16 @@ wss.on('connection', (ws, req) => {
           }
         }
 
+        // Aufgabe 529: Steht ein SFU-Knoten dieses Hauses online, trägt er den
+        // Medien-Verkehr und der Call darf über die 8er-Mesh-Grenze wachsen
+        // (höherer Cap). Ohne SFU-Knoten bleibt es beim 8er-Mesh.
+        const spaceSfu = getSpaceSfu(spaceId);
+
         // Kinderschutz: calls_enabled prüfen + per-User-Teilnehmer-Cap.
         // Beide Caps gelten zusammen: Server gated immer mit dem kleineren Wert
-        // aus globalem 8er-Limit (Aufgabe 25) und Kinderschutz-Setting (24d).
-        let effectiveCap = MAX_SPACE_CALL_PARTICIPANTS;
+        // aus dem Basis-Limit (8er-Mesh / höher mit SFU-Knoten, Aufgabe 25/529)
+        // und dem Kinderschutz-Setting (24d).
+        let effectiveCap = spaceSfu ? MAX_SPACE_CALL_PARTICIPANTS_SFU : MAX_SPACE_CALL_PARTICIPANTS;
         const authRows = db.exec(
           `SELECT calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`,
           [session.device_id]
@@ -22142,7 +22207,16 @@ wss.on('connection', (ws, req) => {
             ws.send(JSON.stringify({ type: 'space_call_error', error: 'calls_disabled', message: 'Anrufe sind deaktiviert' }));
             return;
           }
-          if (Number.isFinite(maxParticipants) && maxParticipants > 0) {
+          // 529: Der per-User-Cap (max_call_participants) ist ein Kinderschutz-
+          // Limit (24d) und steht standardmäßig auf 8 (= Mesh-Max, KEINE echte
+          // Einschränkung). Würde der Default-8 hart per min() greifen, bliebe der
+          // Call auch mit SFU-Knoten bei 8 und das ganze Groß-Gruppen-Feature wäre
+          // tot. Darum gilt der per-User-Cap nur als Begrenzung, wenn ein
+          // Verwalter ihn AUSDRÜCKLICH unter die Mesh-Grenze gesetzt hat
+          // (< MAX_SPACE_CALL_PARTICIPANTS) — diese Restriktion bleibt scharf.
+          // Der Default-8 lässt den SFU-erhöhten Cap dagegen unangetastet.
+          if (Number.isFinite(maxParticipants) && maxParticipants > 0
+              && maxParticipants < MAX_SPACE_CALL_PARTICIPANTS) {
             effectiveCap = Math.min(effectiveCap, maxParticipants);
           }
         }
@@ -22194,9 +22268,10 @@ wss.on('connection', (ws, req) => {
         // Aktuelle Teilnehmer-Liste erstellen
         const participantList = Array.from(call.participants.keys());
 
-        // Aufgabe 25: Calls sind Mesh-only (kein SFU-Switch mehr). Der `mode`
-        // bleibt im Payload, ist aber konstant 'mesh' — der Client behält den
-        // bestehenden Pfad, ein Auto-Switch zu LiveKit findet nicht mehr statt.
+        // Aufgabe 25/529: Der Call startet immer als Mesh (`mode: 'mesh'`). Ist
+        // ein SFU-Knoten online, gibt der Server `sfuAvailable`/`sfuThreshold`
+        // (+ URL) mit — ab der Schwelle wechselt der Client (Aufgabe 529c) auf
+        // die SFU DIESES Knotens. Ohne SFU-Knoten bleibt es konstant Mesh.
         const joinedPayload = JSON.stringify({
           type: 'space_call_joined',
           spaceId,
@@ -22207,6 +22282,9 @@ wss.on('connection', (ws, req) => {
           moderatorIds: callModeratorIds(spaceId, call),
           startTime: call.startTime,
           mode: 'mesh',
+          sfuAvailable: !!spaceSfu,
+          sfuThreshold: spaceSfu ? spaceSfu.threshold : null,
+          sfuUrl: spaceSfu ? spaceSfu.url : null,
         });
         ws.send(joinedPayload);
 
@@ -22676,6 +22754,10 @@ wss.on('connection', (ws, req) => {
           // beim Auth festhalten — das Kanal-Lese-Gate beim Fan-Out prüft sie
           // in-memory gegen die Allowlist (kein DB-Hit pro Nachricht).
           claimed_by: getNodeClaimedBy(node.id),
+          // Aufgabe 529: SFU-Inserat ({url, threshold}) oder null. Additiv, von
+          // der Knoten-Signatur nicht gedeckt — nur ein bereits authentifizierter
+          // Knoten erreicht diese Stelle, daher vertrauenswürdig.
+          sfu: parseNodeSfuInserat(msg.sfu),
         };
         wsNodeSessions.set(ws, session);
         if (!nodeSocketsByNodeId.has(node.id)) nodeSocketsByNodeId.set(node.id, new Set());
@@ -22708,6 +22790,37 @@ wss.on('connection', (ws, req) => {
           ws.close(4005, 'Node auth verify failed');
         } catch {}
       });
+      return;
+    }
+
+    // ── Space-Call: SFU-Token-Antwort vom Knoten (Aufgabe 529) ───────────────
+    //
+    // Der Knoten-Daemon hat auf eine `space_call_sfu_token_request` ein LiveKit-
+    // Zugangs-Token (oder eine Absage) ausgestellt und schickt es über seine
+    // Knoten-WS zurück. Der Server routet es per `requestId` an genau den
+    // anfragenden Client. Sicherheit: kommt NUR von einem authentifizierten
+    // Knoten-Socket (sonst könnte ein Client sich selbst Token-Antworten
+    // unterschieben), und der Knoten muss zum selben Space gehören wie die
+    // Anfrage. `targetId` wird auf die SERVER-gestempelte identity der Anfrage
+    // gezwungen — der Knoten kann keine andere Ziel-Identität setzen.
+    if (msg.type === 'space_call_sfu_token') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession) return; // nur von echten Knoten-Sockets
+      const requestId = msg.requestId != null ? String(msg.requestId) : '';
+      const pending = requestId ? sfuTokenRequests.get(requestId) : null;
+      if (!pending) return; // unbekannt / abgelaufen / schon zugestellt
+      sfuTokenRequests.delete(requestId);
+      if (nodeSession.space_id !== pending.spaceId) return; // fremder Space
+      if (!pending.ws || pending.ws.readyState !== 1) return; // Client weg
+      pending.ws.send(JSON.stringify({
+        type: 'space_call_sfu_token',
+        spaceId: pending.spaceId,
+        requestId,
+        targetId: pending.deviceId, // server-gestempelt, nie vom Knoten
+        ...(msg.error
+          ? { error: String(msg.error) }
+          : { url: msg.url, room: msg.room, token: msg.token }),
+      }));
       return;
     }
 
@@ -23271,6 +23384,71 @@ wss.on('connection', (ws, req) => {
           if (room.size === 0) rooms.delete(roomId);
         }
         roomId = null;
+      }
+      return;
+    }
+
+    // ── Space-Call: SFU-Token-Anfrage (Aufgabe 529) ─────────────────────────
+    //
+    // Ein Teilnehmer will ab dem Mesh→SFU-Übergang über die SFU des eigenen
+    // Haus-Knotens joinen und braucht dafür ein LiveKit-Zugangs-Token. Der
+    // Server relayt die Anfrage an die SFU-Knoten des Space; der Knoten-Daemon
+    // stellt das Token lokal aus (kein Token/Media über fremde Infrastruktur)
+    // und antwortet mit `space_call_sfu_token`, das der Server zurückroutet.
+    //
+    // SICHERHEIT (hart): Die `identity` wird hier SERVER-seitig aus der
+    // authentifizierten Session gestempelt (= verifizierte deviceId); ein vom
+    // Client mitgeschickter Identitäts-Wert wird VERWORFEN. Sonst könnte ein
+    // Client ein SFU-Token auf eine fremde Identität ausstellen lassen
+    // (Spoofing im SFU-Room). Nur ein aktueller Call-Teilnehmer darf anfragen.
+    if (msg.type === 'space_call_sfu_token_request') {
+      const session = wsSessions.get(ws);
+      if (!session) return;
+      const spaceId = String(msg.spaceId ?? '');
+      if (!spaceId) return;
+      const call = spaceCalls.get(spaceId);
+      // Gleiches Gate wie Mute/Kick: ohne aktive Call-Session (diese WS hält den
+      // Teilnehmer) kein SFU-Token.
+      if (!call || call.participants.get(session.device_id) !== ws) return;
+
+      const identity = session.device_id; // server-verifiziert, Client-Wert ignoriert
+      const requestId = (typeof msg.requestId === 'string' || typeof msg.requestId === 'number')
+        ? String(msg.requestId).slice(0, 128)
+        : randomUUID();
+
+      const spaceSfu = getSpaceSfu(spaceId);
+      if (!spaceSfu) {
+        ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId, targetId: identity, error: 'sfu_unavailable' }));
+        return;
+      }
+
+      // Anfrage merken (requestId → anfragender Client), damit die Knoten-Antwort
+      // exakt zurückgeroutet wird (kurze TTL gegen Karteileichen).
+      sfuTokenRequests.set(requestId, { ws, spaceId, deviceId: identity, expires: Date.now() + SFU_TOKEN_REQUEST_TTL_MS });
+
+      // Server-gestempelte Anfrage gezielt an die SFU-Knoten des Space relayen
+      // (nur Knoten mit SFU-Inserat — ein Nicht-SFU-Knoten würde nur absagen).
+      const relayText = JSON.stringify({
+        type: 'space_call_sfu_token_request',
+        spaceId,
+        identity, // server-verifiziert
+        requestId,
+      });
+      let delivered = 0;
+      const nodeSockets = nodeSocketsBySpaceId.get(spaceId);
+      if (nodeSockets) {
+        for (const peer of nodeSockets) {
+          if (peer.readyState !== 1) continue;
+          const ns = wsNodeSessions.get(peer);
+          if (ns && ns.sfu && ns.sfu.url) {
+            try { peer.send(relayText); delivered++; } catch {}
+          }
+        }
+      }
+      if (delivered === 0) {
+        // Race: SFU-Knoten ist zwischen getSpaceSfu und hier weggefallen.
+        sfuTokenRequests.delete(requestId);
+        ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId, targetId: identity, error: 'sfu_unavailable' }));
       }
       return;
     }

@@ -1,0 +1,306 @@
+// Smoke-Test für Aufgabe 529b — Server-Relay-Strecke für SFU-Token + Cap.
+//
+// Aufgabe 529 (Aras-Entscheid 528i): Das Groß-Gruppen-Video läuft über die SFU
+// des EIGENEN Haus-Knotens. Der Signaling-Server relayt die SFU-Token-Anfrage
+// eines Call-Teilnehmers an die SFU-Knoten des Space und routet die Antwort
+// zurück — er stellt selbst KEIN Token aus und sieht keinen Medien-Inhalt.
+//
+// Bringt den Server in einem Sub-Prozess hoch, claimt einen Knoten mit
+// SFU-Inserat und prüft:
+//  1. `space_call_joined` trägt `sfuAvailable`/`sfuThreshold`, sobald ein
+//     SFU-Knoten des Space online ist; ohne Knoten `sfuAvailable:false`.
+//  2. SICHERHEIT: Die an den Knoten relayte `identity` ist IMMER die server-
+//     verifizierte deviceId der Session — ein vom Client mitgeschickter
+//     (gefälschter) Identitäts-Wert wird verworfen (kein SFU-Room-Spoofing).
+//  3. Relay-Round-Trip: Der Knoten antwortet mit `space_call_sfu_token`, der
+//     Server routet es per requestId an genau den anfragenden Client;
+//     `targetId` ist die server-gestempelte identity.
+//  4. Ohne SFU-Knoten: Token-Anfrage → `sfu_unavailable`.
+//  5. CAP: Ohne SFU-Knoten bleibt der Cap bei 8 (9. Joiner → call_full); mit
+//     SFU-Knoten darf der Call über 8 wachsen.
+//
+// Lauf: `node signaling-server/space-call-sfu-token.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+import { online } from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-space-call-sfu-token-smoke.db';
+const TEST_PORT = '33754';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+const JSON_H = { 'Content-Type': 'application/json' };
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let failures = 0;
+async function check(name, fn) {
+  try { await fn(); console.log(`  ✓ ${name}`); }
+  catch (err) { failures++; console.log(`  ✗ ${name}\n      ${err.message}`); }
+}
+function assertTrue(cond, label) { if (!cond) throw new Error(label); }
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function signKey(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
+}
+async function deriveDeviceId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
+}
+function generateToken() {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString('base64url');
+}
+
+// Knoten pairen + claimen — wie space-node-routing.smoke.mjs.
+async function pairAndClaimNode({ spaceId, founder, founderIdentity, label }) {
+  const identity = await generateIdentity();
+  const token = generateToken();
+  const announceTs = Date.now();
+  const announceSig = await signKey(identity.privateKey, `announce|${token}|${announceTs}`);
+  let res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({ token, public_key: identity.publicKeyJwk, label, signature: announceSig, timestamp: announceTs }),
+  });
+  assertTrue(res.status === 200, `announce ${label} → ${res.status}`);
+  const claimTs = Date.now();
+  const claimSig = await signKey(founderIdentity.privateKey, `claim|${token}|${spaceId}|${founder}|${claimTs}`);
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST', headers: { ...JSON_H, 'x-aregoland-id': founder },
+    body: JSON.stringify({ token, space_id: spaceId, scoped_rooms: [], label, claimed_by: founder, signature: claimSig, timestamp: claimTs }),
+  });
+  assertTrue(res.status === 200, `claim ${label} → ${res.status}`);
+  const { node } = await res.json();
+  return { identity, node };
+}
+
+// Simuliert den SFU-Knoten-Daemon: node_auth mit `sfu`-Inserat, lauscht auf
+// relayte `space_call_sfu_token_request` und antwortet mit einem (Fake-)Token.
+// Merkt die relayte `identity` jeder Anfrage für die Spoofing-Prüfung.
+async function startFakeSfuDaemon(identity, node, sfu) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+  const relayedRequests = [];
+  ws.on('message', (raw) => {
+    let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+    if (m.type === 'space_call_sfu_token_request') {
+      relayedRequests.push(m);
+      // Daemon stellt Token auf die (server-gestempelte) identity aus.
+      ws.send(JSON.stringify({
+        type: 'space_call_sfu_token',
+        spaceId: m.spaceId,
+        targetId: m.identity,
+        requestId: m.requestId,
+        url: sfu.url,
+        room: `space-call:${m.spaceId}`,
+        token: `FAKE-TOKEN-FOR-${m.identity}`,
+      }));
+    }
+  });
+  const ts = Date.now();
+  const sig = await signKey(identity.privateKey, `node-auth|${node.id}|${ts}`);
+  ws.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts, signature: sig, sfu }));
+  // node_auth_ok abwarten.
+  await new Promise((r, j) => {
+    const tmo = setTimeout(() => j(new Error('node_auth_ok timeout')), 3000);
+    const on = (raw) => { try { const m = JSON.parse(raw.toString()); if (m.type === 'node_auth_ok') { clearTimeout(tmo); ws.off('message', on); r(); } } catch {} };
+    ws.on('message', on);
+  });
+  return { ws, relayedRequests, close: () => { try { ws.close(); } catch {} } };
+}
+
+// Öffnet eine WS, authentifiziert signiert und joint space-call:<spaceId>.
+function openMember(spaceId, identity) {
+  const ws = new WebSocket(WS_URL);
+  const log = [];
+  let resolveJoin;
+  const handle = {
+    ws, log, identity,
+    send: (obj) => ws.send(JSON.stringify(obj)),
+    received: (type) => log.find(m => m.type === type),
+    joinedMsg: () => log.find(m => m.type === 'space_call_joined'),
+    waitJoined: new Promise(r => { resolveJoin = r; }),
+    close: () => { try { ws.close(); } catch {} },
+  };
+  let joined = false;
+  ws.on('message', (raw) => {
+    let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+    log.push(m);
+    if (m.type === 'auth_ok' && !joined) {
+      joined = true;
+      ws.send(JSON.stringify({ type: 'join', room: `space-call:${spaceId}` }));
+    }
+    if (m.type === 'space_call_joined' || m.type === 'space_call_error') resolveJoin(m);
+  });
+  ws.on('error', () => {});
+  ws.on('open', async () => {
+    const ts = Date.now();
+    ws.send(JSON.stringify({
+      type: 'auth', deviceId: identity.deviceId, timestamp: ts,
+      signature: await signKey(identity.privateKey, `${identity.deviceId}auth${ts}`),
+      publicKeyJwk: identity.publicKeyJwk,
+    }));
+  });
+  return handle;
+}
+
+async function run() {
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const childOutput = [];
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+    }
+  });
+
+  const sockets = [];
+  let daemon = null;
+  try {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      try { const r = await fetch(`${BASE}/api/health`); if (r.ok) break; } catch {}
+      await sleep(100);
+    }
+
+    const founderIdentity = await generateIdentity();
+    const FOUNDER = founderIdentity.deviceId;
+    const SFU_SPACE = 'space-sfu-529b';      // hat einen SFU-Knoten
+    const NOSFU_SPACE = 'space-nosfu-529b';  // kein Knoten
+    const SFU = { url: 'wss://node.example.local:7880', threshold: 6 };
+
+    // Founder online (Server prüft claim-Signaturen gegen den live-Pubkey).
+    sockets.push(await online(TEST_PORT, { id: FOUNDER, jwk: founderIdentity.publicKeyJwk, priv: founderIdentity.privateKey }, { fsk: 18 }));
+
+    const { identity: nodeIdentity, node } = await pairAndClaimNode({ spaceId: SFU_SPACE, founder: FOUNDER, founderIdentity, label: 'sfu-node' });
+
+    // ── 1a. Ohne SFU-Knoten: space_call_joined → sfuAvailable:false ──────────
+    await check('ohne SFU-Knoten: space_call_joined trägt sfuAvailable=false', async () => {
+      const a = openMember(NOSFU_SPACE, await generateIdentity());
+      const jm = await a.waitJoined;
+      assertTrue(jm.type === 'space_call_joined', 'space_call_joined erwartet');
+      assertTrue(jm.sfuAvailable === false, `sfuAvailable=false erwartet, war ${jm.sfuAvailable}`);
+      assertTrue(jm.sfuThreshold === null, `sfuThreshold=null erwartet, war ${jm.sfuThreshold}`);
+      a.close();
+    });
+
+    // ── 4. Ohne SFU-Knoten: Token-Anfrage → sfu_unavailable ─────────────────
+    await check('ohne SFU-Knoten: Token-Anfrage → sfu_unavailable', async () => {
+      const a = openMember(NOSFU_SPACE, await generateIdentity());
+      await a.waitJoined;
+      a.send({ type: 'space_call_sfu_token_request', spaceId: NOSFU_SPACE, requestId: 'r-nosfu' });
+      await sleep(250);
+      const tok = a.received('space_call_sfu_token');
+      assertTrue(!!tok, 'space_call_sfu_token-Antwort erwartet');
+      assertTrue(tok.error === 'sfu_unavailable', `error=sfu_unavailable erwartet, war ${JSON.stringify(tok)}`);
+      a.close();
+    });
+
+    // SFU-Knoten-Daemon hochfahren.
+    daemon = await startFakeSfuDaemon(nodeIdentity, node, SFU);
+    await sleep(150);
+
+    // ── 1b. Mit SFU-Knoten: space_call_joined → sfuAvailable/threshold ──────
+    await check('mit SFU-Knoten: space_call_joined trägt sfuAvailable=true + threshold', async () => {
+      const a = openMember(SFU_SPACE, await generateIdentity());
+      const jm = await a.waitJoined;
+      assertTrue(jm.sfuAvailable === true, `sfuAvailable=true erwartet, war ${jm.sfuAvailable}`);
+      assertTrue(jm.sfuThreshold === SFU.threshold, `sfuThreshold=${SFU.threshold} erwartet, war ${jm.sfuThreshold}`);
+      assertTrue(jm.sfuUrl === SFU.url, `sfuUrl erwartet, war ${jm.sfuUrl}`);
+      a.close();
+    });
+
+    // ── 2+3. Identity-Stempelung + Relay-Round-Trip ─────────────────────────
+    await check('Token-Anfrage: identity server-gestempelt (Spoofing verworfen) + Round-Trip', async () => {
+      const member = await generateIdentity();
+      const a = openMember(SFU_SPACE, member);
+      await a.waitJoined;
+      const before = daemon.relayedRequests.length;
+      // Client schickt eine GEFÄLSCHTE identity mit — muss verworfen werden.
+      a.send({ type: 'space_call_sfu_token_request', spaceId: SFU_SPACE, requestId: 'r-spoof', identity: 'AC-EVIL-FORGED' });
+      await sleep(300);
+      const relayed = daemon.relayedRequests.slice(before);
+      assertTrue(relayed.length === 1, `genau 1 relayte Anfrage erwartet, waren ${relayed.length}`);
+      assertTrue(relayed[0].identity === member.deviceId, `relayte identity muss die Session-deviceId sein, war ${relayed[0].identity}`);
+      assertTrue(relayed[0].identity !== 'AC-EVIL-FORGED', 'gefälschte identity darf NICHT durchgereicht werden');
+      const tok = a.received('space_call_sfu_token');
+      assertTrue(!!tok && !tok.error, `Token-Antwort ohne Fehler erwartet, war ${JSON.stringify(tok)}`);
+      assertTrue(tok.targetId === member.deviceId, `targetId muss server-gestempelte identity sein, war ${tok.targetId}`);
+      assertTrue(tok.url === SFU.url && typeof tok.token === 'string' && tok.token.length > 0, 'url+token erwartet');
+      assertTrue(tok.requestId === 'r-spoof', `requestId zurückgeroutet erwartet, war ${tok.requestId}`);
+      a.close();
+    });
+
+    // ── 5a. Mit SFU-Knoten: Call darf über 8 wachsen ────────────────────────
+    await check('mit SFU-Knoten: 9. Joiner wird aufgenommen (Cap > 8)', async () => {
+      const members = [];
+      for (let i = 0; i < 9; i++) {
+        const m = openMember(SFU_SPACE, await generateIdentity());
+        const jm = await m.waitJoined;
+        members.push(m);
+        assertTrue(jm.type === 'space_call_joined', `Joiner ${i + 1} sollte joinen (SFU aktiv), war ${jm.type}/${jm.error}`);
+      }
+      for (const m of members) m.close();
+      await sleep(200);
+    });
+
+    // ── 5b. Ohne SFU-Knoten: Cap bleibt 8 ───────────────────────────────────
+    await check('ohne SFU-Knoten: 9. Joiner bekommt call_full (Cap = 8)', async () => {
+      const members = [];
+      let ninth = null;
+      for (let i = 0; i < 9; i++) {
+        const m = openMember(NOSFU_SPACE, await generateIdentity());
+        const jm = await m.waitJoined;
+        members.push(m);
+        if (i < 8) assertTrue(jm.type === 'space_call_joined', `Joiner ${i + 1} sollte joinen, war ${jm.type}`);
+        else ninth = jm;
+      }
+      assertTrue(ninth && ninth.type === 'space_call_error' && ninth.error === 'call_full',
+        `9. Joiner → call_full erwartet, war ${JSON.stringify(ninth)}`);
+      for (const m of members) m.close();
+      await sleep(200);
+    });
+
+  } finally {
+    for (const s of sockets) { try { s.close?.(); } catch {} }
+    if (daemon) daemon.close();
+    child.kill('SIGKILL');
+  }
+
+  console.log(failures === 0 ? '\nAlle SFU-Token-Relay-Checks bestanden.' : `\n${failures} Check(s) fehlgeschlagen.`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+run().catch((err) => { console.error(err); process.exit(1); });
