@@ -997,7 +997,7 @@ function StatusActions({
         <div className="text-xs text-red-300 font-semibold">
           {t("spaces.roomTasks.rejectReasonTitle")}
         </div>
-        <input
+        <input aria-label={t("spaces.roomTasks.rejectReasonPlaceholder")}
           type="text"
           value={commentDraft}
           onChange={(e) => onSetCommentDraft(e.target.value)}
@@ -1417,7 +1417,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
         <label className="block text-[11px] text-gray-400 mb-1 font-medium">
           {t("spaces.roomTasks.fieldTitle")}
         </label>
-        <input
+        <input aria-label={t("spaces.roomTasks.fieldTitlePlaceholder")}
           type="text"
           value={form.title}
           onChange={(e) => update("title", e.target.value)}
@@ -1430,7 +1430,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
         <label className="block text-[11px] text-gray-400 mb-1 font-medium">
           {t("spaces.roomTasks.fieldDescription")}
         </label>
-        <textarea
+        <textarea aria-label={t("spaces.roomTasks.fieldDescriptionPlaceholder")}
           value={form.description}
           onChange={(e) => update("description", e.target.value)}
           rows={2}
@@ -1474,7 +1474,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
           <label className="block text-[11px] text-gray-400 mb-1 font-medium">
             {t("spaces.roomTasks.fieldDueDate")}
           </label>
-          <input
+          <input aria-label={t("spaces.roomTasks.fieldDueDate")}
             type="date"
             value={form.dueDate}
             onChange={(e) => update("dueDate", e.target.value)}
@@ -1485,7 +1485,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
           <label className="block text-[11px] text-gray-400 mb-1 font-medium">
             {t("spaces.roomTasks.fieldTags")}
           </label>
-          <input
+          <input aria-label={t("spaces.roomTasks.fieldTagsPlaceholder")}
             type="text"
             value={form.tags}
             onChange={(e) => update("tags", e.target.value)}
@@ -1518,7 +1518,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
             <span className="text-[11px] text-gray-400">
               {t("spaces.roomTasks.recurEvery")}
             </span>
-            <input
+            <input aria-label={t("spaces.roomTasks.recurEvery")}
               type="number"
               min={1}
               value={form.recurInterval}
@@ -1611,7 +1611,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
             <span className="text-xs font-semibold">{t("spaces.roomTasks.fieldReward")}</span>
           </div>
           <div className="flex items-center gap-2">
-            <input
+            <input aria-label={t("spaces.roomTasks.fieldReward")}
               type="number"
               min={0}
               step={1}

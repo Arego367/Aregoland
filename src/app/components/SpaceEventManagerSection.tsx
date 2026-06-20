@@ -396,7 +396,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
         <label className="block text-[11px] text-gray-400 mb-1">
           {t("spaces.events.fieldTitle")}
         </label>
-        <input
+        <input aria-label={t("spaces.events.fieldTitlePlaceholder")}
           type="text"
           value={form.title}
           onChange={(e) => onChange({ ...form, title: e.target.value })}
@@ -409,7 +409,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
           <label className="block text-[11px] text-gray-400 mb-1">
             {t("spaces.events.fieldDate")}
           </label>
-          <input
+          <input aria-label={t("spaces.events.fieldDate")}
             type="date"
             value={form.eventDate}
             onChange={(e) => onChange({ ...form, eventDate: e.target.value })}
@@ -420,7 +420,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
           <label className="block text-[11px] text-gray-400 mb-1">
             {t("spaces.events.fieldTime")}
           </label>
-          <input
+          <input aria-label={t("spaces.events.fieldTime")}
             type="time"
             value={form.eventTime}
             onChange={(e) => onChange({ ...form, eventTime: e.target.value })}
@@ -433,7 +433,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
           <Home size={12} className="text-gray-500" aria-hidden="true" />
           {t("spaces.events.fieldLocation")}
         </label>
-        <input
+        <input aria-label={t("spaces.events.fieldLocationPlaceholder")}
           type="text"
           value={form.eventLocation}
           onChange={(e) => onChange({ ...form, eventLocation: e.target.value })}
@@ -445,7 +445,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
         <label className="block text-[11px] text-gray-400 mb-1">
           {t("spaces.events.fieldDescription")}
         </label>
-        <textarea
+        <textarea aria-label={t("spaces.events.fieldDescriptionPlaceholder")}
           value={form.description}
           onChange={(e) => onChange({ ...form, description: e.target.value })}
           placeholder={t("spaces.events.fieldDescriptionPlaceholder")}

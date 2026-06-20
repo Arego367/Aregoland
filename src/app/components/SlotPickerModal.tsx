@@ -331,7 +331,7 @@ export default function SlotPickerModal({
                 <p className="text-xs text-gray-400">{t("calendar.slotPicker.counterHint")}</p>
                 <div className="flex items-center gap-2">
                   <Calendar size={14} className="text-gray-400 shrink-0" />
-                  <input
+                  <input aria-label={t("calendar.date")}
                     type="date"
                     value={counterDate}
                     onChange={(e) => setCounterDate(e.target.value)}
@@ -340,14 +340,14 @@ export default function SlotPickerModal({
                 </div>
                 <div className="flex items-center gap-2">
                   <Clock size={14} className="text-gray-400 shrink-0" />
-                  <input
+                  <input aria-label={t("calendar.from")}
                     type="time"
                     value={counterStart}
                     onChange={(e) => setCounterStart(e.target.value)}
                     className="flex-1 bg-gray-900 rounded-lg px-2 py-1.5 text-sm text-white outline-none border border-gray-700"
                   />
                   <span className="text-xs text-gray-500">{t("calendar.slotRequest.until")}</span>
-                  <input
+                  <input aria-label={t("calendar.to")}
                     type="time"
                     value={counterEnd}
                     onChange={(e) => setCounterEnd(e.target.value)}

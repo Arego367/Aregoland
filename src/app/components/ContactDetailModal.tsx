@@ -504,7 +504,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        <Crown size={18} className="text-yellow-500 shrink-0" />
                        <span className="text-sm font-medium text-gray-300">{t('contactDetail.creator')}</span>
                      </div>
-                     <input
+                     <input aria-label={t('contactDetail.creatorPlaceholder')}
                        type="text"
                        placeholder={t('contactDetail.creatorPlaceholder')}
                        value={contact.groupCreator || "Du"}
@@ -518,7 +518,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        <Shield size={18} className="text-blue-500 shrink-0" />
                        <span className="text-sm font-medium text-gray-300">{t('contactDetail.admin')}</span>
                      </div>
-                     <input
+                     <input aria-label={t('contactDetail.adminPlaceholder')}
                        type="text"
                        placeholder={t('contactDetail.adminPlaceholder')}
                        value={contact.groupAdmin || "Du"}
@@ -532,7 +532,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        <Briefcase size={18} className="text-gray-400 shrink-0" />
                        <span className="text-sm font-medium text-gray-300">{t('contactDetail.manager')}</span>
                      </div>
-                     <input
+                     <input aria-label={t('contactDetail.addManager')}
                        type="text"
                        placeholder={t('contactDetail.addManager')}
                        value={contact.groupManagers ? contact.groupManagers.join(", ") : ""}

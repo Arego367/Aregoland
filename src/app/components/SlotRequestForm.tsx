@@ -172,7 +172,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                 </button>
               ) : (
                 <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
-                  <input
+                  <input aria-label={t("calendar.slotRequest.searchContact")}
                     type="text"
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
@@ -219,7 +219,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                   <div key={c.id} className="bg-gray-800 rounded-xl p-3 border border-gray-700 space-y-2">
                     <div className="flex items-center gap-2">
                       <Calendar size={14} className="text-gray-400 shrink-0" />
-                      <input
+                      <input aria-label={t("calendar.date")}
                         type="date"
                         value={c.date}
                         onChange={(e) => updateCandidate(c.id, { date: e.target.value })}
@@ -228,14 +228,14 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                     </div>
                     <div className="flex items-center gap-2">
                       <Clock size={14} className="text-gray-400 shrink-0" />
-                      <input
+                      <input aria-label={t("calendar.from")}
                         type="time"
                         value={c.start}
                         onChange={(e) => updateCandidate(c.id, { start: e.target.value })}
                         className="flex-1 bg-gray-900 rounded-lg px-2 py-1.5 text-sm text-white outline-none border border-gray-700"
                       />
                       <span className="text-xs text-gray-500">{t("calendar.slotRequest.until")}</span>
-                      <input
+                      <input aria-label={t("calendar.to")}
                         type="time"
                         value={c.end}
                         onChange={(e) => updateCandidate(c.id, { end: e.target.value })}
@@ -260,7 +260,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
               <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">
                 {t("calendar.slotRequest.note")}
               </label>
-              <textarea
+              <textarea aria-label={t("calendar.slotRequest.notePlaceholder")}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={t("calendar.slotRequest.notePlaceholder")}

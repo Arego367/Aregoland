@@ -98,7 +98,7 @@ export default function WorldListEditor({
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
             {/* Name */}
             <Section title={t("world.fieldName")}>
-              <input
+              <input aria-label={t("world.fieldListNamePlaceholder")}
                 type="text"
                 value={isBuiltin ? builtinName : draft.name}
                 onChange={(e) => update("name", e.target.value)}

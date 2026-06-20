@@ -2280,7 +2280,7 @@ export default function CalendarScreen({
             )}
             <div className="px-4 py-2.5 relative">
               <Search size={16} className="absolute start-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
-              <input
+              <input aria-label={t('calendar.searchPlaceholder')}
                 ref={calSearchRef}
                 type="text"
                 value={calSearchQuery}
@@ -4145,7 +4145,7 @@ function EventFormModal({
   const formBody = (
     <>
         {/* Title */}
-        <input
+        <input aria-label={t('calendar.eventTitle')}
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -4158,7 +4158,7 @@ function EventFormModal({
         <div className="grid grid-cols-3 gap-2 mb-4">
           <div>
             <label className="text-xs text-gray-500 font-bold mb-1 block">{t('calendar.date')}</label>
-            <input
+            <input aria-label={t('calendar.date')}
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
@@ -4167,7 +4167,7 @@ function EventFormModal({
           </div>
           <div>
             <label className="text-xs text-gray-500 font-bold mb-1 block">{t('calendar.time')}</label>
-            <input
+            <input aria-label={t('calendar.time')}
               type="text"
               inputMode="numeric"
               placeholder="hh:mm"
@@ -4184,7 +4184,7 @@ function EventFormModal({
           <div className="relative" ref={endDropdownRef}>
             <label className="text-xs text-gray-500 font-bold mb-1 block">{t('calendar.endTime')}</label>
             <div className="flex items-center">
-              <input
+              <input aria-label={t('calendar.endTime')}
                 type="text"
                 inputMode="numeric"
                 placeholder="hh:mm"
@@ -4297,7 +4297,7 @@ function EventFormModal({
                 </select>
                 {r.preset === 'custom' && (
                   <>
-                    <input
+                    <input aria-label={t('calendar.reminderCustomValue')}
                       type="number"
                       min={1}
                       max={999}
@@ -4379,7 +4379,7 @@ function EventFormModal({
           </div>
           {recurrence === 'custom' && (
             <div className="flex items-center gap-2">
-              <input
+              <input aria-label={t('calendar.recurrenceIntervalValue')}
                 type="number"
                 min={1}
                 max={999}
@@ -4465,7 +4465,7 @@ function EventFormModal({
           </div>
 
           {/* Label name */}
-          <input
+          <input aria-label={t('calendar.labelNamePlaceholder')}
             type="text"
             value={labelText}
             onChange={(e) => setLabelText(e.target.value)}
@@ -4560,7 +4560,7 @@ function EventFormModal({
         )}
 
         {/* Address */}
-        <input
+        <input aria-label={t('calendar.addressOptional')}
           type="text"
           value={address}
           onChange={(e) => setAddress(e.target.value)}
@@ -4569,7 +4569,7 @@ function EventFormModal({
         />
 
         {/* Note */}
-        <textarea
+        <textarea aria-label={t('calendar.noteOptional')}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder={t('calendar.noteOptional')}
@@ -5234,7 +5234,7 @@ function DndSettingsForm({
         {/* Dropdown picker */}
         {pickerOpen && (
           <div className="mt-1 rounded-lg border border-gray-700 bg-gray-900 overflow-hidden max-h-48 flex flex-col">
-            <input
+            <input aria-label={t('calendar.dndContactsPlaceholder')}
               type="text"
               value={pickerSearch}
               onChange={(e) => setPickerSearch(e.target.value)}
@@ -5407,7 +5407,7 @@ function SortableBlockItem({
           {/* Name */}
           <div>
             <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockName')}</label>
-            <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
+            <input aria-label={t('calendar.blockNamePlaceholder')} type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
               placeholder={t('calendar.blockNamePlaceholder')} className={inputClass} />
           </div>
 
@@ -5472,11 +5472,11 @@ function SortableBlockItem({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-xs text-gray-500 mb-1 block">{t('calendar.from')}</label>
-              <input type="time" value={editStart} onChange={(e) => setEditStart(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
+              <input aria-label={t('calendar.from')} type="time" value={editStart} onChange={(e) => setEditStart(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
             </div>
             <div>
               <label className="text-xs text-gray-500 mb-1 block">{t('calendar.to')}</label>
-              <input type="time" value={editEnd} onChange={(e) => setEditEnd(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
+              <input aria-label={t('calendar.to')} type="time" value={editEnd} onChange={(e) => setEditEnd(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
             </div>
           </div>
 
@@ -5501,24 +5501,24 @@ function SortableBlockItem({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferBefore')} (min)</label>
-                    <input type="number" min="0" value={editBufferBefore} onChange={(e) => setEditBufferBefore(e.target.value)}
+                    <input aria-label={t('calendar.bufferBefore')} type="number" min="0" value={editBufferBefore} onChange={(e) => setEditBufferBefore(e.target.value)}
                       placeholder="0" className={inputClass} />
                   </div>
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferName')}</label>
-                    <input type="text" value={editBufferBeforeName} onChange={(e) => setEditBufferBeforeName(e.target.value)}
+                    <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={editBufferBeforeName} onChange={(e) => setEditBufferBeforeName(e.target.value)}
                       placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferAfter')} (min)</label>
-                    <input type="number" min="0" value={editBufferAfter} onChange={(e) => setEditBufferAfter(e.target.value)}
+                    <input aria-label={t('calendar.bufferAfter')} type="number" min="0" value={editBufferAfter} onChange={(e) => setEditBufferAfter(e.target.value)}
                       placeholder="0" className={inputClass} />
                   </div>
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferName')}</label>
-                    <input type="text" value={editBufferAfterName} onChange={(e) => setEditBufferAfterName(e.target.value)}
+                    <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={editBufferAfterName} onChange={(e) => setEditBufferAfterName(e.target.value)}
                       placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
                   </div>
                 </div>
@@ -5583,7 +5583,7 @@ function SortableBlockItem({
                     <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
                       <div>
                         <label className="text-xs text-gray-500 block">{t('calendar.exceptionFrom')}</label>
-                        <input type="date" value={ex.startDate}
+                        <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
                           onChange={(e) => {
                             const next = [...editExceptions];
                             next[idx] = { ...ex, startDate: e.target.value, endDate: ex.endDate < e.target.value ? e.target.value : ex.endDate };
@@ -5593,7 +5593,7 @@ function SortableBlockItem({
                       </div>
                       <div>
                         <label className="text-xs text-gray-500 block">{t('calendar.exceptionTo')}</label>
-                        <input type="date" value={ex.endDate} min={ex.startDate}
+                        <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
                           onChange={(e) => {
                             const next = [...editExceptions];
                             next[idx] = { ...ex, endDate: e.target.value };
@@ -5663,7 +5663,7 @@ function SortableBlockItem({
                       <option value="custom">{t('calendar.remCustom')}</option>
                     </select>
                     {r.preset === 'custom' && (
-                      <input
+                      <input aria-label={t('calendar.reminderCustomValue')}
                         type="number"
                         min={1}
                         value={r.customMinutes ?? 15}
@@ -5843,7 +5843,7 @@ export function TimeBlockEditor({
           {/* Name */}
           <div>
             <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockName')}</label>
-            <input type="text" value={addName} onChange={(e) => setAddName(e.target.value)}
+            <input aria-label={t('calendar.blockNamePlaceholder')} type="text" value={addName} onChange={(e) => setAddName(e.target.value)}
               placeholder={t('calendar.blockNamePlaceholder')}
               className={inputClass} />
           </div>
@@ -5909,11 +5909,11 @@ export function TimeBlockEditor({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-xs text-gray-500 mb-1 block">{t('calendar.from')}</label>
-              <input type="time" value={addStart} onChange={(e) => setAddStart(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
+              <input aria-label={t('calendar.from')} type="time" value={addStart} onChange={(e) => setAddStart(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
             </div>
             <div>
               <label className="text-xs text-gray-500 mb-1 block">{t('calendar.to')}</label>
-              <input type="time" value={addEnd} onChange={(e) => setAddEnd(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
+              <input aria-label={t('calendar.to')} type="time" value={addEnd} onChange={(e) => setAddEnd(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
             </div>
           </div>
 
@@ -5938,24 +5938,24 @@ export function TimeBlockEditor({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferBefore')} (min)</label>
-                    <input type="number" min="0" value={addBufferBefore} onChange={(e) => setAddBufferBefore(e.target.value)}
+                    <input aria-label={t('calendar.bufferBefore')} type="number" min="0" value={addBufferBefore} onChange={(e) => setAddBufferBefore(e.target.value)}
                       placeholder="0" className={inputClass} />
                   </div>
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferName')}</label>
-                    <input type="text" value={addBufferBeforeName} onChange={(e) => setAddBufferBeforeName(e.target.value)}
+                    <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={addBufferBeforeName} onChange={(e) => setAddBufferBeforeName(e.target.value)}
                       placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferAfter')} (min)</label>
-                    <input type="number" min="0" value={addBufferAfter} onChange={(e) => setAddBufferAfter(e.target.value)}
+                    <input aria-label={t('calendar.bufferAfter')} type="number" min="0" value={addBufferAfter} onChange={(e) => setAddBufferAfter(e.target.value)}
                       placeholder="0" className={inputClass} />
                   </div>
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferName')}</label>
-                    <input type="text" value={addBufferAfterName} onChange={(e) => setAddBufferAfterName(e.target.value)}
+                    <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={addBufferAfterName} onChange={(e) => setAddBufferAfterName(e.target.value)}
                       placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
                   </div>
                 </div>
@@ -6019,7 +6019,7 @@ export function TimeBlockEditor({
                     <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
                       <div>
                         <label className="text-xs text-gray-500 block">{t('calendar.exceptionFrom')}</label>
-                        <input type="date" value={ex.startDate}
+                        <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
                           onChange={(e) => {
                             const next = [...addExceptions];
                             next[idx] = { ...ex, startDate: e.target.value, endDate: ex.endDate < e.target.value ? e.target.value : ex.endDate };
@@ -6029,7 +6029,7 @@ export function TimeBlockEditor({
                       </div>
                       <div>
                         <label className="text-xs text-gray-500 block">{t('calendar.exceptionTo')}</label>
-                        <input type="date" value={ex.endDate} min={ex.startDate}
+                        <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
                           onChange={(e) => {
                             const next = [...addExceptions];
                             next[idx] = { ...ex, endDate: e.target.value };
@@ -6099,7 +6099,7 @@ export function TimeBlockEditor({
                       <option value="custom">{t('calendar.remCustom')}</option>
                     </select>
                     {r.preset === 'custom' && (
-                      <input
+                      <input aria-label={t('calendar.reminderCustomValue')}
                         type="number"
                         min={1}
                         value={r.customMinutes ?? 15}
@@ -6272,7 +6272,7 @@ function BirthdayInlineForm({
     <div className="space-y-3">
       <div>
         <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bdName')}</label>
-        <input
+        <input aria-label={t('calendar.bdNamePlaceholder')}
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -6284,7 +6284,7 @@ function BirthdayInlineForm({
 
       <div>
         <label className="text-xs text-gray-500 mb-1 block">{t('calendar.date')}</label>
-        <input
+        <input aria-label={t('calendar.date')}
           type="date"
           value={dateStr}
           onChange={(e) => setDateStr(e.target.value)}
@@ -6309,7 +6309,7 @@ function BirthdayInlineForm({
 
       <div>
         <label className="text-xs text-gray-500 mb-1 block">{t('calendar.noteOptional')}</label>
-        <input
+        <input aria-label={t('calendar.notePlaceholder')}
           type="text"
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -6364,7 +6364,7 @@ function BirthdayInlineForm({
                 ))}
               </select>
               {r.preset === 'custom' && (
-                <input
+                <input aria-label={t('calendar.reminderCustomValue')}
                   type="number"
                   min={1}
                   value={r.customMinutes ?? 60}
@@ -6492,7 +6492,7 @@ function BirthdayImportPanel({
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
-        <input
+        <input aria-label={t('calendar.bdSearchContacts')}
           type="text"
           value={importFilter}
           onChange={(e) => setImportFilter(e.target.value)}
@@ -6901,13 +6901,13 @@ function ConflictModal({
                       {t('calendar.conflictProposeFor', { title: proposeOpenFor.title })}
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <input
+                      <input aria-label={t('calendar.date')}
                         type="date"
                         value={propDate}
                         onChange={(e) => setPropDate(e.target.value)}
                         className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs [color-scheme:dark]"
                       />
-                      <input
+                      <input aria-label={t('calendar.time')}
                         type="text"
                         inputMode="numeric"
                         placeholder="hh:mm"
@@ -6919,7 +6919,7 @@ function ConflictModal({
                         }}
                         className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs tabular-nums"
                       />
-                      <input
+                      <input aria-label={t('calendar.duration')}
                         type="number"
                         min={5}
                         max={1440}
@@ -6929,7 +6929,7 @@ function ConflictModal({
                         className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs tabular-nums"
                       />
                     </div>
-                    <textarea
+                    <textarea aria-label={t('calendar.conflictProposeNote')}
                       value={propNote}
                       onChange={(e) => setPropNote(e.target.value)}
                       placeholder={t('calendar.conflictProposeNote')}
@@ -7180,7 +7180,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                   </div>
                 ) : (
                   <div className="space-y-2 pt-1 border-t border-gray-700">
-                    <textarea
+                    <textarea aria-label={t('calendar.proposal.declinePlaceholder')}
                       value={declineNote}
                       onChange={(e) => setDeclineNote(e.target.value)}
                       placeholder={t('calendar.proposal.declinePlaceholder')}

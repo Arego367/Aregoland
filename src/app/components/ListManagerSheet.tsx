@@ -110,7 +110,7 @@ const ListInlineForm: FC<ListInlineFormProps> = ({
       onKeyDown={handleKey}
       className="rounded-xl border border-gray-700 bg-gray-800/50 p-3 space-y-3"
     >
-      <input
+      <input aria-label={t("day.listPlaceholder")}
         type="text"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
@@ -521,7 +521,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
           </div>
         )}
         <div className="flex items-center gap-2 mt-2">
-          <input
+          <input aria-label={t("day.itemPlaceholder")}
             type="text"
             value={newItem}
             onChange={(e) => setNewItem(e.target.value)}

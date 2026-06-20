@@ -66,7 +66,7 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
         <p className="text-xs text-gray-500 mb-4 leading-relaxed">
           Solange das Konto gesperrt ist, kann niemand auf deine Daten zugreifen — auch du selbst nicht, ohne EUDI-Wallet.
         </p>
-        <input
+        <input aria-label={"EUDI-Hash"}
           type="text"
           value={input}
           onChange={(e) => { setInput(e.target.value); setError(null); }}

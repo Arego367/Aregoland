@@ -4563,7 +4563,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800">
               <div className="px-4 py-2.5 relative">
                 <Search size={16} className="absolute start-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"  aria-hidden="true" />
-                <input
+                <input aria-label={t('spaces.searchPlaceholder')}
                   ref={searchInputRef}
                   type="text"
                   value={searchQuery}
@@ -4738,7 +4738,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* Suchfeld */}
             <div className="relative">
               <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500"  aria-hidden="true" />
-              <input
+              <input aria-label={t('spaces.searchPlaceholder')}
                 type="text"
                 value={discoverSearch}
                 onChange={e => setDiscoverSearch(e.target.value)}
@@ -4964,7 +4964,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* Code-Eingabe */}
             <div className="flex gap-2">
-              <input
+              <input aria-label={t('spaces.scanInputAria')}
                 type="text"
                 value={scanInput}
                 onChange={e => { setScanInput(e.target.value); setInviteScanError(""); }}
@@ -5244,7 +5244,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         ))}
                       </div>
                       <div className="flex items-center gap-2">
-                        <input type="text" value={customTagInput} onChange={e => setCustomTagInput(e.target.value)}
+                        <input aria-label={t('spaces.customTag')} type="text" value={customTagInput} onChange={e => setCustomTagInput(e.target.value)}
                           onKeyDown={e => {
                             if (e.key === "Enter" && customTagInput.trim()) {
                               toggleTag(customTagInput.trim());
@@ -6624,18 +6624,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <div className="flex gap-2">
                                 <div className="flex-1 space-y-1">
                                   <label className="text-xs text-gray-400">{t('spaces.eventDate')}</label>
-                                  <input type="date" value={postEventDate} onChange={e => setPostEventDate(e.target.value)}
+                                  <input aria-label={t('spaces.eventDate')} type="date" value={postEventDate} onChange={e => setPostEventDate(e.target.value)}
                                     className="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-all" />
                                 </div>
                                 <div className="flex-1 space-y-1">
                                   <label className="text-xs text-gray-400">{t('spaces.eventTime')}</label>
-                                  <input type="time" value={postEventTime} onChange={e => setPostEventTime(e.target.value)}
+                                  <input aria-label={t('spaces.eventTime')} type="time" value={postEventTime} onChange={e => setPostEventTime(e.target.value)}
                                     className="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-all" />
                                 </div>
                               </div>
                               <div className="space-y-1">
                                 <label className="text-xs text-gray-400">{t('spaces.eventLocation')}</label>
-                                <input type="text" value={postEventLocation} onChange={e => setPostEventLocation(e.target.value)} placeholder={t('spaces.eventLocationPlaceholder')}
+                                <input aria-label={t('spaces.eventLocation')} type="text" value={postEventLocation} onChange={e => setPostEventLocation(e.target.value)} placeholder={t('spaces.eventLocationPlaceholder')}
                                   className="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-purple-500 transition-all" />
                               </div>
                             </div>
@@ -7241,7 +7241,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               >
                                 <Smile size={18} aria-hidden="true" />
                               </button>
-                              <input
+                              <input aria-label={t('spaces.chatInputPlaceholder')}
                                 type="text"
                                 value={chatInput}
                                 onChange={e => handleChatInputChange(e.target.value)}
@@ -8655,7 +8655,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {/* Beschreibung */}
                           <div className="space-y-1.5">
                             <label className="text-[10px] text-gray-500 px-0.5">Beschreibung</label>
-                            <textarea
+                            <textarea aria-label={t('spaces.descriptionAria')}
                               defaultValue={selectedSpace.description}
                               onBlur={e => {
                                 const val = e.target.value.trim();
@@ -8710,7 +8710,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 })}
                               </div>
                               <div className="flex items-center gap-2">
-                                <input type="text" value={settingsCustomTag} onChange={e => setSettingsCustomTag(e.target.value)}
+                                <input aria-label={t('spaces.customTag')} type="text" value={settingsCustomTag} onChange={e => setSettingsCustomTag(e.target.value)}
                                   onKeyDown={e => {
                                     if (e.key === "Enter" && settingsCustomTag.trim()) {
                                       const current = selectedSpace.tags ?? [];
@@ -8817,7 +8817,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <label className="text-[10px] text-gray-500 px-0.5">{t('spaces.customEmoji_shortcodeLabel')}</label>
                                   <div className="flex items-center gap-1 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-1.5">
                                     <span className="text-gray-500 text-sm">:</span>
-                                    <input
+                                    <input aria-label={t('spaces.customEmoji_shortcodeLabel')}
                                       type="text"
                                       value={newEmojiShortcode}
                                       autoFocus
@@ -9309,7 +9309,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <button onClick={() => { setShowCreateRole(false); setEditingRoleId(null); setNewRoleName(""); setNewRoleColor("#3b82f6"); }} aria-label={t('common.close')} className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><X size={18} aria-hidden="true" /></button>
                           </div>
                           <div className="flex items-center gap-2">
-                            <input type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
+                            <input aria-label={t('spaces.roleColorAria')} type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
                               className="w-8 h-8 rounded-lg border border-gray-700 cursor-pointer bg-transparent" />
                             <input type="text" value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder={t('spaces.roleNamePlaceholder')} aria-label={t('spaces.roleNamePlaceholder')} autoFocus
                               aria-invalid={!!roleNameError} aria-describedby={roleNameError ? "role-name-error" : undefined}
@@ -9925,7 +9925,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {/* Custom TTL */}
                               {inviteTtlId === "custom" && (
                                 <div className="flex items-center gap-2">
-                                  <input type="number" min={1} max={customTtlUnit === "hours" ? 720 : 365}
+                                  <input aria-label={t('spaces.customTtlAria')} type="number" min={1} max={customTtlUnit === "hours" ? 720 : 365}
                                     value={customTtlValue} onChange={e => setCustomTtlValue(e.target.value)}
                                     onBlur={() => regenerateInvite(undefined, "custom")}
                                     className="w-20 bg-gray-800/50 border border-gray-700 rounded-xl px-2 py-2 text-xs text-white text-center focus:outline-none focus:border-blue-500 transition-all" />
@@ -10102,22 +10102,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {/* Institutions-Felder */}
                                 <div className="space-y-1">
                                   <label className="text-[11px] text-gray-500">{t('spaces.fskInstitution')}</label>
-                                  <input type="text" value={fskAntragInstitution} onChange={e => setFskAntragInstitution(e.target.value)} placeholder={t('spaces.fskInstitutionPlaceholder')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                  <input aria-label={t('spaces.fskInstitution')} type="text" value={fskAntragInstitution} onChange={e => setFskAntragInstitution(e.target.value)} placeholder={t('spaces.fskInstitutionPlaceholder')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
                                 </div>
 
                                 <div className="space-y-1">
                                   <label className="text-[11px] text-gray-500">{t('spaces.fskWebsite')}</label>
-                                  <input type="url" value={fskAntragWebsite} onChange={e => setFskAntragWebsite(e.target.value)} placeholder="https://..." className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                  <input aria-label={t('spaces.fskWebsite')} type="url" value={fskAntragWebsite} onChange={e => setFskAntragWebsite(e.target.value)} placeholder="https://..." className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
                                 </div>
 
                                 <div className="space-y-1">
                                   <label className="text-[11px] text-gray-500">{t('spaces.fskEmail')}</label>
-                                  <input type="email" value={fskAntragEmail} onChange={e => setFskAntragEmail(e.target.value)} placeholder="kontakt@institution.de" className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                  <input aria-label={t('spaces.fskEmail')} type="email" value={fskAntragEmail} onChange={e => setFskAntragEmail(e.target.value)} placeholder="kontakt@institution.de" className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
                                 </div>
 
                                 <div className="space-y-1">
                                   <label className="text-[11px] text-gray-500">{t('spaces.protectionJustification')}</label>
-                                  <textarea value={protectionJustification} onChange={e => setProtectionJustification(e.target.value)} placeholder={t('spaces.protectionJustificationPlaceholder')} rows={3} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none" />
+                                  <textarea aria-label={t('spaces.protectionJustification')} value={protectionJustification} onChange={e => setProtectionJustification(e.target.value)} placeholder={t('spaces.protectionJustificationPlaceholder')} rows={3} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none" />
                                 </div>
 
                                 <Button
@@ -10587,7 +10587,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                           <div className="pt-2 border-t border-gray-700/50 space-y-2">
                             <label className="block text-xs text-gray-400">{t('spaces.heirsDaysLabel')}</label>
-                            <input
+                            <input aria-label={t('spaces.heirsDaysLabel')}
                               type="number"
                               min={1}
                               max={3650}
@@ -11083,19 +11083,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div className="space-y-3">
                                   <div>
                                     <label className="text-xs text-gray-400 mb-1 block">{t('spaces.schoolHolidayName')}</label>
-                                    <input value={hdTitle} onChange={e => setHdTitle(e.target.value)}
+                                    <input aria-label={t('spaces.schoolHolidayName')} value={hdTitle} onChange={e => setHdTitle(e.target.value)}
                                       placeholder={t('spaces.schoolHolidayNamePlaceholder')}
                                       className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none" />
                                   </div>
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
                                       <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableStart')}</label>
-                                      <input type="date" value={hdStart} onChange={e => { setHdStart(e.target.value); setHdError(""); }}
+                                      <input aria-label={t('spaces.timetableStart')} type="date" value={hdStart} onChange={e => { setHdStart(e.target.value); setHdError(""); }}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                     <div>
                                       <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableEnd')}</label>
-                                      <input type="date" value={hdEnd} onChange={e => { setHdEnd(e.target.value); setHdError(""); }}
+                                      <input aria-label={t('spaces.timetableEnd')} type="date" value={hdEnd} onChange={e => { setHdEnd(e.target.value); setHdError(""); }}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                   </div>
@@ -11256,12 +11256,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
                                       <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.timetableStart')}</label>
-                                      <input type="time" value={csOgsStart} onChange={e => setCsOgsStart(e.target.value)}
+                                      <input aria-label={t('spaces.timetableStart')} type="time" value={csOgsStart} onChange={e => setCsOgsStart(e.target.value)}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                     <div>
                                       <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.timetableEnd')}</label>
-                                      <input type="time" value={csOgsEnd} onChange={e => setCsOgsEnd(e.target.value)}
+                                      <input aria-label={t('spaces.timetableEnd')} type="time" value={csOgsEnd} onChange={e => setCsOgsEnd(e.target.value)}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                   </div>
@@ -11269,12 +11269,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
                                       <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.timetableStart')}</label>
-                                      <input type="time" value={csHortStart} onChange={e => setCsHortStart(e.target.value)}
+                                      <input aria-label={t('spaces.timetableStart')} type="time" value={csHortStart} onChange={e => setCsHortStart(e.target.value)}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                     <div>
                                       <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.timetableEnd')}</label>
-                                      <input type="time" value={csHortEnd} onChange={e => setCsHortEnd(e.target.value)}
+                                      <input aria-label={t('spaces.timetableEnd')} type="time" value={csHortEnd} onChange={e => setCsHortEnd(e.target.value)}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                   </div>
@@ -11282,18 +11282,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
                                       <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.childScheduleBusArrival')}</label>
-                                      <input type="time" value={csBusArr} onChange={e => setCsBusArr(e.target.value)}
+                                      <input aria-label={t('spaces.childScheduleBusArrival')} type="time" value={csBusArr} onChange={e => setCsBusArr(e.target.value)}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                     <div>
                                       <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.childScheduleBusDeparture')}</label>
-                                      <input type="time" value={csBusDep} onChange={e => setCsBusDep(e.target.value)}
+                                      <input aria-label={t('spaces.childScheduleBusDeparture')} type="time" value={csBusDep} onChange={e => setCsBusDep(e.target.value)}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                   </div>
                                   <div>
                                     <label className="text-xs text-gray-400 mb-1 block">{t('spaces.childScheduleNotes')}</label>
-                                    <input value={csNotes} onChange={e => setCsNotes(e.target.value)}
+                                    <input aria-label={t('spaces.childScheduleNotes')} value={csNotes} onChange={e => setCsNotes(e.target.value)}
                                       placeholder={t('spaces.childScheduleNotesPlaceholder')}
                                       className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none" />
                                   </div>
@@ -11480,7 +11480,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="space-y-3">
                             <div>
                               <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableSubject')}</label>
-                              <input
+                              <input aria-label={t('spaces.timetableSubject')}
                                 value={ttSubject} onChange={e => setTtSubject(e.target.value)}
                                 placeholder={t('spaces.timetableSubjectPlaceholder')}
                                 className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
@@ -11489,7 +11489,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="grid grid-cols-2 gap-3">
                               <div>
                                 <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableTeacher')}</label>
-                                <input
+                                <input aria-label={t('spaces.timetableTeacher')}
                                   value={ttTeacher} onChange={e => setTtTeacher(e.target.value)}
                                   placeholder={t('spaces.timetableTeacherPlaceholder')}
                                   className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
@@ -11497,7 +11497,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                               <div>
                                 <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableRoom')}</label>
-                                <input
+                                <input aria-label={t('spaces.timetableRoom')}
                                   value={ttRoom} onChange={e => setTtRoom(e.target.value)}
                                   placeholder={t('spaces.timetableRoomPlaceholder')}
                                   className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
@@ -11507,14 +11507,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="grid grid-cols-2 gap-3">
                               <div>
                                 <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableStart')}</label>
-                                <input
+                                <input aria-label={t('spaces.timetableStart')}
                                   type="time" value={ttStart} onChange={e => setTtStart(e.target.value)}
                                   className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
                                 />
                               </div>
                               <div>
                                 <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableEnd')}</label>
-                                <input
+                                <input aria-label={t('spaces.timetableEnd')}
                                   type="time" value={ttEnd} onChange={e => setTtEnd(e.target.value)}
                                   className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
                                 />
@@ -11549,7 +11549,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <div className="grid grid-cols-2 gap-3">
                                 <div>
                                   <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableSubTeacher')}</label>
-                                  <input
+                                  <input aria-label={t('spaces.timetableSubTeacher')}
                                     value={ttSubTeacher} onChange={e => setTtSubTeacher(e.target.value)}
                                     placeholder={t('spaces.timetableSubTeacherPlaceholder')}
                                     className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-orange-500 focus:outline-none"
@@ -11557,7 +11557,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </div>
                                 <div>
                                   <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableSubRoom')}</label>
-                                  <input
+                                  <input aria-label={t('spaces.timetableSubRoom')}
                                     value={ttSubRoom} onChange={e => setTtSubRoom(e.target.value)}
                                     placeholder={t('spaces.timetableRoomPlaceholder')}
                                     className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-orange-500 focus:outline-none"
@@ -11570,7 +11570,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {ttStatus !== "normal" && (
                               <div>
                                 <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableStatusNote')}</label>
-                                <input
+                                <input aria-label={t('spaces.timetableStatusNote')}
                                   value={ttNote} onChange={e => setTtNote(e.target.value)}
                                   placeholder={t('spaces.timetableStatusNotePlaceholder')}
                                   className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
@@ -11742,13 +11742,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="space-y-3">
                   <p className="text-sm text-gray-400">{t("spaces.absenceConfirm")}</p>
                   {absenceType === "other" && (
-                    <input
+                    <input aria-label={t('spaces.absenceLabelPlaceholder')}
                       type="text" value={absenceLabel} onChange={e => setAbsenceLabel(e.target.value)}
                       placeholder={t("spaces.absenceLabelPlaceholder")}
                       className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-orange-500"
                     />
                   )}
-                  <textarea
+                  <textarea aria-label={t('spaces.absenceNotePlaceholder')}
                     value={absenceNote} onChange={e => setAbsenceNote(e.target.value)}
                     placeholder={t("spaces.absenceNotePlaceholder")} rows={2}
                     className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-orange-500 resize-none"
@@ -11807,12 +11807,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="flex gap-2">
                       <div className="flex-1">
                         <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.absenceFrom")}</label>
-                        <input type="date" value={absenceStartDate} onChange={e => setAbsenceStartDate(e.target.value)}
+                        <input aria-label={t('spaces.absenceFrom')} type="date" value={absenceStartDate} onChange={e => setAbsenceStartDate(e.target.value)}
                           className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-orange-500" />
                       </div>
                       <div className="flex-1">
                         <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.absenceTo")}</label>
-                        <input type="date" value={absenceEndDate} min={absenceStartDate} onChange={e => setAbsenceEndDate(e.target.value)}
+                        <input aria-label={t('spaces.absenceTo')} type="date" value={absenceEndDate} min={absenceStartDate} onChange={e => setAbsenceEndDate(e.target.value)}
                           className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-orange-500" />
                       </div>
                     </div>
@@ -11832,13 +11832,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="flex justify-between"><span className="text-gray-500">{t("spaces.absencePeriodLabel")}</span><span className="text-white font-medium">{absenceRangeMode === "today" ? t("spaces.absenceToday") : `${absenceStartDate} – ${absenceEndDate || "?"}`}</span></div>
                   </div>
                   {absenceType === "other" && (
-                    <input
+                    <input aria-label={t('spaces.absenceLabelPlaceholder')}
                       type="text" value={absenceLabel} onChange={e => setAbsenceLabel(e.target.value)}
                       placeholder={t("spaces.absenceLabelPlaceholder")}
                       className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-orange-500"
                     />
                   )}
-                  <textarea
+                  <textarea aria-label={t('spaces.absenceNotePlaceholder')}
                     value={absenceNote} onChange={e => setAbsenceNote(e.target.value)}
                     placeholder={t("spaces.absenceNotePlaceholder")} rows={2}
                     className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-orange-500 resize-none"
@@ -11887,7 +11887,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <p className="text-sm text-gray-400">{t("spaces.bookingStepTitleDate")}</p>
                   <div>
                     <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.bookingTemplateTitle")}</label>
-                    <input
+                    <input aria-label={t('spaces.bookingTemplateTitle')}
                       type="text" value={bookingTitle} onChange={e => setBookingTitle(e.target.value)}
                       placeholder={t("spaces.bookingTitlePlaceholder")}
                       className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500"
@@ -11895,7 +11895,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
                   <div>
                     <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.bookingDateLabel")}</label>
-                    <input
+                    <input aria-label={t('spaces.bookingDateLabel')}
                       type="date" value={bookingDate} onChange={e => setBookingDate(e.target.value)}
                       className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500"
                     />
@@ -11916,14 +11916,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div className="flex gap-2">
                     <div className="flex-1">
                       <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.bookingStartTime")}</label>
-                      <input
+                      <input aria-label={t('spaces.bookingStartTime')}
                         type="time" value={bookingStartTime} onChange={e => setBookingStartTime(e.target.value)}
                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500"
                       />
                     </div>
                     <div className="flex-1">
                       <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.bookingEndTime")}</label>
-                      <input
+                      <input aria-label={t('spaces.bookingEndTime')}
                         type="time" value={bookingEndTime} onChange={e => setBookingEndTime(e.target.value)}
                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500"
                       />
@@ -12167,7 +12167,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <label className="text-[10px] text-gray-500 block">{t("spaces.bookingPreferredTimes")}</label>
                 {bookingReqTimes.map((time, i) => (
                   <div key={i} className="flex gap-2 items-center">
-                    <input
+                    <input aria-label={t('spaces.bookingPreferredTimes')}
                       type="text" value={time}
                       onChange={e => {
                         const updated = [...bookingReqTimes];
@@ -12193,7 +12193,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {/* Message */}
               <div>
                 <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.bookingRequestMessage")}</label>
-                <textarea
+                <textarea aria-label={t('spaces.bookingRequestMessage')}
                   value={bookingReqMessage} onChange={e => setBookingReqMessage(e.target.value)}
                   placeholder={t("spaces.bookingRequestMsgPlaceholder")} rows={3}
                   className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 resize-none"
@@ -12584,7 +12584,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div>
                   <label className="text-[10px] text-gray-500 mb-1 block uppercase tracking-wider">{t('spaces.reportNote')}</label>
-                  <textarea
+                  <textarea aria-label={t('spaces.reportNote')}
                     value={reportNote}
                     onChange={e => setReportNote(e.target.value)}
                     placeholder={t('spaces.reportNotePlaceholder')}
@@ -12728,7 +12728,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               <div>
                 <label className="text-[10px] text-gray-500 mb-1 block uppercase tracking-wider">{t('spaces.softBlockReasonLabel')}</label>
-                <textarea
+                <textarea aria-label={t('spaces.softBlockReasonLabel')}
                   value={softBlockReason}
                   onChange={e => setSoftBlockReason(e.target.value)}
                   placeholder={t('spaces.softBlockReasonPlaceholder')}
@@ -12819,7 +12819,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               <div>
                 <label className="text-[10px] text-gray-500 mb-1 block uppercase tracking-wider">{t('spaces.permanentBanReasonLabel')}</label>
-                <textarea
+                <textarea aria-label={t('spaces.permanentBanReasonLabel')}
                   value={permanentBanReason}
                   onChange={e => setPermanentBanReason(e.target.value)}
                   placeholder={t('spaces.permanentBanReasonPlaceholder')}
@@ -12922,7 +12922,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <label className="text-[11px] text-gray-500">{t('spaces.publicUrlSlugLabel')}</label>
                 <div className="flex items-center gap-2 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 focus-within:border-blue-500 transition-all">
                   <span className="text-xs text-gray-500 font-mono">aregoland.eu/</span>
-                  <input
+                  <input aria-label={t('spaces.publicUrlSlugLabel')}
                     type="text"
                     value={urlSlug}
                     onChange={e => setUrlSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
@@ -12947,7 +12947,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-gray-500">{t('spaces.publicUrlNameLabel')}</label>
-                  <input
+                  <input aria-label={t('spaces.publicUrlNameLabel')}
                     type="text" value={urlName} onChange={e => setUrlName(e.target.value)}
                     placeholder={t('spaces.publicUrlNamePlaceholder')}
                     className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
@@ -12956,7 +12956,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-gray-500">{t('spaces.publicUrlStreetLabel')}</label>
-                  <input
+                  <input aria-label={t('spaces.publicUrlStreetLabel')}
                     type="text" value={urlStreet} onChange={e => setUrlStreet(e.target.value)}
                     placeholder={t('spaces.publicUrlStreetPlaceholder')}
                     className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
@@ -12966,7 +12966,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="grid grid-cols-3 gap-2">
                   <div className="space-y-1">
                     <label className="text-[11px] text-gray-500">{t('spaces.publicUrlPlzLabel')}</label>
-                    <input
+                    <input aria-label={t('spaces.publicUrlPlzLabel')}
                       type="text" value={urlPlz} onChange={e => setUrlPlz(e.target.value)}
                       placeholder="12345"
                       className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
@@ -12974,7 +12974,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
                   <div className="space-y-1 col-span-2">
                     <label className="text-[11px] text-gray-500">{t('spaces.publicUrlCityLabel')}</label>
-                    <input
+                    <input aria-label={t('spaces.publicUrlCityLabel')}
                       type="text" value={urlCity} onChange={e => setUrlCity(e.target.value)}
                       placeholder={t('spaces.publicUrlCityPlaceholder')}
                       className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
@@ -12984,7 +12984,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-gray-500">{t('spaces.publicUrlCountryLabel')}</label>
-                  <input
+                  <input aria-label={t('spaces.publicUrlCountryLabel')}
                     type="text" value={urlCountry} onChange={e => setUrlCountry(e.target.value)}
                     placeholder="Deutschland"
                     className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
@@ -12993,7 +12993,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-gray-500">{t('spaces.publicUrlContactLabel')}</label>
-                  <input
+                  <input aria-label={t('spaces.publicUrlContactLabel')}
                     type="text" value={urlContact} onChange={e => setUrlContact(e.target.value)}
                     placeholder={t('spaces.publicUrlContactPlaceholder')}
                     className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
@@ -13004,7 +13004,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               <div className="space-y-1 pt-2 border-t border-gray-700/50">
                 <label className="text-[11px] text-gray-500">{t('spaces.publicUrlNotesLabel')}</label>
-                <textarea
+                <textarea aria-label={t('spaces.publicUrlNotesLabel')}
                   value={urlNotes} onChange={e => setUrlNotes(e.target.value)}
                   placeholder={t('spaces.publicUrlNotesPlaceholder')}
                   rows={3}
@@ -13138,7 +13138,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-gray-500">{t('spaces.createRoomName')}</label>
-                  <input
+                  <input aria-label={t('spaces.createRoomName')}
                     type="text"
                     value={roomName}
                     onChange={e => setRoomName(e.target.value)}

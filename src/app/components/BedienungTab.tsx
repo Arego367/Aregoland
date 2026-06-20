@@ -154,7 +154,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
         <div className="p-4 max-w-lg mx-auto space-y-4">
           <div className="relative">
             <Search size={18} aria-hidden="true" className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
-            <input
+            <input aria-label={t("help.bedienung.searchPlaceholder")}
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

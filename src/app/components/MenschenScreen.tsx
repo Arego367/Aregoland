@@ -1026,7 +1026,7 @@ function NewGroupModal({
         <label htmlFor={nameInputId} className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
           {t("menschen.newGroup.nameLabel")}
         </label>
-        <input
+        <input aria-label={t("menschen.newGroup.namePlaceholder")}
           id={nameInputId}
           value={name}
           onChange={(e) => setName(e.target.value)}

@@ -112,7 +112,7 @@ export default function WorldFilterEditor({
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
             {/* Name */}
             <Section title={t("world.fieldName")}>
-              <input
+              <input aria-label={t("world.fieldNamePlaceholder")}
                 type="text"
                 value={draft.name}
                 onChange={(e) => update("name", e.target.value)}
@@ -253,7 +253,7 @@ export default function WorldFilterEditor({
                   className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"
                   aria-hidden="true"
                 />
-                <input
+                <input aria-label={t("world.fieldShowsSearch")}
                   type="search"
                   value={showQuery}
                   onChange={(e) => setShowQuery(e.target.value)}
@@ -358,7 +358,7 @@ export default function WorldFilterEditor({
 
             {/* Schlüsselwörter */}
             <Section title={t("world.fieldHideKeywords")}>
-              <input
+              <input aria-label={t("world.fieldHideKeywordsPlaceholder")}
                 type="text"
                 value={draft.hideKeywords.join(", ")}
                 onChange={(e) =>

@@ -255,14 +255,14 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
             <SettingsCard className="space-y-3">
               <p className="text-xs text-fg-muted">{t('settings.backupEncryptionDesc')}</p>
               <div className="space-y-2">
-                <input
+                <input aria-label={t('settings.backupPasswordPlaceholder')}
                   type="password"
                   value={password}
                   onChange={e => { setPassword(e.target.value); setPasswordError(''); }}
                   placeholder={t('settings.backupPasswordPlaceholder')}
                   className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus:border-accent"
                 />
-                <input
+                <input aria-label={t('settings.backupPasswordConfirm')}
                   type="password"
                   value={passwordConfirm}
                   onChange={e => { setPasswordConfirm(e.target.value); setPasswordError(''); }}
@@ -483,7 +483,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
 
                   <div className="space-y-1">
                     <label className="text-xs text-fg-muted">{t('settings.backupImportEnterAregolandId')}</label>
-                    <input
+                    <input aria-label={t('settings.backupImportEnterAregolandId')}
                       type="text"
                       value={importDeviceId}
                       onChange={e => setImportDeviceId(e.target.value)}
@@ -496,7 +496,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                     <label className="text-xs text-fg-muted">
                       {importFile.encryptionMethod === 'eudi' ? t('settings.backupImportEnterEudi') : t('settings.backupImportEnterPassword')}
                     </label>
-                    <input
+                    <input aria-label={importFile.encryptionMethod === 'eudi' ? t('settings.backupImportEnterEudi') : t('settings.backupImportEnterPassword')}
                       type={importFile.encryptionMethod === 'eudi' ? 'text' : 'password'}
                       value={importKey}
                       onChange={e => { setImportKey(e.target.value); setImportError(''); }}

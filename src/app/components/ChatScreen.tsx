@@ -1391,7 +1391,7 @@ export default function ChatScreen({
           >
             <div className="px-4 py-2 flex items-center gap-2">
               <Search size={18} className="text-gray-500 shrink-0" />
-              <input
+              <input aria-label={"Im Chat suchen"}
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
@@ -1810,7 +1810,7 @@ export default function ChatScreen({
                 >
                   <Smile size={24} aria-hidden="true" />
                 </button>
-                <textarea
+                <textarea aria-label={"Nachricht schreiben"}
                   ref={textareaRef}
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}

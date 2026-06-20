@@ -1216,7 +1216,7 @@ function FromSpacesSection({
                     <div className="text-xs text-red-300 font-semibold">
                       {t("spaces.roomTasks.rejectReasonTitle")}
                     </div>
-                    <input
+                    <input aria-label={t("spaces.roomTasks.rejectReasonPlaceholder")}
                       type="text"
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
@@ -1741,7 +1741,7 @@ function ContainerBubble({
                 adding ? (
                   <div className="flex items-center gap-2 px-2 py-1.5">
                     <div className="w-4 h-4 rounded border-2 border-gray-600 shrink-0" />
-                    <input
+                    <input aria-label={t("day.itemPlaceholder")}
                       autoFocus
                       value={itemDraft}
                       onChange={(e) => setItemDraft(e.target.value)}

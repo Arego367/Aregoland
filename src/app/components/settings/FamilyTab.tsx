@@ -1267,15 +1267,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <SettingsCard className="space-y-3">
                 <div className="flex items-center gap-2 mb-1"><Pencil size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">{t('profile.personalData')}</h3></div>
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="text" value={childFirstName} onChange={e => setChildFirstName(e.target.value)} placeholder={t('settings.childFirstName')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
-                  <input type="text" value={childLastName} onChange={e => setChildLastName(e.target.value)} placeholder={t('settings.childLastName')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                  <input aria-label={t('settings.childFirstName')} type="text" value={childFirstName} onChange={e => setChildFirstName(e.target.value)} placeholder={t('settings.childFirstName')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                  <input aria-label={t('settings.childLastName')} type="text" value={childLastName} onChange={e => setChildLastName(e.target.value)} placeholder={t('settings.childLastName')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                 </div>
                 <div className="flex items-center gap-2">
-                  <input type="text" value={childNickname} onChange={e => setChildNickname(e.target.value)} placeholder={t('settings.childNickname')} readOnly={isFsk16Plus} className={`flex-1 bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent ${isFsk16Plus ? 'opacity-60 cursor-not-allowed' : ''}`} />
+                  <input aria-label={t('settings.childNickname')} type="text" value={childNickname} onChange={e => setChildNickname(e.target.value)} placeholder={t('settings.childNickname')} readOnly={isFsk16Plus} className={`flex-1 bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent ${isFsk16Plus ? 'opacity-60 cursor-not-allowed' : ''}`} />
                   {isFsk16Plus && <Lock size={14} className="text-warning shrink-0" />}
                 </div>
                 {isFsk16Plus && <p className="text-[10px] text-warning">Spitzname wird ab FSK 16 vom Kind selbst verwaltet</p>}
-                <input type="text" value={childStatus} onChange={e => setChildStatus(e.target.value)} placeholder={t('profile.statusPlaceholder')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                <input aria-label={t('profile.statusPlaceholder')} type="text" value={childStatus} onChange={e => setChildStatus(e.target.value)} placeholder={t('profile.statusPlaceholder')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
               </SettingsCard>
 
               {/* Adressen */}
@@ -1288,12 +1288,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label="Adresse entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <input type="text" value={addr.street} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: e.target.value } : a))} placeholder="Stra\u00dfe" className="col-span-2 bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
-                      <input type="text" value={addr.houseNumber} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, houseNumber: e.target.value } : a))} placeholder="Nr." className="bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                      <input aria-label={t('profile.street')} type="text" value={addr.street} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: e.target.value } : a))} placeholder="Stra\u00dfe" className="col-span-2 bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                      <input aria-label={t('profile.houseNumber')} type="text" value={addr.houseNumber} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, houseNumber: e.target.value } : a))} placeholder="Nr." className="bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <input type="text" value={addr.zipCode} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, zipCode: e.target.value } : a))} placeholder="PLZ" className="bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
-                      <input type="text" value={addr.city} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, city: e.target.value } : a))} placeholder="Stadt" className="col-span-2 bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                      <input aria-label={t('profile.zip')} type="text" value={addr.zipCode} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, zipCode: e.target.value } : a))} placeholder="PLZ" className="bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                      <input aria-label={t('profile.city')} type="text" value={addr.city} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, city: e.target.value } : a))} placeholder="Stadt" className="col-span-2 bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                     </div>
                   </div>
                 ))}
@@ -1308,8 +1308,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 {isFsk16Plus && <p className="text-[10px] text-warning">Ab FSK 16 wird Social Media vom Kind selbst verwaltet</p>}
                 {childSocialLinks.map((link, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <input type="text" value={link.platform} readOnly className="w-20 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg-muted" />
-                    <input type="text" value={link.username} onChange={e => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: e.target.value } : l)); }} readOnly={isFsk16Plus} placeholder="@username" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                    <input aria-label={t('settings.familySocialPlatform')} type="text" value={link.platform} readOnly className="w-20 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg-muted" />
+                    <input aria-label={t('settings.familySocialUsername')} type="text" value={link.username} onChange={e => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: e.target.value } : l)); }} readOnly={isFsk16Plus} placeholder="@username" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                     {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label="Social-Media-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
@@ -1325,7 +1325,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     <select value={entry.type} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, type: e.target.value } : c)); }} disabled={isFsk16Plus} className="w-20 bg-surface-2 border border-line rounded-lg px-1 py-2 text-xs text-fg-muted">
                       <option value="phone">Telefon</option><option value="mobile">Handy</option><option value="email">E-Mail</option>
                     </select>
-                    <input type="text" value={entry.value} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: e.target.value } : c)); }} readOnly={isFsk16Plus} placeholder="Wert" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                    <input aria-label={t('settings.familyContactValue')} type="text" value={entry.value} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: e.target.value } : c)); }} readOnly={isFsk16Plus} placeholder="Wert" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                     {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label="Kontakt-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}

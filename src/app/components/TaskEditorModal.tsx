@@ -432,7 +432,7 @@ export default function TaskEditorModal({
                 aria-label={`Farbe ${c.id}`}
               />
             ))}
-            <input
+            <input aria-label={t("day.editorCustomColorAria")}
               type="color"
               value={color.startsWith("#") ? color : "#3b82f6"}
               onChange={(e) => setColor(e.target.value)}
@@ -496,7 +496,7 @@ export default function TaskEditorModal({
             {effectiveRecurFreq !== 'NONE' && (
               <div className="flex items-center gap-1">
                 <span className="text-xs text-gray-400">{t("day.editorRecurEvery")}</span>
-                <input
+                <input aria-label={t("day.editorRecurEvery")}
                   type="number"
                   min={1}
                   value={recurInterval}
@@ -591,7 +591,7 @@ export default function TaskEditorModal({
               <div className="flex items-center gap-2">
                 {trigger.mode === 'COUNT' ? (
                   <>
-                    <input
+                    <input aria-label={t("day.editorTriggerCountLabel")}
                       type="number"
                       min={1}
                       value={trigger.threshold}
@@ -610,7 +610,7 @@ export default function TaskEditorModal({
                   </>
                 ) : (
                   <>
-                    <input
+                    <input aria-label={t("day.editorTriggerDaysLabel")}
                       type="number"
                       min={1}
                       value={trigger.intervalDays}
@@ -779,7 +779,7 @@ export default function TaskEditorModal({
             )}
             {!readOnly && onAddSubtask && (
               <div className="flex items-center gap-2">
-                <input
+                <input aria-label={t("day.editorSubtaskPlaceholder")}
                   type="text"
                   value={subDraft}
                   onChange={(e) => setSubDraft(e.target.value)}

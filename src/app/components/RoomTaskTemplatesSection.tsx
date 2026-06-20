@@ -432,7 +432,7 @@ function TemplateFormCard({
         <label className="text-[11px] text-gray-400 block mb-1">
           {t("spaces.taskTemplates.name")}
         </label>
-        <input
+        <input aria-label={t("spaces.taskTemplates.namePlaceholder")}
           type="text"
           value={form.name}
           onChange={(e) => onChange({ ...form, name: e.target.value })}
@@ -445,7 +445,7 @@ function TemplateFormCard({
         <label className="text-[11px] text-gray-400 block mb-1">
           {t("spaces.taskTemplates.description")}
         </label>
-        <textarea
+        <textarea aria-label={t("spaces.taskTemplates.descriptionPlaceholder")}
           value={form.description}
           onChange={(e) => onChange({ ...form, description: e.target.value })}
           placeholder={t("spaces.taskTemplates.descriptionPlaceholder")}
@@ -465,14 +465,14 @@ function TemplateFormCard({
           >
             <div className="flex items-start gap-2">
               <div className="flex-1 min-w-0 space-y-2">
-                <input
+                <input aria-label={t("spaces.taskTemplates.itemTitle")}
                   type="text"
                   value={item.title}
                   onChange={(e) => updateItem(idx, { title: e.target.value })}
                   placeholder={t("spaces.taskTemplates.itemTitle")}
                   className="w-full px-2 py-1 rounded bg-gray-800 border border-gray-700 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
                 />
-                <input
+                <input aria-label={t("spaces.taskTemplates.itemDescription")}
                   type="text"
                   value={item.description}
                   onChange={(e) => updateItem(idx, { description: e.target.value })}
@@ -484,7 +484,7 @@ function TemplateFormCard({
                     <label className="text-[10px] text-gray-500 block mb-0.5">
                       {t("spaces.taskTemplates.itemDueDays")}
                     </label>
-                    <input
+                    <input aria-label={t("spaces.taskTemplates.itemDueDays")}
                       type="number"
                       value={item.relativeDueDaysText}
                       onChange={(e) =>
@@ -517,7 +517,7 @@ function TemplateFormCard({
                     <label className="text-[10px] text-gray-500 block mb-0.5">
                       {t("spaces.taskTemplates.itemReward")}
                     </label>
-                    <input
+                    <input aria-label={t("spaces.taskTemplates.itemReward")}
                       type="number"
                       min={0}
                       value={item.defaultRewardPointsText}
@@ -672,7 +672,7 @@ function ApplySheet({
           <label className="text-[11px] text-gray-400 block mb-1">
             {t("spaces.taskTemplates.anchorDate")}
           </label>
-          <input
+          <input aria-label={t("spaces.taskTemplates.anchorDate")}
             type="date"
             value={anchorDate}
             onChange={(e) => setAnchorDate(e.target.value)}

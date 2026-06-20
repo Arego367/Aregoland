@@ -1873,7 +1873,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <DialogDescription className="text-sm text-gray-400 mb-3">
               {t('cloud.deleteRequestDesc')}
             </DialogDescription>
-            <textarea
+            <textarea aria-label={t('cloud.deleteRequestReasonPlaceholder')}
               value={deleteRequestReason}
               onChange={(e) => setDeleteRequestReason(e.target.value)}
               placeholder={t('cloud.deleteRequestReasonPlaceholder')}

@@ -122,7 +122,7 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                 <label className="text-xs uppercase tracking-wide text-gray-500 mb-1.5 block">
                   {t("menschen.tabEditor.name")}
                 </label>
-                <input
+                <input aria-label={t("menschen.tabEditor.namePlaceholder")}
                   type="text"
                   value={isDefault ? t("menschen.tabs.activity") : label}
                   onChange={(e) => setLabel(e.target.value)}

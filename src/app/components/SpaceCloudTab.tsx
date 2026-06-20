@@ -2492,7 +2492,7 @@ export default function SpaceCloudTab({
                 </div>
               </DialogDescription>
             )}
-            <textarea
+            <textarea aria-label={t('spaceCloud.deleteRequestDecisionPlaceholder')}
               value={decideReason}
               onChange={(e) => setDecideReason(e.target.value)}
               placeholder={t('spaceCloud.deleteRequestDecisionPlaceholder')}

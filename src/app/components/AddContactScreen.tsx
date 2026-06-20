@@ -95,6 +95,7 @@ function ShortCodeInput({
   onChange: (v: string) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const CHARSET = /^[A-Za-z2-9]$/;
   // Einzelner Ref-Array — useRef darf nicht in Schleifen/Callbacks aufgerufen werden
   const inputRefs = useRef<Array<HTMLInputElement | null>>(Array(6).fill(null));
@@ -139,6 +140,7 @@ function ShortCodeInput({
         <input
           key={i}
           ref={(el) => { inputRefs.current[i] = el; }}
+          aria-label={t('addContact.codeDigit', { n: i + 1 })}
           type="text"
           inputMode="text"
           maxLength={1}

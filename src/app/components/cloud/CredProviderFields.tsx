@@ -102,7 +102,7 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
   return (
     <Field label={t('cloud.providers.setup.capacity')} help={t('cloud.providers.setup.capacityHelp')}>
       <div className="flex gap-2">
-        <input
+        <input aria-label={t('cloud.providers.setup.capacityPlaceholder')}
           type="number" min={0} step="any" inputMode="decimal"
           value={value} onChange={(e) => onValue(e.target.value)}
           placeholder={t('cloud.providers.setup.capacityPlaceholder')}
@@ -153,7 +153,7 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
     <>
       {showLabel ? (
         <Field label={t('cloud.providers.setup.label')} help={t('cloud.providers.setup.labelHelp')}>
-          <input type="text" value={String(local.label || '')} onChange={(e) => set('label', e.target.value)}
+          <input aria-label={t('cloud.providers.setup.labelPlaceholder')} type="text" value={String(local.label || '')} onChange={(e) => set('label', e.target.value)}
             placeholder={t('cloud.providers.setup.labelPlaceholder')} className={INPUT_CLASS} />
         </Field>
       ) : null}
@@ -161,24 +161,24 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
       {provider === 'custom-s3' ? (
         <>
           <Field label={t('cloud.providers.setup.s3.endpoint')} help={t('cloud.providers.setup.s3.endpointHelp')}>
-            <input type="url" value={String(local.endpoint || '')} onChange={(e) => set('endpoint', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.s3.endpointPlaceholder')} type="url" value={String(local.endpoint || '')} onChange={(e) => set('endpoint', e.target.value)}
               onBlur={(e) => set('endpoint', ensureUrlScheme(e.target.value))}
               placeholder={t('cloud.providers.setup.s3.endpointPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.s3.region')}>
-            <input type="text" value={String(local.region || '')} onChange={(e) => set('region', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.s3.regionPlaceholder')} type="text" value={String(local.region || '')} onChange={(e) => set('region', e.target.value)}
               placeholder={t('cloud.providers.setup.s3.regionPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.s3.bucket')}>
-            <input type="text" value={String(local.bucket || '')} onChange={(e) => set('bucket', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.s3.bucketPlaceholder')} type="text" value={String(local.bucket || '')} onChange={(e) => set('bucket', e.target.value)}
               placeholder={t('cloud.providers.setup.s3.bucketPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.s3.accessKey')}>
-            <input type="text" value={String(local.accessKey || '')} onChange={(e) => set('accessKey', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.s3.accessKeyPlaceholder')} type="text" value={String(local.accessKey || '')} onChange={(e) => set('accessKey', e.target.value)}
               placeholder={t('cloud.providers.setup.s3.accessKeyPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.s3.secretKey')}>
-            <input type="password" value={String(local.secretKey || '')} onChange={(e) => set('secretKey', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.s3.secretKeyPlaceholder')} type="password" value={String(local.secretKey || '')} onChange={(e) => set('secretKey', e.target.value)}
               placeholder={t('cloud.providers.setup.s3.secretKeyPlaceholder')} className={INPUT_CLASS} />
           </Field>
         </>
@@ -187,16 +187,16 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
       {provider === 'webdav' ? (
         <>
           <Field label={t('cloud.providers.setup.webdav.url')} help={t('cloud.providers.setup.webdav.urlHelp')}>
-            <input type="url" value={String(local.url || '')} onChange={(e) => set('url', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.webdav.urlPlaceholder')} type="url" value={String(local.url || '')} onChange={(e) => set('url', e.target.value)}
               onBlur={(e) => set('url', ensureUrlScheme(e.target.value))}
               placeholder={t('cloud.providers.setup.webdav.urlPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.webdav.username')}>
-            <input type="text" value={String(local.username || '')} onChange={(e) => set('username', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.webdav.usernamePlaceholder')} type="text" value={String(local.username || '')} onChange={(e) => set('username', e.target.value)}
               placeholder={t('cloud.providers.setup.webdav.usernamePlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.webdav.password')}>
-            <input type="password" value={String(local.password || '')} onChange={(e) => set('password', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.webdav.passwordPlaceholder')} type="password" value={String(local.password || '')} onChange={(e) => set('password', e.target.value)}
               placeholder={t('cloud.providers.setup.webdav.passwordPlaceholder')} className={INPUT_CLASS} />
           </Field>
         </>
@@ -205,15 +205,15 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
       {provider === 'sftp' ? (
         <>
           <Field label={t('cloud.providers.setup.sftp.host')}>
-            <input type="text" value={String(local.host || '')} onChange={(e) => set('host', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.sftp.hostPlaceholder')} type="text" value={String(local.host || '')} onChange={(e) => set('host', e.target.value)}
               placeholder={t('cloud.providers.setup.sftp.hostPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.sftp.port')}>
-            <input type="number" min={1} max={65535} value={String(local.port || '')} onChange={(e) => set('port', e.target.value ? Number(e.target.value) : '')}
+            <input aria-label={t('cloud.providers.setup.sftp.portPlaceholder')} type="number" min={1} max={65535} value={String(local.port || '')} onChange={(e) => set('port', e.target.value ? Number(e.target.value) : '')}
               placeholder={t('cloud.providers.setup.sftp.portPlaceholder')} className={INPUT_CLASS} />
           </Field>
           <Field label={t('cloud.providers.setup.sftp.username')}>
-            <input type="text" value={String(local.username || '')} onChange={(e) => set('username', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.sftp.usernamePlaceholder')} type="text" value={String(local.username || '')} onChange={(e) => set('username', e.target.value)}
               placeholder={t('cloud.providers.setup.sftp.usernamePlaceholder')} className={INPUT_CLASS} />
           </Field>
           <fieldset className="space-y-2">
@@ -231,24 +231,24 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
           </fieldset>
           {sftpMode === 'password' ? (
             <Field label={t('cloud.providers.setup.sftp.password')}>
-              <input type="password" value={String(local.password || '')} onChange={(e) => set('password', e.target.value)}
+              <input aria-label={t('cloud.providers.setup.sftp.passwordPlaceholder')} type="password" value={String(local.password || '')} onChange={(e) => set('password', e.target.value)}
                 placeholder={t('cloud.providers.setup.sftp.passwordPlaceholder')} className={INPUT_CLASS} />
             </Field>
           ) : (
             <>
               <Field label={t('cloud.providers.setup.sftp.privateKey')} help={t('cloud.providers.setup.sftp.privateKeyHelp')}>
-                <textarea value={String(local.privateKey || '')} onChange={(e) => set('privateKey', e.target.value)}
+                <textarea aria-label={t('cloud.providers.setup.sftp.privateKeyPlaceholder')} value={String(local.privateKey || '')} onChange={(e) => set('privateKey', e.target.value)}
                   placeholder={t('cloud.providers.setup.sftp.privateKeyPlaceholder')}
                   rows={5} className={`${INPUT_CLASS} font-mono text-xs`} />
               </Field>
               <Field label={t('cloud.providers.setup.sftp.passphrase')}>
-                <input type="password" value={String(local.passphrase || '')} onChange={(e) => set('passphrase', e.target.value)}
+                <input aria-label={t('cloud.providers.setup.sftp.passphrasePlaceholder')} type="password" value={String(local.passphrase || '')} onChange={(e) => set('passphrase', e.target.value)}
                   placeholder={t('cloud.providers.setup.sftp.passphrasePlaceholder')} className={INPUT_CLASS} />
               </Field>
             </>
           )}
           <Field label={t('cloud.providers.setup.sftp.basePath')} help={t('cloud.providers.setup.sftp.basePathHelp')}>
-            <input type="text" value={String(local.basePath || '')} onChange={(e) => set('basePath', e.target.value)}
+            <input aria-label={t('cloud.providers.setup.sftp.basePathPlaceholder')} type="text" value={String(local.basePath || '')} onChange={(e) => set('basePath', e.target.value)}
               placeholder={t('cloud.providers.setup.sftp.basePathPlaceholder')} className={INPUT_CLASS} />
           </Field>
         </>

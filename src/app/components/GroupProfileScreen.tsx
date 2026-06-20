@@ -192,7 +192,7 @@ export default function GroupProfileScreen({
 
           {editingName ? (
             <div className="mt-4 flex items-center gap-2 w-full max-w-xs">
-              <input
+              <input aria-label={t('groupProfile.editNameAria')}
                 autoFocus
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
@@ -578,7 +578,7 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
       <div className="px-4 py-2 border-b border-gray-700">
         <div className="relative">
           <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
-          <input
+          <input aria-label={t("groupProfile.searchContacts")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("groupProfile.searchContacts")}

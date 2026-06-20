@@ -104,7 +104,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             {/* Name */}
             <div className="space-y-2">
               <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.spaceName')}</label>
-              <input 
+              <input aria-label={t('discover.spaceNamePlaceholder')} 
                 type="text" 
                 value={newSpaceName}
                 onChange={(e) => setNewSpaceName(e.target.value)}
@@ -137,7 +137,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             {/* Description */}
             <div className="space-y-2">
               <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.description')}</label>
-              <textarea 
+              <textarea aria-label={t('discover.descPlaceholder')} 
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={t('discover.descPlaceholder')}

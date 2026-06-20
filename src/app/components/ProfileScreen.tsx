@@ -518,7 +518,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <label className="text-xs font-medium text-gray-400">{t('profile.firstName')}</label>
-                    <input
+                    <input aria-label={t('profile.firstName')}
                       type="text"
                       value={profile.firstName}
                       onChange={(e) => update({ firstName: e.target.value })}
@@ -529,7 +529,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-medium text-gray-400">{t('profile.lastName')}</label>
-                    <input
+                    <input aria-label={t('profile.lastName')}
                       type="text"
                       value={profile.lastName}
                       onChange={(e) => update({ lastName: e.target.value })}
@@ -545,7 +545,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     <User size={12}/> {t('profile.nickname')}
                     {isChild && !canEditNickname && <Lock size={10} className="text-orange-400 ms-1" />}
                   </label>
-                  <input
+                  <input aria-label={t('profile.nicknamePlaceholder')}
                     type="text"
                     value={profile.nickname}
                     onChange={(e) => update({ nickname: e.target.value })}
@@ -560,7 +560,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
                <div className="space-y-1">
                   <label className="text-xs font-medium text-gray-400 flex items-center gap-1"><Info size={12}/> {t('profile.status')}</label>
-                  <input
+                  <input aria-label={t('profile.statusPlaceholder')}
                     type="text"
                     value={profile.status}
                     onChange={(e) => update({ status: e.target.value })}
@@ -656,7 +656,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                             </button>
                           ))}
                         </div>
-                        <input
+                        <input aria-label={t('profile.addressLabelPlaceholder')}
                           type="text"
                           value={addressDraft.label}
                           onChange={(e) => setAddressDraft(d => ({ ...d, label: e.target.value }))}
@@ -668,12 +668,12 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <div className="grid grid-cols-3 gap-3">
                         <div className="col-span-2 space-y-1">
                           <label className="text-xs font-medium text-gray-400">{t('profile.street')}</label>
-                          <input type="text" value={addressDraft.street} onChange={(e) => setAddressDraft(d => ({ ...d, street: e.target.value }))} placeholder="Musterstr."
+                          <input aria-label={t('profile.street')} type="text" value={addressDraft.street} onChange={(e) => setAddressDraft(d => ({ ...d, street: e.target.value }))} placeholder="Musterstr."
                             className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
                         </div>
                         <div className="space-y-1">
                           <label className="text-xs font-medium text-gray-400">{t('profile.houseNumber')}</label>
-                          <input type="text" value={addressDraft.houseNumber} onChange={(e) => setAddressDraft(d => ({ ...d, houseNumber: e.target.value }))} placeholder="1"
+                          <input aria-label={t('profile.houseNumber')} type="text" value={addressDraft.houseNumber} onChange={(e) => setAddressDraft(d => ({ ...d, houseNumber: e.target.value }))} placeholder="1"
                             className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
                         </div>
                       </div>
@@ -681,19 +681,19 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <div className="grid grid-cols-3 gap-3">
                         <div className="space-y-1">
                           <label className="text-xs font-medium text-gray-400">{t('profile.zip')}</label>
-                          <input type="text" value={addressDraft.zipCode} onChange={(e) => setAddressDraft(d => ({ ...d, zipCode: e.target.value }))} placeholder="12345"
+                          <input aria-label={t('profile.zip')} type="text" value={addressDraft.zipCode} onChange={(e) => setAddressDraft(d => ({ ...d, zipCode: e.target.value }))} placeholder="12345"
                             className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
                         </div>
                         <div className="col-span-2 space-y-1">
                           <label className="text-xs font-medium text-gray-400">{t('profile.city')}</label>
-                          <input type="text" value={addressDraft.city} onChange={(e) => setAddressDraft(d => ({ ...d, city: e.target.value }))} placeholder={t('profile.cityPlaceholder')}
+                          <input aria-label={t('profile.cityPlaceholder')} type="text" value={addressDraft.city} onChange={(e) => setAddressDraft(d => ({ ...d, city: e.target.value }))} placeholder={t('profile.cityPlaceholder')}
                             className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
                         </div>
                       </div>
 
                       <div className="space-y-1">
                         <label className="text-xs font-medium text-gray-400">{t('profile.country')}</label>
-                        <input type="text" value={addressDraft.country} onChange={(e) => setAddressDraft(d => ({ ...d, country: e.target.value }))} placeholder="Deutschland"
+                        <input aria-label={t('profile.country')} type="text" value={addressDraft.country} onChange={(e) => setAddressDraft(d => ({ ...d, country: e.target.value }))} placeholder="Deutschland"
                           className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
                       </div>
 
@@ -729,7 +729,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       {p.prefix && (
                         <span className="absolute start-3 top-2.5 text-gray-500 text-sm">{p.prefix}</span>
                       )}
-                      <input
+                      <input aria-label={p.label}
                         type="text"
                         value={link.username}
                         onChange={(e) => updateSocialLink(idx, e.target.value)}
@@ -893,7 +893,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                             </button>
                           ))}
                         </div>
-                        <input
+                        <input aria-label={t('profile.contactLabelPlaceholder')}
                           type="text"
                           value={contactDraft.label}
                           onChange={(e) => setContactDraft(d => ({ ...d, label: e.target.value }))}
@@ -905,7 +905,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       {/* Value input */}
                       <div className="space-y-1">
                         <label className="text-xs font-medium text-gray-400">{getContactType(contactDraft.type).label}</label>
-                        <input
+                        <input aria-label={getContactType(contactDraft.type).label}
                           type={getContactType(contactDraft.type).inputType}
                           value={contactDraft.value}
                           onChange={(e) => setContactDraft(d => ({ ...d, value: e.target.value }))}
