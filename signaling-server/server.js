@@ -674,15 +674,16 @@ async function initDb() {
       first_name        TEXT DEFAULT '',
       last_name         TEXT DEFAULT '',
       nickname          TEXT DEFAULT '',
-      fsk_stufe         INTEGER NOT NULL DEFAULT 0,
       updated_at        TEXT NOT NULL
     )
   `);
-  // Aufgabe 344d: FSK-Stufe im Verzeichnis mitführen, damit die Personen-Suche
-  // (GET /directory) server-seitig nach FSK-Band trennen kann. Bei jedem
-  // Heartbeat aus user_auth (getAccountFsk) fortgeschrieben; FSK-Hochstufungen
-  // ziehen den Wert zusätzlich sofort nach (propagateFskToAccount / eudi-upgrade).
-  try { db.run(`ALTER TABLE user_directory ADD COLUMN fsk_stufe INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // Aufgabe 524k (Aras-Klarstellung 521M, Single-Fact): Die FSK ist EINE Tatsache
+  // und lebt allein in user_auth. Die früher hier mitgeführte Spalte
+  // user_directory.fsk_stufe (344d) war eine synchron gehaltene Kopie und ist
+  // damit ein verbotenes Duplikat zwischen Haupt-Tabelle und Verzeichnis. Sie
+  // wird aus Bestands-DBs gedroppt; die Band-Suche (GET /directory) liest die
+  // Treffer-FSK ab jetzt per JOIN direkt aus user_auth.
+  try { db.run(`ALTER TABLE user_directory DROP COLUMN fsk_stufe`); } catch {}
   // Aufgabe 367e: Pro-Feld-Auffindbarkeit. firstName/lastName/nickname werden vom
   // Client leer geschickt, wenn der Nutzer sie nicht freigibt (der Server hält
   // dann nichts). Die kurze öffentliche AL-ID steuert dieser Schalter (Variante A,
@@ -6136,13 +6137,8 @@ function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
       `UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ? AND fsk_stufe < ?`,
       [newFsk, id, newFsk]
     );
-    // Aufgabe 344d: Verzeichnis-FSK sofort mit-anheben (monoton), damit die
-    // Band-Suche eine frisch hochgestufte Person nicht bis zum nächsten
-    // Heartbeat noch auf der alten Seite der 18-Grenze zeigt.
-    db.run(
-      `UPDATE user_directory SET fsk_stufe = ? WHERE device_id = ? AND fsk_stufe < ?`,
-      [newFsk, id, newFsk]
-    );
+    // 524k: kein Nachziehen einer Verzeichnis-FSK-Kopie mehr — die Band-Suche
+    // liest die FSK live per JOIN aus user_auth, das hier gerade gehoben wurde.
     if (id === originDeviceId) continue;
     const sockets = onlineUsers.get(id);
     if (!sockets) continue;
@@ -18520,22 +18516,20 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Eintrag nicht vom Inhaber autorisiert' }));
         return;
       }
-      // Aufgabe 344d: FSK-Stufe autoritativ server-seitig bestimmen (kontoweit
-      // über getAccountFsk) und mit-fortschreiben — NIE einen vom Client
-      // gelieferten Wert übernehmen. Die Suche trennt darüber nach FSK-Band.
-      const dirFsk = getAccountFsk(deviceId);
+      // 524k (Single-Fact): Das Verzeichnis hält KEINE FSK-Kopie mehr — die FSK
+      // lebt allein in user_auth, die Band-Suche liest sie per JOIN. Hier wird
+      // daher nur noch Name + Sichtbarkeit geschrieben.
       db.run(
-        `INSERT INTO user_directory (device_id, display_name, first_name, last_name, nickname, fsk_stufe, show_al_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO user_directory (device_id, display_name, first_name, last_name, nickname, show_al_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(device_id) DO UPDATE SET
            display_name = excluded.display_name,
            first_name = excluded.first_name,
            last_name = excluded.last_name,
            nickname = excluded.nickname,
-           fsk_stufe = excluded.fsk_stufe,
            show_al_id = excluded.show_al_id,
            updated_at = excluded.updated_at`,
-        [deviceId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', dirFsk, showAlIdValue, new Date().toISOString()]
+        [deviceId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', showAlIdValue, new Date().toISOString()]
       );
       // Aufgabe 359: Bei jedem Bekanntwerden eines Kontos einmalig eine
       // öffentliche AL-ID vergeben (first-wins, unveränderlich) und mitliefern.
@@ -18734,7 +18728,8 @@ const server = createServer(async (req, res) => {
         `SELECT ud.device_id, ud.display_name, ud.first_name, ud.last_name, ud.nickname, reg.al_id, ud.show_al_id
          FROM user_directory ud
          LEFT JOIN al_id_registry reg ON reg.device_id = ud.device_id
-         WHERE ${nameFilter}((ud.fsk_stufe >= 18) = ?)
+         LEFT JOIN user_auth ua ON ua.device_id = ud.device_id
+         WHERE ${nameFilter}((COALESCE(ua.fsk_stufe, 0) >= 18) = ?)
            AND ud.device_id != ?
            AND ud.device_id NOT IN (
              SELECT device_id FROM user_auth
@@ -20190,7 +20185,8 @@ const server = createServer(async (req, res) => {
         // keine EUDI-Geräte-Verknüpfung, daher ist die eigene user_auth-Zeile
         // die maßgebliche Stufe.
         db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [targetFsk, child_id]);
-        db.run(`UPDATE user_directory SET fsk_stufe = ? WHERE device_id = ?`, [targetFsk, child_id]);
+        // 524k: keine Verzeichnis-FSK-Kopie mehr (Single-Fact, user_auth ist die
+        // Quelle). Kinder stehen ohnehin nicht im durchsuchbaren Verzeichnis.
         // Kein return — Audit + Zustellung (E2E-Payload ans Kind) laufen wie
         // bei jeder anderen Kategorie weiter.
       }
@@ -20974,10 +20970,8 @@ const server = createServer(async (req, res) => {
 
       // FSK hochstufen
       db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, device_id]);
-      // Aufgabe 344d: Verzeichnis-FSK sofort mit-anheben (deckt den Single-Device-
-      // Fall ohne EUDI-Verknüpfung ab; der Mehrgeräte-Fall läuft über
-      // propagateFskToAccount unten, das dasselbe für alle Geräte tut).
-      db.run(`UPDATE user_directory SET fsk_stufe = ? WHERE device_id = ? AND fsk_stufe < ?`, [newFsk, device_id, newFsk]);
+      // 524k: keine Verzeichnis-FSK-Kopie mehr — die Band-Suche liest die FSK live
+      // per JOIN aus user_auth, das hier gerade gehoben wird (Single-Fact).
       // Aufgabe 36: FSK ist kontoweit — Hochstufung auf alle verknüpften Geräte
       // verteilen (DB-Zeilen anheben + Live-Push an gerade online Geräte).
       const eudiHashForFskSync = findEudiHashForDeviceId(device_id);
