@@ -8,6 +8,7 @@ import ChoicePills from "../ChoicePills";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
 import StatusCard from "../StatusCard";
+import HeaderActionsCard from "./HeaderActionsCard";
 import {
   listFilters,
   listLists,
@@ -33,7 +34,7 @@ interface WorldSettingsTabProps {
 const DISPLAY_MODES: WorldDisplayMode[] = ["cards", "rows", "grid", "list"];
 
 // Struktur A (0 App Modul.md 0.1.5): nur eine Sektion gleichzeitig offen.
-type SectionKey = "displayMode" | "startEntity";
+type SectionKey = "displayMode" | "startEntity" | "headerActions";
 // Sentinel für „kein Start-Ziel" in der echten radiogroup (Wert muss string sein).
 const START_OFF = "__off__";
 
@@ -148,6 +149,14 @@ export default function WorldSettingsTab({
               />
             </div>
           </CollapsibleSection>
+
+          {/* 512: Schnellzugriff im Kopf — anheftbare Welt-Aktionen (465b),
+              aus der früheren Sammel-Seite hierher in die Modul-Einstellung. */}
+          <HeaderActionsCard
+            module="world"
+            isOpen={openSection === "headerActions"}
+            onToggle={() => toggleSection("headerActions")}
+          />
 
           {/* Vision-Verweis als kanonische Hinweis-Box (info). */}
           <NoticeBox tone="info" icon={<BookOpenText size={16} aria-hidden="true" />}>

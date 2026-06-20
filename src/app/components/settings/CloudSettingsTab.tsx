@@ -42,6 +42,7 @@ import SettingRow from "../SettingRow";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
 import ActionRow from "../ActionRow";
+import HeaderActionsCard from "./HeaderActionsCard";
 
 interface Props {
   onBack: () => void;
@@ -66,8 +67,8 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [error, setError] = useState<string | null>(null);
 
   // Struktur A (510p): Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<"photo" | "versions" | null>(null);
-  const toggleSection = (key: "photo" | "versions") =>
+  const [openSection, setOpenSection] = useState<"photo" | "versions" | "headerActions" | null>(null);
+  const toggleSection = (key: "photo" | "versions" | "headerActions") =>
     setOpenSection((cur) => (cur === key ? null : key));
 
   const [retentionMode, setRetentionMode] = useState<RetentionMode>('all');
@@ -332,6 +333,14 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               )}
             </div>
           </CollapsibleSection>
+
+          {/* 512: Schnellzugriff im Kopf — anheftbare Wolke-Aktionen (465b),
+              aus der früheren Sammel-Seite hierher in die Modul-Einstellung. */}
+          <HeaderActionsCard
+            module="cloud"
+            isOpen={openSection === "headerActions"}
+            onToggle={() => toggleSection("headerActions")}
+          />
         </div>
       </div>
     </div>

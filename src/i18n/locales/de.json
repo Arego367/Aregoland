@@ -4397,9 +4397,7 @@
   },
   "headerActions": {
     "tabTitle": "Schnellzugriff im Kopf",
-    "intro": "Standardmäßig steckt jede Modul-Aktion im Drei-Punkte-Menü oben rechts — der Kopf bleibt ruhig. Hier wählst du pro Modul, welche Aktionen direkt sichtbar oben im Kopf liegen sollen. Der Rest bleibt im Menü.",
-    "pinAction": "{{name}} sichtbar oben im Kopf zeigen",
-    "unpinAction": "{{name}} zurück ins Menü legen",
+    "cardDesc": "Standardmäßig steckt jede Aktion im Drei-Punkte-Menü oben rechts — der Kopf bleibt ruhig. Hier wählst du, welche Aktionen dieses Moduls direkt sichtbar oben im Kopf liegen sollen. Der Rest bleibt im Menü.",
     "reset": "Alles zurück ins Menü",
     "resetAction": "Zurücksetzen",
     "calendar": {

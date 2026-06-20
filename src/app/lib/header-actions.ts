@@ -129,14 +129,10 @@ export function setHeaderActionPin(module: HeaderModuleId, actionId: string, pin
   save(map);
 }
 
-/** Alle Pins löschen — überall zurück zum ruhigen Standard. */
-export function resetHeaderActionPins(): void {
-  const key = storageKey();
-  if (!key) return;
-  try {
-    localStorage.removeItem(key);
-    window.dispatchEvent(new CustomEvent(HEADER_ACTIONS_CHANGED_EVENT));
-  } catch {
-    // ignore
-  }
+/** Pins genau eines Moduls löschen — nur dieses Modul zurück zum ruhigen Standard. */
+export function resetHeaderActionPinsFor(module: HeaderModuleId): void {
+  const map = loadHeaderActionPins();
+  if (!map[module]) return;
+  delete map[module];
+  save(map);
 }
