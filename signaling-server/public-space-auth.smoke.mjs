@@ -212,12 +212,18 @@ async function run() {
       assertEq(entry.fsk, 18, 'FSK im Listing');
     });
 
-    // ── FSK-Alters-Schranke (Aufgabe 193d) ────────────────────────────────────
+    // ── FSK-Alters-Schranke + Fälschungsschutz (Aufgabe 193d / 524c) ──────────
+    //
+    // 524c: Ein nicht hand-freigegebenes Haus kann seine FSK NICHT selbst unter 18
+    // senken. Schickt der Gründer `fsk: 6` im Body (auch per direktem API-Aufruf am
+    // UI vorbei), hebt der Server hart auf den Schutz-Boden 18 an — eine Senkung
+    // ohne legitime Verifikation ist unmöglich. Die Freigabe-pflichtige Variante
+    // (fsk < 18 bei hand-freigegebenem Haus) prüft fsk-space-floor.smoke.mjs.
 
     const kidFounder = await generateIdentity();
     const kidSpaceId = 'space-smoke-193d-fsk6';
 
-    await check('register: Kinder-Raum mit fsk=6 → 200', async () => {
+    await check('register: nicht-freigegebenes Haus mit fsk=6 → 200, aber auf 18 angehoben', async () => {
       const ts = Date.now();
       const canonical = `register-space|${kidSpaceId}|${kidFounder.deviceId}|${ts}`;
       const signature = await signCanonical(kidFounder.privateKey, canonical);
@@ -226,6 +232,8 @@ async function run() {
         body: JSON.stringify({ ...registerBody(kidFounder, kidSpaceId, ts, 'Kinder Raum', 6), signature }),
       });
       assertEq(res.status, 200, 'status');
+      // 524c: Server meldet die effektiv gespeicherte (geklemmte) FSK zurück.
+      assertEq((await res.json()).fsk, 18, 'gemeldete fsk=6 wird auf Schutz-Boden 18 angehoben');
     });
 
     await check('register: ungültige fsk=7 → restriktiv auf 18 gespeichert', async () => {
@@ -244,18 +252,21 @@ async function run() {
       assertEq(entry.fsk, 18, 'unbekannte FSK fällt auf 18 zurück');
     });
 
-    await check('list: max_fsk=6 zeigt nur fsk<=6 (Kinder-Raum drin, FSK-18-Raum raus)', async () => {
+    await check('list: nicht-freigegebenes fsk=6-Haus erscheint Kindern NICHT (524c)', async () => {
+      // Der Kern-Angriff: ein Erwachsenen-Haus deklariert sich als fsk=6, damit
+      // Kinder es per max_fsk=6 finden. Der Schutz-Boden blendet es aus.
       const res = await fetch(`${BASE}/spaces?max_fsk=6`);
       const spaces = (await res.json()).spaces ?? [];
-      assertTrue(spaces.some((s) => s.space_id === kidSpaceId), 'fsk=6-Raum sichtbar');
+      assertTrue(!spaces.some((s) => s.space_id === kidSpaceId), 'selbst-deklariertes fsk=6-Haus unsichtbar');
       assertTrue(!spaces.some((s) => s.fsk > 6), 'kein Raum über FSK 6 im Ergebnis');
       assertTrue(!spaces.some((s) => s.space_id === spaceId), 'FSK-18-Raum ausgeblendet');
     });
 
-    await check('list: max_fsk=0 blendet auch den fsk=6-Raum aus', async () => {
-      const res = await fetch(`${BASE}/spaces?max_fsk=0`);
-      const spaces = (await res.json()).spaces ?? [];
-      assertTrue(!spaces.some((s) => s.space_id === kidSpaceId), 'fsk=6-Raum bei max_fsk=0 raus');
+    await check('list: ohne Filter steht das geklemmte Haus mit fsk=18 im Verzeichnis', async () => {
+      const res = await fetch(`${BASE}/spaces`);
+      const entry = ((await res.json()).spaces ?? []).find((s) => s.space_id === kidSpaceId);
+      assertTrue(!!entry, 'Haus sichtbar');
+      assertEq(entry.fsk, 18, 'Verzeichnis liefert die geklemmte FSK 18');
     });
 
     // ── POST /spaces/:id/caldav-token (Befund 3) ──────────────────────────────

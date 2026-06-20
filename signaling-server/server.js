@@ -209,6 +209,34 @@ function reconcileFskApprovals() {
     db.run(`DELETE FROM fsk_approved_spaces`);
   }
 }
+
+// ── Verbindlicher FSK-Schutz-Boden eines Hauses (524c, Fälschungsschutz) ──────
+//
+// Die EINZIGE Wahrheit, wie tief die Altersfreigabe eines Hauses sinken darf:
+// genau die per Hand geprüfte Freigabe (FSK_APPROVALS, git-auditierbar) UND nur,
+// solange das Haus ein frisches Lebenszeichen sendet (<30 Tage). Sonst gilt der
+// strengste Wert FSK 18 (keine Senkung).
+//
+// 524c (Aras-Hinweis in 521): Ein Haus darf seine FSK nicht per Manipulation
+// runtersetzen, um Kinder an strengere Inhalte zu lassen. Genau dieser Boden ist
+// der Schutz-Anker. Sowohl POST /spaces (was der Gründer ans Verzeichnis meldet)
+// als auch GET /spaces (was das Verzeichnis ausliefert) heben jede gemeldete oder
+// gespeicherte FSK auf diesen Boden an. Damit greift der alte Angriff — im
+// Request-Body einfach `fsk: 6` schicken, auch per direktem API-Aufruf am UI
+// vorbei — nicht mehr: ohne legitime Hand-Verifikation bleibt es bei FSK 18.
+// Strenger als der Boden (höhere FSK) darf der Gründer jederzeit gehen.
+//
+// Gleiche Logik wie GET /fsk/status (das die Helferfunktion mitnutzt) — eine
+// Quelle der Wahrheit für „darf dieses Haus unter 18?".
+function effectiveApprovedFsk(spaceId) {
+  if (!db) return 18;
+  const stufe = FSK_APPROVALS[spaceId];
+  if (!stufe) return 18; // nicht hand-freigegeben → kein Absenken
+  const rows = db.exec(`SELECT letzter_heartbeat FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
+  const letzter_heartbeat = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+  const heartbeatAge = letzter_heartbeat ? Date.now() - new Date(letzter_heartbeat).getTime() : Infinity;
+  return heartbeatAge > 30 * 24 * 60 * 60 * 1000 ? 18 : stufe;
+}
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
@@ -7922,7 +7950,13 @@ const server = createServer(async (req, res) => {
       // Aufgabe 193d (Audit 6.15): FSK ist Pflicht. Nur die fünf gültigen Stufen,
       // sonst restriktiv auf 18 (kein heimliches Unterlaufen der Alters-Schranke
       // durch einen unbekannten/fehlenden Wert).
-      const fskNum = [0, 6, 12, 16, 18].includes(Number(fsk)) ? Number(fsk) : 18;
+      const requestedFsk = [0, 6, 12, 16, 18].includes(Number(fsk)) ? Number(fsk) : 18;
+      // 524c (Fälschungsschutz): Die ans Verzeichnis gemeldete FSK darf den per
+      // Hand geprüften Schutz-Boden nicht unterschreiten. Ohne legitime Freigabe
+      // ist der Boden 18 — ein im Body mitgeschicktes `fsk: 6` wird hart auf den
+      // Boden angehoben, egal ob über die App oder per direktem API-Aufruf. So
+      // lässt sich die FSK eines Hauses nicht durch Manipulation senken.
+      const fskNum = Math.max(requestedFsk, effectiveApprovedFsk(space_id));
       // Aufgabe 415: Beitritts-Anforderung. Nur die drei gültigen Stufen, sonst
       // 'displayName' (heutiges Verhalten) — kein heimliches Unterlaufen durch
       // einen unbekannten Wert.
@@ -7949,7 +7983,9 @@ const server = createServer(async (req, res) => {
       // bleibt davon unberührt — die AL-H-ID ist die automatische Kennung DANEBEN.
       const alId = assignAlIdIfAbsent(space_id, 'space');
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, al_id: alId }));
+      // 524c: effektiv gespeicherte FSK zurückgeben (kann über die angefragte
+      // angehoben sein, wenn der Schutz-Boden griff) — der Client übernimmt sie.
+      res.end(JSON.stringify({ ok: true, al_id: alId, fsk: fskNum }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -8500,11 +8536,23 @@ const server = createServer(async (req, res) => {
       const stmt = db.prepare(query);
       if (params.length) stmt.bind(params);
 
+      // 524c (Fälschungsschutz): die SQL-Vorfilterung auf ps.fsk <= max_fsk ist
+      // nur eine grobe Schranke — der gespeicherte Wert kann veraltet (Freigabe
+      // abgelaufen/zurückgenommen) oder am UI vorbei zu niedrig gesetzt sein.
+      // Beim Ausliefern wird jede FSK live auf den Schutz-Boden angehoben; Häuser,
+      // die dadurch über die gewünschte Obergrenze rutschen, fallen aus dem
+      // Ergebnis. So sieht ein Kind ein Haus nie unter seiner echten, hand-
+      // geprüften Altersfreigabe. Anheben ist monoton (≥ gespeichert) — die
+      // SQL-Vorfilterung bleibt korrekt, sie lässt höchstens zu viel durch.
+      const maxFskNum = (maxFsk !== null && [0, 6, 12, 16, 18].includes(Number(maxFsk))) ? Number(maxFsk) : null;
       const spaces = [];
       while (stmt.step()) {
         const row = stmt.getAsObject();
+        const clampedFsk = Math.max(Number(row.fsk) || 18, effectiveApprovedFsk(row.space_id));
+        if (maxFskNum !== null && clampedFsk > maxFskNum) continue;
         spaces.push({
           ...row,
+          fsk: clampedFsk,
           tags: JSON.parse(row.tags || '[]'),
           oeffentlich: !!row.oeffentlich,
         });
@@ -22203,18 +22251,13 @@ const server = createServer(async (req, res) => {
   const fskStatusMatch = req.method === 'GET' && req.url?.match(/^\/fsk\/status\/(.+)$/);
   if (fskStatusMatch) {
     const spaceId = decodeURIComponent(fskStatusMatch[1]);
-    const stufe = FSK_APPROVALS[spaceId];
-    if (!stufe) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ approved: false, fsk_stufe: 18 }));
-      return;
-    }
+    // 524c: dieselbe Boden-Logik wie das Verzeichnis (effectiveApprovedFsk) —
+    // eine Quelle der Wahrheit für „darf dieses Haus unter 18?".
+    const effective = effectiveApprovedFsk(spaceId);
     const rows = db.exec(`SELECT letzter_heartbeat FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
     const letzter_heartbeat = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
-    const heartbeatAge = letzter_heartbeat ? Date.now() - new Date(letzter_heartbeat).getTime() : Infinity;
-    const expired = heartbeatAge > 30 * 24 * 60 * 60 * 1000;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ approved: !expired, fsk_stufe: expired ? 18 : stufe, letzter_heartbeat }));
+    res.end(JSON.stringify({ approved: effective < 18, fsk_stufe: effective, letzter_heartbeat }));
     return;
   }
 

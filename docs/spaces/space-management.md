@@ -31,6 +31,13 @@ Space erstellen → Mitglieder einladen → Gossip-Sync zwischen Mitgliedern →
 - Nutzt: [Space-Sync](space-sync.md), [P2P Network](/docs/p2p-network/webrtc.md), [FSK-System](/docs/child-safety/fsk-system.md)
 - Genutzt von: [Messaging](/docs/messaging/chat.md)
 
+## FSK-Schutz-Boden (Faelschungsschutz, 524c)
+Die Haus-FSK ist der server-seitige Schutz-Anker und laesst sich NICHT per Manipulation senken. `effectiveApprovedFsk(spaceId)` (`signaling-server/server.js`) ist die eine Wahrheit, wie tief ein Haus darf: genau die per Hand gepruefte Freigabe (`FSK_APPROVALS` / Env `AREGOLAND_FSK_APPROVALS`, git-auditierbar, 366ad) UND nur bei frischem Lebenszeichen (<30 Tage), sonst FSK 18.
+- `POST /spaces` hebt jede gemeldete `fsk` auf diesen Boden an (`Math.max(requestedFsk, effectiveApprovedFsk)`) und gibt die effektive FSK im Response (`fsk`) zurueck — ein im Body geschicktes `fsk: 6` greift ohne Freigabe nicht, auch nicht per direktem API-Aufruf am UI vorbei.
+- `GET /spaces` hebt jeden gelieferten Wert live auf den Boden an und blendet Haeuser aus, die dadurch ueber `max_fsk` rutschen — deckt veraltete/zurueckgenommene Freigaben ab.
+- `GET /fsk/status/:id` nutzt denselben Helfer.
+- Regression: `signaling-server/fsk-space-floor.smoke.mjs`, FSK-Abschnitt in `signaling-server/public-space-auth.smoke.mjs`.
+
 ## Einschraenkungen
 - FSK-Level bestimmt Zugang zu Spaces (Community-Feature gesperrt unter FSK 16)
 - Space-Daten werden nicht zentral gespeichert, nur bei den Mitgliedern
