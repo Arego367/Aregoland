@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+#
+# Aufgabe 525 — Regressions-Netz fuer die KERN-ABLAEUFE als Deploy-Gate.
+#
+# Anlass (518i/518j): Szenario 1 (Anruf/Chat) war ~20x LEISE kaputt — keiner
+# merkte es, bis jemand von Hand pruefte. Dieses Skript spielt die vier
+# Kern-Ablaeufe — ANRUF, CHAT, GERAETE-ABGLEICH, ANMELDEN — bei JEDEM Push durch.
+# In deploy.yml haengt der eigentliche Deploy per `needs` an diesem Lauf: ist hier
+# etwas rot, wird NICHT deployt und der Developer bekommt eine KZ-Aufgabe. So
+# faengt das Netz "leise kaputt" VOR der naechsten Handy-Version.
+#
+# KURATIERT, nicht "alles in tests/": die Liste unten enthaelt NUR Tests, die
+# gegen den aktuellen Code verifiziert gruen sind. Veraltete Tests (Test-Rot aus
+# alten Refactors — falsche Identity-Form, entfernte Funktionen, Quelltext-Regex
+# auf umbenannte Konstanten) gehoeren bewusst NICHT ins Gate, sonst waere es
+# dauerhaft rot und damit wertlos. Wer einen Test ergaenzt/entfernt: erst lokal
+# `bash tests/core-flows-gate.sh` gruen sehen, dann hier eintragen.
+#
+# Lokal laufen lassen (gleicher Lauf wie die CI):  bash tests/core-flows-gate.sh
+#
+# Voraussetzung: Node + Playwright-Browser vorhanden, Vite-Dienst auf :5173
+# (Playwright nutzt ihn via reuseExistingServer; sonst startet er ihn selbst).
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# CI=1 aktiviert in playwright.config.ts die CI-Zweige (2 Worker gegen WebRTC-
+# CPU-Stau + 2 Retries gegen Rest-Flaky). Beim lokalen Lauf ohne CI bleibt alles
+# deterministisch (0 Retries) — strenger, gut zum Pruefen vor dem Eintragen.
+export CI=1
+
+echo "==================================================================="
+echo " KERN-ABLAUF-GATE  (Anruf · Chat · Geraete-Abgleich · Anmelden)"
+echo "==================================================================="
+
+# ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────
+# Logik-Ebene der vier Ablaeufe ohne Browser. Laeuft zuerst → bricht der billige,
+# 100% verlaessliche Teil, sparen wir uns den teuren Browser-Lauf (fail-fast).
+SMOKE_TESTS=(
+  # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
+  tests/mls.smoke.mjs
+  tests/mls.fullimpl.smoke.mjs
+  tests/mls.clientconfig-reload.smoke.mjs
+  # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
+  tests/cloud-backup-engine.smoke.mjs
+  tests/cloud-backup-transfer.smoke.mjs
+  tests/space-cloud-crypto.smoke.mjs
+  tests/space-cloud-folder-key.smoke.mjs
+  tests/space-cloud-folder-key-sync.smoke.mjs
+  tests/space-cloud-delegation.smoke.mjs
+  tests/space-cloud-delegation-sync.smoke.mjs
+  tests/space-cloud-name-key.smoke.mjs
+  tests/space-cloud-rejoin-key.smoke.mjs
+  tests/space-cloud-upload-path.smoke.mjs
+  tests/space-cloud-index-sync.smoke.mjs
+  tests/space-access-notify.smoke.mjs
+  tests/transfer-throttle.smoke.mjs
+  # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
+  tests/menschen-build.smoke.mjs
+  tests/org-tree.smoke.mjs
+  tests/child-contact-approval.smoke.mjs
+  tests/guardian-settings-crypto.smoke.mjs
+  # ANRUF — Anrufverlauf-/In-Chat-Anruf-Logik
+  tests/call-log.smoke.mjs
+)
+
+echo
+echo "── Phase 1: Smoke-Tests (Node) ─────────────────────────────────────"
+for t in "${SMOKE_TESTS[@]}"; do
+  echo ">>> $t"
+  npx tsx "$t"
+done
+echo "Phase 1 gruen."
+
+# ── Phase 2: Browser-E2E (Playwright) ────────────────────────────────────────
+# Deterministische Specs + die echten WebRTC-Anruf-Tests. Die WebRTC-Tests bauen
+# ECHTE Verbindungen ueber einen eigenen Signaling-Server-Subprozess auf — das ist
+# genau die Schicht, in der Szenario 1 real brach und die ein reiner Logik-Test
+# umgeht. Retries (CI) fangen Rest-Flaky; ein echter Bruch faellt 3x durch → rot.
+PLAYWRIGHT_TESTS=(
+  # ANRUF — Smoke (ein Kontext) + Edge-Cases + UI + Signal-Konvergenz
+  tests/call-e2e.spec.ts
+  tests/call-manager.spec.ts
+  tests/call-edge-cases.spec.ts
+  tests/call-overlay-ui.spec.ts
+  tests/video-call-ui.spec.ts
+  tests/signal-call-convergence.spec.ts
+  # ANRUF — echte Zwei-Kontext-/Gruppen-/Reconnect-Anrufe (Signaling+WebRTC)
+  tests/call-2ctx-e2e.spec.ts
+  tests/group-call-seal.spec.ts
+  tests/space-call-reconnect.spec.ts
+  # CHAT — Zustellbestaetigung, Signal-Protokoll, Avatar-Transport,
+  #        Benachrichtigung-Klick fuehrt in den Chat, Feature-Audit
+  tests/delivery-ack-448ah.spec.ts
+  tests/signal-protocol.spec.ts
+  tests/avatar-chunk-transport.spec.ts
+  tests/test-448bx-notification-click.spec.ts
+  tests/test-448x.spec.ts
+)
+
+echo
+echo "── Phase 2: Browser-E2E (Playwright) ───────────────────────────────"
+npx playwright test "${PLAYWRIGHT_TESTS[@]}" --reporter=line
+
+echo
+echo "==================================================================="
+echo " KERN-ABLAUF-GATE GRUEN — Anruf · Chat · Geraete-Abgleich · Anmelden"
+echo "==================================================================="

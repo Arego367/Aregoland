@@ -17,49 +17,23 @@ name: Anruf-Regressionstest
 #     umgeht und in der 440/446/447/448 real brachen: WS-Signaling, Aufbau des
 #     verschluesselten DataChannels, Krypto-Konvergenz, Eltern-Kind, Banner-Annehmen.
 #
-# Bewusst NICHT-BLOCKIEREND und getrennt von deploy.yml: ein eigener Workflow, der
-# den Deploy nicht aufhaelt. Falsch-blockierende Test-Gates waeren genau die Art
-# neuer Bruchstelle, die wir vermeiden. Was der automatische Test nicht abdeckt
-# (Klingelton-KLANG, echter Sperrbildschirm), prueft der Tester + zuletzt Aras.
+# Seit Aufgabe 525 laeuft das Anruf-/Chat-Netz NICHT mehr ueber einen eigenen
+# Push-Trigger: die Anruf-Tests (call-e2e, call-2ctx-e2e, group-call-seal,
+# space-call-reconnect, test-448bx-notification-click, call-log.smoke) sind jetzt
+# Teil des DEPLOY-GATEs in deploy.yml (Job `core-flows-gate`, Liste in
+# tests/core-flows-gate.sh). Dort laufen sie bei JEDEM Push und HALTEN den Deploy
+# auf, wenn etwas rot ist — das ist die von Aras freigegebene Verschaerfung
+# (518i/518j) gegenueber dem frueheren, bewusst nicht-blockierenden Stand.
+#
+# Dieser Workflow bleibt als MANUELL ausloesbarer Anruf-Schnelllauf bestehen
+# (workflow_dispatch) — z.B. um nur die Anruf-Schicht gezielt zu pruefen, ohne den
+# ganzen Gate-Lauf. Szenario 1 (Szenarien.md) verweist weiter auf diese Datei.
 #
 # Wie die Android-/Deploy-Workflows laeuft die eigentliche Arbeit per SSH auf dem
 # Aregoland-Server — dort sind Node, der Playwright-Browser und der Vite-Dienst
 # (Port 5173) vorhanden. Der Runner selbst braucht nur SSH.
-#
-# Path-Filter: nur Anruf-/Chat-Code + die Anruf-Tests. Reine Doku-/UI-Pushes
-# loesen den Lauf nicht aus.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/app/lib/call-manager.ts'
-      - 'src/app/lib/space-call-manager.ts'
-      - 'src/app/lib/p2p-manager.ts'
-      - 'src/app/lib/media-stream-manager.ts'
-      - 'src/app/lib/call-tone.ts'
-      - 'src/app/lib/calls.ts'
-      - 'src/app/lib/chats.ts'
-      - 'src/app/hooks/use-p2p-handlers.ts'
-      # 448bn: die Etablierungs-Dateien, in denen 440/446/447/448 real brachen
-      # (Eltern-Kind-Verbindung, Verschlüsselungs-Konvergenz). Genau die lösten
-      # bisher den Anruf-Regressionstest NICHT aus.
-      - 'src/app/hooks/use-inbox-listener.ts'
-      - 'src/app/hooks/use-child-actions.ts'
-      - 'src/app/lib/signal/**'
-      - 'src/app/components/ChatScreen.tsx'
-      - 'tests/call-e2e.spec.ts'
-      - 'tests/call-2ctx-e2e.spec.ts'
-      # 448bs: Gruppen-Anruf SDP/ICE-Versiegelung (zwei echte Kontexte + Server).
-      - 'tests/group-call-seal.spec.ts'
-      # 448cf: laufender Space-Call ueberlebt einen Signaling-WS-Abbruch (Reconnect
-      # + Re-Join). War vorher nicht im CI und durch veralteten Harness faelschlich rot.
-      - 'tests/space-call-reconnect.spec.ts'
-      # 448bx: Tippen auf die Nachrichten-Benachrichtigung führt in den Chat
-      # (use-p2p-handlers — Notification-Klick-Navigation).
-      - 'tests/test-448bx-notification-click.spec.ts'
-      - 'tests/call-log.smoke.mjs'
-      - '.forgejo/workflows/call-tests.yml'
   workflow_dispatch:
 
 # Gleiche Concurrency-Gruppe wie deploy.yml: so laufen Test und Deploy nie

@@ -34,14 +34,14 @@ Betrieb. Hermetisch: der Browser-WebSocket wird per Init-Skript-Shim auf den Tes
 Server gelenkt (rein test-seitig, KEINE Produkt-Aenderung); `/turn-credentials` → 404
 (STUN-only, Loopback verbindet ueber Host-Kandidaten).
 
-**CI:** `.forgejo/workflows/call-tests.yml` — laeuft auf Push, wenn Anruf-/Chat-Code
-geaendert wurde (`call-manager`, `space-call-manager`, `p2p-manager`,
-`media-stream-manager`, `call-tone`, `calls`, `chats`, `use-p2p-handlers`,
-`ChatScreen`) **sowie die Etablierungs-Dateien `use-inbox-listener`,
-`use-child-actions`, `signal/**`** — genau die loesten den Anruf-Test bisher NICHT
-aus, brachen aber real (448bn). Bei Rot wird automatisch eine KZ-Aufgabe an den
-Developer angelegt — bevor Aras es auf dem Handy merkt. Nicht-blockierend (haelt den
-Deploy nicht auf), geteilte Concurrency mit `deploy.yml` (kein git-Wettlauf).
+**CI (seit 525 — DEPLOY-GATE):** Die Anruf-/Chat-Tests sind jetzt Teil des Kern-
+Ablauf-Gates in `.forgejo/workflows/deploy.yml` (Job `core-flows-gate`, kuratierte
+Liste in `tests/core-flows-gate.sh`). Es laeuft bei **JEDEM** Push und der Deploy
+haengt per `needs` daran: ist ein Anruf-/Chat-/Abgleich-/Anmelde-Test rot, wird
+**NICHT deployt** und der Developer bekommt automatisch eine KZ-Aufgabe — die von
+Aras freigegebene Verschaerfung (518i/518j) gegenueber dem frueheren, bewusst
+nicht-blockierenden Stand. `call-tests.yml` bleibt als manuell ausloesbarer
+Anruf-Schnelllauf (`workflow_dispatch`) erhalten, laeuft aber nicht mehr auf Push.
 
 **Zusaetzlicher Smoke (440ae):** `tests/call-log.smoke.mjs` (`npm run test:calls`) prueft
 die In-Chat-Anrufverlauf-Helfer (`buildCallChatMessage`/`appendCallToHistory`/geteilte ID).
@@ -49,7 +49,10 @@ Laeuft im CI vor dem Browser-Lauf.
 
 **Lokal ausfuehren:**
 ```
+# Nur die Anruf-Schicht schnell:
 npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts
+# Das ganze Deploy-Gate (alle vier Kern-Ablaeufe), wie es die CI laeuft:
+bash tests/core-flows-gate.sh
 ```
 
 **Abgedeckte Faelle (a) Smoke:**
