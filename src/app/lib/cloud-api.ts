@@ -10,6 +10,22 @@ import { signData, type SigningKey } from '@/app/auth/crypto';
 import { loadIdentity } from '@/app/auth/identity';
 import { encryptCloudName, decryptCloudName, encryptCloudUrl, decryptCloudUrl } from '@/app/lib/cloud-crypto';
 import { decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
+// 524a A2 — der Metadaten-Index der Nutzer-Wolke lebt lokal (cloud-index-sync.ts).
+// Die Lese-Pfade lesen index-first; der Server dient nur noch als Backfill-Quelle,
+// solange der lokale Index für die jeweilige Sicht noch leer ist (verschwindet
+// mit dem Server-Abbau in A6 — dann liefert der Index allein).
+import {
+  readRecords,
+  readRecord,
+  internalSaveRecord,
+  type CloudIndexFolderRecord,
+  type CloudIndexFileRecord,
+  type CloudIndexFileVersionRecord,
+  type CloudIndexFileTagRecord,
+  type CloudIndexReplicaRecord,
+  type CloudIndexShareTokenRecord,
+  type CloudIndexSettingsRecord,
+} from '@/app/lib/cloud-index-sync';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -204,7 +220,223 @@ async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
   return data;
 }
 
-export async function listFolders(owner: string, parentFolderId: string | null): Promise<CloudFolder[]> {
+// ── 524a A2: Lokaler Wolke-Index ⇄ Server-Wire (Konverter + Backfill) ─────────
+//
+// Der lokale Index (cloud-index-sync.ts) hält Namen/Adressen im KLARTEXT und in
+// camelCase; die Server-Wire-Form (CloudFolder/CloudFile/…) ist snake_case und
+// trägt Namen verschlüsselt. Hier die beidseitige Übersetzung.
+//
+// Strategie (A2): Jede Lese-Funktion bildet ihr Ergebnis zuerst aus dem lokalen
+// Index. Ist die jeweilige Sicht im Index leer, holt sie den Server-Stand als
+// Quelle (Backfill in den Index, damit nichts verschwindet, solange der Index
+// noch leer ist — `Aufgaben.md`/524a). Schlägt der Server-Aufruf fehl (z.B. nach
+// dem Server-Abbau in A6), liefert die Funktion das — dann maßgebliche — leere
+// Index-Ergebnis. Schreibwege (commit/rename/…) spiegeln in A3 in den Index;
+// bis dahin gibt es ein schmales Fenster, in dem ein frisch am Server
+// geschriebener Eintrag erst nach Geräte-Sync im Index auftaucht.
+
+function indexToFolder(r: CloudIndexFolderRecord, owner: string): CloudFolder {
+  return {
+    id: r.id,
+    owner_device_id: owner,
+    parent_folder_id: r.parentFolderId,
+    name: r.name,
+    storage_provider: r.storageProvider,
+    storage_config: r.storageConfig,
+    created_at: r.createdAt,
+    updated_at: Date.parse(r.updatedAt) || r.createdAt,
+    bookmark_mode: r.bookmarkMode,
+  };
+}
+
+function indexToFile(r: CloudIndexFileRecord, owner: string, tags: string[]): CloudFile {
+  return {
+    id: r.id,
+    owner_device_id: owner,
+    folder_id: r.folderId,
+    name: r.name,
+    mime_type: r.mimeType,
+    size_bytes: r.sizeBytes,
+    storage_provider: r.storageProvider,
+    storage_key: r.storageKey,
+    created_at: r.createdAt,
+    external_url: r.externalUrl ?? null,
+    deletable_after: r.deletableAfter ?? null,
+    source_space_id: r.sourceSpaceId ?? null,
+    source_space_file_id: r.sourceSpaceFileId ?? null,
+    source_space_name: r.sourceSpaceName ?? null,
+    received_at: r.receivedAt ?? null,
+    deleted_at: r.deletedAt ?? null,
+    retention_mode: r.retentionMode ?? null,
+    retention_value: r.retentionValue ?? null,
+    tags,
+  };
+}
+
+function indexToVersion(r: CloudIndexFileVersionRecord): CloudFileVersion {
+  return {
+    id: r.id,
+    file_id: r.fileId,
+    storage_provider: r.storageProvider,
+    storage_key: r.storageKey,
+    mime_type: r.mimeType,
+    size_bytes: r.sizeBytes,
+    created_at: r.createdAt,
+    archived_at: r.archivedAt,
+  };
+}
+
+function indexToReplica(r: CloudIndexReplicaRecord): CloudFileReplica {
+  // `online` ist Laufzeit-Präsenz und liegt bewusst NICHT im Index (A1). In A2
+  // wird die Replica-Sicht ohnehin fast immer per Server-Backfill bedient (der
+  // Index füllt sich erst mit den Schreibwegen in A3), wodurch der echte
+  // Online-Status erhalten bleibt. Aus reinem Index-Stand: unbekannt = false.
+  return {
+    device_id: r.deviceId,
+    status: r.status,
+    updated_at: r.updatedAt,
+    device_name: r.deviceName ?? null,
+    online: false,
+  };
+}
+
+function indexToShareToken(r: CloudIndexShareTokenRecord): CloudShareToken {
+  return {
+    token: r.id,
+    file_id: r.fileId,
+    sender_device_id: r.senderDeviceId,
+    sender_pubkey_fingerprint: r.senderPubkeyFingerprint,
+    created_at: r.createdAt,
+    expires_at: r.expiresAt,
+    revoked_at: r.revokedAt,
+  };
+}
+
+function folderToIndex(f: CloudFolder): CloudIndexFolderRecord {
+  return {
+    id: f.id,
+    updatedAt: new Date(f.updated_at || f.created_at || 0).toISOString(),
+    parentFolderId: f.parent_folder_id,
+    name: f.name, // bereits entschlüsselter Klartext
+    storageProvider: f.storage_provider,
+    storageConfig: f.storage_config,
+    bookmarkMode: f.bookmark_mode,
+    createdAt: f.created_at,
+  };
+}
+
+function fileToIndex(f: CloudFile): CloudIndexFileRecord {
+  return {
+    id: f.id,
+    updatedAt: new Date(f.created_at || 0).toISOString(),
+    folderId: f.folder_id,
+    name: f.name, // bereits entschlüsselter Klartext
+    mimeType: f.mime_type,
+    sizeBytes: f.size_bytes,
+    storageProvider: f.storage_provider,
+    storageKey: f.storage_key,
+    createdAt: f.created_at,
+    externalUrl: f.external_url ?? null,
+    deletableAfter: f.deletable_after ?? null,
+    sourceSpaceId: f.source_space_id ?? null,
+    sourceSpaceFileId: f.source_space_file_id ?? null,
+    sourceSpaceName: f.source_space_name ?? null,
+    receivedAt: f.received_at ?? null,
+    deletedAt: f.deleted_at ?? null,
+    retentionMode: f.retention_mode ?? null,
+    retentionValue: f.retention_value ?? null,
+  };
+}
+
+/** Schlagwörter je Datei aus dem lokalen Tag-Topf. */
+function readTagMap(): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const t of readRecords<CloudIndexFileTagRecord>('fileTag')) {
+    const list = map.get(t.fileId);
+    if (list) list.push(t.tag);
+    else map.set(t.fileId, [t.tag]);
+  }
+  return map;
+}
+
+/** Server-Datei + ihre Tags in den lokalen Index spiegeln (kein Re-Broadcast). */
+function backfillFile(f: CloudFile): void {
+  internalSaveRecord('file', fileToIndex(f));
+  for (const tag of f.tags ?? []) {
+    internalSaveRecord('fileTag', {
+      id: `${f.id}:${tag}`,
+      updatedAt: new Date(f.created_at || 0).toISOString(),
+      fileId: f.id,
+      tag,
+    });
+  }
+}
+
+/** Effektive Retention eines Index-Datensatzes (Per-Datei-Override vor Default). */
+function retentionForIndex(
+  file: CloudIndexFileRecord,
+): { mode: RetentionMode; value: number | null; source: 'file' | 'default' } {
+  if (file.retentionMode) {
+    return { mode: file.retentionMode, value: file.retentionValue ?? null, source: 'file' };
+  }
+  const settings = readRecord<CloudIndexSettingsRecord>('settings', 'default');
+  return {
+    mode: settings?.defaultRetentionMode ?? 'all',
+    value: settings?.defaultRetentionValue ?? null,
+    source: 'default',
+  };
+}
+
+/** Wolke-Statistik komplett aus dem lokalen Index berechnen (= Server 489a). */
+function computeStatsFromIndex(owner: string, files: CloudIndexFileRecord[]): CloudStats {
+  const parentOf = new Map<string, string | null>();
+  for (const f of readRecords<CloudIndexFolderRecord>('folder')) {
+    parentOf.set(f.id, f.parentFolderId ?? null);
+  }
+  const topOf = (folderId: string): string => {
+    let current = folderId;
+    let safety = 64;
+    while (safety-- > 0) {
+      const parent = parentOf.get(current);
+      if (!parent) break;
+      current = parent;
+    }
+    return current;
+  };
+  const emptyCats = (): CloudStatsCategories => ({
+    image: { files: 0, bytes: 0 },
+    video: { files: 0, bytes: 0 },
+    other: { files: 0, bytes: 0 },
+  });
+  const catOf = (mime: string): CloudStatsCategory =>
+    mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'other';
+  const total: CloudStatsBucket = { files: 0, bytes: 0, categories: emptyCats() };
+  const byTop = new Map<string, CloudFolderStats>();
+  for (const file of files) {
+    const cat = catOf(file.mimeType || '');
+    const size = file.sizeBytes || 0;
+    total.files += 1;
+    total.bytes += size;
+    total.categories[cat].files += 1;
+    total.categories[cat].bytes += size;
+    const topId = topOf(file.folderId);
+    let entry = byTop.get(topId);
+    if (!entry) {
+      entry = { folder_id: topId, files: 0, bytes: 0, categories: emptyCats() };
+      byTop.set(topId, entry);
+    }
+    entry.files += 1;
+    entry.bytes += size;
+    entry.categories[cat].files += 1;
+    entry.categories[cat].bytes += size;
+  }
+  const folders = Array.from(byTop.values()).sort((a, b) => b.bytes - a.bytes);
+  return { owner, total, folders };
+}
+
+// ── Server-Lesepfade (Quelle/Backfill, solange der lokale Index leer ist) ─────
+
+async function listFoldersFromServer(owner: string, parentFolderId: string | null): Promise<CloudFolder[]> {
   const url = parentFolderId
     ? `${BASE}/user-cloud-folder?parent=${encodeURIComponent(parentFolderId)}`
     : `${BASE}/user-cloud-folder`;
@@ -217,7 +449,7 @@ export async function listFolders(owner: string, parentFolderId: string | null):
   return sortByName(decrypted);
 }
 
-export async function listFiles(
+async function listFilesFromServer(
   owner: string,
   folderId: string,
   tagFilter?: string,
@@ -234,15 +466,64 @@ export async function listFiles(
   return Promise.all(raw.map((f) => decryptCloudFileName(owner, f)));
 }
 
+// ── Öffentliche Lese-Pfade (index-first, A2) ─────────────────────────────────
+
+export async function listFolders(owner: string, parentFolderId: string | null): Promise<CloudFolder[]> {
+  const local = readRecords<CloudIndexFolderRecord>('folder')
+    .filter((r) => (r.parentFolderId ?? null) === (parentFolderId ?? null))
+    .map((r) => indexToFolder(r, owner));
+  if (local.length > 0) return sortByName(local);
+  try {
+    const server = await listFoldersFromServer(owner, parentFolderId);
+    for (const f of server) internalSaveRecord('folder', folderToIndex(f));
+    return server;
+  } catch {
+    return local; // leer — oder Server bereits abgebaut (A6)
+  }
+}
+
+export async function listFiles(
+  owner: string,
+  folderId: string,
+  tagFilter?: string,
+): Promise<CloudFile[]> {
+  const trimmedTag = (tagFilter ?? '').trim();
+  const inFolder = readRecords<CloudIndexFileRecord>('file')
+    .filter((r) => r.folderId === folderId && !r.deletedAt);
+  if (inFolder.length > 0) {
+    const tagMap = readTagMap();
+    let mapped = inFolder.map((r) => indexToFile(r, owner, tagMap.get(r.id) ?? []));
+    if (trimmedTag) {
+      const norm = trimmedTag.toLowerCase();
+      mapped = mapped.filter((f) => (f.tags ?? []).some((t) => t.toLowerCase() === norm));
+    }
+    // Server liefert ORDER BY created_at DESC — lokal nachbilden.
+    return mapped.sort((a, b) => b.created_at - a.created_at);
+  }
+  try {
+    const server = await listFilesFromServer(owner, folderId, trimmedTag || undefined);
+    // Nur den ungefilterten Voll-Stand backfillen — eine Tag-gefilterte Teilmenge
+    // würde den Index unvollständig befüllen.
+    if (!trimmedTag) for (const f of server) backfillFile(f);
+    return server;
+  } catch {
+    return [];
+  }
+}
+
 export async function getFolder(owner: string, folderId: string): Promise<CloudFolder | null> {
-  // Kein dedizierter Single-Folder-Endpoint — wir laden über die Eltern-Ebene.
-  // Für Breadcrumb-Navigation arbeiten wir mit einer lokalen Path-Liste, deshalb
-  // wird das hier kaum gebraucht. Belassen wir auf null, wenn der direkte
-  // Treffer fehlt.
-  const all = await listFolders(owner, null);
-  const top = all.find((f) => f.id === folderId);
-  if (top) return top;
-  return null;
+  const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
+  if (rec) return indexToFolder(rec, owner);
+  // Index kennt den Ordner nicht — Server als Quelle (kein dedizierter
+  // Single-Folder-Endpoint, daher über die Top-Ebene; Breadcrumbs nutzen
+  // ohnehin eine lokale Path-Liste). Server weg → null.
+  try {
+    const all = await listFoldersFromServer(owner, null);
+    for (const f of all) internalSaveRecord('folder', folderToIndex(f));
+    return all.find((f) => f.id === folderId) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function createFolder(
@@ -911,10 +1192,22 @@ export interface CloudFileReplica {
 
 /** Liste der Geräte mit lokalem Cache der Datei, inkl. Online-Status. */
 export async function listFileReplicas(owner: string, fileId: string): Promise<CloudFileReplica[]> {
-  const url = `${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(fileId)}`;
-  const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
-  const data = await jsonOrThrow(res, 'listFileReplicas') as { replicas?: CloudFileReplica[] };
-  return Array.isArray(data.replicas) ? data.replicas : [];
+  // Index-first: Geräte-Liste + Status aus dem lokalen Replica-Topf, SOBALD er
+  // gefüllt ist (über A3-Meldungen/Sync). Der Online-Status ist Laufzeit-Präsenz
+  // und liegt bewusst NICHT im Index (A1) — deshalb wird hier NICHT backfilled:
+  // ein Backfill würde den Topf füllen und beim nächsten Lesen `online=false`
+  // einfrieren. Solange der Topf für die Datei leer ist (Normalfall in A2),
+  // liefert der Server den echten Online-Status.
+  const local = readRecords<CloudIndexReplicaRecord>('replica').filter((r) => r.fileId === fileId);
+  if (local.length > 0) return local.map(indexToReplica);
+  try {
+    const url = `${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(fileId)}`;
+    const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
+    const data = await jsonOrThrow(res, 'listFileReplicas') as { replicas?: CloudFileReplica[] };
+    return Array.isArray(data.replicas) ? data.replicas : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -938,14 +1231,34 @@ export async function reportFileReplica(
 // ── 1243: Versionierung (Card 10.17) ────────────────────────────────────────
 
 export async function getCloudSettings(owner: string): Promise<CloudSettings> {
-  const res = await fetch(`${BASE}/user-cloud-settings`, {
-    headers: { 'x-aregoland-id': owner },
-  });
-  const data = await jsonOrThrow(res, 'getCloudSettings') as Partial<CloudSettings>;
-  return {
-    default_retention_mode: (data.default_retention_mode as RetentionMode) || 'all',
-    default_retention_value: data.default_retention_value ?? null,
-  };
+  // Index-first: Singleton-Record 'default' aus dem lokalen Settings-Topf.
+  const rec = readRecord<CloudIndexSettingsRecord>('settings', 'default');
+  if (rec) {
+    return {
+      default_retention_mode: rec.defaultRetentionMode,
+      default_retention_value: rec.defaultRetentionValue,
+    };
+  }
+  try {
+    const res = await fetch(`${BASE}/user-cloud-settings`, {
+      headers: { 'x-aregoland-id': owner },
+    });
+    const data = await jsonOrThrow(res, 'getCloudSettings') as Partial<CloudSettings>;
+    const settings: CloudSettings = {
+      default_retention_mode: (data.default_retention_mode as RetentionMode) || 'all',
+      default_retention_value: data.default_retention_value ?? null,
+    };
+    internalSaveRecord('settings', {
+      id: 'default',
+      updatedAt: new Date(0).toISOString(),
+      defaultRetentionMode: settings.default_retention_mode,
+      defaultRetentionValue: settings.default_retention_value,
+    });
+    return settings;
+  } catch {
+    // Server weg (A6) und noch kein lokaler Record → Default „alles behalten".
+    return { default_retention_mode: 'all', default_retention_value: null };
+  }
 }
 
 /**
@@ -955,22 +1268,32 @@ export async function getCloudSettings(owner: string): Promise<CloudSettings> {
  * der Aufrufer reicht die entschlüsselten Namen aus der Ordner-Liste nach.
  */
 export async function getCloudStats(owner: string): Promise<CloudStats> {
-  const res = await fetch(`${BASE}/user-cloud-file/stats`, {
-    headers: { 'x-aregoland-id': owner },
-  });
-  const data = await jsonOrThrow(res, 'getCloudStats') as Partial<CloudStats>;
+  // Index-first: ist der lokale Datei-Index gefüllt, rechnen wir die Statistik
+  // komplett lokal (= Server-489a-Logik: Kategorie nach MIME, Top-Ordner-
+  // Aggregat; Lesezeichen und Papierkorb zählen nicht mit).
+  const files = readRecords<CloudIndexFileRecord>('file')
+    .filter((r) => !r.deletedAt && !r.externalUrl);
+  if (files.length > 0) return computeStatsFromIndex(owner, files);
   const emptyCats = (): CloudStatsCategories => ({
     image: { files: 0, bytes: 0 },
     video: { files: 0, bytes: 0 },
     other: { files: 0, bytes: 0 },
   });
-  const total: CloudStatsBucket = {
-    files: data.total?.files ?? 0,
-    bytes: data.total?.bytes ?? 0,
-    categories: data.total?.categories ?? emptyCats(),
-  };
-  const folders = Array.isArray(data.folders) ? data.folders : [];
-  return { owner, total, folders };
+  try {
+    const res = await fetch(`${BASE}/user-cloud-file/stats`, {
+      headers: { 'x-aregoland-id': owner },
+    });
+    const data = await jsonOrThrow(res, 'getCloudStats') as Partial<CloudStats>;
+    const total: CloudStatsBucket = {
+      files: data.total?.files ?? 0,
+      bytes: data.total?.bytes ?? 0,
+      categories: data.total?.categories ?? emptyCats(),
+    };
+    const folders = Array.isArray(data.folders) ? data.folders : [];
+    return { owner, total, folders };
+  } catch {
+    return { owner, total: { files: 0, bytes: 0, categories: emptyCats() }, folders: [] };
+  }
 }
 
 export async function setCloudSettings(
@@ -1004,13 +1327,41 @@ export async function getFileVersions(
   owner: string,
   fileId: string,
 ): Promise<FileVersionsResponse> {
+  // Index-first: kennt der lokale Index die Datei, kommen Aktuell-Stand,
+  // alte Versionen und Retention aus dem Index (leere Versionsliste = es gibt
+  // schlicht keine alten Versionen, kein Backfill-Anlass).
+  const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (fileRec) {
+    const tags = (readTagMap().get(fileId) ?? []);
+    const current = indexToFile(fileRec, owner, tags);
+    const versions = readRecords<CloudIndexFileVersionRecord>('fileVersion')
+      .filter((v) => v.fileId === fileId)
+      .sort((a, b) => (Date.parse(b.archivedAt) || 0) - (Date.parse(a.archivedAt) || 0))
+      .map(indexToVersion);
+    return { file_id: fileId, current, versions, retention: retentionForIndex(fileRec) };
+  }
   const res = await fetch(
     `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions`,
     { headers: { 'x-aregoland-id': owner } },
   );
   const data = await jsonOrThrow(res, 'getFileVersions') as FileVersionsResponse;
   // 366e: der `current`-Eintrag trägt den (verschlüsselten) Datei-Namen.
-  return { ...data, current: await decryptCloudFileName(owner, data.current) };
+  const current = await decryptCloudFileName(owner, data.current);
+  backfillFile(current);
+  for (const v of data.versions ?? []) {
+    internalSaveRecord('fileVersion', {
+      id: v.id,
+      updatedAt: v.archived_at || new Date(0).toISOString(),
+      fileId: v.file_id,
+      storageProvider: v.storage_provider,
+      storageKey: v.storage_key,
+      mimeType: v.mime_type,
+      sizeBytes: v.size_bytes,
+      createdAt: v.created_at,
+      archivedAt: v.archived_at,
+    });
+  }
+  return { ...data, current };
 }
 
 export async function getFileVersionUploadUrl(
@@ -1185,12 +1536,33 @@ export async function createShareToken(
 }
 
 export async function listShareTokens(owner: string, fileId: string): Promise<CloudShareToken[]> {
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/share-tokens`,
-    { headers: { 'x-aregoland-id': owner } },
-  );
-  const data = await jsonOrThrow(res, 'listShareTokens') as { tokens?: CloudShareToken[] };
-  return Array.isArray(data.tokens) ? data.tokens : [];
+  // Index-first: Token-Metadaten der Datei aus dem lokalen Share-Topf.
+  const local = readRecords<CloudIndexShareTokenRecord>('shareTokenMeta')
+    .filter((r) => r.fileId === fileId);
+  if (local.length > 0) return local.map(indexToShareToken);
+  try {
+    const res = await fetch(
+      `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/share-tokens`,
+      { headers: { 'x-aregoland-id': owner } },
+    );
+    const data = await jsonOrThrow(res, 'listShareTokens') as { tokens?: CloudShareToken[] };
+    const tokens = Array.isArray(data.tokens) ? data.tokens : [];
+    for (const tk of tokens) {
+      internalSaveRecord('shareTokenMeta', {
+        id: tk.token,
+        updatedAt: tk.created_at || new Date(0).toISOString(),
+        fileId: tk.file_id,
+        senderDeviceId: tk.sender_device_id,
+        senderPubkeyFingerprint: tk.sender_pubkey_fingerprint,
+        createdAt: tk.created_at,
+        expiresAt: tk.expires_at,
+        revokedAt: tk.revoked_at,
+      });
+    }
+    return tokens;
+  } catch {
+    return [];
+  }
 }
 
 export interface RevokeShareTokenResult {
