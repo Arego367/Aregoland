@@ -2364,6 +2364,7 @@
     "bookmarkModeEnable": "Lesezeichen-Modus einschalten",
     "bookmarkModeDisable": "Lesezeichen-Modus ausschalten",
     "photoBackup": {
+      "cardTitle": "Foto-Backup",
       "settingsHeading": "Fotos und Videos automatisch sichern",
       "settingsDescription": "Aregoland sichert deine Foto- und Video-Aufnahmen in deine Wolke. Originalqualität, verschlüsselt vor dem Hochladen.",
       "toggleOn": "Foto-Backup ist an",

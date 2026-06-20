@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import {
   Cloud, Camera, Smartphone, AlertTriangle, Check, History,
   HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
-  Film, FileText, ChevronRight,
+  Film, FileText,
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
@@ -36,9 +36,12 @@ import {
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
-import StatusCard from "../StatusCard";
 import CollapsibleSection from "../CollapsibleSection";
-import { ToggleTrack } from "../Toggle";
+import SectionTile from "../SectionTile";
+import SettingRow from "../SettingRow";
+import RadioCardGroup from "../RadioCardGroup";
+import NoticeBox from "../NoticeBox";
+import ActionRow from "../ActionRow";
 
 interface Props {
   onBack: () => void;
@@ -61,6 +64,11 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [permissionDeniedSeen, setPermissionDeniedSeen] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Struktur A (510p): Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
+  const [openSection, setOpenSection] = useState<"photo" | "versions" | null>(null);
+  const toggleSection = (key: "photo" | "versions") =>
+    setOpenSection((cur) => (cur === key ? null : key));
 
   const [retentionMode, setRetentionMode] = useState<RetentionMode>('all');
   const [retentionValue, setRetentionValue] = useState<string>('10');
@@ -166,7 +174,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     requestMediaPermissions();
   }, []);
 
-  const toggleLabel = enabled ? t("cloud.photoBackup.toggleOn") : t("cloud.photoBackup.toggleOff");
   const canFlip = available && !!identity && !busy;
 
   const subHeaderProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch };
@@ -189,163 +196,142 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         <div className="max-w-lg mx-auto space-y-4">
 
           {/* Geräte & Sicherung (494e) — Geräte-Liste, automatischer Abgleich
-              und das optionale Sicherungs-Ziel; eigener Bereich in der Wolke. */}
+              und das optionale Sicherungs-Ziel; eigener Bereich in der Wolke.
+              510p: Struktur A — kanonische ActionRow statt selbstgebauter
+              Klick-Zeile mit Pfeil. */}
           <SettingsCard padding="none">
-            <button
-              onClick={() => setView('devices-backup')}
-              className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              aria-label={t('settings.cloudDevicesTitle')}
-            >
-              <div className="flex items-center gap-3">
-                <div className="bg-icon-teal-soft p-2 rounded-lg text-icon-teal">
-                  <Smartphone size={20} aria-hidden="true" />
-                </div>
-                <div className="text-start">
-                  <span className="text-sm font-medium block">{t('settings.cloudDevicesTitle')}</span>
-                  <span className="text-xs text-fg-muted">{t('settings.cloudDevicesEntryDesc')}</span>
-                </div>
-              </div>
-              <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-            </button>
+            <ActionRow
+              icon={<Smartphone size={18} aria-hidden="true" />}
+              iconTone="accent"
+              title={t('settings.cloudDevicesTitle')}
+              subtitle={t('settings.cloudDevicesEntryDesc')}
+              actionLabel={t('settings.backupOpenAction')}
+              actionAriaLabel={t('settings.cloudDevicesTitle')}
+              onAction={() => setView('devices-backup')}
+            />
           </SettingsCard>
 
           <CloudStatsSection t={t} deviceId={identity?.deviceId ?? null} />
 
           <StorageBreakdownSection t={t} />
 
-          <SettingsCard padding="lg">
-            <div className="flex items-start gap-3 mb-3">
-              <div className="bg-icon-teal-soft text-icon-teal p-2 rounded-xl shrink-0">
-                <Camera size={20} aria-hidden="true" />
-              </div>
-              <div className="flex-1">
-                <h2 className="font-semibold text-base">{t("cloud.photoBackup.settingsHeading")}</h2>
-                <p className="text-fg-muted text-sm mt-1 leading-relaxed">
-                  {t("cloud.photoBackup.settingsDescription")}
-                </p>
-              </div>
-            </div>
+          {/* 510p: Struktur A — Foto-Backup als aufklappbare Karte (SectionTile
+              Camera/teal). Schalter als SettingRow, Hinweise/Fehler als NoticeBox,
+              der „nur in der App"-Fall als Info-Box in der Karte. */}
+          <CollapsibleSection
+            variant="card"
+            title={t("cloud.photoBackup.cardTitle")}
+            leading={<SectionTile icon={Camera} tone="teal" />}
+            isOpen={openSection === "photo"}
+            onToggle={() => toggleSection("photo")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("cloud.photoBackup.settingsDescription")}</p>
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              aria-label={t("cloud.photoBackup.toggleAria")}
-              onClick={canFlip ? handleToggle : undefined}
-              disabled={!canFlip}
-              className={[
-                "w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border transition-all",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                canFlip
-                  ? enabled
-                    ? "bg-accent-soft border-accent/50 hover:brightness-110"
-                    : "bg-surface-2 border-line hover:brightness-110"
-                  : "bg-surface-2/60 border-line text-fg-muted cursor-not-allowed",
-                "min-h-[44px]",
-              ].join(" ")}
-            >
-              <span className="font-medium">{toggleLabel}</span>
-              <ToggleTrack checked={enabled} disabled={!canFlip} />
-            </button>
+              {available ? (
+                <>
+                  <SettingRow
+                    title={t("cloud.photoBackup.settingsHeading")}
+                    checked={enabled}
+                    onChange={() => void handleToggle()}
+                    disabled={!canFlip}
+                  />
 
-            {available && enabled && permitted && (
-              <p className="text-xs text-accent mt-3 flex items-start gap-1.5">
-                <Check size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                <span>{t("cloud.photoBackup.folderHint")}</span>
-              </p>
-            )}
+                  {enabled && permitted && (
+                    <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />}>
+                      {t("cloud.photoBackup.folderHint")}
+                    </NoticeBox>
+                  )}
 
-            {available && enabled && !permitted && (
-              <div className="mt-3 bg-warning-soft border border-warning/40 rounded-xl p-3 text-sm">
-                <p className="text-warning mb-2 flex items-start gap-1.5">
-                  <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                  <span>{t("cloud.photoBackup.permissionNeeded")}</span>
-                </p>
-                <Button
-                  variant="warn"
-                  onClick={handleGrantPermission}
-                  className="bg-warning hover:brightness-110 active:brightness-95 text-warning-fg"
-                >
-                  {t("cloud.photoBackup.permissionGrant")}
-                </Button>
-                {permissionDeniedSeen && (
-                  <p className="text-xs text-warning/80 mt-2">{t("cloud.photoBackup.permissionDeniedHint")}</p>
-                )}
-              </div>
-            )}
+                  {enabled && !permitted && (
+                    <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+                      <p className="mb-2">{t("cloud.photoBackup.permissionNeeded")}</p>
+                      <Button variant="warn" size="sm" onClick={handleGrantPermission}>
+                        {t("cloud.photoBackup.permissionGrant")}
+                      </Button>
+                      {permissionDeniedSeen && (
+                        <p className="mt-2">{t("cloud.photoBackup.permissionDeniedHint")}</p>
+                      )}
+                    </NoticeBox>
+                  )}
 
-            {error && (
-              <p className="text-xs text-danger mt-3" role="alert">
-                {error}
-              </p>
-            )}
-          </SettingsCard>
-
-          {!available && (
-            <StatusCard
-              tone="neutral"
-              icon={<Smartphone size={20} aria-hidden="true" />}
-              title={t("cloud.photoBackup.unavailableTitle")}
-              description={t("cloud.photoBackup.unavailableBody")}
-            />
-          )}
-
-          <SettingsCard padding="lg">
-            <div className="flex items-start gap-3 mb-3">
-              <div className="bg-icon-blue-soft text-icon-blue p-2 rounded-xl shrink-0">
-                <History size={20} aria-hidden="true" />
-              </div>
-              <div className="flex-1">
-                <h2 className="font-semibold text-base">{t("cloud.versions.settings.heading")}</h2>
-                <p className="text-fg-muted text-sm mt-1 leading-relaxed">
-                  {t("cloud.versions.settings.description")}
-                </p>
-              </div>
-            </div>
-            <label className="block text-sm mb-3">
-              <span className="block mb-1 text-fg-muted">{t("cloud.versions.modeLabel")}</span>
-              <select
-                value={retentionMode}
-                onChange={(e) => setRetentionMode(e.target.value as RetentionMode)}
-                className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-              >
-                <option value="all">{t("cloud.versions.modeAll")}</option>
-                <option value="count">{t("cloud.versions.modeCount")}</option>
-                <option value="days">{t("cloud.versions.modeDays")}</option>
-              </select>
-            </label>
-            {(retentionMode === 'count' || retentionMode === 'days') && (
-              <label className="block text-sm mb-3">
-                <span className="block mb-1 text-fg-muted">
-                  {retentionMode === 'count'
-                    ? t("cloud.versions.valueLabelCount")
-                    : t("cloud.versions.valueLabelDays")}
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  value={retentionValue}
-                  onChange={(e) => setRetentionValue(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-                />
-              </label>
-            )}
-            <div className="flex items-center justify-between gap-3">
-              <Button onClick={() => void handleSaveRetention()} disabled={retentionBusy}>
-                {retentionBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-                {t("cloud.versions.settings.save")}
-              </Button>
-              {retentionSaved && (
-                <span className="text-xs text-accent flex items-center gap-1">
-                  <Check size={14} aria-hidden="true" />
-                  {t("cloud.versions.settings.saved")}
-                </span>
+                  {error && (
+                    <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+                      {error}
+                    </NoticeBox>
+                  )}
+                </>
+              ) : (
+                <NoticeBox tone="info" icon={<Smartphone size={14} aria-hidden="true" />}>
+                  <p className="font-medium">{t("cloud.photoBackup.unavailableTitle")}</p>
+                  <p>{t("cloud.photoBackup.unavailableBody")}</p>
+                </NoticeBox>
               )}
             </div>
-            {retentionError && (
-              <p className="text-xs text-danger mt-3" role="alert">{retentionError}</p>
-            )}
-          </SettingsCard>
+          </CollapsibleSection>
+
+          {/* 510p: Struktur A — Versionen-Standardregel als aufklappbare Karte
+              (SectionTile History/blue). Modus als RadioCardGroup; das Zahl-Feld
+              bleibt ein eigenes Eingabefeld (kein passender Standard-Baustein,
+              anerkannter Sonderfall wie Text-Eingaben). */}
+          <CollapsibleSection
+            variant="card"
+            title={t("cloud.versions.settings.heading")}
+            leading={<SectionTile icon={History} tone="blue" />}
+            isOpen={openSection === "versions"}
+            onToggle={() => toggleSection("versions")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("cloud.versions.settings.description")}</p>
+
+              <RadioCardGroup<RetentionMode>
+                ariaLabel={t("cloud.versions.modeLabel")}
+                value={retentionMode}
+                onChange={setRetentionMode}
+                options={[
+                  { value: "all", label: t("cloud.versions.modeAll") },
+                  { value: "count", label: t("cloud.versions.modeCount") },
+                  { value: "days", label: t("cloud.versions.modeDays") },
+                ]}
+              />
+
+              {(retentionMode === 'count' || retentionMode === 'days') && (
+                <label className="block text-sm">
+                  <span className="block mb-1 text-fg-muted">
+                    {retentionMode === 'count'
+                      ? t("cloud.versions.valueLabelCount")
+                      : t("cloud.versions.valueLabelDays")}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={retentionValue}
+                    onChange={(e) => setRetentionValue(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
+                  />
+                </label>
+              )}
+
+              <div className="flex items-center justify-between gap-3">
+                <Button onClick={() => void handleSaveRetention()} disabled={retentionBusy}>
+                  {retentionBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                  {t("cloud.versions.settings.save")}
+                </Button>
+                {retentionSaved && (
+                  <span className="text-xs text-accent flex items-center gap-1">
+                    <Check size={14} aria-hidden="true" />
+                    {t("cloud.versions.settings.saved")}
+                  </span>
+                )}
+              </div>
+
+              {retentionError && (
+                <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+                  {retentionError}
+                </NoticeBox>
+              )}
+            </div>
+          </CollapsibleSection>
         </div>
       </div>
     </div>
