@@ -10,14 +10,20 @@ import { signData, type SigningKey } from '@/app/auth/crypto';
 import { loadIdentity } from '@/app/auth/identity';
 import { encryptCloudName, decryptCloudName, encryptCloudUrl, decryptCloudUrl } from '@/app/lib/cloud-crypto';
 import { decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
-// 524a A2 — der Metadaten-Index der Nutzer-Wolke lebt lokal (cloud-index-sync.ts).
-// Die Lese-Pfade lesen index-first; der Server dient nur noch als Backfill-Quelle,
-// solange der lokale Index für die jeweilige Sicht noch leer ist (verschwindet
-// mit dem Server-Abbau in A6 — dann liefert der Index allein).
+// 524a A2/A3 — der Metadaten-Index der Nutzer-Wolke lebt lokal (cloud-index-sync.ts).
+// A2: Die Lese-Pfade lesen index-first; der Server dient nur noch als Backfill-Quelle,
+// solange der lokale Index für die jeweilige Sicht noch leer ist.
+// A3: Die Schreib-Pfade spiegeln den Effekt zusätzlich in den Index und broadcasten
+// ihn an die verknüpften Geräte (saveAndBroadcastRecord/removeAndBroadcastRecord).
+// Beides verschwindet mit dem Server-Abbau in A6 — dann ist der Index die alleinige
+// Quelle.
 import {
   readRecords,
   readRecord,
   internalSaveRecord,
+  saveAndBroadcastRecord,
+  removeAndBroadcastRecord,
+  stampUpdatedAt,
   type CloudIndexFolderRecord,
   type CloudIndexFileRecord,
   type CloudIndexFileVersionRecord,
@@ -25,6 +31,7 @@ import {
   type CloudIndexReplicaRecord,
   type CloudIndexShareTokenRecord,
   type CloudIndexSettingsRecord,
+  type CloudIndexProviderAccountRecord,
 } from '@/app/lib/cloud-index-sync';
 import {
   TAURI_BRIDGE_URL_PREFIX,
@@ -372,6 +379,73 @@ function backfillFile(f: CloudFile): void {
   }
 }
 
+// ── 524a A3: Schreibwege in den lokalen Index spiegeln + broadcasten ──────────
+//
+// Jede Schreib-Operation schreibt weiterhin an den Server (parallel, bis A6),
+// spiegelt den Effekt aber zusätzlich in den lokalen Index und broadcastet ihn
+// über device-sync an die verknüpften Geräte. Damit ist ein frisch geschriebener
+// Eintrag SOFORT im Index sichtbar (schließt das A2-Lese-Fenster) und landet ohne
+// Geräte-Sync-Verzögerung auf den anderen Geräten.
+//
+// Regeln:
+//  - `updatedAt` wird auf JETZT gestempelt (LWW: dieses Gerät hat die Änderung
+//    erzeugt) — daher `stampUpdatedAt(...)` statt der Server-Zeitstempel.
+//  - Namen/Adressen kommen aus den KLARTEXT-Argumenten bzw. dem bestehenden
+//    Index-Record — NIE aus der (für viele Endpunkte verschlüsselten) Server-
+//    Antwort, sonst landete Ciphertext im Index.
+//  - Patches auf einen noch nicht im Index liegenden Datensatz sind ein No-op;
+//    der A2-Backfill holt den (bereits aktualisierten) Server-Stand beim nächsten
+//    `list*`. Nach A6 existiert jeder Datensatz lokal, der Sonderfall entfällt.
+
+function ownDeviceId(): string {
+  return loadIdentity()?.deviceId ?? '';
+}
+
+/** Bestehenden Datei-Index-Record patchen + broadcasten (No-op, wenn nicht im Index). */
+function patchFileIndex(fileId: string, patch: Partial<CloudIndexFileRecord>): void {
+  const existing = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (!existing) return;
+  saveAndBroadcastRecord('file', stampUpdatedAt({ ...existing, ...patch }));
+}
+
+/** Bestehenden Ordner-Index-Record patchen + broadcasten (No-op, wenn nicht im Index). */
+function patchFolderIndex(folderId: string, patch: Partial<CloudIndexFolderRecord>): void {
+  const existing = readRecord<CloudIndexFolderRecord>('folder', folderId);
+  if (!existing) return;
+  saveAndBroadcastRecord('folder', stampUpdatedAt({ ...existing, ...patch }));
+}
+
+/** Datei endgültig aus dem Index entfernen — inkl. ihrer Tags und alten Versionen. */
+function purgeFileLocal(fileId: string): void {
+  removeAndBroadcastRecord('file', fileId);
+  for (const t of readRecords<CloudIndexFileTagRecord>('fileTag').filter((t) => t.fileId === fileId)) {
+    removeAndBroadcastRecord('fileTag', t.id);
+  }
+  for (const v of readRecords<CloudIndexFileVersionRecord>('fileVersion').filter((v) => v.fileId === fileId)) {
+    removeAndBroadcastRecord('fileVersion', v.id);
+  }
+}
+
+/** Ordner + alle Nachfahren-Ordner + deren Dateien aus dem Index entfernen (Server kaskadiert). */
+function cascadeDeleteFolderLocal(folderId: string): void {
+  const folders = readRecords<CloudIndexFolderRecord>('folder');
+  const remove = new Set<string>([folderId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const f of folders) {
+      if (f.parentFolderId && remove.has(f.parentFolderId) && !remove.has(f.id)) {
+        remove.add(f.id);
+        grew = true;
+      }
+    }
+  }
+  for (const file of readRecords<CloudIndexFileRecord>('file')) {
+    if (remove.has(file.folderId)) purgeFileLocal(file.id);
+  }
+  for (const id of remove) removeAndBroadcastRecord('folder', id);
+}
+
 /** Effektive Retention eines Index-Datensatzes (Per-Datei-Override vor Default). */
 function retentionForIndex(
   file: CloudIndexFileRecord,
@@ -549,7 +623,11 @@ export async function createFolder(
     }),
   });
   const data = await jsonOrThrow(res, 'createFolder') as { folder: CloudFolder };
-  return decryptCloudFolderName(owner, data.folder);
+  const folder = await decryptCloudFolderName(owner, data.folder);
+  // A3: frischen Ordner in den Index spiegeln + broadcasten (Klartext-Name aus
+  // der entschlüsselten Antwort).
+  saveAndBroadcastRecord('folder', stampUpdatedAt(folderToIndex(folder)), 'add');
+  return folder;
 }
 
 export async function renameFolder(
@@ -568,6 +646,8 @@ export async function renameFolder(
     body: JSON.stringify({ owner, name: encName, signature, timestamp }),
   });
   const data = await jsonOrThrow(res, 'renameFolder') as { folder: CloudFolder };
+  // A3: Klartext-Name liegt als Argument vor — direkt patchen + broadcasten.
+  patchFolderIndex(folderId, { name: newName });
   return decryptCloudFolderName(owner, data.folder);
 }
 
@@ -590,6 +670,9 @@ export async function moveFolder(
     }),
   });
   const data = await jsonOrThrow(res, 'moveFolder') as { folder: CloudFolder };
+  // A3: nur das neue Eltern-Feld patchen — die Server-Antwort trägt den Namen
+  // verschlüsselt, daher NICHT aus ihr in den Index spiegeln.
+  patchFolderIndex(folderId, { parentFolderId: newParentFolderId ?? null });
   return data.folder;
 }
 
@@ -603,6 +686,8 @@ export async function deleteFolder(signingKey: SigningKey, owner: string, folder
     body: JSON.stringify({ owner, signature, timestamp }),
   });
   await jsonOrThrow(res, 'deleteFolder');
+  // A3: Ordner + Nachfahren + deren Dateien lokal entfernen (Server kaskadiert).
+  cascadeDeleteFolderLocal(folderId);
 }
 
 export interface UploadCandidate {
@@ -683,7 +768,11 @@ export async function commitFile(
     }),
   });
   const data = await jsonOrThrow(res, 'commitFile') as { file: CloudFile };
-  return decryptCloudFileName(owner, data.file);
+  const file = await decryptCloudFileName(owner, data.file);
+  // A3: frische Datei in den Index spiegeln + broadcasten (Klartext-Name aus
+  // der entschlüsselten Antwort; Bytes bleiben beim Anbieter).
+  saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');
+  return file;
 }
 
 // ── 1226b: Lösch-Kennzeichen pro Datei nachträglich setzen ────────────────
@@ -706,6 +795,8 @@ export async function setUserFileDeletableAfter(
     },
   );
   const data = await jsonOrThrow(res, 'setUserFileDeletableAfter') as { file: CloudFile };
+  // A3: nur das Lösch-Kennzeichen patchen (Antwort trägt Namen verschlüsselt).
+  patchFileIndex(fileId, { deletableAfter: deletableAfter ?? null });
   return data.file;
 }
 
@@ -734,6 +825,12 @@ export async function addFileTag(
     },
   );
   const data = await jsonOrThrow(res, 'addFileTag') as { tags?: string[] };
+  // A3: Tag-Record lokal anlegen + broadcasten (id = `${fileId}:${tag}`).
+  saveAndBroadcastRecord(
+    'fileTag',
+    stampUpdatedAt({ id: `${fileId}:${trimmed}`, updatedAt: '', fileId, tag: trimmed }),
+    'add',
+  );
   return Array.isArray(data.tags) ? data.tags : [];
 }
 
@@ -757,6 +854,8 @@ export async function removeFileTag(
     },
   );
   const data = await jsonOrThrow(res, 'removeFileTag') as { tags?: string[] };
+  // A3: Tag-Record lokal entfernen + Lösch-Notiz broadcasten.
+  removeAndBroadcastRecord('fileTag', `${fileId}:${trimmed}`);
   return Array.isArray(data.tags) ? data.tags : [];
 }
 
@@ -885,7 +984,29 @@ export async function setFolderProviderChain(
     headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
     body: JSON.stringify({ owner, providers, signature, timestamp }),
   });
-  return await jsonOrThrow(res, 'setFolderProviderChain') as FolderProviderChainResponse;
+  const result = await jsonOrThrow(res, 'setFolderProviderChain') as FolderProviderChainResponse;
+  // A3: Provider-Chain pro Ordner als providerAccountRef-Records spiegeln, je
+  // Position ein Record (id = `${folderId}:${position}`). Stale Positionen
+  // entfernen, falls die Chain kürzer wurde. Hinweis: die OAuth-Zugangsdaten in
+  // `config` (OneDrive/Google) wandern in A4 endgültig auf den Client (PKCE) —
+  // hier reisen sie nur über den verschlüsselten Geräte-Sync-Kanal an die
+  // eigenen Geräte, nicht über den Server-Index.
+  const prefix = `${folderId}:`;
+  const keep = new Set<string>();
+  for (const p of result.providers) {
+    const id = `${folderId}:${p.position}`;
+    keep.add(id);
+    saveAndBroadcastRecord('providerAccountRef', stampUpdatedAt({
+      id,
+      updatedAt: '',
+      provider: p.provider,
+      config: p.config,
+    }));
+  }
+  for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
+    if (r.id.startsWith(prefix) && !keep.has(r.id)) removeAndBroadcastRecord('providerAccountRef', r.id);
+  }
+  return result;
 }
 
 // ── 1224d: Verbindungs-Test pro Provider ──────────────────────────────────
@@ -1064,6 +1185,8 @@ export async function deleteFile(signingKey: SigningKey, owner: string, fileId: 
     body: JSON.stringify({ owner, signature, timestamp }),
   });
   await jsonOrThrow(res, 'deleteFile');
+  // A3: Soft-Delete = ab in den Papierkorb (deletedAt setzen), nicht entfernen.
+  patchFileIndex(fileId, { deletedAt: new Date().toISOString() });
 }
 
 // ── 1242: Papierkorb (Card 10.16) ──────────────────────────────────────────
@@ -1091,6 +1214,8 @@ export async function restoreFile(
     body: JSON.stringify({ owner, signature, timestamp }),
   });
   await jsonOrThrow(res, 'restoreFile');
+  // A3: aus dem Papierkorb zurück (deletedAt löschen).
+  patchFileIndex(fileId, { deletedAt: null });
 }
 
 export async function purgeFile(
@@ -1107,6 +1232,8 @@ export async function purgeFile(
     body: JSON.stringify({ owner, signature, timestamp }),
   });
   await jsonOrThrow(res, 'purgeFile');
+  // A3: endgültiges Löschen — Datei + Tags + Versionen lokal entfernen.
+  purgeFileLocal(fileId);
 }
 
 export async function emptyTrash(
@@ -1122,6 +1249,10 @@ export async function emptyTrash(
     body: JSON.stringify({ owner, signature, timestamp }),
   });
   const data = await jsonOrThrow(res, 'emptyTrash') as { purged?: number };
+  // A3: alle im Papierkorb liegenden Dateien lokal endgültig entfernen.
+  for (const f of readRecords<CloudIndexFileRecord>('file').filter((r) => r.deletedAt)) {
+    purgeFileLocal(f.id);
+  }
   return { purged: Number(data.purged) || 0 };
 }
 
@@ -1142,6 +1273,8 @@ export async function setFolderBookmarkMode(
     body: JSON.stringify({ owner, enabled, signature, timestamp }),
   });
   const data = await jsonOrThrow(res, 'setFolderBookmarkMode') as { folder: CloudFolder };
+  // A3: nur das Lesezeichen-Flag patchen (Antwort trägt Namen verschlüsselt).
+  patchFolderIndex(folderId, { bookmarkMode: enabled });
   return data.folder;
 }
 
@@ -1177,7 +1310,11 @@ export async function createFileBookmark(
     }),
   });
   const data = await jsonOrThrow(res, 'createFileBookmark') as { file: CloudFile };
-  return decryptCloudFileName(owner, data.file);
+  const file = await decryptCloudFileName(owner, data.file);
+  // A3: Lesezeichen-Datei in den Index spiegeln (Name + externalUrl im Klartext
+  // aus der entschlüsselten Antwort).
+  saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');
+  return file;
 }
 
 // ── 1226a: Replica-Bookkeeping (Card 10.12) ────────────────────────────────
@@ -1192,22 +1329,35 @@ export interface CloudFileReplica {
 
 /** Liste der Geräte mit lokalem Cache der Datei, inkl. Online-Status. */
 export async function listFileReplicas(owner: string, fileId: string): Promise<CloudFileReplica[]> {
-  // Index-first: Geräte-Liste + Status aus dem lokalen Replica-Topf, SOBALD er
-  // gefüllt ist (über A3-Meldungen/Sync). Der Online-Status ist Laufzeit-Präsenz
-  // und liegt bewusst NICHT im Index (A1) — deshalb wird hier NICHT backfilled:
-  // ein Backfill würde den Topf füllen und beim nächsten Lesen `online=false`
-  // einfrieren. Solange der Topf für die Datei leer ist (Normalfall in A2),
-  // liefert der Server den echten Online-Status.
+  // Index-first für die MITGLIEDSCHAFT (welches Gerät hält die Datei) — die füllt
+  // sich über die A3-Meldungen (reportFileReplica) und den Geräte-Sync. Der
+  // Online-Status ist dagegen Laufzeit-Präsenz und liegt bewusst NICHT im Index
+  // (A1). Solange der Server lebt, overlayen wir den echten Online-Status
+  // best-effort aus seiner Antwort; ist der Server weg (A6) bzw. nicht
+  // erreichbar, bleibt `online=false` (unbekannt).
   const local = readRecords<CloudIndexReplicaRecord>('replica').filter((r) => r.fileId === fileId);
-  if (local.length > 0) return local.map(indexToReplica);
+  if (local.length === 0) {
+    // Topf für diese Datei noch leer (Normalfall, solange A3 nichts gemeldet hat):
+    // Server liefert Liste + echten Online-Status direkt.
+    try {
+      const url = `${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(fileId)}`;
+      const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
+      const data = await jsonOrThrow(res, 'listFileReplicas') as { replicas?: CloudFileReplica[] };
+      return Array.isArray(data.replicas) ? data.replicas : [];
+    } catch {
+      return [];
+    }
+  }
+  const onlineByDevice = new Map<string, boolean>();
   try {
     const url = `${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(fileId)}`;
     const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
     const data = await jsonOrThrow(res, 'listFileReplicas') as { replicas?: CloudFileReplica[] };
-    return Array.isArray(data.replicas) ? data.replicas : [];
+    for (const r of data.replicas ?? []) onlineByDevice.set(r.device_id, r.online);
   } catch {
-    return [];
+    // Server weg → Online-Status unbekannt.
   }
+  return local.map((r) => ({ ...indexToReplica(r), online: onlineByDevice.get(r.deviceId) ?? false }));
 }
 
 /**
@@ -1226,6 +1376,19 @@ export async function reportFileReplica(
     body: JSON.stringify({ owner, file_id: fileId, status }),
   });
   await jsonOrThrow(res, 'reportFileReplica');
+  // A3: eigenen Cache-Status in den Index spiegeln + broadcasten. id =
+  // `${fileId}:${deviceId}`. `online` bleibt Laufzeit-Präsenz (nicht im Index).
+  const deviceId = ownDeviceId();
+  if (deviceId) {
+    saveAndBroadcastRecord('replica', stampUpdatedAt({
+      id: `${fileId}:${deviceId}`,
+      updatedAt: '',
+      fileId,
+      deviceId,
+      status,
+      deviceName: loadIdentity()?.displayName ?? null,
+    }));
+  }
 }
 
 // ── 1243: Versionierung (Card 10.17) ────────────────────────────────────────
@@ -1317,6 +1480,13 @@ export async function setCloudSettings(
     }),
   });
   const data = await jsonOrThrow(res, 'setCloudSettings') as CloudSettings;
+  // A3: Singleton-Settings-Record in den Index spiegeln + broadcasten.
+  saveAndBroadcastRecord('settings', stampUpdatedAt({
+    id: 'default',
+    updatedAt: '',
+    defaultRetentionMode: mode,
+    defaultRetentionValue: value,
+  }));
   return {
     default_retention_mode: data.default_retention_mode,
     default_retention_value: data.default_retention_value ?? null,
@@ -1418,6 +1588,17 @@ export async function commitFileVersion(
     },
   );
   const data = await jsonOrThrow(res, 'commitFileVersion') as { file: CloudFile };
+  // A3: die AKTUELLE Datei zeigt jetzt auf den neuen Inhalt — Storage-Felder
+  // patchen (Name bleibt, Antwort trägt ihn verschlüsselt). Der archivierte
+  // Vorgänger bekommt server-seitig eine Versions-ID, die der Client hier nicht
+  // kennt; die Versionsliste reicht der A2-Backfill (getFileVersions) nach,
+  // solange der Server lebt (bis A6).
+  patchFileIndex(args.file_id, {
+    storageKey: args.storage_key,
+    storageProvider,
+    mimeType: args.mime_type,
+    sizeBytes: args.size_bytes,
+  });
   return data.file;
 }
 
@@ -1439,6 +1620,19 @@ export async function restoreFileVersion(
     },
   );
   const data = await jsonOrThrow(res, 'restoreFileVersion') as { file: CloudFile };
+  // A3: aktuelle Datei zeigt jetzt auf den Inhalt der wiederhergestellten Version
+  // — deren Storage-Felder aus dem Index übernehmen, falls bekannt. Die
+  // Neu-Sortierung der Versionsliste (der bisherige Aktuell-Stand wird
+  // archiviert) reicht der A2-Backfill nach, solange der Server lebt (bis A6).
+  const versionRec = readRecord<CloudIndexFileVersionRecord>('fileVersion', versionId);
+  if (versionRec) {
+    patchFileIndex(fileId, {
+      storageKey: versionRec.storageKey,
+      storageProvider: versionRec.storageProvider,
+      mimeType: versionRec.mimeType,
+      sizeBytes: versionRec.sizeBytes,
+    });
+  }
   return data.file;
 }
 
@@ -1460,6 +1654,8 @@ export async function deleteFileVersion(
     },
   );
   await jsonOrThrow(res, 'deleteFileVersion');
+  // A3: alte Version aus dem Index entfernen + Lösch-Notiz broadcasten.
+  removeAndBroadcastRecord('fileVersion', versionId);
 }
 
 export async function setFileRetention(
@@ -1487,6 +1683,8 @@ export async function setFileRetention(
     },
   );
   const data = await jsonOrThrow(res, 'setFileRetention') as { file: CloudFile };
+  // A3: Per-Datei-Retention patchen (Antwort trägt Namen verschlüsselt).
+  patchFileIndex(fileId, { retentionMode: mode, retentionValue: value });
   return data.file;
 }
 
@@ -1532,6 +1730,18 @@ export async function createShareToken(
     },
   );
   const data = await jsonOrThrow(res, 'createShareToken') as CloudShareToken;
+  // A3: Token-Metadaten in den Index spiegeln + broadcasten (der Datei-Stream
+  // selbst läuft P2P, nicht über den Server).
+  saveAndBroadcastRecord('shareTokenMeta', stampUpdatedAt({
+    id: data.token,
+    updatedAt: '',
+    fileId: data.file_id,
+    senderDeviceId: data.sender_device_id,
+    senderPubkeyFingerprint: data.sender_pubkey_fingerprint,
+    createdAt: data.created_at,
+    expiresAt: data.expires_at,
+    revokedAt: data.revoked_at,
+  }), 'add');
   return data;
 }
 
@@ -1586,5 +1796,10 @@ export async function revokeShareToken(
     body: JSON.stringify({ owner, signature, timestamp }),
   });
   const data = await jsonOrThrow(res, 'revokeShareToken') as RevokeShareTokenResult;
+  // A3: Widerruf-Zeitpunkt am Token-Record patchen + broadcasten.
+  const existing = readRecord<CloudIndexShareTokenRecord>('shareTokenMeta', token);
+  if (existing) {
+    saveAndBroadcastRecord('shareTokenMeta', stampUpdatedAt({ ...existing, revokedAt: data.revoked_at }));
+  }
   return data;
 }
