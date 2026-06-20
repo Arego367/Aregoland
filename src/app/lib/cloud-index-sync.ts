@@ -145,6 +145,11 @@ export interface CloudIndexShareTokenRecord extends CloudIndexBase {
 export interface CloudIndexSettingsRecord extends CloudIndexBase {
   defaultRetentionMode: 'all' | 'count' | 'days';
   defaultRetentionValue: number | null;
+  /**
+   * 524z Baustein 2 — max. Upload-Rate des Direkt-Transfers in Bytes/Sekunde.
+   * 0/null = unbegrenzt (Default). Rein client-seitig, kein Server.
+   */
+  uploadRateLimitBps?: number | null;
 }
 
 /**

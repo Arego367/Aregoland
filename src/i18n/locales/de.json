@@ -2458,6 +2458,17 @@
         "invalidValue": "Bitte eine ganze Zahl größer als 0 eingeben."
       }
     },
+    "transfer": {
+      "cardTitle": "Upload-Tempo",
+      "description": "Begrenze, wie schnell deine Dateien hochgeladen werden. Praktisch, wenn die Wolke sonst die ganze Leitung belegt und z.B. Videoanrufe ruckeln.",
+      "rateLabel": "Maximale Upload-Geschwindigkeit",
+      "unlimited": "Unbegrenzt",
+      "rate1": "1 MB/s",
+      "rate5": "5 MB/s",
+      "rate10": "10 MB/s",
+      "saved": "Gespeichert.",
+      "hint": "Die Grenze gilt für die direkte Übertragung von deinem Gerät zum Speicher — nichts läuft dabei über unseren Server. Beim Herunterladen gibt es keine Grenze."
+    },
     "tags": {
       "menu": "Schlagwörter",
       "title": "Schlagwörter — „{{name}}\"",

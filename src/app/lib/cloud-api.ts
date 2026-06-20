@@ -121,6 +121,12 @@ export interface FileVersionsResponse {
 export interface CloudSettings {
   default_retention_mode: RetentionMode;
   default_retention_value: number | null;
+  /**
+   * 524z Baustein 2 — max. Upload-Rate des Direkt-Transfers in Bytes/Sekunde.
+   * 0/null = unbegrenzt. Rein client-seitig (kein Server), wirkt am Sendepfad
+   * der Direkt-Übertragung (transfer-throttle.ts).
+   */
+  upload_rate_limit_bps: number | null;
 }
 
 // ── 489a: Wolke-Statistik (Card 10.19) ──────────────────────────────────────
@@ -1303,11 +1309,23 @@ export async function getCloudSettings(owner: string): Promise<CloudSettings> {
     return {
       default_retention_mode: rec.defaultRetentionMode,
       default_retention_value: rec.defaultRetentionValue,
+      upload_rate_limit_bps: rec.uploadRateLimitBps ?? null,
     };
   }
   // 524a A6a: kein Server-Backfill mehr — ohne lokalen Record gilt der Default
   // „alles behalten". Der Record entsteht beim ersten setCloudSettings.
-  return { default_retention_mode: 'all', default_retention_value: null };
+  return { default_retention_mode: 'all', default_retention_value: null, upload_rate_limit_bps: null };
+}
+
+/**
+ * 524z Baustein 2 — die max. Upload-Rate (Bytes/Sekunde) synchron aus dem
+ * lokalen Settings-Index lesen. 0 = unbegrenzt. Der Direkt-Transfer-Motor füttert
+ * damit den Token-Bucket (transfer-throttle.ts). Kein Server, keine Promise-Kette.
+ */
+export function getUploadRateLimitBytesPerSec(): number {
+  const rec = readRecord<CloudIndexSettingsRecord>('settings', 'default');
+  const bps = rec?.uploadRateLimitBps;
+  return typeof bps === 'number' && Number.isFinite(bps) && bps > 0 ? bps : 0;
 }
 
 /**
@@ -1340,13 +1358,50 @@ export async function setCloudSettings(
 ): Promise<CloudSettings> {
   // 524a A6a: kein Server-PUT mehr — Singleton-Settings-Record nur lokal in den
   // Index spiegeln + broadcasten. Der gesetzte Wert ist sofort der gültige.
+  // 524z: bestehende Upload-Drossel beim Speichern der Retention bewahren.
+  const prev = readRecord<CloudIndexSettingsRecord>('settings', 'default');
   saveAndBroadcastRecord('settings', stampUpdatedAt({
     id: 'default',
     updatedAt: '',
     defaultRetentionMode: mode,
     defaultRetentionValue: value,
+    uploadRateLimitBps: prev?.uploadRateLimitBps ?? null,
   }));
-  return { default_retention_mode: mode, default_retention_value: value };
+  return {
+    default_retention_mode: mode,
+    default_retention_value: value,
+    upload_rate_limit_bps: prev?.uploadRateLimitBps ?? null,
+  };
+}
+
+/**
+ * 524z Baustein 2 — die Upload-Drossel setzen (Bytes/Sekunde; 0/null =
+ * unbegrenzt). Spiegelt den Singleton-Settings-Record lokal + broadcastet ihn an
+ * die eigenen Geräte (kein Server). Die Retention bleibt unangetastet.
+ */
+export async function setCloudUploadRateLimit(
+  _signingKey: SigningKey,
+  _owner: string,
+  bytesPerSec: number | null,
+): Promise<CloudSettings> {
+  const prev = readRecord<CloudIndexSettingsRecord>('settings', 'default');
+  const normalized = typeof bytesPerSec === 'number' && Number.isFinite(bytesPerSec) && bytesPerSec > 0
+    ? Math.floor(bytesPerSec)
+    : null;
+  const mode: RetentionMode = prev?.defaultRetentionMode ?? 'all';
+  const value = prev?.defaultRetentionValue ?? null;
+  saveAndBroadcastRecord('settings', stampUpdatedAt({
+    id: 'default',
+    updatedAt: '',
+    defaultRetentionMode: mode,
+    defaultRetentionValue: value,
+    uploadRateLimitBps: normalized,
+  }));
+  return {
+    default_retention_mode: mode,
+    default_retention_value: value,
+    upload_rate_limit_bps: normalized,
+  };
 }
 
 export async function getFileVersions(

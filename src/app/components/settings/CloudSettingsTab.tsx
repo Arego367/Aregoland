@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import {
   Cloud, Camera, Smartphone, AlertTriangle, Check, History,
   HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
-  Film, FileText,
+  Film, FileText, Gauge,
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
@@ -29,7 +29,7 @@ import {
   setPhotoBackupEnabledPref,
 } from "@/app/lib/photo-backup-manager";
 import {
-  getCloudSettings, setCloudSettings, getCloudStats, listFolders,
+  getCloudSettings, setCloudSettings, setCloudUploadRateLimit, getCloudStats, listFolders,
   type CloudSettings, type RetentionMode, type CloudStats,
   type CloudStatsCategory, type CloudStatsBucket,
 } from "@/app/lib/cloud-api";
@@ -40,9 +40,29 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import RadioCardGroup from "../RadioCardGroup";
+import ChoicePills from "../ChoicePills";
 import NoticeBox from "../NoticeBox";
 import ActionRow from "../ActionRow";
 import HeaderActionsCard from "./HeaderActionsCard";
+
+// 524z Baustein 2: Upload-Drossel-Auswahl. '0' = unbegrenzt, sonst MB/s.
+// Gespeichert wird Bytes/Sekunde auf MiB-Basis (1 MB/s = 1024·1024 B/s),
+// konsistent zur 1024er-Größenanzeige der App.
+type UploadRateChoice = '0' | '1' | '5' | '10';
+const MIB = 1024 * 1024;
+
+function choiceToBps(choice: UploadRateChoice): number | null {
+  const mib = Number.parseInt(choice, 10);
+  return mib > 0 ? mib * MIB : null;
+}
+
+function bpsToChoice(bps: number | null): UploadRateChoice {
+  if (!bps || bps <= 0) return '0';
+  const mib = Math.round(bps / MIB);
+  if (mib <= 1) return '1';
+  if (mib <= 5) return '5';
+  return '10';
+}
 
 interface Props {
   onBack: () => void;
@@ -67,9 +87,14 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [error, setError] = useState<string | null>(null);
 
   // Struktur A (510p): Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<"photo" | "versions" | "headerActions" | null>(null);
-  const toggleSection = (key: "photo" | "versions" | "headerActions") =>
+  const [openSection, setOpenSection] = useState<"photo" | "transfer" | "versions" | "headerActions" | null>(null);
+  const toggleSection = (key: "photo" | "transfer" | "versions" | "headerActions") =>
     setOpenSection((cur) => (cur === key ? null : key));
+
+  // 524z Baustein 2: Upload-Drossel. Auswahl als MB/s-String ('0' = unbegrenzt),
+  // gespeichert wird Bytes/Sekunde (MiB-Basis, konsistent zur App-Größenanzeige).
+  const [uploadRate, setUploadRate] = useState<UploadRateChoice>('0');
+  const [uploadRateSaved, setUploadRateSaved] = useState(false);
 
   const [retentionMode, setRetentionMode] = useState<RetentionMode>('all');
   const [retentionValue, setRetentionValue] = useState<string>('10');
@@ -87,6 +112,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         if (cancelled) return;
         setRetentionMode(s.default_retention_mode);
         setRetentionValue(String(s.default_retention_value ?? (s.default_retention_mode === 'days' ? 30 : 10)));
+        setUploadRate(bpsToChoice(s.upload_rate_limit_bps));
       } catch (err) {
         if (!cancelled) setRetentionError(err instanceof Error ? err.message : 'load_failed');
       }
@@ -121,6 +147,21 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
       setRetentionBusy(false);
     }
   }, [retentionMode, retentionValue, t]);
+
+  const handleChangeUploadRate = useCallback(async (next: UploadRateChoice) => {
+    setUploadRate(next);
+    setUploadRateSaved(false);
+    const id = loadIdentity();
+    if (!id) return;
+    const signingKey = getSigningKey(id);
+    if (!signingKey) return;
+    try {
+      await setCloudUploadRateLimit(signingKey, id.deviceId, choiceToBps(next));
+      setUploadRateSaved(true);
+    } catch {
+      // Lokaler Index-Schreibvorgang — Fehler hier nur still; UI bleibt auf der Wahl.
+    }
+  }, []);
 
   const refreshState = useCallback(() => {
     const id = loadIdentity();
@@ -268,6 +309,44 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   <p>{t("cloud.photoBackup.unavailableBody")}</p>
                 </NoticeBox>
               )}
+            </div>
+          </CollapsibleSection>
+
+          {/* 524z Baustein 2: Struktur A — Upload-Drossel als aufklappbare Karte
+              (SectionTile Gauge/cyan). Auswahl als ChoicePills (kurzes Set),
+              Default „Unbegrenzt". Wirkt am Sendepfad der Direkt-Übertragung. */}
+          <CollapsibleSection
+            variant="card"
+            title={t("cloud.transfer.cardTitle")}
+            leading={<SectionTile icon={Gauge} tone="cyan" />}
+            isOpen={openSection === "transfer"}
+            onToggle={() => toggleSection("transfer")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("cloud.transfer.description")}</p>
+
+              <ChoicePills<UploadRateChoice>
+                ariaLabel={t("cloud.transfer.rateLabel")}
+                value={uploadRate}
+                onChange={(v) => void handleChangeUploadRate(v)}
+                options={[
+                  { value: "0", label: t("cloud.transfer.unlimited") },
+                  { value: "1", label: t("cloud.transfer.rate1") },
+                  { value: "5", label: t("cloud.transfer.rate5") },
+                  { value: "10", label: t("cloud.transfer.rate10") },
+                ]}
+              />
+
+              {uploadRateSaved && (
+                <span className="text-xs text-accent flex items-center gap-1">
+                  <Check size={14} aria-hidden="true" />
+                  {t("cloud.transfer.saved")}
+                </span>
+              )}
+
+              <NoticeBox tone="info" icon={<Gauge size={14} aria-hidden="true" />}>
+                {t("cloud.transfer.hint")}
+              </NoticeBox>
             </div>
           </CollapsibleSection>
 
