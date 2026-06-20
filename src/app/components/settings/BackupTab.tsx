@@ -2,7 +2,7 @@ import { useState, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Cloud, AlertTriangle, Check, Download, Lock, FileText,
-  RefreshCw, ChevronRight, Loader2, FolderOpen,
+  RefreshCw, Loader2, FolderOpen,
   ShieldCheck, Fingerprint, Smartphone, Users,
 } from "lucide-react";
 import {
@@ -23,9 +23,12 @@ import { downloadGdprExport } from "@/app/lib/gdpr-export";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
-import Toggle from "../Toggle";
 import NoticeBox from "../NoticeBox";
 import StatusCard from "../StatusCard";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import ActionRow from "../ActionRow";
+import SettingRow from "../SettingRow";
 
 type View = 'main' | 'backup-export' | 'restore' | 'backup-import' | 'eudi-recovery';
 
@@ -52,27 +55,11 @@ export default function BackupTab({ onBack, onOpenProfile, onOpenQRCode, onOpenS
   return <BackupMain onBack={onBack} onOpenView={setView} t={t} {...subHeaderProps} />;
 }
 
-/** Eine Menü-Zeile (Eintrag → Sub-Seite oder Aktion). */
-function EntryRow({ icon: Icon, iconClass, label, desc, onClick }: {
-  icon: typeof Cloud; iconClass: string; label: string; desc: string; onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={label}
-    >
-      <div className="flex items-center gap-3">
-        <Icon size={18} className={iconClass} aria-hidden="true" />
-        <div className="text-start">
-          <span className="text-sm font-medium block">{label}</span>
-          <span className="text-xs text-fg-muted">{desc}</span>
-        </div>
-      </div>
-      <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-    </button>
-  );
-}
+// 510o: Struktur A — die drei Einstiegspunkte (Sichern, Wiederherstellen,
+// DSGVO-Export) sind jetzt aufklappbare Karten (CollapsibleSection variant=
+// "card") mit kanonischer Icon-Kachel; je Karte EINE ActionRow als Einstieg.
+// Akkordeon: nur eine Karte gleichzeitig offen, wie auf der Menschen-Seite.
+type MainSection = 'save' | 'restore' | 'gdpr';
 
 function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
   onBack: () => void;
@@ -80,6 +67,9 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
   t: (key: string, opts?: Record<string, unknown>) => string;
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
 }) {
+  const [openSection, setOpenSection] = useState<MainSection | null>(null);
+  const toggle = (key: MainSection) => setOpenSection((cur) => (cur === key ? null : key));
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
@@ -93,50 +83,79 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
       />
 
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="max-w-lg mx-auto space-y-6">
+        <div className="max-w-lg mx-auto space-y-4">
           {/* Sichern — verschlüsselte Sicherungs-Datei der Konto-Daten. Der
               laufende Geräte-Abgleich und das Cloud-Sicherungs-Ziel leben in der
               Wolke → „Geräte & Sicherung" (Aufgabe 494e). */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.backupSaveSectionTitle')}</h3>
-            <p className="text-xs text-fg-muted px-2">{t('settings.backupSaveSectionDesc')}</p>
-            <SettingsCard padding="none" className="divide-y divide-line">
-              <EntryRow
-                icon={Download} iconClass="text-icon-green"
-                label={t('settings.backupFileEntryTitle')}
-                desc={t('settings.backupFileEntryDesc')}
-                onClick={() => onOpenView('backup-export')}
-              />
-            </SettingsCard>
-          </div>
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.backupSaveSectionTitle')}
+            leading={<SectionTile icon={Download} tone="green" />}
+            isOpen={openSection === 'save'}
+            onToggle={() => toggle('save')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.backupSaveSectionDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<Download size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.backupFileEntryTitle')}
+                  subtitle={t('settings.backupFileEntryDesc')}
+                  actionLabel={t('settings.backupOpenAction')}
+                  actionAriaLabel={t('settings.backupFileEntryTitle')}
+                  onAction={() => onOpenView('backup-export')}
+                />
+              </SettingsCard>
+            </div>
+          </CollapsibleSection>
 
           {/* Wiederherstellen — ein klarer Fluss: Ausweis + Cloud, alternativ Datei. */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.restoreSectionTitle')}</h3>
-            <p className="text-xs text-fg-muted px-2">{t('settings.restoreSectionDesc')}</p>
-            <SettingsCard padding="none" className="divide-y divide-line">
-              <EntryRow
-                icon={RefreshCw} iconClass="text-icon-violet"
-                label={t('settings.restoreEntryTitle')}
-                desc={t('settings.restoreEntryDesc')}
-                onClick={() => onOpenView('restore')}
-              />
-            </SettingsCard>
-          </div>
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.restoreSectionTitle')}
+            leading={<SectionTile icon={RefreshCw} tone="violet" />}
+            isOpen={openSection === 'restore'}
+            onToggle={() => toggle('restore')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.restoreSectionDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<RefreshCw size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.restoreEntryTitle')}
+                  subtitle={t('settings.restoreEntryDesc')}
+                  actionLabel={t('settings.backupOpenAction')}
+                  actionAriaLabel={t('settings.restoreEntryTitle')}
+                  onAction={() => onOpenView('restore')}
+                />
+              </SettingsCard>
+            </div>
+          </CollapsibleSection>
 
           {/* Deine Daten (DSGVO) — offener, maschinenlesbarer JSON-Export nach Art. 20. */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.gdprExport')}</h3>
-            <p className="text-xs text-fg-muted px-2">{t('settings.gdprExportDesc')}</p>
-            <SettingsCard padding="none" className="divide-y divide-line">
-              <EntryRow
-                icon={FileText} iconClass="text-icon-blue"
-                label={t('settings.gdprExportBtn')}
-                desc={t('settings.gdprExportDesc')}
-                onClick={() => { downloadGdprExport(); }}
-              />
-            </SettingsCard>
-          </div>
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.gdprExport')}
+            leading={<SectionTile icon={FileText} tone="blue" />}
+            isOpen={openSection === 'gdpr'}
+            onToggle={() => toggle('gdpr')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.gdprExportDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<FileText size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.gdprExportBtn')}
+                  actionLabel={t('settings.gdprExportAction')}
+                  actionAriaLabel={t('settings.gdprExportBtn')}
+                  onAction={() => { downloadGdprExport(); }}
+                />
+              </SettingsCard>
+            </div>
+          </CollapsibleSection>
         </div>
       </div>
     </div>
@@ -213,24 +232,16 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
             </SettingsCard>
           </div>
 
+          {/* 510o: Chat-Mit-Sichern jetzt als kanonische Schalter-Zeile (SettingRow)
+              statt selbstgebauter Zeile mit Icon-Kästchen. */}
           {preview.categories.some(c => c.key === 'chats') && (
             <SettingsCard className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="bg-accent-soft p-2 rounded-lg text-accent">
-                    <Download size={16} aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{t('settings.backupChatOptIn')}</p>
-                    <p className="text-xs text-fg-muted">{t('settings.backupChatOptInDesc')}</p>
-                  </div>
-                </div>
-                <Toggle
-                  checked={includeChats}
-                  onChange={handleChatOptInToggle}
-                  aria-label={t('settings.backupChatOptIn')}
-                />
-              </div>
+              <SettingRow
+                title={t('settings.backupChatOptIn')}
+                description={t('settings.backupChatOptInDesc')}
+                checked={includeChats}
+                onChange={handleChatOptInToggle}
+              />
               {includeChats && (
                 <NoticeBox tone="warning" icon={<AlertTriangle size={12} aria-hidden="true" />}>
                   {t('settings.backupChatOptInWarning')}
@@ -259,7 +270,7 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                   className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus:border-accent"
                 />
               </div>
-              {passwordError && <p className="text-xs text-danger" role="alert">{passwordError}</p>}
+              {passwordError && <NoticeBox tone="danger">{passwordError}</NoticeBox>}
             </SettingsCard>
           </div>
 
@@ -296,6 +307,10 @@ function RestoreHubView({ onBack, onOpen, t, onOpenProfile, onOpenQRCode, onOpen
   t: (key: string, opts?: Record<string, unknown>) => string;
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
 }) {
+  // 510o: Akkordeon — eine Karte je Wiederherstellungs-Weg, nur eine offen.
+  const [openSection, setOpenSection] = useState<'cloud' | 'file' | null>('cloud');
+  const toggle = (key: 'cloud' | 'file') => setOpenSection((cur) => (cur === key ? null : key));
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
@@ -314,34 +329,54 @@ function RestoreHubView({ onBack, onOpen, t, onOpenProfile, onOpenQRCode, onOpen
           {/* Konto-Rettung: Ausweis-/EUDI-Wiederherstellung. Das Zurückholen
               der Wolke-Daten aus der eigenen Cloud liegt in der Wolke →
               „Geräte & Sicherung" (Aufgabe 494e). */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.restoreHubCloudTitle')}</h3>
-            <p className="text-xs text-fg-muted px-2">{t('settings.restoreHubCloudDesc')}</p>
-            <SettingsCard padding="none" className="divide-y divide-line">
-              <EntryRow
-                icon={ShieldCheck} iconClass="text-icon-blue"
-                label={t('settings.restoreHubStep1Title')}
-                desc={t('settings.restoreHubStep1Desc')}
-                onClick={() => onOpen('eudi-recovery')}
-              />
-            </SettingsCard>
-            <NoticeBox tone="info" icon={<Cloud size={14} aria-hidden="true" />}>
-              {t('settings.restoreHubCloudMovedHint')}
-            </NoticeBox>
-          </div>
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.restoreHubCloudTitle')}
+            leading={<SectionTile icon={ShieldCheck} tone="blue" />}
+            isOpen={openSection === 'cloud'}
+            onToggle={() => toggle('cloud')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.restoreHubCloudDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<ShieldCheck size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.restoreHubStep1Title')}
+                  subtitle={t('settings.restoreHubStep1Desc')}
+                  actionLabel={t('settings.backupOpenAction')}
+                  actionAriaLabel={t('settings.restoreHubStep1Title')}
+                  onAction={() => onOpen('eudi-recovery')}
+                />
+              </SettingsCard>
+              <NoticeBox tone="info" icon={<Cloud size={14} aria-hidden="true" />}>
+                {t('settings.restoreHubCloudMovedHint')}
+              </NoticeBox>
+            </div>
+          </CollapsibleSection>
 
           {/* Alternative: verschlüsselte Backup-Datei. */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.restoreHubFileSectionTitle')}</h3>
-            <SettingsCard padding="none" className="divide-y divide-line">
-              <EntryRow
-                icon={FolderOpen} iconClass="text-icon-violet"
-                label={t('settings.restoreHubFileTitle')}
-                desc={t('settings.restoreHubFileDesc')}
-                onClick={() => onOpen('backup-import')}
-              />
-            </SettingsCard>
-          </div>
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.restoreHubFileSectionTitle')}
+            leading={<SectionTile icon={FolderOpen} tone="violet" />}
+            isOpen={openSection === 'file'}
+            onToggle={() => toggle('file')}
+          >
+            <div className="p-3 space-y-3">
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<FolderOpen size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.restoreHubFileTitle')}
+                  subtitle={t('settings.restoreHubFileDesc')}
+                  actionLabel={t('settings.backupOpenAction')}
+                  actionAriaLabel={t('settings.restoreHubFileTitle')}
+                  onAction={() => onOpen('backup-import')}
+                />
+              </SettingsCard>
+            </div>
+          </CollapsibleSection>
 
           <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
             {t('settings.restoreHubAnchorNote')}
@@ -427,6 +462,8 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
             />
           ) : (
             <>
+              {/* Datei-Auswahl: kein kanonischer Baustein für einen Datei-Ablage-
+                  Bereich (wie QR-Code ein anerkannter Sonderfall). */}
               <input ref={fileInputRef} type="file" accept=".aregoland" onChange={handleFileSelect} className="hidden" />
               <button
                 onClick={() => fileInputRef.current?.click()}
@@ -438,14 +475,11 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
 
               {importFile && (
                 <div className="space-y-3">
-                  <SettingsCard className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <Lock size={16} className="text-fg-muted" aria-hidden="true" />
-                      <span className="text-sm font-medium">
-                        {importFile.encryptionMethod === 'eudi' ? t('settings.backupEncryptionEudi') : t('settings.backupEncryptionPassword')}
-                      </span>
-                    </div>
-                  </SettingsCard>
+                  {/* 510o: Verschlüsselungs-Art als kanonische Hinweis-Box statt
+                      selbstgebauter Karte. */}
+                  <NoticeBox tone="info" icon={<Lock size={16} aria-hidden="true" />}>
+                    {importFile.encryptionMethod === 'eudi' ? t('settings.backupEncryptionEudi') : t('settings.backupEncryptionPassword')}
+                  </NoticeBox>
 
                   <div className="space-y-1">
                     <label className="text-xs text-fg-muted">{t('settings.backupImportEnterAregolandId')}</label>
@@ -474,7 +508,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                     {t('settings.backupImportRestoreWarning')}
                   </NoticeBox>
 
-                  {importError && <p className="text-xs text-danger text-center" role="alert">{importError}</p>}
+                  {importError && <NoticeBox tone="danger">{importError}</NoticeBox>}
 
                   <Button
                     onClick={handleDecrypt}
@@ -575,17 +609,12 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          <SettingsCard className="space-y-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 bg-accent-soft rounded-lg shrink-0">
-                <ShieldCheck size={20} className="text-accent" aria-hidden="true" />
-              </div>
-              <div className="space-y-2">
-                <p className="text-sm text-fg-muted leading-relaxed">{t('welcome.eudiRestoreInfo')}</p>
-                <p className="text-xs text-fg-muted leading-relaxed">{t('welcome.eudiRestoreHint')}</p>
-              </div>
-            </div>
-          </SettingsCard>
+          {/* 510o: Erklär-Block als kanonische Hinweis-Box statt selbstgebauter
+              Karte mit Icon-Kästchen. */}
+          <NoticeBox tone="info" icon={<ShieldCheck size={20} aria-hidden="true" />}>
+            <span className="block">{t('welcome.eudiRestoreInfo')}</span>
+            <span className="block mt-1">{t('welcome.eudiRestoreHint')}</span>
+          </NoticeBox>
 
           {!existing && (
             <SettingsCard className="space-y-3">
@@ -600,7 +629,7 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                 placeholder={t('welcome.eudiHashPlaceholder')}
                 className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus:border-accent"
               />
-              {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+              {error && <NoticeBox tone="danger">{error}</NoticeBox>}
               <Button
                 onClick={handleRecover}
                 disabled={!eudiHash.trim() || recovering}
@@ -627,33 +656,23 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                 </div>
               </div>
 
+              {/* 510o: Hardware-Schlüssel-Hinweis als kanonische Hinweis-Box,
+                  der Wahl-Schalter als kanonische Schalter-Zeile (SettingRow). */}
               {androidKeystoreAuto && (
-                <div className="w-full px-3 py-2.5 rounded-xl border border-accent/40 bg-accent-soft flex items-start gap-2.5">
-                  <Fingerprint size={16} className="shrink-0 mt-0.5 text-accent" aria-hidden="true" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-fg">{t('settings.eudiRecoveryHardwareActive')}</p>
-                    <p className="text-xs text-fg-muted leading-relaxed">{t('settings.eudiRecoveryHardwareActiveDesc')}</p>
-                  </div>
-                </div>
+                <NoticeBox tone="accent" icon={<Fingerprint size={16} aria-hidden="true" />}>
+                  <span className="block font-medium text-fg">{t('settings.eudiRecoveryHardwareActive')}</span>
+                  <span className="block text-fg-muted">{t('settings.eudiRecoveryHardwareActiveDesc')}</span>
+                </NoticeBox>
               )}
 
               {webauthnAvailable && (
-                <button
-                  type="button"
-                  onClick={() => setUseHardwareKey(v => !v)}
-                  className={`w-full px-3 py-2.5 rounded-xl border transition-colors flex items-start gap-2.5 text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${useHardwareKey ? 'border-accent/50 bg-accent-soft' : 'border-line bg-surface-2 hover:brightness-110'}`}
-                  aria-pressed={useHardwareKey}
+                <SettingRow
+                  title={t('settings.eudiRecoveryUseHardware')}
+                  description={t('settings.eudiRecoveryUseHardwareDesc')}
+                  checked={useHardwareKey}
+                  onChange={setUseHardwareKey}
                   disabled={decisionPending}
-                >
-                  <Fingerprint size={16} className={`shrink-0 mt-0.5 ${useHardwareKey ? 'text-accent' : 'text-fg-muted'}`} aria-hidden="true" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-fg">{t('settings.eudiRecoveryUseHardware')}</p>
-                    <p className="text-xs text-fg-muted leading-relaxed">{t('settings.eudiRecoveryUseHardwareDesc')}</p>
-                  </div>
-                  <span className={`shrink-0 h-4 w-4 mt-1 rounded border ${useHardwareKey ? 'bg-accent border-accent' : 'border-fg-muted'} flex items-center justify-center`} aria-hidden="true">
-                    {useHardwareKey && <Check size={11} className="text-accent-fg" />}
-                  </span>
-                </button>
+                />
               )}
 
               <Button onClick={handleAddDevice} disabled={decisionPending} block>
@@ -661,32 +680,34 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                 {t('settings.eudiRecoveryAddDevice')}
               </Button>
 
+              {/* 510o: Geräte-Ablöse-Liste als kanonische Aktions-Zeilen (ActionRow). */}
               <div className="pt-2 border-t border-line space-y-2">
                 <p className="text-xs text-fg-muted uppercase tracking-wider px-1">{t('settings.eudiRecoveryReplaceTitle')}</p>
-                {existing.linkedIdentities.filter(d => !d.isSeparated).map(device => (
-                  <button
-                    key={device.deviceId}
-                    onClick={() => handleReplaceDevice(device)}
-                    disabled={decisionPending}
-                    className="w-full text-start bg-surface-2 hover:brightness-110 disabled:opacity-40 border border-line rounded-xl px-4 py-3 flex items-center gap-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    <Smartphone size={16} className={device.online ? 'text-accent' : 'text-fg-muted'} aria-hidden="true" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-fg truncate">
-                        {device.deviceName?.trim() || t('settings.eudiRecoveryDeviceFallback', { suffix: device.deviceId.slice(-8) })}
-                        {device.isPrimary && <span className="text-xs text-warning ms-2">{t('settings.eudiRecoveryDevicePrimary')}</span>}
-                      </p>
-                      <p className="text-xs text-fg-muted">
-                        {device.online
-                          ? t('settings.eudiRecoveryDeviceOnline')
-                          : t('settings.eudiRecoveryDeviceLastSeen', { date: new Date(device.lastSeenAt).toLocaleDateString('de-DE') })}
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                <SettingsCard padding="none" className="divide-y divide-line">
+                  {existing.linkedIdentities.filter(d => !d.isSeparated).map(device => {
+                    const name = device.deviceName?.trim() || t('settings.eudiRecoveryDeviceFallback', { suffix: device.deviceId.slice(-8) });
+                    const status = device.online
+                      ? t('settings.eudiRecoveryDeviceOnline')
+                      : t('settings.eudiRecoveryDeviceLastSeen', { date: new Date(device.lastSeenAt).toLocaleDateString('de-DE') });
+                    return (
+                      <ActionRow
+                        key={device.deviceId}
+                        icon={<Smartphone size={16} aria-hidden="true" />}
+                        iconTone={device.online ? 'accent' : 'default'}
+                        title={name}
+                        subtitle={device.isPrimary ? `${t('settings.eudiRecoveryDevicePrimary')} · ${status}` : status}
+                        actionLabel={t('settings.eudiRecoveryReplaceAction')}
+                        actionAriaLabel={t('settings.eudiRecoveryReplaceTitle')}
+                        actionVariant="danger"
+                        disabled={decisionPending}
+                        onAction={() => handleReplaceDevice(device)}
+                      />
+                    );
+                  })}
+                </SettingsCard>
               </div>
 
-              {decisionError && <p className="text-sm text-danger" role="alert">{decisionError}</p>}
+              {decisionError && <NoticeBox tone="danger">{decisionError}</NoticeBox>}
 
               <Button
                 variant="ghost"
