@@ -33,6 +33,10 @@ interface ActionRowProps {
   onAction: () => void;
   /** Knopf-Variante. Default „secondary". Für Löschen `danger`. */
   actionVariant?: ButtonVariant;
+  /** Sperrt den Aktions-Knopf (z.B. Aktion braucht Online-Verbindung). */
+  disabled?: boolean;
+  /** Hover/Screenreader-Hinweis am gesperrten Knopf, warum er gesperrt ist. */
+  disabledHint?: string;
   className?: string;
 }
 
@@ -50,6 +54,8 @@ export default function ActionRow({
   actionAriaLabel,
   onAction,
   actionVariant = "secondary",
+  disabled = false,
+  disabledHint,
   className,
 }: ActionRowProps) {
   return (
@@ -68,7 +74,15 @@ export default function ActionRow({
           {subtitle && <div className="text-xs text-fg-muted truncate">{subtitle}</div>}
         </div>
       </div>
-      <Button variant={actionVariant} size="sm" onClick={onAction} aria-label={actionAriaLabel} className="shrink-0">
+      <Button
+        variant={actionVariant}
+        size="sm"
+        onClick={onAction}
+        disabled={disabled}
+        title={disabled ? disabledHint : undefined}
+        aria-label={actionAriaLabel}
+        className="shrink-0"
+      >
         {actionLabel}
       </Button>
     </div>

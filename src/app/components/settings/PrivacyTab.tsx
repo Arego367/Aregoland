@@ -13,6 +13,9 @@ import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import ActionRow from "../ActionRow";
 
 
 interface PrivacyTabProps {
@@ -30,6 +33,9 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
   const [privacyToast, setPrivacyToast] = useState(false);
   const [privacyToastMsg, setPrivacyToastMsg] = useState("");
   const [privacyToastError, setPrivacyToastError] = useState(false);
+  // 510j: Struktur A — eine aufklappbare Karte „Daten löschen". Nur eine Karte
+  // auf dieser Seite, der Akkordeon-Zustand ist daher ein einfacher Schalter.
+  const [deleteDataOpen, setDeleteDataOpen] = useState(false);
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -72,24 +78,39 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                 nach Einstellungen → Menschen (MenschenSettingsTab) gewandert. */}
 
           {/* Delete data — alle Lösch-Aktionen in einer Sektion (1352).
-              Profildaten löschen + Konto zurücksetzen + Lokal löschen. */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
-            <SettingsCard padding="none">
-              <button
-                onClick={() => { localStorage.removeItem("aregoland_profile"); markMyProfileDeleted(); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastError(false); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
-                className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors border-b border-line last:border-0 min-h-[44px]"
-              >
-                <div className="flex items-center gap-3">
-                  <Users size={16} className="text-fg-muted" aria-hidden="true" />
-                  <span className="text-sm text-fg">{t('settings.deleteProfile')}</span>
-                </div>
-                <Trash2 size={16} className="text-danger" aria-hidden="true" />
-              </button>
-              <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
-              <DeleteRowLocalDelete t={t} />
-            </SettingsCard>
-          </div>
+              510j: jetzt Struktur A — eine CollapsibleSection variant="card" mit
+              SectionTile; die drei Aktionen als kanonische ActionRow. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.deleteData')}
+            leading={<SectionTile icon={Trash2} tone="pink" />}
+            isOpen={deleteDataOpen}
+            onToggle={() => setDeleteDataOpen((o) => !o)}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.deleteDataDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<Users size={16} aria-hidden="true" />}
+                  title={t('settings.deleteProfile')}
+                  actionLabel={t('settings.deleteProfileBtn')}
+                  actionAriaLabel={t('settings.deleteProfile')}
+                  actionVariant="danger"
+                  onAction={() => {
+                    localStorage.removeItem("aregoland_profile");
+                    markMyProfileDeleted();
+                    window.dispatchEvent(new Event("aregoland-profile-updated"));
+                    setPrivacyToastError(false);
+                    setPrivacyToastMsg(t('settings.profileDeleted'));
+                    setPrivacyToast(true);
+                    setTimeout(() => setPrivacyToast(false), 2500);
+                  }}
+                />
+                <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
+                <DeleteRowLocalDelete t={t} />
+              </SettingsCard>
+            </div>
+          </CollapsibleSection>
 
         </div>
       </div>
@@ -100,7 +121,8 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
 // 1352: Konto-Reset und Lokal-Löschen sind aus der ehemaligen „Gefahrenzone"
 // in Mein Konto hierher gewandert — Aras-Linie: alle Lösch-Aktionen in einer
 // Sektion. Logik unverändert aus 1137a/1137b (zweistufiger Reset, einstufiges
-// Lokal-Löschen).
+// Lokal-Löschen). 510j: die Auslöse-Zeile ist jetzt eine kanonische ActionRow,
+// die Dialoge bleiben unverändert.
 
 function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => void; t: (key: string, opts?: Record<string, unknown>) => string }) {
   const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'deleting' | 'failed'>('idle');
@@ -138,18 +160,17 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
 
   return (
     <>
-      <button
-        onClick={() => { if (online) setStep('confirm1'); }}
+      <ActionRow
+        icon={<Trash2 size={16} aria-hidden="true" />}
+        iconTone="danger"
+        title={t('settings.resetAccount')}
+        actionLabel={t('settings.resetAccountBtn')}
+        actionAriaLabel={t('settings.resetAccount')}
+        actionVariant="danger"
         disabled={!online}
-        title={!online ? t('settings.resetOfflineHint') : undefined}
-        className="w-full flex items-center justify-between p-4 hover:bg-danger-soft transition-colors border-b border-line last:border-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent text-start min-h-[44px]"
-      >
-        <div className="flex items-center gap-3">
-          <Trash2 size={16} className="text-danger" aria-hidden="true" />
-          <span className="text-sm text-danger">{t('settings.resetAccount')}</span>
-        </div>
-        <Trash2 size={16} className="text-danger" aria-hidden="true" />
-      </button>
+        disabledHint={t('settings.resetOfflineHint')}
+        onAction={() => { if (online) setStep('confirm1'); }}
+      />
 
       <CenteredAlertDialog open={open} onOpenChange={setOpen}>
         <div className="flex justify-center mb-4">
@@ -247,19 +268,15 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="w-full flex items-center justify-between p-4 hover:bg-warning-soft transition-colors border-b border-line last:border-0 text-start min-h-[44px]"
-      >
-        <div className="flex items-center gap-3">
-          <HardDrive size={16} className="text-warning" aria-hidden="true" />
-          <div className="flex flex-col">
-            <span className="text-sm text-warning">{t('settings.localDeleteAction')}</span>
-            <span className="text-xs text-fg-muted">{t('settings.localDeleteHint')}</span>
-          </div>
-        </div>
-        <Trash2 size={16} className="text-warning" aria-hidden="true" />
-      </button>
+      <ActionRow
+        icon={<HardDrive size={16} aria-hidden="true" />}
+        title={t('settings.localDeleteAction')}
+        subtitle={t('settings.localDeleteHint')}
+        actionLabel={t('settings.localDeleteBtn')}
+        actionAriaLabel={t('settings.localDeleteAction')}
+        actionVariant="warn"
+        onAction={() => setOpen(true)}
+      />
 
       <CenteredAlertDialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
         <div className="flex justify-center mb-4">
