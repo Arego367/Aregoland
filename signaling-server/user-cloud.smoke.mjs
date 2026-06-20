@@ -166,16 +166,9 @@ async function run() {
   assertEq(top.storage_provider, '', 'top folder has no default provider (451y)');
   console.log('  ✓ Top-Ordner anlegen');
 
-  // ── 1b) GET listet Top-Ebene ────────────────────────────────────────────
-  res = await fetch(`${BASE}/user-cloud-folder`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  assertJsonContentType(res, 'GET top folders');
-  assertEq(res.status, 200, 'GET top folders status');
-  let data = await res.json();
-  assertEq(data.folders.length, 1, 'one top folder');
-  assertEq(data.folders[0].name, 'Fotos', 'top folder name');
-  console.log('  ✓ Top-Ebene listen');
+  // (A6a/524am: GET /user-cloud-folder LIST entfernt — der Client liest jetzt
+  // index-first; die LIST-Verifikation entfällt, der POST liefert den Ordner
+  // direkt zurück.)
 
   // ── 1c) Umbenennen via PATCH ────────────────────────────────────────────
   ts = Date.now();
@@ -209,14 +202,7 @@ async function run() {
   assertEq(sub.storage_provider, '', 'subfolder inherits empty provider (451y)');
   console.log('  ✓ Unterordner anlegen (Provider geerbt — leer)');
 
-  // GET pro Eltern-Ordner
-  res = await fetch(`${BASE}/user-cloud-folder?parent=${encodeURIComponent(top.id)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  data = await res.json();
-  assertEq(data.folders.length, 1, 'one child');
-  assertEq(data.folders[0].id, sub.id, 'child id');
-  console.log('  ✓ Liste pro Eltern-Ordner');
+  // (A6a/524am: GET /user-cloud-folder LIST pro Eltern-Ordner entfernt.)
 
   // ── 3) Datei: upload-url + commit ───────────────────────────────────────
   ts = Date.now();
@@ -264,16 +250,8 @@ async function run() {
   assertEq(committed.size_bytes, 2048, 'commit size');
   console.log('  ✓ Datei-Commit (mit leerem Provider-Slot — Server-Default)');
 
-  // GET Datei-Liste
-  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(sub.id)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  assertJsonContentType(res, 'GET files');
-  assertEq(res.status, 200, 'GET files status');
-  data = await res.json();
-  assertEq(data.files.length, 1, 'one file');
-  assertEq(data.files[0].name, 'urlaub.jpg', 'file name');
-  console.log('  ✓ Datei-Liste');
+  // (A6a/524am: GET /user-cloud-file LIST entfernt — commit liefert die Datei
+  // direkt zurück, der Client liest Listen index-first.)
 
   // ── 4) download-url (Null-Adapter → 500, aber Auth-Pfad ok) ─────────────
   res = await fetch(`${BASE}/user-cloud-file/download-url?file_id=${encodeURIComponent(fileId)}`, {
@@ -302,12 +280,8 @@ async function run() {
   assertEq(res.status, 200, 'DELETE file status');
   console.log('  ✓ Datei löschen');
 
-  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(sub.id)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  data = await res.json();
-  assertEq(data.files.length, 0, 'file list empty after delete');
-  console.log('  ✓ Liste leer nach Löschen');
+  // (A6a/524am: Liste-leer-nach-Löschen-Check über GET /user-cloud-file LIST
+  // entfernt; der Papierkorb-Pfad in Block 13 deckt Soft-Delete vollständig ab.)
 
   // 1242: Purge räumt die soft-gelöschte Datei endgültig weg.
   {
@@ -353,19 +327,15 @@ async function run() {
   });
   assertJsonContentType(res, 'DELETE folder cascade');
   assertEq(res.status, 200, 'DELETE folder cascade status');
-  data = await res.json();
-  assertEq(data.deleted_folders, 2, 'cascade deletes 2 folders');
+  const cascade = await res.json();
+  assertEq(cascade.deleted_folders, 2, 'cascade deletes 2 folders');
   // 1242: urlaub.jpg wurde im Block 5 endgültig gepurged — nur tree.bin
   // bleibt für den Cascade-Test.
-  assertEq(data.deleted_files, 1, 'cascade deletes 1 file');
+  assertEq(cascade.deleted_files, 1, 'cascade deletes 1 file');
   console.log('  ✓ Kaskadierende Löschung (2 Ordner + 1 Datei)');
 
-  res = await fetch(`${BASE}/user-cloud-folder`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  data = await res.json();
-  assertEq(data.folders.length, 0, 'all top folders gone');
-  console.log('  ✓ Wolke leer nach Subtree-Löschung');
+  // (A6a/524am: Wolke-leer-Check über GET /user-cloud-folder LIST entfernt —
+  // der DELETE-Endpoint bestätigt die kaskadierte Löschung über die Zähler.)
 
   // ── 7) Auth-Negativ-Pfade ───────────────────────────────────────────────
 
@@ -425,15 +395,8 @@ async function run() {
   assertEq((await res.json()).error, 'timestamp_skew', 'timestamp_skew error');
   console.log('  ✓ Negativ: Timestamp-Skew → 401');
 
-  // 7e) Foreign-Header — Fremder lesen die Liste eines Owners (gefiltert,
-  //     nicht 401 — aber Liste enthält nichts vom Owner).
-  res = await fetch(`${BASE}/user-cloud-folder`, {
-    headers: { 'x-aregoland-id': STRANGER },
-  });
-  assertEq(res.status, 200, 'stranger GET status');
-  data = await res.json();
-  assertEq(data.folders.length, 0, 'stranger sees no foreign data');
-  console.log('  ✓ Negativ: Fremder sieht nichts vom Owner');
+  // (A6a/524am: 7e Foreign-Header-LIST-Filter-Check entfernt — GET
+  // /user-cloud-folder LIST existiert nicht mehr.)
 
   // 7f) Storage-Key-Owner-Mismatch im Commit → 400
   ts = Date.now();
@@ -757,17 +720,18 @@ async function run() {
   assertEq((await res.json()).error, 'invalid_token', 'Proxy-Upload invalid token error');
   console.log('  ✓ Proxy: invalider Token → 401');
 
-  // ── 11) Aufgabe 1226a: Gerät-Speicher-Modus + Replica-Bookkeeping ─────────
+  // ── 11) Aufgabe 1226a: Gerät-Speicher-Modus ───────────────────────────────
   //
   // Owner und Stranger sind als EUDI-Gruppe verknüpft, damit /identity/cloud-
   // device-mode greift. Wir testen:
   //  - Default-Modus pro Gerät (Hauptgerät='storage', Rest='mirror')
   //  - POST /identity/cloud-device-mode setzt Wert + listLinkedIdentities spiegelt
   //  - Validierung: ungültiger Modus → 400, Caller nicht verknüpft → 403
-  //  - /user-cloud-file/commit erzeugt Replica-Eintrag für Commit-Caller
-  //  - GET /user-cloud-file/replicas listet die Geräte mit Online-Status
-  //  - POST /user-cloud-file/replica setzt 'dropped'-Status
-  //  - DELETE der Datei räumt Replicas mit weg
+  //
+  // (A6a/524am: die Replica-Bookkeeping-Tests sind entfernt — die Tabelle
+  // user_cloud_file_replicas und die Endpoints GET /user-cloud-file/replicas +
+  // POST /user-cloud-file/replica wurden abgebaut. Soft-Delete/Purge deckt
+  // Block 13 ab.)
 
   const EUDI = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   // Echte selbst-zertifizierende Geräte-IDs für den 1226a-Block. Aufgabe 289:
@@ -848,141 +812,10 @@ async function run() {
   assertEq(res.status, 403, 'caller not linked → 403');
   console.log('  ✓ 1226a: Negativ — Caller nicht verknüpft → 403');
 
-  // 11d) Commit erzeugt Replica-Eintrag für Caller (Datei in chainTop anlegen)
-  const repFileId = `cfile-replica-${Date.now()}`;
-  const repKey = `user-cloud/${OWNER}/${repFileId}`;
-  cts = Date.now();
-  ccanon = `cloud-file-commit|${OWNER}|${repFileId}|${chainTop.id}|${repKey}|||${cts}`;
-  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
-  res = await fetch(`${BASE}/user-cloud-file/commit`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER, file_id: repFileId, folder_id: chainTop.id,
-      name: 'replica.bin', mime_type: 'application/octet-stream', size_bytes: 64,
-      storage_key: repKey, storage_provider: '',
-      signature: csig, timestamp: cts,
-    }),
-  });
-  assertEq(res.status, 200, 'replica-commit status');
-
-  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  assertJsonContentType(res, 'GET replicas');
-  assertEq(res.status, 200, 'GET replicas status');
-  let repBody = await res.json();
-  assertEq(repBody.replicas.length, 1, 'one replica after commit');
-  assertEq(repBody.replicas[0].device_id, OWNER, 'replica is commit-caller');
-  assertEq(repBody.replicas[0].status, 'cached', 'replica status cached');
-  console.log('  ✓ 1226a: Commit erzeugt Replica-Eintrag für Caller');
-
-  // 11e) POST /user-cloud-file/replica setzt 'dropped'
-  res = await fetch(`${BASE}/user-cloud-file/replica`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, file_id: repFileId, status: 'dropped' }),
-  });
-  assertJsonContentType(res, 'POST replica drop');
-  assertEq(res.status, 200, 'POST replica drop status');
-  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  repBody = await res.json();
-  assertEq(repBody.replicas[0].status, 'dropped', 'replica now dropped');
-  console.log('  ✓ 1226a: POST /replica setzt dropped-Status');
-
-  // 11f) Negativ: ungültiger Status → 400
-  res = await fetch(`${BASE}/user-cloud-file/replica`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, file_id: repFileId, status: 'maybe' }),
-  });
-  assertEq(res.status, 400, 'invalid replica status → 400');
-  assertEq((await res.json()).error, 'status_must_be_cached_or_dropped', 'invalid status error');
-  console.log('  ✓ 1226a: Negativ — invalider Replica-Status → 400');
-
-  // 11g) Fremd-Replica-Versuch → 401 (owner_mismatch)
-  res = await fetch(`${BASE}/user-cloud-file/replica`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
-    body: JSON.stringify({ owner: OWNER, file_id: repFileId, status: 'cached' }),
-  });
-  assertEq(res.status, 401, 'foreign replica → 401');
-  assertEq((await res.json()).error, 'owner_mismatch', 'owner_mismatch error');
-  console.log('  ✓ 1226a: Negativ — Fremd-Replica-Versuch → 401');
-
-  // 11g2) Aufgabe 275b: Modus-Wechsel auf 'mirror' droppt die Replica-Einträge
-  // des Ziel-Geräts serverseitig. Sonst nennt der Offline-Lesepfad ein Gerät als
-  // Daten-Halter, das nach dem clearOwnCache() gar nichts mehr hält.
-  // Aufbau: Replica von OWNER auf 'cached' zurücksetzen, OWNER unter den EUDI-
-  // Hash verknüpfen (damit er gültiges cloud-device-mode-Ziel ist), Modus von
-  // DEV_A aus auf 'mirror' setzen, Replica muss 'dropped' sein.
-  res = await fetch(`${BASE}/user-cloud-file/replica`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, file_id: repFileId, status: 'cached' }),
-  });
-  assertEq(res.status, 200, '275b: replica back to cached');
-  res = await fetch(`${BASE}/identity/link`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(await signIdentityLink(
-      { id: OWNER, priv: ownerIdentity.privateKey, jwk: ownerIdentity.publicKeyJwk },
-      EUDI, { device_name: 'OwnerDev' },
-    )),
-  });
-  assertEq(res.status, 200, '275b: link OWNER under EUDI');
-  res = await fetch(`${BASE}/identity/cloud-device-mode`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      eudi_hash: EUDI, device_id: DEV_A, target_device_id: OWNER, mode: 'mirror',
-    }),
-  });
-  assertEq(res.status, 200, '275b: set OWNER mode mirror');
-  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  repBody = await res.json();
-  const ownerReplica = repBody.replicas.find((r) => r.device_id === OWNER);
-  assertEq(ownerReplica && ownerReplica.status, 'dropped', '275b: replica dropped after mode→mirror');
-  console.log('  ✓ 275b: Modus-Wechsel auf mirror droppt Replica-Einträge des Geräts');
-
-  // 11h) DELETE = Soft-Delete (1242): Datei landet im Papierkorb, Replicas
-  // bleiben bewusst stehen — sonst wären sie nach Restore weg. Erst Purge
-  // räumt die Replica-Reihen mit aus.
-  cts = Date.now();
-  ccanon = `cloud-file-delete|${repFileId}|${OWNER}|${cts}`;
-  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
-  res = await fetch(`${BASE}/user-cloud-file/${repFileId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, signature: csig, timestamp: cts }),
-  });
-  assertEq(res.status, 200, 'DELETE replica-file status (soft-delete)');
-  // Nach Soft-Delete: GET /replicas antwortet weiter — die Datei existiert
-  // weiter in der DB, nur `deleted_at` ist gesetzt.
-  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  assertEq(res.status, 200, 'replicas GET after soft-delete → 200 (file still in trash)');
-
-  // 11i) Purge räumt jetzt Replicas + DB-Eintrag.
-  cts = Date.now();
-  ccanon = `cloud-file-purge|${repFileId}|${OWNER}|${cts}`;
-  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
-  res = await fetch(`${BASE}/user-cloud-file/${repFileId}/purge`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, signature: csig, timestamp: cts }),
-  });
-  assertEq(res.status, 200, 'purge replica-file status');
-  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  assertEq(res.status, 404, 'replicas GET after purge → 404 (file_not_found)');
-  console.log('  ✓ 1226a/1242: Purge räumt Replicas mit weg (404 auf GET)');
+  // (A6a/524am: 11d–11i und der 275b-Abschnitt — Replica-Commit-Bookkeeping,
+  // GET/POST /user-cloud-file/replica(s), Mode→mirror-Replica-Drop und der
+  // Soft-Delete/Purge-Replica-Roundtrip — entfernt; die Replica-Tabelle und
+  // ihre Endpoints sind abgebaut. Soft-Delete/Purge prüft Block 13.)
 
   // ── 12) Aufgabe 1227a: Aregoland-Desktop-Adapter (PC-Wolke) ──────────────
   //
@@ -1144,13 +977,8 @@ async function run() {
   assertTrue(typeof softDeleteBody.deleted_at === 'string', '1242: deleted_at in response');
   console.log('  ✓ 1242: Soft-Delete via DELETE-Endpoint');
 
-  // Normale Listen-Endpoint sollte die Datei jetzt NICHT mehr zeigen.
-  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(trashTop.id)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  trashData = await res.json();
-  assertEq(trashData.files.length, 0, '1242: file gone from normal list');
-  console.log('  ✓ 1242: Normale Liste filtert Soft-Delete-Eintrag');
+  // (A6a/524am: Normale-Liste-filtert-Soft-Delete-Check über GET
+  // /user-cloud-file LIST entfernt; die /trash-Liste unten genügt.)
 
   // Trash-Liste sollte die Datei zeigen.
   res = await fetch(`${BASE}/user-cloud-file/trash`, {
@@ -1193,12 +1021,9 @@ async function run() {
   });
   trashData = await res.json();
   assertEq(trashData.files.length, 0, '1242: trash empty after restore');
-  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(trashTop.id)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  trashData = await res.json();
-  assertEq(trashData.files.length, 1, '1242: normal list has file after restore');
-  console.log('  ✓ 1242: Restore stellt Datei in normaler Liste wieder her');
+  // (A6a/524am: normale-Liste-hat-Datei-nach-Restore-Check über GET
+  // /user-cloud-file LIST entfernt; die leere /trash-Liste belegt den Restore.)
+  console.log('  ✓ 1242: Restore — Datei aus dem Papierkorb entfernt');
 
   // Restore auf nicht-im-Trash-Datei → 409 not_in_trash.
   tts = Date.now();
@@ -1313,48 +1138,13 @@ async function run() {
   // ── Block 14 — Aufgabe 1243: Versionierung pro Datei (Card 10.17) ────────
   console.log('\n[Block 14] 1243: Versionierung');
 
-  // Settings: Default-Retention abrufen — initial 'all'.
-  res = await fetch(`${BASE}/user-cloud-settings`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  assertJsonContentType(res, '1243: settings GET');
-  assertEq(res.status, 200, '1243: settings GET status');
-  let settingsBody = await res.json();
-  assertEq(settingsBody.default_retention_mode, 'all', '1243: default mode = all');
-  console.log('  ✓ 1243: Default-Retention = all');
-
-  // Settings: PUT mit invalid mode → 400.
-  let vts = Date.now();
-  let vcanon = `cloud-settings|${OWNER}|nonsense||${vts}`;
-  let vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
-  res = await fetch(`${BASE}/user-cloud-settings`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER, default_retention_mode: 'nonsense', default_retention_value: null,
-      signature: vsig, timestamp: vts,
-    }),
-  });
-  assertEq(res.status, 400, '1243: settings PUT bad mode → 400');
-  console.log('  ✓ 1243: Settings PUT mit unbekanntem Mode → 400');
-
-  // Settings: PUT count=3.
-  vts = Date.now();
-  vcanon = `cloud-settings|${OWNER}|count|3|${vts}`;
-  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
-  res = await fetch(`${BASE}/user-cloud-settings`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER, default_retention_mode: 'count', default_retention_value: 3,
-      signature: vsig, timestamp: vts,
-    }),
-  });
-  assertEq(res.status, 200, '1243: settings PUT count=3 status');
-  settingsBody = await res.json();
-  assertEq(settingsBody.default_retention_mode, 'count', '1243: mode = count');
-  assertEq(settingsBody.default_retention_value, 3, '1243: value = 3');
-  console.log('  ✓ 1243: Default-Retention auf count=3 gesetzt');
+  // (A6a/524am: globale Wolke-Einstellungen — GET/PUT /user-cloud-settings —
+  // sind abgebaut; der Default-Retention-Wert liegt jetzt client-seitig. Die
+  // Versions-Retention wird hier über den Live-Endpoint /user-cloud-file/:id/
+  // retention PRO DATEI gesteuert statt über die globale Default-Einstellung.)
+  let vts;
+  let vcanon;
+  let vsig;
 
   // Datei anlegen — commit-only, Null-Adapter-Pfad.
   vts = Date.now();
@@ -1388,6 +1178,22 @@ async function run() {
   });
   assertEq(res.status, 200, '1243: initial commit status');
 
+  // Per-Datei-Retention count=3 setzen (ersetzt den früheren globalen Settings-
+  // Default; die globale Settings-Tabelle ist mit A6a abgebaut).
+  vts = Date.now();
+  vcanon = `cloud-file-retention|${OWNER}|${verFileId}|count|3|${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/retention`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, retention_mode: 'count', retention_value: 3,
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 200, '1243: per-file retention count=3 status');
+  console.log('  ✓ 1243: Per-Datei-Retention auf count=3 gesetzt');
+
   // Versions-Liste — zeigt aktuelle Datei, keine alten Versionen.
   res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions`, {
     headers: { 'x-aregoland-id': OWNER },
@@ -1397,9 +1203,9 @@ async function run() {
   let verBody = await res.json();
   assertEq(verBody.versions.length, 0, '1243: keine alten Versionen initial');
   assertEq(verBody.current.id, verFileId, '1243: current.id matches');
-  assertEq(verBody.retention.source, 'default', '1243: retention source = default');
-  assertEq(verBody.retention.mode, 'count', '1243: retention mode = count (vom Default)');
-  console.log('  ✓ 1243: Versions-Liste leer + Retention aus Default');
+  assertEq(verBody.retention.source, 'file', '1243: retention source = file');
+  assertEq(verBody.retention.mode, 'count', '1243: retention mode = count (pro Datei)');
+  console.log('  ✓ 1243: Versions-Liste leer + Per-Datei-Retention count=3');
 
   // Neue Version committen — version-commit direkt (Null-Adapter im Smoke
    // wirft beim upload-url-Pfad; commit-only-Pfad wie im 1242-Block).
@@ -1533,226 +1339,28 @@ async function run() {
   assertEq(res.status, 401, '1243: version-upload-url wrong-signature → 401');
   console.log('  ✓ 1243: Negativ-Pfad invalid_signature');
 
-  // Negativ — settings PUT mit count ohne value → 400.
+  // Negativ — per-Datei-Retention count ohne value → 400 (normalizeRetention).
   vts = Date.now();
-  vcanon = `cloud-settings|${OWNER}|count||${vts}`;
+  vcanon = `cloud-file-retention|${OWNER}|${verFileId}|count||${vts}`;
   vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
-  res = await fetch(`${BASE}/user-cloud-settings`, {
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/retention`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
     body: JSON.stringify({
-      owner: OWNER, default_retention_mode: 'count', default_retention_value: null,
+      owner: OWNER, retention_mode: 'count', retention_value: null,
       signature: vsig, timestamp: vts,
     }),
   });
-  assertEq(res.status, 400, '1243: settings count ohne value → 400');
+  assertEq(res.status, 400, '1243: per-file retention count ohne value → 400');
   console.log('  ✓ 1243: count ohne value → 400');
 
   // ── Block 15 — Aufgabe 1253a: Tags pro Datei ───────────────────────────────
-  console.log('\n[Block 15] 1253a: Tags pro Datei');
-
-  // Top-Ordner anlegen, dann zwei Dateien committen.
-  let ttts = Date.now();
-  let ttcanon = `cloud-folder-create|${OWNER}|Tag-Test||${ttts}`;
-  let ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-folder`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER, name: 'Tag-Test',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertEq(res.status, 200, '1253a: tag-folder create status');
-  const tagFolder = (await res.json()).folder;
-
-  // Datei A
-  const fileA = `tagfile-a-${Date.now()}`;
-  const keyA = `user-cloud/${OWNER}/${fileA}`;
-  ttts = Date.now();
-  ttcanon = `cloud-file-commit|${OWNER}|${fileA}|${tagFolder.id}|${keyA}|||${ttts}`;
-  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/commit`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER, file_id: fileA, folder_id: tagFolder.id,
-      name: 'foto-strand.jpg', mime_type: 'image/jpeg', size_bytes: 1024,
-      storage_key: keyA, storage_provider: '',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertEq(res.status, 200, '1253a: file A commit');
-
-  // Datei B
-  const fileB = `tagfile-b-${Date.now()}`;
-  const keyB = `user-cloud/${OWNER}/${fileB}`;
-  ttts = Date.now();
-  ttcanon = `cloud-file-commit|${OWNER}|${fileB}|${tagFolder.id}|${keyB}|||${ttts}`;
-  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/commit`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER, file_id: fileB, folder_id: tagFolder.id,
-      name: 'akte-2025.pdf', mime_type: 'application/pdf', size_bytes: 2048,
-      storage_key: keyB, storage_provider: '',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertEq(res.status, 200, '1253a: file B commit');
-  console.log('  ✓ Zwei Dateien zum Taggen vorbereitet');
-
-  // Tag „urlaub" an Datei A setzen.
-  ttts = Date.now();
-  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}|urlaub|${ttts}`;
-  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, tag: 'urlaub', signature: ttsig, timestamp: ttts }),
-  });
-  assertJsonContentType(res, '1253a: POST tag');
-  assertEq(res.status, 200, '1253a: tag-add status');
-  let tagBody = await res.json();
-  assertEq(tagBody.tags.length, 1, '1253a: ein Tag nach add');
-  assertEq(tagBody.tags[0], 'urlaub', '1253a: tag-Wert');
-  console.log('  ✓ Tag „urlaub" gesetzt');
-
-  // Zweiten Tag setzen.
-  ttts = Date.now();
-  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}|2025|${ttts}`;
-  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, tag: '2025', signature: ttsig, timestamp: ttts }),
-  });
-  assertEq(res.status, 200, '1253a: zweiter Tag status');
-  tagBody = await res.json();
-  assertEq(tagBody.tags.length, 2, '1253a: zwei Tags');
-  console.log('  ✓ Zweiter Tag gesetzt');
-
-  // Doppelt setzen → idempotent (kein 409, bleibt 1 tag-mehr-nicht).
-  ttts = Date.now();
-  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}|urlaub|${ttts}`;
-  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, tag: 'urlaub', signature: ttsig, timestamp: ttts }),
-  });
-  assertEq(res.status, 200, '1253a: doppelt-tag idempotent');
-  tagBody = await res.json();
-  assertEq(tagBody.tags.length, 2, '1253a: kein Duplikat');
-  console.log('  ✓ Doppelt-Tag bleibt idempotent');
-
-  // GET zeigt Tag in der Liste.
-  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  assertEq(res.status, 200, '1253a: GET list status');
-  let listBody = await res.json();
-  assertEq(listBody.files.length, 2, '1253a: GET zwei Dateien');
-  const listA = listBody.files.find((f) => f.id === fileA);
-  const listB = listBody.files.find((f) => f.id === fileB);
-  assertTrue(Array.isArray(listA.tags) && listA.tags.includes('urlaub') && listA.tags.includes('2025'),
-    '1253a: Datei A hat beide Tags');
-  assertEq(listB.tags.length, 0, '1253a: Datei B ohne Tags');
-  console.log('  ✓ GET listet Tags pro Datei');
-
-  // Filter ?tag=urlaub liefert nur Datei A.
-  res = await fetch(
-    `${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}&tag=urlaub`,
-    { headers: { 'x-aregoland-id': OWNER } },
-  );
-  assertEq(res.status, 200, '1253a: GET tag-filter status');
-  listBody = await res.json();
-  assertEq(listBody.files.length, 1, '1253a: Filter liefert nur eine Datei');
-  assertEq(listBody.files[0].id, fileA, '1253a: Filter-Datei ist A');
-  console.log('  ✓ Filter ?tag=… liefert nur getaggte Dateien');
-
-  // Filter mit unbekanntem Tag → leer.
-  res = await fetch(
-    `${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}&tag=nichtvorhanden`,
-    { headers: { 'x-aregoland-id': OWNER } },
-  );
-  assertEq(res.status, 200, '1253a: Filter unbekannter Tag status');
-  listBody = await res.json();
-  assertEq(listBody.files.length, 0, '1253a: Filter unbekannter Tag → leer');
-  console.log('  ✓ Filter mit unbekanntem Tag → leer');
-
-  // DELETE Tag.
-  ttts = Date.now();
-  ttcanon = `cloud-file-tag-remove|${fileA}|${OWNER}|urlaub|${ttts}`;
-  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag/${encodeURIComponent('urlaub')}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, signature: ttsig, timestamp: ttts }),
-  });
-  assertJsonContentType(res, '1253a: DELETE tag');
-  assertEq(res.status, 200, '1253a: DELETE tag status');
-  tagBody = await res.json();
-  assertEq(tagBody.tags.length, 1, '1253a: ein Tag nach delete');
-  assertEq(tagBody.tags[0], '2025', '1253a: Rest-Tag = 2025');
-  console.log('  ✓ DELETE Tag entfernt nur den genannten');
-
-  // GET ohne Tag-Filter nach Delete — Datei A hat nur noch „2025".
-  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}`, {
-    headers: { 'x-aregoland-id': OWNER },
-  });
-  listBody = await res.json();
-  const aAfter = listBody.files.find((f) => f.id === fileA);
-  assertEq(aAfter.tags.length, 1, '1253a: Datei A nur noch 1 Tag');
-  console.log('  ✓ Tag-Liste nach DELETE konsistent');
-
-  // Negativ — ungültiger Tag (leer) → 400.
-  ttts = Date.now();
-  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}||${ttts}`;
-  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, tag: '   ', signature: ttsig, timestamp: ttts }),
-  });
-  assertEq(res.status, 400, '1253a: leerer Tag → 400');
-  console.log('  ✓ Leerer Tag → 400');
-
-  // Negativ — Filter mit ungültigem Tag → 400.
-  res = await fetch(
-    `${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}&tag=${encodeURIComponent('   ')}`,
-    { headers: { 'x-aregoland-id': OWNER } },
-  );
-  assertEq(res.status, 400, '1253a: Filter mit leerem Tag → 400');
-  console.log('  ✓ Filter mit leerem Tag → 400');
-
-  // Negativ — Tag-Add für fremde Datei → 404 (Owner-Check).
-  ttts = Date.now();
-  ttcanon = `cloud-file-tag-add|nope-stranger-file|${STRANGER}|x|${ttts}`;
-  ttsig = await signCanonical(strangerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
-    body: JSON.stringify({ owner: STRANGER, tag: 'x', signature: ttsig, timestamp: ttts }),
-  });
-  // Owner != caller bzw. file_id passt nicht zu Owner → 404 file_not_found (kommt erst nach sig-check).
-  assertTrue(res.status === 404 || res.status === 401, '1253a: fremde Datei → 401/404');
-  console.log('  ✓ Fremde Datei → kein Tag-Zugriff');
-
-  // Negativ — falsche Signatur → 401.
-  ttts = Date.now();
-  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}|wrong|${ttts}`;
-  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
-  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, tag: 'andererwert', signature: ttsig, timestamp: ttts }),
-  });
-  assertEq(res.status, 401, '1253a: falsche Signatur → 401');
-  console.log('  ✓ Falsche Signatur → 401');
+  //
+  // (A6a/524am: ENTFERNT — die Datei-Tags (Tabelle user_cloud_file_tags) und
+  // ihre Endpoints (POST/DELETE /user-cloud-file/:id/tag sowie der ?tag=-Filter
+  // auf GET /user-cloud-file LIST) sind abgebaut. Tags leben jetzt
+  // client-seitig im lokalen Wolke-Index.)
 }
-
 let failed = false;
 try {
   await run();

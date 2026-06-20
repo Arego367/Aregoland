@@ -211,16 +211,8 @@ async function run() {
   assertEq(top.created_by_device_id, FOUNDER, 'folder created_by');
   console.log('  ✓ Top-Ordner anlegen');
 
-  // ── 1b) GET listet Top-Ebene ────────────────────────────────────────────
-  res = await fetch(`${BASE}/space-cloud-folder?space_id=${encodeURIComponent(SPACE_ID)}`, {
-    headers: { 'x-aregoland-id': FOUNDER },
-  });
-  assertJsonContentType(res, 'GET top folders');
-  assertEq(res.status, 200, 'GET top folders status');
-  let data = await res.json();
-  assertEq(data.folders.length, 1, 'one top folder');
-  assertEq(data.folders[0].name, 'Stundenplan', 'top folder name');
-  console.log('  ✓ Top-Ebene listen');
+  // (A6a/524am: GET /space-cloud-folder LIST entfernt — der POST liefert den
+  // Ordner direkt; Mitglieder lesen Listen P2P/index-first.)
 
   // ── 1c) Umbenennen via PATCH ────────────────────────────────────────────
   ts = Date.now();
@@ -256,15 +248,7 @@ async function run() {
   assertEq(sub.parent_folder_id, top.id, 'subfolder parent');
   console.log('  ✓ Unterordner anlegen');
 
-  // GET pro Eltern-Ordner
-  res = await fetch(
-    `${BASE}/space-cloud-folder?space_id=${encodeURIComponent(SPACE_ID)}&parent=${encodeURIComponent(top.id)}`,
-    { headers: { 'x-aregoland-id': FOUNDER } },
-  );
-  data = await res.json();
-  assertEq(data.folders.length, 1, 'one child');
-  assertEq(data.folders[0].id, sub.id, 'child id');
-  console.log('  ✓ Liste pro Eltern-Ordner');
+  // (A6a/524am: GET /space-cloud-folder LIST pro Eltern-Ordner entfernt.)
 
   // ── 3) Datei: upload-url + commit ───────────────────────────────────────
   ts = Date.now();
@@ -318,16 +302,8 @@ async function run() {
   assertEq(committed.mls_epoch, null, 'commit mls_epoch null (Klartext-Pfad)');
   console.log('  ✓ Datei-Commit (Klartext-Pfad, mls_epoch=null)');
 
-  // GET Datei-Liste (Founder) — 266j: jetzt signatur-gebunden.
-  res = await signedFileGet(founderIdent, '/space-cloud-file',
-    { space_id: SPACE_ID, folder_id: sub.id },
-    ['space-cloud-file-list', SPACE_ID, sub.id]);
-  assertJsonContentType(res, 'GET files');
-  assertEq(res.status, 200, 'GET files status');
-  data = await res.json();
-  assertEq(data.files.length, 1, 'one file');
-  assertEq(data.files[0].name, 'stundenplan.pdf', 'file name');
-  console.log('  ✓ Datei-Liste (Founder)');
+  // (A6a/524am: GET /space-cloud-file LIST entfernt — commit liefert die Datei
+  // direkt zurück.)
 
   // ── 4) download-url-Auth-Pfad ───────────────────────────────────────────
   res = await signedFileGet(founderIdent, '/space-cloud-file/download-url',
@@ -343,63 +319,13 @@ async function run() {
   }
   console.log('  ✓ Download-URL (Auth-Pfad ok)');
 
-  // ── 5) 418i Riegel-Abbau: Lesen wird blind (Signatur + EUDI-Bann) ────────
-  // Bis 266j verlangte der Lese-Pfad eine GRÜNDER-Signatur — ein Mitglied bekam
-  // 403 not_space_founder. Mit der Wolke-Krypto (418e–418n) liegt jede Datei
-  // verschlüsselt; wer lesen kann, hängt am Schlüsselbesitz, nicht an einer
-  // Server-Liste. Darum darf jetzt JEDES Mitglied mit gültiger Eigen-Signatur
-  // die Datei-Liste lesen (200) — die Bytes bleiben ohne Ordner-/MLS-Schlüssel
-  // unbrauchbar. Einzige Server-Durchsetzung bleibt der EUDI-Bann.
-  res = await signedFileGet(memberIdent, '/space-cloud-file',
-    { space_id: SPACE_ID, folder_id: sub.id },
-    ['space-cloud-file-list', SPACE_ID, sub.id]);
-  assertJsonContentType(res, 'GET files (member)');
-  assertEq(res.status, 200, 'GET files (member) now allowed (418i)');
-  assertEq((await res.json()).files.length, 1, 'GET files (member) sees the file');
-  console.log('  ✓ 418i: Mitglied darf die Datei-Liste lesen (200)');
-
-  // 5a) EUDI-Bann bleibt die einzige Server-Durchsetzung: Gründer bannt das
-  // Mitglied → dessen Lese-Zugriff fällt auf 403 space_banned. Danach Bann
-  // widerrufen, damit die folgenden Founder-Gate-Checks unverändert greifen.
-  {
-    let bts = Date.now();
-    let bsig = await signCanonical(founderIdent.privateKey, `space-ban-set|${FOUNDER}|${SPACE_ID}|${MEMBER}|${bts}`);
-    res = await fetch(`${BASE}/space-ban`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-      body: JSON.stringify({
-        space_id: SPACE_ID, device_id: MEMBER, set_by: FOUNDER, reason: 'smoke',
-        signature: bsig, timestamp: bts, set_by_public_key_jwk: founderIdent.publicKeyJwk,
-      }),
-    });
-    assertEq(res.status, 200, '418i: space-ban set status');
-    const banId = (await res.json()).ban.id;
-
-    res = await signedFileGet(memberIdent, '/space-cloud-file',
-      { space_id: SPACE_ID, folder_id: sub.id },
-      ['space-cloud-file-list', SPACE_ID, sub.id]);
-    assertEq(res.status, 403, '418i: gebanntes Mitglied → 403');
-    assertEq((await res.json()).error, 'space_banned', '418i: error space_banned');
-    console.log('  ✓ 418i: EUDI-Bann sperrt das Lesen (403 space_banned)');
-
-    bts = Date.now();
-    bsig = await signCanonical(founderIdent.privateKey, `space-ban-revoke|${FOUNDER}|${banId}|${bts}`);
-    res = await fetch(`${BASE}/space-ban/${banId}/revoke`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-      body: JSON.stringify({
-        revoked_by: FOUNDER, signature: bsig, timestamp: bts,
-        revoked_by_public_key_jwk: founderIdent.publicKeyJwk,
-      }),
-    });
-    assertEq(res.status, 200, '418i: space-ban revoke status');
-
-    res = await signedFileGet(memberIdent, '/space-cloud-file',
-      { space_id: SPACE_ID, folder_id: sub.id },
-      ['space-cloud-file-list', SPACE_ID, sub.id]);
-    assertEq(res.status, 200, '418i: nach Bann-Widerruf wieder lesbar');
-    console.log('  ✓ 418i: Nach Bann-Widerruf wieder lesbar (200)');
-  }
+  // ── 5) 418i (A6a/524am) ──────────────────────────────────────────────────
+  // ENTFERNT: die Lese-/Bann-Durchsetzung lief über GET /space-cloud-file LIST.
+  // Dieser LIST-Endpoint ist mit A6a abgebaut (Mitglieder lesen Listen P2P/
+  // index-first), also entfällt der list-basierte 418i-Founder-/Member-/Bann-
+  // Lesetest. Die EUDI-Bann-Durchsetzung auf den verbleibenden Byte-/Manage-
+  // Pfaden prüft Block 12 (space_banned bei delegiertem Zugriff). Der Ordner-
+  // Schlüssel-Catch-up (5b, eigener Endpoint /space-cloud-folder-key) bleibt.
 
   // 5b) 418i Catch-up: Ordner-Schlüssel-Blobs des ganzen Raums in EINEM Abruf
   // (GET /space-cloud-folder-key OHNE folder_id). Der Gründer legt für das
@@ -516,14 +442,8 @@ async function run() {
   assertEq(committedMls.mls_epoch, epochValue, 'commit mls_epoch round-trip');
   console.log('  ✓ Datei-Commit (E2E-Pfad, mls_epoch=7)');
 
-  // GET liefert mls_epoch zurück
-  res = await signedFileGet(founderIdent, '/space-cloud-file',
-    { space_id: SPACE_ID, folder_id: mlsTop.id },
-    ['space-cloud-file-list', SPACE_ID, mlsTop.id]);
-  const mlsList = await res.json();
-  assertEq(mlsList.files.length, 1, 'one mls file');
-  assertEq(mlsList.files[0].mls_epoch, epochValue, 'GET mls_epoch persisted');
-  console.log('  ✓ GET Datei-Liste liefert mls_epoch');
+  // (A6a/524am: GET /space-cloud-file LIST mls_epoch-Persistenz-Check entfernt —
+  // der Commit oben bestätigt den mls_epoch-Round-Trip bereits.)
 
   // ── 5c) Commit mit ungültigem mls_epoch im Canonical → 401 ──────────────
   // Wenn der Client epoch=5 signiert, aber im Body epoch=7 schickt, lehnt
@@ -598,7 +518,7 @@ async function run() {
   });
   assertJsonContentType(res, 'DELETE folder cascade');
   assertEq(res.status, 200, 'DELETE folder cascade status');
-  data = await res.json();
+  const data = await res.json();
   assertEq(data.deleted_folders, 2, 'cascade deletes 2 folders');
   // 1242: Folder-Delete kaskadiert über alle Files (aktiv + im Trash).
   // Der vorige Block hat zuerst eine Datei via Soft-Delete in den Papierkorb
@@ -622,12 +542,9 @@ async function run() {
   const mlsCasc = await res.json();
   assertEq(mlsCasc.deleted_files, 1, 'mls-top cascade deletes 1 file');
 
-  res = await fetch(`${BASE}/space-cloud-folder?space_id=${encodeURIComponent(SPACE_ID)}`, {
-    headers: { 'x-aregoland-id': FOUNDER },
-  });
-  data = await res.json();
-  assertEq(data.folders.length, 0, 'all top folders gone');
-  console.log('  ✓ Wolke leer nach Subtree-Löschung');
+  // (A6a/524am: Wolke-leer-Check über GET /space-cloud-folder LIST entfernt —
+  // die DELETE-Zähler belegen die kaskadierte Löschung.)
+  console.log('  ✓ Kaskadierende Löschung MLS-Top (1 Datei)');
 
   // ── 7) Auth-Negativ-Pfade ───────────────────────────────────────────────
 
@@ -955,13 +872,8 @@ async function run() {
   assertTrue(typeof softBody.deleted_at === 'string', '1242 space: deleted_at in response');
   console.log('  ✓ 1242 space: Soft-Delete via DELETE');
 
-  // Normale Liste leer.
-  res = await signedFileGet(founderIdent, '/space-cloud-file',
-    { space_id: SPACE_ID, folder_id: tTop.id },
-    ['space-cloud-file-list', SPACE_ID, tTop.id]);
-  tData = await res.json();
-  assertEq(tData.files.length, 0, '1242 space: file gone from normal list');
-  console.log('  ✓ 1242 space: Normale Liste filtert');
+  // (A6a/524am: Normale-Liste-filtert-Check über GET /space-cloud-file LIST
+  // entfernt; die /trash-Liste unten genügt.)
 
   // Trash hat den Eintrag.
   res = await signedFileGet(founderIdent, '/space-cloud-file/trash',
@@ -987,12 +899,8 @@ async function run() {
   assertEq(res.status, 200, '1242 space: restore status');
   console.log('  ✓ 1242 space: Restore');
 
-  res = await signedFileGet(founderIdent, '/space-cloud-file',
-    { space_id: SPACE_ID, folder_id: tTop.id },
-    ['space-cloud-file-list', SPACE_ID, tTop.id]);
-  tData = await res.json();
-  assertEq(tData.files.length, 1, '1242 space: file back in normal list after restore');
-  console.log('  ✓ 1242 space: Restore stellt in normaler Liste wieder her');
+  // (A6a/524am: normale-Liste-nach-Restore-Check über GET /space-cloud-file
+  // LIST entfernt; der Trash-Status unten belegt den Restore.)
 
   // Wieder soft-deleten, dann Purge.
   tts = Date.now();
@@ -1080,31 +988,13 @@ async function run() {
   // ── Block 10 — Aufgabe 1243: Versionierung Haus-Wolke (Card 10.17) ───────
   console.log('\n[Block 10] 1243: Haus-Wolke Versionierung');
 
-  // Settings: GET initial 'all'.
-  res = await fetch(`${BASE}/space-cloud-settings?space_id=${encodeURIComponent(SPACE_ID)}`, {
-    headers: { 'x-aregoland-id': FOUNDER },
-  });
-  assertJsonContentType(res, '1243 space: settings GET');
-  assertEq(res.status, 200, '1243 space: settings GET status');
-  let sBody = await res.json();
-  assertEq(sBody.default_retention_mode, 'all', '1243 space: default mode = all');
-  console.log('  ✓ 1243 space: Default-Retention = all');
-
-  // PUT count=2.
-  let vts = Date.now();
-  let vcanon = `space-cloud-settings|${SPACE_ID}|${FOUNDER}|count|2|${vts}`;
-  let vsig = await signCanonical(founderIdent.privateKey, vcanon);
-  res = await fetch(`${BASE}/space-cloud-settings`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-    body: JSON.stringify({
-      space_id: SPACE_ID, updated_by: FOUNDER,
-      default_retention_mode: 'count', default_retention_value: 2,
-      signature: vsig, timestamp: vts,
-    }),
-  });
-  assertEq(res.status, 200, '1243 space: settings PUT count=2');
-  console.log('  ✓ 1243 space: Default-Retention auf count=2');
+  // (A6a/524am: globale Haus-Wolke-Einstellungen — GET/PUT /space-cloud-settings
+  // — sind abgebaut; der Default-Retention-Wert liegt client-seitig. Die
+  // Versions-Retention wird hier über den Live-Endpoint /space-cloud-file/:id/
+  // retention PRO DATEI gesteuert.)
+  let vts;
+  let vcanon;
+  let vsig;
 
   // Top-Ordner + Datei für Versions-Tests anlegen.
   vts = Date.now();
@@ -1137,6 +1027,23 @@ async function run() {
   });
   assertEq(res.status, 200, '1243 space: initial commit');
 
+  // Per-Datei-Retention count=2 setzen (ersetzt den früheren globalen Settings-
+  // Default; die globale Settings-Tabelle ist mit A6a abgebaut).
+  vts = Date.now();
+  vcanon = `space-cloud-file-retention|${SPACE_ID}|${verFileId}|${FOUNDER}|count|2|${vts}`;
+  vsig = await signCanonical(founderIdent.privateKey, vcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${verFileId}/retention`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, updated_by: FOUNDER,
+      retention_mode: 'count', retention_value: 2,
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 200, '1243 space: per-file retention count=2 status');
+  console.log('  ✓ 1243 space: Per-Datei-Retention auf count=2');
+
   // GET versions — leer.
   res = await signedFileGet(founderIdent, `/space-cloud-file/${verFileId}/versions`,
     { space_id: SPACE_ID },
@@ -1145,10 +1052,10 @@ async function run() {
   assertEq(res.status, 200, '1243 space: GET versions status');
   let verBody = await res.json();
   assertEq(verBody.versions.length, 0, '1243 space: keine Versionen initial');
-  assertEq(verBody.retention.source, 'default', '1243 space: retention default');
+  assertEq(verBody.retention.source, 'file', '1243 space: retention source = file');
   assertEq(verBody.retention.mode, 'count', '1243 space: retention mode count');
   assertEq(verBody.retention.value, 2, '1243 space: retention value 2');
-  console.log('  ✓ 1243 space: Versions-Liste leer + Default count=2');
+  console.log('  ✓ 1243 space: Versions-Liste leer + Per-Datei count=2');
 
   // 3 neue Versionen committen (count=2 lässt 2 alte stehen).
   let spaceVerCounter = 0;
@@ -1276,8 +1183,8 @@ async function run() {
   assertEq(res.status, 401, '1243 space: restore wrong-signature → 401');
   console.log('  ✓ 1243 space: Negativ-Pfad invalid_signature');
 
-  // ── Block 11 — Aufgabe 1253a: Tags pro Haus-Wolke-Datei ─────────────────────
-  console.log('\n[Block 11] 1253a: Tags pro Haus-Wolke-Datei');
+  // ── Block 11 — Setup für Block 13 (vormals 1253a Tags, A6a/524am entfernt) ──
+  console.log('\n[Block 11] Setup-Dateien für Block 13');
 
   // Top-Ordner anlegen.
   let ttts = Date.now();
@@ -1329,269 +1236,16 @@ async function run() {
     }),
   });
   assertEq(res.status, 200, '1253a space: file B commit');
-  console.log('  ✓ Zwei Haus-Wolke-Dateien zum Taggen vorbereitet');
+  console.log('  ✓ Zwei Haus-Wolke-Dateien vorbereitet (Setup für Block 13)');
 
-  // 418x: Tag setzen ist eine Verwalter-Aktion — ein Mitglied OHNE Delegations-
-  // Nachweis (gültige Eigen-Signatur) wird mit 403 not_authorized_delegation abgewiesen.
-  ttts = Date.now();
-  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|schule|${ttts}`;
-  ttsig = await signCanonical(memberIdent.privateKey, ttcanon);
-  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
-    body: JSON.stringify({
-      space_id: SPACE_ID, tagged_by: MEMBER, tag: 'schule',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertEq(res.status, 403, '1253a space: tag-add (member) blocked');
-  assertEq((await res.json()).error, 'not_authorized_delegation', '1253a space: tag-add (member) error');
-  console.log('  ✓ 418x: Mitglied ohne Nachweis kann keinen Tag setzen (403)');
-
-  // Tag 'schule' durch den Gründer setzen (Basis für den Rest des Tests).
-  ttts = Date.now();
-  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|schule|${ttts}`;
-  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
-  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-    body: JSON.stringify({
-      space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'schule',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertJsonContentType(res, '1253a space: POST tag');
-  assertEq(res.status, 200, '1253a space: tag-add status');
-  let tagBody = await res.json();
-  assertEq(tagBody.tags.length, 1, '1253a space: ein Tag');
-  console.log('  ✓ Tag durch Gründer gesetzt');
-
-  // Zweiter Tag von Gründer.
-  ttts = Date.now();
-  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|wichtig|${ttts}`;
-  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
-  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-    body: JSON.stringify({
-      space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'wichtig',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertEq(res.status, 200, '1253a space: zweiter Tag');
-  tagBody = await res.json();
-  assertEq(tagBody.tags.length, 2, '1253a space: zwei Tags');
-  console.log('  ✓ Zweiter Tag durch Gründer gesetzt');
-
-  // GET listet beide Dateien mit Tag-Array (266j: gründer-signiert).
-  res = await signedFileGet(founderIdent, '/space-cloud-file',
-    { space_id: SPACE_ID, folder_id: stagFolder.id },
-    ['space-cloud-file-list', SPACE_ID, stagFolder.id]);
-  assertEq(res.status, 200, '1253a space: GET list status');
-  let listBody = await res.json();
-  assertEq(listBody.files.length, 2, '1253a space: zwei Dateien');
-  const slistA = listBody.files.find((f) => f.id === sfileA);
-  const slistB = listBody.files.find((f) => f.id === sfileB);
-  assertTrue(Array.isArray(slistA.tags) && slistA.tags.includes('schule') && slistA.tags.includes('wichtig'),
-    '1253a space: Datei A hat beide Tags');
-  assertEq(slistB.tags.length, 0, '1253a space: Datei B ohne Tags');
-  console.log('  ✓ GET listet Tags pro Haus-Datei');
-
-  // Filter ?tag=schule liefert nur Datei A (266j: gründer-signiert; der Tag
-  // ist reiner Filter und nicht Teil des signierten Canonical).
-  res = await signedFileGet(founderIdent, '/space-cloud-file',
-    { space_id: SPACE_ID, folder_id: stagFolder.id, tag: 'schule' },
-    ['space-cloud-file-list', SPACE_ID, stagFolder.id]);
-  assertEq(res.status, 200, '1253a space: tag-filter status');
-  listBody = await res.json();
-  assertEq(listBody.files.length, 1, '1253a space: Filter liefert nur eine Datei');
-  assertEq(listBody.files[0].id, sfileA, '1253a space: Filter-Datei ist A');
-  console.log('  ✓ Filter ?tag=… in Haus-Wolke');
-
-  // DELETE Tag — 266j: Gründer-Aktion (Mitglied wäre 403, siehe oben).
-  ttts = Date.now();
-  ttcanon = `space-cloud-file-tag-remove|${SPACE_ID}|${sfileA}|${FOUNDER}|schule|${ttts}`;
-  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
-  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag/${encodeURIComponent('schule')}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-    body: JSON.stringify({
-      space_id: SPACE_ID, tagged_by: FOUNDER,
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertJsonContentType(res, '1253a space: DELETE tag');
-  assertEq(res.status, 200, '1253a space: DELETE tag status');
-  tagBody = await res.json();
-  assertEq(tagBody.tags.length, 1, '1253a space: ein Tag nach DELETE');
-  assertEq(tagBody.tags[0], 'wichtig', '1253a space: Rest-Tag');
-  console.log('  ✓ DELETE Tag in Haus-Wolke');
-
-  // Negativ — leerer Tag → 400.
-  ttts = Date.now();
-  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}||${ttts}`;
-  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
-  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-    body: JSON.stringify({
-      space_id: SPACE_ID, tagged_by: FOUNDER, tag: '   ',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertEq(res.status, 400, '1253a space: leerer Tag → 400');
-  console.log('  ✓ Leerer Tag → 400');
-
-  // Negativ — falsche Signatur → 401.
-  ttts = Date.now();
-  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|abc|${ttts}`;
-  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
-  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-    body: JSON.stringify({
-      space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'andererwert',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertEq(res.status, 401, '1253a space: falsche Signatur → 401');
-  console.log('  ✓ Falsche Signatur → 401');
-
-  // Negativ — Caller ungleich tagged_by → 401.
-  ttts = Date.now();
-  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|abc|${ttts}`;
-  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
-  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
-    body: JSON.stringify({
-      space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'abc',
-      signature: ttsig, timestamp: ttts,
-    }),
-  });
-  assertEq(res.status, 401, '1253a space: Caller-Mismatch → 401');
-  console.log('  ✓ Caller-Mismatch → 401');
-
-  // ── Block 12: 418x Delegation der Verwalter-Aktionen ─────────────────────
-  // Ein Mitglied mit gültigem, gründer-signiertem manage-Nachweis darf die
-  // zerstörerischen Aktionen ausführen; ohne / abgelaufen / falsches Haus /
-  // falsche Aktor-Signatur / EUDI-Bann wird abgewiesen. Stellvertretend über
-  // tag-add (manage-Superset deckt es). Reihenfolge fail-closed: Aktor-Signatur
-  // → Bann → Gründer-ODER-Delegation.
-  console.log('\n[Block 12] 418x: Delegation der Verwalter-Aktionen');
-
-  // 12a) Gültiger Grant → Mitglied darf taggen (200).
-  {
-    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
-    const dts = Date.now();
-    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|deleg|${dts}`;
-    const dsig = await signCanonical(memberIdent.privateKey, dcanon);
-    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
-      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg', signature: dsig, timestamp: dts, delegation: grant }),
-    });
-    assertEq(res.status, 200, '418x: delegierter tag-add status');
-    console.log('  ✓ 418x: Delegierter mit gültigem Nachweis darf taggen (200)');
-  }
-
-  // 12b) Abgelaufener Grant → 403 not_authorized_delegation.
-  {
-    const past = Date.now() - 10 * 86400000;
-    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER, { issued_at: past - 86400000, expires_at: past });
-    const dts = Date.now();
-    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|deleg2|${dts}`;
-    const dsig = await signCanonical(memberIdent.privateKey, dcanon);
-    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
-      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg2', signature: dsig, timestamp: dts, delegation: grant }),
-    });
-    assertEq(res.status, 403, '418x: abgelaufener Grant status');
-    assertEq((await res.json()).error, 'not_authorized_delegation', '418x: abgelaufener Grant error');
-    console.log('  ✓ 418x: Abgelaufener Nachweis abgewiesen (403)');
-  }
-
-  // 12c) Grant für ein ANDERES Haus → 403 (grant.space_id passt nicht).
-  {
-    const grant = await makeManageGrant(founderIdent, 'space-cloud-smoke-OTHER', MEMBER);
-    const dts = Date.now();
-    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|deleg3|${dts}`;
-    const dsig = await signCanonical(memberIdent.privateKey, dcanon);
-    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
-      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg3', signature: dsig, timestamp: dts, delegation: grant }),
-    });
-    assertEq(res.status, 403, '418x: Fremd-Haus-Grant status');
-    assertEq((await res.json()).error, 'not_authorized_delegation', '418x: Fremd-Haus-Grant error');
-    console.log('  ✓ 418x: Grant für anderes Haus abgewiesen (403)');
-  }
-
-  // 12d) Gültiger Grant, aber falsche Aktor-Signatur → 401 (Signatur VOR Delegation).
-  // Signatur über einen anderen Tag-Wert ('WRONG') als der Body trägt ('deleg4').
-  {
-    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
-    const dts = Date.now();
-    const wrongCanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|WRONG|${dts}`;
-    const dsig = await signCanonical(memberIdent.privateKey, wrongCanon);
-    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
-      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg4', signature: dsig, timestamp: dts, delegation: grant }),
-    });
-    assertEq(res.status, 401, '418x: gültiger Grant + falsche Aktor-Signatur status');
-    console.log('  ✓ 418x: Gültiger Grant rettet falsche Aktor-Signatur nicht (401)');
-  }
-
-  // 12e) Delegierter aber EUDI-gebannt → 403 space_banned (Bann sticht den Nachweis).
-  {
-    let bts = Date.now();
-    let bsig = await signCanonical(founderIdent.privateKey, `space-ban-set|${FOUNDER}|${SPACE_ID}|${MEMBER}|${bts}`);
-    res = await fetch(`${BASE}/space-ban`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-      body: JSON.stringify({ space_id: SPACE_ID, device_id: MEMBER, set_by: FOUNDER, reason: 'smoke-deleg', signature: bsig, timestamp: bts, set_by_public_key_jwk: founderIdent.publicKeyJwk }),
-    });
-    assertEq(res.status, 200, '418x: ban set status');
-    const banId = (await res.json()).ban.id;
-
-    const grant = await makeManageGrant(founderIdent, SPACE_ID, MEMBER);
-    const dts = Date.now();
-    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|deleg5|${dts}`;
-    const dsig = await signCanonical(memberIdent.privateKey, dcanon);
-    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
-      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: MEMBER, tag: 'deleg5', signature: dsig, timestamp: dts, delegation: grant }),
-    });
-    assertEq(res.status, 403, '418x: delegiert aber gebannt status');
-    assertEq((await res.json()).error, 'space_banned', '418x: delegiert aber gebannt error');
-    console.log('  ✓ 418x: EUDI-Bann sticht den Nachweis (403 space_banned)');
-
-    bts = Date.now();
-    bsig = await signCanonical(founderIdent.privateKey, `space-ban-revoke|${FOUNDER}|${banId}|${bts}`);
-    res = await fetch(`${BASE}/space-ban/${banId}/revoke`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-      body: JSON.stringify({ revoked_by: FOUNDER, signature: bsig, timestamp: bts, revoked_by_public_key_jwk: founderIdent.publicKeyJwk }),
-    });
-    assertEq(res.status, 200, '418x: ban revoke status');
-  }
-
-  // 12f) Gründer selbst braucht keinen Grant — darf weiter ohne delegation taggen (200).
-  {
-    const dts = Date.now();
-    const dcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|founderok|${dts}`;
-    const dsig = await signCanonical(founderIdent.privateKey, dcanon);
-    res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
-      body: JSON.stringify({ space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'founderok', signature: dsig, timestamp: dts }),
-    });
-    assertEq(res.status, 200, '418x: Gründer ohne Grant status');
-    console.log('  ✓ 418x: Gründer darf weiterhin ohne Nachweis (200)');
-  }
+  // (A6a/524am: ENTFERNT — die Datei-Tags (Tabelle space_cloud_file_tags) und
+  // ihre Endpoints (POST/DELETE /space-cloud-file/:id/tag + ?tag=-Filter auf der
+  // LIST) sind abgebaut. Damit entfällt der Tag-Test UND der frühere Block 12,
+  // der die manage-Delegation STELLVERTRETEND über tag-add prüfte. Die
+  // Delegations-Wege (gültig/abgelaufen/Fremd-Haus/Signatur-Reihenfolge/EUDI-
+  // Bann) deckt Block 13 jetzt direkt über die noch lebenden Verwalter-Endpoints
+  // (deletable-after/purge/version-restore/decide) ab. Die zwei Dateien oben
+  // bleiben als Setup für Block 13 stehen. Tags leben client-seitig im Index.)
 
   // ── Block 13: 418ac Delegation der vier nachgezogenen Verwalter-Aktionen ──
   // purge, deletable-after (PATCH), version-restore, delete-request-decide

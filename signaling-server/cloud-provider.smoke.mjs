@@ -593,6 +593,10 @@ async function run() {
 
     // OAuth-Callback (mit Mock-Token-Server, der Refresh-Token mitgibt)
     let onedriveAccountId = '';
+    // A6a/524am: GET /user-cloud-folder LIST ist abgebaut — die folgenden Checks
+    // reichen die folder_id des im Mismatch-Check angelegten Top-Ordners hier
+    // durch, statt sie über die (entfernte) LIST zu suchen.
+    let topOrdnerFolderId = '';
     await check('Wallet: OAuth-Callback → OneDrive-Account angelegt', async () => {
       // Erst State holen
       const ts1 = Date.now();
@@ -645,6 +649,7 @@ async function run() {
       });
       const fData = await fRes.json();
       const folderId = fData.folder.id;
+      topOrdnerFolderId = folderId;
 
       // Chain setzen — mit nextcloud-Provider aber onedrive-account-id
       const tsC = Date.now();
@@ -662,8 +667,7 @@ async function run() {
     });
 
     await check('Chain: PUT mit nextcloud-account → akzeptiert', async () => {
-      const tops = await fetch(`${BASE}/user-cloud-folder`, { headers: { 'x-aregoland-id': aliceId } }).then((r) => r.json());
-      const folderId = tops.folders[0].id;
+      const folderId = topOrdnerFolderId;
       const tsC = Date.now();
       const providers = [{ provider: 'nextcloud', config: { account_id: nextcloudAccountId } }];
       const canC = `cloud-folder-providers|${folderId}|${aliceId}|nextcloud|${tsC}`;
@@ -682,8 +686,7 @@ async function run() {
 
     // ── 266c: Cred-Secrets dürfen die Provider-GETs nie ausliefern ─────────
     await check('266c: custom-s3 PUT → GET maskiert secretKey, Merge erhält ihn', async () => {
-      const tops = await fetch(`${BASE}/user-cloud-folder`, { headers: { 'x-aregoland-id': aliceId } }).then((r) => r.json());
-      const folderId = tops.folders[0].id;
+      const folderId = topOrdnerFolderId;
 
       // 1) Cred-Provider mit Klartext-Secret speichern.
       const ts1 = Date.now();
