@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Calendar, Cloud, Globe, LayoutGrid, PanelTop, type LucideIcon } from "lucide-react";
+import { Calendar, Cloud, Globe, LayoutGrid, PanelTop, RotateCcw, type LucideIcon } from "lucide-react";
 import AppHeader from "../AppHeader";
-import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
+import SettingsCard from "../SettingsCard";
+import SettingRow from "../SettingRow";
+import ActionRow from "../ActionRow";
 import NoticeBox from "../NoticeBox";
 import {
   HEADER_ACTION_CATALOG,
@@ -116,40 +118,33 @@ export default function HeaderActionsSettingsTab({
                   setOpenModule((prev) => (prev === entry.module ? null : entry.module))
                 }
               >
-                <ul className="p-4 space-y-2">
+                <div className="p-4 space-y-3">
                   {entry.actions.map((action) => {
                     const label = t(action.labelKey);
                     const checked = pinnedSet.has(action.id);
                     return (
-                      <li
+                      <SettingRow
                         key={action.id}
-                        className="flex items-center gap-3 px-3 py-2 rounded-xl border border-line bg-surface min-h-[56px]"
-                      >
-                        <span className="flex-1 text-sm font-medium text-fg truncate">{label}</span>
-                        <Toggle
-                          checked={checked}
-                          onChange={() => togglePin(entry.module, action.id)}
-                          aria-label={t(
-                            checked ? "headerActions.unpinAction" : "headerActions.pinAction",
-                            { name: label },
-                          )}
-                        />
-                      </li>
+                        title={label}
+                        checked={checked}
+                        onChange={() => togglePin(entry.module, action.id)}
+                      />
                     );
                   })}
-                </ul>
+                </div>
               </CollapsibleSection>
             );
           })}
 
           {totalPinned > 0 && (
-            <button
-              type="button"
-              onClick={handleReset}
-              className="w-full text-sm text-fg-muted hover:text-fg px-3 py-2 rounded-xl border border-line hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
-            >
-              {t("headerActions.reset")}
-            </button>
+            <SettingsCard padding="none">
+              <ActionRow
+                icon={<RotateCcw size={18} aria-hidden="true" />}
+                title={t("headerActions.reset")}
+                actionLabel={t("headerActions.resetAction")}
+                onAction={handleReset}
+              />
+            </SettingsCard>
           )}
         </div>
       </div>

@@ -4374,6 +4374,7 @@
     "pinAction": "{{name}} sichtbar oben im Kopf zeigen",
     "unpinAction": "{{name}} zurück ins Menü legen",
     "reset": "Alles zurück ins Menü",
+    "resetAction": "Zurücksetzen",
     "calendar": {
       "add": "Hinzufügen",
       "search": "Suchen",
