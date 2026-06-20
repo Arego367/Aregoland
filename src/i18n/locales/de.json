@@ -776,6 +776,7 @@
     "onlineVisible": "Angezeigt",
     "onlineHidden": "Versteckt",
     "language": "Sprache",
+    "languageDesc": "In welcher Sprache die App angezeigt wird. Gilt für dieses Gerät.",
     "privacyImportant": "Wichtig:",
     "privacyNote": "Deine Nachrichten, Kontakte und persönlichen Daten werden nur lokal auf deinem Gerät gespeichert. Aregoland hat keinen Zugriff auf deine Nachrichten oder Kontakte.",
     "unknownPolicy": "Nachrichten und Anrufe von Unbekannten",

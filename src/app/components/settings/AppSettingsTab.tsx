@@ -1,12 +1,14 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Check, RefreshCw, Download, Info } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { RefreshCw, Download, Info, Globe } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
-import Toggle from "../Toggle";
-import SettingsCard from "../SettingsCard";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import SettingRow from "../SettingRow";
+import NoticeBox from "../NoticeBox";
+import RadioCardGroup from "../RadioCardGroup";
 import {
   isDesktopShell,
   getShellVersion,
@@ -19,137 +21,12 @@ import {
   type ShellUpdate,
 } from "@/app/lib/desktop-updater";
 
-type SectionKey = "lang" | null;
-
-type DropdownOption = {
-  id: string;
-  label: string;
-  leading: React.ReactNode;
-  disabled?: boolean;
-  disabledHint?: string;
-};
-
-type SettingsDropdownProps = {
-  title: string;
-  description?: string;
-  options: DropdownOption[];
-  currentId: string;
-  onChange: (id: string) => void;
-  isOpen: boolean;
-  onToggle: () => void;
-  searchable?: boolean;
-};
-
-function SettingsDropdown({
-  title,
-  description,
-  options,
-  currentId,
-  onChange,
-  isOpen,
-  onToggle,
-  searchable,
-}: SettingsDropdownProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const lastKey = useRef("");
-  const lastIndex = useRef(-1);
-
-  useEffect(() => {
-    if (isOpen && searchable) {
-      lastKey.current = "";
-      lastIndex.current = -1;
-      setTimeout(() => containerRef.current?.focus(), 50);
-    }
-  }, [isOpen, searchable]);
-
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (!searchable) return;
-    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
-    const key = e.key.toLowerCase();
-    const matches = options
-      .map((o, i) => ({ o, i }))
-      .filter(({ o }) => o.label.toLowerCase().startsWith(key));
-    if (matches.length === 0) return;
-    e.preventDefault();
-    let targetIndex: number;
-    if (key === lastKey.current) {
-      const currentPos = matches.findIndex(m => m.i === lastIndex.current);
-      const next = currentPos === -1 ? 0 : (currentPos + 1) % matches.length;
-      targetIndex = matches[next].i;
-    } else {
-      targetIndex = matches[0].i;
-    }
-    lastKey.current = key;
-    lastIndex.current = targetIndex;
-    const buttons = containerRef.current?.querySelectorAll("button");
-    buttons?.[targetIndex]?.scrollIntoView({ block: "nearest" });
-  }, [options, searchable]);
-
-  const current = options.find(o => o.id === currentId) ?? options[0];
-
-  return (
-    <div className="space-y-2">
-      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{title}</h3>
-      <div className="relative">
-        <button
-          onClick={onToggle}
-          className="w-full flex items-center justify-between p-4 bg-surface-2 rounded-2xl border border-line hover:brightness-110 transition-colors"
-        >
-          <div className="flex items-center gap-3">
-            {current.leading}
-            <span className="font-medium text-fg">{current.label}</span>
-          </div>
-          <ChevronDown size={18} aria-hidden="true" className={`text-fg-muted transition-transform ${isOpen ? "rotate-180" : ""}`} />
-        </button>
-        <AnimatePresence>
-          {isOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.15 }}
-              ref={containerRef}
-              tabIndex={searchable ? 0 : undefined}
-              onKeyDown={handleKeyDown}
-              className="mt-2 w-full max-h-64 overflow-y-auto bg-surface-2 rounded-2xl border border-line shadow-xl outline-none"
-            >
-              {options.map(opt => {
-                const selected = opt.id === currentId;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => {
-                      if (opt.disabled) return;
-                      onChange(opt.id);
-                    }}
-                    className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-line last:border-0 ${
-                      opt.disabled ? "opacity-40 cursor-not-allowed" :
-                      selected ? "bg-accent/10" : "hover:brightness-110"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      {opt.leading}
-                      <span className={`text-sm font-medium ${selected ? "text-accent" : "text-fg"}`}>
-                        {opt.label}
-                      </span>
-                      {opt.disabledHint && <span className="text-[10px] text-fg-muted ms-1">{opt.disabledHint}</span>}
-                    </div>
-                    {selected && (
-                      <div className="bg-accent rounded-full p-0.5">
-                        <Check size={12} className="text-accent-fg" aria-hidden="true" />
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-      {description && <p className="text-xs text-fg-muted px-2">{description}</p>}
-    </div>
-  );
-}
+// Struktur A (0 App Modul.md 0.1.5, Aufgabe 510e): EINE Liste aus
+// `CollapsibleSection variant="card"` — Sprache (teal) und, nur in der
+// Desktop-Hülle, Update (blau). Referenz ist die Menschen-Einstellungsseite.
+// Vorher: eigener `SettingsDropdown` mit Buchstaben-Suche und eine
+// `SettingsCard` mit Hand-Layout. Beide durch kanonische Bausteine ersetzt.
+type SectionKey = "lang" | "desktop" | null;
 
 /**
  * Aufgabe 493 — Selbst-Updater der Desktop-Hülle. Rendert NUR in der
@@ -164,7 +41,7 @@ type CheckState =
   | { kind: "installing" }
   | { kind: "error" };
 
-function DesktopUpdateSection() {
+function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState<string | null>(null);
   const [state, setState] = useState<CheckState>({ kind: "idle" });
@@ -201,11 +78,14 @@ function DesktopUpdateSection() {
   const busy = state.kind === "checking" || state.kind === "installing";
 
   return (
-    <div className="space-y-2">
-      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">
-        {t("settings.desktopUpdate.title")}
-      </h3>
-      <SettingsCard className="space-y-4">
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.desktopUpdate.title")}
+      leading={<SectionTile icon={Download} tone="blue" />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3 space-y-3">
         <p className="text-xs text-fg-muted">{t("settings.desktopUpdate.intro")}</p>
 
         <div className="flex items-center justify-between gap-3">
@@ -256,36 +136,25 @@ function DesktopUpdateSection() {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-fg">{t("settings.desktopUpdate.autoCheck")}</p>
-            <p className="text-xs text-fg-muted">{t("settings.desktopUpdate.autoCheckDesc")}</p>
-          </div>
-          <Toggle
-            checked={autoCheck}
-            onChange={next => { setAutoCheck(next); setAutoCheckEnabled(next); }}
-            aria-label={t("settings.desktopUpdate.autoCheck")}
-          />
-        </div>
+        <SettingRow
+          title={t("settings.desktopUpdate.autoCheck")}
+          description={t("settings.desktopUpdate.autoCheckDesc")}
+          checked={autoCheck}
+          onChange={next => { setAutoCheck(next); setAutoCheckEnabled(next); }}
+        />
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-fg">{t("settings.desktopUpdate.autoInstall")}</p>
-            <p className="text-xs text-fg-muted">{t("settings.desktopUpdate.autoInstallDesc")}</p>
-          </div>
-          <Toggle
-            checked={autoInstall}
-            onChange={next => { setAutoInstall(next); setAutoInstallEnabled(next); }}
-            aria-label={t("settings.desktopUpdate.autoInstall")}
-          />
-        </div>
+        <SettingRow
+          title={t("settings.desktopUpdate.autoInstall")}
+          description={t("settings.desktopUpdate.autoInstallDesc")}
+          checked={autoInstall}
+          onChange={next => { setAutoInstall(next); setAutoInstallEnabled(next); }}
+        />
 
-        <div className="flex items-start gap-2 rounded-xl bg-surface-2 p-3">
-          <Info size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-xs text-fg-muted leading-relaxed">{t("settings.desktopUpdate.uacHint")}</p>
-        </div>
-      </SettingsCard>
-    </div>
+        <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+          {t("settings.desktopUpdate.uacHint")}
+        </NoticeBox>
+      </div>
+    </CollapsibleSection>
   );
 }
 
@@ -300,26 +169,28 @@ interface AppSettingsTabProps {
 
 export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: AppSettingsTabProps) {
   const { t, i18n } = useTranslation();
+  // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
   const [openSection, setOpenSection] = useState<SectionKey>(null);
   const toggleSection = (key: Exclude<SectionKey, null>) =>
     setOpenSection(prev => (prev === key ? null : key));
 
   const [selectedLang, setSelectedLang] = useState(
-    () => LANGUAGES.find(l => l.code === localStorage.getItem('aregoland_language')) || LANGUAGES.find(l => l.code === 'de')!
+    () => LANGUAGES.find(l => l.code === localStorage.getItem('aregoland_language'))?.code
+      ?? LANGUAGES.find(l => l.code === 'de')!.code
   );
 
   const applyLanguage = (code: string) => {
     const lang = LANGUAGES.find(l => l.code === code);
     if (!lang) return;
-    setSelectedLang(lang);
+    setSelectedLang(lang.code);
     i18n.changeLanguage(lang.code);
     localStorage.setItem('aregoland_language', lang.code);
   };
 
-  const languageOptions: DropdownOption[] = LANGUAGES.map(l => ({
-    id: l.code,
+  const languageOptions = LANGUAGES.map(l => ({
+    value: l.code,
     label: l.name,
-    leading: <span className="text-2xl">{l.flag}</span>,
+    icon: <span className="text-xl" aria-hidden="true">{l.flag}</span>,
   }));
 
   return (
@@ -337,18 +208,35 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
 
-          <SettingsDropdown
+          {/* Sprache — kanonische Auswahl-Karten (RadioCardGroup) mit Flagge je
+              Eintrag. Bei 27 Sprachen scrollt die Liste innerhalb der Karte. */}
+          <CollapsibleSection
+            variant="card"
             title={t('settings.language')}
-            options={languageOptions}
-            currentId={selectedLang.code}
-            onChange={(code) => { applyLanguage(code); setOpenSection(null); }}
+            leading={<SectionTile icon={Globe} tone="teal" />}
             isOpen={openSection === 'lang'}
             onToggle={() => toggleSection('lang')}
-            searchable
-          />
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.languageDesc')}</p>
+              <div className="max-h-80 overflow-y-auto">
+                <RadioCardGroup
+                  ariaLabel={t('settings.language')}
+                  value={selectedLang}
+                  onChange={applyLanguage}
+                  options={languageOptions}
+                />
+              </div>
+            </div>
+          </CollapsibleSection>
 
           {/* Aufgabe 493: Selbst-Updater nur in der Desktop-Hülle (Tauri). */}
-          {isDesktopShell() && <DesktopUpdateSection />}
+          {isDesktopShell() && (
+            <DesktopUpdateSection
+              isOpen={openSection === 'desktop'}
+              onToggle={() => toggleSection('desktop')}
+            />
+          )}
 
         </div>
       </div>
