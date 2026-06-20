@@ -6,11 +6,11 @@ import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/
 import { upgradeFskViaEudi } from "@/app/lib/fsk-actions";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
-import SettingsCard from "../SettingsCard";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
+import ChoicePills from "../ChoicePills";
 
 interface FskTabProps {
   onBack: () => void;
@@ -25,10 +25,17 @@ interface FskTabProps {
 
 export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FskTabProps) {
   const [fskSelectedLevel, setFskSelectedLevel] = useState<0 | 6 | 12 | 16 | 18 | null>(null);
-  const [fskOverviewOpen, setFskOverviewOpen] = useState(false);
+  // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
+  const [openSection, setOpenSection] = useState<"overview" | "eudi" | null>(null);
+  const toggleSection = (key: "overview" | "eudi") =>
+    setOpenSection((cur) => (cur === key ? null : key));
   const [verifying, setVerifying] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
+  // Ergebnis der EUDI-Verifizierung als kanonische Hinweis-Box (Struktur A,
+  // Aufgabe 510c) — ersetzt den früheren per document.createElement gebauten
+  // Toast. accent = Server bestätigt, warning = lokal gesetzt (Server holt nach).
+  const [verifyResult, setVerifyResult] = useState<{ tone: "accent" | "warning"; text: string } | null>(null);
 
   const identity = useMemo(() => loadIdentity(), []);
 
@@ -71,8 +78,8 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
             variant="card"
             title={t('settings.fskOverviewTitle', { defaultValue: 'FSK-Stufen' })}
             leading={<SectionTile icon={Shield} tone="indigo" />}
-            isOpen={fskOverviewOpen}
-            onToggle={() => setFskOverviewOpen((v) => !v)}
+            isOpen={openSection === 'overview'}
+            onToggle={() => toggleSection('overview')}
           >
             <div className="p-3 space-y-1">
               {fskLevels.map(({ level, dot, key, descKey }) => (
@@ -98,116 +105,116 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
             <p className="mt-1">{t('settings.fskWhyText')}</p>
           </NoticeBox>
 
-          {/* EUDI Verifizierung */}
-          <SettingsCard className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="bg-accent-soft p-2 rounded-lg text-accent">
-                <ShieldCheck size={18} aria-hidden="true" />
-              </div>
-              <div>
-                <p className="font-medium text-fg">{t('settings.fskEudiVerifyTitle')}</p>
-                <p className="text-xs text-fg-muted">{t('settings.fskEudiVerifyDesc')}</p>
-              </div>
-            </div>
+          {/* EUDI-Verifizierung — aufklappbare Karte (Struktur A, Aufgabe 510c). */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.fskEudiVerifyTitle')}
+            leading={<SectionTile icon={ShieldCheck} tone="blue" />}
+            isOpen={openSection === 'eudi'}
+            onToggle={() => toggleSection('eudi')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.fskEudiVerifyDesc')}</p>
 
-            {currentEudiHash ? (
-              <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                <p className="font-medium">{t('settings.fskEudiHashActive')}</p>
-                <p className="text-fg-muted font-mono mt-0.5 break-all">{currentEudiHash}</p>
-              </NoticeBox>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-xs text-fg-muted">{t('settings.fskEudiHashGenerateIntro')}</p>
-                <Button
-                  variant="secondary"
-                  block
-                  disabled={generating}
-                  aria-label={t('settings.fskEudiHashGenerateBtn')}
-                  onClick={async () => {
-                    if (generating) return;
-                    setGenerating(true);
-                    try {
-                      const candidate = generateEudiHashCandidate();
-                      await registerEudiHash(candidate);
-                      setCurrentEudiHash(candidate);
-                    } finally {
-                      setGenerating(false);
-                    }
-                  }}
-                >
-                  <KeyRound size={18} aria-hidden="true" />
-                  {generating ? t('common.loading') : t('settings.fskEudiHashGenerateBtn')}
-                </Button>
-                <p className="text-xs text-fg-muted">{t('settings.fskEudiHashOneTimeHint')}</p>
-              </div>
-            )}
-
-            {currentEudiHash && (
-              <div className="space-y-3">
-                <div>
-                  <p className="text-xs text-fg-muted mb-2">{t('settings.fskEudiSelectLevel')}</p>
-                  <div role="radiogroup" aria-label={t('settings.fskEudiSelectLevel')} className="grid grid-cols-4 gap-2">
-                    {([6, 12, 16, 18] as const).map((stufe) => {
-                      const selected = fskSelectedLevel ?? fsk?.level ?? 6;
-                      const isActive = selected === stufe;
-                      return (
-                        <button
-                          key={stufe}
-                          type="button"
-                          role="radio"
-                          onClick={() => setFskSelectedLevel(stufe)}
-                          aria-checked={isActive}
-                          className={`min-h-[44px] py-3 rounded-xl font-medium text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                            isActive
-                              ? 'bg-accent text-accent-fg ring-1 ring-accent'
-                              : 'bg-surface-2 text-fg-muted hover:brightness-110'
-                          }`}
-                        >
-                          FSK {stufe}
-                        </button>
-                      );
-                    })}
-                  </div>
+              {currentEudiHash ? (
+                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <p className="font-medium">{t('settings.fskEudiHashActive')}</p>
+                  <p className="text-fg-muted font-mono mt-0.5 break-all">{currentEudiHash}</p>
+                </NoticeBox>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs text-fg-muted">{t('settings.fskEudiHashGenerateIntro')}</p>
+                  <Button
+                    variant="secondary"
+                    block
+                    disabled={generating}
+                    aria-label={t('settings.fskEudiHashGenerateBtn')}
+                    onClick={async () => {
+                      if (generating) return;
+                      setGenerating(true);
+                      try {
+                        const candidate = generateEudiHashCandidate();
+                        await registerEudiHash(candidate);
+                        setCurrentEudiHash(candidate);
+                      } finally {
+                        setGenerating(false);
+                      }
+                    }}
+                  >
+                    <KeyRound size={18} aria-hidden="true" />
+                    {generating ? t('common.loading') : t('settings.fskEudiHashGenerateBtn')}
+                  </Button>
+                  <p className="text-xs text-fg-muted">{t('settings.fskEudiHashOneTimeHint')}</p>
                 </div>
+              )}
 
-                <Button
-                  onClick={async () => {
-                    if (verifying) return;
-                    const hash = currentEudiHash;
-                    if (!hash) return;
-                    const level = (fskSelectedLevel ?? fsk?.level ?? 6) as 6 | 12 | 16 | 18;
-                    setVerifying(true);
-                    // Gemeinsame Kern-Aktion (441h): signiert den Eigentümer-
-                    // Nachweis (`<id>eudi_upgrade<level><ts>`, Aufgabe 284), meldet
-                    // die Stufe an /fsk/eudi-upgrade und schreibt den verifizierten
-                    // FSK-Status. serverOk=false → lokal gesetzt, Server holt nach.
-                    let serverOk = false;
-                    if (identity) {
-                      ({ serverOk } = await upgradeFskViaEudi(identity, level, hash));
-                    }
-                    onFskUpdated?.();
-                    const el = document.createElement('div');
-                    el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium ' + (serverOk ? 'bg-accent text-accent-fg' : 'bg-warning text-warning-fg');
-                    el.textContent = serverOk
-                      ? t('settings.fskEudiVerifySuccess', { level })
-                      : t('settings.fskEudiVerifyOfflineNote', { level });
-                    document.body.appendChild(el);
-                    setTimeout(() => el.remove(), 3000);
-                    setVerifying(false);
-                  }}
-                  disabled={verifying}
-                  block
-                >
-                  <ShieldCheck size={18} aria-hidden="true" />
-                  {verifying ? t('common.loading') : t('settings.fskEudiVerifyBtn')}
-                </Button>
-              </div>
-            )}
+              {currentEudiHash && (
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-xs text-fg-muted mb-2">{t('settings.fskEudiSelectLevel')}</p>
+                    <ChoicePills
+                      ariaLabel={t('settings.fskEudiSelectLevel')}
+                      options={[
+                        { value: '6', label: 'FSK 6' },
+                        { value: '12', label: 'FSK 12' },
+                        { value: '16', label: 'FSK 16' },
+                        { value: '18', label: 'FSK 18' },
+                      ]}
+                      value={String(fskSelectedLevel ?? fsk?.level ?? 6)}
+                      onChange={(v) => setFskSelectedLevel(Number(v) as 6 | 12 | 16 | 18)}
+                    />
+                  </div>
 
-            <p className="text-xs text-fg-muted text-center">
-              {t('settings.fskEudiVerifyHint')}
-            </p>
-          </SettingsCard>
+                  <Button
+                    onClick={async () => {
+                      if (verifying) return;
+                      const hash = currentEudiHash;
+                      if (!hash) return;
+                      const level = (fskSelectedLevel ?? fsk?.level ?? 6) as 6 | 12 | 16 | 18;
+                      setVerifying(true);
+                      setVerifyResult(null);
+                      // Gemeinsame Kern-Aktion (441h): signiert den Eigentümer-
+                      // Nachweis (`<id>eudi_upgrade<level><ts>`, Aufgabe 284), meldet
+                      // die Stufe an /fsk/eudi-upgrade und schreibt den verifizierten
+                      // FSK-Status. serverOk=false → lokal gesetzt, Server holt nach.
+                      let serverOk = false;
+                      if (identity) {
+                        ({ serverOk } = await upgradeFskViaEudi(identity, level, hash));
+                      }
+                      onFskUpdated?.();
+                      setVerifyResult({
+                        tone: serverOk ? 'accent' : 'warning',
+                        text: serverOk
+                          ? t('settings.fskEudiVerifySuccess', { level })
+                          : t('settings.fskEudiVerifyOfflineNote', { level }),
+                      });
+                      setVerifying(false);
+                    }}
+                    disabled={verifying}
+                    block
+                  >
+                    <ShieldCheck size={18} aria-hidden="true" />
+                    {verifying ? t('common.loading') : t('settings.fskEudiVerifyBtn')}
+                  </Button>
+
+                  {verifyResult && (
+                    <NoticeBox
+                      tone={verifyResult.tone}
+                      icon={verifyResult.tone === 'accent'
+                        ? <Check size={16} aria-hidden="true" />
+                        : <Shield size={16} aria-hidden="true" />}
+                    >
+                      {verifyResult.text}
+                    </NoticeBox>
+                  )}
+                </div>
+              )}
+
+              <p className="text-xs text-fg-muted text-center">
+                {t('settings.fskEudiVerifyHint')}
+              </p>
+            </div>
+          </CollapsibleSection>
 
         </div>
       </div>
