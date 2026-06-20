@@ -1750,6 +1750,16 @@
     "spaceLayers": "Häuser",
     "layerColorPick": "Farbe für diesen Kalender wählen",
     "layerColorReset": "Auf Haus-Farbe zurücksetzen",
+    "layerColorCustom": "Eigene Farbe wählen",
+    "layerColorOption": "Farbe {{color}}",
+    "layerColorNames": {
+      "blue": "Blau",
+      "purple": "Violett",
+      "pink": "Rosa",
+      "green": "Grün",
+      "orange": "Orange",
+      "teal": "Türkis"
+    },
     "subscribedLayers": "Abonniert",
     "subscribeCalendar": "Kalender abonnieren",
     "unsubscribeCalendar": "Kalender-Abo beenden",

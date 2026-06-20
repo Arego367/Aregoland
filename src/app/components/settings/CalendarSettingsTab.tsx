@@ -27,6 +27,8 @@ import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import RadioCardGroup from "../RadioCardGroup";
+import SettingRow from "../SettingRow";
+import SettingsCard from "../SettingsCard";
 import {
   DAY_COLLAPSE_DEFAULT_KEY,
   DAY_COLLAPSE_DEFAULT_EVENT,
@@ -197,104 +199,108 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
               {layers.length === 0 && subscriptions.length === 0 ? (
                 <p className="text-xs text-fg-muted italic">{t('calendarSettings.spaceLayersEmpty')}</p>
               ) : (
-                <div className="space-y-1.5">
+                <div className="space-y-3">
                   {layers.length > 0 && (
                     <div className="space-y-1.5">
                       <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.spaceLayers')}</div>
-                      {layers.map((layer) => {
-                        const effective = layer.colorOverride ?? layer.color;
-                        const isHex = effective.startsWith("#");
-                        const mapped = mapLayerColor(effective);
-                        const pickerOpen = layerColorPickerId === layer.spaceId;
-                        return (
-                          <div key={layer.spaceId} className="space-y-1">
-                            <div className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
-                              layer.visible ? "bg-surface-2" : "bg-surface-2/40 opacity-50"
-                            }`}>
-                              <button
-                                type="button"
-                                onClick={() => setLayerColorPickerId(pickerOpen ? null : layer.spaceId)}
-                                title={t('calendar.layerColorPick')}
-                                className={`w-4 h-4 rounded-full hover:scale-125 transition-transform ${layer.visible ? "" : "opacity-30"} ${isHex ? "" : `bg-${mapped}-500`} ${layer.colorOverride !== undefined ? "ring-2 ring-white/40 ring-offset-1 ring-offset-background" : ""}`}
-                                style={isHex ? { backgroundColor: mapped } : undefined}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => toggleLayerVisibility(layer.spaceId)}
-                                className="flex-1 flex items-center gap-3 text-start"
-                              >
-                                <span className="text-sm font-medium flex-1 truncate">{layer.spaceName}</span>
-                                <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
-                                  layer.visible ? "bg-accent border-accent" : "border-fg-muted"
-                                }`}>
-                                  {layer.visible && <span className="text-accent-fg text-xs font-bold">✓</span>}
-                                </div>
-                              </button>
-                            </div>
-                            {pickerOpen && (
-                              <div className="px-3 py-2 bg-surface-2 rounded-xl flex items-center gap-2 flex-wrap">
-                                {LAYER_COLORS.map((c) => (
-                                  <button
-                                    key={c.id}
-                                    type="button"
-                                    onClick={() => setLayerColorOverride(layer.spaceId, c.id)}
-                                    className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
-                                      effective === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-background` : "opacity-60 hover:opacity-100"
-                                    }`}
+                      <SettingsCard padding="none" className="divide-y divide-line">
+                        {layers.map((layer) => {
+                          const effective = layer.colorOverride ?? layer.color;
+                          const isHex = effective.startsWith("#");
+                          const mapped = mapLayerColor(effective);
+                          const pickerOpen = layerColorPickerId === layer.spaceId;
+                          return (
+                            <div key={layer.spaceId} className="p-3 space-y-2">
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => setLayerColorPickerId(pickerOpen ? null : layer.spaceId)}
+                                  aria-label={t('calendar.layerColorPick')}
+                                  aria-expanded={pickerOpen}
+                                  title={t('calendar.layerColorPick')}
+                                  className="shrink-0 w-11 h-11 flex items-center justify-center rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                >
+                                  <span
+                                    className={`w-5 h-5 rounded-full ${isHex ? "" : `bg-${mapped}-500`} ${layer.colorOverride !== undefined ? "ring-2 ring-accent ring-offset-2 ring-offset-background" : ""}`}
+                                    style={isHex ? { backgroundColor: mapped } : undefined}
+                                    aria-hidden="true"
                                   />
-                                ))}
-                                <input
-                                  type="color"
-                                  value={isHex ? effective : "#3b82f6"}
-                                  onChange={(e) => setLayerColorOverride(layer.spaceId, e.target.value)}
-                                  className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-                                  title="Colorpicker"
+                                </button>
+                                <SettingRow
+                                  className="flex-1"
+                                  title={layer.spaceName}
+                                  checked={layer.visible}
+                                  onChange={() => toggleLayerVisibility(layer.spaceId)}
                                 />
-                                {layer.colorOverride !== undefined && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setLayerColorOverride(layer.spaceId, undefined)}
-                                    className="ms-auto text-xs text-fg-muted hover:text-fg px-2 py-1 rounded-md bg-surface-2 hover:brightness-110 transition-colors"
-                                  >
-                                    {t('calendar.layerColorReset')}
-                                  </button>
-                                )}
                               </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                              {pickerOpen && (
+                                <div role="group" aria-label={t('calendar.layerColorPick')} className="px-3 py-2 bg-surface-2 rounded-xl flex items-center gap-2 flex-wrap">
+                                  {LAYER_COLORS.map((c) => (
+                                    <button
+                                      key={c.id}
+                                      type="button"
+                                      onClick={() => setLayerColorOverride(layer.spaceId, c.id)}
+                                      aria-label={t('calendar.layerColorOption', { color: t(`calendar.layerColorNames.${c.id}`) })}
+                                      aria-pressed={effective === c.id}
+                                      className="w-11 h-11 flex items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                    >
+                                      <span
+                                        className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
+                                          effective === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-background` : "opacity-60 hover:opacity-100"
+                                        }`}
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  ))}
+                                  <input
+                                    type="color"
+                                    value={isHex ? effective : "#3b82f6"}
+                                    onChange={(e) => setLayerColorOverride(layer.spaceId, e.target.value)}
+                                    aria-label={t('calendar.layerColorCustom')}
+                                    title={t('calendar.layerColorCustom')}
+                                    className="w-11 h-11 rounded-full cursor-pointer border-0 p-1 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+                                  />
+                                  {layer.colorOverride !== undefined && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setLayerColorOverride(layer.spaceId, undefined)}
+                                      className="ms-auto min-h-[44px] text-xs text-fg-muted hover:text-fg px-3 rounded-lg bg-surface hover:brightness-110 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                    >
+                                      {t('calendar.layerColorReset')}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </SettingsCard>
                     </div>
                   )}
                   {subscriptions.length > 0 && (
-                    <div className="space-y-1.5 pt-2">
+                    <div className="space-y-1.5">
                       <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.subscribedLayers')}</div>
-                      {subscriptions.map((sub) => (
-                        <div
-                          key={sub.spaceId}
-                          className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
-                            sub.visible ? "bg-surface-2" : "bg-surface-2/40 opacity-50"
-                          }`}
-                        >
-                          <button onClick={() => toggleSubscriptionVisibility(sub.spaceId)} className="flex items-center gap-3 flex-1 min-w-0">
-                            <div className={`w-3 h-3 rounded-full bg-${mapLayerColor(sub.spaceColor)}-500 ${sub.visible ? "" : "opacity-30"}`} />
-                            <span className="text-sm font-medium flex-1 text-start truncate">{sub.spaceName}</span>
-                            <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
-                              sub.visible ? "bg-accent border-accent" : "border-fg-muted"
-                            }`}>
-                              {sub.visible && <span className="text-accent-fg text-xs font-bold">✓</span>}
-                            </div>
-                          </button>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleRemoveSubscription(sub.spaceId); }}
-                            className="text-fg-muted hover:text-danger transition-colors p-1"
-                            aria-label={t('calendar.unsubscribe')}
-                            title={t('calendar.unsubscribe')}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                          </button>
-                        </div>
-                      ))}
+                      <SettingsCard padding="none" className="divide-y divide-line">
+                        {subscriptions.map((sub) => (
+                          <div key={sub.spaceId} className="flex items-center gap-3 p-3">
+                            <span className={`shrink-0 w-3 h-3 rounded-full bg-${mapLayerColor(sub.spaceColor)}-500`} aria-hidden="true" />
+                            <SettingRow
+                              className="flex-1"
+                              title={sub.spaceName}
+                              checked={sub.visible}
+                              onChange={() => toggleSubscriptionVisibility(sub.spaceId)}
+                            />
+                            <button
+                              onClick={() => handleRemoveSubscription(sub.spaceId)}
+                              className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-danger rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              aria-label={t('calendar.unsubscribe')}
+                              title={t('calendar.unsubscribe')}
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </SettingsCard>
                     </div>
                   )}
                 </div>
