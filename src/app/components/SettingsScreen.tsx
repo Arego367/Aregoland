@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive } from "lucide-react";
+import { Bell, Shield, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -13,7 +13,6 @@ import { moduleColor } from "@/app/lib/module-colors";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
 import NotificationsTab from "./settings/NotificationsTab";
-import StartScreenSettingsTab from "./settings/StartScreenSettingsTab";
 import PrivacyTab from "./settings/PrivacyTab";
 import FskTab from "./settings/FskTab";
 import FamilyTab from "./settings/FamilyTab";
@@ -40,7 +39,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "family" | "notifications" | "fsk" | "profiles" | "module" | "startScreen" | "backup">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "family" | "notifications" | "fsk" | "profiles" | "module" | "backup">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -94,7 +93,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
     onOpenSearch: openSearchFromSub,
   };
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "startScreen") return <StartScreenSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (activeSubmenu === "backup") return <BackupTab onBack={goMain} {...subHeaderProps} />;
@@ -215,7 +213,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           )}
 
           {/* Gruppe 3: App */}
-          {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('startScreen.tabTitle'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
+          {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
             <SettingsCard padding="none">
@@ -235,13 +233,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                 />
               )}
 
-              {rowVisible(t('startScreen.tabTitle')) && (
-                <ListRow
-                  onClick={() => setActiveSubmenu("startScreen")}
-                  icon={<div className="bg-icon-cyan-soft p-2 rounded-lg text-icon-cyan"><LayoutDashboard size={20} aria-hidden="true" /></div>}
-                  label={t('startScreen.tabTitle')}
-                />
-              )}
+              {/* Startseite (516c): keine eigene Top-Level-Zeile mehr — die
+                  Startseiten-Konfiguration lebt jetzt als Kartenliste in
+                  „App-Einstellungen" (AppSettingsTab). */}
 
               {/* Modul-Platzhalter: pro Kachel ein Eintrag, Reihenfolge wie Dashboard. */}
               {rowVisible(t('dashboard.menschen')) && (

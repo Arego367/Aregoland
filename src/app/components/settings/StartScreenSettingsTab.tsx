@@ -28,7 +28,6 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -55,13 +54,18 @@ import { loadIdentity } from "@/app/auth/identity";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
-interface StartScreenSettingsTabProps {
-  onBack: () => void;
-  onOpenProfile: () => void;
-  onOpenQRCode: () => void;
-  onOpenSettings: () => void;
-  onOpenHelp?: () => void;
-  onOpenSearch: () => void;
+/**
+ * Startseiten-Konfiguration als Kartenliste (Struktur A) — wird in die
+ * App-Einstellungsseite (`AppSettingsTab`) eingehängt, nicht mehr als eigene
+ * Top-Level-Seite (Aufgabe 516c). Die Startseite ist die Einstiegs-Oberfläche
+ * der App, kein Inhalts-Modul — ihre Konfiguration gehört unter App-weite
+ * Einstellungen. Header + Scroll-Container stellt der Aufrufer; den
+ * Akkordeon-Zustand reicht er als `openSection`/`onToggle` herein, damit
+ * app-weit nur eine Karte gleichzeitig offen ist (Schlüssel app-weit eindeutig).
+ */
+interface StartScreenSettingsSectionsProps {
+  openSection: string | null;
+  onToggle: (key: string) => void;
 }
 
 type DropdownOption = {
@@ -71,8 +75,6 @@ type DropdownOption = {
   disabled?: boolean;
   disabledHint?: string;
 };
-
-type SectionKey = "startScreen" | "tiles" | "weather" | null;
 
 const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> = {
   menschen: { icon: Users, labelKey: "dashboard.menschen" },
@@ -92,24 +94,15 @@ function iconBadgeBlue(Icon: IconType) {
   );
 }
 
-export default function StartScreenSettingsTab({
-  onBack,
-  onOpenProfile,
-  onOpenQRCode,
-  onOpenSettings,
-  onOpenHelp,
-  onOpenSearch,
-}: StartScreenSettingsTabProps) {
+export function StartScreenSettingsSections({ openSection, onToggle }: StartScreenSettingsSectionsProps) {
   const { t } = useTranslation();
   const [startScreen, setStartScreen] = useState("dashboard");
   const [tilePrefs, setTilePrefs] = useState<DashboardTilePref[]>(() => loadDashboardTilePrefs());
   const deviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
   const [weatherView, setWeatherView] = useState<WeatherViewItem[]>(() => loadWeatherView(deviceId));
   const [headerHours, setHeaderHours] = useState<number>(() => loadWeatherHeaderHours(deviceId));
-  const [openSection, setOpenSection] = useState<SectionKey>(null);
 
-  const toggleSectionOpen = (key: Exclude<SectionKey, null>) =>
-    setOpenSection((prev) => (prev === key ? null : key));
+  const toggleSectionOpen = onToggle;
 
   useEffect(() => {
     const saved = localStorage.getItem("aregoland_start_screen");
@@ -195,26 +188,14 @@ export default function StartScreenSettingsTab({
     weatherView.every((v, i) => v.visible && v.id === WEATHER_VALUE_DEFAULTS[i]);
 
   return (
-    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-      <AppHeader
-        title={t("startScreen.tabTitle")}
-        onBack={onBack}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t("settings.searchToggle") }}
-      />
-
-      <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-4 max-w-lg mx-auto">
-          <CollapsibleSection
-            variant="card"
-            title={t("settings.startScreen")}
-            leading={<SectionTile icon={LayoutGrid} tone="blue" />}
-            isOpen={openSection === "startScreen"}
-            onToggle={() => toggleSectionOpen("startScreen")}
-          >
+    <>
+      <CollapsibleSection
+        variant="card"
+        title={t("settings.startScreen")}
+        leading={<SectionTile icon={LayoutGrid} tone="blue" />}
+        isOpen={openSection === "startScreen"}
+        onToggle={() => toggleSectionOpen("startScreen")}
+      >
             <div className="p-4 space-y-2">
               <p className="text-xs text-fg-muted leading-relaxed">{t("settings.startScreenDesc")}</p>
               <div role="radiogroup" aria-label={t("settings.startScreen")} className="space-y-2">
@@ -264,8 +245,8 @@ export default function StartScreenSettingsTab({
             variant="card"
             title={t("startScreen.tilesTitle")}
             leading={<SectionTile icon={LayoutGrid} tone="teal" />}
-            isOpen={openSection === "tiles"}
-            onToggle={() => toggleSectionOpen("tiles")}
+            isOpen={openSection === "startTiles"}
+            onToggle={() => toggleSectionOpen("startTiles")}
           >
             <div className="p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
@@ -296,8 +277,8 @@ export default function StartScreenSettingsTab({
             variant="card"
             title={t("startScreen.weatherTitle")}
             leading={<SectionTile icon={CloudSun} tone="cyan" />}
-            isOpen={openSection === "weather"}
-            onToggle={() => toggleSectionOpen("weather")}
+            isOpen={openSection === "startWeather"}
+            onToggle={() => toggleSectionOpen("startWeather")}
           >
             <div className="p-4 space-y-3">
               {/* 438: Anzahl der Stunden-Vorschau im Dashboard-Kopf (0 = aus). */}
@@ -359,9 +340,7 @@ export default function StartScreenSettingsTab({
               </DndContext>
             </div>
           </CollapsibleSection>
-        </div>
-      </div>
-    </div>
+    </>
   );
 }
 

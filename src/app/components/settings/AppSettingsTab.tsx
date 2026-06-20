@@ -11,6 +11,7 @@ import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import { ThemeSettingsSections } from "./ThemeTab";
 import { AppLockSettingsSections } from "./AppLockTab";
+import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
 import {
   isDesktopShell,
   getShellVersion,
@@ -237,6 +238,13 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
               </div>
             </div>
           </CollapsibleSection>
+
+          {/* Startseite (516c) — Startseiten-Wahl, Dashboard-Kacheln, Wetter-
+              Anzeige. War eine eigene Top-Level-Seite (StartScreenSettingsTab)
+              und ist nun hier einsortiert: die Startseite ist die Einstiegs-
+              Oberfläche der App, kein Inhalts-Modul; teilt sich den Akkordeon-
+              Zustand der Seite. */}
+          <StartScreenSettingsSections openSection={openSection} onToggle={toggleSection} />
 
           {/* Farben & Darstellung (513b) — Hell/Dunkel, Themes, Teilen, Bewegung
               u.a. Eigene Kartenliste aus ThemeTab, hier in die App-Einstellungen
