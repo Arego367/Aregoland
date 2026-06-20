@@ -307,6 +307,11 @@ function spaceTagMap(spaceId: string): Map<string, string[]> {
   return map;
 }
 
+/** 524a A6a: aktuelle Tag-Liste einer Haus-Datei aus dem lokalen Index (sortiert). */
+function spaceTagsForFile(spaceId: string, fileId: string): string[] {
+  return [...(spaceTagMap(spaceId).get(fileId) ?? [])].sort();
+}
+
 /** Server-Datei + ihre Tags in den lokalen Index spiegeln (kein Re-Broadcast). */
 function backfillSpaceFile(f: SpaceCloudFile): void {
   internalSaveSpaceRecord('file', spaceFileToIndex(f));
@@ -334,32 +339,12 @@ function patchSpaceFileIndex(fileId: string, patch: Partial<SpaceIndexFileRecord
 }
 
 export async function listSpaceFolders(actor: string, spaceId: string, parentFolderId: string | null): Promise<SpaceCloudFolder[]> {
-  // 524a A5: index-first. Liegen für diesen Ordner Index-Records vor, sind sie die
-  // Wahrheit (Namen im Klartext, keine Entschlüsselung). Ist die Sicht leer, holt
-  // der Server den Stand und füllt den Index (Backfill) — nach A6 entfällt das.
+  // 524a A6a: index-only — der Server hält die Haus-Ordner-Liste nicht mehr.
+  // Der Index füllt sich über die Haus-Sync (A5), Namen liegen im Klartext.
   const wantParent = parentFolderId ?? null;
   const local = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)
     .filter((r) => (r.parentFolderId ?? null) === wantParent);
-  if (local.length > 0) return sortByName(local.map(indexToSpaceFolder));
-
-  let raw: SpaceCloudFolder[] = [];
-  try {
-    const params = new URLSearchParams({ space_id: spaceId });
-    if (parentFolderId) params.set('parent', parentFolderId);
-    const res = await fetch(`${BASE}/space-cloud-folder?${params.toString()}`, {
-      headers: { 'x-aregoland-id': actor },
-    });
-    const data = await jsonOrThrow(res, 'listSpaceFolders') as { folders?: SpaceCloudFolder[] };
-    raw = Array.isArray(data.folders) ? data.folders : [];
-  } catch {
-    // Server weg (A6) oder offline → maßgeblich ist der leere Index-Stand.
-    return [];
-  }
-  // 366e: Namen entschlüsseln + client-seitig sortieren (Server `ORDER BY name`
-  // ist auf Ciphertext bedeutungslos).
-  const decrypted = await Promise.all(raw.map((f) => decryptSpaceFolderName(spaceId, f)));
-  for (const f of decrypted) internalSaveSpaceRecord('folder', spaceFolderToIndex(f));
-  return sortByName(decrypted);
+  return sortByName(local.map(indexToSpaceFolder));
 }
 
 // Die lesenden Haus-Wolke-Endpunkte verlangen eine Signatur des Aufrufers. GET
@@ -385,40 +370,17 @@ export async function listSpaceFiles(
   folderId: string,
   tagFilter?: string,
 ): Promise<SpaceCloudFile[]> {
+  // 524a A6a: index-only — der Server hält die Haus-Datei-Liste nicht mehr.
+  // Papierkorb-Dateien (`deletedAt`) bleiben außen vor — die hat
+  // `listSpaceTrashFiles`. Namen liegen im Klartext im Haus-Wolke-Index (A5).
   const trimmedTag = (tagFilter ?? '').trim();
-  // 524a A5: index-first (Namen im Klartext). Papierkorb-Dateien (`deletedAt`)
-  // bleiben außen vor — die hat `listSpaceTrashFiles`.
   const tags = spaceTagMap(spaceId);
   const localAll = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
     .filter((r) => r.folderId === folderId && !r.deletedAt);
-  if (localAll.length > 0) {
-    const filtered = trimmedTag
-      ? localAll.filter((r) => (tags.get(r.id) ?? []).some((t) => t.toLowerCase() === trimmedTag.toLowerCase()))
-      : localAll;
-    return filtered.map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
-  }
-
-  let raw: SpaceCloudFile[] = [];
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-cloud-file-list|${spaceId}|${folderId}|${actor}|${timestamp}`;
-    const params = await signedGetParams(signingKey, canonical, {
-      space_id: spaceId, folder_id: folderId, timestamp: String(timestamp),
-    });
-    if (trimmedTag) params.set('tag', trimmedTag);
-    const res = await fetch(`${BASE}/space-cloud-file?${params.toString()}`, {
-      headers: { 'x-aregoland-id': actor },
-    });
-    const data = await jsonOrThrow(res, 'listSpaceFiles') as { files?: SpaceCloudFile[] };
-    raw = Array.isArray(data.files) ? data.files : [];
-  } catch {
-    return [];
-  }
-  const decrypted = await Promise.all(raw.map((f) => decryptSpaceFileName(spaceId, f))); // 366e
-  // Nur den ungefilterten Voll-Stand backfillen — eine tag-gefilterte Teilmenge
-  // würde sonst die übrigen Dateien aus dem Index verdrängen.
-  if (!trimmedTag) for (const f of decrypted) backfillSpaceFile(f);
-  return decrypted;
+  const filtered = trimmedTag
+    ? localAll.filter((r) => (tags.get(r.id) ?? []).some((t) => t.toLowerCase() === trimmedTag.toLowerCase()))
+    : localAll;
+  return filtered.map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
 }
 
 export async function createSpaceFolder(
@@ -701,28 +663,12 @@ export async function addSpaceFileTag(
 ): Promise<string[]> {
   const trimmed = tag.trim();
   if (!trimmed) throw new Error('addSpaceFileTag: empty tag');
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-tag-add|${spaceId}|${fileId}|${actor}|${trimmed}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/tag`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        tagged_by: actor,
-        tag: trimmed,
-        signature, timestamp,
-        ...(delegation ? { delegation } : {}),
-      }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'addSpaceFileTag') as { tags?: string[] };
-  saveAndBroadcastSpaceRecord('fileTag', stampSpaceIndex({ // 524a A5
+  // 524a A6a: kein Server-POST mehr — Tag-Record nur lokal in den Haus-Wolke-
+  // Index spiegeln + an die Mitglieder broadcasten (Haus-Sync, A5).
+  saveAndBroadcastSpaceRecord('fileTag', stampSpaceIndex({
     spaceId, id: `${fileId}:${trimmed}`, updatedAt: '', fileId, tag: trimmed,
   }), 'add');
-  return Array.isArray(data.tags) ? data.tags : [];
+  return spaceTagsForFile(spaceId, fileId);
 }
 
 export async function removeSpaceFileTag(
@@ -735,25 +681,10 @@ export async function removeSpaceFileTag(
 ): Promise<string[]> {
   const trimmed = tag.trim();
   if (!trimmed) throw new Error('removeSpaceFileTag: empty tag');
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-tag-remove|${spaceId}|${fileId}|${actor}|${trimmed}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/tag/${encodeURIComponent(trimmed)}`,
-    {
-      method: 'DELETE',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        tagged_by: actor,
-        signature, timestamp,
-        ...(delegation ? { delegation } : {}),
-      }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'removeSpaceFileTag') as { tags?: string[] };
-  removeAndBroadcastSpaceRecord('fileTag', spaceId, `${fileId}:${trimmed}`); // 524a A5
-  return Array.isArray(data.tags) ? data.tags : [];
+  // 524a A6a: kein Server-DELETE mehr — Tag-Record nur lokal entfernen + Lösch-
+  // Notiz an die Mitglieder broadcasten (Haus-Sync, A5).
+  removeAndBroadcastSpaceRecord('fileTag', spaceId, `${fileId}:${trimmed}`);
+  return spaceTagsForFile(spaceId, fileId);
 }
 
 // Diff-basierter Wrapper für das Bearbeiten-Sheet — entfernt erst die
@@ -1266,31 +1197,13 @@ export async function getSpaceCloudSettings(
   actor: string,
   spaceId: string,
 ): Promise<SpaceCloudSettings> {
-  // 524a A5: index-first (Singleton-Record id = spaceId).
+  // 524a A6a: index-only (Singleton-Record id = spaceId). Ohne lokalen Record
+  // gilt der Default „alles behalten"; der Record entsteht beim ersten Setzen.
   const local = readSpaceRecord<SpaceIndexSettingsRecord>('settings', spaceId);
   if (local) {
     return { default_retention_mode: local.defaultRetentionMode, default_retention_value: local.defaultRetentionValue };
   }
-  let data: Partial<SpaceCloudSettings> = {};
-  try {
-    const res = await fetch(
-      `${BASE}/space-cloud-settings?space_id=${encodeURIComponent(spaceId)}`,
-      { headers: { 'x-aregoland-id': actor } },
-    );
-    data = await jsonOrThrow(res, 'getSpaceCloudSettings') as Partial<SpaceCloudSettings>;
-  } catch {
-    return { default_retention_mode: 'all', default_retention_value: null };
-  }
-  const settings: SpaceCloudSettings = {
-    default_retention_mode: (data.default_retention_mode as SpaceRetentionMode) || 'all',
-    default_retention_value: data.default_retention_value ?? null,
-  };
-  internalSaveSpaceRecord('settings', {
-    spaceId, id: spaceId, updatedAt: new Date(0).toISOString(),
-    defaultRetentionMode: settings.default_retention_mode,
-    defaultRetentionValue: settings.default_retention_value,
-  });
-  return settings;
+  return { default_retention_mode: 'all', default_retention_value: null };
 }
 
 export async function setSpaceCloudSettings(
@@ -1300,27 +1213,12 @@ export async function setSpaceCloudSettings(
   mode: SpaceRetentionMode,
   value: number | null,
 ): Promise<SpaceCloudSettings> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-settings|${spaceId}|${actor}|${mode}|${value ?? ''}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-settings`, {
-    method: 'PUT',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      updated_by: actor,
-      default_retention_mode: mode,
-      default_retention_value: value,
-      signature,
-      timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'setSpaceCloudSettings') as SpaceCloudSettings;
+  // 524a A6a: kein Server-PUT mehr — Einstellungen nur lokal in den Haus-Wolke-
+  // Index spiegeln + an die Mitglieder pushen (Haus-Sync, A5).
   const settings = {
-    default_retention_mode: data.default_retention_mode,
-    default_retention_value: data.default_retention_value ?? null,
+    default_retention_mode: mode,
+    default_retention_value: value,
   };
-  // 524a A5: Einstellungen in den Index spiegeln + pushen.
   saveAndBroadcastSpaceRecord('settings', stampSpaceIndex({
     spaceId, id: spaceId, updatedAt: '',
     defaultRetentionMode: settings.default_retention_mode,

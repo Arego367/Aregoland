@@ -1583,17 +1583,8 @@ async function initDb() {
   //
   //  status: 'cached'  — Datei real im IndexedDB-Cache des Geräts
   //          'dropped' — Gerät hatte sie mal, ist aber raus (Quota/Manuell)
-  db.run(`
-    CREATE TABLE IF NOT EXISTS user_cloud_file_replicas (
-      file_id      TEXT NOT NULL,
-      device_id TEXT NOT NULL,
-      status       TEXT NOT NULL DEFAULT 'cached',
-      updated_at   TEXT NOT NULL,
-      PRIMARY KEY (file_id, device_id)
-    )
-  `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_file ON user_cloud_file_replicas(file_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_device ON user_cloud_file_replicas(device_id)`); } catch {}
+  // 524a A6a: user_cloud_file_replicas entfernt — Replica-Tracking liegt client-seitig (cloud-index-sync.ts).
+  try { db.run(`DROP TABLE IF EXISTS user_cloud_file_replicas`); } catch {}
 
   // ── Aufgabe 1253a: freie Schlagwort-Markierungen pro Nutzer-Wolke-Datei ───
   //
@@ -1603,17 +1594,8 @@ async function initDb() {
   // braucht, bleiben Tags in Klartext in der Aregoland-DB (Trade-off wie
   // bei Datei-Namen — Card 10 E2E-Krypto-Sektion). Verschlüsselt liegen
   // weiterhin nur die Datei-Inhalte beim externen Provider.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS user_cloud_file_tags (
-      file_id    TEXT NOT NULL,
-      tag        TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      created_by TEXT NOT NULL,
-      PRIMARY KEY (file_id, tag)
-    )
-  `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_tags_file ON user_cloud_file_tags(file_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_tags_tag ON user_cloud_file_tags(tag)`); } catch {}
+  // 524a A6a: user_cloud_file_tags entfernt — Datei-Tags liegen client-seitig.
+  try { db.run(`DROP TABLE IF EXISTS user_cloud_file_tags`); } catch {}
 
   // ── Aufgabe 1254a: Direkt-Download-Link-Tokens (Card 10.x) ───────────────
   //
@@ -1698,17 +1680,8 @@ async function initDb() {
   // des Mitglieds, das den Tag gesetzt hat (Audit-Spur — jedes schreibfähige
   // Mitglied darf tags an einer Haus-Wolke-Datei pflegen, unabhängig davon
   // wer sie hochgeladen hat).
-  db.run(`
-    CREATE TABLE IF NOT EXISTS space_cloud_file_tags (
-      file_id    TEXT NOT NULL,
-      tag        TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      created_by TEXT NOT NULL,
-      PRIMARY KEY (file_id, tag)
-    )
-  `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_tags_file ON space_cloud_file_tags(file_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_tags_tag ON space_cloud_file_tags(tag)`); } catch {}
+  // 524a A6a: space_cloud_file_tags entfernt — Haus-Wolke-Tags liegen client-seitig.
+  try { db.run(`DROP TABLE IF EXISTS space_cloud_file_tags`); } catch {}
 
   // ── Aufgabe 418e: Gewrappte Ordner-Schlüssel (blinder Blob-Speicher) ──────
   //
@@ -1947,7 +1920,7 @@ async function initDb() {
   // Anzahl + Gesamt-Größe).
   //
   // Retention pro Datei:
-  //   retention_mode = NULL   → Default aus user_cloud_settings nehmen
+  //   retention_mode = NULL   → Default-Retention (client-seitig; Server-Default 'all')
   //                  = 'all'  → alle behalten
   //                  = 'count'→ die letzten `retention_value` alten behalten
   //                  = 'days' → alte Versionen jünger als `retention_value` Tage behalten
@@ -1997,23 +1970,10 @@ async function initDb() {
   try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN retention_value INTEGER`); } catch {}
 
   // Default-Retention pro Nutzer und pro Haus.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS user_cloud_settings (
-      owner_device_id        TEXT PRIMARY KEY,
-      default_retention_mode    TEXT NOT NULL DEFAULT 'all',
-      default_retention_value   INTEGER,
-      updated_at                TEXT NOT NULL
-    )
-  `);
-  db.run(`
-    CREATE TABLE IF NOT EXISTS space_cloud_settings (
-      owner_space_id            TEXT PRIMARY KEY,
-      default_retention_mode    TEXT NOT NULL DEFAULT 'all',
-      default_retention_value   INTEGER,
-      updated_by_device_id   TEXT NOT NULL DEFAULT '',
-      updated_at                TEXT NOT NULL
-    )
-  `);
+  // 524a A6a: user_cloud_settings + space_cloud_settings entfernt — Default-
+  // Retention liegt client-seitig; Server-Default ist hart 'all'.
+  try { db.run(`DROP TABLE IF EXISTS user_cloud_settings`); } catch {}
+  try { db.run(`DROP TABLE IF EXISTS space_cloud_settings`); } catch {}
 
   // ── Migration: Bestehende Top-Ordner bekommen eine Default-Chain ────────
   // Idempotent — nur Inserten, wenn noch keine Chain-Reihe für die Folder-ID
@@ -2316,8 +2276,6 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
   try { db.run(`DELETE FROM aregoland_main_device WHERE device_id = ?`, [deviceId]); } catch {}
-  // Aufgabe 1226a: Replica-Bookkeeping des Geräts mit weg.
-  try { db.run(`DELETE FROM user_cloud_file_replicas WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
   // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
@@ -3374,79 +3332,19 @@ function normalizeRetention(modeRaw, valueRaw) {
   return { mode, value };
 }
 
-function loadUserCloudSettings(ownerId) {
-  const rows = db.exec(
-    `SELECT default_retention_mode, default_retention_value FROM user_cloud_settings WHERE owner_device_id = ?`,
-    [String(ownerId)],
-  );
-  if (rows.length && rows[0].values.length) {
-    const [mode, value] = rows[0].values[0];
-    return {
-      default_retention_mode: String(mode || 'all'),
-      default_retention_value: value === null || value === undefined ? null : Number(value),
-    };
-  }
-  return { default_retention_mode: 'all', default_retention_value: null };
-}
-
-function saveUserCloudSettings(ownerId, mode, value) {
-  const nowIso = new Date().toISOString();
-  // SQLite-UPSERT: zuerst INSERT OR IGNORE, dann UPDATE — funktioniert ohne
-  // ON CONFLICT (sql.js folgt SQLite 3.x; ON CONFLICT wäre auch möglich).
-  db.run(
-    `INSERT OR IGNORE INTO user_cloud_settings (owner_device_id, default_retention_mode, default_retention_value, updated_at)
-       VALUES (?, ?, ?, ?)`,
-    [String(ownerId), String(mode), value === null ? null : Number(value), nowIso],
-  );
-  db.run(
-    `UPDATE user_cloud_settings SET default_retention_mode = ?, default_retention_value = ?, updated_at = ?
-       WHERE owner_device_id = ?`,
-    [String(mode), value === null ? null : Number(value), nowIso, String(ownerId)],
-  );
-}
-
-function loadSpaceCloudSettings(spaceId) {
-  const rows = db.exec(
-    `SELECT default_retention_mode, default_retention_value FROM space_cloud_settings WHERE owner_space_id = ?`,
-    [String(spaceId)],
-  );
-  if (rows.length && rows[0].values.length) {
-    const [mode, value] = rows[0].values[0];
-    return {
-      default_retention_mode: String(mode || 'all'),
-      default_retention_value: value === null || value === undefined ? null : Number(value),
-    };
-  }
-  return { default_retention_mode: 'all', default_retention_value: null };
-}
-
-function saveSpaceCloudSettings(spaceId, updatedBy, mode, value) {
-  const nowIso = new Date().toISOString();
-  db.run(
-    `INSERT OR IGNORE INTO space_cloud_settings (owner_space_id, default_retention_mode, default_retention_value, updated_by_device_id, updated_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    [String(spaceId), String(mode), value === null ? null : Number(value), String(updatedBy || ''), nowIso],
-  );
-  db.run(
-    `UPDATE space_cloud_settings SET default_retention_mode = ?, default_retention_value = ?, updated_by_device_id = ?, updated_at = ?
-       WHERE owner_space_id = ?`,
-    [String(mode), value === null ? null : Number(value), String(updatedBy || ''), nowIso, String(spaceId)],
-  );
-}
-
-function effectiveRetentionUser(file, ownerId) {
+function effectiveRetentionUser(file) {
+  // 524a A6a: Default-Retention liegt client-seitig im lokalen Wolke-Index.
+  // Server kennt nur den Per-Datei-Override; ohne Override gilt 'all' (kein Auto-Löschen).
   if (file.retention_mode) {
     return { mode: file.retention_mode, value: file.retention_value };
   }
-  const settings = loadUserCloudSettings(ownerId);
-  return { mode: settings.default_retention_mode, value: settings.default_retention_value };
+  return { mode: 'all', value: null };
 }
-function effectiveRetentionSpace(file, spaceId) {
+function effectiveRetentionSpace(file) {
   if (file.retention_mode) {
     return { mode: file.retention_mode, value: file.retention_value };
   }
-  const settings = loadSpaceCloudSettings(spaceId);
-  return { mode: settings.default_retention_mode, value: settings.default_retention_value };
+  return { mode: 'all', value: null };
 }
 
 // Best-Effort Provider-Roundtrip: löscht das Storage-Blob, schluckt Fehler.
@@ -3615,7 +3513,7 @@ function cloudFileRowToPublic(row) {
     // 1242: Soft-Delete-Marker. NULL = aktive Datei, ISO-Timestamp = im Papierkorb.
     deleted_at: deletedAt === null || deletedAt === undefined || deletedAt === ''
       ? null : String(deletedAt),
-    // 1243: Per-Datei-Retention-Override. NULL = Default aus user_cloud_settings.
+    // 1243: Per-Datei-Retention-Override. NULL = Default (client-seitig; Server-Default 'all', 524a A6a).
     retention_mode: retentionMode === null || retentionMode === undefined || retentionMode === ''
       ? null : String(retentionMode),
     retention_value: retentionValue === null || retentionValue === undefined
@@ -3895,7 +3793,7 @@ function spaceCloudFileRowToPublic(row) {
     // 1242: Soft-Delete-Marker. NULL = aktive Datei, ISO-Timestamp = im Papierkorb.
     deleted_at: deletedAt === null || deletedAt === undefined || deletedAt === ''
       ? null : String(deletedAt),
-    // 1243: Per-Datei-Retention-Override. NULL = Default aus space_cloud_settings.
+    // 1243: Per-Datei-Retention-Override. NULL = Default (client-seitig; Server-Default 'all', 524a A6a).
     retention_mode: retentionMode === null || retentionMode === undefined || retentionMode === ''
       ? null : String(retentionMode),
     retention_value: retentionValue === null || retentionValue === undefined
@@ -4235,11 +4133,6 @@ function cleanupOrphanCloudEntries() {
       DELETE FROM user_cloud_folders
        WHERE owner_device_id NOT IN (SELECT device_id FROM user_auth)
     `);
-    // Aufgabe 1226a: Replica-Reste die zu nicht mehr existierenden Dateien gehören.
-    db.run(`
-      DELETE FROM user_cloud_file_replicas
-       WHERE file_id NOT IN (SELECT id FROM user_cloud_files)
-    `);
     // 1243: Versions-Reste zu nicht mehr existierenden Dateien.
     db.run(`
       DELETE FROM user_cloud_file_versions
@@ -4249,24 +4142,10 @@ function cleanupOrphanCloudEntries() {
       DELETE FROM space_cloud_file_versions
        WHERE file_id NOT IN (SELECT id FROM space_cloud_files)
     `);
-    // 1253a: Tag-Reste zu nicht mehr existierenden Dateien.
-    db.run(`
-      DELETE FROM user_cloud_file_tags
-       WHERE file_id NOT IN (SELECT id FROM user_cloud_files)
-    `);
-    db.run(`
-      DELETE FROM space_cloud_file_tags
-       WHERE file_id NOT IN (SELECT id FROM space_cloud_files)
-    `);
     // 418e: gewrappte Ordner-Schlüssel zu nicht mehr existierenden Ordnern.
     db.run(`
       DELETE FROM space_cloud_folder_keys
        WHERE folder_id NOT IN (SELECT id FROM space_cloud_folders)
-    `);
-    // 1243: Settings-Reste zu gelöschten Accounts/Spaces.
-    db.run(`
-      DELETE FROM user_cloud_settings
-       WHERE owner_device_id NOT IN (SELECT device_id FROM user_auth)
     `);
     return 1;
   } catch (err) {
@@ -6472,121 +6351,8 @@ function pushCloudDeviceModeChanged(eudiHash, targetDeviceId, mode) {
   }
 }
 
-/**
- * Aufgabe 1226a: Replica-Bookkeeping pro Datei. Schreibt einen Eintrag
- * `cached` oder `dropped` für (file_id, device_id). UPSERT.
- */
-function upsertCloudFileReplica(fileId, deviceId, status) {
-  if (!db || !fileId || !deviceId) return;
-  if (status !== 'cached' && status !== 'dropped') return;
-  db.run(
-    `INSERT INTO user_cloud_file_replicas (file_id, device_id, status, updated_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(file_id, device_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
-    [fileId, deviceId, status, new Date().toISOString()]
-  );
-}
-
-/**
- * Aufgabe 1226a: Replica-Liste pro Datei mit Online-Status pro Gerät.
- * Caller muss schon geprüft haben, dass er Owner der Datei ist.
- */
-function listCloudFileReplicas(fileId) {
-  if (!db || !fileId) return [];
-  const rows = db.exec(
-    `SELECT r.device_id, r.status, r.updated_at, eil.device_name
-       FROM user_cloud_file_replicas r
-  LEFT JOIN eudi_identity_link eil ON eil.device_id = r.device_id
-      WHERE r.file_id = ?
-   ORDER BY r.updated_at DESC`,
-    [fileId]
-  );
-  if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, status, updatedAt, deviceName]) => {
-    const sockets = onlineUsers.get(id);
-    return {
-      device_id: id,
-      status,
-      updated_at: updatedAt,
-      device_name: deviceName || null,
-      online: !!(sockets && sockets.size > 0),
-    };
-  });
-}
-
-/**
- * Aufgabe 1253a: Tag-Hilfsfunktionen für Nutzer- und Haus-Wolke.
- *
- * Tags sind freie, vom Nutzer wählbare Schlagwörter pro Datei. Trim,
- * Max-Länge 64, Unicode erlaubt; leere oder zu lange Strings → null.
- * Tabelle pro Scope: `user_cloud_file_tags` bzw. `space_cloud_file_tags`,
- * Primary-Key (file_id, tag) — Doppelt-Tag ist no-op.
- */
-const CLOUD_FILE_TAG_MAX_LENGTH = 64;
-function normalizeCloudFileTag(value) {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (trimmed.length > CLOUD_FILE_TAG_MAX_LENGTH) return null;
-  return trimmed;
-}
-
-function cloudFileTagTableFor(scope) {
-  return scope === 'space' ? 'space_cloud_file_tags' : 'user_cloud_file_tags';
-}
-
-function addCloudFileTagRow(scope, fileId, tag, createdBy) {
-  if (!db || !fileId || !tag) return;
-  const table = cloudFileTagTableFor(scope);
-  db.run(
-    `INSERT OR IGNORE INTO ${table} (file_id, tag, created_at, created_by) VALUES (?, ?, ?, ?)`,
-    [String(fileId), String(tag), new Date().toISOString(), String(createdBy)],
-  );
-}
-
-function removeCloudFileTagRow(scope, fileId, tag) {
-  if (!db || !fileId || !tag) return;
-  const table = cloudFileTagTableFor(scope);
-  db.run(`DELETE FROM ${table} WHERE file_id = ? AND tag = ?`, [String(fileId), String(tag)]);
-}
-
-function listCloudFileTagsForFile(scope, fileId) {
-  if (!db || !fileId) return [];
-  const table = cloudFileTagTableFor(scope);
-  const rows = db.exec(
-    `SELECT tag FROM ${table} WHERE file_id = ? ORDER BY tag`,
-    [String(fileId)],
-  );
-  if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map((r) => String(r[0]));
-}
-
-function listCloudFileTagsForFiles(scope, fileIds) {
-  const map = new Map();
-  if (!db || !Array.isArray(fileIds) || !fileIds.length) return map;
-  const table = cloudFileTagTableFor(scope);
-  const placeholders = fileIds.map(() => '?').join(',');
-  const rows = db.exec(
-    `SELECT file_id, tag FROM ${table} WHERE file_id IN (${placeholders}) ORDER BY tag`,
-    fileIds.map(String),
-  );
-  if (!rows.length || !rows[0].values.length) return map;
-  for (const [fid, tag] of rows[0].values) {
-    const id = String(fid);
-    if (!map.has(id)) map.set(id, []);
-    map.get(id).push(String(tag));
-  }
-  return map;
-}
-
-function attachTagsToCloudFiles(scope, files) {
-  if (!Array.isArray(files) || !files.length) return files;
-  const tagMap = listCloudFileTagsForFiles(scope, files.map((f) => f.id));
-  for (const f of files) {
-    f.tags = tagMap.get(f.id) || [];
-  }
-  return files;
-}
+// 524a A6a: Replica-Bookkeeping und Datei-Tag-Helfer entfernt — beides liegt
+// client-seitig im lokalen Wolke-Index (cloud-index-sync.ts).
 
 // ── Push Wakeup Sender (ARE-345) ────────────────────────────────────────────
 
@@ -11226,47 +10992,6 @@ const server = createServer(async (req, res) => {
   // Pattern wie /space-node/claim aus Card 6.73 Sub b (Audit 1220b). Skew
   // ±60 s. GET-Endpunkte schützen nur per Header — gefiltert wird strikt
   // nach Owner, fremde Inhalte sind unsichtbar.
-  if (req.method === 'GET' && (req.url === '/user-cloud-folder' || req.url.startsWith('/user-cloud-folder?'))) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId || typeof callerId !== 'string') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const url = new URL(req.url, 'http://x');
-      const parentRaw = url.searchParams.get('parent');
-      // parent leer / nicht gesetzt → Top-Ebene. parent=null akzeptieren wir
-      // auch (Convenience für Clients, die einen String setzen).
-      const isTop = !parentRaw || parentRaw === 'null';
-      let rows;
-      if (isTop) {
-        rows = db.exec(
-          `SELECT id, owner_device_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
-             FROM user_cloud_folders WHERE owner_device_id = ? AND parent_folder_id IS NULL
-             ORDER BY name ASC`,
-          [String(callerId)],
-        );
-      } else {
-        rows = db.exec(
-          `SELECT id, owner_device_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
-             FROM user_cloud_folders WHERE owner_device_id = ? AND parent_folder_id = ?
-             ORDER BY name ASC`,
-          [String(callerId), String(parentRaw)],
-        );
-      }
-      const folders = rows.length && rows[0].values.length
-        ? rows[0].values.map(cloudFolderRowToPublic)
-        : [];
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ folders, parent_folder_id: isTop ? null : String(parentRaw) }));
-    } catch (err) {
-      console.error('[Cloud-1222b] GET /user-cloud-folder:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
 
   // POST /user-cloud-folder — Ordner anlegen. Body:
   // { owner, parent_folder_id?, name, storage_provider?, signature, timestamp }
@@ -11721,12 +11446,8 @@ const server = createServer(async (req, res) => {
       // Dann DB — Reihenfolge egal, da keine FK-Constraints aktiv sind.
       for (const file of files) {
         db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`, [file.id, owner]);
-        // Aufgabe 1226a: Replica-Bookkeeping mit weg.
-        try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [file.id]); } catch {}
         // 1243: Versions-Reihen mit weg.
         try { db.run(`DELETE FROM user_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
-        // 1253a: Tag-Reihen mit weg.
-        try { db.run(`DELETE FROM user_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
       }
       for (const f of folders) {
         db.run(`DELETE FROM user_cloud_folders WHERE id = ? AND owner_device_id = ?`, [f.id, owner]);
@@ -12574,161 +12295,6 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // GET /user-cloud-file?folder_id=...[&tag=...] — Datei-Liste in einem Ordner.
-  // 1253a: optionaler `tag`-Filter — nur Dateien mit gesetztem Tag.
-  if (req.method === 'GET' && req.url.startsWith('/user-cloud-file?')) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const url = new URL(req.url, 'http://x');
-      const folderId = url.searchParams.get('folder_id') || '';
-      const tagFilterRaw = url.searchParams.get('tag');
-      const tagFilter = tagFilterRaw == null ? null : normalizeCloudFileTag(tagFilterRaw);
-      if (!folderId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'folder_id erforderlich' }));
-        return;
-      }
-      if (tagFilterRaw != null && !tagFilter) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tag_invalid' }));
-        return;
-      }
-      const folder = findCloudFolder(folderId, String(callerId));
-      if (!folder) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'folder_not_found' }));
-        return;
-      }
-      const sqlBase = `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
-           FROM user_cloud_files WHERE owner_device_id = ? AND folder_id = ?
-             AND deleted_at IS NULL`;
-      const rows = tagFilter
-        ? db.exec(
-            `${sqlBase}
-               AND id IN (SELECT file_id FROM user_cloud_file_tags WHERE tag = ?)
-             ORDER BY created_at DESC`,
-            [String(callerId), String(folderId), tagFilter],
-          )
-        : db.exec(
-            `${sqlBase}
-             ORDER BY created_at DESC`,
-            [String(callerId), String(folderId)],
-          );
-      const files = rows.length && rows[0].values.length
-        ? rows[0].values.map(cloudFileRowToPublic)
-        : [];
-      attachTagsToCloudFiles('user', files);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ folder_id: String(folderId), files }));
-    } catch (err) {
-      console.error('[Cloud-1222b] GET /user-cloud-file:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // ── Aufgabe 489a: GET /user-cloud-file/stats ──────────────────────────────
-  // Wolke-Statistik des Callers: Gesamt-Größe + Datei-Anzahl, aufgeschlüsselt
-  // nach Typ (Bilder/Videos/Rest), plus pro Top-Ordner dieselbe Aufschlüsselung.
-  // Datenquelle ist `user_cloud_files` (MIME-Typ + `size_bytes` liegen Klartext
-  // am Server, Namen NICHT — daher gibt der Server nur die Ordner-IDs heraus;
-  // den Namen löst der Client aus seiner entschlüsselten Ordner-Liste auf).
-  // Lesezeichen (`external_url IS NOT NULL`) zählen nicht mit — sie belegen
-  // keinen Aregoland-Speicher. `size_bytes` ist die verschlüsselte Blob-Größe
-  // (= das, was beim Anbieter liegt), analog zu `used_bytes` in 488d. Header-
-  // Auth genügt (nicht-destruktiver Lese-Pfad, Filter strikt nach Owner).
-  if (req.method === 'GET' && (req.url === '/user-cloud-file/stats' || req.url.startsWith('/user-cloud-file/stats?'))) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId || typeof callerId !== 'string') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      // Ordner-Baum laden → Top-Vorfahr je Ordner auflösen (eine Abfrage statt
-      // pro Datei den Baum hochzulaufen). Jede Datei wird ihrem Top-Ordner
-      // zugeschlagen, damit Unterordner in die Top-Ordner-Statistik einfließen.
-      const parentOf = new Map();
-      try {
-        const folderRows = db.exec(
-          `SELECT id, parent_folder_id FROM user_cloud_folders WHERE owner_device_id = ?`,
-          [String(callerId)],
-        );
-        if (folderRows.length && folderRows[0].values.length) {
-          for (const [id, parent] of folderRows[0].values) {
-            parentOf.set(String(id), parent == null ? null : String(parent));
-          }
-        }
-      } catch (errFolders) {
-        console.error('[Cloud-489a] stats folders:', errFolders.message);
-      }
-      const topOf = (folderId) => {
-        let current = String(folderId);
-        let safety = MAX_CLOUD_FOLDER_DEPTH * 2;
-        while (safety-- > 0) {
-          const parent = parentOf.get(current);
-          if (!parent) break;
-          current = parent;
-        }
-        return current;
-      };
-      const emptyCats = () => ({
-        image: { files: 0, bytes: 0 },
-        video: { files: 0, bytes: 0 },
-        other: { files: 0, bytes: 0 },
-      });
-      const total = { files: 0, bytes: 0, categories: emptyCats() };
-      const byTop = new Map(); // top_folder_id → { folder_id, files, bytes, categories }
-      const rows = db.exec(
-        `SELECT folder_id,
-                CASE WHEN mime_type LIKE 'image/%' THEN 'image'
-                     WHEN mime_type LIKE 'video/%' THEN 'video'
-                     ELSE 'other' END AS category,
-                COUNT(*) AS cnt,
-                COALESCE(SUM(size_bytes), 0) AS bytes
-           FROM user_cloud_files
-          WHERE owner_device_id = ? AND deleted_at IS NULL AND external_url IS NULL
-          GROUP BY folder_id, category`,
-        [String(callerId)],
-      );
-      if (rows.length && rows[0].values.length) {
-        for (const [folderId, category, cnt, bytes] of rows[0].values) {
-          const cat = String(category);
-          const files = Number(cnt) || 0;
-          const size = Number(bytes) || 0;
-          total.files += files;
-          total.bytes += size;
-          total.categories[cat].files += files;
-          total.categories[cat].bytes += size;
-          const topId = topOf(folderId);
-          let entry = byTop.get(topId);
-          if (!entry) {
-            entry = { folder_id: topId, files: 0, bytes: 0, categories: emptyCats() };
-            byTop.set(topId, entry);
-          }
-          entry.files += files;
-          entry.bytes += size;
-          entry.categories[cat].files += files;
-          entry.categories[cat].bytes += size;
-        }
-      }
-      const folders = Array.from(byTop.values()).sort((a, b) => b.bytes - a.bytes);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ owner: String(callerId), total, folders }));
-    } catch (err) {
-      console.error('[Cloud-489a] GET /user-cloud-file/stats:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
   // POST /user-cloud-file/upload-url — signierte Upload-URL beim Provider
   // des Top-Ordners ziehen. Body:
   // { owner, folder_id, mime_type?, signature, timestamp }
@@ -12974,13 +12540,6 @@ const server = createServer(async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [fileId, owner, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, nowIso, deletableAfter || null],
       );
-      // Aufgabe 1226a: Das Commit-Gerät hat die Datei eben hochgeladen — wenn
-      // sein eigener Wolke-Modus 'storage' ist, hält es die Bytes auch lokal.
-      // Im 'mirror'-Pfad weiß das Gerät zwar von der Datei, hat aber nichts
-      // gecached. Standard-Annahme: Upload = lokaler Cache (das ist die echte
-      // Welt; selbst Mirror-Geräte haben den Plaintext frisch). Der Client
-      // kann beim Quota-Fehler nachträglich einen 'dropped'-Eintrag senden.
-      upsertCloudFileReplica(fileId, owner, 'cached');
       const rows = db.exec(
         `SELECT id, owner_device_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
            FROM user_cloud_files WHERE id = ?`,
@@ -13003,222 +12562,6 @@ const server = createServer(async (req, res) => {
   // (S3 ListObjects am eigenen Bucket). Der Server: nur Presence + Signaling +
   // inhaltsloser Weckruf. Keine Liste, kein Index, keine Backup-Metadaten.
   // ════════════════════════
-
-  // ── Aufgabe 1226a: GET /user-cloud-file/replicas?file_id=… ────────────────
-  // Liste der Geräte, die die Datei aktuell real halten (Cache), inkl. Online-
-  // Status. Caller muss Owner der Datei sein (Header-Auth).
-  if (req.method === 'GET' && req.url.startsWith('/user-cloud-file/replicas')) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const url = new URL(req.url, 'http://x');
-      const fileId = url.searchParams.get('file_id') || '';
-      if (!fileId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'file_id erforderlich' }));
-        return;
-      }
-      const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
-        [String(fileId), String(callerId)],
-      );
-      if (!ownerCheck.length || !ownerCheck[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'file_not_found' }));
-        return;
-      }
-      const replicas = listCloudFileReplicas(String(fileId));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, file_id: fileId, replicas }));
-    } catch (err) {
-      console.error('[Cloud-1226a] GET /user-cloud-file/replicas:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
-
-  // ── Aufgabe 1226a: POST /user-cloud-file/replica ──────────────────────────
-  // Gerät meldet, dass es die Datei jetzt lokal cached hat ('cached') oder
-  // sie wieder rausgeworfen hat ('dropped' — z.B. Quota voll, Nutzer hat
-  // Modus auf Mirror umgestellt). Body: { owner (= caller), file_id, status }.
-  // Header-Auth reicht — der Eintrag ist nicht-destruktiv und nur ein Hinweis
-  // an andere Geräte, von wo sie die Datei holen könnten.
-  if (req.method === 'POST' && req.url === '/user-cloud-file/replica') {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const owner = String(parsed.owner || '');
-      const fileId = String(parsed.file_id || '');
-      const status = String(parsed.status || '');
-      if (!owner || owner !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'owner_mismatch' }));
-        return;
-      }
-      if (!fileId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'file_id erforderlich' }));
-        return;
-      }
-      if (status !== 'cached' && status !== 'dropped') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'status_must_be_cached_or_dropped' }));
-        return;
-      }
-      // Datei muss dem Caller gehören — kein Bookkeeping für fremde Dateien.
-      const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
-        [fileId, owner],
-      );
-      if (!ownerCheck.length || !ownerCheck[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'file_not_found' }));
-        return;
-      }
-      upsertCloudFileReplica(fileId, owner, status);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      console.error('[Cloud-1226a] POST /user-cloud-file/replica:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
-
-  // ── Aufgabe 1253a: POST /user-cloud-file/:id/tag — Tag setzen ─────────────
-  // Body: { owner, tag, signature, timestamp }
-  // Canonical: cloud-file-tag-add|<file_id>|<owner>|<tag>|<ts>
-  if (req.method === 'POST' && /^\/user-cloud-file\/[^/]+\/tag$/.test(req.url)) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const fileId = req.url.split('/')[2];
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const owner = String(parsed.owner || '');
-      const tag = normalizeCloudFileTag(parsed.tag);
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!owner || owner !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'owner_mismatch' }));
-        return;
-      }
-      if (!tag) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tag_invalid' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number'
-          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      const canonical = `cloud-file-tag-add|${fileId}|${owner}|${tag}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
-        [String(fileId), owner],
-      );
-      if (!ownerCheck.length || !ownerCheck[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'file_not_found' }));
-        return;
-      }
-      addCloudFileTagRow('user', String(fileId), tag, owner);
-      const tags = listCloudFileTagsForFile('user', String(fileId));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
-    } catch (err) {
-      console.error('[Cloud-1253a] POST /user-cloud-file/:id/tag:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
-
-  // ── Aufgabe 1253a: DELETE /user-cloud-file/:id/tag/:tag — Tag entfernen ──
-  // Body: { owner, signature, timestamp }
-  // Canonical: cloud-file-tag-remove|<file_id>|<owner>|<tag>|<ts>
-  if (req.method === 'DELETE' && /^\/user-cloud-file\/[^/]+\/tag\/.+$/.test(req.url)) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const segments = req.url.split('/');
-      const fileId = segments[2];
-      const tagRaw = decodeURIComponent(segments.slice(4).join('/'));
-      const tag = normalizeCloudFileTag(tagRaw);
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const owner = String(parsed.owner || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!owner || owner !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'owner_mismatch' }));
-        return;
-      }
-      if (!tag) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tag_invalid' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number'
-          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      const canonical = `cloud-file-tag-remove|${fileId}|${owner}|${tag}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const ownerCheck = db.exec(
-        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_device_id = ? LIMIT 1`,
-        [String(fileId), owner],
-      );
-      if (!ownerCheck.length || !ownerCheck[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'file_not_found' }));
-        return;
-      }
-      removeCloudFileTagRow('user', String(fileId), tag);
-      const tags = listCloudFileTagsForFile('user', String(fileId));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
-    } catch (err) {
-      console.error('[Cloud-1253a] DELETE /user-cloud-file/:id/tag/:tag:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
 
   // ── Aufgabe 1254a: POST /user-cloud-file/:id/share-token ──────────────────
   // Body: { owner, ttl_ms, sender_pubkey_fingerprint?, signature, timestamp }
@@ -13878,11 +13221,8 @@ const server = createServer(async (req, res) => {
         } catch {}
       }
       db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`, [String(fileId), owner]);
-      try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [String(fileId)]); } catch {}
       // 1243: Versions-Reihen mit weg.
       try { db.run(`DELETE FROM user_cloud_file_versions WHERE file_id = ?`, [String(fileId)]); } catch {}
-      // Aufgabe 1253a: Tag-Reihen mit weg.
-      try { db.run(`DELETE FROM user_cloud_file_tags WHERE file_id = ?`, [String(fileId)]); } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
@@ -13970,10 +13310,7 @@ const server = createServer(async (req, res) => {
           } catch {}
         }
         db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_device_id = ?`, [file.id, owner]);
-        try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [file.id]); } catch {}
         try { db.run(`DELETE FROM user_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
-        // Aufgabe 1253a: Tag-Reihen mit weg.
-        try { db.run(`DELETE FROM user_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
         purged += 1;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -13998,90 +13335,6 @@ const server = createServer(async (req, res) => {
   //
   // Aras-Linie: Default `all` — der Nutzer entscheidet selbst, wann etwas
   // weg darf. Per-Datei-Override über `retention_mode`/`retention_value`.
-
-  // GET /user-cloud-settings — Default-Retention abrufen.
-  if (req.method === 'GET' && (req.url === '/user-cloud-settings' || req.url.startsWith('/user-cloud-settings?'))) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const settings = loadUserCloudSettings(String(callerId));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, owner: String(callerId), ...settings }));
-    } catch (err) {
-      console.error('[Cloud-1243] GET /user-cloud-settings:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // PUT /user-cloud-settings — Default-Retention setzen.
-  // Body: { owner, default_retention_mode, default_retention_value?, signature, timestamp }
-  // Canonical: cloud-settings|<owner>|<mode>|<value ?? "">|<ts>
-  if (req.method === 'PUT' && req.url === '/user-cloud-settings') {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const owner = String(parsed.owner || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!owner || owner !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'owner_mismatch' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const retention = normalizeRetention(parsed.default_retention_mode, parsed.default_retention_value);
-      if (retention.error) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: retention.error }));
-        return;
-      }
-      // Bei den Settings ist NULL/'' gleichbedeutend mit „all" — wir wollen
-      // keinen leeren Default-Modus. Wenn der Caller null setzt, fallen wir
-      // auf 'all' zurück.
-      const effMode = retention.mode || 'all';
-      const effValue = retention.mode === null ? null : retention.value;
-      const canonical = `cloud-settings|${owner}|${effMode}|${effValue ?? ''}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      saveUserCloudSettings(owner, effMode, effValue);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        owner,
-        default_retention_mode: effMode,
-        default_retention_value: effValue,
-      }));
-    } catch (err) {
-      console.error('[Cloud-1243] PUT /user-cloud-settings:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
 
   // GET /user-cloud-file/:id/versions — Versions-Liste der Datei.
   // Antwort: { ok, file_id, current, versions, retention: { mode, value, source } }
@@ -14401,8 +13654,6 @@ const server = createServer(async (req, res) => {
         retention.mode, retention.value,
         (provider) => resolveCloudFolderAdapterByProvider(file.folder_id, owner, provider),
       );
-      // Schritt 4: das Commit-Gerät hält die neuen Bytes lokal frisch.
-      upsertCloudFileReplica(String(fileId), owner, 'cached');
       // Antwort: aktualisierte Datei.
       const updatedRows = db.exec(
         `SELECT ${USER_CLOUD_FILE_COLUMNS}
@@ -14732,51 +13983,6 @@ const server = createServer(async (req, res) => {
   //   Schutz gegen fremde-Space-Einschleusen: `storage_key` muss Präfix
   //   `space-cloud/<space_id>/` haben — identisch zum user-cloud-Pattern.
   //
-  if (req.method === 'GET' && (req.url === '/space-cloud-folder' || req.url.startsWith('/space-cloud-folder?'))) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId || typeof callerId !== 'string') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const url = new URL(req.url, 'http://x');
-      const spaceId = url.searchParams.get('space_id') || '';
-      const parentRaw = url.searchParams.get('parent');
-      if (!spaceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
-        return;
-      }
-      const isTop = !parentRaw || parentRaw === 'null';
-      let rows;
-      if (isTop) {
-        rows = db.exec(
-          `SELECT id, owner_space_id, parent_folder_id, name, created_by_device_id, created_at, updated_at
-             FROM space_cloud_folders WHERE owner_space_id = ? AND parent_folder_id IS NULL
-             ORDER BY name ASC`,
-          [String(spaceId)],
-        );
-      } else {
-        rows = db.exec(
-          `SELECT id, owner_space_id, parent_folder_id, name, created_by_device_id, created_at, updated_at
-             FROM space_cloud_folders WHERE owner_space_id = ? AND parent_folder_id = ?
-             ORDER BY name ASC`,
-          [String(spaceId), String(parentRaw)],
-        );
-      }
-      const folders = rows.length && rows[0].values.length
-        ? rows[0].values.map(spaceCloudFolderRowToPublic)
-        : [];
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ folders, space_id: String(spaceId), parent_folder_id: isTop ? null : String(parentRaw) }));
-    } catch (err) {
-      console.error('[SpaceCloud-1222d] GET /space-cloud-folder:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
 
   // POST /space-cloud-folder — Ordner anlegen. Body:
   // { space_id, name, parent_folder_id?, created_by, signature, timestamp }
@@ -15051,8 +14257,6 @@ const server = createServer(async (req, res) => {
         db.run(`DELETE FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`, [file.id, spaceId]);
         // 1243: Versions-Reihen mit weg.
         try { db.run(`DELETE FROM space_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
-        // 1253a: Tag-Reihen mit weg.
-        try { db.run(`DELETE FROM space_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
       }
       for (const f of folders) {
         db.run(`DELETE FROM space_cloud_folders WHERE id = ? AND owner_space_id = ?`, [f.id, spaceId]);
@@ -15576,75 +14780,6 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // GET /space-cloud-file?space_id=...&folder_id=...[&tag=...] — Datei-Liste in Ordner.
-  // 1253a: optionaler `tag`-Filter — nur Dateien mit gesetztem Tag.
-  if (req.method === 'GET' && req.url.startsWith('/space-cloud-file?')) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const url = new URL(req.url, 'http://x');
-      const spaceId = url.searchParams.get('space_id') || '';
-      const folderId = url.searchParams.get('folder_id') || '';
-      const tagFilterRaw = url.searchParams.get('tag');
-      const tagFilter = tagFilterRaw == null ? null : normalizeCloudFileTag(tagFilterRaw);
-      if (!spaceId || !folderId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id und folder_id erforderlich' }));
-        return;
-      }
-      if (tagFilterRaw != null && !tagFilter) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tag_invalid' }));
-        return;
-      }
-      // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
-      // 418i: Riegel-Abbau — Lesen wird blind (Signatur + EUDI-Bann statt Founder).
-      const guard = await checkSpaceSignedRead(spaceId, callerId, url,
-        ['space-cloud-file-list', spaceId, folderId]);
-      if (guard) {
-        res.writeHead(guard.status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: guard.error }));
-        return;
-      }
-      const folder = findSpaceCloudFolder(folderId, spaceId);
-      if (!folder) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'folder_not_found' }));
-        return;
-      }
-      const sqlBase = `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_device_id, created_at, mls_epoch, deletable_after, recipient_device_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value, folder_key_id
-           FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?
-             AND deleted_at IS NULL`;
-      const rows = tagFilter
-        ? db.exec(
-            `${sqlBase}
-               AND id IN (SELECT file_id FROM space_cloud_file_tags WHERE tag = ?)
-             ORDER BY created_at DESC`,
-            [String(spaceId), String(folderId), tagFilter],
-          )
-        : db.exec(
-            `${sqlBase}
-             ORDER BY created_at DESC`,
-            [String(spaceId), String(folderId)],
-          );
-      const files = rows.length && rows[0].values.length
-        ? rows[0].values.map(spaceCloudFileRowToPublic)
-        : [];
-      attachTagsToCloudFiles('space', files);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ space_id: String(spaceId), folder_id: String(folderId), files }));
-    } catch (err) {
-      console.error('[SpaceCloud-1222d] GET /space-cloud-file:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
   // ── Aufgabe 1224d: Haus-Wolke Proxy für WebDAV/SFTP ────────────────────
   // Spiegel der Nutzer-Wolke-Proxy-Endpoints; Member-Authentifizierung läuft
   // hier indirekt über das Token (Token mintet nur der Server nach
@@ -15991,158 +15126,6 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, file }));
     } catch (err) {
       console.error('[SpaceCloud-1222d] POST /space-cloud-file/commit:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
-
-  // ── Aufgabe 1253a: POST /space-cloud-file/:id/tag — Tag setzen ────────────
-  // Body: { space_id, tagged_by, tag, signature, timestamp }
-  // Canonical: space-cloud-file-tag-add|<space_id>|<file_id>|<tagged_by>|<tag>|<ts>
-  if (req.method === 'POST' && /^\/space-cloud-file\/[^/]+\/tag$/.test(req.url)) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const fileId = req.url.split('/')[2];
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const spaceId = String(parsed.space_id || '');
-      const taggedBy = String(parsed.tagged_by || '');
-      const tag = normalizeCloudFileTag(parsed.tag);
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!spaceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
-        return;
-      }
-      if (!taggedBy || taggedBy !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tagged_by_mismatch' }));
-        return;
-      }
-      if (!tag) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tag_invalid' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number'
-          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      const canonical = `space-cloud-file-tag-add|${spaceId}|${fileId}|${taggedBy}|${tag}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(taggedBy, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // 418x: Markierung setzen/entfernen ist eine Verwalter-Aktion → Gründer
-      // ODER gültiger Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
-      const authz = await authorizeSpaceManageAction(spaceId, taggedBy, parsed.delegation);
-      if (authz) {
-        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: authz.error }));
-        return;
-      }
-      const fileCheck = db.exec(
-        `SELECT 1 FROM space_cloud_files WHERE id = ? AND owner_space_id = ? LIMIT 1`,
-        [String(fileId), spaceId],
-      );
-      if (!fileCheck.length || !fileCheck[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'file_not_found' }));
-        return;
-      }
-      addCloudFileTagRow('space', String(fileId), tag, taggedBy);
-      const tags = listCloudFileTagsForFile('space', String(fileId));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
-    } catch (err) {
-      console.error('[SpaceCloud-1253a] POST /space-cloud-file/:id/tag:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
-
-  // ── Aufgabe 1253a: DELETE /space-cloud-file/:id/tag/:tag — Tag entfernen ─
-  // Body: { space_id, tagged_by, signature, timestamp }
-  // Canonical: space-cloud-file-tag-remove|<space_id>|<file_id>|<tagged_by>|<tag>|<ts>
-  if (req.method === 'DELETE' && /^\/space-cloud-file\/[^/]+\/tag\/.+$/.test(req.url)) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const segments = req.url.split('/');
-      const fileId = segments[2];
-      const tagRaw = decodeURIComponent(segments.slice(4).join('/'));
-      const tag = normalizeCloudFileTag(tagRaw);
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const spaceId = String(parsed.space_id || '');
-      const taggedBy = String(parsed.tagged_by || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!spaceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
-        return;
-      }
-      if (!taggedBy || taggedBy !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tagged_by_mismatch' }));
-        return;
-      }
-      if (!tag) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tag_invalid' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number'
-          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      const canonical = `space-cloud-file-tag-remove|${spaceId}|${fileId}|${taggedBy}|${tag}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(taggedBy, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // 418x: Markierung setzen/entfernen ist eine Verwalter-Aktion → Gründer
-      // ODER gültiger Delegations-Nachweis (manage). EUDI-Bann gilt für jeden.
-      const authz = await authorizeSpaceManageAction(spaceId, taggedBy, parsed.delegation);
-      if (authz) {
-        res.writeHead(authz.status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: authz.error }));
-        return;
-      }
-      const fileCheck = db.exec(
-        `SELECT 1 FROM space_cloud_files WHERE id = ? AND owner_space_id = ? LIMIT 1`,
-        [String(fileId), spaceId],
-      );
-      if (!fileCheck.length || !fileCheck[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'file_not_found' }));
-        return;
-      }
-      removeCloudFileTagRow('space', String(fileId), tag);
-      const tags = listCloudFileTagsForFile('space', String(fileId));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
-    } catch (err) {
-      console.error('[SpaceCloud-1253a] DELETE /space-cloud-file/:id/tag/:tag:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -17005,8 +15988,6 @@ const server = createServer(async (req, res) => {
         db.run(`DELETE FROM space_cloud_file_delete_requests WHERE space_file_id = ?`, [String(fileId)]);
       } catch {}
       try { db.run(`DELETE FROM space_cloud_file_versions WHERE file_id = ?`, [String(fileId)]); } catch {}
-      // Aufgabe 1253a: Tag-Reihen mit weg.
-      try { db.run(`DELETE FROM space_cloud_file_tags WHERE file_id = ?`, [String(fileId)]); } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
@@ -17110,8 +16091,6 @@ const server = createServer(async (req, res) => {
           db.run(`DELETE FROM space_cloud_file_delete_requests WHERE space_file_id = ?`, [file.id]);
         } catch {}
         try { db.run(`DELETE FROM space_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
-        // Aufgabe 1253a: Tag-Reihen mit weg.
-        try { db.run(`DELETE FROM space_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
         purged += 1;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -17131,100 +16110,6 @@ const server = createServer(async (req, res) => {
   // Haus-Wolke-Setz-Endpoints (Schreibrecht erforderlich — Server verlässt
   // sich auf den Mitglied-Check beim Folder-Resolver, der Mitgliedschaft
   // implizit bestätigt durch die signierte Operation).
-
-  // GET /space-cloud-settings?space_id=… — Default-Retention für das Haus.
-  if (req.method === 'GET' && req.url.startsWith('/space-cloud-settings')) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const url = new URL(req.url, 'http://x');
-      const spaceId = url.searchParams.get('space_id') || '';
-      if (!spaceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
-        return;
-      }
-      const settings = loadSpaceCloudSettings(String(spaceId));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, space_id: String(spaceId), ...settings }));
-    } catch (err) {
-      console.error('[SpaceCloud-1243] GET /space-cloud-settings:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // PUT /space-cloud-settings — Default-Retention für das Haus setzen.
-  // Body: { space_id, updated_by, default_retention_mode, default_retention_value?, signature, timestamp }
-  // Canonical: space-cloud-settings|<space_id>|<updated_by>|<mode>|<value ?? "">|<ts>
-  if (req.method === 'PUT' && req.url === '/space-cloud-settings') {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const spaceId = String(parsed.space_id || '');
-      const updatedBy = String(parsed.updated_by || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!spaceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
-        return;
-      }
-      if (!updatedBy || updatedBy !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'actor_mismatch' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const retention = normalizeRetention(parsed.default_retention_mode, parsed.default_retention_value);
-      if (retention.error) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: retention.error }));
-        return;
-      }
-      const effMode = retention.mode || 'all';
-      const effValue = retention.mode === null ? null : retention.value;
-      const canonical = `space-cloud-settings|${spaceId}|${updatedBy}|${effMode}|${effValue ?? ''}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(updatedBy, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      saveSpaceCloudSettings(spaceId, updatedBy, effMode, effValue);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        space_id: spaceId,
-        default_retention_mode: effMode,
-        default_retention_value: effValue,
-      }));
-    } catch (err) {
-      console.error('[SpaceCloud-1243] PUT /space-cloud-settings:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
 
   // GET /space-cloud-file/:id/versions?space_id=… — Versions-Liste.
   if (req.method === 'GET' && /^\/space-cloud-file\/[^/]+\/versions(\?|$)/.test(req.url)) {
@@ -21579,11 +20464,6 @@ const server = createServer(async (req, res) => {
       try {
         db.run(`DELETE FROM aregoland_main_device WHERE device_id = ?`, [target_device_id]);
       } catch {}
-      // Aufgabe 1226a: Replica-Einträge des entfernten Geräts mit weg — die Datei
-      // wandert auf dem Gerät weg, der Bookkeeping-Eintrag wäre tot.
-      try {
-        db.run(`DELETE FROM user_cloud_file_replicas WHERE device_id = ?`, [target_device_id]);
-      } catch {}
       if (wasPrimary && !wasSeparated) {
         const candidates = db.exec(
           `SELECT device_id FROM eudi_identity_link
@@ -21755,21 +20635,6 @@ const server = createServer(async (req, res) => {
          WHERE eudi_hash = ? AND device_id = ?`,
         [mode, normalized, target_device_id]
       );
-      // Aufgabe 275b: Wechsel auf 'mirror' → das Gerät hält keine Wolke-Bytes
-      // mehr (Cache wird geräumt). Alle 'cached'-Replica-Einträge dieses Geräts
-      // auf 'dropped' setzen, sonst nennt der Offline-Lesepfad ein Gerät als
-      // Daten-Halter, das die Datei gar nicht mehr hat. Serverseitig, weil der
-      // Modus auch fern (von einem anderen Gerät) gesetzt werden kann — dann
-      // läuft kein lokales clearOwnCache auf dem Ziel-Gerät.
-      if (mode === 'mirror') {
-        try {
-          db.run(
-            `UPDATE user_cloud_file_replicas SET status = 'dropped', updated_at = ?
-             WHERE device_id = ? AND status = 'cached'`,
-            [new Date().toISOString(), target_device_id]
-          );
-        } catch {}
-      }
       // Live-Broadcast an alle online verknüpften Geräte, damit lokales UI
       // sich sofort spiegelt (analog zu main_device_changed).
       pushCloudDeviceModeChanged(normalized, target_device_id, mode);
