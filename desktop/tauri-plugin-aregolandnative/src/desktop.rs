@@ -146,6 +146,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn notify_missed_call_caller(&self, _name: String) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn drain_pending_call_events(&self) -> crate::Result<()> {
         Ok(())
     }

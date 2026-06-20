@@ -22,4 +22,15 @@
     <string name="call_decline_message">Mit Nachricht ablehnen</string>
     <string name="call_locked_hint">Annehmen oder ablehnen — ohne das Gerät zu entsperren.</string>
     <string name="call_connecting">Verbindung wird aufgebaut …</string>
+
+    <!-- Verpasster-Anruf-Benachrichtigung (Aufgabe 509f). Eigener, STILLER Kanal
+         (kein Klingelton, kein Dauerton) — poppt einmal auf, ist wegwischbar und
+         öffnet beim Antippen die App. Der Name steht NIE im Push; die kurz
+         geweckte WebView reicht ihn lokal nach (missed_call_from). -->
+    <string name="missed_call_channel_name">Verpasste Anrufe</string>
+    <string name="missed_call_channel_desc">Zeigt einen verpassten Anruf — ohne Klingeln, auch auf dem Sperrbildschirm.</string>
+    <string name="missed_call_title">Verpasster Anruf</string>
+    <string name="missed_call_title_video">Verpasster Videoanruf</string>
+    <string name="missed_call_from">Verpasster Anruf von %1$s</string>
+    <string name="missed_call_from_video">Verpasster Videoanruf von %1$s</string>
 </resources>

@@ -64,6 +64,15 @@ object IncomingCallNotifier {
     private var currentCallType: String = "audio"
     private var currentCallerName: String? = null
 
+    /**
+     * 509f: Stand zum callcancel-Zeitpunkt für den FCM-Dienst — klingelte gerade ein
+     * (am Sperrbildschirm/Hintergrund gezeigter) Anruf? Dann ist der callcancel ein
+     * VERPASSTER Anruf, und [MissedCallNotifier] springt ein. War nichts am Klingeln
+     * (App sichtbar → keine native Anruf-Benachrichtigung gepostet), kein Verpasst.
+     */
+    fun isRinging(): Boolean = currentRoom != null
+    fun isVideoCall(): Boolean = currentCallType == "video"
+
     fun show(ctx: Context, room: String, callType: String) {
         currentRoom = room
         currentCallType = callType

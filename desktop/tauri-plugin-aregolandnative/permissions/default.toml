@@ -31,6 +31,7 @@ permissions = [
     "allow-notify-call-screen-visible",
     "allow-notify-call-ended",
     "allow-cancel-incoming-call-notification",
+    "allow-notify-missed-call-caller",
     "allow-drain-pending-call-events",
     "allow-set-call-audio-mode",
 ]

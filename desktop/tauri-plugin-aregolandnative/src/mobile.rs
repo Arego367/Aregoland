@@ -267,6 +267,14 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn notify_missed_call_caller(&self, name: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "notifyMissedCallCaller",
+            CallerNamePayload { name },
+        )?;
+        Ok(())
+    }
+
     pub fn drain_pending_call_events(&self) -> crate::Result<()> {
         self.0
             .run_mobile_plugin::<serde_json::Value>("drainPendingCallEvents", ())?;

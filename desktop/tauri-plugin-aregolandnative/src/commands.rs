@@ -218,6 +218,14 @@ pub(crate) fn cancel_incoming_call_notification<R: Runtime>(app: AppHandle<R>) -
     app.aregolandnative().cancel_incoming_call_notification()
 }
 
+/// 509f: Reicht den REIN LOKAL aufgelösten Anrufer-Namen an die bereits gepostete
+/// „Verpasster Anruf"-Benachrichtigung nach (NIE aus dem Push). No-Op, wenn keine
+/// Verpasst-Benachrichtigung gezeigt wird.
+#[tauri::command]
+pub(crate) fn notify_missed_call_caller<R: Runtime>(app: AppHandle<R>, name: String) -> Result<()> {
+    app.aregolandnative().notify_missed_call_caller(name)
+}
+
 /// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer
 /// (Mount) — gepufferte Kaltstart-Anruf-Events ins JS spülen, künftige live.
 #[tauri::command]

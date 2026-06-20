@@ -83,7 +83,7 @@ import {
   resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
-import { nativeSetIncomingCallerName, nativeSetIncomingMessageContent, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
+import { nativeSetIncomingCallerName, nativeSetIncomingMessageContent, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
@@ -757,6 +757,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               callType: ct, direction: 'missed', timestamp: ts, durationSeconds: null,
             });
             window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
+            // 509f: War die App im Hintergrund/gesperrt, hat der FCM-Dienst beim
+            // callcancel eine generische „Verpasster Anruf"-Benachrichtigung gepostet
+            // (Name steht NIE im Push). Den jetzt lokal aufgelösten Namen nachreichen
+            // → „Verpasster Anruf von <Name>". No-Op, wenn keine gezeigt wird (App war
+            // sichtbar) oder der Anrufer-Name-Schalter aus ist (446e).
+            if (showCallerName()) nativeNotifyMissedCallCaller(nm);
           }
         }
         pendingCallOfferRef.current = null;
@@ -1492,6 +1498,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         pendingCallOfferRef.current = null;
         pendingCallIceRef.current = [];
         setIncomingCall(null);
+        // 509f: Der FCM-Dienst hat (bei nicht sichtbarer App) eine generische
+        // „Verpasster Anruf"-Benachrichtigung gepostet — der Name steht NIE im Push.
+        // Hier, kurz geweckt, den REIN LOKAL aufgelösten Namen nachreichen. No-Op,
+        // wenn keine gezeigt wird oder der Anrufer-Name-Schalter aus ist (446e).
+        if (detail.room && showCallerName()) {
+          nativeNotifyMissedCallCaller(resolveCallerNameForRoom(detail.room));
+        }
       }
     };
     window.addEventListener('aregolandnative:call-incoming', onNativeCallIncoming);

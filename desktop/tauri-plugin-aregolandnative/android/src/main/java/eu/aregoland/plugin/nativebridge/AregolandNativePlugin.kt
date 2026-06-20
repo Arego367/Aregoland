@@ -672,6 +672,26 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
+     * 509f: Lokal aufgelösten Anrufer-Namen an die bereits gepostete „Verpasster
+     * Anruf"-Benachrichtigung nachreichen (Gegenstück zu setIncomingCallerName, aber
+     * für den verpassten Anruf). Steht NIE im Push. No-Op, wenn gerade keine Verpasst-
+     * Benachrichtigung gezeigt wird (App war sichtbar → der FCM-Dienst hat nichts
+     * gepostet, dann reicht die In-App-Verlaufsliste).
+     */
+    @Command
+    fun notifyMissedCallCaller(invoke: Invoke) {
+        val name = invoke.parseArgs(CallerNameArgs::class.java).name
+        if (!name.isNullOrBlank()) {
+            try {
+                MissedCallNotifier.updateCaller(activity.applicationContext, name)
+            } catch (t: Throwable) {
+                Log.w(TAG, "notifyMissedCallCaller failed", t)
+            }
+        }
+        invoke.resolve()
+    }
+
+    /**
      * Das Frontend ruft diesen Befehl, sobald es nach dem Mount seine
      * window-Hoerer (use-p2p-handlers/App.tsx) registriert hat. Ab jetzt gepufferte
      * Kaltstart-Anruf-Events (callIncoming/callAccepted/callRejected) ins JS spuelen

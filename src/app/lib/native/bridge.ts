@@ -102,6 +102,12 @@ interface NativeBridgeApi {
   // Benachrichtigung wegräumen — das In-App-Klingel-Banner ist dann der alleinige
   // sichtbare Kanal (kein Doppel-Klingeln, kein Weiterklingeln nach dem Annehmen).
   cancelIncomingCallNotification?(): void;
+  // Aufgabe 509f: Lokal aufgelösten Anrufer-Namen an eine bereits gepostete
+  // „Verpasster Anruf"-Benachrichtigung nachreichen (Gegenstück zu
+  // setIncomingCallerName, aber für den verpassten Anruf). Steht NIE im Push;
+  // die Hülle aktualisiert nur eine bereits sichtbare Verpasst-Benachrichtigung
+  // (App sichtbar = No-Op, da dort die In-App-Verlaufsliste greift).
+  notifyMissedCallCaller?(name: string): void;
   // Aufgabe 486v: Nativer HTTP-Pfad für den Cloud-Backup-Transfer. Die WebView
   // ruft asynchron auf (kein Rückgabewert über die JS-Grenze); die Antwort kommt
   // als 'aregolandnative:http-response'-Event mit `requestId`. So laufen die
@@ -413,6 +419,25 @@ export function nativeSetIncomingCallerName(name: string): void {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
   if (!api?.setIncomingCallerName) return;
   try { api.setIncomingCallerName(name); } catch { /* ignore */ }
+}
+
+/**
+ * 509f: Reicht den REIN LOKAL aufgelösten Anrufer-Namen an die bereits gepostete
+ * „Verpasster Anruf"-Benachrichtigung nach (Gegenstück zu nativeSetIncomingCallerName,
+ * aber für den verpassten Anruf). Steht NIE im Push/Firebase. Die Hülle aktualisiert
+ * nur eine bereits sichtbare Verpasst-Benachrichtigung — war die App sichtbar, hat der
+ * FCM-Dienst keine gepostet und das hier ist ein No-Op (dann reicht die In-App-Liste).
+ * No-Op im Browser oder wenn die Hülle die Methode nicht kennt.
+ */
+export function nativeNotifyMissedCallCaller(name: string): void {
+  if (!name) return;
+  if (hasTauriAndroidShell()) {
+    void invokeNativePlugin<void>('notify_missed_call_caller', { name }).catch(() => {});
+    return;
+  }
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.notifyMissedCallCaller) return;
+  try { api.notifyMissedCallCaller(name); } catch { /* ignore */ }
 }
 
 /**

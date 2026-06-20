@@ -53,7 +53,24 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // die noch klingelnde Anruf-Benachrichtigung wegräumen, sonst klingelt
                 // das geschlossene/gesperrte Gerät endlos weiter. Und (440r) einem ggf.
                 // ueber dem Sperrbildschirm stehenden Anruf-Deckblatt Bescheid geben.
+                // 509f: War das Gerät am Klingeln (die native Anruf-Benachrichtigung
+                // stand, d.h. App nicht sichtbar) und der Anrufer hat aufgelegt, ohne
+                // dass angenommen wurde → das ist ein VERPASSTER Anruf. Statt nur die
+                // Klingel-Benachrichtigung wegzuräumen, eine STILLE (nicht klingelnde)
+                // „Verpasster Anruf"-Benachrichtigung posten (Aras 509: Push erst bei
+                // verpassten Anrufen). Generisch — der Name steht NIE im Push; die kurz
+                // geweckte WebView reicht ihn lokal nach. Nur wenn Push UND Anrufe an
+                // sind (gleiches Gate wie die eingehende Anruf-Benachrichtigung).
+                val wasRinging = IncomingCallNotifier.isRinging()
+                val wasVideo = IncomingCallNotifier.isVideoCall()
                 IncomingCallNotifier.cancel(applicationContext)
+                if (wasRinging
+                    && !AregolandNativePlugin.isAppVisible.get()
+                    && NotifPrefsStore.pushEnabled(applicationContext)
+                    && NotifPrefsStore.callsEnabled(applicationContext)
+                ) {
+                    MissedCallNotifier.show(applicationContext, wasVideo)
+                }
                 LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
                     Intent(ACTION_CALL_CANCELLED)
                 )
