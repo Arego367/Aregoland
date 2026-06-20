@@ -144,8 +144,8 @@ Selten, nur wenn Tester + Automat schon gruen sind:
 - **Test (Zwei-Kontext, echter Server):** `tests/call-2ctx-e2e.spec.ts`
 - **CI:** `.forgejo/workflows/call-tests.yml`
 - **State-Machine:** `src/app/lib/call-manager.ts`
-- **Nachrichten-Notif (Android):** `android/.../MessageNotifier.kt`,
-  `AregolandFirebaseMessagingService.kt`; (Web) `src/sw.ts`
+- **Nachrichten-Notif (Android):** `desktop/tauri-plugin-aregolandnative/android/.../AregolandFcmService.kt`
+  (Push-Routing/Wakeup); (Web) `src/sw.ts`
 - **Anzeige-Logik:** `src/app/hooks/use-push-routing.ts`,
   `src/app/components/settings/NotificationsTab.tsx`, `src/app/lib/quiet-hours.ts`
 - Siehe auch `docs/calls/voice-video.md`

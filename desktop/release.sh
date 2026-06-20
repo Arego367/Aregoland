@@ -4,7 +4,7 @@
 # Wird vom Forgejo-Workflow `desktop-release.yml` per SSH auf dem Aregoland-
 # Server aufgerufen oder direkt dort ausgeführt. Erzeugt die Installer der
 # gewählten Plattformen, legt einen Forgejo-Release an und hängt die Artefakte
-# als Assets an. Pattern wie `android/release-aab.sh`.
+# als Assets an. Pattern wie `desktop/android-release.sh`.
 #
 # Plattform-Auswahl (Aufgabe 375c — zunächst nur Windows):
 #   DESKTOP_PLATFORMS  Komma-Liste aus { windows, linux }. Default: windows.

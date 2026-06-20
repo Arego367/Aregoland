@@ -5,7 +5,8 @@ und gleichzeitig den lokalen Storage-Endpoint für den `aregoland-desktop`-Cloud
 (Card 10.4 PC-Wolke, Aufgabe 1227a).
 
 Seit Aufgabe 497 deckt **dieselbe** Tauri-Hülle (`src-tauri`) neben Windows/Mac/Linux auch
-**Android** ab (iOS folgt) — sie löst stückweise die alte Kotlin-Eigenbau-Hülle (`android/`) ab.
+**Android** ab (iOS folgt) — sie ist die einzige Android-Hülle (die frühere Kotlin-Eigenbau-Hülle
+`android/` ist entfernt, Aufgabe 508p).
 Desktop und Mobil teilen sich Rust-Code, Konfiguration und Werkzeugkette; pro Plattform kommen
 nur die nativen Zusatzstücke dazu. Der WebView lädt überall live `https://app.aregoland.eu`.
 
@@ -81,12 +82,11 @@ zum Sideload-Test aufs Handy (stückweise, Aras 497h). Build per SSH auf dem
 Server über `desktop/android-release.sh`: setzt `versionCode` in
 `tauri.android.conf.json` (Env `AREGOLAND_VERSION_CODE`), erzeugt `gen/android`
 frisch, baut das Icon-Set, injiziert die Release-Signierung (Keystore aus
-`secrets/keystore.env`, wie die Kotlin-Hülle) ins generierte
-`app/build.gradle.kts` und lädt das `*-universal-release.apk` hoch. Kein
-Play-Console-Auto-Upload (interne Testphase; Aras lädt selbst — Dev-Job =
-Bauen + Release). Eigener Workflow neben den Kotlin-Workflows
-(`android-internal.yml`/`android-release.yml`); die alte Kotlin-Hülle bleibt als
-Rückfall, bis die Tauri-Version am Gerät bewährt ist.
+`secrets/keystore.env`) ins generierte `app/build.gradle.kts` und lädt das
+`*-universal-release.apk` hoch. Kein Play-Console-Auto-Upload (interne
+Testphase; Aras lädt selbst — Dev-Job = Bauen + Release). Einziger
+Android-Build-Workflow ist `android-tauri-release.yml`; die frühere
+Kotlin-Eigenbau-Hülle samt ihrer Workflows ist entfernt (Aufgabe 508p).
 
 `DESKTOP_PLATFORMS` wählt die Plattformen (Komma-Liste aus `windows`, `linux`).
 Der Skript-Default ist `windows`; die beiden CI-Workflows (`desktop-release.yml`

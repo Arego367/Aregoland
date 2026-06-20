@@ -1,9 +1,10 @@
 name: Build Aregoland Android (Tauri)
 
 # Tauri-Android-Release (Aufgabe 497, Deckblatt 497 — Umzug der Android-Hülle
-# von Kotlin-Eigenbau auf die gemeinsame Tauri-Hülle). Baut das signierte APK
-# der Tauri-Android-App und hängt es an einen Forgejo-Release; Aras zieht es
-# zum Sideload-Test aufs Handy (Variante A, stückweise — Aras 497h).
+# von Kotlin-Eigenbau auf die gemeinsame Tauri-Hülle; die alte Kotlin-Hülle ist
+# inzwischen entfernt, Aufgabe 508p). Baut das signierte APK/AAB der
+# Tauri-Android-App und hängt es an einen Forgejo-Release; Aras lädt das AAB in
+# die Play Console hoch bzw. zieht das APK zum Sideload-Test aufs Handy.
 #
 # Trigger:
 #   - workflow_dispatch        (manuell aus der Forgejo-UI, mit version_code-Eingabe)
@@ -14,10 +15,9 @@ name: Build Aregoland Android (Tauri)
 # Release-Keystore — Server-Setup Aufgabe 497l). Kein Play-Console-Upload
 # (interne Testphase; Aras lädt selbst, Dev-Job = Bauen + Release).
 #
-# Eigener Workflow neben android-internal.yml/android-release.yml (Kotlin): die
-# alte Hülle bleibt als Rückfall bestehen, bis die Tauri-Version am Gerät
-# bewährt ist. Kein Push-Auto-Trigger auf android/** — Tauri-Builds startet man
-# bewusst per Tag/Dispatch, solange stückweise getestet wird.
+# Einziger Android-Build-Workflow (die früheren Kotlin-Workflows
+# android-internal.yml/android-release.yml sind mit der alten Hülle entfernt,
+# Aufgabe 508p). Tauri-Builds startet man bewusst per Tag/Dispatch.
 on:
   workflow_dispatch:
     inputs:

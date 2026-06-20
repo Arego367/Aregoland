@@ -8,11 +8,11 @@ name: Build Aregoland Desktop (Linux + Windows)
 #   - workflow_dispatch  (manuell aus der Forgejo-UI)
 #   - push auf tags desktop-v*
 #
-# Pattern wie android-release.yml: Action-Runner ist nur SSH-Proxy, der
+# Pattern wie android-tauri-release.yml: Action-Runner ist nur SSH-Proxy, der
 # eigentliche Build läuft auf dem Aregoland-Server (Rust-Toolchain, Tauri-
 # CLI, cargo-xwin sind dort vor-installiert — siehe desktop/release.sh).
 # Das Skript lädt die Artefakte direkt zum Forgejo-Release via API hoch
-# (analog android/release-aab.sh).
+# (analog desktop/android-release.sh).
 on:
   workflow_dispatch:
   push:

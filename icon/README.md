@@ -17,10 +17,9 @@ Hier liegen die Quell-Dateien fuer das Aregoland-Logo und das App-Icon.
 
 ## Wer rendert daraus die App-Icons?
 
-Der Developer-Agent uebernimmt die Quellen hier und baut die App-Icons in:
-
-- `android/app/src/main/res/mipmap-*/` — alle Android-Aufloesungen
-- `android/app/src/main/res/drawable/ic_launcher_foreground.xml` — adaptiver Vordergrund
-- `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` — adaptive-icon-Definition
-
-Spaeter auch fuer iOS und Desktop-Builds.
+Der Developer-Agent uebernimmt die Quellen hier und legt das App-Icon der
+Tauri-Hülle unter `desktop/src-tauri/icons/` ab (`32x32.png`, `128x128.png`,
+`128x128@2x.png`, `icon.icns`, `icon.ico`; Referenz in
+`desktop/src-tauri/tauri.conf.json`). Beim Android-/Desktop-Build erzeugt
+`cargo tauri android init` daraus die plattform-spezifischen Auflösungen
+(mipmap/adaptive-icon) im generierten, nicht eingecheckten `gen/`-Projekt.

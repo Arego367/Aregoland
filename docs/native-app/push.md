@@ -6,10 +6,9 @@ Hintergrund Inbox/P2P-Verbindung neu pruefen kann. Aregoland sendet keine
 Nachrichteninhalte ueber Push — Push ist reines Wakeup-Signal (P2P-Prinzip).
 
 ## Status
-`live` — Firebase-Projekt `aregoland-3c3f3` aktiv. Beide Geheimnisse
-liegen auf dem Aregoland-Server, das `com.google.gms.google-services`-Plugin
-ist im Release-Build aktiv (siehe Forgejo-Release `v0.1.1`), Signaling-Server
-laedt den Service-Account beim Boot.
+`live` — Firebase-Projekt `aregoland-3c3f3` aktiv. Android-Seite jetzt in der
+Tauri-Hülle (Tauri-Plugin `desktop/tauri-plugin-aregolandnative/`); der
+Signaling-Server laedt den Service-Account beim Boot.
 
 ## Bestandteile
 
@@ -22,52 +21,54 @@ laedt den Service-Account beim Boot.
   `[fcm] kein Service-Account ... — FCM-Wakeups deaktiviert` (Fallback).
 - APNs-Pfad parallel via HTTP/2 + JWT (unveraendert).
 
-### Android-Hülle
-- Dependency: `com.google.firebase:firebase-messaging-ktx` ueber
-  `firebase-bom:33.7.0` (`android/app/build.gradle`).
-- `com.google.gms.google-services`-Plugin nur aktiv wenn
-  `android/app/google-services.json` lokal vorliegt
-  (`buildConfigField FCM_AVAILABLE` reflektiert das auch zur Laufzeit).
-- `AregolandFirebaseMessagingService`
+### Android-Hülle (Tauri-Plugin)
+Code in `desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/`.
+- `AregolandFcmService.kt` (`FirebaseMessagingService`, im Plugin-Manifest als
+  `com.google.firebase.MESSAGING_EVENT`-Service registriert, per Manifest-Merge
+  ins generierte `gen/android` gezogen):
   — `onNewToken`: persistiert Token in `PushTokenStore` (SharedPreferences) +
     LocalBroadcast `ACTION_NEW_TOKEN`.
-  — `onMessageReceived` ohne Notification-Payload (= stiller Wakeup):
-    LocalBroadcast `ACTION_WAKEUP` mit Daten als JSON.
-  — `onMessageReceived` mit Notification-Payload (= sichtbarer Push):
-    `NotificationCompat`-Notification (Channel `aregoland_default`).
-    Click oeffnet `MainActivity` mit Daten als Intent-Extras.
-- `MainActivity`
-  — installiert `NativeBridge` als JavaScript-Interface `AregoNative`.
-  — registriert `LocalBroadcastReceiver` und dispatcht CustomEvents in
-    die WebView.
-  — verarbeitet Notification-Click-Extras und dispatcht
-    `aregolandnative:notification-clicked`.
+  — `onMessageReceived`: liest Routing-Metadaten aus `remoteMessage.data`
+    (inhaltslos — KEINE Nachrichten/Namen). Bei `_t=call` und nicht sichtbarer
+    App: native Anruf-Benachrichtigung via `IncomingCallNotifier` (gegated über
+    `NotifPrefsStore`). Bei `_t=callcancel`: ggf. stille Verpasst-Benachrichtigung
+    via `MissedCallNotifier`, Klingeln wegraeumen. In allen Faellen zusaetzlich
+    stiller Wakeup als LocalBroadcast `ACTION_WAKEUP` (Payload als JSON).
+- `AregolandNativePlugin.kt` hoert auf die LocalBroadcasts und feuert die
+  Plugin-Events (`fcmTokenChanged`, `pushWakeup`) ueber Tauris Plugin-Event-Kanal
+  an die WebView — der Dienst bleibt von der (ggf. nicht lebenden) WebView entkoppelt.
 
-### WebView ↔ Native
-- `window.AregoNative.getShellInfo()` — JSON mit `platform`,
-  `applicationId`, `versionName`, `fcmAvailable`.
-- `window.AregoNative.getFcmToken()` — letzter Token oder leerer String;
-  stoesst zugleich Async-Refresh an.
-- Native Events am window:
-  - `aregolandnative:fcm-token-changed` — `{ token: string }`
-  - `aregolandnative:push-wakeup` — `{ ...data }`
-  - `aregolandnative:notification-clicked` — `{ ...data }`
+### WebView ↔ Native (Tauri-IPC)
+Brücke ueber Tauri-IPC (`plugin:aregolandnative|<command>`), nicht mehr das
+synchrone `window.AregoNative`-JS-Interface (das bleibt nur als Fallback fuer die
+entfernte Kotlin-Hülle im Code stehen).
+- `shell_info` (gecacht via `initNativeBridge()`) — `platform`, `applicationId`,
+  `versionName`, `versionCode`, `fcmAvailable`.
+- `get_fcm_token` — letzter Token oder null; stoesst Async-Refresh an.
+- Plugin-Events → window-CustomEvents (1:1 gespiegelt in `bridge.ts`):
+  - `fcmTokenChanged` → `aregolandnative:fcm-token-changed` `{ token }`
+  - `pushWakeup` → `aregolandnative:push-wakeup` `{ ...data }`
 
 ### Web-Adapter
 - `src/app/lib/native/bridge.ts` — typisierte Helfer
-  (`getShellInfo`, `isNativeShell`, `getNativeFcmToken`,
-  `setupNativePushRegistration`).
+  (`initNativeBridge`, `getShellInfo`, `isNativeShell`, `getNativeFcmToken`,
+  `setupNativePushRegistration`). Routet zwischen Tauri-Android-Plugin und dem
+  alten `window.AregoNative`-Fallback (`hasTauriAndroidShell()`).
 - `setupNativePushRegistration(identity)` ruft beim Login einmal den
   initialen Token ab und hoert auf `aregolandnative:fcm-token-changed`.
   Registrierung ueber existierenden `registerPushToken` (ECDSA-signiert)
   in `src/app/lib/signal/push-wakeup.ts`.
-- Hook: `src/app/App.tsx` (useEffect auf `identity?.aregolandId`),
-  No-Op im Browser oder ohne FCM.
+- Hook: `src/app/App.tsx`, No-Op im Browser oder ohne FCM.
 
-## Geheimnisse — nicht im Repo
-- `android/app/google-services.json` — in `android/.gitignore`.
-  Vorlage: `google-services.json.example`.
-- Service-Account-JSON fuer den Server — auf das data-Volume gemountet,
+## Firebase-Config & Geheimnisse
+- **Android-Firebase-Config:** statisch im Plugin als String-Ressourcen
+  (`desktop/tauri-plugin-aregolandnative/android/src/main/res/values/aregoland_firebase.xml`
+  — `google_app_id`, `gcm_defaultSenderId`, `google_api_key`, `project_id`).
+  KEINE `google-services.json` und KEIN `com.google.gms.google-services`-Gradle-
+  Plugin mehr noetig: Androids `FirebaseInitProvider` (aus der firebase-messaging-
+  AAR, per Manifest-Merge registriert) initialisiert den Default-`FirebaseApp` aus
+  genau diesen Ressourcen. Kein Geheimnis — dieselben Werte stecken in jeder APK.
+- **Service-Account-JSON fuer den Server** — auf das data-Volume gemountet,
   separat per scp / Secret-Volume verteilt.
 - **Datei-Eigentuemer** im Container: `signaling-server/data/fcm-service-account.json`
   muss UID 1000 (`node`-User im Container) gehoeren, sonst EACCES beim Start.
@@ -76,14 +77,14 @@ laedt den Service-Account beim Boot.
 ## Bootstrap-Schritte (einmalig durchgefuehrt)
 1. Firebase-Projekt anlegen (Firebase-Console). — Projekt `aregoland-3c3f3`.
 2. Android-App im Projekt registrieren mit Package-Name `eu.aregoland.app`.
-3. `google-services.json` herunterladen und nach
-   `android/app/google-services.json` legen.
+3. Firebase-Config-Werte in `res/values/aregoland_firebase.xml` des Plugins
+   hinterlegen (statt `google-services.json`).
 4. Service-Account erstellen → JSON nach
    `/root/Aregoland/signaling-server/data/fcm-service-account.json`.
    Eigentuemer auf UID 1000 setzen (`chown 1000:1000`).
 5. Signaling-Server neu starten (`./restart-signaling.sh`) — Boot-Log
    muss `[fcm] Service-Account geladen` zeigen.
-6. AAB neu bauen + Forgejo-Release: `cd android && ./release-aab.sh`.
+6. Android-Release bauen (siehe [build-pipeline.md](build-pipeline.md)).
 
 ## Abhaengigkeiten
 - Nutzt: [architecture](architecture.md) (native Hülle), Web-Adapter im
