@@ -42,7 +42,19 @@ import {
   pruneFolderProviderSecrets,
   readFolderProviderSecrets,
   folderProviderSecretId,
+  getFolderProviderSecret,
 } from '@/app/lib/cloud-folder-secret-sync';
+// 524ay Wiring — Datei-Bytes wandern direkt Gerät↔Speicher (kein Server-Byte-
+// Proxy): die Eigenbau-StorageAdapter (S3-SigV4 / WebDAV / Google-Drive-PKCE)
+// plus der wiederaufnehmbare, gedrosselte Transfer-Motor. Der Server-Proxy
+// bleibt als graceful Fallback, bis A6b/524ak ihn löscht.
+import {
+  resolveStorageAdapter,
+  isDirectTransferSupported,
+  StorageAdapterError,
+  type StorageAdapter,
+} from '@/app/lib/cloud-storage-adapter';
+import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -1023,15 +1035,85 @@ function isProviderFullStatus(status: number): boolean {
   return status === 507 || status === 413;
 }
 
+// ── 524ay: Direkt-Transfer-Adapter aus dem CLIENT-State auflösen ────────────
+//
+// Baut für (folderId, position, provider) einen Eigenbau-StorageAdapter aus dem
+// client-seitig gehaltenen Provider-Config (providerAccountRef-Index, gespiegelt
+// aus dem MASKIERTEN Server-Response — endpoint/bucket/accessKey/url/username)
+// plus den NUR lokal/P2P gehaltenen Geheimnissen (cloud-folder-secret-sync:
+// secretKey/password — NIE am Server). Fehlt etwas, ist der Provider nicht
+// direkt-fähig (sftp/onedrive) oder die Config unvollständig (resolve wirft),
+// kommt null → der Aufrufer fällt graceful auf den Server-Proxy zurück (bis
+// A6b/524ak den Proxy löscht). Kein Server-Kontakt für die Geheimnisse.
+function buildFolderDirectAdapter(folderId: string, position: number, provider: string): StorageAdapter | null {
+  if (!isDirectTransferSupported(provider)) return null;
+  const ref = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', `${folderId}:${position}`);
+  const baseConfig = (ref?.config && typeof ref.config === 'object') ? (ref.config as Record<string, unknown>) : {};
+  const secrets = getFolderProviderSecret(folderId, position) ?? {};
+  try {
+    return resolveStorageAdapter(provider, { ...baseConfig, ...secrets });
+  } catch {
+    // z.B. unvollständige S3-Config (Geheimnis noch nicht synct) → Server-Weg.
+    return null;
+  }
+}
+
+// Der Download kennt nur den Provider (aus der Datei-Zeile), nicht die Position
+// in der Kette. Über alle providerAccountRef-Positionen des Ordners die erste
+// passende Provider-Position nehmen, deren Adapter sich auflösen lässt.
+function buildFolderDirectAdapterByProvider(folderId: string, provider: string): StorageAdapter | null {
+  if (!isDirectTransferSupported(provider)) return null;
+  const prefix = `${folderId}:`;
+  for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
+    if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
+    const position = Number(r.id.slice(prefix.length));
+    if (!Number.isFinite(position)) continue;
+    const adapter = buildFolderDirectAdapter(folderId, position, provider);
+    if (adapter) return adapter;
+  }
+  return null;
+}
+
 export async function uploadBlobWithChain(
   candidates: UploadCandidate[],
   blob: Blob,
   contentType: string,
   crossDevice?: CrossDeviceBridgeContext,
+  // 524ay: Ordner-Kontext für den Direkt-Transfer. Vorhanden → der Client
+  // versucht pro Kandidat zuerst die Direkt-Übertragung (kein Server-Byte-Proxy)
+  // und fällt nur bei fehlendem Adapter / Fehler auf den Server-Weg zurück.
+  directCtx?: { folderId: string },
 ): Promise<{ provider: string; storage_key: string }> {
   if (!candidates.length) throw new Error('upload chain leer');
   let lastErr: unknown = null;
   for (const candidate of candidates) {
+    // 524ay: Direkt-Übertragung Gerät→Speicher, wenn der Anbieter direkt-fähig
+    // ist und der Client Config+Geheimnis hat. Bei Provider-voll geht es zum
+    // nächsten Kandidaten (der Server-PUT zum selben vollen Provider wäre auch
+    // voll); bei anderen Fehlern fällt es auf den Server-Weg DIESES Kandidaten.
+    if (directCtx) {
+      const adapter = buildFolderDirectAdapter(directCtx.folderId, candidate.position, candidate.provider);
+      if (adapter) {
+        try {
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          await uploadFile(adapter, candidate.storage_key, bytes, {
+            contentType,
+            rateBytesPerSec: getUploadRateLimitBytesPerSec(),
+            transferId: candidate.storage_key,
+          });
+          return { provider: candidate.provider, storage_key: candidate.storage_key };
+        } catch (err) {
+          if (err instanceof StorageAdapterError && isProviderFullStatus(err.status ?? 0)) {
+            console.warn(`[Cloud-524ay] Direkt-Provider ${candidate.provider} voll (HTTP ${err.status}) — nächster Kandidat`);
+            lastErr = err;
+            continue;
+          }
+          console.warn(`[Cloud-524ay] Direkt-Upload ${candidate.provider} fehlgeschlagen, Server-Fallback:`, err);
+          lastErr = err;
+          // Fall-through auf den heutigen Server-/Bridge-Weg dieses Kandidaten.
+        }
+      }
+    }
     try {
       // 1227a: Aregoland-Desktop-Adapter — Server liefert `tauri-bridge:<key>`
       // als upload_url. In Tauri-Kontext schreiben wir lokal über die Bridge.
@@ -1145,6 +1227,38 @@ export async function getDownloadDescriptor(owner: string, fileId: string): Prom
 export async function getDownloadUrl(owner: string, fileId: string): Promise<string> {
   const descr = await getDownloadDescriptor(owner, fileId);
   return descr.url;
+}
+
+/**
+ * 524ay: Direkt-Download Gerät←Speicher (kein Server-Byte-Proxy), wenn der
+ * Anbieter direkt-fähig ist und der Client Config+Geheimnis hat. Liefert den
+ * verschlüsselten Blob oder `null`, wenn kein Direkt-Adapter da ist ODER die
+ * Direkt-Übertragung scheitert — der Aufrufer nimmt dann den Server-Weg
+ * (getDownloadDescriptor + fetchCloudBlob). Cross-Owner-Kopien (source_space_id)
+ * sind ausgenommen: ihre Bytes liegen in der Haus-Wolke, deren Geheimnisse hier
+ * nicht client-seitig vorliegen.
+ */
+export async function fetchFolderBlobDirect(
+  folderId: string,
+  provider: string,
+  storageKey: string,
+  mimeType: string,
+  opts?: { size?: number; signal?: AbortSignal },
+): Promise<Blob | null> {
+  const adapter = buildFolderDirectAdapterByProvider(folderId, provider);
+  if (!adapter) return null;
+  try {
+    const bytes = await downloadFile(adapter, storageKey, { size: opts?.size, signal: opts?.signal });
+    // Frische, nicht-geteilte ArrayBuffer-Kopie (Blob akzeptiert keinen
+    // Uint8Array<ArrayBufferLike> unter strict lib; eine Kopie ist auf dem
+    // Download-Pfad vernachlässigbar).
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return new Blob([copy.buffer as ArrayBuffer], { type: mimeType });
+  } catch (err) {
+    console.warn(`[Cloud-524ay] Direkt-Download ${provider} fehlgeschlagen, Server-Fallback:`, err);
+    return null;
+  }
 }
 
 export async function deleteFile(signingKey: SigningKey, owner: string, fileId: string): Promise<void> {

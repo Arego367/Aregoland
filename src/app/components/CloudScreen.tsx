@@ -38,6 +38,7 @@ import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/i
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
   getUploadUrl, commitFile, getDownloadDescriptor, deleteFile, uploadBlobWithChain, fetchCloudBlob,
+  fetchFolderBlobDirect,
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   setFolderBookmarkMode, createFileBookmark,
   listFileReplicas, reportFileReplica,
@@ -562,6 +563,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         'application/octet-stream',
         // 1227c: Cross-Device-Kontext für aregoland-desktop-Chain-Einträge.
         signingKey ? { signingKey, requester: owner } : undefined,
+        // 524ay: Direkt-Transfer-Kontext (Ordner) — Gerät→Speicher ohne Server-Proxy.
+        { folderId: currentParentId },
       );
       await commitFile(signingKey, owner, {
         file_id: upload.file_id,
@@ -622,6 +625,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (file.external_url) throw new Error('cloud_bookmark_no_blob');
     let encrypted: Blob | null = await getCachedFile(file.id);
     const cacheHit = encrypted !== null;
+    if (!encrypted && !file.source_space_id) {
+      // 524ay: zuerst Direkt-Download Gerät←Speicher (kein Server-Byte-Proxy),
+      // wenn der Anbieter direkt-fähig ist und der Client Config+Geheimnis hat.
+      // null = kein Direkt-Adapter / Direktweg gescheitert → Server-Weg unten.
+      encrypted = await fetchFolderBlobDirect(
+        file.folder_id, file.storage_provider, file.storage_key,
+        'application/octet-stream', { size: file.size_bytes },
+      );
+    }
     if (!encrypted) {
       // 1227c: Download-Descriptor liefert Bridge-Token für Cross-Device-Pfad
       // zum Aregoland-Desktop. `fetchCloudBlob` nutzt es, wenn der Marker
@@ -787,6 +799,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       const result = await uploadBlobWithChain(
         candidates, encrypted, 'application/octet-stream',
         signingKey ? { signingKey, requester: owner } : undefined,
+        // 524ay: Direkt-Transfer-Kontext (Ordner der Ziel-Datei).
+        { folderId: versionsTarget.folder_id },
       );
       const updated = await commitFileVersion(signingKey, owner, {
         file_id: versionsTarget.id,

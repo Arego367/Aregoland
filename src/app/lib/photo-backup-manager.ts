@@ -168,6 +168,8 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
     encrypted,
     'application/octet-stream',
     { signingKey: signing, requester: deviceId },
+    // 524ay: Direkt-Transfer-Kontext (Aufnahmen-Ordner) — Gerät→Speicher direkt.
+    { folderId },
   );
 
   // 5) Metadaten committen.
