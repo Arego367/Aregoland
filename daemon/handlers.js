@@ -26,6 +26,8 @@ const IGNORED_TYPES = new Set([
   'pay_update',
 ]);
 
+import { issueLiveKitToken } from './livekit-token.js';
+
 const CALL_ROSTER_KIND = 'call';
 
 function readCallRoster(store, spaceId) {
@@ -38,18 +40,73 @@ function writeCallRoster(store, spaceId, roster) {
   store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
 }
 
-export function createHandlers({ store, storage, log }) {
+export function createHandlers({ store, storage, log, livekit = null }) {
   return {
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
      * Handler die Nachricht verarbeitet hat, false wenn ignoriert.
+     *
+     * `send(obj)` reicht eine Antwort zurück über die Knoten-WS an den Server
+     * (der sie an den anfragenden Client relayt). Optional — Tests rufen
+     * `dispatch(msg)` ohne send.
      */
-    async dispatch(msg) {
+    async dispatch(msg, send = null) {
       const type = String(msg.type ?? '');
       if (!type) return false;
 
       // Knoten-Auth-Antworten landen separat im WS-Client; hier nichts tun.
       if (type === 'node_auth_ok' || type === 'node_auth_error') return false;
+
+      // SFU-Token-Anfrage (Aufgabe 529): Ein Client will ab dem Mesh→SFU-
+      // Übergang über die SFU DIESES Knotens joinen. Der Server hat den
+      // Anfrager bereits authentifiziert + die Call-ACL geprüft und relayt die
+      // Anfrage hierher (mit der verifizierten `identity`/`fromId`). Der Daemon
+      // stellt das LiveKit-Zugangs-Token lokal aus (Eigenbau, kein Media über
+      // fremde Server) und schickt es per `send` zurück; der Server routet die
+      // Antwort per `targetId` an den Anfrager. Ohne konfigurierte SFU
+      // (`livekit` null) antwortet der Knoten mit einer Absage.
+      if (type === 'space_call_sfu_token_request') {
+        const spaceId = String(msg.spaceId ?? msg.space_id ?? msg.room ?? '');
+        const identity = String(msg.identity ?? msg.fromId ?? msg.deviceId ?? '');
+        const requestId = msg.requestId ?? null;
+        const room = `space-call:${spaceId}`;
+        if (!send) return true;
+        if (!livekit) {
+          send({ type: 'space_call_sfu_token', spaceId, targetId: identity, requestId, error: 'sfu_unavailable' });
+          return true;
+        }
+        // Defense-in-Depth: fehlende spaceId/identity nie auf einen Sammel-Room
+        // mappen. Der Server muss `identity` verifiziert stempeln (siehe
+        // Vorbedingung des Server-Folge-Schritts), aber der Daemon weist
+        // strukturell unvollständige Anfragen selbst ab.
+        if (!spaceId || !identity) {
+          send({ type: 'space_call_sfu_token', spaceId, targetId: identity, requestId, error: 'identity_missing' });
+          return true;
+        }
+        try {
+          const token = issueLiveKitToken({
+            apiKey: livekit.apiKey,
+            apiSecret: livekit.apiSecret,
+            identity,
+            room,
+            ttlSeconds: livekit.tokenTtlSeconds,
+          });
+          send({
+            type: 'space_call_sfu_token',
+            spaceId,
+            targetId: identity,
+            requestId,
+            url: livekit.url,
+            room,
+            token,
+          });
+          log(`[handlers] SFU-Token ausgestellt für ${identity} @ ${room}`);
+        } catch (err) {
+          log(`[handlers] SFU-Token-Fehler: ${err.message}`);
+          send({ type: 'space_call_sfu_token', spaceId, targetId: identity, requestId, error: 'token_failed' });
+        }
+        return true;
+      }
 
       if (IGNORED_TYPES.has(type)) {
         return false;

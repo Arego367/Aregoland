@@ -38,5 +38,29 @@ export function loadConfig() {
     accessKey: process.env.S3_ACCESS_KEY ?? null,
     secretKey: process.env.S3_SECRET_KEY ?? null,
   };
-  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage };
+  // LiveKit-SFU auf dem EIGENEN Knoten (Aufgabe 528i/529). Der Operator hostet
+  // den `livekit/livekit-server`-Container mit auf demselben Haus-Knoten
+  // (docker-compose.yml). Ist `LIVEKIT_URL` gesetzt, kann dieser Knoten
+  // Gruppen-Video per SFU bedienen: der Daemon stellt die Zugangs-Token aus
+  // (Eigenbau, livekit-token.js), der Media-Pfad läuft E2E-verschlüsselt über
+  // den lokalen Container. Fehlt die URL, bleibt der Knoten reiner Mesh-Replay-
+  // Puffer (kein SFU-Angebot). `url` ist die ÖFFENTLICHE wss-Adresse, die die
+  // Clients erreichen; `apiKey`/`apiSecret` teilt der Daemon mit der
+  // livekit.yaml des Containers.
+  const lkUrl = process.env.LIVEKIT_URL ?? null;
+  const livekit = lkUrl
+    ? {
+        url: lkUrl.replace(/\/+$/, ''),
+        apiKey: requireEnv('LIVEKIT_API_KEY'),
+        apiSecret: requireEnv('LIVEKIT_API_SECRET'),
+        // Ab dieser Teilnehmerzahl wechselt ein Call vom 8er-Mesh auf die SFU
+        // dieses Knotens (Übergang Mesh→SFU). Default 6: Mesh bleibt für kleine
+        // Calls (2–6) verlustfrei P2P, ab dem 7. Teilnehmer übernimmt die SFU,
+        // bevor das Mesh bei 8–10 in der Qualität abrauscht.
+        sfuThreshold: Math.max(2, Number(process.env.LIVEKIT_SFU_THRESHOLD ?? 6)),
+        // Token-Gültigkeit (Default 6 h — deckt lange Konferenzen ab).
+        tokenTtlSeconds: Math.max(60, Number(process.env.LIVEKIT_TOKEN_TTL_SECONDS ?? 21600)),
+      }
+    : null;
+  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit };
 }

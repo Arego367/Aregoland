@@ -1,0 +1,27 @@
+# LiveKit-SFU auf dem eigenen Aregoland-Haus-Knoten (Aufgabe 529).
+#
+# WICHTIG: Das Secret unter `keys:` MUSS exakt dem LIVEKIT_API_SECRET in der
+# .env des docker-compose entsprechen — Daemon und SFU teilen es lokal, damit
+# der Daemon gültige Zugangs-Token ausstellen kann. Secret erzeugen:
+#   openssl rand -base64 32
+
+port: 7880
+
+rtc:
+  port_range_start: 7881
+  port_range_end: 7881
+  use_external_ip: true
+  # Hinter NAT (Heim-Knoten): öffentliche IP eintragen + Port-Forwarding 7880/7881.
+  # node_ip: 203.0.113.50
+
+keys:
+  # Format: <api_key>: <api_secret> — api_key muss LIVEKIT_API_KEY entsprechen
+  # (Default 'aregoland'), das Secret dem LIVEKIT_API_SECRET.
+  aregoland: DEIN_GEHEIMER_API_SECRET_HIER
+
+# Datenschutz: minimal loggen, KEINE Teilnehmer-/IP-/Inhalts-Logs.
+logging:
+  level: warn
+
+# Recording/Egress NICHT aktivieren — der Knoten soll Medien nur durchreichen,
+# nie aufzeichnen. (E2EE würde Aufzeichnung ohnehin nur als Ciphertext liefern.)

@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node index.js",
     "smoke": "node smoke.mjs",
-    "smoke:call": "node handlers-call.smoke.mjs"
+    "smoke:call": "node handlers-call.smoke.mjs",
+    "smoke:livekit": "node livekit-token.smoke.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1025.0",

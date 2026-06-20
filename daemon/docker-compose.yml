@@ -1,0 +1,50 @@
+# Aregoland Haus-Knoten — Daemon + eigener LiveKit-SFU (Aufgabe 528i/529).
+#
+# Souveränität (Eiserne Regel): Die SFU für Gruppen-Video läuft auf dem EIGENEN
+# Haus-Knoten — genau hier, neben dem Daemon. Kein Media-Pfad über einen fremden
+# oder zentralen Server. Der Daemon stellt die Zugangs-Token lokal aus (Eigenbau,
+# livekit-token.js), der `livekit`-Container verteilt die (E2E-verschlüsselten)
+# Audio/Video-Frames und sieht dabei nur Ciphertext.
+#
+# Schnellstart:
+#   1. .env anlegen (siehe unten) — Server-URL + ein gemeinsames API-Secret.
+#   2. livekit.yaml: dasselbe Secret unter `keys:` eintragen.
+#   3. docker compose up -d
+#   4. Pairing-Token aus dem Daemon-Log in der App eingeben (Haus → Knoten).
+#
+# .env (Beispiel):
+#   AREGOLAND_SERVER_URL=https://aregoland.de
+#   LIVEKIT_URL=wss://knoten.deine-domain.de         # öffentliche SFU-Adresse
+#   LIVEKIT_API_KEY=aregoland
+#   LIVEKIT_API_SECRET=<openssl rand -base64 32>     # MUSS = keys-Wert in livekit.yaml
+#   LIVEKIT_SFU_THRESHOLD=6                           # Mesh→SFU ab 7 Teilnehmern
+
+services:
+  daemon:
+    build: .
+    restart: unless-stopped
+    environment:
+      AREGOLAND_SERVER_URL: ${AREGOLAND_SERVER_URL}
+      LIVEKIT_URL: ${LIVEKIT_URL}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-aregoland}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      LIVEKIT_SFU_THRESHOLD: ${LIVEKIT_SFU_THRESHOLD:-6}
+      DAEMON_LABEL: ${DAEMON_LABEL:-}
+    volumes:
+      - daemon-data:/home/node/app/data
+    depends_on:
+      - livekit
+
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    ports:
+      - "7880:7880"        # HTTP/WebSocket-API (hinter TLS-Proxy auf LIVEKIT_URL)
+      - "7881:7881/tcp"     # WebRTC RTC (TCP)
+      - "7881:7881/udp"     # WebRTC RTC (UDP)
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    command: ["--config", "/etc/livekit.yaml"]
+
+volumes:
+  daemon-data:

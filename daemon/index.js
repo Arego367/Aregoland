@@ -12,8 +12,12 @@
 //      in scoped_rooms beitreten, Handler-Stack hochfahren.
 //   6. SIGINT/SIGTERM → sauberer Shutdown.
 //
-// Kein UI, keine Audio/Video-Pfade, keine privaten 1:1-Sessions. Anrufe
-// werden im Handler-Stack strukturell ignoriert (kein Pfad zur Verarbeitung).
+// Kein UI, keine privaten 1:1-Sessions. Der Daemon verarbeitet selbst keine
+// Audio/Video-Frames: Klein-Calls laufen Mesh-only P2P, und ab dem Mesh→SFU-
+// Übergang (Aufgabe 529) übernimmt ein mit-gehosteter LiveKit-SFU-Container die
+// Medien-Verteilung — E2E-verschlüsselt, der Container sieht nur Ciphertext.
+// Der Daemon ist dabei nur die Steuer-Ebene: er stellt die SFU-Zugangs-Token
+// aus (Eigenbau, livekit-token.js) und meldet die SFU-Adresse beim Pairing.
 
 import { loadConfig } from './config.js';
 import { loadOrCreateIdentity } from './identity.js';
@@ -54,7 +58,11 @@ async function main() {
   const storage = createStorageAdapter(cfg.storage, log);
   await storage.testConnection();
 
-  const handlers = createHandlers({ store, storage, log });
+  if (cfg.livekit) {
+    log(`[daemon] SFU aktiv — LiveKit-URL ${cfg.livekit.url}, Mesh→SFU ab ${cfg.livekit.sfuThreshold} Teilnehmern`);
+  }
+
+  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit });
 
   const wsClient = createWsClient({
     wsUrl: cfg.wsUrl,
@@ -63,6 +71,7 @@ async function main() {
     handlers,
     reconnectDelayMs: cfg.reconnectDelayMs,
     log,
+    livekit: cfg.livekit,
   });
   wsClient.start();
 
