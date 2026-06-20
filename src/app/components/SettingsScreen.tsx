@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive, Palette } from "lucide-react";
+import { Bell, Shield, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -12,7 +12,6 @@ import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 import { moduleColor } from "@/app/lib/module-colors";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
-import ThemeTab from "./settings/ThemeTab";
 import AppLockTab from "./settings/AppLockTab";
 import NotificationsTab from "./settings/NotificationsTab";
 import StartScreenSettingsTab from "./settings/StartScreenSettingsTab";
@@ -42,7 +41,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "theme" | "privacy" | "appLock" | "family" | "notifications" | "fsk" | "profiles" | "module" | "startScreen" | "backup">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "family" | "notifications" | "fsk" | "profiles" | "module" | "startScreen" | "backup">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -96,7 +95,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
     onOpenSearch: openSearchFromSub,
   };
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "theme") return <ThemeTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "startScreen") return <StartScreenSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} onResetAccount={onResetAccount} {...subHeaderProps} />;
@@ -227,7 +225,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           )}
 
           {/* Gruppe 3: App */}
-          {groupVisible([t('settings.appSettings'), t('settings.themeTitle'), t('settings.notifications'), t('startScreen.tabTitle'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
+          {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('startScreen.tabTitle'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
             <SettingsCard padding="none">
@@ -236,14 +234,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                   onClick={() => setActiveSubmenu("app")}
                   icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Smartphone size={20} aria-hidden="true" /></div>}
                   label={t('settings.appSettings')}
-                />
-              )}
-
-              {rowVisible(t('settings.themeTitle')) && (
-                <ListRow
-                  onClick={() => setActiveSubmenu("theme")}
-                  icon={<div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet"><Palette size={20} aria-hidden="true" /></div>}
-                  label={t('settings.themeTitle')}
                 />
               )}
 

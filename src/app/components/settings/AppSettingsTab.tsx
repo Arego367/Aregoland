@@ -9,6 +9,7 @@ import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
+import { ThemeSettingsSections } from "./ThemeTab";
 import {
   isDesktopShell,
   getShellVersion,
@@ -22,11 +23,17 @@ import {
 } from "@/app/lib/desktop-updater";
 
 // Struktur A (0 App Modul.md 0.1.5, Aufgabe 510e): EINE Liste aus
-// `CollapsibleSection variant="card"` — Sprache (teal) und, nur in der
-// Desktop-Hülle, Update (blau). Referenz ist die Menschen-Einstellungsseite.
-// Vorher: eigener `SettingsDropdown` mit Buchstaben-Suche und eine
-// `SettingsCard` mit Hand-Layout. Beide durch kanonische Bausteine ersetzt.
-type SectionKey = "lang" | "desktop" | null;
+// `CollapsibleSection variant="card"` — Sprache (teal), dann Farben & Darstellung
+// (510b, via `ThemeSettingsSections`) und, nur in der Desktop-Hülle, Update (blau).
+// Referenz ist die Menschen-Einstellungsseite. Vorher: eigener `SettingsDropdown`
+// mit Buchstaben-Suche und eine `SettingsCard` mit Hand-Layout — beide ersetzt.
+//
+// Aufgabe 513b: „Farben & Darstellung" war eine eigene Top-Level-Seite (ThemeTab)
+// und ist nun hier einsortiert — App-weites Aussehen gehört unter App-Einstellungen.
+// Der Akkordeon-Zustand ist seitenweit geteilt (`openSection`): Sprache, alle
+// Darstellungs-Karten und Update teilen sich „nur eine Karte offen". Schlüssel
+// sind app-weit eindeutige Strings.
+type SectionKey = string | null;
 
 /**
  * Aufgabe 493 — Selbst-Updater der Desktop-Hülle. Rendert NUR in der
@@ -229,6 +236,11 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
               </div>
             </div>
           </CollapsibleSection>
+
+          {/* Farben & Darstellung (513b) — Hell/Dunkel, Themes, Teilen, Bewegung
+              u.a. Eigene Kartenliste aus ThemeTab, hier in die App-Einstellungen
+              eingehängt; teilt sich den Akkordeon-Zustand der Seite. */}
+          <ThemeSettingsSections openSection={openSection} onToggle={toggleSection} />
 
           {/* Aufgabe 493: Selbst-Updater nur in der Desktop-Hülle (Tauri). */}
           {isDesktopShell() && (
