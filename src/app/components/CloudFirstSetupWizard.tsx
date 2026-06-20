@@ -27,6 +27,11 @@ import {
   getOAuthConfig, rememberPendingOAuth, startOAuthFlow,
   type OAuthConfig,
 } from '@/app/lib/cloud-provider-api';
+import {
+  isGoogleDrivePkceReady, getGoogleDriveClientId,
+  generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl,
+  rememberPendingPkce,
+} from '@/app/lib/cloud-oauth-pkce';
 
 const FIRST_SETUP_KEY_PREFIX = 'aregoland.cloud.firstSetup.done.v1.';
 
@@ -100,7 +105,9 @@ export function CloudFirstSetupWizard({
   }, [open]);
 
   const onedriveReady = oauthConfig?.providers.onedrive ?? false;
-  const gdriveReady = oauthConfig?.providers['google-drive'] ?? false;
+  // 524a A4: Google Drive geht client-seitig per PKCE, sobald eine öffentliche
+  // Client-ID konfiguriert ist — dann unabhängig vom Server-OAuth-Status.
+  const gdriveReady = isGoogleDrivePkceReady() || (oauthConfig?.providers['google-drive'] ?? false);
 
   // Schließen = Flag setzen. Der Nutzer hat den Wizard gesehen, egal ob er
   // einen Pfad gewählt oder mit X abgebrochen hat — beim nächsten Öffnen
@@ -129,8 +136,31 @@ export function CloudFirstSetupWizard({
   }, [owner, onClose]);
 
   const handleOAuth = useCallback(async (provider: 'onedrive' | 'google-drive') => {
-    if (!signingKey || !owner) return;
+    if (!owner) return;
     setError(null);
+    // 524a A4: Google Drive client-seitig per PKCE — kein Server, kein
+    // Geheimnis. Die Rückkehr verarbeitet die globale Callback-Logik in
+    // CloudProviderSettingsSheet (über den gemerkten `state`).
+    const clientId = getGoogleDriveClientId();
+    if (provider === 'google-drive' && clientId) {
+      setStep('busy');
+      try {
+        // Feste, query-freie Redirect-URI (Origin-Wurzel) — exakte Übereinstimmung
+        // mit der bei Google registrierten Redirect-URI; Hash-Routing lädt an `/`.
+        const redirectUri = window.location.origin + '/';
+        const codeVerifier = generateCodeVerifier();
+        const codeChallenge = await deriveCodeChallenge(codeVerifier);
+        const state = generateState();
+        rememberPendingPkce({ state, provider: 'google-drive', label: 'Google Drive', owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
+        markFirstSetupDone(owner);
+        window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t('cloud.firstSetup.oauthStartFailed'));
+        setStep('pick');
+      }
+      return;
+    }
+    if (!signingKey) return;
     setStep('busy');
     try {
       const label = provider === 'onedrive' ? 'OneDrive' : 'Google Drive';

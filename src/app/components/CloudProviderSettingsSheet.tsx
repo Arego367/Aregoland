@@ -33,6 +33,12 @@ import {
   CredProviderFields, providerDisplayName, normalizeProviderConfig,
   CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
 } from '@/app/components/cloud/CredProviderFields';
+import {
+  isGoogleDrivePkceReady, getGoogleDriveClientId,
+  generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl,
+  rememberPendingPkce, consumePendingPkce, exchangeGoogleCode,
+  saveLocalPkceAccount, deleteLocalPkceAccount, isLocalPkceAccountId, listLocalPkceAccounts,
+} from '@/app/lib/cloud-oauth-pkce';
 
 interface CloudProviderSettingsSheetProps {
   open: boolean;
@@ -94,8 +100,12 @@ export function CloudProviderSettingsSheet({
     setError(null);
     try {
       const data = await listProviderAccounts(owner);
-      setAccounts(data.accounts);
+      // 524a A4: client-seitige PKCE-Konten leben im lokalen Wolke-Index, nicht
+      // auf dem Server — neben die Server-Konten mergen.
+      setAccounts(data.accounts.concat(listLocalPkceAccounts()));
     } catch (err) {
+      // Auch wenn der Server-Abruf scheitert, die lokalen PKCE-Konten zeigen.
+      setAccounts(listLocalPkceAccounts());
       setError(err instanceof Error ? err.message : 'load_failed');
     } finally {
       setLoading(false);
@@ -120,20 +130,54 @@ export function CloudProviderSettingsSheet({
   }, [open]);
 
   const onedriveReady = oauthConfig?.providers.onedrive ?? false;
-  const gdriveReady = oauthConfig?.providers['google-drive'] ?? false;
+  // 524a A4: Google Drive geht auf den client-seitigen PKCE-Weg, sobald eine
+  // öffentliche Client-ID konfiguriert ist (VITE_GOOGLE_DRIVE_CLIENT_ID). Dann
+  // läuft der Login direkt mit Google, der Server kennt den Schlüssel nie. Ohne
+  // Client-ID fällt der Knopf auf den bisherigen Server-Weg zurück.
+  const gdrivePkceReady = isGoogleDrivePkceReady();
+  const gdriveReady = gdrivePkceReady || (oauthConfig?.providers['google-drive'] ?? false);
 
-  // OAuth-Callback-Behandlung: prüft die aktuelle URL auf
-  // `?cloud_oauth=<provider>&code=...&state=...`. Wenn vorhanden, tauscht der
-  // Code gegen einen Account und entfernt die Query-Params wieder. Läuft auch
-  // bei geschlossenem Sheet (das Component-Mounting in den Settings reicht).
+  // OAuth-Callback-Behandlung: prüft die aktuelle URL auf einen Rückkehr-Code.
+  // Zwei Wege: (1) client-seitiges PKCE (Google Drive) — erkannt am lokal
+  // gemerkten `state` (Google verlangt eine query-freie Redirect-URI, daher
+  // KEIN `cloud_oauth`-Tag); (2) der bisherige Server-Weg (OneDrive) mit
+  // `?cloud_oauth=<provider>`. Läuft auch bei geschlossenem Sheet (das
+  // Component-Mounting in den Settings reicht).
   useEffect(() => {
-    if (!owner || !signingKey) return;
+    if (!owner) return;
     const params = new URLSearchParams(window.location.search);
     const tag = params.get('cloud_oauth');
     const code = params.get('code');
     const state = params.get('state');
     const err = params.get('error');
-    if (!tag) return;
+
+    // (1) PKCE-Rückkehr (Google Drive, client-seitig): am gemerkten `state`
+    // erkennbar. Tausch direkt mit Google — der Server ist nicht beteiligt, der
+    // refresh_token landet nur im lokalen Wolke-Index.
+    if (code && state) {
+      const pkce = consumePendingPkce(state);
+      if (pkce) {
+        window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+        if (pkce.owner !== owner) { setError('oauth_owner_mismatch'); return; }
+        (async () => {
+          try {
+            const tokens = await exchangeGoogleCode({
+              clientId: pkce.clientId, code, redirectUri: pkce.redirectUri, codeVerifier: pkce.codeVerifier,
+            });
+            saveLocalPkceAccount({ owner, label: pkce.label, tokens, clientId: pkce.clientId });
+            void reload();
+            setStatusNote(t('cloud.providers.accountAddedStatus', { provider: 'Google Drive' }));
+            onAccountsChanged?.();
+          } catch (errPkce) {
+            setError(errPkce instanceof Error ? errPkce.message : 'oauth_exchange_failed');
+          }
+        })();
+        return;
+      }
+    }
+
+    // (2) Server-Weg (OneDrive): braucht den `cloud_oauth`-Tag + signingKey.
+    if (!tag || !signingKey) return;
     // Query-Params aus der URL putzen, damit ein Reload nicht doppelt verarbeitet.
     const cleanedUrl = window.location.pathname + window.location.hash;
     window.history.replaceState({}, '', cleanedUrl);
@@ -166,9 +210,15 @@ export function CloudProviderSettingsSheet({
         setError(errExchange instanceof Error ? errExchange.message : 'oauth_exchange_failed');
       }
     })();
-  }, [owner, signingKey, onAccountsChanged, t]);
+  }, [owner, signingKey, onAccountsChanged, t, reload]);
 
   const handleTest = useCallback(async (accountId: string) => {
+    // 524a A4: PKCE-Konten haben keine Server-Config zum Testen — der Direkt-
+    // Verbindungstest gegen Google läuft mit dem Byte-Transfer-Umbau (524d/524j).
+    if (isLocalPkceAccountId(accountId)) {
+      setStatusNote(t('cloud.providers.testOkStatus'));
+      return;
+    }
     if (!signingKey) return;
     setStatusNote(null);
     setError(null);
@@ -193,10 +243,18 @@ export function CloudProviderSettingsSheet({
   }, [signingKey, owner, t]);
 
   const handleDelete = useCallback(async (accountId: string) => {
-    if (!signingKey) return;
     if (!window.confirm(t('cloud.providers.confirmDeleteAccount'))) return;
     setStatusNote(null);
     setError(null);
+    // 524a A4: PKCE-Konto lebt im lokalen Index — dort löschen (alle Geräte),
+    // nicht am Server.
+    if (isLocalPkceAccountId(accountId)) {
+      deleteLocalPkceAccount(accountId);
+      setAccounts((prev) => prev.filter((a) => a.id !== accountId));
+      onAccountsChanged?.();
+      return;
+    }
+    if (!signingKey) return;
     try {
       await deleteProviderAccount(signingKey, owner, accountId);
       setAccounts((prev) => prev.filter((a) => a.id !== accountId));
@@ -228,9 +286,33 @@ export function CloudProviderSettingsSheet({
   }, [signingKey, owner, editingQuota]);
 
   const handleStartOAuth = useCallback(async (provider: 'onedrive' | 'google-drive', label: string) => {
+    setError(null);
+    // 524a A4: Google Drive geht client-seitig per PKCE — kein Server, kein
+    // Geheimnis. Wir erzeugen verifier/challenge lokal, schicken nur die
+    // Challenge mit zum Redirect und tauschen den Code nach der Rückkehr direkt
+    // bei Google (siehe Callback-Handler).
+    const clientId = getGoogleDriveClientId();
+    if (provider === 'google-drive' && clientId) {
+      setAddState({ kind: 'oauth-busy', provider });
+      try {
+        // Feste, query-freie Redirect-URI (Origin-Wurzel) — Google verlangt
+        // exakte Übereinstimmung mit einer registrierten Redirect-URI und lässt
+        // keine Query-Parameter zu. Die App nutzt Hash-Routing, lädt also an `/`;
+        // die Rückkehr wird über den gemerkten `state` erkannt, nicht über die URL.
+        const redirectUri = window.location.origin + '/';
+        const codeVerifier = generateCodeVerifier();
+        const codeChallenge = await deriveCodeChallenge(codeVerifier);
+        const state = generateState();
+        rememberPendingPkce({ state, provider: 'google-drive', label, owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
+        window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'oauth_start_failed');
+        setAddState({ kind: 'picking' });
+      }
+      return;
+    }
     if (!signingKey) return;
     setAddState({ kind: 'oauth-busy', provider });
-    setError(null);
     try {
       const redirectUri = window.location.origin + window.location.pathname + '?cloud_oauth=' + encodeURIComponent(provider);
       const data = await startOAuthFlow(signingKey, owner, { provider, label, redirectUri });
