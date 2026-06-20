@@ -1,0 +1,650 @@
+/**
+ * cloud-storage-adapter.ts — Eigenbau-Speicher-Adapter für den Wolke-Direkt-
+ * Transfer (Aufgabe 524, Baustein 0; CEO 524aj Präzisierung 2, CEO 524aw).
+ *
+ * WARUM DIESES MODUL: Bisher laufen die Datei-Bytes der Ordner-Wolke über einen
+ * Proxy auf unserem Server (`signaling-server/storage.js` + `/user-cloud-proxy`).
+ * Das verstößt gegen die eiserne Regel (521 Verstoß 1+2, Aras 524p: „nicht mal
+ * weiterleiten, dafür haben wir P2P"). Künftig spricht das GERÄT den Speicher
+ * DIREKT an — und signiert/authentifiziert die Anfrage selbst mit den lokal
+ * gehaltenen Zugangsdaten. Dieses Modul ist die einheitliche Adapter-Schicht
+ * dafür: pro Protokoll ein SELBST gebauter Adapter, KEINE neue Fremd-Lib
+ * (CEO 524aj: sonst hätten wir die Server-Lib nur auf den Client geschoben).
+ *
+ * EIGENBAU statt Fremd-Lib (Regel-B): Der Server-`storage.js` nutzt heute
+ * `@aws-sdk/client-s3`, `webdav`, `ssh2-sftp-client`. Diese Adapter hier ersetzen
+ * sie durch reine Protokoll-Anbindung:
+ *   • S3   — SigV4-Signer selbst gebaut (HMAC-SHA256-Kette, kanonische Anfrage),
+ *            Pfad-Stil, Multipart-Upload + Range-GET. Reine Krypto/HTTP.
+ *   • WebDAV — eigener HTTP-Client (PUT/GET mit Range/MKCOL/DELETE). Nur in der
+ *            installierten App (Browser-CORS, Aras 524i/524n) über native/http.ts.
+ *   • Google Drive — Drive-v3-REST direkt, Token client-seitig aus dem PKCE-Login
+ *            (cloud-oauth-pkce.ts, A4). KEIN client_secret, kein Server.
+ *   • SFTP — zurückgestellt (CEO 524aw): eigener nativer Folge-Baustein.
+ *   • OneDrive — deferred bis MS-Konto (Aras 524n) — bleibt vorerst Server-Weg.
+ *
+ * Die hier bewegten Bytes sind beim Eintreffen BEREITS verschlüsselt (cloud-crypto
+ * bzw. space-cloud-crypto). Dieser Modul transportiert nur Bytes und kennt den
+ * Klartext nie.
+ *
+ * Geheimnis-Haltung: Die Zugangsdaten kommen als `config` herein — der Aufrufer
+ * (Resolver / Wiring-Schritt) zieht sie aus der client-seitigen, P2P-gesyncten
+ * Quelle (providerAccountRef-Index bzw. cloud-access-sync), NIE vom Server. Dieser
+ * Modul nimmt sie nur entgegen und signiert damit lokal.
+ */
+
+import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
+import { getValidPkceAccessToken } from '@/app/lib/cloud-oauth-pkce';
+
+// ── Fehler ────────────────────────────────────────────────────────────────────
+
+/** Anbieter ist gültig, aber auf dieser Plattform nicht direkt erreichbar
+ *  (z.B. WebDAV im reinen Browser — braucht die installierte App). */
+export class StorageAdapterUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StorageAdapterUnavailableError';
+  }
+}
+
+/** Transport-/Protokoll-Fehler (Netz, HTTP-Status, unvollständige Config). */
+export class StorageAdapterError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = 'StorageAdapterError';
+  }
+}
+
+// ── Adapter-Schnittstelle (Baustein 0) ─────────────────────────────────────────
+
+export type StorageProviderKind =
+  | 's3'
+  | 'custom-s3'
+  | 'webdav'
+  | 'nextcloud'
+  | 'google-drive';
+
+export interface StorageAdapterCapabilities {
+  /**
+   * Wiederaufnehmbarer Teil-Upload (S3 Multipart): unterbrochene Uploads setzen
+   * am letzten bestätigten Teil fort. Sonst Voll-PUT (Neustart bei Abbruch).
+   */
+  resumableUpload: boolean;
+  /** Range-GET (Teil-Download) — erlaubt stückweisen, wiederaufnehmbaren Download. */
+  rangeDownload: boolean;
+}
+
+/** Laufende Multipart-Sitzung (nur S3). `parts` wächst pro hochgeladenem Teil. */
+export interface MultipartSession {
+  uploadId: string;
+  parts: Array<{ partNumber: number; etag: string }>;
+}
+
+/**
+ * Einheitliche Speicher-Schnittstelle, die der Transfer-Motor (Baustein 1,
+ * `cloud-transfer-engine.ts`) treibt. Alle Methoden sprechen den Anbieter DIREKT
+ * an — kein Server-Proxy.
+ */
+export interface StorageAdapter {
+  readonly kind: StorageProviderKind;
+  readonly capabilities: StorageAdapterCapabilities;
+
+  /** Ganzes Objekt schreiben (kleine Dateien / Provider ohne Multipart). */
+  putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<void>;
+  /** Voll-Download. */
+  getWhole(key: string, signal?: AbortSignal): Promise<Uint8Array>;
+  /** Teil-Download der Bytes [start, end] (inklusive, 0-basiert). */
+  getRange(key: string, start: number, end: number, signal?: AbortSignal): Promise<Uint8Array>;
+  /** Objekt entfernen (idempotent — fehlendes Objekt ist kein Fehler). */
+  delete(key: string, signal?: AbortSignal): Promise<void>;
+
+  // ── Multipart (nur wenn capabilities.resumableUpload) ───────────────────────
+  createMultipart?(key: string, contentType: string, signal?: AbortSignal): Promise<MultipartSession>;
+  uploadPart?(key: string, session: MultipartSession, partNumber: number, body: Uint8Array, signal?: AbortSignal): Promise<{ etag: string }>;
+  completeMultipart?(key: string, session: MultipartSession, signal?: AbortSignal): Promise<void>;
+  abortMultipart?(key: string, session: MultipartSession, signal?: AbortSignal): Promise<void>;
+}
+
+// ── HTTP-Transport (nativ zuerst, sonst WebView-fetch) ──────────────────────────
+//
+// Wie cloud-backup-transfer.ts: in der nativen Hülle (Tauri) über den nativen
+// HTTP-Client — am Browser-CORS vorbei. Sonst WebView-`fetch`. Eine normalisierte
+// Antwort, damit alle Adapter dieselben Helfer nutzen.
+
+interface AdapterHttpResponse {
+  status: number;
+  ok: boolean;
+  /** Header mit kleingeschriebenen Schlüsseln. */
+  headers: Record<string, string>;
+  bytes(): Promise<Uint8Array>;
+  text(): Promise<string>;
+}
+
+function lowerHeaders(h: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of Object.keys(h)) out[k.toLowerCase()] = h[k];
+  return out;
+}
+
+async function httpSend(
+  method: string,
+  url: string,
+  headers: Record<string, string>,
+  body?: Uint8Array | null,
+  signal?: AbortSignal,
+): Promise<AdapterHttpResponse> {
+  if (signal?.aborted) throw abortError();
+  if (isNativeHttpAvailable()) {
+    // GRENZE: Der native HTTP-Client (native/http.ts) nimmt (noch) kein
+    // AbortSignal — eine laufende native Anfrage lässt sich nicht mitten im
+    // Transfer abbrechen. Der Motor prüft den Abbruch zwischen den Chunks
+    // (Multipart), sodass S3-Uploads/-Downloads zeitnah stoppen; ein Voll-PUT/
+    // -GET läuft nativ zu Ende. Echte In-Flight-Abbruchbarkeit folgt mit der
+    // SFTP-/Nativ-Welle (signal ins native_http_request-Command).
+    let res;
+    try {
+      res = await nativeHttpRequest({ method, url, headers, body: body ?? null });
+    } catch (e) {
+      throw new StorageAdapterError(`storage_adapter_network: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const bytes = res.body ?? new Uint8Array(0);
+    return {
+      status: res.status,
+      ok: res.status >= 200 && res.status < 300,
+      headers: lowerHeaders(res.headers ?? {}),
+      bytes: async () => bytes,
+      text: async () => new TextDecoder().decode(bytes),
+    };
+  }
+  let res: Response;
+  try {
+    res = await fetch(url, { method, headers, body: (body ?? undefined) as BodyInit | undefined, signal });
+  } catch (e) {
+    if (signal?.aborted) throw abortError();
+    throw new StorageAdapterError(`storage_adapter_network: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const hdr: Record<string, string> = {};
+  res.headers.forEach((v, k) => { hdr[k.toLowerCase()] = v; });
+  return {
+    status: res.status,
+    ok: res.ok,
+    headers: hdr,
+    bytes: async () => new Uint8Array(await res.arrayBuffer()),
+    text: async () => await res.text(),
+  };
+}
+
+function abortError(): DOMException {
+  return new DOMException('Aborted', 'AbortError');
+}
+
+// ── Krypto-/Kodier-Helfer (SigV4) ───────────────────────────────────────────────
+
+const ENC = new TextEncoder();
+const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+function toHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0');
+  return out;
+}
+
+async function sha256Hex(data: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', data as BufferSource);
+  return toHex(new Uint8Array(digest));
+}
+
+async function hmac(key: Uint8Array, msg: string): Promise<Uint8Array> {
+  const cryptoKey = await crypto.subtle.importKey('raw', key as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', cryptoKey, ENC.encode(msg) as BufferSource);
+  return new Uint8Array(sig);
+}
+
+/** RFC-3986-Kodierung (strenger als encodeURIComponent — für kanonische Query). */
+function encodeRfc3986(s: string): string {
+  return encodeURIComponent(s).replace(/[!*'()]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+}
+
+/** S3-Key segmentweise kodieren (`/` als Trenner erhalten). */
+function encodeS3Key(key: string): string {
+  return key.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+}
+
+function amzDateStamp(now: Date): { amzDate: string; dateStamp: string } {
+  const iso = now.toISOString();
+  const amzDate = iso.replace(/[:-]|\.\d{3}/g, '');
+  return { amzDate, dateStamp: amzDate.slice(0, 8) };
+}
+
+function canonicalQuery(params: Record<string, string>): string {
+  return Object.keys(params)
+    .sort()
+    .map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(params[k])}`)
+    .join('&');
+}
+
+// ── S3-Adapter (SigV4, Pfad-Stil, Multipart + Range) ────────────────────────────
+
+export interface S3Config {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKey: string;
+  secretKey: string;
+}
+
+/** Liest + prüft die S3-Config aus einem rohen Provider-Config-Objekt. */
+export function readS3Config(config: Record<string, unknown>): S3Config {
+  const endpoint = String(config.endpoint ?? '').replace(/\/+$/, '');
+  const bucket = String(config.bucket ?? '');
+  const accessKey = String(config.accessKey ?? '');
+  const secretKey = String(config.secretKey ?? '');
+  const region = String(config.region ?? '') || 'us-east-1';
+  if (!endpoint || !bucket || !accessKey || !secretKey) {
+    throw new StorageAdapterError('storage_adapter_s3_config_incomplete');
+  }
+  return { endpoint, region, bucket, accessKey, secretKey };
+}
+
+interface SignedS3Request {
+  url: string;
+  headers: Record<string, string>;
+}
+
+/**
+ * Generischer SigV4-Signer (Pfad-Stil). Deckt Objekt-Anfragen (objectKey gesetzt,
+ * optional Query für Multipart) UND Bucket-Level-Anfragen (objectKey leer) ab.
+ * Signiert host/x-amz-content-sha256/x-amz-date — identisch zur erprobten
+ * Backup-Signatur (cloud-backup-transfer.signS3Request), gegen den offiziellen
+ * AWS-Vektor geprüft (tests/cloud-storage-adapter.smoke.mjs).
+ */
+async function signS3(args: {
+  cfg: S3Config;
+  method: string;
+  objectKey: string;
+  query?: Record<string, string>;
+  payloadHash: string;
+  now: Date;
+}): Promise<SignedS3Request> {
+  const { cfg, method, objectKey, payloadHash, now } = args;
+  const endpointUrl = new URL(cfg.endpoint);
+  const host = endpointUrl.host;
+  const canonicalUri = objectKey
+    ? `/${encodeURIComponent(cfg.bucket)}/${encodeS3Key(objectKey)}`
+    : `/${encodeURIComponent(cfg.bucket)}`;
+  const query = args.query ? canonicalQuery(args.query) : '';
+  const { amzDate, dateStamp } = amzDateStamp(now);
+
+  const canonicalHeaders =
+    `host:${host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+
+  const canonicalRequest = [method, canonicalUri, query, canonicalHeaders, signedHeaders, payloadHash].join('\n');
+
+  const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    scope,
+    await sha256Hex(ENC.encode(canonicalRequest)),
+  ].join('\n');
+
+  const kDate = await hmac(ENC.encode(`AWS4${cfg.secretKey}`), dateStamp);
+  const kRegion = await hmac(kDate, cfg.region);
+  const kService = await hmac(kRegion, 's3');
+  const kSigning = await hmac(kService, 'aws4_request');
+  const signature = toHex(await hmac(kSigning, stringToSign));
+
+  return {
+    url: `${endpointUrl.origin}${canonicalUri}${query ? `?${query}` : ''}`,
+    headers: {
+      Authorization:
+        `AWS4-HMAC-SHA256 Credential=${cfg.accessKey}/${scope}, ` +
+        `SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      'x-amz-content-sha256': payloadHash,
+      'x-amz-date': amzDate,
+    },
+  };
+}
+
+function xmlTag(xml: string, tag: string): string | null {
+  return xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1] ?? null;
+}
+
+/** Exportiert für Tests: erlaubt die Signatur-Gleichheit gegen die Referenz. */
+export const __test = { signS3, canonicalQuery, encodeS3Key, EMPTY_SHA256 };
+
+class S3Adapter implements StorageAdapter {
+  readonly kind: StorageProviderKind = 's3';
+  readonly capabilities: StorageAdapterCapabilities = { resumableUpload: true, rangeDownload: true };
+
+  constructor(private readonly cfg: S3Config) {}
+
+  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<void> {
+    const payloadHash = await sha256Hex(body);
+    const signed = await signS3({ cfg: this.cfg, method: 'PUT', objectKey: key, payloadHash, now: new Date() });
+    const res = await httpSend('PUT', signed.url, { ...signed.headers, 'Content-Type': contentType || 'application/octet-stream' }, body, signal);
+    if (!res.ok) throw new StorageAdapterError(`s3_put_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
+  }
+
+  async getWhole(key: string, signal?: AbortSignal): Promise<Uint8Array> {
+    const signed = await signS3({ cfg: this.cfg, method: 'GET', objectKey: key, payloadHash: EMPTY_SHA256, now: new Date() });
+    const res = await httpSend('GET', signed.url, signed.headers, null, signal);
+    if (!res.ok) throw new StorageAdapterError(`s3_get_${res.status}`, res.status);
+    return await res.bytes();
+  }
+
+  async getRange(key: string, start: number, end: number, signal?: AbortSignal): Promise<Uint8Array> {
+    const signed = await signS3({ cfg: this.cfg, method: 'GET', objectKey: key, payloadHash: EMPTY_SHA256, now: new Date() });
+    // Range wird NICHT signiert (nicht in SignedHeaders) — S3 erlaubt das.
+    const res = await httpSend('GET', signed.url, { ...signed.headers, Range: `bytes=${start}-${end}` }, null, signal);
+    if (res.status !== 206 && res.status !== 200) throw new StorageAdapterError(`s3_range_${res.status}`, res.status);
+    return await res.bytes();
+  }
+
+  async delete(key: string, signal?: AbortSignal): Promise<void> {
+    const signed = await signS3({ cfg: this.cfg, method: 'DELETE', objectKey: key, payloadHash: EMPTY_SHA256, now: new Date() });
+    const res = await httpSend('DELETE', signed.url, signed.headers, null, signal);
+    if (!res.ok && res.status !== 404) throw new StorageAdapterError(`s3_delete_${res.status}`, res.status);
+  }
+
+  async createMultipart(key: string, contentType: string, signal?: AbortSignal): Promise<MultipartSession> {
+    const signed = await signS3({ cfg: this.cfg, method: 'POST', objectKey: key, query: { uploads: '' }, payloadHash: EMPTY_SHA256, now: new Date() });
+    const res = await httpSend('POST', signed.url, { ...signed.headers, 'Content-Type': contentType || 'application/octet-stream' }, null, signal);
+    if (!res.ok) throw new StorageAdapterError(`s3_create_multipart_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
+    const uploadId = xmlTag(await res.text(), 'UploadId');
+    if (!uploadId) throw new StorageAdapterError('s3_create_multipart_no_upload_id');
+    return { uploadId, parts: [] };
+  }
+
+  async uploadPart(key: string, session: MultipartSession, partNumber: number, body: Uint8Array, signal?: AbortSignal): Promise<{ etag: string }> {
+    const payloadHash = await sha256Hex(body);
+    const signed = await signS3({
+      cfg: this.cfg, method: 'PUT', objectKey: key,
+      query: { partNumber: String(partNumber), uploadId: session.uploadId },
+      payloadHash, now: new Date(),
+    });
+    const res = await httpSend('PUT', signed.url, signed.headers, body, signal);
+    if (!res.ok) throw new StorageAdapterError(`s3_upload_part_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
+    const etag = res.headers['etag'];
+    if (!etag) throw new StorageAdapterError('s3_upload_part_no_etag');
+    return { etag };
+  }
+
+  async completeMultipart(key: string, session: MultipartSession, signal?: AbortSignal): Promise<void> {
+    const sorted = [...session.parts].sort((a, b) => a.partNumber - b.partNumber);
+    const xml =
+      '<CompleteMultipartUpload>' +
+      sorted.map((p) => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${p.etag}</ETag></Part>`).join('') +
+      '</CompleteMultipartUpload>';
+    const bodyBytes = ENC.encode(xml);
+    const payloadHash = await sha256Hex(bodyBytes);
+    const signed = await signS3({
+      cfg: this.cfg, method: 'POST', objectKey: key,
+      query: { uploadId: session.uploadId }, payloadHash, now: new Date(),
+    });
+    const res = await httpSend('POST', signed.url, { ...signed.headers, 'Content-Type': 'application/xml' }, bodyBytes, signal);
+    if (!res.ok) throw new StorageAdapterError(`s3_complete_multipart_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
+    // S3 kann einen 200 mit eingebettetem <Error> liefern — defensiv prüfen.
+    const text = await res.text();
+    if (/<Error>/.test(text)) throw new StorageAdapterError(`s3_complete_multipart_error: ${text.slice(0, 200)}`);
+  }
+
+  async abortMultipart(key: string, session: MultipartSession, signal?: AbortSignal): Promise<void> {
+    const signed = await signS3({
+      cfg: this.cfg, method: 'DELETE', objectKey: key,
+      query: { uploadId: session.uploadId }, payloadHash: EMPTY_SHA256, now: new Date(),
+    });
+    const res = await httpSend('DELETE', signed.url, signed.headers, null, signal);
+    if (!res.ok && res.status !== 404) throw new StorageAdapterError(`s3_abort_multipart_${res.status}`, res.status);
+  }
+}
+
+// ── WebDAV-Adapter (Eigenbau HTTP, nur installierte App) ────────────────────────
+//
+// PUT (ganzes Objekt) / GET (mit Range) / MKCOL (Eltern-Ordner) / DELETE. Basic-
+// Auth mit dem lokal gehaltenen Benutzer/Passwort. Kein Multipart (WebDAV kennt
+// keins) → Voll-PUT, Neustart bei Abbruch. Range-GET wird unterstützt.
+//
+// Nur nativ: ein reiner Browser-Tab darf fremde WebDAV-Server per CORS nicht
+// ansprechen (Aras 524i/524n). Ohne native Hülle wirft der Adapter klar.
+
+export interface WebDavConfig {
+  url: string;
+  username: string;
+  password: string;
+}
+
+function utf8Base64(s: string): string {
+  const bytes = ENC.encode(s);
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  return btoa(bin);
+}
+
+class WebDavAdapter implements StorageAdapter {
+  readonly kind: StorageProviderKind;
+  readonly capabilities: StorageAdapterCapabilities = { resumableUpload: false, rangeDownload: true };
+  private readonly baseUrl: string;
+  private readonly authHeader: string;
+
+  constructor(cfg: WebDavConfig, kind: StorageProviderKind = 'webdav') {
+    if (!cfg.url || !cfg.username) throw new StorageAdapterError('storage_adapter_webdav_config_incomplete');
+    this.kind = kind;
+    this.baseUrl = cfg.url.replace(/\/+$/, '');
+    this.authHeader = `Basic ${utf8Base64(`${cfg.username}:${cfg.password || ''}`)}`;
+  }
+
+  private requireNative(): void {
+    if (!isNativeHttpAvailable()) {
+      throw new StorageAdapterUnavailableError('storage_adapter_webdav_native_required');
+    }
+  }
+
+  private pathUrl(key: string): string {
+    const rel = key.split('/').map((s) => encodeURIComponent(s)).join('/');
+    return `${this.baseUrl}/${rel}`;
+  }
+
+  /** Eltern-Ordner per MKCOL anlegen (`/a/b/c.bin` → `/a`, `/a/b`). 405/409 = existiert schon. */
+  private async ensureParents(key: string, signal?: AbortSignal): Promise<void> {
+    const segs = key.split('/').filter(Boolean);
+    let cur = '';
+    for (let i = 0; i < segs.length - 1; i++) {
+      cur += (cur ? '/' : '') + encodeURIComponent(segs[i]);
+      const res = await httpSend('MKCOL', `${this.baseUrl}/${cur}`, { Authorization: this.authHeader }, null, signal);
+      if (!res.ok && res.status !== 405 && res.status !== 409 && res.status !== 301) {
+        throw new StorageAdapterError(`webdav_mkcol_${res.status}`, res.status);
+      }
+    }
+  }
+
+  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<void> {
+    this.requireNative();
+    await this.ensureParents(key, signal);
+    const res = await httpSend('PUT', this.pathUrl(key), {
+      Authorization: this.authHeader,
+      'Content-Type': contentType || 'application/octet-stream',
+    }, body, signal);
+    if (!res.ok) throw new StorageAdapterError(`webdav_put_${res.status}`, res.status);
+  }
+
+  async getWhole(key: string, signal?: AbortSignal): Promise<Uint8Array> {
+    this.requireNative();
+    const res = await httpSend('GET', this.pathUrl(key), { Authorization: this.authHeader }, null, signal);
+    if (!res.ok) throw new StorageAdapterError(`webdav_get_${res.status}`, res.status);
+    return await res.bytes();
+  }
+
+  async getRange(key: string, start: number, end: number, signal?: AbortSignal): Promise<Uint8Array> {
+    this.requireNative();
+    const res = await httpSend('GET', this.pathUrl(key), {
+      Authorization: this.authHeader,
+      Range: `bytes=${start}-${end}`,
+    }, null, signal);
+    if (res.status !== 206 && res.status !== 200) throw new StorageAdapterError(`webdav_range_${res.status}`, res.status);
+    return await res.bytes();
+  }
+
+  async delete(key: string, signal?: AbortSignal): Promise<void> {
+    this.requireNative();
+    const res = await httpSend('DELETE', this.pathUrl(key), { Authorization: this.authHeader }, null, signal);
+    if (!res.ok && res.status !== 404) throw new StorageAdapterError(`webdav_delete_${res.status}`, res.status);
+  }
+}
+
+// ── Google-Drive-Adapter (Drive v3 REST, PKCE-Token client-seitig) ──────────────
+//
+// Token kommt aus dem client-seitigen PKCE-Login (cloud-oauth-pkce.ts, A4) —
+// `getValidPkceAccessToken(accountId)` erneuert bei Bedarf direkt bei Google. KEIN
+// Server, kein client_secret. Drive kennt keinen presigned/Multipart-Teil-Upload
+// im S3-Sinn → Voll-Upload (multipart/related), Range-GET beim Download. Dateien
+// werden per `appProperties.aregolandStorageKey` wiedergefunden (wie der bisherige
+// Server-Adapter, damit Bestände kompatibel bleiben).
+
+const DRIVE_BASE = 'https://www.googleapis.com';
+
+class GoogleDriveAdapter implements StorageAdapter {
+  readonly kind: StorageProviderKind = 'google-drive';
+  readonly capabilities: StorageAdapterCapabilities = { resumableUpload: false, rangeDownload: true };
+
+  constructor(private readonly accountId: string) {
+    if (!accountId) throw new StorageAdapterError('storage_adapter_gdrive_no_account');
+  }
+
+  private async token(): Promise<string> {
+    const t = await getValidPkceAccessToken(this.accountId);
+    if (!t) throw new StorageAdapterError('storage_adapter_gdrive_no_token');
+    return t;
+  }
+
+  private async findId(key: string, signal?: AbortSignal): Promise<string | null> {
+    const q = encodeURIComponent(`appProperties has { key='aregolandStorageKey' and value='${key.replace(/'/g, "\\'")}' } and trashed=false`);
+    const res = await httpSend('GET', `${DRIVE_BASE}/drive/v3/files?q=${q}&fields=files(id)&spaces=drive`, {
+      Authorization: `Bearer ${await this.token()}`,
+    }, null, signal);
+    if (!res.ok) throw new StorageAdapterError(`gdrive_find_${res.status}`, res.status);
+    const json = JSON.parse(await res.text()) as { files?: Array<{ id: string }> };
+    return json.files && json.files.length ? json.files[0].id : null;
+  }
+
+  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<void> {
+    const existing = await this.findId(key, signal).catch(() => null);
+    if (existing) {
+      const res = await httpSend('PATCH', `${DRIVE_BASE}/upload/drive/v3/files/${existing}?uploadType=media`, {
+        Authorization: `Bearer ${await this.token()}`,
+        'Content-Type': contentType || 'application/octet-stream',
+      }, body, signal);
+      if (!res.ok) throw new StorageAdapterError(`gdrive_update_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
+      return;
+    }
+    const metadata = {
+      name: key.split('/').pop() || key,
+      appProperties: { aregolandStorageKey: key },
+    };
+    const boundary = `aregoland-${Date.now().toString(36)}-${toHex(crypto.getRandomValues(new Uint8Array(8)))}`;
+    const head = ENC.encode(
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      JSON.stringify(metadata) +
+      `\r\n--${boundary}\r\nContent-Type: ${contentType || 'application/octet-stream'}\r\n\r\n`,
+    );
+    const tail = ENC.encode(`\r\n--${boundary}--\r\n`);
+    const merged = new Uint8Array(head.length + body.length + tail.length);
+    merged.set(head, 0);
+    merged.set(body, head.length);
+    merged.set(tail, head.length + body.length);
+    const res = await httpSend('POST', `${DRIVE_BASE}/upload/drive/v3/files?uploadType=multipart`, {
+      Authorization: `Bearer ${await this.token()}`,
+      'Content-Type': `multipart/related; boundary=${boundary}`,
+    }, merged, signal);
+    if (!res.ok) throw new StorageAdapterError(`gdrive_upload_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
+  }
+
+  async getWhole(key: string, signal?: AbortSignal): Promise<Uint8Array> {
+    const id = await this.findId(key, signal);
+    if (!id) throw new StorageAdapterError(`gdrive_not_found:${key}`, 404);
+    const res = await httpSend('GET', `${DRIVE_BASE}/drive/v3/files/${id}?alt=media`, {
+      Authorization: `Bearer ${await this.token()}`,
+    }, null, signal);
+    if (!res.ok) throw new StorageAdapterError(`gdrive_download_${res.status}`, res.status);
+    return await res.bytes();
+  }
+
+  async getRange(key: string, start: number, end: number, signal?: AbortSignal): Promise<Uint8Array> {
+    const id = await this.findId(key, signal);
+    if (!id) throw new StorageAdapterError(`gdrive_not_found:${key}`, 404);
+    const res = await httpSend('GET', `${DRIVE_BASE}/drive/v3/files/${id}?alt=media`, {
+      Authorization: `Bearer ${await this.token()}`,
+      Range: `bytes=${start}-${end}`,
+    }, null, signal);
+    if (res.status !== 206 && res.status !== 200) throw new StorageAdapterError(`gdrive_range_${res.status}`, res.status);
+    return await res.bytes();
+  }
+
+  async delete(key: string, signal?: AbortSignal): Promise<void> {
+    const id = await this.findId(key, signal).catch(() => null);
+    if (!id) return;
+    const res = await httpSend('DELETE', `${DRIVE_BASE}/drive/v3/files/${id}`, {
+      Authorization: `Bearer ${await this.token()}`,
+    }, null, signal);
+    if (!res.ok && res.status !== 404) throw new StorageAdapterError(`gdrive_delete_${res.status}`, res.status);
+  }
+}
+
+// ── Resolver ────────────────────────────────────────────────────────────────────
+
+/**
+ * Baut den passenden Direkt-Transfer-Adapter aus Provider-Kennung + (lokal
+ * gehaltener) Config. Gibt `null` für Anbieter, die den Direkt-Weg (noch) nicht
+ * können — der Aufrufer (Wiring) fällt dann graceful auf den Server-Proxy zurück,
+ * solange der noch lebt (bis A6b/524ak).
+ *
+ * Nicht-direkt (null): 'sftp' (zurückgestellt, eigener nativer Folge-Schritt,
+ * CEO 524aw), 'onedrive' (deferred bis MS-Konto, Aras 524n), unbekannte Provider.
+ */
+export function resolveStorageAdapter(provider: string, config: Record<string, unknown>): StorageAdapter | null {
+  switch (provider) {
+    case 's3':
+    case 'custom-s3':
+      return new S3Adapter(readS3Config(config));
+    case 'webdav':
+      return new WebDavAdapter({
+        url: String(config.url ?? ''),
+        username: String(config.username ?? ''),
+        password: String(config.password ?? ''),
+      }, 'webdav');
+    case 'nextcloud': {
+      const base = String(config.url ?? '').replace(/\/+$/, '');
+      const user = String(config.username ?? '');
+      const davUrl = `${base}/remote.php/dav/files/${encodeURIComponent(user)}`;
+      return new WebDavAdapter({ url: davUrl, username: user, password: String(config.password ?? '') }, 'nextcloud');
+    }
+    case 'google-drive':
+      return new GoogleDriveAdapter(String(config.accountId ?? config.account_id ?? ''));
+    default:
+      return null;
+  }
+}
+
+/**
+ * Kann dieser Anbieter auf DIESER Plattform direkt übertragen? WebDAV/NextCloud
+ * brauchen die installierte App (native HTTP); S3 + Google Drive gehen auch im
+ * Browser (CORS-fähig bzw. konfigurierbar). Hilft dem Wiring, vorab zu
+ * entscheiden, ob der Motor genutzt wird oder der Server-Proxy.
+ */
+export function isDirectTransferSupported(provider: string): boolean {
+  switch (provider) {
+    case 's3':
+    case 'custom-s3':
+    case 'google-drive':
+      return true;
+    case 'webdav':
+    case 'nextcloud':
+      return isNativeHttpAvailable();
+    default:
+      return false; // sftp/onedrive/unbekannt → Server-Proxy bis Folge-Welle
+  }
+}

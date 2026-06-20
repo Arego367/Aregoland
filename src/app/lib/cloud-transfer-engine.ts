@@ -1,0 +1,293 @@
+/**
+ * cloud-transfer-engine.ts — Wiederaufnehmbarer, gestückelter Direkt-Transfer-
+ * Motor für die Wolke (Aufgabe 524, Baustein 1; Aras 524p „wie Torrent", CEO 524aj).
+ *
+ * WARUM: Aras' Wunsch (524p): beliebig große Dateien direkt zwischen Gerät und
+ * Speicher schieben, OHNE Angst vor Unterbrechung — nach einem Abbruch dort
+ * weitermachen, wo es aufgehört hat. Dieser Motor treibt die Eigenbau-Adapter
+ * (Baustein 0, `cloud-storage-adapter.ts`) und legt das Stückeln, das
+ * Fortschritts-Tracking, die Wiederaufnahme und die Drossel darüber.
+ *
+ * KEIN SERVER-STATE: Der Fortschritt liegt rein lokal (localStorage), pro
+ * Transfer ein Eintrag. Bei S3 hält der Anbieter selbst die offene Multipart-
+ * Sitzung (uploadId) — wir merken sie uns lokal und setzen nach Abbruch genau
+ * dort fort. Kein Byte und kein Index landet beim Aregoland-Server.
+ *
+ * STRATEGIE pro Anbieter (aus den Adapter-Fähigkeiten):
+ *   • resumableUpload (S3): Multipart — pro Teil ein Upload, ETag + Teil-Hash
+ *     lokal gemerkt. Abbruch → Wiederaufnahme ab dem letzten bestätigten Teil.
+ *   • sonst (WebDAV/Google Drive): Voll-PUT. Bei Abbruch Neustart des Objekts
+ *     (kein Anbieter-seitiger Teil-Upload). Ehrliche Grenze, dokumentiert.
+ *   • Download: Range-GET in Stücken, wenn der Adapter es kann und die Größe
+ *     bekannt ist — sonst Voll-GET.
+ *
+ * DROSSEL (Baustein 2, 524z): Der Sendepfad zieht jeden Chunk durch den Token-
+ * Bucket (`transfer-throttle.ts`), bevor er ans Netz geht. Die Pacing-Granularität
+ * ist die Teil-Größe (Multipart) bzw. die ganze Datei (Voll-PUT, dann Vor-Verzug).
+ *
+ * INTEGRITÄT: Pro hochgeladenem Teil ein SHA-256. Bei der Wiederaufnahme wird der
+ * neu geschnittene Teil gehasht und gegen den gemerkten Hash geprüft — stimmt er
+ * nicht (Quelle hat sich geändert), wird der Transfer von vorn begonnen.
+ */
+
+import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
+import type { MultipartSession, StorageAdapter } from '@/app/lib/cloud-storage-adapter';
+
+/** Standard-Chunk-Größe: 8 MiB (über S3-Mindest-Teilgröße 5 MiB). */
+export const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;
+const PROGRESS_PREFIX = 'aregoland_cloud_transfer_';
+
+// ── Fortschritts-Ablage (lokal, kein Server) ────────────────────────────────────
+
+interface UploadProgress {
+  v: 1;
+  key: string;
+  size: number;
+  chunkSize: number;
+  uploadId: string;
+  parts: Array<{ partNumber: number; etag: string; sha256: string }>;
+  updatedAt: number;
+}
+
+function progressKey(transferId: string): string {
+  return PROGRESS_PREFIX + transferId;
+}
+
+function readProgress(transferId: string): UploadProgress | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(progressKey(transferId));
+    return raw ? (JSON.parse(raw) as UploadProgress) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeProgress(transferId: string, p: UploadProgress): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(progressKey(transferId), JSON.stringify(p));
+  } catch {
+    /* Speicher voll o.ä. — Transfer läuft ohne Resume-Notiz weiter. */
+  }
+}
+
+function clearProgress(transferId: string): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(progressKey(transferId));
+  } catch {
+    /* ignorieren */
+  }
+}
+
+// ── Hilfen ──────────────────────────────────────────────────────────────────────
+
+function abortError(): DOMException {
+  return new DOMException('Aborted', 'AbortError');
+}
+
+function toBytes(data: Uint8Array | ArrayBuffer): Uint8Array {
+  return data instanceof Uint8Array ? data : new Uint8Array(data);
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
+  const view = new Uint8Array(digest);
+  let out = '';
+  for (let i = 0; i < view.length; i++) out += view[i].toString(16).padStart(2, '0');
+  return out;
+}
+
+/** Zerlegt eine Größe in [start,end]-Stücke (end inklusive). Exportiert für Tests. */
+export function planChunks(size: number, chunkSize: number): Array<{ index: number; start: number; end: number }> {
+  const out: Array<{ index: number; start: number; end: number }> = [];
+  if (size <= 0) return out;
+  const cs = Math.max(1, chunkSize);
+  let index = 0;
+  for (let start = 0; start < size; start += cs) {
+    const end = Math.min(start + cs, size) - 1;
+    out.push({ index, start, end });
+    index += 1;
+  }
+  return out;
+}
+
+// ── Optionen ──────────────────────────────────────────────────────────────────
+
+export interface UploadOptions {
+  /** Stabiler Schlüssel für die Wiederaufnahme (Default: der storage_key). */
+  transferId?: string;
+  contentType?: string;
+  chunkSize?: number;
+  /** Max. Upload-Rate in Bytes/Sekunde (0 = unbegrenzt). Drossel (524z). */
+  rateBytesPerSec?: number;
+  /** Vorgefertigter Token-Bucket (z.B. für Tests / geteilte Drossel). */
+  tokenBucket?: TokenBucket;
+  signal?: AbortSignal;
+  /** Fortschritts-Rückruf (hochgeladene Bytes, Gesamt-Bytes). */
+  onProgress?: (uploaded: number, total: number) => void;
+}
+
+export interface DownloadOptions {
+  size?: number;
+  chunkSize?: number;
+  signal?: AbortSignal;
+  /** Erwarteter SHA-256 der ganzen Datei (hex) — wenn gesetzt, wird verifiziert. */
+  expectedSha256?: string;
+  signalCheck?: () => void;
+  onProgress?: (downloaded: number, total: number) => void;
+}
+
+// ── Upload ──────────────────────────────────────────────────────────────────────
+
+/**
+ * Lädt `data` direkt über den Adapter zum Speicher hoch — wiederaufnehmbar (S3
+ * Multipart) bzw. als Voll-PUT (sonst). Wirft `AbortError` bei Abbruch und LÄSST
+ * den Fortschritt stehen, damit ein erneuter Aufruf fortsetzt. Erst nach
+ * erfolgreichem Abschluss wird der Fortschritt gelöscht.
+ */
+export async function uploadFile(
+  adapter: StorageAdapter,
+  key: string,
+  data: Uint8Array | ArrayBuffer,
+  opts: UploadOptions = {},
+): Promise<void> {
+  const body = toBytes(data);
+  const size = body.length;
+  const chunkSize = Math.max(1, opts.chunkSize ?? DEFAULT_CHUNK_SIZE);
+  const transferId = opts.transferId ?? key;
+  const contentType = opts.contentType ?? 'application/octet-stream';
+  const bucket = opts.tokenBucket ?? createTokenBucket(opts.rateBytesPerSec ?? 0);
+  const signal = opts.signal;
+  const checkAbort = () => { if (signal?.aborted) throw abortError(); };
+
+  // Voll-PUT-Weg: kleine Dateien ODER Adapter ohne Multipart.
+  if (!adapter.capabilities.resumableUpload || size <= chunkSize ||
+      !adapter.createMultipart || !adapter.uploadPart || !adapter.completeMultipart) {
+    checkAbort();
+    await bucket.take(size);
+    checkAbort();
+    await adapter.putWhole(key, body, contentType, signal);
+    clearProgress(transferId);
+    opts.onProgress?.(size, size);
+    return;
+  }
+
+  // Multipart-Weg (wiederaufnehmbar).
+  const plan = planChunks(size, chunkSize);
+  let progress = readProgress(transferId);
+
+  // Vorhandenen Fortschritt nur übernehmen, wenn er zur aktuellen Quelle passt.
+  let session: MultipartSession;
+  if (progress && progress.size === size && progress.chunkSize === chunkSize && progress.uploadId) {
+    session = { uploadId: progress.uploadId, parts: progress.parts.map((p) => ({ partNumber: p.partNumber, etag: p.etag })) };
+  } else {
+    if (progress) clearProgress(transferId); // veralteter/inkompatibler Stand
+    checkAbort();
+    session = await adapter.createMultipart(key, contentType, signal);
+    progress = { v: 1, key, size, chunkSize, uploadId: session.uploadId, parts: [], updatedAt: Date.now() };
+    writeProgress(transferId, progress);
+  }
+
+  const doneByPart = new Map(progress.parts.map((p) => [p.partNumber, p]));
+  let uploaded = 0;
+
+  for (const chunk of plan) {
+    const partNumber = chunk.index + 1; // S3-Teile sind 1-basiert
+    const slice = body.subarray(chunk.start, chunk.end + 1);
+    const sha = await sha256Hex(slice);
+    const existing = doneByPart.get(partNumber);
+    if (existing && existing.sha256 === sha) {
+      uploaded += slice.length; // schon hochgeladen, exakt gleicher Inhalt
+      opts.onProgress?.(uploaded, size);
+      continue;
+    }
+    checkAbort();
+    await bucket.take(slice.length);
+    checkAbort();
+    const { etag } = await adapter.uploadPart(key, session, partNumber, slice, signal);
+    const part = { partNumber, etag, sha256: sha };
+    // Teil im Session- UND Fortschritts-Stand ablegen (idempotent: gleicher Teil ersetzt).
+    session.parts = session.parts.filter((p) => p.partNumber !== partNumber).concat({ partNumber, etag });
+    progress.parts = progress.parts.filter((p) => p.partNumber !== partNumber).concat(part);
+    progress.updatedAt = Date.now();
+    writeProgress(transferId, progress);
+    uploaded += slice.length;
+    opts.onProgress?.(uploaded, size);
+  }
+
+  checkAbort();
+  await adapter.completeMultipart(key, session, signal);
+  clearProgress(transferId);
+}
+
+/**
+ * Bricht einen unterbrochenen Multipart-Upload anbieter-seitig ab und löscht den
+ * lokalen Fortschritt (z.B. wenn der Nutzer den Transfer endgültig verwirft).
+ */
+export async function cancelUpload(adapter: StorageAdapter, key: string, transferId?: string): Promise<void> {
+  const id = transferId ?? key;
+  const progress = readProgress(id);
+  if (progress?.uploadId && adapter.abortMultipart) {
+    try {
+      await adapter.abortMultipart(key, { uploadId: progress.uploadId, parts: progress.parts.map((p) => ({ partNumber: p.partNumber, etag: p.etag })) });
+    } catch {
+      /* Anbieter-Aufräumen scheitert nicht hart — lokalen Stand trotzdem löschen. */
+    }
+  }
+  clearProgress(id);
+}
+
+// ── Download ──────────────────────────────────────────────────────────────────
+
+/**
+ * Lädt eine Datei direkt über den Adapter herunter. Bei bekannter Größe und
+ * Range-fähigem Adapter stückweise (erlaubt Wiederaufnahme innerhalb des Aufrufs
+ * per Range), sonst Voll-GET. Prüft optional den Gesamt-SHA-256.
+ */
+export async function downloadFile(
+  adapter: StorageAdapter,
+  key: string,
+  opts: DownloadOptions = {},
+): Promise<Uint8Array> {
+  const chunkSize = Math.max(1, opts.chunkSize ?? DEFAULT_CHUNK_SIZE);
+  const signal = opts.signal;
+  const checkAbort = () => { if (signal?.aborted) throw abortError(); };
+  let result: Uint8Array;
+
+  if (adapter.capabilities.rangeDownload && opts.size && opts.size > chunkSize) {
+    const total = opts.size;
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of planChunks(total, chunkSize)) {
+      checkAbort();
+      const part = await adapter.getRange(key, chunk.start, chunk.end, signal);
+      // Defensiv: nur so viel schreiben, wie noch passt (verhindert RangeError,
+      // falls ein Anbieter Range ignoriert und mehr Bytes liefert als erwartet).
+      const writeLen = Math.min(part.length, total - offset);
+      out.set(part.subarray(0, writeLen), offset);
+      offset += writeLen;
+      opts.onProgress?.(Math.min(offset, total), total);
+      if (offset >= total) break;
+    }
+    result = out;
+  } else {
+    checkAbort();
+    result = await adapter.getWhole(key, signal);
+    opts.onProgress?.(result.length, result.length);
+  }
+
+  if (opts.expectedSha256) {
+    const actual = await sha256Hex(result);
+    if (actual !== opts.expectedSha256) {
+      throw new Error(`cloud_transfer_integrity_mismatch: ${actual} != ${opts.expectedSha256}`);
+    }
+  }
+  return result;
+}
+
+/** Liegt ein wiederaufnehmbarer Upload-Fortschritt vor? (für UI „fortsetzen?"). */
+export function hasResumableUpload(transferId: string): boolean {
+  return readProgress(transferId) !== null;
+}
