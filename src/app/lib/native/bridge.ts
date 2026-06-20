@@ -326,29 +326,6 @@ export function nativeNotifyMissedCallCaller(name: string): void {
 }
 
 /**
- * Reicht den REIN LOKAL aufgelösten Absender-Namen + Vorschau-Text an die bereits
- * gezeigte native Nachrichten-Benachrichtigung nach (Aufgabe 448aq, Gegenstück zu
- * nativeSetIncomingCallerName). Nur aufrufen, wenn der Nutzer die Chat-Vorschau
- * bewusst hochgestellt hat; leere Strings = die jeweilige Stufe nicht zeigen.
- * Inhalt läuft NIE über Push/Firebase — er entsteht lokal in der WebView. Die
- * Hülle aktualisiert nur eine bereits sichtbare Benachrichtigung (Vordergrund =
- * No-Op, da dort das In-App-Banner greift). No-Op im Browser.
- *
- * 448bx: `chatId` markiert den Chat für den Tap auf die Meldung — die Hülle merkt
- * ihn auch bei Stufe „none" (Name/Text dann leer), damit ein Tap exakt diesen Chat
- * öffnet. Er steht nie auf dem Sperrbildschirm und läuft nie über Push/Firebase.
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function nativeSetIncomingMessageContent(title: string, body: string, chatId = ''): void {
-  // ACHTUNG (508r): Das Tauri-Plugin hat (noch) KEIN `set_incoming_message_content`-
-  // Command — mit der Entfernung der alten Kotlin-Hülle (508p) ist diese Funktion
-  // unter Tauri-Android funktionslos (No-Op). Das lokale Nachreichen von Absender-
-  // Name/Vorschau an die bereits gezeigte Nachrichten-Benachrichtigung (448aq/448bx)
-  // braucht ein neues Plugin-Command + Kotlin-Impl, bis dahin bleibt es ein No-Op.
-  // Siehe Folge-Schritt am Deckblatt 508.
-}
-
-/**
  * Meldet die aktiven Ruhezeit-Fenster an die native Hülle (Aufgabe 446f).
  * Die Hülle speichert sie und der FCM-Dienst unterdrückt die Nachrichten-
  * Benachrichtigung am gesperrten Gerät, solange ein Fenster läuft. Inhaltsfrei
@@ -577,40 +554,6 @@ export function openPlayStore(): boolean {
     }
   }
   return false;
-}
-
-// ── Play-Integrity-API (Aufgabe 1261d) ────────────────────────────────────
-//
-// ACHTUNG (508r): Das Tauri-Plugin hat (noch) KEIN Command für die Play-Integrity-
-// Token-Anforderung — nur das `playIntegrityAvailable`-Feld in der ShellInfo wird
-// gemeldet. Mit der Entfernung der alten Kotlin-Hülle (508p) ist der Token-Abruf
-// unter Tauri-Android funktionslos. Diese Funktionen bleiben als honest Stubs
-// (Token immer „unavailable"), bis ein Plugin-Command + Kotlin-Impl nachgerüstet
-// ist. Es gibt derzeit keinen Aufrufer. Siehe Folge-Schritt am Deckblatt 508.
-
-export interface PlayIntegrityTokenResult {
-  /** Token nicht (mehr) gecacht — Native loest einen Refresh aus. Spaeter erneut anfragen. */
-  refreshing: boolean;
-  /** Google-signiertes Token (JWE-Form), null wenn refreshing oder Fehler. */
-  token: string | null;
-  /** Alter des gecachten Tokens in ms, null wenn refreshing/fresh. */
-  ageMs: number | null;
-  /** Fehlercode wenn Native die Anforderung abgelehnt hat. */
-  error: string | null;
-}
-
-export function isPlayIntegrityAvailable(): boolean {
-  return false;
-}
-
-/**
- * Holt ein Play-Integrity-Token fuer die uebergebene Nonce (Server-issued,
- * Replay-Schutz). Derzeit ohne Tauri-Plugin-Command → immer „unavailable"
- * (siehe Hinweis oben).
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function requestNativePlayIntegrityToken(nonce: Uint8Array): PlayIntegrityTokenResult {
-  return { refreshing: false, token: null, ageMs: null, error: 'unavailable' };
 }
 
 // ── Wetter-Widget (Aufgabe 1311; Tauri-Android-Pfad 497aq) ────────────────────

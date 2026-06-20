@@ -83,7 +83,7 @@ import {
   resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
-import { nativeSetIncomingCallerName, nativeSetIncomingMessageContent, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
+import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
@@ -367,24 +367,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 silent: !ns.sounds || blockDnd === 'vibration',
               });
             }
-          }
-          // 448aq/448bx: Auf dem gesperrten/Hintergrund-Handy hat der FCM-Dienst
-          // schon die generische native Nachrichten-Benachrichtigung gezeigt. Wir
-          // reichen jetzt lokal nach (wie der Anrufer-Name, 440y) — die Hülle
-          // aktualisiert nur eine bereits sichtbare Meldung:
-          //  • chatId IMMER (auch bei Stufe 'none'): markiert den Chat für den Tap
-          //    auf die Meldung, steht nie auf dem Sperrbildschirm, läuft nie über
-          //    Push (448bx — behebt „Tippen auf die Meldung tut nichts").
-          //  • Name/Text NUR wenn die Vorschau hochgestellt UND nicht 'silent'
-          //    (Stumm/Ruhezeit) ist — sonst leer, die Meldung bleibt generisch.
-          // Nur im Hintergrund (sichtbare App zeigt ihr In-App-Banner).
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-            const revealContent = previewLevel !== 'none' && blockDnd !== 'silent';
-            nativeSetIncomingMessageContent(
-              revealContent ? previewTitle : '',
-              revealContent && previewLevel === 'full' ? previewBody : '',
-              chatId,
-            );
           }
           if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
             navigator.vibrate([200]);
@@ -1541,22 +1523,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     document.addEventListener('visibilitychange', onVisible);
 
     // 448bv: Handy entsperrt (native ACTION_USER_PRESENT) — wie der Foreground
-    // (onVisible) die wartenden AUSGEHENDEN Nachrichten nachreichen. Aras' eigentlicher
-    // Wunsch (Name/Text der EINGEHENDEN Nachricht in die Sperrbildschirm-Meldung)
-    // läuft über den WS-Reconnect im use-inbox-listener (gleiches Event): der Absender
-    // sendet nach → onMessage oben → nativeSetIncomingMessageContent. Hier nur die
-    // Symmetrie zum Foreground, damit „Entsperren" sich verhält wie „App nach vorn".
+    // (onVisible) die wartenden AUSGEHENDEN Nachrichten nachreichen. Reine Symmetrie
+    // zum Foreground, damit „Entsperren" sich verhält wie „App nach vorn".
     const onUserUnlocked = () => flushAllPending();
     window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
 
-    // 448bx: Tippen auf die native Nachrichten-Benachrichtigung (Android) führt
-    // jetzt in den Chat. Die Hülle feuert 'aregolandnative:notification-clicked'
-    // mit dem Payload {type:'message', chatId?}. Den chatId reicht die kurz
-    // geweckte WebView beim lokalen Nachfüllen (nativeSetIncomingMessageContent)
-    // nach: kennt die Hülle ihn (Hintergrund-Reconnect lieferte die Nachricht
-    // schon), öffnet der Tap exakt diesen Chat; sonst (Nachricht noch nicht da)
-    // führt er in die Menschen-Liste (Sammel-Meldung). Andere Notification-Typen
-    // (z.B. Erinnerungen über showNotification) ignorieren wir hier bewusst.
+    // 448bx: Tippen auf eine native Nachrichten-Benachrichtigung (Android) führt
+    // in den Chat. Die Hülle feuert 'aregolandnative:notification-clicked' mit dem
+    // Payload {type:'message', chatId?}. Liegt ein bekannter chatId an, öffnet der
+    // Tap exakt diesen Chat; sonst führt er in die Menschen-Liste (Sammel-Meldung).
+    // Hinweis (508z): Die Tauri-Hülle zeigt derzeit KEINE eigene Nachrichten-
+    // Benachrichtigung (nur stiller Wakeup → die WebView rendert sie selbst), daher
+    // kommt dieser native Tap für Nachrichten aktuell nicht vor. Andere Notification-
+    // Typen (z.B. Erinnerungen über showNotification) ignorieren wir hier bewusst.
     const onNotificationClicked = (ev: Event) => {
       const detail = (ev as CustomEvent<{ type?: string; chatId?: string }>).detail;
       if (detail?.type !== 'message') return;
