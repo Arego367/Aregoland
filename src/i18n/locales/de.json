@@ -2265,15 +2265,11 @@
     "hoursAgo_other": "vor {{count}} Stunden",
     "daysAgo_one": "vor {{count}} Tag",
     "daysAgo_other": "vor {{count}} Tagen",
-    "settingsHeaderTitle": "Welt-Einstellungen",
-    "settingsHeaderBody": "Globale Anzeige-Form und Sprung-Ziel beim Öffnen. Pro Filter und Liste kannst du die Anzeige-Form gezielt überschreiben.",
     "settingsDisplayMode": "Anzeige-Form",
     "settingsDisplayModeHint": "Default für alle Filter und Listen, die keine eigene Anzeige-Form gesetzt haben.",
     "settingsStartEntity": "Start beim Öffnen",
     "settingsStartEntityOff": "Aus — zeige erst die Auswahl",
-    "settingsStartEntityHint": "Beim Öffnen von Welt direkt zu diesem Filter oder dieser Liste springen.",
-    "visionTitle": "Welt-Vision in der Doku",
-    "visionBody": "Brillen-Architektur, Schwurbel-Filter, Anbieter-Haftung, Creator-Ökonomie — die volle Welt-Vision lebt in der Modul-Doku unter 7 Welt und in den Vision-Texten unter Kapitel 7."
+    "settingsStartEntityHint": "Beim Öffnen von Welt direkt zu diesem Filter oder dieser Liste springen."
   },
   "cloud": {
     "title": "Wolke",
