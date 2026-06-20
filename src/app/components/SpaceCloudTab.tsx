@@ -77,6 +77,7 @@ import {
 } from '@/app/lib/space-cloud-folder-key';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { distributeFolderKey, ensureSpaceNameKey, fetchAllFolderKeysFromServer } from '@/app/lib/space-cloud-folder-key-sync';
+import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
 import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import { distributeDelegation, fetchDelegationsFromServer } from '@/app/lib/space-cloud-delegation-sync';
@@ -421,11 +422,29 @@ export default function SpaceCloudTab({
   // Datei-/Ordner-Namen entschlüsselt erscheinen. Best-effort — Fehler stumm.
   const reloadRef = useRef(reload);
   useEffect(() => { reloadRef.current = reload; }, [reload]);
+
+  // 524a A5: Trifft über die Haus-Sync ein Index-Update/Schnappschuss ein,
+  // feuert space-cloud-index-sync die Reaktivitäts-Events — dann die aktuelle
+  // Ansicht neu aus dem lokalen Index lesen.
+  useEffect(() => {
+    const onIndexChanged = () => { void reloadRef.current(); };
+    const events = [
+      'aregoland-space-index-folders-changed',
+      'aregoland-space-index-files-changed',
+      'aregoland-space-index-tags-changed',
+    ];
+    for (const ev of events) window.addEventListener(ev, onIndexChanged);
+    return () => { for (const ev of events) window.removeEventListener(ev, onIndexChanged); };
+  }, []);
   useEffect(() => {
     if (!spaceId || !actorDeviceId || !signingKey) return;
     const identity = loadIdentity();
     if (!identity?.privateKeyJwk) return;
     let cancelled = false;
+    // 524a A5: den Haus-Wolke-Metadaten-Index P2P von den Mitgliedern nachfragen
+    // (Catch-up beim Öffnen / nach Beitritt). Eintreffende Schnappschüsse mergen
+    // per LWW und feuern die Reaktivitäts-Events, die `reload` neu lesen lassen.
+    requestSpaceCloudIndex(spaceId);
     void fetchAllFolderKeysFromServer({
       spaceId,
       recipientDeviceId: actorDeviceId,

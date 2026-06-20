@@ -30,6 +30,7 @@ import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, re
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeyMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationMessage } from "@/app/lib/space-cloud-delegation-sync";
+import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1361,7 +1362,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!id?.deviceId) return;
           const myId = id.deviceId;
           const encSpaceId = msg.space_id;
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
@@ -1378,6 +1379,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (id.privateKeyJwk) {
                 applyIncomingCloudDelegation(payload, myId, id.privateKeyJwk).catch(() => {});
               }
+              return;
+            }
+            // 524a A5: Ebenso reist der Haus-Wolke-Metadaten-Index (Ordner/Dateien/
+            // Versionen/Tags/Einstellungen) über denselben Envelope — LWW-Merge in
+            // die lokale Ablage bzw. Schnappschuss-Austausch, kein Voll-Sync-Merge.
+            if (isSpaceCloudIndexMessage(payload)) {
+              applyIncomingSpaceCloudIndex(payload).catch(() => {});
               return;
             }
             handleMessage(ws, {

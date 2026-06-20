@@ -32,6 +32,24 @@ import {
   uploadViaDesktopBridge,
   type CrossDeviceBridgeContext,
 } from '@/app/lib/desktop-cross-device';
+// 524a A5 — der Metadaten-Index der HAUS-Wolke lebt lokal (space-cloud-index-sync.ts)
+// und gleicht sich P2P über die Haus-Sync zwischen den Mitgliedern ab. Die
+// Lese-Pfade lesen index-first (Server nur noch als Backfill-Quelle); die
+// Schreibwege spiegeln den Effekt in den lokalen Index und pushen ihn an die
+// Mitglieder. Bis A6 (Server-Abbau) laufen die Server-Aufrufe parallel weiter.
+import {
+  readSpaceRecords,
+  readSpaceRecord,
+  internalSaveSpaceRecord,
+  saveAndBroadcastSpaceRecord,
+  removeAndBroadcastSpaceRecord,
+  stampUpdatedAt as stampSpaceIndex,
+  type SpaceIndexFolderRecord,
+  type SpaceIndexFileRecord,
+  type SpaceIndexFileVersionRecord,
+  type SpaceIndexFileTagRecord,
+  type SpaceIndexSettingsRecord,
+} from '@/app/lib/space-cloud-index-sync';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -177,17 +195,170 @@ function sortByName<T extends { name: string }>(items: T[]): T[] {
     a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' }));
 }
 
+// ── 524a A5: Übersetzung lokaler Index ⇄ Server-Wire-Form ─────────────────────
+//
+// Der lokale Index (space-cloud-index-sync.ts) hält Namen im KLARTEXT und in
+// camelCase mit `spaceId`; die Server-Wire-Form (SpaceCloudFolder/SpaceCloudFile/…)
+// ist snake_case mit `owner_space_id` und trägt Namen verschlüsselt. Hier die
+// beidseitige Übersetzung. Strategie wie A2/A3 der Nutzer-Wolke: Lese-Funktionen
+// bilden ihr Ergebnis zuerst aus dem Index; ist die Sicht leer, holt der Server
+// den Stand (Backfill in den Index). Schreibwege spiegeln in den Index + pushen.
+
+function indexToSpaceFolder(r: SpaceIndexFolderRecord): SpaceCloudFolder {
+  return {
+    id: r.id,
+    owner_space_id: r.spaceId,
+    parent_folder_id: r.parentFolderId,
+    name: r.name, // Klartext
+    created_by_device_id: r.createdByDeviceId,
+    created_at: r.createdAt,
+    updated_at: r.updatedAt,
+  };
+}
+
+function indexToSpaceFile(r: SpaceIndexFileRecord, tags: string[]): SpaceCloudFile {
+  return {
+    id: r.id,
+    owner_space_id: r.spaceId,
+    folder_id: r.folderId,
+    name: r.name, // Klartext
+    mime_type: r.mimeType,
+    size_bytes: r.sizeBytes,
+    storage_provider: r.storageProvider,
+    storage_key: r.storageKey,
+    created_by_device_id: r.createdByDeviceId,
+    created_at: r.createdAt,
+    mls_epoch: r.mlsEpoch,
+    folder_key_id: r.folderKeyId,
+    deletable_after: r.deletableAfter,
+    recipient_device_id: r.recipientDeviceId,
+    recipient_user_file_id: r.recipientUserFileId,
+    recipient_received_at: r.recipientReceivedAt,
+    deleted_at: r.deletedAt,
+    retention_mode: r.retentionMode,
+    retention_value: r.retentionValue,
+    tags,
+  };
+}
+
+function indexToSpaceVersion(r: SpaceIndexFileVersionRecord): SpaceCloudFileVersion {
+  return {
+    id: r.id,
+    file_id: r.fileId,
+    storage_provider: r.storageProvider,
+    storage_key: r.storageKey,
+    mime_type: r.mimeType,
+    size_bytes: r.sizeBytes,
+    mls_epoch: r.mlsEpoch,
+    folder_key_id: r.folderKeyId,
+    created_by_device_id: r.createdByDeviceId,
+    created_at: r.createdAt,
+    archived_at: r.archivedAt,
+  };
+}
+
+/** Server-Ordner (Name BEREITS entschlüsselt) → Index-Record. */
+function spaceFolderToIndex(f: SpaceCloudFolder): SpaceIndexFolderRecord {
+  return {
+    spaceId: f.owner_space_id,
+    id: f.id,
+    updatedAt: f.updated_at || f.created_at || new Date(0).toISOString(),
+    parentFolderId: f.parent_folder_id,
+    name: f.name,
+    createdByDeviceId: f.created_by_device_id,
+    createdAt: f.created_at,
+  };
+}
+
+/** Server-Datei (Name BEREITS entschlüsselt) → Index-Record. */
+function spaceFileToIndex(f: SpaceCloudFile): SpaceIndexFileRecord {
+  return {
+    spaceId: f.owner_space_id,
+    id: f.id,
+    updatedAt: f.created_at || new Date(0).toISOString(),
+    folderId: f.folder_id,
+    name: f.name,
+    mimeType: f.mime_type,
+    sizeBytes: f.size_bytes,
+    storageProvider: f.storage_provider,
+    storageKey: f.storage_key,
+    createdByDeviceId: f.created_by_device_id,
+    createdAt: f.created_at,
+    mlsEpoch: f.mls_epoch ?? null,
+    folderKeyId: f.folder_key_id ?? null,
+    deletableAfter: f.deletable_after ?? null,
+    recipientDeviceId: f.recipient_device_id ?? null,
+    recipientUserFileId: f.recipient_user_file_id ?? null,
+    recipientReceivedAt: f.recipient_received_at ?? null,
+    deletedAt: f.deleted_at ?? null,
+    retentionMode: f.retention_mode ?? null,
+    retentionValue: f.retention_value ?? null,
+  };
+}
+
+/** Schlagwörter je Datei eines Hauses aus dem lokalen Tag-Topf. */
+function spaceTagMap(spaceId: string): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const t of readSpaceRecords<SpaceIndexFileTagRecord>('fileTag', spaceId)) {
+    const list = map.get(t.fileId);
+    if (list) list.push(t.tag);
+    else map.set(t.fileId, [t.tag]);
+  }
+  return map;
+}
+
+/** Server-Datei + ihre Tags in den lokalen Index spiegeln (kein Re-Broadcast). */
+function backfillSpaceFile(f: SpaceCloudFile): void {
+  internalSaveSpaceRecord('file', spaceFileToIndex(f));
+  for (const tag of f.tags ?? []) {
+    internalSaveSpaceRecord('fileTag', {
+      spaceId: f.owner_space_id,
+      id: `${f.id}:${tag}`,
+      updatedAt: f.created_at || new Date(0).toISOString(),
+      fileId: f.id,
+      tag,
+    });
+  }
+}
+
+/** Frisch geschriebene Server-Datei in den Index spiegeln + an die Mitglieder pushen. */
+function mirrorSpaceFile(f: SpaceCloudFile): void {
+  saveAndBroadcastSpaceRecord('file', stampSpaceIndex(spaceFileToIndex(f)), 'add');
+}
+
+/** Patch-Helfer: bestehenden Index-Datei-Record teil-aktualisieren + pushen. */
+function patchSpaceFileIndex(fileId: string, patch: Partial<SpaceIndexFileRecord>): void {
+  const existing = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (!existing) return;
+  saveAndBroadcastSpaceRecord('file', stampSpaceIndex({ ...existing, ...patch }));
+}
+
 export async function listSpaceFolders(actor: string, spaceId: string, parentFolderId: string | null): Promise<SpaceCloudFolder[]> {
-  const params = new URLSearchParams({ space_id: spaceId });
-  if (parentFolderId) params.set('parent', parentFolderId);
-  const res = await fetch(`${BASE}/space-cloud-folder?${params.toString()}`, {
-    headers: { 'x-aregoland-id': actor },
-  });
-  const data = await jsonOrThrow(res, 'listSpaceFolders') as { folders?: SpaceCloudFolder[] };
-  const raw = Array.isArray(data.folders) ? data.folders : [];
+  // 524a A5: index-first. Liegen für diesen Ordner Index-Records vor, sind sie die
+  // Wahrheit (Namen im Klartext, keine Entschlüsselung). Ist die Sicht leer, holt
+  // der Server den Stand und füllt den Index (Backfill) — nach A6 entfällt das.
+  const wantParent = parentFolderId ?? null;
+  const local = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)
+    .filter((r) => (r.parentFolderId ?? null) === wantParent);
+  if (local.length > 0) return sortByName(local.map(indexToSpaceFolder));
+
+  let raw: SpaceCloudFolder[] = [];
+  try {
+    const params = new URLSearchParams({ space_id: spaceId });
+    if (parentFolderId) params.set('parent', parentFolderId);
+    const res = await fetch(`${BASE}/space-cloud-folder?${params.toString()}`, {
+      headers: { 'x-aregoland-id': actor },
+    });
+    const data = await jsonOrThrow(res, 'listSpaceFolders') as { folders?: SpaceCloudFolder[] };
+    raw = Array.isArray(data.folders) ? data.folders : [];
+  } catch {
+    // Server weg (A6) oder offline → maßgeblich ist der leere Index-Stand.
+    return [];
+  }
   // 366e: Namen entschlüsseln + client-seitig sortieren (Server `ORDER BY name`
   // ist auf Ciphertext bedeutungslos).
   const decrypted = await Promise.all(raw.map((f) => decryptSpaceFolderName(spaceId, f)));
+  for (const f of decrypted) internalSaveSpaceRecord('folder', spaceFolderToIndex(f));
   return sortByName(decrypted);
 }
 
@@ -214,19 +385,40 @@ export async function listSpaceFiles(
   folderId: string,
   tagFilter?: string,
 ): Promise<SpaceCloudFile[]> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-list|${spaceId}|${folderId}|${actor}|${timestamp}`;
-  const params = await signedGetParams(signingKey, canonical, {
-    space_id: spaceId, folder_id: folderId, timestamp: String(timestamp),
-  });
   const trimmedTag = (tagFilter ?? '').trim();
-  if (trimmedTag) params.set('tag', trimmedTag);
-  const res = await fetch(`${BASE}/space-cloud-file?${params.toString()}`, {
-    headers: { 'x-aregoland-id': actor },
-  });
-  const data = await jsonOrThrow(res, 'listSpaceFiles') as { files?: SpaceCloudFile[] };
-  const raw = Array.isArray(data.files) ? data.files : [];
-  return Promise.all(raw.map((f) => decryptSpaceFileName(spaceId, f))); // 366e
+  // 524a A5: index-first (Namen im Klartext). Papierkorb-Dateien (`deletedAt`)
+  // bleiben außen vor — die hat `listSpaceTrashFiles`.
+  const tags = spaceTagMap(spaceId);
+  const localAll = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
+    .filter((r) => r.folderId === folderId && !r.deletedAt);
+  if (localAll.length > 0) {
+    const filtered = trimmedTag
+      ? localAll.filter((r) => (tags.get(r.id) ?? []).some((t) => t.toLowerCase() === trimmedTag.toLowerCase()))
+      : localAll;
+    return filtered.map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
+  }
+
+  let raw: SpaceCloudFile[] = [];
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-cloud-file-list|${spaceId}|${folderId}|${actor}|${timestamp}`;
+    const params = await signedGetParams(signingKey, canonical, {
+      space_id: spaceId, folder_id: folderId, timestamp: String(timestamp),
+    });
+    if (trimmedTag) params.set('tag', trimmedTag);
+    const res = await fetch(`${BASE}/space-cloud-file?${params.toString()}`, {
+      headers: { 'x-aregoland-id': actor },
+    });
+    const data = await jsonOrThrow(res, 'listSpaceFiles') as { files?: SpaceCloudFile[] };
+    raw = Array.isArray(data.files) ? data.files : [];
+  } catch {
+    return [];
+  }
+  const decrypted = await Promise.all(raw.map((f) => decryptSpaceFileName(spaceId, f))); // 366e
+  // Nur den ungefilterten Voll-Stand backfillen — eine tag-gefilterte Teilmenge
+  // würde sonst die übrigen Dateien aus dem Index verdrängen.
+  if (!trimmedTag) for (const f of decrypted) backfillSpaceFile(f);
+  return decrypted;
 }
 
 export async function createSpaceFolder(
@@ -252,7 +444,10 @@ export async function createSpaceFolder(
     }),
   });
   const data = await jsonOrThrow(res, 'createSpaceFolder') as { folder: SpaceCloudFolder };
-  return decryptSpaceFolderName(spaceId, data.folder);
+  const folder = await decryptSpaceFolderName(spaceId, data.folder);
+  // 524a A5: in den lokalen Index spiegeln + an die Mitglieder pushen.
+  saveAndBroadcastSpaceRecord('folder', stampSpaceIndex(spaceFolderToIndex(folder)), 'add');
+  return folder;
 }
 
 export async function renameSpaceFolder(
@@ -277,7 +472,13 @@ export async function renameSpaceFolder(
     }),
   });
   const data = await jsonOrThrow(res, 'renameSpaceFolder') as { folder: SpaceCloudFolder };
-  return decryptSpaceFolderName(spaceId, data.folder);
+  const folder = await decryptSpaceFolderName(spaceId, data.folder);
+  // 524a A5: Index aktualisieren (Klartext-Name) + pushen.
+  const existing = readSpaceRecord<SpaceIndexFolderRecord>('folder', folderId);
+  saveAndBroadcastSpaceRecord('folder', stampSpaceIndex({
+    ...(existing ?? spaceFolderToIndex(folder)), name: newName, spaceId, id: folderId,
+  }));
+  return folder;
 }
 
 export async function moveSpaceFolder(
@@ -301,6 +502,14 @@ export async function moveSpaceFolder(
     }),
   });
   const data = await jsonOrThrow(res, 'moveSpaceFolder') as { folder: SpaceCloudFolder };
+  // 524a A5: nur den Eltern-Ordner im Index umhängen (Name bleibt der gecachte
+  // Klartext — `data.folder.name` ist hier Ciphertext und würde ihn überschreiben).
+  const existing = readSpaceRecord<SpaceIndexFolderRecord>('folder', folderId);
+  if (existing) {
+    saveAndBroadcastSpaceRecord('folder', stampSpaceIndex({
+      ...existing, parentFolderId: newParentFolderId ?? null,
+    }));
+  }
   return data.folder;
 }
 
@@ -325,6 +534,32 @@ export async function deleteSpaceFolder(
     }),
   });
   await jsonOrThrow(res, 'deleteSpaceFolder');
+  // 524a A5: den Ordner-Teilbaum im Index entfernen (Ordner + enthaltene Dateien
+  // samt Tags/Versionen, rekursiv) + die Löschungen an die Mitglieder pushen.
+  removeSpaceFolderSubtreeFromIndex(spaceId, folderId);
+}
+
+/** Entfernt einen Ordner samt Unterordnern, Dateien, Tags und Versionen aus dem
+ *  lokalen Index und broadcastet jede Löschung (524a A5). */
+function removeSpaceFolderSubtreeFromIndex(spaceId: string, folderId: string): void {
+  const folders = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId);
+  const childFolders = folders.filter((f) => f.parentFolderId === folderId);
+  for (const child of childFolders) removeSpaceFolderSubtreeFromIndex(spaceId, child.id);
+  for (const file of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((f) => f.folderId === folderId)) {
+    removeSpaceFileFromIndex(spaceId, file.id);
+  }
+  removeAndBroadcastSpaceRecord('folder', spaceId, folderId);
+}
+
+/** Entfernt eine Datei samt Tags und Versionen aus dem lokalen Index (Broadcast). */
+function removeSpaceFileFromIndex(spaceId: string, fileId: string): void {
+  for (const t of readSpaceRecords<SpaceIndexFileTagRecord>('fileTag', spaceId).filter((t) => t.fileId === fileId)) {
+    removeAndBroadcastSpaceRecord('fileTag', spaceId, t.id);
+  }
+  for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId).filter((v) => v.fileId === fileId)) {
+    removeAndBroadcastSpaceRecord('fileVersion', spaceId, v.id);
+  }
+  removeAndBroadcastSpaceRecord('file', spaceId, fileId);
 }
 
 export interface SpaceUploadCandidate {
@@ -414,7 +649,9 @@ export async function commitSpaceFile(
     }),
   });
   const data = await jsonOrThrow(res, 'commitSpaceFile') as { file: SpaceCloudFile };
-  return decryptSpaceFileName(spaceId, data.file);
+  const file = await decryptSpaceFileName(spaceId, data.file);
+  mirrorSpaceFile(file); // 524a A5
+  return file;
 }
 
 // ── 1226b: Lösch-Kennzeichen pro Haus-Wolke-Datei nachträglich setzen ────
@@ -445,6 +682,7 @@ export async function setSpaceFileDeletableAfter(
     },
   );
   const data = await jsonOrThrow(res, 'setSpaceFileDeletableAfter') as { file: SpaceCloudFile };
+  patchSpaceFileIndex(fileId, { deletableAfter: deletableAfter ?? null }); // 524a A5
   return data.file;
 }
 
@@ -481,6 +719,9 @@ export async function addSpaceFileTag(
     },
   );
   const data = await jsonOrThrow(res, 'addSpaceFileTag') as { tags?: string[] };
+  saveAndBroadcastSpaceRecord('fileTag', stampSpaceIndex({ // 524a A5
+    spaceId, id: `${fileId}:${trimmed}`, updatedAt: '', fileId, tag: trimmed,
+  }), 'add');
   return Array.isArray(data.tags) ? data.tags : [];
 }
 
@@ -511,6 +752,7 @@ export async function removeSpaceFileTag(
     },
   );
   const data = await jsonOrThrow(res, 'removeSpaceFileTag') as { tags?: string[] };
+  removeAndBroadcastSpaceRecord('fileTag', spaceId, `${fileId}:${trimmed}`); // 524a A5
   return Array.isArray(data.tags) ? data.tags : [];
 }
 
@@ -651,10 +893,9 @@ export async function commitCrossOwnerFile(
   const data = await jsonOrThrow(res, 'commitCrossOwnerFile') as {
     space_file: SpaceCloudFile; patient_file: unknown;
   };
-  return {
-    ...data,
-    space_file: await decryptSpaceFileName(args.space_id, data.space_file),
-  };
+  const spaceFile = await decryptSpaceFileName(args.space_id, data.space_file);
+  mirrorSpaceFile(spaceFile); // 524a A5 — die Haus-Reihe in den Index spiegeln
+  return { ...data, space_file: spaceFile };
 }
 
 // ── 1226b: Lösch-Anfrage-Flow (Admin-Sicht) ───────────────────────────────
@@ -911,22 +1152,37 @@ export async function deleteSpaceFile(
     }),
   });
   await jsonOrThrow(res, 'deleteSpaceFile');
+  // 524a A5: die Datei in den Papierkorb verschieben = `deletedAt` setzen + pushen.
+  patchSpaceFileIndex(fileId, { deletedAt: new Date().toISOString() });
 }
 
 // ── 1242: Papierkorb (Card 10.16) ──────────────────────────────────────────
 
 export async function listSpaceTrashFiles(signingKey: SigningKey, actor: string, spaceId: string): Promise<SpaceCloudFile[]> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-trash-list|${spaceId}|${actor}|${timestamp}`;
-  const params = await signedGetParams(signingKey, canonical, {
-    space_id: spaceId, timestamp: String(timestamp),
-  });
-  const res = await fetch(
-    `${BASE}/space-cloud-file/trash?${params.toString()}`,
-    { headers: { 'x-aregoland-id': actor } },
-  );
-  const data = await jsonOrThrow(res, 'listSpaceTrashFiles') as { files?: SpaceCloudFile[] };
-  return data.files ?? [];
+  // 524a A5: index-first — Papierkorb = Dateien mit gesetztem `deletedAt`.
+  const tags = spaceTagMap(spaceId);
+  const local = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((r) => r.deletedAt);
+  if (local.length > 0) return local.map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
+
+  let raw: SpaceCloudFile[] = [];
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-cloud-file-trash-list|${spaceId}|${actor}|${timestamp}`;
+    const params = await signedGetParams(signingKey, canonical, {
+      space_id: spaceId, timestamp: String(timestamp),
+    });
+    const res = await fetch(
+      `${BASE}/space-cloud-file/trash?${params.toString()}`,
+      { headers: { 'x-aregoland-id': actor } },
+    );
+    const data = await jsonOrThrow(res, 'listSpaceTrashFiles') as { files?: SpaceCloudFile[] };
+    raw = data.files ?? [];
+  } catch {
+    return [];
+  }
+  const decrypted = await Promise.all(raw.map((f) => decryptSpaceFileName(spaceId, f)));
+  for (const f of decrypted) backfillSpaceFile(f);
+  return decrypted;
 }
 
 export async function restoreSpaceFile(
@@ -950,6 +1206,7 @@ export async function restoreSpaceFile(
     }),
   });
   await jsonOrThrow(res, 'restoreSpaceFile');
+  patchSpaceFileIndex(fileId, { deletedAt: null }); // 524a A5: aus dem Papierkorb zurück
 }
 
 export async function purgeSpaceFile(
@@ -973,6 +1230,7 @@ export async function purgeSpaceFile(
     }),
   });
   await jsonOrThrow(res, 'purgeSpaceFile');
+  removeSpaceFileFromIndex(spaceId, fileId); // 524a A5: endgültig aus dem Index
 }
 
 export async function emptySpaceTrash(
@@ -995,6 +1253,10 @@ export async function emptySpaceTrash(
     }),
   });
   const data = await jsonOrThrow(res, 'emptySpaceTrash') as { purged?: number };
+  // 524a A5: alle Papierkorb-Dateien des Hauses endgültig aus dem Index.
+  for (const f of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((r) => r.deletedAt)) {
+    removeSpaceFileFromIndex(spaceId, f.id);
+  }
   return { purged: Number(data.purged) || 0 };
 }
 
@@ -1004,15 +1266,31 @@ export async function getSpaceCloudSettings(
   actor: string,
   spaceId: string,
 ): Promise<SpaceCloudSettings> {
-  const res = await fetch(
-    `${BASE}/space-cloud-settings?space_id=${encodeURIComponent(spaceId)}`,
-    { headers: { 'x-aregoland-id': actor } },
-  );
-  const data = await jsonOrThrow(res, 'getSpaceCloudSettings') as Partial<SpaceCloudSettings>;
-  return {
+  // 524a A5: index-first (Singleton-Record id = spaceId).
+  const local = readSpaceRecord<SpaceIndexSettingsRecord>('settings', spaceId);
+  if (local) {
+    return { default_retention_mode: local.defaultRetentionMode, default_retention_value: local.defaultRetentionValue };
+  }
+  let data: Partial<SpaceCloudSettings> = {};
+  try {
+    const res = await fetch(
+      `${BASE}/space-cloud-settings?space_id=${encodeURIComponent(spaceId)}`,
+      { headers: { 'x-aregoland-id': actor } },
+    );
+    data = await jsonOrThrow(res, 'getSpaceCloudSettings') as Partial<SpaceCloudSettings>;
+  } catch {
+    return { default_retention_mode: 'all', default_retention_value: null };
+  }
+  const settings: SpaceCloudSettings = {
     default_retention_mode: (data.default_retention_mode as SpaceRetentionMode) || 'all',
     default_retention_value: data.default_retention_value ?? null,
   };
+  internalSaveSpaceRecord('settings', {
+    spaceId, id: spaceId, updatedAt: new Date(0).toISOString(),
+    defaultRetentionMode: settings.default_retention_mode,
+    defaultRetentionValue: settings.default_retention_value,
+  });
+  return settings;
 }
 
 export async function setSpaceCloudSettings(
@@ -1038,10 +1316,17 @@ export async function setSpaceCloudSettings(
     }),
   });
   const data = await jsonOrThrow(res, 'setSpaceCloudSettings') as SpaceCloudSettings;
-  return {
+  const settings = {
     default_retention_mode: data.default_retention_mode,
     default_retention_value: data.default_retention_value ?? null,
   };
+  // 524a A5: Einstellungen in den Index spiegeln + pushen.
+  saveAndBroadcastSpaceRecord('settings', stampSpaceIndex({
+    spaceId, id: spaceId, updatedAt: '',
+    defaultRetentionMode: settings.default_retention_mode,
+    defaultRetentionValue: settings.default_retention_value,
+  }));
+  return settings;
 }
 
 export async function getSpaceFileVersions(
@@ -1050,6 +1335,33 @@ export async function getSpaceFileVersions(
   spaceId: string,
   fileId: string,
 ): Promise<SpaceFileVersionsResponse> {
+  // 524a A5: index-first, sofern die Datei im Index liegt. Die Aufbewahrungs-
+  // Auflösung (Datei-Override sonst Haus-Default) rechnet der Client lokal.
+  const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (fileRec) {
+    const tags = spaceTagMap(spaceId).get(fileId) ?? [];
+    const versions = readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
+      .filter((v) => v.fileId === fileId)
+      .sort((a, b) => (b.archivedAt > a.archivedAt ? 1 : -1));
+    let retention: SpaceFileVersionsResponse['retention'];
+    if (fileRec.retentionMode) {
+      retention = { mode: fileRec.retentionMode, value: fileRec.retentionValue, source: 'file' };
+    } else {
+      const settings = readSpaceRecord<SpaceIndexSettingsRecord>('settings', spaceId);
+      retention = {
+        mode: settings?.defaultRetentionMode ?? 'all',
+        value: settings?.defaultRetentionValue ?? null,
+        source: 'default',
+      };
+    }
+    return {
+      space_id: spaceId,
+      file_id: fileId,
+      current: indexToSpaceFile(fileRec, tags),
+      versions: versions.map(indexToSpaceVersion),
+      retention,
+    };
+  }
   const timestamp = Date.now();
   const canonical = `space-cloud-file-versions-list|${spaceId}|${fileId}|${actor}|${timestamp}`;
   const params = await signedGetParams(signingKey, canonical, {
@@ -1130,6 +1442,19 @@ export async function commitSpaceFileVersion(
     },
   );
   const data = await jsonOrThrow(res, 'commitSpaceFileVersion') as { file: SpaceCloudFile };
+  // 524a A5: die AKTUELLE Datei zeigt jetzt auf den neuen Inhalt — Storage-Felder
+  // patchen (Name bleibt; Antwort trägt ihn verschlüsselt). Der archivierte
+  // Vorgänger bekommt server-seitig eine Versions-ID, die der Client hier nicht
+  // kennt — die Versionsliste reicht der Backfill nach, solange der Server lebt
+  // (bis A6), analog zur Nutzer-Wolke.
+  patchSpaceFileIndex(args.file_id, {
+    storageKey: args.storage_key,
+    storageProvider: args.storage_provider ?? '',
+    mimeType: args.mime_type,
+    sizeBytes: args.size_bytes,
+    mlsEpoch: args.mls_epoch ?? null,
+    folderKeyId: args.folder_key_id ?? null,
+  });
   return data.file;
 }
 
@@ -1158,6 +1483,19 @@ export async function restoreSpaceFileVersion(
     },
   );
   const data = await jsonOrThrow(res, 'restoreSpaceFileVersion') as { file: SpaceCloudFile };
+  // 524a A5: aktuelle Datei zeigt jetzt auf den Inhalt der wiederhergestellten
+  // Version — deren Storage-Felder aus dem Index übernehmen, falls bekannt.
+  const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
+  if (versionRec) {
+    patchSpaceFileIndex(fileId, {
+      storageKey: versionRec.storageKey,
+      storageProvider: versionRec.storageProvider,
+      mimeType: versionRec.mimeType,
+      sizeBytes: versionRec.sizeBytes,
+      mlsEpoch: versionRec.mlsEpoch,
+      folderKeyId: versionRec.folderKeyId,
+    });
+  }
   return data.file;
 }
 
@@ -1186,6 +1524,7 @@ export async function deleteSpaceFileVersion(
     },
   );
   await jsonOrThrow(res, 'deleteSpaceFileVersion');
+  removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId); // 524a A5
 }
 
 export async function setSpaceFileRetention(
@@ -1216,6 +1555,7 @@ export async function setSpaceFileRetention(
     },
   );
   const data = await jsonOrThrow(res, 'setSpaceFileRetention') as { file: SpaceCloudFile };
+  patchSpaceFileIndex(fileId, { retentionMode: mode, retentionValue: value }); // 524a A5
   return data.file;
 }
 
