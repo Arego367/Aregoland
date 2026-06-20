@@ -188,48 +188,48 @@ function HouseEditor({
 
   return (
     <div className="p-4 space-y-4">
+      {/* Graue Erklärzeile direkt am Anfang des aufgeklappten Inhalts (Struktur A) */}
+      <p className="text-xs text-fg-muted leading-relaxed">
+        {t('hausSettings.tabHint')}
+      </p>
+
       {/* Meine Belohnungen — Eigen-Sicht des Kindes (6.34f) */}
       {myBalance && (
-        <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
-          <div className="flex items-center gap-1.5 mb-2.5">
-            <span aria-hidden="true">⭐</span>
-            <h3 className="text-sm font-semibold text-warning">{t('spaces.rewards.title')}</h3>
-          </div>
+        <NoticeBox tone="warning" icon={<span className="text-base">⭐</span>}>
+          <h3 className="text-sm font-semibold mb-2.5">{t('spaces.rewards.title')}</h3>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.stars} ${t('spaces.rewards.stars')}`}>
-              <div className="text-lg font-bold text-warning"><span aria-hidden="true">⭐ </span>{myBalance.stars}</div>
+              <div className="text-lg font-bold"><span aria-hidden="true">⭐ </span>{myBalance.stars}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.stars')}</div>
             </div>
             <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.points} ${t('spaces.rewards.points')}`}>
-              <div className="text-lg font-bold text-warning">{myBalance.points}</div>
+              <div className="text-lg font-bold">{myBalance.points}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.points')}</div>
             </div>
             <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.streak} ${t('spaces.rewards.streak')}`}>
-              <div className="text-lg font-bold text-warning"><span aria-hidden="true">🔥 </span>{myBalance.streak}</div>
+              <div className="text-lg font-bold"><span aria-hidden="true">🔥 </span>{myBalance.streak}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.streak')}</div>
             </div>
           </div>
-          <p className="text-[11px] text-fg-muted mt-2.5 leading-relaxed">
+          <p className="text-fg-muted mt-2.5 leading-relaxed">
             {t('spaces.rewards.starsHint', { perStar: POINTS_PER_STAR })}
           </p>
-        </div>
+        </NoticeBox>
       )}
 
       {/* Pro-Nutzer-Anzeige-Optionen (umgezogen aus Haus-Settings → Menschen) */}
 
       {/* 1. In Hauptliste zeigen */}
-      <SettingsCard>
-        <SettingRow
-          title={t('spaces.menschenShowInList')}
-          description={t('spaces.menschenShowInListDesc')}
-          checked={floating.showInMenschen}
-          onChange={(next) => patchFloating({ showInMenschen: next })}
-        />
-      </SettingsCard>
+      <SettingRow
+        title={t('spaces.menschenShowInList')}
+        description={t('spaces.menschenShowInListDesc')}
+        checked={floating.showInMenschen}
+        onChange={(next) => patchFloating({ showInMenschen: next })}
+      />
 
       {/* 2. Benachrichtigungen-Modus */}
       <div className="space-y-1.5">
-        <p className="text-[11px] font-semibold text-fg-muted uppercase tracking-wider px-1">{t('spaces.menschenNotifications')}</p>
+        <p className="text-xs text-fg-muted">{t('spaces.menschenNotifications')}</p>
         <RadioCardGroup<RoomNotificationsMode>
           ariaLabel={t('spaces.menschenNotifications')}
           value={floating.notifications}
@@ -242,50 +242,40 @@ function HouseEditor({
       </div>
 
       {/* 3. Anruf-Knoepfe verbergen */}
-      <SettingsCard>
-        <SettingRow
-          title={t('spaces.menschenHideCalls')}
-          description={t('spaces.menschenHideCallsDesc')}
-          checked={floating.hideCallButtons}
-          onChange={(next) => patchFloating({ hideCallButtons: next })}
-        />
-      </SettingsCard>
+      <SettingRow
+        title={t('spaces.menschenHideCalls')}
+        description={t('spaces.menschenHideCallsDesc')}
+        checked={floating.hideCallButtons}
+        onChange={(next) => patchFloating({ hideCallButtons: next })}
+      />
 
       {/* 4. Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
       {isFounderOrAdmin && (
         <>
           <div className="h-px bg-line my-1" />
-          <SettingsCard>
-            <SettingRow
-              title={t('spaces.networkHelperActive')}
-              description={t('spaces.networkHelperDesc')}
-              checked={helper.enabled}
-              onChange={toggleHelper}
-            />
-          </SettingsCard>
+          <SettingRow
+            title={t('spaces.networkHelperActive')}
+            description={t('spaces.networkHelperDesc')}
+            checked={helper.enabled}
+            onChange={toggleHelper}
+          />
 
           {helper.enabled && (
-            <SettingsCard>
-              <SettingRow
-                title={t('spaces.useMobileData')}
-                description={t('spaces.useMobileDataDesc')}
-                checked={helper.mobileData}
-                onChange={toggleHelperMobile}
-              />
-            </SettingsCard>
+            <SettingRow
+              title={t('spaces.useMobileData')}
+              description={t('spaces.useMobileDataDesc')}
+              checked={helper.mobileData}
+              onChange={toggleHelperMobile}
+            />
           )}
 
           {helper.enabled && onCellular && !helper.mobileData && (
             <NoticeBox tone="warning">{t('spaces.mobileDataDetected')}</NoticeBox>
           )}
 
-          <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.networkHelperProfileHint')}</p>
+          <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.networkHelperProfileHint')}</p>
         </>
       )}
-
-      <p className="text-[11px] text-fg-muted leading-relaxed">
-        {t('hausSettings.tabHint')}
-      </p>
     </div>
   );
 }
