@@ -293,8 +293,14 @@ export default function CallOverlay({
   // Anruf-Töne: 'ringing' → Rufton (Anrufer, immer hörbar — eigenes Feedback);
   // 'incoming' → Klingelton (nur wenn Ruhe-Regeln es erlauben). Hör-Variante;
   // Status-Text + Avatar tragen das Signal visuell.
+  // 508g — Warte-Puffer: Im 'dialing' (Empfänger wird geweckt, sichere P2P-Leitung
+  // wird noch aufgebaut) bewusst KEIN Rufton — der Anrufer sieht „Sichere
+  // Verbindung wird erstellt …". Erst wenn die Leitung steht und der Offer raus ist
+  // ('ringing'), klingelt es bei BEIDEN gleichzeitig. So fühlen sich die paar
+  // Sekunden Aufbau gewollt an (nicht kaputt), und es klingelt erst, wenn der
+  // Anruf wirklich sicher durchgestellt werden kann.
   useEffect(() => {
-    const wantsRing = callState === 'dialing' || callState === 'ringing' || (callState === 'incoming' && soundEnabled);
+    const wantsRing = callState === 'ringing' || (callState === 'incoming' && soundEnabled);
     if (!wantsRing) return;
     const tone = new CallTone();
     tone.start(callState === 'incoming' ? 'incoming' : 'ringback');
