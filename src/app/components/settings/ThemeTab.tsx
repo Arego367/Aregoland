@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Download, Camera, Copy, X, AlertCircle, XCircle } from "lucide-react";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle } from "lucide-react";
 import QRCode from "react-qr-code";
 import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
@@ -12,7 +12,6 @@ import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
-import Tabs from "../Tabs";
 import Button from "../Button";
 import ThemeSharePreview from "../ThemeSharePreview";
 import {
@@ -249,13 +248,13 @@ function ThemeShareSection({
       <div className="p-3 space-y-3">
         <p className="text-xs text-fg-muted">{t("settings.themeShareDesc")}</p>
 
-        <Tabs<"share" | "receive">
+        <ChoicePills<"share" | "receive">
           value={tab}
           onChange={(v) => { setTab(v); setError(""); }}
           ariaLabel={t("settings.themeShare")}
           options={[
-            { value: "share", label: t("settings.themeShareTabShare"), icon: Share2 },
-            { value: "receive", label: t("settings.themeShareTabReceive"), icon: Download },
+            { value: "share", label: t("settings.themeShareTabShare") },
+            { value: "receive", label: t("settings.themeShareTabReceive") },
           ]}
         />
 
@@ -362,9 +361,10 @@ function ThemeShareSection({
                 )}
 
                 {error && (
-                  <div role="alert" className="flex items-center gap-2 bg-danger/10 border border-danger/20 rounded-xl px-3 py-2">
-                    <AlertCircle size={14} className="text-danger shrink-0" aria-hidden="true" />
-                    <p className="text-xs text-danger">{error}</p>
+                  <div role="alert">
+                    <NoticeBox tone="danger" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                      {error}
+                    </NoticeBox>
                   </div>
                 )}
               </div>
