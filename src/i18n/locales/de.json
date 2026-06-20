@@ -835,6 +835,7 @@
     "under16NotDiscoverable": "Erst ab Altersfreigabe 16 (FSK 16) öffentlich auffindbar",
     "directoryRegister": "Im Verzeichnis registriert",
     "directoryRemoved": "Aus Verzeichnis entfernt",
+    "notifBasicsTitle": "Grundeinstellungen",
     "notifPush": "Push-Benachrichtigungen",
     "notifPushDesc": "Browser-Benachrichtigungen anzeigen",
     "notifMessages": "Nachrichten",

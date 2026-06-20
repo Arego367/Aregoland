@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, Moon, MessageSquare, ListPlus, Sparkles, ArrowUpCircle, PhoneIncoming, ShieldAlert } from "lucide-react";
+import { Bell, ListChecks, Moon, MessageSquare, ShieldAlert } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import AppHeader from "../AppHeader";
-import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup, { type RadioCardOption } from "../RadioCardGroup";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
@@ -59,6 +61,12 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { kind: "caller" } | { kind: "preview"; level: ChatPreviewLevel } | null
   >(null);
   const child = isChildAccount();
+  // 510l: Struktur A — vier aufklappbare Karten, nur eine gleichzeitig offen.
+  const [openSection, setOpenSection] = useState<
+    "basics" | "triggers" | "content" | "quiet" | null
+  >(null);
+  const toggleSection = (key: "basics" | "triggers" | "content" | "quiet") =>
+    setOpenSection((cur) => (cur === key ? null : key));
   // 459h (Aras): Das Hochstellen der Chat-Vorschau (Absender/Inhalt zeigen, läuft
   // über Google) ist ein Opt-in NUR für FSK-18-verifizierte Konten. Alle anderen
   // sehen die Auswahl gar nicht — sie bleiben auf der zuverlässig-anonymen
@@ -118,21 +126,21 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     setPendingConfirm(null);
   };
 
-  const toggleItems: { key: keyof NotifSettings; icon: typeof Bell; label: string; desc: string }[] = [
-    { key: "push", icon: BellRing, label: t("settings.notifPush"), desc: t("settings.notifPushDesc") },
-    { key: "messages", icon: MessageCircle, label: t("settings.notifMessages"), desc: t("settings.notifMessagesDesc") },
-    { key: "calls", icon: Phone, label: t("settings.notifCalls"), desc: t("settings.notifCallsDesc") },
-    { key: "sounds", icon: Volume2, label: t("settings.notifSounds"), desc: t("settings.notifSoundsDesc") },
+  const toggleItems: { key: keyof NotifSettings; label: string; desc: string }[] = [
+    { key: "push", label: t("settings.notifPush"), desc: t("settings.notifPushDesc") },
+    { key: "messages", label: t("settings.notifMessages"), desc: t("settings.notifMessagesDesc") },
+    { key: "calls", label: t("settings.notifCalls"), desc: t("settings.notifCallsDesc") },
+    { key: "sounds", label: t("settings.notifSounds"), desc: t("settings.notifSoundsDesc") },
   ];
 
-  const triggerItems: { key: PushTriggerKey; icon: typeof Bell; label: string; desc: string }[] = [
-    { key: "task_member_done", icon: UserCheck, label: t("settings.notifTaskMemberDone"), desc: t("settings.notifTaskMemberDoneDesc") },
-    { key: "task_member_snoozed", icon: Moon, label: t("settings.notifTaskMemberSnoozed"), desc: t("settings.notifTaskMemberSnoozedDesc") },
-    { key: "list_item_member_done", icon: ListChecks, label: t("settings.notifListItemMemberDone"), desc: t("settings.notifListItemMemberDoneDesc") },
-    { key: "list_item_member_added", icon: ListPlus, label: t("settings.notifListItemMemberAdded"), desc: t("settings.notifListItemMemberAddedDesc") },
-    { key: "task_comment", icon: MessageSquare, label: t("settings.notifTaskComment"), desc: t("settings.notifTaskCommentDesc") },
-    { key: "task_threshold_reached", icon: Sparkles, label: t("settings.notifTaskThresholdReached"), desc: t("settings.notifTaskThresholdReachedDesc") },
-    { key: "task_parent_auto_done", icon: ArrowUpCircle, label: t("settings.notifTaskParentAutoDone"), desc: t("settings.notifTaskParentAutoDoneDesc") },
+  const triggerItems: { key: PushTriggerKey; label: string; desc: string }[] = [
+    { key: "task_member_done", label: t("settings.notifTaskMemberDone"), desc: t("settings.notifTaskMemberDoneDesc") },
+    { key: "task_member_snoozed", label: t("settings.notifTaskMemberSnoozed"), desc: t("settings.notifTaskMemberSnoozedDesc") },
+    { key: "list_item_member_done", label: t("settings.notifListItemMemberDone"), desc: t("settings.notifListItemMemberDoneDesc") },
+    { key: "list_item_member_added", label: t("settings.notifListItemMemberAdded"), desc: t("settings.notifListItemMemberAddedDesc") },
+    { key: "task_comment", label: t("settings.notifTaskComment"), desc: t("settings.notifTaskCommentDesc") },
+    { key: "task_threshold_reached", label: t("settings.notifTaskThresholdReached"), desc: t("settings.notifTaskThresholdReachedDesc") },
+    { key: "task_parent_auto_done", label: t("settings.notifTaskParentAutoDone"), desc: t("settings.notifTaskParentAutoDoneDesc") },
   ];
 
   const chatPreviewOptions: RadioCardOption<ChatPreviewLevel>[] = [
@@ -164,135 +172,138 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          <SettingsCard padding="none">
-            {toggleItems.map(({ key, icon: Icon, label, desc }) => (
-              <div key={key} className="flex items-center justify-between p-4 border-b border-line last:border-0">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${effectiveChecked(key) ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
-                    <Icon size={18} aria-hidden="true" />
-                  </div>
-                  <div>
-                    <div className="font-medium text-sm text-fg">{label}</div>
-                    <div className="text-xs text-fg-muted">{desc}</div>
-                  </div>
-                </div>
-                <Toggle
+
+          {/* 510l: Grundeinstellungen — Master-Schalter + die drei Kanäle. */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.notifBasicsTitle")}
+            leading={<SectionTile icon={Bell} tone="violet" />}
+            isOpen={openSection === "basics"}
+            onToggle={() => toggleSection("basics")}
+          >
+            <div className="p-3 space-y-3">
+              {toggleItems.map(({ key, label, desc }) => (
+                <SettingRow
+                  key={key}
+                  title={label}
+                  description={desc}
                   checked={effectiveChecked(key)}
                   onChange={() => toggleNotif(key)}
-                  aria-label={label}
                 />
-              </div>
-            ))}
-          </SettingsCard>
-
-          <div>
-            <h2 className="text-sm font-semibold text-fg-muted px-1 mb-2">{t("settings.notifTaskTriggersTitle")}</h2>
-            <p className="text-xs text-fg-muted px-1 mb-3">{t("settings.notifTaskTriggersDesc")}</p>
-            <SettingsCard padding="none" className={masterOn ? "" : "opacity-50"}>
-              {visibleTriggerItems.map(({ key, icon: Icon, label, desc }) => (
-                <div key={key} className="flex items-center justify-between p-4 border-b border-line last:border-0">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg ${triggers[key] && masterOn ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
-                      <Icon size={18} aria-hidden="true" />
-                    </div>
-                    <div>
-                      <div className="font-medium text-sm text-fg">{label}</div>
-                      <div className="text-xs text-fg-muted">{desc}</div>
-                    </div>
-                  </div>
-                  <Toggle
-                    checked={triggers[key]}
-                    onChange={() => toggleTrigger(key)}
-                    disabled={!masterOn}
-                    aria-label={label}
-                  />
-                </div>
               ))}
-            </SettingsCard>
-            {child && (
-              <p className="text-xs text-fg-muted px-1 mt-2">{t("settings.notifTaskTriggersChildHint")}</p>
-            )}
-          </div>
-
-          <div>
-            <h2 className="text-sm font-semibold text-fg-muted px-1 mb-2">{t("settings.notifContentTitle")}</h2>
-            <p className="text-xs text-fg-muted px-1 mb-3">{t("settings.notifContentDesc")}</p>
-
-            {/* Anruf-Name bleibt EIN Schalter (an/aus). */}
-            <SettingsCard padding="none">
-              <div className="flex items-center justify-between p-4">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${content.caller_name ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
-                    <PhoneIncoming size={18} aria-hidden="true" />
-                  </div>
-                  <div>
-                    <div className="font-medium text-sm text-fg">{t("settings.notifContentCallerName")}</div>
-                    <div className="text-xs text-fg-muted">{t("settings.notifContentCallerNameDesc")}</div>
-                  </div>
-                </div>
-                <Toggle
-                  checked={content.caller_name}
-                  onChange={toggleCallerName}
-                  aria-label={t("settings.notifContentCallerName")}
-                />
-              </div>
-            </SettingsCard>
-
-            {/* 459h: Chat-Vorschau-Auswahl (sender/full → über Google) NUR für
-                FSK-18-Konten. Alle anderen sehen sie gar nicht und bleiben auf
-                der zuverlässig-anonymen „Neue Nachricht". */}
-            {canRevealChat && (
-              <>
-                <h3 className="text-sm font-medium text-fg px-1 mt-4 mb-1">{t("settings.notifChatPreviewTitle")}</h3>
-                <p className="text-xs text-fg-muted px-1 mb-2">{t("settings.notifChatPreviewDesc")}</p>
-                <RadioCardGroup
-                  options={chatPreviewOptions}
-                  value={content.chat_preview}
-                  onChange={chooseChatPreview}
-                  ariaLabel={t("settings.notifChatPreviewTitle")}
-                />
-
-                <NoticeBox tone="warning" className="mt-2" icon={<ShieldAlert size={16} />}>
-                  {t("settings.notifContentForensicHint")}
+              {("Notification" in window && Notification.permission === "denied") && (
+                <NoticeBox tone="danger">
+                  {t("settings.notifBlocked")}
                 </NoticeBox>
-              </>
-            )}
-          </div>
+              )}
+            </div>
+          </CollapsibleSection>
 
-          <div>
-            <h2 className="text-sm font-semibold text-fg-muted px-1 mb-2">{t("settings.quietHoursTitle")}</h2>
-            <p className="text-xs text-fg-muted px-1 mb-3">{t("settings.quietHoursDesc")}</p>
-            <SettingsCard padding="md">
+          {/* 510l: Aufgaben-Benachrichtigungen — die Auslöser, gesperrt wenn der
+                Master-Schalter aus ist. */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.notifTaskTriggersTitle")}
+            leading={<SectionTile icon={ListChecks} tone="blue" />}
+            isOpen={openSection === "triggers"}
+            onToggle={() => toggleSection("triggers")}
+          >
+            <div className={`p-3 space-y-3 ${masterOn ? "" : "opacity-60"}`}>
+              <p className="text-xs text-fg-muted">{t("settings.notifTaskTriggersDesc")}</p>
+              {visibleTriggerItems.map(({ key, label, desc }) => (
+                <SettingRow
+                  key={key}
+                  title={label}
+                  description={desc}
+                  checked={triggers[key]}
+                  onChange={() => toggleTrigger(key)}
+                  disabled={!masterOn}
+                />
+              ))}
+              {child && (
+                <p className="text-xs text-fg-muted">{t("settings.notifTaskTriggersChildHint")}</p>
+              )}
+            </div>
+          </CollapsibleSection>
+
+          {/* 510l: Inhalts-Einstellungen — Anruf-Name + (nur FSK-18) Chat-Vorschau. */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.notifContentTitle")}
+            leading={<SectionTile icon={MessageSquare} tone="amber" />}
+            isOpen={openSection === "content"}
+            onToggle={() => toggleSection("content")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.notifContentDesc")}</p>
+
+              {/* Anruf-Name bleibt EIN Schalter (an/aus). */}
+              <SettingRow
+                title={t("settings.notifContentCallerName")}
+                description={t("settings.notifContentCallerNameDesc")}
+                checked={content.caller_name}
+                onChange={toggleCallerName}
+              />
+
+              {/* 459h: Chat-Vorschau-Auswahl (sender/full → über Google) NUR für
+                  FSK-18-Konten. Alle anderen sehen sie gar nicht und bleiben auf
+                  der zuverlässig-anonymen „Neue Nachricht". */}
+              {canRevealChat && (
+                <div className="space-y-2 pt-1 border-t border-line">
+                  <div>
+                    <div className="text-sm font-medium text-fg">{t("settings.notifChatPreviewTitle")}</div>
+                    <p className="text-xs text-fg-muted mt-0.5">{t("settings.notifChatPreviewDesc")}</p>
+                  </div>
+                  <RadioCardGroup
+                    options={chatPreviewOptions}
+                    value={content.chat_preview}
+                    onChange={chooseChatPreview}
+                    ariaLabel={t("settings.notifChatPreviewTitle")}
+                  />
+                  <NoticeBox tone="warning" icon={<ShieldAlert size={16} aria-hidden="true" />}>
+                    {t("settings.notifContentForensicHint")}
+                  </NoticeBox>
+                </div>
+              )}
+            </div>
+          </CollapsibleSection>
+
+          {/* 510l: Ruhezeiten — der bestehende Editor sitzt im Karten-Inhalt
+                (kein kanonischer Ersatz für den Zeitfenster-Editor). */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.quietHoursTitle")}
+            leading={<SectionTile icon={Moon} tone="indigo" />}
+            isOpen={openSection === "quiet"}
+            onToggle={() => toggleSection("quiet")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t("settings.quietHoursDesc")}</p>
               <QuietHoursEditor
                 value={quiet}
                 onChange={(next) => { setQuiet(next); saveQuietHours(next); }}
                 t={t}
               />
-            </SettingsCard>
-            {guardianQuiet && guardianQuiet.enabled && guardianQuiet.windows.length > 0 && (
-              <div className="mt-2">
-                <NoticeBox tone="info" icon={<Moon size={16} />}>
-                  {t("settings.quietHoursGuardianHint")}
-                </NoticeBox>
-                <SettingsCard padding="md" className="mt-2">
-                  <ul className="space-y-1.5">
-                    {guardianQuiet.windows.map((w) => (
-                      <li key={w.id} className="text-sm text-fg">
-                        <span className="font-medium">{w.label || t("settings.quietHoursUnnamed")}</span>
-                        <span className="text-fg-muted"> · {w.start}–{w.end} · {w.days.map((d) => t("settings.quietDaysShort").split(",")[d]).join(" ")}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </SettingsCard>
-              </div>
-            )}
-          </div>
+              {guardianQuiet && guardianQuiet.enabled && guardianQuiet.windows.length > 0 && (
+                <>
+                  <NoticeBox tone="info" icon={<Moon size={16} aria-hidden="true" />}>
+                    {t("settings.quietHoursGuardianHint")}
+                  </NoticeBox>
+                  <SettingsCard padding="md">
+                    <ul className="space-y-1.5">
+                      {guardianQuiet.windows.map((w) => (
+                        <li key={w.id} className="text-sm text-fg">
+                          <span className="font-medium">{w.label || t("settings.quietHoursUnnamed")}</span>
+                          <span className="text-fg-muted"> · {w.start}–{w.end} · {w.days.map((d) => t("settings.quietDaysShort").split(",")[d]).join(" ")}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </SettingsCard>
+                </>
+              )}
+            </div>
+          </CollapsibleSection>
 
-          {("Notification" in window && Notification.permission === "denied") && (
-            <NoticeBox tone="danger">
-              {t("settings.notifBlocked")}
-            </NoticeBox>
-          )}
         </div>
       </div>
 
