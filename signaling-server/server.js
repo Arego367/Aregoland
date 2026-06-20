@@ -1388,6 +1388,16 @@ async function initDb() {
   // weiterhin „Antrag abgelehnt: <Grund>" anzeigen kann (Reason kommt vom
   // /admin/space-url-reject-Body).
   try { db.run(`ALTER TABLE space_url_requests ADD COLUMN rejection_reason TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 521d (Eiserne Regel): Alt-Bestand säubern — bereits abgelehnte
+  // Anträge dürfen keine personenbezogenen Impressum-Daten mehr halten (keine
+  // Nutzer-Einwilligung). Einmaliger Lauf; betrifft nur Zeilen, die noch Daten
+  // tragen. Spalten sind NOT NULL → auf '' statt NULL.
+  try {
+    db.run(`UPDATE space_url_requests
+               SET impressum_name = '', impressum_address = '', impressum_contact = '', anmerkung = ''
+             WHERE status = 'rejected'
+               AND (impressum_name != '' OR impressum_address != '' OR impressum_contact != '' OR anmerkung != '')`);
+  } catch {}
 
   // Aufgabe 1178b: aktive Slugs — die Aras-bestätigten Aufschalt-Einträge zum
   // Render-Pfad aregoland.eu/<slug>. Wird beim Admin-Activate angelegt; das
@@ -19525,8 +19535,18 @@ const server = createServer(async (req, res) => {
         return;
       }
       const nowIso = new Date().toISOString();
+      // Aufgabe 521d (Eiserne Regel): Ein abgelehnter Antrag wurde NICHT
+      // freigeschaltet — es liegt keine Nutzer-Einwilligung vor, die
+      // personenbezogenen Impressum-Daten (Name/Adresse/Kontakt) auf dem
+      // Server zu behalten. Darum beim Ablehnen die Impressum-Felder und die
+      // freie Anmerkung leeren; nur Status + Slug + Ablehngrund bleiben, damit
+      // der Settings-Tab weiterhin „Antrag abgelehnt: <Grund>" anzeigen kann.
+      // (Spalten sind NOT NULL → auf '' setzen, nicht NULL.)
       db.run(
-        `UPDATE space_url_requests SET status = 'rejected', rejection_reason = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE space_url_requests
+            SET status = 'rejected', rejection_reason = ?, updated_at = ?,
+                impressum_name = '', impressum_address = '', impressum_contact = '', anmerkung = ''
+          WHERE id = ?`,
         [reason || null, nowIso, requestId]
       );
       // Slug wird durch das Filter (status IN pending,approved) automatisch frei.
