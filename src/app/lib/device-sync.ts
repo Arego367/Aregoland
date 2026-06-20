@@ -203,6 +203,19 @@ export type DeviceSyncEvent =
   // beim ersten P2P-Treffen über `cloud_access_snapshot`. LWW via `updatedAt`.
   | { type: 'cloud_access_upsert'; access: BackupCloudAccessSync; updatedAt: string; ts: string }
   | { type: 'cloud_access_snapshot'; access: BackupCloudAccessSync | null; updatedAt: string; ts: string }
+  // Ordner-Anbieter-Geheimnisse (Aufgabe 524ax) — die SECRET-Felder der Ordner-
+  // Provider-Kette der NUTZER-Wolke (S3 `secretKey`, WebDAV/SFTP `password` /
+  // `privateKey` / `passphrase`) leben künftig client-seitig kanonisch und werden
+  // NUR P2P E2E zwischen den eigenen verknüpften Geräten verteilt — NIE über den
+  // Server (auch nicht verschlüsselt zwischengepuffert; der device-sync-Umschlag ist
+  // schon E2E-verschlüsselt, der Server sieht nur Ciphertext). Pattern wie
+  // `cloud_access_*`. LWW via `updatedAt`; ein neu verknüpftes Gerät zieht den
+  // Bestand beim ersten Treffen über `folder_provider_secret_snapshot`. Foundation
+  // für den client-direkten Byte-Transfer (524ay); das parallele Server-Posting der
+  // Secrets bleibt vorerst bestehen, bis 524ay es abbaut (kein Bruch).
+  | { type: 'folder_provider_secret_upsert'; record: FolderProviderSecretSync; ts: string }
+  | { type: 'folder_provider_secret_remove'; id: string; ts: string }
+  | { type: 'folder_provider_secret_snapshot'; records: FolderProviderSecretSync[]; tombstones?: TombstoneBundle; ts: string }
   // Cloud-Backup-Manifest (Aufgabe 486t) — „was ist neu?" läuft P2P statt über einen
   // Server-Index. Ein abgleichendes Gerät fragt mit `backup_manifest_request`
   // („mein Stand ist von X"), das Hauptgerät / ein online Gerät antwortet aus seiner
@@ -292,6 +305,24 @@ export interface BackupCloudAccessSync {
   provider: string;
   config: Record<string, unknown>;
   label?: string;
+}
+
+/**
+ * Ein Ordner-Anbieter-Geheimnis für den Geräteabgleich (Aufgabe 524ax). Trägt NUR
+ * die geheimen Felder einer Cred-Provider-Config (S3 `secretKey`, WebDAV/SFTP
+ * `password`/`privateKey`/`passphrase`) — die nicht-geheimen Felder (endpoint,
+ * bucket, accessKey, url, username, host …) liegen ohnehin im providerAccountRef-
+ * Index. `id = ${folderId}:${position}` (gleiches Schema wie der providerAccountRef-
+ * Record), `provider` zur Validierung der Position. Wird NUR P2P E2E verteilt; der
+ * Server bekommt diesen Block nie zu sehen. Verwaltet von `cloud-folder-secret-sync.ts`.
+ */
+export interface FolderProviderSecretSync {
+  id: string;
+  folderId: string;
+  position: number;
+  provider: string;
+  secrets: Record<string, unknown>;
+  updatedAt: string;
 }
 
 /**

@@ -33,6 +33,16 @@ import {
   type CloudIndexSettingsRecord,
   type CloudIndexProviderAccountRecord,
 } from '@/app/lib/cloud-index-sync';
+// 524ax Foundation — die SECRET-Felder der Ordner-Provider-Kette (S3 secretKey,
+// WebDAV/SFTP password/privateKey/passphrase) leben client-seitig kanonisch und
+// syncen NUR P2P E2E zwischen den eigenen Geräten (cloud-folder-secret-sync.ts),
+// nie über den Server. Das parallele Server-Posting bleibt bis 524ay bestehen.
+import {
+  setFolderProviderSecret,
+  pruneFolderProviderSecrets,
+  readFolderProviderSecrets,
+  folderProviderSecretId,
+} from '@/app/lib/cloud-folder-secret-sync';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -941,6 +951,33 @@ export async function setFolderProviderChain(
   for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
     if (r.id.startsWith(prefix) && !keep.has(r.id)) removeAndBroadcastRecord('providerAccountRef', r.id);
   }
+  // 524ax Foundation: die SECRET-Felder (S3 secretKey, WebDAV/SFTP password/
+  // privateKey/passphrase) client-seitig kanonisch halten + P2P an die eigenen
+  // Geräte syncen — NIE zum Server. Anders als der providerAccountRef-Mirror oben
+  // (der aus dem MASKIERTEN Server-Response stammt) lesen wir die Secrets aus dem
+  // EINGABE-`providers` (Klartext, vom Editor) und mappen positionsweise auf die
+  // autoritativen Positionen des Server-Response. Das parallele Server-Posting oben
+  // bleibt vorerst bestehen (Proxy signiert bis zum Wiring 524ay weiter) — kein
+  // Bruch; 524ay stoppt das Posting und baut die Maskierung ab.
+  // Eingabe-Entry positionsweise zuordnen: der Aufrufer (ProviderChainSheet) baut
+  // `providers` mit Array-Index = Position, daher `providers[p.position]` (robust
+  // gegen die Sortierung des Server-Response). Neu eingegebene Secrets schreiben.
+  for (const p of result.providers) {
+    const input = providers[p.position];
+    if (input) setFolderProviderSecret(folderId, p.position, p.provider, input.config);
+  }
+  // `secretKeep` enthält nur Positionen, deren gespeichertes Geheimnis zum AKTUELLEN
+  // Provider passt. Wird eine Position umsortiert / durch einen anderen Provider
+  // ersetzt UND kein neues Secret eingegeben, fällt das alte (jetzt fehlplatzierte)
+  // Geheimnis weg, statt 524ay ein falsches Secret an den falschen Adapter zu geben
+  // (sicheres „fehlt" statt „falsch"). Leeres Editor-Feld bei gleichem Provider =
+  // behalten (die id steht dann in secretKeep).
+  const chainProviderAt = new Map(result.providers.map((p) => [folderProviderSecretId(folderId, p.position), p.provider]));
+  const secretKeep = new Set<string>();
+  for (const r of readFolderProviderSecrets()) {
+    if (chainProviderAt.get(r.id) === r.provider) secretKeep.add(r.id);
+  }
+  pruneFolderProviderSecrets(folderId, secretKeep);
   return result;
 }
 
