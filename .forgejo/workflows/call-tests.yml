@@ -111,7 +111,11 @@ jobs:
               #    Nachrichten-Benachrichtigung navigiert in den Chat (Klick-Handler).
               #  - space-call-reconnect.spec.ts : 448cf — laufender Space-Call
               #    ueberlebt einen Signaling-WS-Abbruch und tritt automatisch wieder bei.
-              npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/test-448bx-notification-click.spec.ts tests/space-call-reconnect.spec.ts --reporter=line
+              # 508d: CI=1 setzen, damit playwright.config die CI-Zweige greift
+              # (weniger Worker gegen WebRTC-CPU-Stau + Retries gegen Rest-Flaky).
+              # Der SSH-Login traegt die CI-Variable des Runners NICHT mit, darum
+              # hier explizit. --reporter=line meldet Retries als "flaky" im Log.
+              CI=1 npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/test-448bx-notification-click.spec.ts tests/space-call-reconnect.spec.ts --reporter=line
             ' 2>&1 | tee /tmp/call-e2e.log
 
       - name: Test rot → KZ-Aufgabe an Developer
