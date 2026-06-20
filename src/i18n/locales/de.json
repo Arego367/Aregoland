@@ -3005,11 +3005,22 @@
       "editMode": {
         "enable": "Bearbeiten",
         "disable": "Fertig",
-        "hint": "Ziehe eine Rolle auf ein Mitglied, oder ein Mitglied auf einen Raum.",
+        "hint": "Ziehe eine Rolle auf ein Mitglied, oder ein Mitglied auf einen Raum. Ohne Maus: Nutze den Knopf „Mitglied zuweisen“ am Raum und das Stift-Symbol „Rolle ändern“ am Mitglied.",
         "rolesPaletteHeading": "Rollen",
         "membersPaletteHeading": "Mitglieder",
         "memberAddedToast": "Mitglied im Raum hinzugefügt",
-        "alreadyMember": "Mitglied ist bereits im Raum"
+        "alreadyMember": "Mitglied ist bereits im Raum",
+        "assignMemberButton": "Mitglied zuweisen",
+        "assignMemberAriaRoom": "Mitglied zum Raum {{room}} zuweisen",
+        "assignMemberTitle": "Mitglied zu {{room}} hinzufügen",
+        "assignMemberHint": "Wähle ein Mitglied, das diesen Raum sehen darf.",
+        "assignMemberAllIn": "Alle Mitglieder sind bereits in diesem Raum.",
+        "assignMemberAria": "{{name}} zum Raum {{room}} hinzufügen",
+        "changeRoleAriaButton": "Rolle von {{name}} ändern",
+        "changeRoleTitle": "Rolle für {{name}}",
+        "changeRoleHint": "Wähle eine Rolle für dieses Mitglied.",
+        "changeRoleAria": "{{name}} die Rolle {{role}} geben",
+        "currentRoleBadge": "Aktuell"
       }
     },
     "events": {

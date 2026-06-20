@@ -38,8 +38,8 @@ import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, 
 import { EntityManagerRow } from "./EntityManagerSheet";
 import Toggle from "./Toggle";
 import { Html5Qrcode } from "html5-qrcode";
-import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
+import { DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from "@dnd-kit/sortable";
 import SettingsSection from "./spaces/SettingsSection";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
@@ -313,9 +313,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [selectedSpace, setSelectedSpace] = useState<Space | null>(null);
 
   // dnd-kit Sensoren für Kachel-Reorder (mit Aktivierungsdistanz damit Klick funktioniert)
+  // 526b: KeyboardSensor ergänzt — die beiden Kachel-Sortier-Listen (Behörden-
+  // Übersicht + Haus-Kachel-Grid) sind Sortier-Listen (SortableContext) und damit
+  // per Tastatur bedienbar (Leertaste greifen, Pfeile verschieben). WCAG 2.1.1.
   const tileSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
   // Search & filter & sort
@@ -374,6 +378,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
   );
+  // 526b: Tastatur-Alternative zum freien Verschieben (Spatial-Drag) im Organigramm-
+  // Edit-Mode. Das Ziehen aus der Palette ist mit der Maus/Touch gar nicht per
+  // Tastatur nachstellbar (WCAG 2.1.1) — deshalb pro Raum ein „Mitglied zuweisen"-
+  // Knopf (öffnet Picker → addMemberToRoom) und pro Mitglied-Chip ein „Rolle ändern"-
+  // Knopf (öffnet Picker → handleChangeRole). Lösen dieselbe Zuordnung wie der Drag aus.
+  const [orgAddMemberRoomId, setOrgAddMemberRoomId] = useState<string | null>(null);
+  const [orgChangeRoleMember, setOrgChangeRoleMember] = useState<{ deviceId: string; name: string } | null>(null);
 
   // Kachel-Grid Reihenfolge
   type TileId = "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots";
@@ -5740,6 +5751,84 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </AdaptiveSheet>
         );
       })()}
+      {/* 526b: Picker „Mitglied zuweisen" — Tastatur-Alternative zum Member→Raum-Drag im Organigramm. */}
+      {orgAddMemberRoomId && selectedSpace && (() => {
+        const room = (selectedSpace.rooms ?? []).find(r => r.id === orgAddMemberRoomId);
+        if (!room) return null;
+        const candidates = selectedSpace.members.filter(m => !room.memberIds.includes(m.deviceId));
+        return (
+          <AdaptiveSheet open onClose={() => setOrgAddMemberRoomId(null)} layer="stacked" size="md" className="space-y-4">
+            <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.assignMemberTitle', { room: room.name })}</DialogTitle>
+            <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.organigram.editMode.assignMemberHint')}</p>
+            {candidates.length === 0 ? (
+              <p className="text-[11px] text-gray-500">{t('spaces.organigram.editMode.assignMemberAllIn')}</p>
+            ) : (
+              <ul className="space-y-1.5 max-h-72 overflow-y-auto">
+                {candidates.map(m => {
+                  const name = memberDisplayName(m);
+                  return (
+                    <li key={m.deviceId}>
+                      <button
+                        type="button"
+                        onClick={() => { addMemberToRoom(m.deviceId, room.id); setOrgAddMemberRoomId(null); }}
+                        className="w-full flex items-center gap-2 bg-gray-800/50 hover:bg-gray-800 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                        aria-label={t('spaces.organigram.editMode.assignMemberAria', { name, room: room.name })}
+                      >
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">{(name[0] ?? '?').toUpperCase()}</div>
+                        <span className="text-sm flex-1 truncate">{name}</span>
+                        <UserPlus size={15} className="text-gray-400 shrink-0" aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </AdaptiveSheet>
+        );
+      })()}
+      {/* 526b: Picker „Rolle ändern" — Tastatur-Alternative zum Rolle→Mitglied-Drag im Organigramm. */}
+      {orgChangeRoleMember && selectedSpace && (() => {
+        const member = selectedSpace.members.find(m => m.deviceId === orgChangeRoleMember.deviceId);
+        if (!member) return null;
+        const name = orgChangeRoleMember.name;
+        // Wie die Rollen-Palette: „founder" bleibt draußen (eigener Hand-Over), Rest auswählbar.
+        const roleNames: string[] = ["admin", "guest", ...((selectedSpace.customRoles ?? []).map(cr => cr.name))];
+        return (
+          <AdaptiveSheet open onClose={() => setOrgChangeRoleMember(null)} layer="stacked" size="md" className="space-y-4">
+            <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.changeRoleTitle', { name })}</DialogTitle>
+            <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.organigram.editMode.changeRoleHint')}</p>
+            <ul className="space-y-1.5 max-h-72 overflow-y-auto">
+              {roleNames.map(r => {
+                const colors = ROLE_COLORS[r as SpaceRole];
+                const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === r);
+                const isCurrent = member.role === r;
+                const label = t(`spaces.role_${r}`, r);
+                return (
+                  <li key={r}>
+                    <button
+                      type="button"
+                      onClick={() => { if (!isCurrent) handleChangeRole(member.deviceId, r as SpaceRole); setOrgChangeRoleMember(null); }}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      className={`w-full flex items-center gap-2 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors ${isCurrent ? 'bg-indigo-500/15 ring-1 ring-indigo-400/40' : 'bg-gray-800/50 hover:bg-gray-800'}`}
+                      aria-label={t('spaces.organigram.editMode.changeRoleAria', { name, role: label })}
+                    >
+                      <span
+                        className={`text-[11px] font-bold px-2 py-1 rounded-md shrink-0 ${colors ? `${colors.bg} ${colors.text}` : ''}`}
+                        style={!colors && customRole ? { backgroundColor: `${customRole.color}30`, color: customRole.color } : undefined}
+                        aria-hidden="true"
+                      >
+                        {label}
+                      </span>
+                      <span className="flex-1" />
+                      {isCurrent && <span className="text-[10px] text-indigo-300 shrink-0">{t('spaces.organigram.editMode.currentRoleBadge')}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </AdaptiveSheet>
+        );
+      })()}
       {spaceCallState !== "idle" && identity && (
         <SpaceCallOverlay
           callState={spaceCallState}
@@ -8226,6 +8315,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </button>
                         {!isCollapsed && (
                           <div className="border-t border-gray-700/30 px-3 py-2 space-y-2">
+                            {/* 526b: Tastatur-Alternative zum „Mitglied auf Raum ziehen". */}
+                            {editActive && (
+                              <button
+                                type="button"
+                                onClick={() => setOrgAddMemberRoomId(node.room.id)}
+                                className="w-full flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-dashed border-indigo-500/40 bg-indigo-500/5 hover:bg-indigo-500/10 text-[12px] font-medium text-indigo-200 focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                                aria-label={t('spaces.organigram.editMode.assignMemberAriaRoom', { room: node.room.name })}
+                              >
+                                <UserPlus size={14} aria-hidden="true" />
+                                {t('spaces.organigram.editMode.assignMemberButton')}
+                              </button>
+                            )}
                             {!node.showMembers && (
                               <p className="text-[11px] text-gray-500 italic">{t('spaces.organigram.membersHidden')}</p>
                             )}
@@ -8246,15 +8347,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         </span>
                                       );
                                       return (
-                                        <OrgDroppable
-                                          key={m.deviceId}
-                                          id={`member:${m.deviceId}@${node.room.id}`}
-                                          disabled={memberDropDisabled}
-                                          className="rounded-md"
-                                          activeClassName="ring-2 ring-amber-400"
-                                        >
-                                          {memberChip}
-                                        </OrgDroppable>
+                                        <div key={m.deviceId} className="inline-flex items-center gap-1">
+                                          <OrgDroppable
+                                            id={`member:${m.deviceId}@${node.room.id}`}
+                                            disabled={memberDropDisabled}
+                                            className="rounded-md"
+                                            activeClassName="ring-2 ring-amber-400"
+                                          >
+                                            {memberChip}
+                                          </OrgDroppable>
+                                          {/* 526b: Tastatur-Alternative zum „Rolle auf Mitglied ziehen". */}
+                                          {editActive && (
+                                            <button
+                                              type="button"
+                                              onClick={() => setOrgChangeRoleMember({ deviceId: m.deviceId, name })}
+                                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md text-gray-400 hover:text-indigo-300 hover:bg-indigo-500/10 focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                                              aria-label={t('spaces.organigram.editMode.changeRoleAriaButton', { name })}
+                                            >
+                                              <Edit2 size={14} aria-hidden="true" />
+                                            </button>
+                                          )}
+                                        </div>
                                       );
                                     })}
                                   </div>
