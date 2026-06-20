@@ -1466,7 +1466,15 @@
     "deviceBackupTargetNoneHint": "Alles klar — solange ein Gerät da ist, ist alles sicher. Du kannst jederzeit eine zusätzliche Sicherung wählen.",
     "cloudRestoreEntryTitle": "Aus eigener Cloud zurückholen",
     "cloudRestoreEntryDesc": "Hol deinen gesicherten Stand aus deiner Cloud zurück.",
-    "restoreHubCloudMovedHint": "Deinen gesicherten Stand aus der eigenen Cloud holst du in der Wolke unter „Geräte & Sicherung“."
+    "restoreHubCloudMovedHint": "Deinen gesicherten Stand aus der eigenen Cloud holst du in der Wolke unter „Geräte & Sicherung“.",
+    "deviceKeyHardware": "Hardware-Schlüssel",
+    "deviceKeySoftware": "Software-Schlüssel",
+    "deviceActionSelect": "Auswählen",
+    "deviceRemoveRow": "Gerät entfernen",
+    "deviceRenameAria": "Gerät „{{device}}“ umbenennen",
+    "deviceMakeMainAria": "„{{device}}“ als Hauptgerät wählen",
+    "deviceMakePrimaryAria": "„{{device}}“ primär machen",
+    "deviceRemoveAria": "Gerät „{{device}}“ entfernen"
   },
   "startScreen": {
     "tabTitle": "Startseite",

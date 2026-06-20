@@ -21,9 +21,9 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
-  Smartphone, Trash2, Crown, Edit2, Check, X, Loader2, RefreshCw, Circle,
+  Smartphone, Trash2, Crown, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, Cloud, CloudOff, ShieldCheck, AlertTriangle, Upload,
-  Download, RefreshCcw, ChevronRight, QrCode, Camera,
+  Download, RefreshCcw, QrCode, Camera,
 } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import { useTranslation } from "react-i18next";
@@ -31,7 +31,6 @@ import {
   CenteredAlertDialog,
   AlertDialogTitle,
   AlertDialogDescription,
-  AlertDialogAction,
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import {
@@ -70,6 +69,10 @@ import NoticeBox from "../NoticeBox";
 import Toggle from "../Toggle";
 import StatusCard from "../StatusCard";
 import RadioCardGroup from "../RadioCardGroup";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import SettingRow from "../SettingRow";
+import ActionRow from "../ActionRow";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -124,6 +127,14 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
   const [busyId, setBusyId] = useState<string | null>(null);
   const [mainDeviceTarget, setMainDeviceTarget] = useState<string | null>(null);
   const [cloudModeTarget, setCloudModeTarget] = useState<{ id: string; nextMode: CloudDeviceMode } | null>(null);
+  // 510q: Struktur A — Lösch-Bestätigung jetzt zustands-gesteuert (wie der
+  // Hauptgerät-/Modus-Wechsel) statt als Trigger-Wrapper, damit die Zeile eine
+  // kanonische ActionRow sein kann.
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+  // 510q: Akkordeon — genau eine Karte gleichzeitig offen (Geräte-Karten je
+  // deviceId, plus die „Zusätzliche Sicherung"-Karte). Referenz: Menschen-Seite.
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const toggleSection = (key: string) => setOpenSection((cur) => (cur === key ? null : key));
 
   // Ebene 1: Sicherungs-Ziel. Default: ein eigenes Gerät hält ohnehin alles
   // (Hauptgerät = Dauer-Sicherung), Cloud nur wenn aktiv eingerichtet.
@@ -317,254 +328,207 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
 
           {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
 
-          {/* GERÄTE-LISTE */}
+          {/* GERÄTE-LISTE — 510q: Struktur A. Jedes Gerät ist eine eigene
+              aufklappbare Karte (SectionTile Smartphone, Ton nach Rolle/Status),
+              genau wie die Profile auf der Menschen-Seite. Zugeklappt nur
+              Kachel + Name + Pfeil; aufgeklappt Status-Karte, Schalter und
+              Aktions-Zeilen aus den kanonischen Bausteinen. */}
           <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.devicesListTitle')}</h3>
-            {loading ? (
-              <div className="flex items-center justify-center py-8 text-fg-muted">
-                <Loader2 size={20} className="animate-spin me-2" aria-hidden="true" />
-                <span className="text-sm">{t('settings.devicesLoading')}</span>
-              </div>
-            ) : devices.length === 0 ? (
-              <p className="text-sm text-fg-muted text-center py-6">{t('settings.devicesEmpty')}</p>
-            ) : (
-              <div className="space-y-2">
-                {devices.map(device => {
-                  const isOwn = device.deviceId === ownDeviceId;
-                  const isRenaming = renamingId === device.deviceId;
-                  const busy = busyId === device.deviceId;
-                  const mode = resolveCloudDeviceMode(device);
-                  const isStorage = mode === 'storage';
-                  const nextMode: CloudDeviceMode = isStorage ? 'mirror' : 'storage';
-                  return (
-                    <SettingsCard key={device.deviceId} highlighted={isOwn}>
-                      <div className="flex items-start gap-3">
-                        <div className={`p-2 rounded-lg shrink-0 ${device.online ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
-                          <Smartphone size={20} aria-hidden="true" />
+          <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.devicesListTitle')}</h3>
+          {loading ? (
+            <div className="flex items-center justify-center py-8 text-fg-muted">
+              <Loader2 size={20} className="animate-spin me-2" aria-hidden="true" />
+              <span className="text-sm">{t('settings.devicesLoading')}</span>
+            </div>
+          ) : devices.length === 0 ? (
+            <p className="text-sm text-fg-muted text-center py-6">{t('settings.devicesEmpty')}</p>
+          ) : (
+            <div className="space-y-4">
+              {devices.map(device => {
+                const isOwn = device.deviceId === ownDeviceId;
+                const isRenaming = renamingId === device.deviceId;
+                const busy = busyId === device.deviceId;
+                const mode = resolveCloudDeviceMode(device);
+                const isStorage = mode === 'storage';
+                const nextMode: CloudDeviceMode = isStorage ? 'mirror' : 'storage';
+                const label = deviceLabel(device.deviceId, device.deviceName);
+                const tone: "teal" | "blue" | "indigo" = device.isMainDevice ? "teal" : device.online ? "blue" : "indigo";
+                // Schlüssel-Art kurz für die Status-Beschreibung.
+                const keyKind = device.keyMaterial === 'hardware-webauthn' || device.keyMaterial === 'hardware-android' || device.hasAttestation
+                  ? t('settings.deviceKeyHardware')
+                  : t('settings.deviceKeySoftware');
+                const statusLine = [
+                  device.online ? t('settings.deviceOnline') : t('settings.deviceLastSeen', { when: formatLastSeen(device.lastSeenAt) }),
+                  keyKind,
+                  isOwn ? t('settings.deviceThisChip') : null,
+                  device.isPrimary ? t('settings.devicePrimaryChip') : null,
+                ].filter(Boolean).join(' · ');
+                return (
+                  <CollapsibleSection
+                    key={device.deviceId}
+                    variant="card"
+                    title={label}
+                    leading={<SectionTile icon={Smartphone} tone={tone} />}
+                    isOpen={openSection === device.deviceId}
+                    onToggle={() => toggleSection(device.deviceId)}
+                    className={`bg-surface rounded-2xl border overflow-hidden ${isOwn ? 'border-accent/40' : 'border-line'}`}
+                  >
+                    <div className="p-3 space-y-3">
+                      {/* Rolle + Online-Status + Schlüssel-Art */}
+                      <StatusCard
+                        tone={device.online ? "accent" : "neutral"}
+                        icon={device.isMainDevice ? <Star size={20} aria-hidden="true" /> : isStorage ? <HardDrive size={20} aria-hidden="true" /> : <CloudOff size={20} aria-hidden="true" />}
+                        title={deviceRole(device)}
+                        description={statusLine}
+                      />
+
+                      {/* Umbenennen — Eingabefeld ist ein anerkannter Sonderfall
+                          (kein Standard-Baustein), nur ein-/ausgeblendet. */}
+                      {isRenaming ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={renameValue}
+                            onChange={(e) => setRenameValue(e.target.value)}
+                            maxLength={80}
+                            autoFocus
+                            aria-label={t('settings.deviceRenameLabel')}
+                            className="flex-1 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-xl text-sm text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          />
+                          <Button size="icon" onClick={() => commitRename(device)} disabled={busy} aria-label={t('common.save')}>
+                            <Check size={16} aria-hidden="true" />
+                          </Button>
+                          <Button variant="secondary" size="icon" onClick={() => setRenamingId(null)} aria-label={t('common.cancel')}>
+                            <X size={16} aria-hidden="true" />
+                          </Button>
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {isRenaming ? (
-                              <div className="flex items-center gap-2 flex-1">
-                                <input
-                                  type="text"
-                                  value={renameValue}
-                                  onChange={(e) => setRenameValue(e.target.value)}
-                                  maxLength={80}
-                                  autoFocus
-                                  aria-label={t('settings.deviceRenameLabel')}
-                                  className="flex-1 px-2 py-1 bg-background border border-line rounded-lg text-sm text-fg focus:outline-none focus:ring-1 focus:ring-accent"
-                                />
-                                <button
-                                  onClick={() => commitRename(device)}
-                                  disabled={busy}
-                                  aria-label={t('common.save')}
-                                  className="p-1.5 bg-accent hover:brightness-110 rounded-lg text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                                >
-                                  <Check size={14} aria-hidden="true" />
-                                </button>
-                                <button
-                                  onClick={() => setRenamingId(null)}
-                                  aria-label={t('common.cancel')}
-                                  className="p-1.5 bg-surface-2 hover:brightness-110 rounded-lg text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                                >
-                                  <X size={14} aria-hidden="true" />
-                                </button>
-                              </div>
-                            ) : (
-                              <>
-                                <span className="font-medium text-fg">{deviceLabel(device.deviceId, device.deviceName)}</span>
-                                {device.isPrimary && (
-                                  <span className="inline-flex items-center gap-1 text-xs bg-warning-soft text-warning px-2 py-0.5 rounded-full">
-                                    <Crown size={11} aria-hidden="true" /> {t('settings.devicePrimaryChip')}
-                                  </span>
-                                )}
-                                {device.isMainDevice && (
-                                  <span className="inline-flex items-center gap-1 text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full" title={t('settings.deviceMainChipTitle')}>
-                                    <Star size={11} aria-hidden="true" /> {t('settings.deviceMainChip')}
-                                  </span>
-                                )}
-                                {isOwn && (
-                                  <span className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full">{t('settings.deviceThisChip')}</span>
-                                )}
-                                {device.keyMaterial === 'hardware-webauthn' ? (
-                                  <span className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full" title="WebAuthn-Hardware-Authenticator (Touch ID / Windows Hello / YubiKey)">WebAuthn</span>
-                                ) : device.keyMaterial === 'hardware-android' ? (
-                                  (() => {
-                                    const localLevel = isOwn ? ownIdentity?.hardwareSecurityLevel : undefined;
-                                    const level = localLevel ?? device.hardwareSecurityLevel;
-                                    const sub = level === 'strongbox' ? 'StrongBox' : level === 'tee' ? 'TEE' : level === 'software' ? 'Software-Fallback' : null;
-                                    return (
-                                      <span className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full inline-flex items-center gap-1" title="Android Keystore — hardware-gebundener Schlüssel">
-                                        <span>Android-Keystore</span>
-                                        {sub && <span className="px-1 rounded bg-accent/20 text-[10px] uppercase tracking-wide">{sub}</span>}
-                                      </span>
-                                    );
-                                  })()
-                                ) : device.hasAttestation ? (
-                                  <span className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full" title="Hardware-gebundener Schlüssel">Hardware</span>
-                                ) : (
-                                  <span className="text-xs bg-surface-2 text-fg-muted px-2 py-0.5 rounded-full" title="Software-Schlüssel im Browser-Storage">Software</span>
-                                )}
-                                <button
-                                  onClick={() => startRename(device)}
-                                  className="p-1 text-fg-muted hover:text-fg"
-                                  aria-label={t('common.edit')}
-                                >
-                                  <Edit2 size={12} aria-hidden="true" />
-                                </button>
-                              </>
-                            )}
-                          </div>
+                      ) : (
+                        <SettingsCard padding="none" className="divide-y divide-line">
+                          <ActionRow
+                            icon={<Edit2 size={16} aria-hidden="true" />}
+                            title={t('settings.deviceRenameLabel')}
+                            subtitle={label}
+                            actionLabel={t('common.edit')}
+                            actionAriaLabel={t('settings.deviceRenameAria', { device: label })}
+                            onAction={() => startRename(device)}
+                          />
+                        </SettingsCard>
+                      )}
 
-                          {/* Rolle + Online-Status */}
-                          <div className="mt-1 flex items-center gap-2 text-xs text-fg-muted flex-wrap">
-                            <span className="inline-flex items-center gap-1 font-medium text-fg">
-                              {device.isMainDevice ? <Star size={11} aria-hidden="true" /> : isStorage ? <HardDrive size={11} aria-hidden="true" /> : <CloudOff size={11} aria-hidden="true" />}
-                              {deviceRole(device)}
-                            </span>
-                            <span className="text-fg-muted">·</span>
-                            <Circle size={8} aria-hidden="true" className={device.online ? "text-accent fill-current" : "text-fg-muted fill-current"} />
-                            <span>{device.online ? t('settings.deviceOnline') : t('settings.deviceLastSeen', { when: formatLastSeen(device.lastSeenAt) })}</span>
-                          </div>
+                      {/* Dauer-Sicherung — Schalter öffnet die Bestätigung. */}
+                      <SettingRow
+                        title={t('settings.deviceRoleStorage')}
+                        description={isStorage ? t('settings.deviceStorageTitleOn') : t('settings.deviceStorageTitleOff')}
+                        checked={isStorage}
+                        onChange={() => requestCloudModeChange(device, nextMode)}
+                        disabled={busy || device.isSeparated}
+                      />
 
-                          {!isRenaming && (
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              {/* „Dauer-Sicherung auf diesem Gerät" (= storage-Modus, früher „Wolke speichern") */}
-                              <button
-                                type="button"
-                                onClick={() => requestCloudModeChange(device, nextMode)}
-                                disabled={busy || device.isSeparated}
-                                className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                                  isStorage
-                                    ? 'bg-accent-soft border-accent/40 text-accent hover:brightness-110'
-                                    : 'bg-surface-2 border-line text-fg hover:bg-accent-soft hover:border-accent/40 hover:text-accent'
-                                }`}
-                                aria-pressed={isStorage}
-                                aria-label={isStorage
-                                  ? t('settings.deviceStorageAriaOn', { device: deviceLabel(device.deviceId, device.deviceName) })
-                                  : t('settings.deviceStorageAriaOff', { device: deviceLabel(device.deviceId, device.deviceName) })}
-                                title={isStorage ? t('settings.deviceStorageTitleOn') : t('settings.deviceStorageTitleOff')}
-                              >
-                                {isStorage ? <HardDrive size={12} aria-hidden="true" /> : <CloudOff size={12} aria-hidden="true" />}
-                                {isStorage ? t('settings.deviceStorageOn') : t('settings.deviceStorageOff')}
-                              </button>
-                              {/* Hauptgerät */}
-                              <button
-                                type="button"
-                                onClick={() => requestMainDeviceChange(device)}
-                                disabled={busy || device.isMainDevice || device.isSeparated}
-                                className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                                  device.isMainDevice
-                                    ? 'bg-accent-soft border-accent/40 text-accent cursor-default'
-                                    : 'bg-surface-2 border-line text-fg hover:bg-accent-soft hover:border-accent/40 hover:text-accent disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-line'
-                                }`}
-                                role="radio"
-                                aria-checked={device.isMainDevice}
-                                title={device.isMainDevice ? t('settings.deviceMainChipTitle') : t('settings.deviceMakeMainTitle')}
-                              >
-                                <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border ${device.isMainDevice ? 'border-accent bg-accent/30' : 'border-fg-muted bg-transparent'}`} aria-hidden="true">
-                                  {device.isMainDevice && <span className="w-1.5 h-1.5 rounded-full bg-accent" />}
-                                </span>
-                                {t('settings.deviceMakeMain')}
-                              </button>
-                              {!device.isPrimary && (
-                                <button
-                                  onClick={() => promoteToPrimary(device)}
-                                  disabled={busy}
-                                  className="text-xs bg-surface-2 hover:brightness-110 disabled:opacity-50 text-fg px-3 py-1.5 rounded-lg flex items-center gap-1 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                                >
-                                  <Crown size={12} aria-hidden="true" /> {t('settings.deviceMakePrimary')}
-                                </button>
-                              )}
-                              <CenteredAlertDialog
-                                trigger={
-                                  <button
-                                    disabled={busy}
-                                    className="text-xs bg-danger-soft hover:brightness-110 disabled:opacity-50 text-danger px-3 py-1.5 rounded-lg flex items-center gap-1 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
-                                  >
-                                    <Trash2 size={12} aria-hidden="true" /> {t('settings.deviceRemove')}
-                                  </button>
-                                }
-                              >
-                                <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
-                                  {t('settings.deviceRemoveConfirmTitle')}
-                                </AlertDialogTitle>
-                                <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
-                                  {isOwn
-                                    ? t('settings.deviceRemoveConfirmOwn')
-                                    : t('settings.deviceRemoveConfirmOther', { device: deviceLabel(device.deviceId, device.deviceName) })}
-                                </AlertDialogDescription>
-                                <div className="flex gap-2">
-                                  <AlertDialogAction asChild>
-                                    <Button variant="danger" onClick={() => removeDevice(device)} className="flex-1">
-                                      {t('settings.deviceRemove')}
-                                    </Button>
-                                  </AlertDialogAction>
-                                  <AlertDialogCancel asChild>
-                                    <Button variant="secondary" className="flex-1 border border-line">
-                                      {t('common.cancel')}
-                                    </Button>
-                                  </AlertDialogCancel>
-                                </div>
-                              </CenteredAlertDialog>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </SettingsCard>
-                  );
-                })}
-              </div>
-            )}
-
-            <AddDeviceByQrCard t={t} onLinked={refresh} />
+                      {/* Aktionen — Hauptgerät, Primär, Entfernen. */}
+                      <SettingsCard padding="none" className="divide-y divide-line">
+                        {!device.isMainDevice && (
+                          <ActionRow
+                            icon={<Star size={16} aria-hidden="true" />}
+                            iconTone="accent"
+                            title={t('settings.deviceRoleMain')}
+                            subtitle={t('settings.deviceMakeMainTitle')}
+                            actionLabel={t('settings.deviceActionSelect')}
+                            actionAriaLabel={t('settings.deviceMakeMainAria', { device: label })}
+                            onAction={() => requestMainDeviceChange(device)}
+                            disabled={busy || device.isSeparated}
+                          />
+                        )}
+                        {!device.isPrimary && (
+                          <ActionRow
+                            icon={<Crown size={16} aria-hidden="true" />}
+                            title={t('settings.devicePrimaryChip')}
+                            subtitle={t('settings.deviceMakePrimary')}
+                            actionLabel={t('settings.deviceActionSelect')}
+                            actionAriaLabel={t('settings.deviceMakePrimaryAria', { device: label })}
+                            onAction={() => promoteToPrimary(device)}
+                            disabled={busy}
+                          />
+                        )}
+                        <ActionRow
+                          icon={<Trash2 size={16} aria-hidden="true" />}
+                          iconTone="danger"
+                          title={t('settings.deviceRemoveRow')}
+                          actionLabel={t('settings.deviceRemove')}
+                          actionVariant="danger"
+                          actionAriaLabel={t('settings.deviceRemoveAria', { device: label })}
+                          onAction={() => setRemoveTarget(device.deviceId)}
+                          disabled={busy}
+                        />
+                      </SettingsCard>
+                    </div>
+                  </CollapsibleSection>
+                );
+              })}
+            </div>
+          )}
           </div>
 
-          {/* EBENE 1 — optionales Sicherungs-Ziel (EINE Auswahl). */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.deviceBackupTargetTitle')}</h3>
-            <p className="text-xs text-fg-muted px-2">{t('settings.deviceBackupTargetDesc')}</p>
-            <RadioCardGroup<BackupTarget>
-              ariaLabel={t('settings.deviceBackupTargetTitle')}
-              value={target}
-              onChange={changeTarget}
-              options={[
-                { value: 'device', label: t('settings.deviceBackupTargetDevice'), description: t('settings.deviceBackupTargetDeviceDesc'), icon: <HardDrive size={18} aria-hidden="true" /> },
-                { value: 'cloud', label: t('settings.deviceBackupTargetCloud'), description: t('settings.deviceBackupTargetCloudDesc'), icon: <Cloud size={18} aria-hidden="true" /> },
-                { value: 'none', label: t('settings.deviceBackupTargetNone'), description: t('settings.deviceBackupTargetNoneDesc'), icon: <CloudOff size={18} aria-hidden="true" /> },
-              ]}
-            />
+          <AddDeviceByQrCard t={t} onLinked={refresh} />
 
-            {target === 'device' && (
-              <NoticeBox tone="info" icon={<HardDrive size={16} aria-hidden="true" />}>
-                {t('settings.deviceBackupTargetDeviceHint')}
-              </NoticeBox>
-            )}
+          {/* EBENE 1 — optionales Sicherungs-Ziel als Struktur-A-Karte (510q):
+              eine aufklappbare Karte, RadioCardGroup drin, Cloud-Einstiege als
+              kanonische Aktions-Zeilen. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.deviceBackupTargetTitle')}
+            leading={<SectionTile icon={ShieldCheck} tone="blue" />}
+            isOpen={openSection === 'backup-target'}
+            onToggle={() => toggleSection('backup-target')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.deviceBackupTargetDesc')}</p>
+              <RadioCardGroup<BackupTarget>
+                ariaLabel={t('settings.deviceBackupTargetTitle')}
+                value={target}
+                onChange={changeTarget}
+                options={[
+                  { value: 'device', label: t('settings.deviceBackupTargetDevice'), description: t('settings.deviceBackupTargetDeviceDesc'), icon: <HardDrive size={18} aria-hidden="true" /> },
+                  { value: 'cloud', label: t('settings.deviceBackupTargetCloud'), description: t('settings.deviceBackupTargetCloudDesc'), icon: <Cloud size={18} aria-hidden="true" /> },
+                  { value: 'none', label: t('settings.deviceBackupTargetNone'), description: t('settings.deviceBackupTargetNoneDesc'), icon: <CloudOff size={18} aria-hidden="true" /> },
+                ]}
+              />
 
-            {target === 'cloud' && (
-              <SettingsCard padding="none" className="divide-y divide-line">
-                <EntryRow
-                  icon={RefreshCcw} iconClass="text-icon-blue"
-                  label={t('settings.cloudSyncEntryTitle')}
-                  desc={t('settings.cloudSyncEntryDesc')}
-                  onClick={() => onOpenView('cloud-scope')}
-                />
-                <EntryRow
-                  icon={Cloud} iconClass="text-icon-green"
-                  label={t('settings.cloudRestoreEntryTitle')}
-                  desc={t('settings.cloudRestoreEntryDesc')}
-                  onClick={() => onOpenView('cloud-restore')}
-                />
-              </SettingsCard>
-            )}
+              {target === 'device' && (
+                <NoticeBox tone="info" icon={<HardDrive size={16} aria-hidden="true" />}>
+                  {t('settings.deviceBackupTargetDeviceHint')}
+                </NoticeBox>
+              )}
 
-            {target === 'none' && (
-              <NoticeBox tone="info" icon={<ShieldCheck size={16} aria-hidden="true" />}>
-                {t('settings.deviceBackupTargetNoneHint')}
-              </NoticeBox>
-            )}
-          </div>
+              {target === 'cloud' && (
+                <SettingsCard padding="none" className="divide-y divide-line">
+                  <ActionRow
+                    icon={<RefreshCcw size={16} aria-hidden="true" />}
+                    iconTone="accent"
+                    title={t('settings.cloudSyncEntryTitle')}
+                    subtitle={t('settings.cloudSyncEntryDesc')}
+                    actionLabel={t('settings.backupOpenAction')}
+                    actionAriaLabel={t('settings.cloudSyncEntryTitle')}
+                    onAction={() => onOpenView('cloud-scope')}
+                  />
+                  <ActionRow
+                    icon={<Cloud size={16} aria-hidden="true" />}
+                    iconTone="accent"
+                    title={t('settings.cloudRestoreEntryTitle')}
+                    subtitle={t('settings.cloudRestoreEntryDesc')}
+                    actionLabel={t('settings.backupOpenAction')}
+                    actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
+                    onAction={() => onOpenView('cloud-restore')}
+                  />
+                </SettingsCard>
+              )}
+
+              {target === 'none' && (
+                <NoticeBox tone="info" icon={<ShieldCheck size={16} aria-hidden="true" />}>
+                  {t('settings.deviceBackupTargetNoneHint')}
+                </NoticeBox>
+              )}
+            </div>
+          </CollapsibleSection>
 
         </div>
       </div>
@@ -626,6 +590,36 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
                 </button>
                 <AlertDialogCancel asChild>
                   <button disabled={busy} className="w-full bg-surface-2 hover:brightness-110 disabled:opacity-50 text-fg font-medium py-3 px-4 rounded-xl transition-colors border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg-muted">{t('common.cancel')}</button>
+                </AlertDialogCancel>
+              </div>
+            </>
+          );
+        })()}
+      </CenteredAlertDialog>
+
+      {/* Gerät entfernen — Bestätigung (510q: zustands-gesteuert, passt zur ActionRow). */}
+      <CenteredAlertDialog
+        open={removeTarget !== null}
+        onOpenChange={(next) => { if (next) return; if (busyId === removeTarget) return; setRemoveTarget(null); }}
+      >
+        {(() => {
+          const td = devices.find(d => d.deviceId === removeTarget);
+          const isOwn = removeTarget === ownDeviceId;
+          const busy = busyId === removeTarget;
+          return (
+            <>
+              <AlertDialogTitle className="text-lg font-bold text-fg mb-2">{t('settings.deviceRemoveConfirmTitle')}</AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
+                {isOwn
+                  ? t('settings.deviceRemoveConfirmOwn')
+                  : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId, td.deviceName) : '' })}
+              </AlertDialogDescription>
+              <div className="flex gap-2">
+                <Button variant="danger" disabled={busy} onClick={() => { if (td) removeDevice(td); setRemoveTarget(null); }} className="flex-1">
+                  {t('settings.deviceRemove')}
+                </Button>
+                <AlertDialogCancel asChild>
+                  <Button variant="secondary" disabled={busy} className="flex-1 border border-line">{t('common.cancel')}</Button>
                 </AlertDialogCancel>
               </div>
             </>
@@ -748,28 +742,6 @@ function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked: () => void }) {
   );
 }
 
-/** Eine Menü-Zeile (Eintrag → Sub-Seite). */
-function EntryRow({ icon: Icon, iconClass, label, desc, onClick }: {
-  icon: typeof Cloud; iconClass: string; label: string; desc: string; onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full flex items-center justify-between p-4 hover:bg-surface-2 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={label}
-    >
-      <div className="flex items-center gap-3">
-        <Icon size={18} className={iconClass} aria-hidden="true" />
-        <div className="text-start">
-          <span className="text-sm font-medium block">{label}</span>
-          <span className="text-xs text-fg-muted">{desc}</span>
-        </div>
-      </div>
-      <ChevronRight size={18} className="text-fg-muted rtl-mirror" aria-hidden="true" />
-    </button>
-  );
-}
-
 /** Hetzner-Doku zum Einrichten von CORS am Object-Storage-Bucket. */
 const HETZNER_CORS_DOC_URL = 'https://docs.hetzner.com/storage/object-storage/';
 
@@ -857,13 +829,15 @@ function CloudSyncControls({ t }: { t: TFn }) {
   return (
     <div className="space-y-4">
       <SettingsCard className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium">{t('settings.cloudSyncMasterTitle')}</p>
-            <p className="text-xs text-fg-muted mt-0.5">{t('settings.cloudSyncMasterDesc')}</p>
-          </div>
-          <Toggle checked={enabled} onChange={handleToggle} disabled={!ready} aria-label={t('settings.cloudSyncMasterTitle')} />
-        </div>
+        {/* 510q: Struktur A — kanonische Schalter-Zeile statt selbstgebauter
+            Flex-Zeile mit Toggle. */}
+        <SettingRow
+          title={t('settings.cloudSyncMasterTitle')}
+          description={t('settings.cloudSyncMasterDesc')}
+          checked={enabled}
+          onChange={handleToggle}
+          disabled={!ready}
+        />
         {!ready && (
           <NoticeBox tone="info" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudSyncNotReady')}</NoticeBox>
         )}
