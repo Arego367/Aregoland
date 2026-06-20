@@ -17,8 +17,10 @@ import {
 } from "@/app/auth/app-lock";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
-import Toggle from "../Toggle";
-import SettingsCard from "../SettingsCard";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import SettingRow from "../SettingRow";
+import NoticeBox from "../NoticeBox";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -27,6 +29,11 @@ import { useTranslation } from "react-i18next";
  * Opt-in für Biometrie und/oder PIN. Beide Faktoren unabhängig — wer nur
  * PIN will, kann nur PIN, wer nur Touch ID will, kann nur Touch ID. Solange
  * mindestens ein Faktor aktiv ist, fragt die App beim Cold-Start.
+ *
+ * Struktur A (0 App Modul.md 0.1.5, Aufgabe 510b): zwei `CollapsibleSection
+ * variant="card"` (Biometrie/blau, PIN/amber) mit `SectionTile`, je ein
+ * `SettingRow` für den Schalter, Fehler als `NoticeBox`. Referenz ist die
+ * Menschen-Einstellungsseite.
  *
  * PIN-Setup-Modal über AppDialog/CenteredDialog (Welle 4b, 1358) — vorher
  * eigene Motion-Animation auf z-[60], jetzt zentrale Tokens.
@@ -52,6 +59,10 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
   const [bioError, setBioError] = useState<string | null>(null);
   const [bioBusy, setBioBusy] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+  // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
+  const [openSection, setOpenSection] = useState<"bio" | "pin" | null>(null);
+  const toggleSection = (key: "bio" | "pin") =>
+    setOpenSection((cur) => (cur === key ? null : key));
 
   const webAuthnSupported = canUseBiometric();
 
@@ -153,102 +164,90 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
 
+      {/* Struktur A: Bestätigungs-Toast (app-weites Muster, wie Menschen). */}
+      <AnimatePresence>
+        {savedToast && (
+          <motion.div
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-accent text-accent-fg px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
+          >
+            <Check size={16} aria-hidden="true" />
+            {savedToast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-        <SettingsCard>
-          <div className="flex items-start gap-3">
-            <div className="bg-accent-soft p-2 rounded-lg text-accent mt-0.5" aria-hidden="true">
-              <Lock size={20} />
-            </div>
-            <p className="text-sm text-fg-muted leading-relaxed">
-              Standardmäßig fragt Aregoland niemanden — die App geht direkt rein. Wer eine
-              zusätzliche Hürde will, kann hier Biometrie oder eine PIN einschalten. Beide
-              Faktoren sind freiwillig und nur auf diesem Gerät aktiv.
-            </p>
-          </div>
-        </SettingsCard>
 
-        <SettingsCard padding="none">
+          <NoticeBox tone="info" icon={<Lock size={16} aria-hidden="true" />}>
+            Standardmäßig fragt Aregoland niemanden — die App geht direkt rein. Wer eine
+            zusätzliche Hürde will, kann hier Biometrie oder eine PIN einschalten. Beide
+            Faktoren sind freiwillig und nur auf diesem Gerät aktiv.
+          </NoticeBox>
+
           {/* Biometrie */}
-          <div className="p-4 border-b border-line">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue mt-0.5" aria-hidden="true">
-                  <Fingerprint size={20} />
-                </div>
-                <div>
-                  <div className="font-medium text-fg">Biometrie</div>
-                  <div className="text-sm text-fg-muted mt-0.5">
-                    Touch ID, Face ID, Windows Hello oder Android-Biometrie. Funktioniert
-                    nur, wenn dein Gerät das anbietet.
-                  </div>
-                </div>
-              </div>
-              <Toggle
+          <CollapsibleSection
+            variant="card"
+            title="Biometrie"
+            leading={<SectionTile icon={Fingerprint} tone="blue" />}
+            isOpen={openSection === "bio"}
+            onToggle={() => toggleSection("bio")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                Touch ID, Face ID, Windows Hello oder Android-Biometrie. Funktioniert nur,
+                wenn dein Gerät das anbietet.
+              </p>
+              <SettingRow
+                title="App mit Biometrie sperren"
                 checked={bioOn}
-                onChange={toggleBiometric}
+                onChange={() => void toggleBiometric()}
                 disabled={bioBusy || (!bioOn && (!webAuthnSupported || !platformAvail))}
-                aria-label={bioOn ? "Biometrie ausschalten" : "Biometrie einschalten"}
               />
+              {!webAuthnSupported && (
+                <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                  Dein Browser unterstützt keine Biometrie-Bestätigung.
+                </NoticeBox>
+              )}
+              {webAuthnSupported && !platformAvail && (
+                <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                  Auf diesem Gerät steht keine eingebaute Biometrie zur Verfügung.
+                </NoticeBox>
+              )}
+              {bioError && (
+                <NoticeBox tone="danger" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                  {bioError}
+                </NoticeBox>
+              )}
             </div>
-            {!webAuthnSupported && (
-              <p className="text-xs text-fg-muted mt-2 flex items-start gap-1">
-                <AlertCircle size={14} aria-hidden="true" className="mt-0.5 flex-shrink-0" />
-                Dein Browser unterstützt keine Biometrie-Bestätigung.
-              </p>
-            )}
-            {webAuthnSupported && !platformAvail && (
-              <p className="text-xs text-fg-muted mt-2 flex items-start gap-1">
-                <AlertCircle size={14} aria-hidden="true" className="mt-0.5 flex-shrink-0" />
-                Auf diesem Gerät steht keine eingebaute Biometrie zur Verfügung.
-              </p>
-            )}
-            {bioError && (
-              <p role="alert" className="text-xs text-danger mt-2">
-                {bioError}
-              </p>
-            )}
-          </div>
+          </CollapsibleSection>
 
           {/* PIN */}
-          <div className="p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber mt-0.5" aria-hidden="true">
-                  <KeyRound size={20} />
-                </div>
-                <div>
-                  <div className="font-medium text-fg">PIN</div>
-                  <div className="text-sm text-fg-muted mt-0.5">
-                    Mindestens {PIN_MIN_DIGITS} Ziffern. Wird auf deinem Gerät verschlüsselt
-                    gespeichert (PBKDF2-Hash, kein Klartext).
-                  </div>
-                </div>
-              </div>
-              <Toggle
+          <CollapsibleSection
+            variant="card"
+            title="PIN"
+            leading={<SectionTile icon={KeyRound} tone="amber" />}
+            isOpen={openSection === "pin"}
+            onToggle={() => toggleSection("pin")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                Mindestens {PIN_MIN_DIGITS} Ziffern. Wird auf deinem Gerät verschlüsselt
+                gespeichert (PBKDF2-Hash, kein Klartext).
+              </p>
+              <SettingRow
+                title="App mit PIN sperren"
                 checked={pinOn}
-                onChange={togglePin}
-                aria-label={pinOn ? "PIN ausschalten" : "PIN einschalten"}
+                onChange={() => togglePin()}
               />
             </div>
-          </div>
-        </SettingsCard>
+          </CollapsibleSection>
 
-        <AnimatePresence>
-          {savedToast && (
-            <motion.div
-              role="status"
-              aria-live="polite"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              className="bg-accent-soft border border-accent/40 text-accent rounded-xl px-4 py-2 text-sm flex items-center gap-2"
-            >
-              <Check size={16} aria-hidden="true" />
-              <span>{savedToast}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
         </div>
       </div>
 
