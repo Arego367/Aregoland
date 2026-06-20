@@ -73,8 +73,7 @@ dem Anruf (`use-p2p-handlers`, `push-wakeup`) und laeuft im selben CI-Lauf. Fuer
 **Anzeige**-Logik der Nachrichten-Benachrichtigung (Inhalts-Schalter, Pro-Chat-Stumm,
 Ruhezeiten-Fenster) gibt es noch keinen eigenen Browser-Test; diese Faelle stehen
 darum manuell in Abschnitt 2. Reine Logik-Helfer eignen sich fuer einen kuenftigen
-Smoke (`quiet-hours.ts` → ist-jetzt-Ruhezeit). Das Tester-Skript aus 446g
-(`tests/test-446g-tester.mjs`) ist ein Einmal-Lauf gegen den Dev-Build, kein CI-Test.
+Smoke (`quiet-hours.ts` → ist-jetzt-Ruhezeit).
 
 ## 2. Manuelle Pruefung (Tester, auf dem Dev-Build)
 
