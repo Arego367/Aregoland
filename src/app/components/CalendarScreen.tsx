@@ -5544,8 +5544,8 @@ function SortableBlockItem({
               <div className="px-3 pb-3 pt-2 bg-gray-800/30 space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-sm text-gray-300">{t('calendar.interruptible')}</label>
-                  <button onClick={() => setEditInterruptible(!editInterruptible)}
-                    className={`w-10 h-6 rounded-full transition-colors relative ${editInterruptible ? "bg-blue-600" : "bg-gray-700"}`}>
+                  <button type="button" role="switch" aria-checked={editInterruptible} aria-label={t('calendar.interruptible')} onClick={() => setEditInterruptible(!editInterruptible)}
+                    className={`w-10 h-6 rounded-full transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${editInterruptible ? "bg-blue-600" : "bg-gray-700"}`}>
                     <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${editInterruptible ? "start-[18px]" : "start-0.5"}`} />
                   </button>
                 </div>
@@ -5981,8 +5981,8 @@ export function TimeBlockEditor({
               <div className="px-3 pb-3 pt-2 bg-gray-800/30 space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-sm text-gray-300">{t('calendar.interruptible')}</label>
-                  <button onClick={() => setAddInterruptible(!addInterruptible)}
-                    className={`w-10 h-6 rounded-full transition-colors relative ${addInterruptible ? "bg-blue-600" : "bg-gray-700"}`}>
+                  <button type="button" role="switch" aria-checked={addInterruptible} aria-label={t('calendar.interruptible')} onClick={() => setAddInterruptible(!addInterruptible)}
+                    className={`w-10 h-6 rounded-full transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${addInterruptible ? "bg-blue-600" : "bg-gray-700"}`}>
                     <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${addInterruptible ? "start-[18px]" : "start-0.5"}`} />
                   </button>
                 </div>

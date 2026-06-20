@@ -508,7 +508,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 )}
                 {!scanning && !scanError && (
                   <Button onClick={startScanner} size="lg" className="mt-4">
-                    <Camera size={20} />
+                    <Camera size={20} aria-hidden="true" />
                     {t('qrScreen.startCamera')}
                   </Button>
                 )}

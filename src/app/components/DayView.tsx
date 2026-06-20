@@ -1169,7 +1169,7 @@ function FromSpacesSection({
                     <StatusBadge status={task.status} />
                   </div>
                 </div>
-                <ClipboardList size={16} className="text-gray-500 shrink-0" />
+                <ClipboardList size={16} className="text-gray-500 shrink-0" aria-hidden="true" />
               </button>
               {isAssignee && !inReject && (
                 <div className="flex flex-wrap gap-2 px-4 pb-3">

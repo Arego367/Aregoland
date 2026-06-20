@@ -5066,8 +5066,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <button
                         key={key}
                         type="button"
+                        role="switch"
+                        aria-checked={!!on}
                         onClick={() => toggleFeature(key)}
-                        className="w-full flex items-center gap-3 p-3.5 hover:bg-gray-800/60 transition-colors text-start"
+                        className="w-full flex items-center gap-3 p-3.5 hover:bg-gray-800/60 transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                       >
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
@@ -5181,9 +5183,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* Name + Description */}
             <div className="space-y-3">
-              <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={t('spaces.spaceNamePlaceholder')} autoFocus
+              <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={t('spaces.spaceNamePlaceholder')} aria-label={t('spaces.spaceNamePlaceholder')} autoFocus
                 className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-              <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder={t('spaces.descPlaceholder')} rows={2}
+              <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder={t('spaces.descPlaceholder')} aria-label={t('spaces.descPlaceholder')} rows={2}
                 className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none" />
             </div>
 
@@ -6509,9 +6511,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <h4 className="text-sm font-bold">{t('spaces.createPost')}</h4>
                             <button onClick={() => setShowCreatePost(false)} aria-label={t('common.close')} className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><X size={18} aria-hidden="true" /></button>
                           </div>
-                          <input type="text" value={postTitle} onChange={e => setPostTitle(e.target.value)} placeholder={t('spaces.postTitlePlaceholder')}
+                          <input type="text" value={postTitle} onChange={e => setPostTitle(e.target.value)} placeholder={t('spaces.postTitlePlaceholder')} aria-label={t('spaces.postTitlePlaceholder')}
                             className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-                          <textarea value={postText} onChange={e => setPostText(e.target.value)} placeholder={t('spaces.postTextPlaceholder')} rows={3}
+                          <textarea value={postText} onChange={e => setPostText(e.target.value)} placeholder={t('spaces.postTextPlaceholder')} aria-label={t('spaces.postTextPlaceholder')} rows={3}
                             className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none" />
                           <div className="flex items-center gap-2">
                             {(["announcement", "news", "event"] as const).map(b => (
@@ -6551,8 +6553,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                           {/* 1171a: Vorraum-Sicht — auch Gäste sehen den Beitrag */}
                           <button
+                            type="button"
+                            role="switch"
+                            aria-checked={postPublic}
                             onClick={() => setPostPublic(p => !p)}
-                            className={`w-full flex items-center justify-between p-2.5 rounded-lg transition-all ${postPublic ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+                            className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${postPublic ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
                           >
                             <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
                             <span className={`w-9 h-5 rounded-full relative transition-colors ${postPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
@@ -6662,7 +6667,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {canReact ? (
                                   <div className="flex gap-2 mt-1">
                                     <input type="text" value={commentText[post.id] ?? ""} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))}
-                                      placeholder={t('spaces.commentPlaceholder')} onKeyDown={e => e.key === "Enter" && handleAddComment(post.id)}
+                                      placeholder={t('spaces.commentPlaceholder')} aria-label={t('spaces.commentPlaceholder')} onKeyDown={e => e.key === "Enter" && handleAddComment(post.id)}
                                       className="flex-1 bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
                                     <Button variant="ghost" onClick={() => handleAddComment(post.id)} className="w-9 h-9 min-h-0 rounded-lg px-0 text-blue-400 hover:bg-blue-600/20" aria-label={t('spaces.commentSend')}><Send size={14}  aria-hidden="true" /></Button>
                                   </div>
@@ -8919,7 +8924,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <h4 className="text-sm font-bold">{editingChannelId ? t('spaces.editChat') : t('spaces.createChat')}</h4>
                                 <button onClick={() => { setShowCreateChannel(false); resetChannelForm(); }} aria-label={t('common.close')} className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><X size={18} aria-hidden="true" /></button>
                               </div>
-                              <input type="text" value={channelName} onChange={e => setChannelName(e.target.value)} placeholder={t('spaces.chatNamePlaceholder')} autoFocus
+                              <input type="text" value={channelName} onChange={e => setChannelName(e.target.value)} placeholder={t('spaces.chatNamePlaceholder')} aria-label={t('spaces.chatNamePlaceholder')} autoFocus
                                 className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
                               {(() => {
                                 // 1173b: founder/admin sind jetzt normale Picker-Optionen
@@ -8981,8 +8986,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         <div className="text-xs text-gray-300">{t('spaces.publicToggle')}</div>
                                         <div className="text-[10px] text-gray-500">{t('spaces.publicToggleHint')}</div>
                                       </div>
-                                      <button onClick={() => setChannelPublic(!channelPublic)}
-                                        className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${channelPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
+                                      <button type="button" role="switch" aria-checked={channelPublic} aria-label={t('spaces.publicToggle')} onClick={() => setChannelPublic(!channelPublic)}
+                                        className={`w-9 h-5 rounded-full transition-colors relative shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${channelPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
                                         <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelPublic ? "translate-x-4 rtl:-translate-x-4" : "translate-x-0.5 rtl:-translate-x-0.5"}`} />
                                       </button>
                                     </div>
@@ -9193,7 +9198,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex items-center gap-2">
                             <input type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
                               className="w-8 h-8 rounded-lg border border-gray-700 cursor-pointer bg-transparent" />
-                            <input type="text" value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder={t('spaces.roleNamePlaceholder')} autoFocus
+                            <input type="text" value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder={t('spaces.roleNamePlaceholder')} aria-label={t('spaces.roleNamePlaceholder')} autoFocus
                               aria-invalid={!!roleNameError} aria-describedby={roleNameError ? "role-name-error" : undefined}
                               className={`flex-1 bg-gray-900/50 border rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none transition-all ${roleNameError ? "border-red-500 focus:border-red-500" : "border-gray-700 focus:border-blue-500"}`} />
                           </div>

@@ -404,41 +404,38 @@ export default function WeatherScreen({
             const isActive = active?.id === loc.id;
             const Icon = loc.kind === 'home' ? Home : loc.kind === 'gps' ? Locate : MapPin;
             return (
-              <button
+              <div
                 key={loc.id}
-                onClick={() => {
-                  setActiveLocationId(loc.id);
-                  setActiveIdState(loc.id);
-                }}
-                aria-pressed={isActive}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                className={`flex items-center rounded-xl whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-600 text-white'
-                    : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
+                    : 'bg-gray-800 text-gray-200'
                 }`}
               >
-                <Icon size={16} aria-hidden="true" />
-                <span>{loc.name}</span>
-                <span
-                  role="button"
-                  tabIndex={0}
+                {/* EAA: zwei Geschwister-Knöpfe statt verschachteltem role="button"
+                    — Auswahl-Knopf + Entfernen-Knopf, je 44px Tap-Ziel. */}
+                <button
+                  onClick={() => {
+                    setActiveLocationId(loc.id);
+                    setActiveIdState(loc.id);
+                  }}
+                  aria-pressed={isActive}
+                  className={`flex items-center gap-2 ps-3 pe-2 py-2 rounded-s-xl text-sm font-medium min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-300 ${isActive ? '' : 'hover:bg-gray-700'}`}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{loc.name}</span>
+                </button>
+                <button
                   onClick={(e) => {
                     e.stopPropagation();
                     handleRemove(loc.id);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      handleRemove(loc.id);
-                    }
-                  }}
                   aria-label={t('weather.removeLocation')}
-                  className="opacity-60 hover:opacity-100 cursor-pointer p-0.5 rounded focus-visible:ring-2 focus-visible:ring-blue-300"
+                  className="opacity-60 hover:opacity-100 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-e-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-300"
                 >
                   <Trash2 size={14} aria-hidden="true" />
-                </span>
-              </button>
+                </button>
+              </div>
             );
           })}
         </div>

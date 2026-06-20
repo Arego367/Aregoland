@@ -27,6 +27,10 @@ export default function AppToast({ toast }: Props) {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -80, opacity: 0 }}
           onClick={toast.onClick}
+          // EAA (WCAG 4.1.3): Toast ist eine Live-Region — Screenreader liest den
+          // Text beim Einblenden vor. Warnung dringlicher (assertive) als Info.
+          aria-live={toast.type === 'warning' ? 'assertive' : 'polite'}
+          aria-atomic="true"
           {...(toast.onClick
             ? {
                 role: 'button',

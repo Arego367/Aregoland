@@ -71,6 +71,7 @@ export default function AddParticipantSheet({
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t('call.searchContacts')}
+              aria-label={t('call.searchContacts')}
               className="w-full ps-9 pe-3 py-2.5 bg-gray-800 border border-gray-700 rounded-xl text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
               autoFocus
             />

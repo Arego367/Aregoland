@@ -291,6 +291,7 @@ export default function MiniChat({
             }
           }}
           placeholder={t("day.miniChatPlaceholder")}
+          aria-label={t("day.miniChatPlaceholder")}
           className="flex-1 bg-gray-800 border border-gray-700 rounded-md px-2 py-1 text-[12px] text-white placeholder:text-gray-500 outline-none focus:border-blue-500"
         />
         <Button

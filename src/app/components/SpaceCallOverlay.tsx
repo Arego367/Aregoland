@@ -192,7 +192,7 @@ function ParticipantTile({
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
-            className="w-9 h-9 min-h-0 px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
+            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
             title="Stummschalten"
             aria-label="Stummschalten"
           >
@@ -201,7 +201,7 @@ function ParticipantTile({
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onKick(); }}
-            className="w-9 h-9 min-h-0 px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
+            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
             title="Entfernen"
             aria-label="Entfernen"
           >

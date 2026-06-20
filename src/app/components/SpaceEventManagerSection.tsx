@@ -456,8 +456,10 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
       {/* 1171a: Vorraum-Toggle */}
       <button
         type="button"
+        role="switch"
+        aria-checked={form.public}
         onClick={() => onChange({ ...form, public: !form.public })}
-        className={`w-full flex items-center justify-between p-2.5 rounded-lg transition-all ${form.public ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${form.public ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
       >
         <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
         <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${form.public ? "bg-emerald-500" : "bg-gray-700"}`}>

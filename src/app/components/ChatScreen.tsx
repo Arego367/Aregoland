@@ -223,7 +223,7 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
         onLoadedMetadata={() => setDuration(audioRef.current?.duration ?? 0)}
         onEnded={() => { setPlaying(false); setProgress(0); }}
       />
-      <button onClick={toggle} aria-label={playing ? 'Pause' : 'Abspielen'} className={`p-1.5 rounded-full shrink-0 ${isMine ? 'bg-blue-500/30 text-white' : 'bg-gray-600/50 text-gray-200'}`}>
+      <button onClick={toggle} aria-label={playing ? 'Pause' : 'Abspielen'} className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isMine ? 'bg-blue-500/30 text-white' : 'bg-gray-600/50 text-gray-200'}`}>
         {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ms-0.5" aria-hidden="true" />}
       </button>
       <div className="flex-1 flex flex-col gap-1">

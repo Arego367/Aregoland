@@ -376,7 +376,7 @@ export default function MenschenScreen({
             {entries.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-center px-8">
                 <div className="bg-gray-800 p-5 rounded-full mb-4">
-                  <MessageSquare size={36} className="text-gray-600" />
+                  <MessageSquare size={36} className="text-gray-600" aria-hidden="true" />
                 </div>
                 <p className="text-base font-medium text-gray-400 mb-1">{t("menschen.empty")}</p>
                 <p className="text-sm text-gray-600 max-w-xs">{t("menschen.emptyDesc")}</p>
@@ -385,7 +385,7 @@ export default function MenschenScreen({
               /* 1187: Reiter-Filter leert die Liste — eigener Leer-Zustand mit Hinweis. */
               <div className="flex flex-col items-center justify-center py-20 text-center px-8">
                 <div className="bg-gray-800 p-5 rounded-full mb-4">
-                  <Search size={36} className="text-gray-600" />
+                  <Search size={36} className="text-gray-600" aria-hidden="true" />
                 </div>
                 <p className="text-base font-medium text-gray-400 mb-1">{t("menschen.tabEmpty")}</p>
                 <p className="text-sm text-gray-600 max-w-xs">{t("menschen.tabEmptyDesc")}</p>

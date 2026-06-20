@@ -851,6 +851,7 @@ function RoomTaskRow({
               value={commentDraft}
               onChange={(e) => setCommentDraft(e.target.value)}
               placeholder={t("spaces.roomTasks.commentPlaceholder")}
+              aria-label={t("spaces.roomTasks.commentPlaceholder")}
               className="flex-1 px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
             />
             <button
@@ -1591,8 +1592,10 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
       {/* 1171a: Vorraum-Sicht — Aufgabe für Gäste sichtbar */}
       <button
         type="button"
+        role="switch"
+        aria-checked={form.public}
         onClick={() => update("public", !form.public)}
-        className={`w-full flex items-center justify-between p-2.5 rounded-lg transition-all ${form.public ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${form.public ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
       >
         <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
         <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${form.public ? "bg-emerald-500" : "bg-gray-700"}`}>

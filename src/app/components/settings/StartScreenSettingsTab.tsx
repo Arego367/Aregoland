@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   DndContext,
+  KeyboardSensor,
   PointerSensor,
   TouchSensor,
   closestCenter,
@@ -24,6 +25,7 @@ import {
 import {
   SortableContext,
   arrayMove,
+  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
@@ -143,6 +145,9 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    // EAA (WCAG 2.1.1): Drag&Drop auch per Tastatur — Griff fokussieren, Leertaste
+    // greift, Pfeiltasten verschieben, Leertaste legt ab.
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
   const handleTileDragEnd = (event: DragEndEvent) => {
