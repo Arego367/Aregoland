@@ -3,8 +3,6 @@ import {
   Users,
   Plus,
   Edit2,
-  Check,
-  X,
   Loader2,
   Trash2,
   ArrowRightLeft,
@@ -13,6 +11,7 @@ import {
   Info,
   CheckCircle2,
   ShieldCheck,
+  GitBranch,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -40,6 +39,10 @@ import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile, { type SectionTileTone } from "../SectionTile";
+import ActionRow from "../ActionRow";
+import StatusCard, { type StatusTone } from "../StatusCard";
 
 interface ProfilesTabProps {
   onBack: () => void;
@@ -55,10 +58,18 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   const { t } = useTranslation();
   const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
+  // 510k: Struktur A — jede Einstellung (hier: jedes Profil) ist eine
+  // CollapsibleSection variant="card"; immer nur eine gleichzeitig offen.
+  const [openId, setOpenId] = useState<string | null>(null);
+  // Umbenennen läuft jetzt über einen Dialog statt eines Inline-Formulars in
+  // der Karte — Struktur A kennt keine eigene Inline-Rename-Vorlage.
+  const [renameTarget, setRenameTarget] = useState<ProfileMeta | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [creating, setCreating] = useState(false);
+  // „Neues Profil" ebenfalls als Dialog, ausgelöst von einer ActionRow.
+  const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  // Löschen als kanonische ActionRow + kontrollierter Bestätigungs-Dialog.
+  const [deleteTarget, setDeleteTarget] = useState<ProfileMeta | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Sub d (Geheim-Modus): Reaktivierung erfordert EUDI-Confirm
@@ -104,13 +115,14 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     }
   };
 
-  const startRename = (p: ProfileMeta) => {
-    setRenamingId(p.id);
+  const openRename = (p: ProfileMeta) => {
+    setRenameTarget(p);
     setRenameValue(p.name);
   };
-  const commitRename = (p: ProfileMeta) => {
-    renameProfile(p.id, renameValue);
-    setRenamingId(null);
+  const commitRename = () => {
+    if (!renameTarget) return;
+    renameProfile(renameTarget.id, renameValue);
+    setRenameTarget(null);
     refresh();
   };
 
@@ -145,11 +157,12 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     refresh();
   };
 
-  const handleDelete = async (p: ProfileMeta) => {
-    if (!eudi || !ownIdentity) return;
+  const handleDelete = async () => {
+    if (!deleteTarget || !eudi || !ownIdentity) return;
     setBusy(true);
     try {
-      await deleteProfile(p.id, eudi, ownIdentity.deviceId);
+      await deleteProfile(deleteTarget.id, eudi, ownIdentity.deviceId);
+      setDeleteTarget(null);
       refresh();
     } catch (e: any) {
       if (e?.message === "cannot_delete_active_profile") {
@@ -202,6 +215,99 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
 
+      {/* Umbenennen-Dialog — ersetzt das frühere Inline-Formular in der Karte. */}
+      <CenteredDialog
+        open={renameTarget !== null}
+        onClose={() => setRenameTarget(null)}
+        size="md"
+      >
+        {renameTarget && (
+          <>
+            <DialogTitle className="text-lg font-bold text-fg mb-3">Profil umbenennen</DialogTitle>
+            <input
+              type="text"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              maxLength={80}
+              autoFocus
+              aria-label="Profilname"
+              className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-4"
+            />
+            <div className="flex gap-2">
+              <Button onClick={commitRename} disabled={!renameValue.trim()} block className="flex-1">
+                Speichern
+              </Button>
+              <Button variant="secondary" onClick={() => setRenameTarget(null)} block className="flex-1 border border-line">
+                Abbrechen
+              </Button>
+            </div>
+          </>
+        )}
+      </CenteredDialog>
+
+      {/* Neues-Profil-Dialog — ausgelöst von der ActionRow am Listenende. */}
+      <CenteredDialog
+        open={createOpen}
+        onClose={() => { if (!busy) { setCreateOpen(false); setNewName(""); } }}
+        size="md"
+      >
+        <DialogTitle className="text-lg font-bold text-fg mb-3">Neues Profil erstellen</DialogTitle>
+        <input
+          type="text"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder="Profilname (intern, z.B. Arbeit)"
+          maxLength={80}
+          autoFocus
+          aria-label="Profilname"
+          className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-3"
+        />
+        <p className="text-xs text-fg-muted leading-relaxed mb-4">
+          Aregoland erzeugt einen eigenen Schlüssel und eine eigene AL-ID. Nach außen wirkt es wie ein eigenes Konto. Nach Erstellung lädt die App neu.
+        </p>
+        <div className="flex gap-2">
+          <Button onClick={handleCreate} disabled={busy || !newName.trim()} block className="flex-1">
+            {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+            Erstellen
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => { setCreateOpen(false); setNewName(""); }}
+            disabled={busy}
+            block
+            className="flex-1 border border-line"
+          >
+            Abbrechen
+          </Button>
+        </div>
+      </CenteredDialog>
+
+      {/* Löschen-Bestätigung — kontrolliert über deleteTarget (ActionRow-Auslöser). */}
+      <CenteredAlertDialog open={deleteTarget !== null} onOpenChange={(next) => { if (!next && !busy) setDeleteTarget(null); }}>
+        {deleteTarget && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
+              Profil „{deleteTarget.name}" löschen?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
+              Das Profil wird vom Server entfernt und alle lokalen Daten dazu gelöscht. Externe Kontakte verlieren ihre Verbindung zu dieser Identität — unwiderruflich.
+            </AlertDialogDescription>
+            <div className="flex gap-2">
+              <AlertDialogAction asChild>
+                <Button variant="danger" onClick={handleDelete} className="flex-1">
+                  Löschen
+                </Button>
+              </AlertDialogAction>
+              <AlertDialogCancel asChild>
+                <Button variant="secondary" className="flex-1 border border-line">
+                  Abbrechen
+                </Button>
+              </AlertDialogCancel>
+            </div>
+          </>
+        )}
+      </CenteredAlertDialog>
+
       {/* EUDI-Confirm-Dialog für Reaktivierung versteckter Profile (Sub d) */}
       <CenteredDialog
         open={unhideTarget !== null}
@@ -211,9 +317,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         {unhideTarget && (
           <>
             <div className="flex items-center gap-3 mb-3">
-              <div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet">
-                <ShieldCheck size={22} aria-hidden="true" />
-              </div>
+              <SectionTile icon={ShieldCheck} tone="violet" />
               <DialogTitle className="text-lg font-bold text-fg">Verstecktes Profil reaktivieren</DialogTitle>
             </div>
             <p className="text-sm text-fg-muted mb-4 leading-relaxed">
@@ -225,9 +329,12 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
               onChange={(e) => { setUnhideEudiInput(e.target.value); setUnhideError(null); }}
               placeholder="EUDI-Hash"
               autoFocus
-              className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus:ring-1 focus:ring-accent mb-3"
+              aria-label="EUDI-Hash"
+              className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-3"
             />
-            {unhideError && <p className="text-sm text-danger mb-3">{unhideError}</p>}
+            {unhideError && (
+              <NoticeBox tone="danger" className="mb-3">{unhideError}</NoticeBox>
+            )}
             <div className="flex gap-2">
               <Button
                 onClick={handleConfirmUnhide}
@@ -266,185 +373,113 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
             </NoticeBox>
           )}
 
-          <div className="space-y-2">
+          {/* 510k: Struktur A — eine Karte pro Profil (CollapsibleSection
+              variant="card" + SectionTile), Status als StatusCard, Aktionen als
+              ActionRow. Immer nur eine Karte offen. */}
+          <div className="space-y-3">
             {profiles.map(p => {
               const isActive = p.id === activeId;
-              const isRenaming = renamingId === p.id;
-              return (
-                <SettingsCard key={p.id} highlighted={isActive}>
-                  <div className="flex items-start gap-3">
-                    <div className={`p-2 rounded-lg shrink-0 ${isActive ? "bg-accent-soft text-accent" : p.isHidden ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
-                      {p.isHidden ? <EyeOff size={20} aria-hidden="true" /> : <Users size={20} aria-hidden="true" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {isRenaming ? (
-                          <div className="flex items-center gap-2 flex-1">
-                            <input
-                              type="text"
-                              value={renameValue}
-                              onChange={(e) => setRenameValue(e.target.value)}
-                              maxLength={80}
-                              autoFocus
-                              className="flex-1 px-2 py-1 bg-surface-2 border border-line rounded-lg text-sm text-fg focus:outline-none focus:ring-1 focus:ring-accent"
-                            />
-                            <button
-                              onClick={() => commitRename(p)}
-                              aria-label="Speichern"
-                              className="p-1.5 bg-accent hover:brightness-110 rounded-lg text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                            >
-                              <Check size={14} aria-hidden="true" />
-                            </button>
-                            <button
-                              onClick={() => setRenamingId(null)}
-                              aria-label="Abbrechen"
-                              className="p-1.5 bg-surface-2 hover:brightness-110 rounded-lg text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                            >
-                              <X size={14} aria-hidden="true" />
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            <span className="font-medium text-fg">{p.name}</span>
-                            {isActive && (
-                              <span className="inline-flex items-center gap-1 text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full">
-                                <CheckCircle2 size={11} aria-hidden="true" /> Aktiv
-                              </span>
-                            )}
-                            {p.isSeparated && (
-                              <span className="text-xs bg-icon-violet-soft text-icon-violet px-2 py-0.5 rounded-full">
-                                Abgespalten
-                              </span>
-                            )}
-                            {p.isHidden && (
-                              <span className="inline-flex items-center gap-1 text-xs bg-icon-violet-soft text-icon-violet px-2 py-0.5 rounded-full">
-                                <EyeOff size={11} aria-hidden="true" /> Versteckt
-                              </span>
-                            )}
-                            <button
-                              onClick={() => startRename(p)}
-                              className="p-1 text-fg-muted hover:text-fg"
-                              aria-label="Umbenennen"
-                            >
-                              <Edit2 size={12} aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                      {(() => {
-                        // Aufgabe 425/439: dem Nutzer die öffentliche AL-ID zeigen,
-                        // nie die interne Geräte-ID. Solange der Server noch keine
-                        // AL-ID vergeben hat, Platzhalter statt Geräte-ID.
-                        const alId = getProfileAlId(p.id);
-                        return (
-                          <p className="mt-1 text-xs text-fg-muted font-mono truncate">
-                            {alId ?? t('profile.idPending')}
-                          </p>
-                        );
-                      })()}
+              const alId = getProfileAlId(p.id);
 
-                      {!isRenaming && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {!isActive && (
-                            <Button size="sm" onClick={() => handleSwitch(p)} disabled={busy} className="text-xs">
-                              <ArrowRightLeft size={12} aria-hidden="true" /> Zu diesem Profil wechseln
-                            </Button>
-                          )}
-                          {p.isSeparated && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => handleToggleHidden(p)}
-                              disabled={busy}
-                              className="text-xs"
-                              title={p.isHidden ? "Im UI wieder zeigen" : "Profil hier verstecken (Geheim-Modus)"}
-                            >
-                              {p.isHidden ? <Eye size={12} aria-hidden="true" /> : <EyeOff size={12} aria-hidden="true" />}
-                              {p.isHidden ? "Sichtbar machen" : "Verstecken"}
-                            </Button>
-                          )}
-                          {p.isSeparated && !isActive && (
-                            <CenteredAlertDialog
-                              trigger={
-                                <Button
-                                  variant="danger"
-                                  size="sm"
-                                  disabled={busy}
-                                  className="text-xs"
-                                >
-                                  <Trash2 size={12} aria-hidden="true" /> Löschen
-                                </Button>
-                              }
-                            >
-                              <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
-                                Profil „{p.name}" löschen?
-                              </AlertDialogTitle>
-                              <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
-                                Das Profil wird vom Server entfernt und alle lokalen Daten dazu gelöscht. Externe Kontakte verlieren ihre Verbindung zu dieser Identität — unwiderruflich.
-                              </AlertDialogDescription>
-                              <div className="flex gap-2">
-                                <AlertDialogAction asChild>
-                                  <Button variant="danger" onClick={() => handleDelete(p)} className="flex-1">
-                                    Löschen
-                                  </Button>
-                                </AlertDialogAction>
-                                <AlertDialogCancel asChild>
-                                  <Button variant="secondary" className="flex-1 border border-line">
-                                    Abbrechen
-                                  </Button>
-                                </AlertDialogCancel>
-                              </div>
-                            </CenteredAlertDialog>
-                          )}
-                        </div>
+              // Tile-Ton + Glyph nach Status: aktiv = blau, versteckt = violett,
+              // abgespalten/Haupt = teal.
+              const tone: SectionTileTone = isActive ? "blue" : p.isHidden ? "violet" : "teal";
+              const TileIcon = p.isHidden ? EyeOff : Users;
+
+              // Status-Karte: ein klarer Zustand pro Profil.
+              const status: { tone: StatusTone; icon: React.ReactNode; title: string; description: string } =
+                isActive
+                  ? { tone: "accent", icon: <CheckCircle2 size={18} aria-hidden="true" />, title: "Aktiv", description: "Dieses Profil ist gerade geöffnet." }
+                  : p.isHidden
+                  ? { tone: "neutral", icon: <EyeOff size={18} aria-hidden="true" />, title: "Versteckt", description: "Im Geheim-Modus ausgeblendet. Zum Reaktivieren ist der EUDI-Hash nötig." }
+                  : p.isSeparated
+                  ? { tone: "neutral", icon: <GitBranch size={18} aria-hidden="true" />, title: "Abgespalten", description: "Eigenständige Identität — nach außen ein eigenes Konto." }
+                  : { tone: "neutral", icon: <Users size={18} aria-hidden="true" />, title: "Hauptprofil", description: "Dein ursprüngliches Konto." };
+
+              return (
+                <CollapsibleSection
+                  key={p.id}
+                  variant="card"
+                  title={p.name}
+                  leading={<SectionTile icon={TileIcon} tone={tone} />}
+                  isOpen={openId === p.id}
+                  onToggle={() => setOpenId(openId === p.id ? null : p.id)}
+                >
+                  <div className="p-3 space-y-3">
+                    {/* Graue Erklärzeile: öffentliche AL-ID (nie die Geräte-ID). */}
+                    <p className="text-xs text-fg-muted font-mono break-all">
+                      {alId ?? t('profile.idPending')}
+                    </p>
+
+                    <StatusCard
+                      tone={status.tone}
+                      icon={status.icon}
+                      title={status.title}
+                      description={status.description}
+                    />
+
+                    <SettingsCard padding="none" className="divide-y divide-line">
+                      <ActionRow
+                        icon={<Edit2 size={16} aria-hidden="true" />}
+                        title="Umbenennen"
+                        subtitle="Interner Name, nur für dich"
+                        actionLabel="Ändern"
+                        actionAriaLabel={`„${p.name}" umbenennen`}
+                        onAction={() => openRename(p)}
+                      />
+                      {!isActive && (
+                        <ActionRow
+                          icon={<ArrowRightLeft size={16} aria-hidden="true" />}
+                          iconTone="accent"
+                          title="Zu diesem Profil wechseln"
+                          subtitle="Lädt die App neu"
+                          actionLabel="Wechseln"
+                          actionAriaLabel={`Zu „${p.name}" wechseln`}
+                          disabled={busy}
+                          onAction={() => handleSwitch(p)}
+                        />
                       )}
-                    </div>
+                      {p.isSeparated && (
+                        <ActionRow
+                          icon={p.isHidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
+                          title={p.isHidden ? "Sichtbar machen" : "Verstecken"}
+                          subtitle={p.isHidden ? "Im UI wieder zeigen" : "Geheim-Modus — aus der Liste ausblenden"}
+                          actionLabel={p.isHidden ? "Sichtbar" : "Verstecken"}
+                          actionAriaLabel={p.isHidden ? `„${p.name}" sichtbar machen` : `„${p.name}" verstecken`}
+                          disabled={busy}
+                          onAction={() => handleToggleHidden(p)}
+                        />
+                      )}
+                      {p.isSeparated && !isActive && (
+                        <ActionRow
+                          icon={<Trash2 size={16} aria-hidden="true" />}
+                          iconTone="danger"
+                          title="Profil löschen"
+                          subtitle="Vom Server entfernen, unwiderruflich"
+                          actionLabel="Löschen"
+                          actionAriaLabel={`„${p.name}" löschen`}
+                          actionVariant="danger"
+                          disabled={busy}
+                          onAction={() => setDeleteTarget(p)}
+                        />
+                      )}
+                    </SettingsCard>
                   </div>
-                </SettingsCard>
+                </CollapsibleSection>
               );
             })}
           </div>
 
-          {/* Neues Profil */}
-          <SettingsCard>
-            {creating ? (
-              <div className="space-y-3">
-                <p className="text-sm font-medium text-fg">Neues Profil erstellen</p>
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Profilname (intern, z.B. Arbeit)"
-                  maxLength={80}
-                  autoFocus
-                  className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus:ring-1 focus:ring-accent"
-                />
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={handleCreate} disabled={busy || !newName.trim()} className="flex-1">
-                    {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-                    Erstellen
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => { setCreating(false); setNewName(""); }}
-                    className="border border-line"
-                  >
-                    Abbrechen
-                  </Button>
-                </div>
-                <p className="text-xs text-fg-muted leading-relaxed">
-                  Aregoland erzeugt einen eigenen Schlüssel und eine eigene AL-ID. Nach außen wirkt es wie ein eigenes Konto. Nach Erstellung lädt die App neu.
-                </p>
-              </div>
-            ) : (
-              <button
-                onClick={() => setCreating(true)}
-                className="w-full flex items-center justify-center gap-2 text-accent hover:brightness-110 font-medium py-2"
-              >
-                <Plus size={16} aria-hidden="true" /> Neues Profil erstellen
-              </button>
-            )}
+          {/* Neues Profil — kanonische ActionRow am Listenende. */}
+          <SettingsCard padding="none">
+            <ActionRow
+              icon={<Plus size={16} aria-hidden="true" />}
+              iconTone="accent"
+              title="Neues Profil erstellen"
+              subtitle="Eigener Schlüssel, eigene AL-ID"
+              actionLabel="Erstellen"
+              onAction={() => { setNewName(""); setCreateOpen(true); }}
+            />
           </SettingsCard>
 
         </div>
