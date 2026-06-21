@@ -108,11 +108,17 @@ export interface P2PIncomingGroupMessage extends P2PIncomingMessage {
 export interface P2PGroupEvent {
   _t: 'group_event';
   groupId: string;
-  action: 'member_added' | 'member_removed' | 'left' | 'meta_updated';
-  /** Bei `meta_updated` */
+  action: 'member_added' | 'member_removed' | 'left' | 'meta_updated' | 'group_announce';
+  /** Bei `meta_updated` und `group_announce` */
   groupMeta?: { name: string; avatar?: string };
   /** Bei `member_added` */
   member?: { deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' };
+  /**
+   * Bei `group_announce` (541a): die vollständige Mitgliederliste, damit ein
+   * frisch eingeladenes Mitglied seinen lokalen Gruppen-Spiegel bootstrappen
+   * kann — wie beim ersten `group_msg`, aber ohne Inhalts-Nachricht.
+   */
+  members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   /** Bei `member_removed` / `left` */
   memberDeviceId?: string;
   senderDeviceId: string;

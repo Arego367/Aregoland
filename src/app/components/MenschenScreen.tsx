@@ -15,6 +15,7 @@ import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/m
 import { loadHiddenCallingGroupIds } from "@/app/lib/menschen-groups";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
 import { loadContacts, blockContact, type StoredContact } from "@/app/auth/contacts";
+import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import {
   type MenschenTab,
   DEFAULT_TAB_ID,
@@ -946,6 +947,19 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
 
 // ── 1188: Neue-Gruppe-Modal ─────────────────────────────────────────────────
 
+/**
+ * 541a: Mitglieder-Kandidaten für die „Neue Gruppe"-Auswahl. Quelle sind die
+ * echten Kontakte, aber der Anzeigename wird über den kanonischen Resolver
+ * aufgelöst (`resolveSenderDisplayName`) — so erscheint nie die rohe Geräte-ID
+ * (439k), sondern Name → geteiltes Profil → AL-ID → Platzhalter „Unbekannt".
+ */
+function loadGroupCandidates(): { deviceId: string; displayName: string }[] {
+  return loadContacts().map((c) => ({
+    deviceId: c.deviceId,
+    displayName: resolveSenderDisplayName(c.deviceId),
+  }));
+}
+
 function NewGroupModal({
   open, identity, onClose, onCreated,
 }: {
@@ -958,13 +972,13 @@ function NewGroupModal({
   const nameInputId = useId();
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
-  const [contacts, setContacts] = useState(() => loadContacts());
+  const [contacts, setContacts] = useState(() => loadGroupCandidates());
 
   useEffect(() => {
     if (open) {
       setName("");
       setPicked(new Set());
-      setContacts(loadContacts());
+      setContacts(loadGroupCandidates());
     }
   }, [open]);
 

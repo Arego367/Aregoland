@@ -120,6 +120,7 @@ import { sendMessageWakeup, sendCallRejectPush } from "@/app/lib/signal/push-wak
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
+import { addGroupInvitePending } from "@/app/lib/group-invite-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
@@ -1045,6 +1046,46 @@ export default function App() {
     });
   }, [identity, manager]);
 
+  // 541a: Beim Anlegen einer Gruppe den Mitgliedern eine Einladung zustellen
+  // (P2P, eiserne Regel — nichts liegt auf dem Server). Die Einladung trägt die
+  // vollständige Gruppen-Meta + Mitgliederliste, sodass der Empfänger seinen
+  // lokalen Gruppen-Spiegel sofort bootstrappen kann (ohne erste Nachricht).
+  // Offline gewesene Mitglieder bekommen sie über die Pending-Outbox beim
+  // nächsten gemeinsamen Online-Fenster nachgereicht; ein inhaltsfreier Weck-Ruf
+  // bringt sie online.
+  const announceNewGroup = useCallback(async (groupId: string) => {
+    const me = identity ?? loadIdentity();
+    if (!me) return;
+    const members = loadGroupMembers(groupId);
+    const meta = loadGroupMeta(groupId);
+    const recipients = buildGroupRecipients(me.deviceId, members);
+    if (recipients.length === 0) return;
+    const evt: import("@/app/lib/p2p-manager").P2PGroupEvent = {
+      _t: 'group_event',
+      groupId,
+      action: 'group_announce',
+      groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+      members: members.map((m) => ({
+        deviceId: m.deviceId,
+        displayName: m.displayName,
+        avatar: m.avatar,
+        role: m.role,
+      })),
+      senderDeviceId: me.deviceId,
+      senderName: me.displayName,
+      ts: new Date().toISOString(),
+    };
+    for (const r of recipients) manager.connect(r.roomId);
+    const results = await manager.sendGroupEvent({ evt, perMemberRoomIds: recipients });
+    const signingKey = getSigningKey(me);
+    for (const r of results) {
+      if (r.delivered) continue;
+      const target = recipients.find((x) => x.deviceId === r.deviceId);
+      if (target) addGroupInvitePending(target.roomId, evt);
+      void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
+    }
+  }, [identity, manager]);
+
   // 1021s: Tap-Handler für Such-Treffer aus der Menschen-Suche
   const handleSearchOpenChatAtMessage = (entryId: string, messageId: string) => {
     const persisted = loadPersistedChats().find((c) => c.id === entryId);
@@ -1645,6 +1686,8 @@ export default function App() {
           identity={identity}
           onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
           onCreateGroup={(groupId) => {
+            // 541a: ausgewählte Mitglieder P2P einladen.
+            void announceNewGroup(groupId);
             const persisted = loadPersistedChats().find((c) => c.id === groupId);
             if (persisted) {
               openChat(groupId, {

@@ -66,6 +66,7 @@ import { handleAbsenceRelay } from "@/app/lib/absence-sync";
 import { loadAbsencePending, removeAbsencePending } from "@/app/lib/absence-pending";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
+import { loadGroupInvitePending, removeGroupInvitePending } from "@/app/lib/group-invite-pending";
 import { deriveRoomId } from "@/app/auth/share";
 import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
@@ -397,6 +398,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         flushPendingWelcome(roomId);
         flushProfileShare(roomId);
         flushDeviceRoster(roomId);
+        flushGroupInvite(roomId);
       }
     });
 
@@ -461,6 +463,23 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId || !isRosterPeer(peerId)) return;
       const msg = await buildMyDeviceRosterMessage();
       if (msg) await manager.sendDeviceRoster(roomId, msg);
+    }
+
+    // 541a: Gruppen-Einladungen an offline gewesene Mitglieder nachreichen.
+    async function flushGroupInvite(roomId: string) {
+      if (!roomId.includes(':')) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId) return;
+      for (const item of loadGroupInvitePending(roomId)) {
+        const results = await manager.sendGroupEvent({
+          evt: item.evt,
+          perMemberRoomIds: [{ deviceId: peerId, roomId }],
+        });
+        if (results[0]?.delivered) removeGroupInvitePending(roomId, item.key);
+        else break;
+      }
     }
 
     async function flushPendingTasks(roomId: string) {
@@ -1081,6 +1100,72 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const members = loadGroupMembers(evt.groupId);
       const senderRole = members.find((m) => m.deviceId === evt.senderDeviceId)?.role;
       const senderPrivileged = senderRole === 'owner' || senderRole === 'admin';
+
+      if (evt.action === 'group_announce') {
+        // 541a: Einladung in eine brandneue Gruppe. Vollständigen lokalen Spiegel
+        // anlegen (Meta + Mitglieder + Chat-Eintrag) — genau wie der group_msg-
+        // Bootstrap, aber ohne Inhalts-Nachricht. Der Absender muss sich in der
+        // mitgeschickten Mitgliederliste als Owner ausweisen (an die Transport-
+        // Identität ist er oben bereits gebunden).
+        const announced = Array.isArray(evt.members) ? evt.members : [];
+        const senderIsOwner = announced.some(
+          (m) => m.deviceId === evt.senderDeviceId && m.role === 'owner',
+        );
+        if (!senderIsOwner) return;
+        if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {
+          saveGroupMeta({
+            id: evt.groupId,
+            name: evt.groupMeta.name,
+            avatar: evt.groupMeta.avatar,
+            createdAt: new Date().toISOString(),
+          });
+        }
+        if (loadGroupMembers(evt.groupId).length === 0) {
+          const mirror: GroupMember[] = announced.map((m) => ({
+            deviceId: m.deviceId,
+            displayName: m.displayName,
+            avatar: m.avatar,
+            role: m.role ?? 'member',
+          }));
+          if (!mirror.some((m) => m.deviceId === me.deviceId)) {
+            mirror.push({ deviceId: me.deviceId, displayName: me.displayName, role: 'member' });
+          }
+          for (const m of mirror) addGroupMember(evt.groupId, m);
+        }
+        const metaNow = loadGroupMeta(evt.groupId);
+        const groupName = metaNow?.name ?? evt.groupMeta?.name ?? 'Gruppe';
+        const groupAvatar = metaNow?.avatar ?? evt.groupMeta?.avatar ?? '';
+        if (!loadPersistedChats().find((c) => c.id === evt.groupId)) {
+          savePersistedChat({
+            id: evt.groupId,
+            name: groupName,
+            avatarUrl: groupAvatar,
+            isGroup: true,
+            lastMessage: '',
+            roomId: evt.groupId,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            sortKey: Date.now(),
+            unreadCount: 0,
+          });
+          // 448bd: Tippen auf den Einladungs-Toast öffnet die Gruppe.
+          setToast({
+            text: `${evt.senderName || evt.senderDeviceId} hat dich zur Gruppe „${groupName}" hinzugefügt`,
+            type: 'info',
+            onClick: () => {
+              openChatRef.current?.(evt.groupId, {
+                id: evt.groupId,
+                name: groupName,
+                avatarUrl: groupAvatar,
+                isGroup: true,
+                roomId: evt.groupId,
+              });
+              setToast(null);
+            },
+          });
+        }
+        setChatListVersion((v) => v + 1);
+        return;
+      }
 
       if (evt.action === 'member_added' && evt.member) {
         // Nur Owner/Admin dürfen Mitglieder aufnehmen. Unbekannte Gruppe (leerer
