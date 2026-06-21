@@ -37,10 +37,9 @@ import {
   deleteRoomTaskAttachment,
   isImageAttachment,
   isPdfAttachment,
-  MAX_ATTACHMENT_SIZE,
   ACCEPTED_MIME_TYPES,
-  AttachmentTooLargeError,
   UnsupportedMimeTypeError,
+  AttachmentBridgeUnavailableError,
 } from "@/app/lib/room-task-attachments";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import RoomTaskTemplatesSection from "./RoomTaskTemplatesSection";
@@ -1122,12 +1121,6 @@ function ProofSection({
     } catch (err) {
       if (err instanceof UnsupportedMimeTypeError) {
         setError(t("spaces.roomTasks.proofUnsupportedType"));
-      } else if (err instanceof AttachmentTooLargeError) {
-        setError(
-          t("spaces.roomTasks.proofTooLarge", {
-            mb: Math.round(MAX_ATTACHMENT_SIZE / (1024 * 1024)),
-          }),
-        );
       } else {
         console.error("[ProofUpload] Fehler:", err);
         setError(t("spaces.roomTasks.proofError"));
@@ -1201,7 +1194,7 @@ function ProofSection({
         </div>
       )}
       {error && (
-        <div className="text-[11px] text-red-300">{error}</div>
+        <div role="alert" className="text-[11px] text-red-300">{error}</div>
       )}
     </div>
   );
@@ -1240,8 +1233,12 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
         })
         .catch((err) => {
           if (cancelled) return;
-          console.error("[ProofPreview] Fehler:", err);
-          setError(t("spaces.roomTasks.proofError"));
+          if (err instanceof AttachmentBridgeUnavailableError) {
+            setError(t("spaces.roomTasks.proofBridgeOffline"));
+          } else {
+            console.error("[ProofPreview] Fehler:", err);
+            setError(t("spaces.roomTasks.proofError"));
+          }
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -1271,8 +1268,12 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
       // 60 s offen halten — Browser kann Tab eventuell noch laden.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (err) {
-      console.error("[ProofPreview] open failed:", err);
-      setError(t("spaces.roomTasks.proofError"));
+      if (err instanceof AttachmentBridgeUnavailableError) {
+        setError(t("spaces.roomTasks.proofBridgeOffline"));
+      } else {
+        console.error("[ProofPreview] open failed:", err);
+        setError(t("spaces.roomTasks.proofError"));
+      }
     } finally {
       setLoading(false);
     }
@@ -1313,7 +1314,7 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
         </button>
       )}
       {error && (
-        <div className="text-[11px] text-red-300">{error}</div>
+        <div role="alert" className="text-[11px] text-red-300">{error}</div>
       )}
     </div>
   );

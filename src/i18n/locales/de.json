@@ -3109,6 +3109,7 @@
       "proofAwaitingReview": "Nachweis eingereicht — warte auf Prüfung durch den Aufgabensteller.",
       "proofRestrictedHint": "Der Nachweis ist nur für Aufgabensteller und Bearbeiter sichtbar.",
       "proofError": "Beim Nachweis ist ein Fehler aufgetreten. Bitte erneut versuchen.",
+      "proofBridgeOffline": "Anhang gerade nicht abrufbar — es ist kein Speicher-Gerät des Hauses online. Bitte später erneut versuchen.",
       "proofTooLarge": "Datei zu groß — maximal {{mb}} MB.",
       "proofUnsupportedType": "Dateityp nicht unterstützt — nur Foto oder PDF.",
       "fieldRecurrence": "Wiederholung",

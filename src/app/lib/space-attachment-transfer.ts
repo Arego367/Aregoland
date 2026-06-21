@@ -1,5 +1,5 @@
 /**
- * Client-direkter Transport für Raum-/Aufgaben-Anhänge (536c, Foundation).
+ * Client-direkter Transport für Raum-/Aufgaben-Anhänge (536c Foundation, 536d Wiring).
  *
  * Bis 536 liefen die (verschlüsselten) Anhang-Bytes durch den Signaling-Server:
  * S3-Häuser bekamen eine signierte Server-URL (Server hält die Zugangsdaten),
@@ -15,24 +15,29 @@
  *   - Mitglied→Brücke-Relay (Weg B)           → space-cloud-relay.ts
  *   - Weg-A/Weg-B-Verdrahtung                 → space-cloud-api.ts
  *
- * SPEICHER-MODELL (536c-Prüfung „eigener Slot vs. Haus-Ordner-Speicher"):
- * Anhänge bekommen KEINEN eigenen Speicher-Slot und keine zweite Speicher-
- * Konfiguration. Sie nutzen den Speicher des Haus-Wolke-Ordners mit, der dem Raum
- * des Anhangs zugeordnet ist (`room.cloudFolderId`, space-room-cloud.ts). Damit
- * konfiguriert ein Haus seinen Speicher genau einmal (Datei-Wolke) und die
- * Raum-Anhänge desselben Raums landen automatisch im selben Eimer — nur unter
- * einem eigenen Schlüssel-Namensraum (`room-task-attachments/<spaceId>/<id>`),
- * damit sie nicht mit den Wolke-Dateien kollidieren. Das Raum-Rechte-Gate
- * (`evaluateRoomCloudAccess`) greift dabei automatisch über die Ordner→Raum-Kette.
+ * SPEICHER-MODELL (CEO 536/Schritt J — Modell 2, „Per-Haus-Anhang-Speicher"):
+ * Raum-Aufgaben hängen am HAUS, nicht an einem Raum (kein `roomId`, Befund 536i) —
+ * deshalb gibt es KEINEN raum-gebundenen Ziel-Ordner. Stattdessen richtet ein
+ * Verwalter EINEN Haus-Anhang-Speicher ein: einen Haus-Wolke-Ordner OHNE
+ * Raum-Bindung (`evaluateRoomCloudAccess` = 'no-room' → alle Haus-Mitglieder
+ * dürfen laden, genau das heutige Zugriffsverhalten der Aufgaben). Der Zeiger auf
+ * diesen Ordner + seine NICHT-geheime Provider-Kette liegt am `Space`
+ * (`attachmentCloudFolder`, spaces-domain.ts) und reist mit dem Space-Sync zu
+ * ALLEN Mitgliedern — damit ein Mitglied OHNE Geheimnis die Kandidaten lokal bauen
+ * und über eine online Brücke relayen kann (Weg B). Die Geheimnisse selbst bleiben
+ * client-seitig auf den Brücken-Geräten (space-cloud-folder-secret-sync), NIE auf
+ * dem Server. Der Schlüssel-Namensraum (`room-task-attachments/<spaceId>/<id>`)
+ * trennt die Anhänge von den Wolke-Dateien im selben Eimer.
  *
- * MODELL (b) — Übergangs-Plattform-Fallback (CEO 536/Schritt H): Ein Haus OHNE
- * eigenen Speicher (kein zugeordneter Ordner / keine direkt-fähige Provider-Kette)
- * hat hier KEINEN Direkt-Weg → die Funktionen liefern `null`/`false`, und der
- * Aufrufer (room-task-attachments.ts, 536d) fällt sanft auf den heutigen
- * Plattform-Weg (Server-signierte URL zum Plattform-Eimer) zurück — der bricht im
- * Testfenster NICHT. Dieser Fallback ist ausdrücklich ABWERFBAR (eigene end-state-
- * Frage an Aras): der client-direkte Weg ist die einzige fest verdrahtete Annahme,
- * der Plattform-Weg ist nur der weiche Rückfall.
+ * MODELL (b) — Übergangs-Plattform-Fallback (CEO 536/Schritt H+J): Ein Haus OHNE
+ * eingerichteten Anhang-Speicher (`attachmentCloudFolder` fehlt / keine
+ * direkt-fähige Provider-Kette) hat hier KEINEN Direkt-Weg → die Funktionen
+ * liefern `null`/`false`, und der Aufrufer (room-task-attachments.ts) fällt sanft
+ * auf den heutigen Plattform-Weg (Server-signierte URL zum Plattform-Eimer)
+ * zurück — der bricht im Testfenster NICHT. Dieser Fallback ist ausdrücklich
+ * ABWERFBAR (eigene end-state-Frage an Aras): KEINE harte „Anhänge brauchen immer
+ * eigenen Speicher"-Annahme ist fest verdrahtet — der Direkt-Weg ist nur die
+ * bevorzugte Leitung, der Plattform-Weg der weiche Rückfall.
  *
  * SELBST-SAAT (A6b-pre): Der Speicher-Schlüssel wird hier rein client-seitig
  * gemintet (`attachmentStorageKey`, kein Server-Mint) — wie das Haus-Wolke-Seeding.
@@ -42,13 +47,14 @@
  * Modul bewegt nur die BEREITS verschlüsselten Bytes — es kennt den Klartext nie.
  */
 
-import { getRoomCloudFolderId, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
-import { readSpaceFolderProviderSecrets } from '@/app/lib/space-cloud-folder-secret-sync';
+import { loadSpaces, saveSpaces } from '@/app/lib/spaces-domain';
+import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { isDirectTransferSupported } from '@/app/lib/cloud-storage-adapter';
 import {
   uploadBlobToSpaceChain,
   fetchSpaceCloudBlobDirect,
   buildSpaceDirectAdapterByProvider,
+  getSpaceFolderProviderChain,
   type SpaceUploadCandidate,
 } from '@/app/lib/space-cloud-api';
 import { relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
@@ -64,27 +70,80 @@ export function attachmentStorageKey(spaceId: string, attachmentId: string): str
   return `${ATTACHMENT_STORAGE_PREFIX}/${spaceId}/${attachmentId}`;
 }
 
+// ── Per-Haus-Anhang-Speicher (Modell 2): Zeiger + nicht-geheime Kette am Space ──
+
+export interface AttachmentCloudFolder {
+  /** Id des Haus-Wolke-Ordners, der die Anhänge hält (OHNE Raum-Bindung). */
+  folderId: string;
+  /** Nicht-geheime Provider-Kette (für die Kandidaten auf JEDEM Gerät, auch Mitglied). */
+  providers: Array<{ position: number; provider: string }>;
+}
+
+/** Den eingerichteten Anhang-Speicher des Hauses lesen, oder `null`. */
+export function getSpaceAttachmentFolder(spaceId: string): AttachmentCloudFolder | null {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  return space?.attachmentCloudFolder ?? null;
+}
+
 /**
- * Die Haus-Speicher-Kette für den Raum eines Anhangs auflösen. `null`, wenn der
- * Raum keinen zugeordneten Wolke-Ordner hat oder dessen Ordner keine direkt-fähige
- * Provider-Kette trägt → der Aufrufer nimmt den Plattform-Fallback (Modell b).
- * Die Kandidaten tragen leere `upload_url` (rein client-direkt; kein Server-URL).
+ * Den Haus-Anhang-Speicher (neu) festlegen oder lösen (`folderId === null`).
+ * Liest die NICHT-geheime Provider-Kette des Ordners (Positionen + Provider-Namen
+ * — verfügbar auf einem Brücken-/Verwalter-Gerät, das das Geheimnis hält) und
+ * schreibt sie zusammen mit der Ordner-Id ans `Space`. Das propagiert über den
+ * Space-Sync (P2P) zu ALLEN Mitgliedern. Die Geheimnisse selbst werden NICHT
+ * mitgeschrieben (eiserne Regel) — sie liegen auf den Brücken-Geräten.
+ *
+ * Gibt `true` zurück, wenn sich etwas geändert hat; `false`, wenn der Ordner keine
+ * direkt-fähige Provider-Kette trägt (dann bleibt das Haus beim Plattform-Fallback).
+ * Aufrufer ist die Einrichtungs-UI (Folge-Schritt 536k), nachdem ein Verwalter
+ * einen Haus-Wolke-Ordner gewählt/angelegt und dessen Provider-Kette gesetzt hat.
+ */
+export async function setSpaceAttachmentFolder(
+  actor: string,
+  spaceId: string,
+  folderId: string | null,
+): Promise<boolean> {
+  const spaces = loadSpaces();
+  const si = spaces.findIndex((s) => s.id === spaceId);
+  if (si < 0) return false;
+  let next: AttachmentCloudFolder | undefined;
+  if (folderId) {
+    const chain = await getSpaceFolderProviderChain(actor, spaceId, folderId);
+    const providers = chain.providers
+      .filter((p) => isDirectTransferSupported(p.provider))
+      .map((p) => ({ position: p.position, provider: p.provider }))
+      .sort((a, b) => a.position - b.position);
+    if (!providers.length) return false; // kein direkt-fähiger Provider → nichts setzen
+    next = { folderId, providers };
+  }
+  const cur = spaces[si].attachmentCloudFolder;
+  if (JSON.stringify(cur ?? null) === JSON.stringify(next ?? null)) return false;
+  spaces[si] = { ...spaces[si], attachmentCloudFolder: next };
+  saveSpaces(spaces);
+  return true;
+}
+
+/**
+ * Die Speicher-Kette des Haus-Anhang-Speichers in Upload-Kandidaten übersetzen.
+ * `null`, wenn das Haus keinen Anhang-Speicher eingerichtet hat oder dessen Kette
+ * keinen direkt-fähigen Provider trägt → der Aufrufer nimmt den Plattform-Fallback
+ * (Modell b). Die Kandidaten tragen leere `upload_url` (rein client-direkt; kein
+ * Server-URL). Liest die Kette vom `Space` (nicht aus dem Brücken-Geheimnis-Store)
+ * — funktioniert damit auch auf einem Mitglied-Gerät ohne Geheimnis (Weg B).
  */
 function resolveAttachmentChain(
   spaceId: string,
-  roomId: string | undefined,
   storageKey: string,
 ): { folderId: string; candidates: SpaceUploadCandidate[] } | null {
-  if (!roomId) return null;
-  const folderId = getRoomCloudFolderId(spaceId, roomId);
-  if (!folderId) return null;
-  const prefix = `${spaceId}:${folderId}:`;
-  const candidates: SpaceUploadCandidate[] = readSpaceFolderProviderSecrets()
-    .filter((r) => r.id.startsWith(prefix) && isDirectTransferSupported(r.provider))
+  const folder = getSpaceAttachmentFolder(spaceId);
+  if (!folder) return null;
+  const candidates: SpaceUploadCandidate[] = folder.providers
+    .filter((p) => isDirectTransferSupported(p.provider))
+    .slice()
     .sort((a, b) => a.position - b.position)
-    .map((r) => ({ position: r.position, provider: r.provider, storage_key: storageKey, upload_url: '' }));
+    .map((p) => ({ position: p.position, provider: p.provider, storage_key: storageKey, upload_url: '' }));
   if (!candidates.length) return null;
-  return { folderId, candidates };
+  return { folderId: folder.folderId, candidates };
 }
 
 export interface AttachmentUploadResult {
@@ -96,27 +155,27 @@ export interface AttachmentUploadResult {
 
 export interface AttachmentDirectUploadArgs {
   spaceId: string;
-  /** Raum des Anhangs — bestimmt über `cloudFolderId` die Speicher-Kette. */
-  roomId?: string;
   /** Client-gemintet via `attachmentStorageKey`. */
   storageKey: string;
   /** BEREITS verschlüsselter Anhang (AES-GCM, room-task-attachments.ts). */
   encrypted: Blob;
   contentType: string;
-  /** Gerät, FÜR das hochgeladen wird (Raum-Rechte-Gate). */
+  /** Gerät, FÜR das hochgeladen wird (Rechte-Gate; beim raumlosen Speicher = self). */
   requesterDeviceId?: string;
 }
 
 /**
  * Client-direkter Upload (Weg A direkt auf einer Brücke, sonst Weg B über eine
- * online Brücke). `null` = kein Direkt-Weg möglich → Aufrufer nimmt den
- * Plattform-Fallback. Wirft `RoomCloudAccessDeniedError`, wenn dem Anfragenden das
- * Hochladen-Recht im Raum fehlt (kein stiller Fallback, der das Gate umginge).
+ * online Brücke; das Chunking erledigt `uploadBlobToSpaceChain` →
+ * cloud-transfer-engine). `null` = kein Direkt-Weg möglich → Aufrufer nimmt den
+ * Plattform-Fallback. Wirft `RoomCloudAccessDeniedError` nur, falls ein Rechte-Gate
+ * verbietet (beim raumlosen Anhang-Speicher kommt das nicht vor — kein stiller
+ * Fallback, der ein Gate umginge).
  */
 export async function uploadAttachmentDirect(
   args: AttachmentDirectUploadArgs,
 ): Promise<AttachmentUploadResult | null> {
-  const chain = resolveAttachmentChain(args.spaceId, args.roomId, args.storageKey);
+  const chain = resolveAttachmentChain(args.spaceId, args.storageKey);
   if (!chain) return null;
   try {
     const res = await uploadBlobToSpaceChain(
@@ -130,14 +189,13 @@ export async function uploadAttachmentDirect(
   } catch (err) {
     if (err instanceof RoomCloudAccessDeniedError) throw err;
     // direct_only_no_server_url u.Ä. → keine Brücke erreichbar/kein Direkt-Weg.
-    console.warn('[Attachment-536c] Direkt-Upload nicht möglich, Plattform-Fallback:', err);
+    console.warn('[Attachment-536d] Direkt-Upload nicht möglich, Plattform-Fallback:', err);
     return null;
   }
 }
 
 export interface AttachmentDirectDownloadArgs {
   spaceId: string;
-  roomId?: string;
   provider: string;
   storageKey: string;
   mimeType: string;
@@ -149,14 +207,15 @@ export interface AttachmentDirectDownloadArgs {
 /**
  * Client-direkter Download. Weg A (Brücke lädt selbst), sonst Weg B (Mitglied
  * relayt über eine online Brücke). `null` = kein Direkt-Weg → Plattform-Fallback.
- * Wirft `RoomCloudAccessDeniedError` bei fehlendem „sehen"-Recht.
+ * Wirft `RoomCloudAccessDeniedError` nur bei einem aktiven Rechte-Gate.
  */
 export async function downloadAttachmentDirect(
   args: AttachmentDirectDownloadArgs,
 ): Promise<Blob | null> {
-  if (!args.roomId || !isDirectTransferSupported(args.provider)) return null;
-  const folderId = getRoomCloudFolderId(args.spaceId, args.roomId);
-  if (!folderId) return null;
+  if (!isDirectTransferSupported(args.provider)) return null;
+  const folder = getSpaceAttachmentFolder(args.spaceId);
+  if (!folder) return null;
+  const folderId = folder.folderId;
   // Weg A: Dieses Gerät ist eine Brücke → direkt vom Speicher (kein Proxy).
   let raw = await fetchSpaceCloudBlobDirect(
     args.spaceId, folderId, args.provider, args.storageKey, args.mimeType,
@@ -172,7 +231,7 @@ export async function downloadAttachmentDirect(
     } catch (err) {
       if (err instanceof RoomCloudAccessDeniedError) throw err;
       if (!(err instanceof NoBridgeOnlineError)) {
-        console.warn('[Attachment-536c] Relay-Download fehlgeschlagen, Plattform-Fallback:', err);
+        console.warn('[Attachment-536d] Relay-Download fehlgeschlagen, Plattform-Fallback:', err);
       }
     }
   }
@@ -181,29 +240,32 @@ export async function downloadAttachmentDirect(
 
 export interface AttachmentDirectDeleteArgs {
   spaceId: string;
-  roomId?: string;
   provider: string;
   storageKey: string;
 }
 
 /**
  * Client-direktes Löschen — nur auf einem Brücken-Gerät (Geheimnis lokal) möglich.
- * `false` = kein Direkt-Adapter (Mitglied / kein Geheimnis / kein zugeordneter
- * Ordner) → der Aufrufer nimmt den Plattform-Fallback.
+ * `false` = kein Direkt-Adapter (Mitglied / kein Geheimnis / kein Anhang-Speicher).
+ * Ein Mitglied ohne Geheimnis kann house-gespeicherte Anhänge nicht direkt löschen
+ * (es gibt noch kein Lösch-Relay) — der Aufrufer behandelt das als Best-Effort
+ * (die Aufgaben-Referenz wird ohnehin entfernt; verwaiste Bytes räumt später eine
+ * Brücke). KEIN Server-Löschen für Haus-Speicher (der Server hält dessen Geheimnis
+ * nicht). Für Plattform-Fallback-Anhänge bleibt das Server-Löschen beim Aufrufer.
  */
 export async function deleteAttachmentDirect(
   args: AttachmentDirectDeleteArgs,
 ): Promise<boolean> {
-  if (!args.roomId || !isDirectTransferSupported(args.provider)) return false;
-  const folderId = getRoomCloudFolderId(args.spaceId, args.roomId);
-  if (!folderId) return false;
-  const adapter = buildSpaceDirectAdapterByProvider(args.spaceId, folderId, args.provider);
+  if (!isDirectTransferSupported(args.provider)) return false;
+  const folder = getSpaceAttachmentFolder(args.spaceId);
+  if (!folder) return false;
+  const adapter = buildSpaceDirectAdapterByProvider(args.spaceId, folder.folderId, args.provider);
   if (!adapter) return false;
   try {
     await adapter.delete(args.storageKey);
     return true;
   } catch (err) {
-    console.warn('[Attachment-536c] Direkt-Löschen fehlgeschlagen, Plattform-Fallback:', err);
+    console.warn('[Attachment-536d] Direkt-Löschen fehlgeschlagen:', err);
     return false;
   }
 }

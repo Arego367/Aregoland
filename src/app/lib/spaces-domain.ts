@@ -274,6 +274,24 @@ export interface Space {
   // die Invite-Registry, damit der Anfragende die Anforderung VOR dem Beitritt
   // sieht.
   joinIdentityRequirement?: JoinIdentityRequirement;
+  // Aufgabe 536 (Schritt d, Modell 2): Per-Haus-Anhang-Speicher für die
+  // Raum-Aufgaben-Anhänge (Nachweise). Raum-Aufgaben hängen am HAUS, nicht an
+  // einem Raum (kein `roomId`) — sie können daher keinen raum-gebundenen
+  // Wolke-Ordner als Ziel nutzen (Befund 536i). Ein Verwalter richtet stattdessen
+  // EINEN Haus-Anhang-Speicher ein: ein Haus-Wolke-Ordner OHNE Raum-Bindung
+  // (`evaluateRoomCloudAccess` = 'no-room' → alle Haus-Mitglieder dürfen laden).
+  // Hier steht NUR die nicht-geheime Kette (Ordner-Id + {position, provider}) —
+  // die Speicher-Geheimnisse bleiben client-seitig auf den Brücken-Geräten
+  // (space-cloud-folder-secret-sync), NIE auf dem Server (eiserne Regel). Diese
+  // nicht-geheime Kette reist mit dem Space-Sync zu ALLEN Mitgliedern, damit auch
+  // ein Mitglied ohne Geheimnis die Kandidaten lokal bauen und die Bytes über eine
+  // online Brücke relayen kann (Weg B). Fehlend = kein Haus-Speicher →
+  // Plattform-Fallback (Modell b, abwerfbar). Setzen/Lesen + Transport:
+  // lib/space-attachment-transfer.ts; Einrichtungs-UI: Folge-Schritt 536k.
+  attachmentCloudFolder?: {
+    folderId: string;
+    providers: Array<{ position: number; provider: string }>;
+  };
 }
 
 export type SpaceAppearance = {
