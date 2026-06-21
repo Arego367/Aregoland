@@ -5623,6 +5623,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
             </div>
           )}
+
+          {currentOfficialTab === "privacy" && <PrivacyPolicy />}
         </div>
       </div>
     );
