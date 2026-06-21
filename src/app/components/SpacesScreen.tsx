@@ -1502,6 +1502,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Aregoland/aregoland auf Forgejo an. Kein Chat-Verlauf — die Tile ist
   // ein Sende-Feld, keine Konversation.
   const SUPPORT_HINT_DISMISSED_KEY = 'aregoland_support_hint_dismissed';
+  // 524ci: Grenzen hoch — genug Platz fuer 10-20 Fotos eines Fehlers, aber gedeckelt,
+  // damit der Server-Kanal (geht bewusst ueber den Server als Forgejo-Meldung) nicht
+  // zugemuellt wird. Muss mit /support in signaling-server/server.js zusammenpassen.
+  const SUPPORT_MAX_FILES = 20;
+  const SUPPORT_MAX_FILE_BYTES = 20 * 1024 * 1024;
 
   const detectSupportPlatform = (): string => {
     const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
@@ -1545,15 +1550,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const picked = Array.from(e.target.files ?? []);
     e.target.value = ''; // zuerst zuruecksetzen: erlaubt erneute Auswahl derselben Datei
     if (!picked.length) return;
-    const maxBytes = 5 * 1024 * 1024;
     // accept="image/*" filtert bereits im Picker. Den MIME-Typ NICHT erneut hart
     // pruefen: der Android-System-Foto-Picker liefert content://-URIs, deren MIME
     // der WebView teils nicht aufloest (File.type === ""). Ein startsWith('image/')
     // verwirft solche Bilder still — der Screenshot landet nie im Feld. Sende-Pfad
     // und Server defaulten ohnehin auf image/png, also hier nur nach Groesse filtern.
-    const valid = picked.filter(f => f.size <= maxBytes);
+    const valid = picked.filter(f => f.size <= SUPPORT_MAX_FILE_BYTES);
     const tooLargeCount = picked.length - valid.length;
-    setSupportPendingFiles(prev => [...prev, ...valid].slice(0, 5));
+    setSupportPendingFiles(prev => [...prev, ...valid].slice(0, SUPPORT_MAX_FILES));
     if (tooLargeCount > 0) {
       setSupportResult({ kind: 'error', text: tooLargeCount === 1 ? t('spaces.officialSupportErrTooLargeOne') : t('spaces.officialSupportErrTooLargeMany', { count: tooLargeCount }) });
     }
@@ -5539,7 +5543,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               {/* Eingabe */}
               <div>
-                {/* Kein multiple: Android-WebView populiert input.files beim System-Foto-Picker mit mehreren Auswahlen teils nicht (e.target.files leer -> Bild verschwindet ohne Vorschau, Aufgabe 52). Bis zu 5 Screenshots via mehrfaches Antippen, der Handler haengt an und kappt bei 5. */}
+                {/* Kein multiple: Android-WebView populiert input.files beim System-Foto-Picker mit mehreren Auswahlen teils nicht (e.target.files leer -> Bild verschwindet ohne Vorschau, Aufgabe 52). Bis zu SUPPORT_MAX_FILES Screenshots via mehrfaches Antippen, der Handler haengt an und kappt bei SUPPORT_MAX_FILES. */}
                 <input
                   ref={supportFileInputRef}
                   type="file"
@@ -5562,7 +5566,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="flex items-center gap-2 mt-2">
                   <button
                     onClick={() => supportFileInputRef.current?.click()}
-                    disabled={supportSending || supportPendingFiles.length >= 5}
+                    disabled={supportSending || supportPendingFiles.length >= SUPPORT_MAX_FILES}
                     className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-gray-800/50 hover:bg-gray-700 disabled:opacity-40 rounded-xl text-gray-300 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
                     aria-label={t("spaces.officialSupportAttach")}
                     title={t("spaces.officialSupportAttachTitle")}

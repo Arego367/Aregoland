@@ -10705,7 +10705,12 @@ const server = createServer(async (req, res) => {
       ipHits.push(nowIp);
       supportIpRateLimit.set(clientIp, ipHits);
 
-      const raw = await readBinaryBody(req, 20 * 1024 * 1024); // 20 MB inkl. base64-Overhead
+      // 524ci: Grenze hoch — genug Platz fuer 10-20 Fotos eines Fehlers. Der Body
+      // wird komplett in den Speicher gepuffert (readBinaryBody → Buffer.concat),
+      // darum kein 20×20MB=~530MB-Limit (Speicher-DoS auf einem anonymen Endpunkt,
+      // gegen 'Server bleibt klein'): 20 MB pro Datei (eine grosse Datei geht durch),
+      // 200 MB Gesamt-Body fasst realistisch 10-20 Foto-Anhaenge inkl. base64-Overhead.
+      const raw = await readBinaryBody(req, 200 * 1024 * 1024);
       let payload;
       try { payload = JSON.parse(raw.toString('utf8')); } catch {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -10779,8 +10784,8 @@ const server = createServer(async (req, res) => {
       // Schritt 2: Screenshots als Issue-Assets hochladen, Markdown sammeln
       const attachmentLines = [];
       if (Array.isArray(screenshots) && screenshots.length) {
-        const maxPerFile = 5 * 1024 * 1024;
-        for (const s of screenshots.slice(0, 5)) {
+        const maxPerFile = 20 * 1024 * 1024; // 524ci: 5 MB → 20 MB pro Bild
+        for (const s of screenshots.slice(0, 20)) { // 524ci: 5 → 20 Bilder
           if (!s || typeof s.dataBase64 !== 'string') continue;
           const buf = Buffer.from(s.dataBase64, 'base64');
           if (buf.length === 0 || buf.length > maxPerFile) continue;
