@@ -314,7 +314,9 @@ async function run() {
       // Kooperativer Pfad bleibt: das Opfer bekommt weiterhin space_call_kicked.
       assertTrue(!!victim.received('space_call_kicked'), 'space_call_kicked an das Opfer erwartet');
       victim.close();
-      await sleep(150);
+      // Genug Zeit, bis der Kick-Cleanup den Call-State von SFU_SPACE wieder
+      // abgeräumt hat, bevor der Mute-Test ihn neu aufbaut (war unter Last zu kurz).
+      await sleep(400);
     });
 
     await check('Moderator-Mute im SFU-Space wird an den SFU-Knoten relayt (track)', async () => {
