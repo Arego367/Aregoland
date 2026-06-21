@@ -12528,6 +12528,83 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── GET /account/export/:device_id — DSGVO Art. 15 + 20 Eigen-Export ────────
+  // Befund 535f: Der Server hält zu jedem Gerät personenbezogene Konto-/Geräte-
+  // Metadaten (user_auth: FSK/Verwalter/Backup-Ort, eudi_identity_link: Geräte-
+  // Anker/Name, push_tokens: Token, reminder_schedule: Fälligkeiten), die im rein
+  // lokalen Client-Export (gdpr-export.ts) fehlten. Dieser Endpunkt gibt dem
+  // Inhaber GENAU die server-seitig zu SEINEM Gerät gespeicherten Zeilen heraus —
+  // authentifiziert über die eigene Signatur (requester == device). Inhalte
+  // (Nachrichten/Profile/Termine) liegen nie am Server (eiserne Regel); die
+  // exportiert der Client lokal. SELECT * je Tabelle, damit der Export vollständig
+  // bleibt und Spalten-Änderungen (z.B. 535l: quiet_windows/tz_offset raus)
+  // automatisch mitziehen, ohne dass diese Stelle nachgepflegt werden muss.
+  const accountExportMatch = req.method === 'GET' && req.url?.match(/^\/account\/export\/([^?]+)/);
+  if (accountExportMatch) {
+    try {
+      const deviceId = decodeURIComponent(accountExportMatch[1]);
+      const url = new URL(req.url, `http://localhost:${PORT}`);
+      const requesterId = url.searchParams.get('requester_id');
+      const sig = url.searchParams.get('signature');
+      const ts = url.searchParams.get('timestamp');
+      if (!requesterId || !sig || !ts) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // Eigen-Export: nur das eigene Konto — requester muss das Ziel-Gerät sein.
+      if (requesterId !== deviceId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'access_denied' }));
+        return;
+      }
+      // Signatur über <deviceId>account_export<ts>. Akzeptiert den live im WS
+      // bewiesenen Schlüssel ODER einen mitgelieferten, selbst-zertifizierenden
+      // Public-Key (pubkey) — analog Verzeichnis-Suche, damit der Export auch
+      // ohne offene WS-Verbindung funktioniert.
+      let pubkeyJwk = null;
+      const pubkeyRaw = url.searchParams.get('pubkey');
+      if (pubkeyRaw) { try { pubkeyJwk = JSON.parse(pubkeyRaw); } catch { pubkeyJwk = null; } }
+      const valid = await verifyIdentityOwnership(requesterId, sig, deviceId + 'account_export' + ts, pubkeyJwk);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Generische Zeilen-Serialisierung: alle zum Gerät gehörenden Zeilen je
+      // Tabelle als Objekt-Liste — robust gegen Spalten-Änderungen.
+      const rowsToObjects = (sql) => {
+        const r = db.exec(sql, [deviceId]);
+        if (!r.length) return [];
+        const cols = r[0].columns;
+        return r[0].values.map((row) => {
+          const o = {};
+          for (let i = 0; i < cols.length; i++) o[cols[i]] = row[i];
+          return o;
+        });
+      };
+      const userAuth = rowsToObjects(`SELECT * FROM user_auth WHERE device_id = ?`);
+      const eudiLinks = rowsToObjects(`SELECT * FROM eudi_identity_link WHERE device_id = ?`);
+      const pushTokens = rowsToObjects(`SELECT * FROM push_tokens WHERE device_id = ?`);
+      const reminders = rowsToObjects(`SELECT * FROM reminder_schedule WHERE device_id = ?`);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        export: {
+          device_id: deviceId,
+          export_zeitstempel: new Date().toISOString(),
+          hinweis: 'Server-seitig zu deinem Gerät gespeicherte Konto- und Geräte-Daten. Inhalte (Nachrichten, Profile, Termine) liegen NICHT auf dem Server — die exportierst du über „Deine Daten" in der App.',
+          user_auth: userAuth[0] || null,
+          eudi_identity_link: eudiLinks,
+          push_tokens: pushTokens,
+          reminder_schedule: reminders,
+        },
+      }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
   // ── DELETE /child-settings/data/:child_id — DSGVO Art. 17 Löschung ohne Vorbehalt ──
   const deleteDataMatch = req.method === 'DELETE' && req.url?.match(/^\/child-settings\/data\/([^?]+)/);
   if (deleteDataMatch) {

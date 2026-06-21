@@ -2,7 +2,14 @@
  * DSGVO Art. 20 — Structured data export.
  * Collects all user data from localStorage and produces a downloadable JSON file.
  * Runs entirely client-side (Privacy-First).
+ *
+ * 535f: Zusätzlich holt der "Full"-Pfad die server-seitig zum eigenen Gerät
+ * gespeicherten Konto-/Geräte-Metadaten (Art. 15 + 20) über /account/export,
+ * die rein lokal nicht sichtbar sind (FSK/Verwalter, Geräte-Anker, Push-Token,
+ * Reminder-Fälligkeiten). Inhalte liegen nie am Server (eiserne Regel).
  */
+import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { signData } from "@/app/auth/crypto";
 
 interface ExportCategory {
   category: string;
@@ -181,9 +188,50 @@ export function collectGdprExport(): GdprExportResult {
   };
 }
 
-/** Trigger download of the GDPR export as a JSON file */
-export function downloadGdprExport(): void {
-  const exportData = collectGdprExport();
+/**
+ * 535f: Holt die server-seitig zum eigenen Gerät gespeicherten Konto-/Geräte-
+ * Daten (DSGVO Art. 15 + 20). Authentifiziert über die eigene Signatur; der
+ * Server gibt nur Zeilen heraus, deren device_id == requester ist. Fehlschlag
+ * (offline, kein Konto, Server-Fehler) → null, der lokale Export bleibt davon
+ * unberührt. Inhalte hält der Server nie — nur Metadaten.
+ */
+export async function fetchServerAccountData(identity: UserIdentity): Promise<unknown | null> {
+  try {
+    const ts = new Date().toISOString();
+    const sig = await signData(getSigningKey(identity), identity.deviceId + "account_export" + ts);
+    const params = new URLSearchParams({
+      requester_id: identity.deviceId,
+      signature: sig,
+      timestamp: ts,
+      pubkey: JSON.stringify(identity.publicKeyJwk),
+    });
+    const resp = await fetch(`/account/export/${encodeURIComponent(identity.deviceId)}?${params}`);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    return data?.export ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Wie collectGdprExport, aber inkl. der server-seitigen Konto-Daten (Art. 15).
+ * Ohne Identität (nicht eingeloggt) oder bei nicht erreichbarem Server entfällt
+ * die Server-Kategorie — der lokale Export bleibt vollständig erhalten.
+ */
+export async function collectGdprExportFull(identity: UserIdentity | null): Promise<GdprExportResult> {
+  const base = collectGdprExport();
+  if (!identity) return base;
+  const serverData = await fetchServerAccountData(identity);
+  if (serverData) {
+    // Defensives Netz auch über die Server-Daten (der Server hält zwar kein
+    // privates Schlüsselmaterial, aber die Export-Garantie gilt überall gleich).
+    base.categories.push({ category: "server_konto", data: stripPrivateJwksDeep(serverData) });
+  }
+  return base;
+}
+
+function triggerDownload(exportData: GdprExportResult): void {
   const json = JSON.stringify(exportData, null, 2);
   const blob = new Blob([json], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -195,6 +243,16 @@ export function downloadGdprExport(): void {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+/** Trigger download of the GDPR export as a JSON file (localStorage only) */
+export function downloadGdprExport(): void {
+  triggerDownload(collectGdprExport());
+}
+
+/** Trigger download of the full GDPR export incl. server-side account data. */
+export async function downloadGdprExportFull(identity: UserIdentity | null): Promise<void> {
+  triggerDownload(await collectGdprExportFull(identity));
 }
 
 // ── ARE-308 Phase 4: GDPR Re-Import ─────────────────────────────────────────

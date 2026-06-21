@@ -19,7 +19,7 @@ import {
   getChatBackupOptIn, setChatBackupOptIn,
   type BackupFileInfo,
 } from "@/app/lib/backup";
-import { downloadGdprExport } from "@/app/lib/gdpr-export";
+import { downloadGdprExportFull } from "@/app/lib/gdpr-export";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -151,7 +151,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
                   title={t('settings.gdprExportBtn')}
                   actionLabel={t('settings.gdprExportAction')}
                   actionAriaLabel={t('settings.gdprExportBtn')}
-                  onAction={() => { downloadGdprExport(); }}
+                  onAction={() => { void downloadGdprExportFull(loadIdentity()); }}
                 />
               </SettingsCard>
             </div>

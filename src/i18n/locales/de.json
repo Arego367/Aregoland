@@ -1139,7 +1139,7 @@
     "gdprExport": "Datenexport (DSGVO)",
     "gdprExportBtn": "Alle Daten exportieren",
     "gdprExportAction": "Exportieren",
-    "gdprExportDesc": "Strukturierter JSON-Export nach Art. 20 DSGVO",
+    "gdprExportDesc": "Strukturierter JSON-Export nach Art. 15 + 20 DSGVO — deine lokalen Daten und die beim Server gespeicherten Konto-Daten",
     "gdprExportStarted": "Export wird heruntergeladen...",
     "backup": "Backup & Wiederherstellung",
     "backupTitle": "Verschlüsseltes Backup",
