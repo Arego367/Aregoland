@@ -570,6 +570,12 @@ export async function getSpaceUploadUrl(
   spaceId: string,
   folderId: string,
 ): Promise<SpaceUploadUrlResponse> {
+  // 524ck A6b-pre: auf einer Brücke den Upload client-seitig seeden (kein Server).
+  // file_id/storage_key/Kette aus den lokalen Geheimnis-Slots; der Direkt-Transfer
+  // (uploadBlobToSpaceChain mit directCtx) überträgt Gerät→Speicher. Ein Mitglied
+  // (kein Geheimnis) bekommt `null` → Server-Weg bzw. Relay über die Brücke (bis A6b).
+  const seeded = seedSpaceFolderUploadLocally(spaceId, folderId);
+  if (seeded) return seeded;
   const timestamp = Date.now();
   const canonical = `space-cloud-file-upload-url|${spaceId}|${folderId}|${actor}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -609,10 +615,42 @@ export async function commitSpaceFile(
     deletable_after?: string | null;
   },
 ): Promise<SpaceCloudFile> {
+  const storageProvider = args.storage_provider ?? '';
+  // 524ck A6b-pre: direkt-fähiger Anbieter → der ganze Schreibweg ist client-
+  // seitig (Bytes liefen direkt bzw. via Brücken-Relay), KEIN Server-Commit. Der
+  // Server hält die Haus-Datei-Zeile nicht; Listen/Download lesen index-first/
+  // direkt. onedrive bleibt server-seitig bis A6b. mls_epoch/folder_key_id werden
+  // mitgeführt (im Gegensatz zur Nutzer-Wolke).
+  if (isDirectTransferSupported(storageProvider)) {
+    const file: SpaceCloudFile = {
+      id: args.file_id,
+      owner_space_id: spaceId,
+      folder_id: args.folder_id,
+      name: args.name, // Klartext; Bytes liegen verschlüsselt beim Anbieter
+      mime_type: args.mime_type,
+      size_bytes: args.size_bytes,
+      storage_provider: storageProvider,
+      storage_key: args.storage_key,
+      created_by_device_id: actor,
+      created_at: new Date().toISOString(),
+      mls_epoch: args.mls_epoch ?? null,
+      folder_key_id: args.folder_key_id ?? null,
+      deletable_after: args.deletable_after ?? null,
+      recipient_device_id: null,
+      recipient_user_file_id: null,
+      recipient_received_at: null,
+      deleted_at: null,
+      retention_mode: null,
+      retention_value: null,
+      tags: [],
+    };
+    mirrorSpaceFile(file);
+    return file;
+  }
   const timestamp = Date.now();
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
   const folderKeyCanon = args.folder_key_id ?? '';
-  const providerCanon = args.storage_provider ?? '';
+  const providerCanon = storageProvider;
   const deletableAfter = args.deletable_after ?? '';
   const encName = await encryptSpaceCloudName(spaceId, args.name); // 366e (Name nicht im Canonical)
   const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${deletableAfter}|${folderKeyCanon}|${timestamp}`;
@@ -647,27 +685,11 @@ export async function setSpaceFileDeletableAfter(
   deletableAfter: string | null,
   delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
-  const timestamp = Date.now();
-  const value = deletableAfter ?? '';
-  const canonical = `space-cloud-file-deletable-after|${spaceId}|${fileId}|${actor}|${value}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/deletable-after`,
-    {
-      method: 'PATCH',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        updated_by: actor,
-        deletable_after: value || null,
-        signature, timestamp,
-        ...(delegation ? { delegation } : {}),
-      }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'setSpaceFileDeletableAfter') as { file: SpaceCloudFile };
-  patchSpaceFileIndex(fileId, { deletableAfter: deletableAfter ?? null }); // 524a A5
-  return data.file;
+  // 524ck A6b-pre: Lösch-Kennzeichen ist reine Metadaten — index-only.
+  patchSpaceFileIndex(fileId, { deletableAfter: deletableAfter ?? null });
+  const rec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (!rec) throw new Error('file_not_found');
+  return indexToSpaceFile(rec, spaceTagsForFile(spaceId, fileId));
 }
 
 // ── 1253: Tags pro Haus-Wolke-Datei (Card 10.18) ──────────────────────
@@ -1034,6 +1056,70 @@ function buildSpaceDirectAdapterByProvider(
   return null;
 }
 
+// ── 524ck A6b-pre: client-seitiges Seeding der Haus-Wolke-Schreibwege ─────────
+// Bis A6b säte der SERVER file_id/storage_key/Provider-Kette (getSpaceUploadUrl)
+// und hielt die Datei-/Versions-Zeilen. A6b-pre macht ein BRÜCKEN-Gerät (hält das
+// Speicher-Geheimnis lokal) für DIREKT-fähige Anbieter (S3/WebDAV/Google) selbst-
+// tragend: IDs + storage_key lokal gemintet (gleiches Muster wie der Server),
+// Kandidaten aus den lokalen Anbieter-Geheimnis-Slots DIESES Ordners (gleiche
+// Schlüssel-Wahl wie buildSpaceDirectAdapter, KEIN Top-Ordner-Walk), Metadaten
+// index-only. Ein normales Mitglied (kein Geheimnis) seedet NICHT → `null`: es
+// bleibt bis A6b auf dem Server-Weg bzw. relayt die Bytes über eine Brücke
+// (524ca) — das Seeding läuft dort auf der Brücke. onedrive bleibt server-seitig.
+function mintLocalSpaceFileId(): string { return `scfile-${crypto.randomUUID()}`; }
+function mintLocalSpaceVersionId(): string { return `cfilever-${crypto.randomUUID()}`; }
+function spaceCloudStorageKey(spaceId: string, fileId: string): string {
+  return `space-cloud/${spaceId}/${fileId}`;
+}
+function spaceCloudVersionStorageKey(spaceId: string, fileId: string, versionId: string): string {
+  return `space-cloud/${spaceId}/${fileId}/v-${versionId}`;
+}
+
+/**
+ * 524ck A6b-pre: auf einem BRÜCKEN-Gerät den Upload eines Haus-Ordners lokal
+ * seeden (kein Server-Aufruf). file_id/storage_key/Kette aus den lokalen
+ * Anbieter-Geheimnis-Slots dieses Ordners; nur direkt-fähige Slots, deren Adapter
+ * sich auflösen lässt (→ der Direkt-Upload in uploadBlobToSpaceChain greift sicher).
+ * `null`, wenn dieses Gerät keine Brücke ist oder der Ordner keinen direkt-fähigen
+ * Anbieter hat → der Aufrufer nimmt den Server-Weg (bis A6b).
+ */
+function seedSpaceFolderUploadLocally(spaceId: string, folderId: string): SpaceUploadUrlResponse | null {
+  const prefix = `${spaceId}:${folderId}:`;
+  const usable = readSpaceFolderProviderSecrets()
+    .filter((r) => r.id.startsWith(prefix))
+    .map((r) => ({ position: r.position, provider: r.provider }))
+    .filter((r) => isDirectTransferSupported(r.provider)
+      && buildSpaceDirectAdapter(spaceId, folderId, r.position, r.provider) != null)
+    .sort((a, b) => a.position - b.position);
+  if (!usable.length) return null;
+  const fileId = mintLocalSpaceFileId();
+  const storageKey = spaceCloudStorageKey(spaceId, fileId);
+  const candidates: SpaceUploadCandidate[] = usable.map((r) => ({
+    position: r.position, provider: r.provider, storage_key: storageKey, upload_url: '',
+  }));
+  return { file_id: fileId, storage_key: storageKey, storage_provider: candidates[0].provider, upload_url: '', candidates };
+}
+
+/**
+ * 524ck A6b-pre: Versions-Upload einer Haus-Datei auf einer Brücke lokal seeden.
+ * `null`, wenn die Datei nicht im Index liegt, ihr Anbieter nicht direkt-fähig ist
+ * oder dieses Gerät keine Brücke ist (kein auflösbarer Adapter) → Server-Weg.
+ */
+function seedSpaceFileVersionUploadLocally(spaceId: string, fileId: string): SpaceVersionUploadUrlResponse | null {
+  const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (!fileRec || !isDirectTransferSupported(fileRec.storageProvider)) return null;
+  if (buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, fileRec.storageProvider) == null) return null;
+  const versionId = mintLocalSpaceVersionId();
+  const storageKey = spaceCloudVersionStorageKey(spaceId, fileId, versionId);
+  const candidate: SpaceUploadCandidate = {
+    position: 0, provider: fileRec.storageProvider, storage_key: storageKey, upload_url: '',
+  };
+  return {
+    space_id: spaceId, file_id: fileId, version_id: versionId, storage_key: storageKey,
+    storage_provider: fileRec.storageProvider, upload_url: '', candidates: [candidate],
+  };
+}
+
 export async function uploadBlobToSpaceChain(
   candidates: SpaceUploadCandidate[],
   blob: Blob,
@@ -1116,6 +1202,14 @@ export async function uploadBlobToSpaceChain(
           // Fall-through auf den Server-/Bridge-Weg dieses Kandidaten.
         }
       }
+    }
+    // 524ck A6b-pre: rein client-geseedeter Kandidat (Brücke, kein Server-URL).
+    // Der Direkt-Weg oben ist der einzige; scheitert er, gibt es hier nichts zu
+    // versuchen — kein `fetch('')` gegen die eigene Origin (irreführender Fehler).
+    // Zum nächsten Kandidaten; lastErr (echter Direkt-Fehler) bleibt.
+    if (!candidate.upload_url) {
+      lastErr = lastErr ?? new Error(`direct_only_no_server_url:${candidate.provider}`);
+      continue;
     }
     try {
       // 1227a: aregoland-desktop-Marker — in Tauri lokal schreiben.
@@ -1263,21 +1357,10 @@ export async function deleteSpaceFile(
   fileId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-delete|${spaceId}|${fileId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-file/${encodeURIComponent(fileId)}`, {
-    method: 'DELETE',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      deleted_by: actor,
-      signature, timestamp,
-      ...(delegation ? { delegation } : {}),
-    }),
-  });
-  await jsonOrThrow(res, 'deleteSpaceFile');
-  // 524a A5: die Datei in den Papierkorb verschieben = `deletedAt` setzen + pushen.
+  // 524ck A6b-pre: Soft-Delete (Papierkorb) ist reine Metadaten — index-only,
+  // kein Server (A6a-Muster). Die Bytes bleiben beim Anbieter, bis purgeSpaceFile
+  // sie entfernt. Rechte-Durchsetzung für Mitglieder sitzt an der Brücke (524bx);
+  // der Haus-Index ist geteilt (wie Tags/Settings seit A6a).
   patchSpaceFileIndex(fileId, { deletedAt: new Date().toISOString() });
 }
 
@@ -1317,21 +1400,8 @@ export async function restoreSpaceFile(
   fileId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-restore|${spaceId}|${fileId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/restore`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      restored_by: actor,
-      signature, timestamp,
-      ...(delegation ? { delegation } : {}),
-    }),
-  });
-  await jsonOrThrow(res, 'restoreSpaceFile');
-  patchSpaceFileIndex(fileId, { deletedAt: null }); // 524a A5: aus dem Papierkorb zurück
+  // 524ck A6b-pre: aus dem Papierkorb zurück = reine Metadaten — index-only.
+  patchSpaceFileIndex(fileId, { deletedAt: null });
 }
 
 export async function purgeSpaceFile(
@@ -1341,6 +1411,29 @@ export async function purgeSpaceFile(
   fileId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
+  const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  // 524ck A6b-pre: direkt-fähiger Anbieter → die Bytes (aktuelle Datei + alle
+  // archivierten Versionen) selbst beim Anbieter löschen, dann den Index räumen.
+  // Kein Server-Proxy. onedrive bleibt server-seitig bis A6b.
+  if (fileRec && isDirectTransferSupported(fileRec.storageProvider)) {
+    // Brücken-Modell: nur ein Geheimnis-haltendes Brücken-Gerät kann die Bytes
+    // löschen. Ohne Adapter (normales Mitglied / Geheimnis fehlt) den Index-
+    // Verweis NICHT entfernen (sonst verwaiste Bytes ohne Referenz) — ehrlicher
+    // Fehler; ein Brücken-Gerät (Gründer/Verwalter) räumt endgültig.
+    const adapter = buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, fileRec.storageProvider);
+    if (!adapter) throw new Error('purge_secret_missing');
+    const keys = [
+      fileRec.storageKey,
+      ...readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
+        .filter((v) => v.fileId === fileId)
+        .map((v) => v.storageKey),
+    ];
+    // adapter.delete toleriert 404 (= schon weg). Bei echtem Fehler propagieren
+    // wir — der Index-Record bleibt, ein Retry wiederholt alles.
+    for (const key of keys) await adapter.delete(key);
+    removeSpaceFileFromIndex(spaceId, fileId);
+    return;
+  }
   const timestamp = Date.now();
   const canonical = `space-cloud-file-purge|${spaceId}|${fileId}|${actor}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -1364,25 +1457,17 @@ export async function emptySpaceTrash(
   spaceId: string,
   delegation?: DelegationGrant | null,
 ): Promise<{ purged: number }> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-trash-empty|${spaceId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-file/trash/empty`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      purged_by: actor,
-      signature, timestamp,
-      ...(delegation ? { delegation } : {}),
-    }),
-  });
-  const data = await jsonOrThrow(res, 'emptySpaceTrash') as { purged?: number };
-  // 524a A5: alle Papierkorb-Dateien des Hauses endgültig aus dem Index.
-  for (const f of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((r) => r.deletedAt)) {
-    removeSpaceFileFromIndex(spaceId, f.id);
+  // 524ck A6b-pre: jede Papierkorb-Datei einzeln endgültig löschen — purgeSpaceFile
+  // entscheidet je Anbieter direkt (Bytes selbst löschen, nur Brücke) vs. Server
+  // (onedrive). Auf einem Mitglied ohne Geheimnis wirft purge → die Datei bleibt
+  // (kein verwaister Byte-Müll), ein Brücken-Gerät leert sie später.
+  const trashed = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((r) => r.deletedAt);
+  let purged = 0;
+  for (const f of trashed) {
+    try { await purgeSpaceFile(signingKey, actor, spaceId, f.id, delegation); purged++; }
+    catch (err) { console.warn('[SpaceCloud-524ck] emptySpaceTrash purge fehlgeschlagen:', err); }
   }
-  return { purged: Number(data.purged) || 0 };
+  return { purged };
 }
 
 // ── 1243: Versionierung Haus-Wolke (Card 10.17) ─────────────────────────────
@@ -1473,6 +1558,11 @@ export async function getSpaceFileVersionUploadUrl(
   fileId: string,
   mimeType: string,
 ): Promise<SpaceVersionUploadUrlResponse> {
+  // 524ck A6b-pre: direkt-seedbare Datei → version_id + Versions-storage_key lokal
+  // minten (kein Server-Aufruf), nur auf einer Brücke. Sonst Server-Weg (onedrive
+  // bzw. Mitglied bis A6b).
+  const seeded = seedSpaceFileVersionUploadLocally(spaceId, fileId);
+  if (seeded) return seeded;
   const timestamp = Date.now();
   const canonical = `space-cloud-file-version-upload-url|${spaceId}|${fileId}|${actor}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -1508,10 +1598,45 @@ export async function commitSpaceFileVersion(
     folder_key_id?: string | null;
   },
 ): Promise<SpaceCloudFile> {
+  const storageProvider = args.storage_provider ?? '';
+  // 524ck A6b-pre: direkt-fähiger Anbieter → den bisherigen Aktuell-Stand lokal
+  // als alte Version archivieren (Versions-ID lokal minten — der Server tat das
+  // bisher) und die Datei auf den neuen Inhalt patchen. Kein Server-Commit.
+  if (isDirectTransferSupported(storageProvider)) {
+    const prev = readSpaceRecord<SpaceIndexFileRecord>('file', args.file_id);
+    if (prev) {
+      saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
+        spaceId,
+        id: mintLocalSpaceVersionId(),
+        updatedAt: '',
+        fileId: args.file_id,
+        storageProvider: prev.storageProvider,
+        storageKey: prev.storageKey,
+        mimeType: prev.mimeType,
+        sizeBytes: prev.sizeBytes,
+        mlsEpoch: prev.mlsEpoch,
+        folderKeyId: prev.folderKeyId,
+        createdByDeviceId: prev.createdByDeviceId,
+        createdAt: prev.createdAt,
+        archivedAt: new Date().toISOString(),
+      }), 'add');
+    }
+    patchSpaceFileIndex(args.file_id, {
+      storageKey: args.storage_key,
+      storageProvider,
+      mimeType: args.mime_type,
+      sizeBytes: args.size_bytes,
+      mlsEpoch: args.mls_epoch ?? null,
+      folderKeyId: args.folder_key_id ?? null,
+    });
+    const updated = readSpaceRecord<SpaceIndexFileRecord>('file', args.file_id);
+    if (!updated) throw new Error('file_not_found');
+    return indexToSpaceFile(updated, spaceTagsForFile(spaceId, args.file_id));
+  }
   const timestamp = Date.now();
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
   const folderKeyCanon = args.folder_key_id ?? '';
-  const providerCanon = args.storage_provider ?? '';
+  const providerCanon = storageProvider;
   const canonical = `space-cloud-file-version-commit|${spaceId}|${actor}|${args.file_id}|${args.version_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${folderKeyCanon}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(
@@ -1558,6 +1683,42 @@ export async function restoreSpaceFileVersion(
   versionId: string,
   delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
+  // 524ck A6b-pre: direkt-fähige Datei → lokal wiederherstellen. Der bisherige
+  // Aktuell-Stand wird als alte Version archiviert, die gewählte Version wird
+  // Aktuell-Stand (und verlässt die Versionsliste). Kein Server-Aufruf.
+  const fileRecDirect = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (fileRecDirect && isDirectTransferSupported(fileRecDirect.storageProvider)) {
+    const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
+    if (versionRec) {
+      saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
+        spaceId,
+        id: mintLocalSpaceVersionId(),
+        updatedAt: '',
+        fileId,
+        storageProvider: fileRecDirect.storageProvider,
+        storageKey: fileRecDirect.storageKey,
+        mimeType: fileRecDirect.mimeType,
+        sizeBytes: fileRecDirect.sizeBytes,
+        mlsEpoch: fileRecDirect.mlsEpoch,
+        folderKeyId: fileRecDirect.folderKeyId,
+        createdByDeviceId: fileRecDirect.createdByDeviceId,
+        createdAt: fileRecDirect.createdAt,
+        archivedAt: new Date().toISOString(),
+      }), 'add');
+      patchSpaceFileIndex(fileId, {
+        storageKey: versionRec.storageKey,
+        storageProvider: versionRec.storageProvider,
+        mimeType: versionRec.mimeType,
+        sizeBytes: versionRec.sizeBytes,
+        mlsEpoch: versionRec.mlsEpoch,
+        folderKeyId: versionRec.folderKeyId,
+      });
+      removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
+    }
+    const updated = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+    if (!updated) throw new Error('file_not_found');
+    return indexToSpaceFile(updated, spaceTagsForFile(spaceId, fileId));
+  }
   const timestamp = Date.now();
   const canonical = `space-cloud-file-version-restore|${spaceId}|${fileId}|${versionId}|${actor}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -1599,6 +1760,21 @@ export async function deleteSpaceFileVersion(
   versionId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
+  // 524ck A6b-pre: direkt-fähige alte Version → die Bytes selbst beim Anbieter
+  // löschen (nur Brücke) statt über den Server-Proxy, dann den Index-Record
+  // entfernen. Ohne Geheimnis (Mitglied) NICHT entfernen — ehrlicher Fehler,
+  // ein Brücken-Gerät räumt. onedrive bleibt server-seitig bis A6b.
+  const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
+  if (versionRec && isDirectTransferSupported(versionRec.storageProvider)) {
+    const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+    const adapter = fileRec
+      ? buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, versionRec.storageProvider)
+      : null;
+    if (!adapter) throw new Error('delete_version_secret_missing');
+    await adapter.delete(versionRec.storageKey);
+    removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
+    return;
+  }
   const timestamp = Date.now();
   const canonical = `space-cloud-file-version-delete|${spaceId}|${fileId}|${versionId}|${actor}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -1628,27 +1804,11 @@ export async function setSpaceFileRetention(
   value: number | null,
   delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-retention|${spaceId}|${fileId}|${actor}|${mode ?? ''}|${value ?? ''}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/retention`,
-    {
-      method: 'PUT',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        updated_by: actor,
-        retention_mode: mode,
-        retention_value: value,
-        signature, timestamp,
-        ...(delegation ? { delegation } : {}),
-      }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'setSpaceFileRetention') as { file: SpaceCloudFile };
-  patchSpaceFileIndex(fileId, { retentionMode: mode, retentionValue: value }); // 524a A5
-  return data.file;
+  // 524ck A6b-pre: Per-Datei-Retention ist reine Metadaten — index-only.
+  patchSpaceFileIndex(fileId, { retentionMode: mode, retentionValue: value });
+  const rec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (!rec) throw new Error('file_not_found');
+  return indexToSpaceFile(rec, spaceTagsForFile(spaceId, fileId));
 }
 
 // ── 418f: Ordner-Schlüssel-Ablage (persistente, blinde Blob-Speicherung) ─────
