@@ -6,7 +6,7 @@ Stand: 14.06.2026
 
 Die Wolke ist dein Daten-Zuhause. Hier liegen Fotos, Videos, Dokumente, Akten — alles was du in Aregoland speicherst. Du entscheidest selbst, wo deine Sachen physisch liegen: auf deinem PC zuhause, auf einem Heim-Server, in einer eigenen Cloud wie NextCloud, oder gemischt. **Aregoland verkauft und vermietet selbst keinen Speicher** — wir verbinden dich nur mit dem Speicher, den du schon hast oder selbst anbindest. Egal wo er liegt.
 
-Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) machst du in den **Wolke-Einstellungen** unter „Backup & Wiederherstellung" (Mein Konto → Einstellungen → Wolke) — es gehört thematisch hierher, denn es geht ums Sichern und Zurückholen deiner Daten. Der Wolke-Hauptbereich selbst ist für deine Dateien da.
+Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) liegt **nicht** hier in der Wolke, sondern unter **Mein Konto → Einstellungen → Privatsphäre & Sicherheit → „Backup & Wiederherstellung"**. Die Wolke ist für deine Dateien da.
 
 ## Was kann ich damit machen?
 
@@ -78,9 +78,9 @@ In den Wolke-Einstellungen kannst du automatisches Backup einschalten: alle neue
 
 Standardmäßig ist das aus. Beim ersten Anschalten wird ein Anfangs-Stempel gesetzt — nur neue Aufnahmen werden automatisch hochgeladen. Wenn du alte Fotos auch sichern willst, machst du das manuell über Stapel-Auswahl.
 
-## Backup & Wiederherstellung deiner Aregoland-Daten
+## Backup deiner Aregoland-Daten — liegt in Mein Konto
 
-Das Backup deiner Aregoland-Daten (Chats, Profile, Kontakte, Einstellungen) machst du in den **Wolke-Einstellungen** unter **Mein Konto → Einstellungen → Wolke → „Backup & Wiederherstellung"**. Dort: Backup erstellen, Backup importieren (`.aregoland`-Datei), Wiederherstellung über den EUDI-Hash und der DSGVO-Daten-Export (Artikel 20).
+Das Backup deiner Aregoland-Daten (Chats, Profile, Kontakte, Einstellungen) machst du **nicht** in der Wolke, sondern unter **Mein Konto → Einstellungen → Privatsphäre & Sicherheit → „Backup & Wiederherstellung"**. Dort: Backup erstellen, Backup importieren (`.aregoland`-Datei), Wiederherstellung über den EUDI-Hash und der DSGVO-Daten-Export (Artikel 20).
 
 Das **Foto-Backup** vom Handy (siehe oben) ist eine andere Sache — das schaltest du in den Wolke-Einstellungen separat ein und es sichert nur Fotos und Videos.
 
