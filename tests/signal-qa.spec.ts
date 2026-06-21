@@ -935,34 +935,20 @@ test.describe('6. Security Review', () => {
     expect(result.allIvsUnique).toBe(true);
   });
 
-  test('KeyManager Konstanten: sichere Werte konfiguriert', async ({ page }) => {
+  test('KeyManager: SignedPreKey-Rotation auf sicheren 7-Tage-Wert', async ({ page }) => {
     await page.goto('/');
 
+    // 379e: Es gibt keinen Server-Vorrat an One-Time-Pre-Keys mehr (kein
+    // Batch/Threshold) — der Erstkontakt nutzt Signed-Pre-Key-only-X3DH. Die
+    // einzige verbleibende sicherheitsrelevante Key-Lifecycle-Konstante ist das
+    // Rotationsintervall des Signed Pre Keys. Wir prüfen den ECHTEN exportierten
+    // Wert (kein Quelltext-Suchmuster auf umbenannte Konstanten).
     const result = await page.evaluate(async () => {
-      // Lese die Datei-Inhalte über fetch (Vite Dev Server)
-      const resp = await fetch('/src/app/lib/signal/key-manager.ts');
-      const source = await resp.text();
-
-      // Prüfe kritische Konstanten
-      const signedPreKeyRotation = source.match(/SIGNED_PRE_KEY_ROTATION_MS\s*=\s*(\d+)/);
-      const oneTimeBatch = source.match(/ONE_TIME_PRE_KEY_BATCH\s*=\s*(\d+)/);
-      const threshold = source.match(/ONE_TIME_PRE_KEY_THRESHOLD\s*=\s*(\d+)/);
-
-      const rotationMatch = source.match(/7\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1000/);
-      return {
-        // Rotation: 7 Tage = 604800000ms
-        rotationMs: rotationMatch ? rotationMatch[0] : null,
-        hasRotation: !!signedPreKeyRotation,
-        // Batch: mindestens 20 Pre-Keys pro Auffüllung
-        batchSize: oneTimeBatch ? parseInt(oneTimeBatch[1]) : 0,
-        // Threshold: Nachfüllen wenn unter 10
-        threshold: threshold ? parseInt(threshold[1]) : 0,
-      };
+      const km = await import('/src/app/lib/signal/key-manager.ts');
+      return { rotationMs: km.SIGNED_PRE_KEY_ROTATION_MS };
     });
 
-    expect(result.hasRotation).toBe(true);
-    expect(result.batchSize).toBeGreaterThanOrEqual(20);  // Mindestens 20 Pre-Keys
-    expect(result.threshold).toBeGreaterThanOrEqual(5);    // Nachfüllen bei < 5-10
-    expect(result.threshold).toBeLessThan(result.batchSize); // Threshold < Batch
+    // 7 Tage = 604800000 ms → Signed Pre Key wird mindestens wöchentlich rotiert.
+    expect(result.rotationMs).toBe(7 * 24 * 60 * 60 * 1000);
   });
 });

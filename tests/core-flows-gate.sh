@@ -38,8 +38,10 @@ echo "==================================================================="
 # 100% verlaessliche Teil, sparen wir uns den teuren Browser-Lauf (fail-fast).
 SMOKE_TESTS=(
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
+  #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs
   tests/mls.fullimpl.smoke.mjs
+  tests/safety-number.smoke.mjs
   tests/mls.clientconfig-reload.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
@@ -89,13 +91,13 @@ PLAYWRIGHT_TESTS=(
   tests/call-2ctx-e2e.spec.ts
   tests/group-call-seal.spec.ts
   tests/space-call-reconnect.spec.ts
-  # CHAT — Zustellbestaetigung, Signal-Protokoll, Avatar-Transport,
-  #        Benachrichtigung-Klick fuehrt in den Chat, Feature-Audit
-  tests/delivery-ack-448ah.spec.ts
+  # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
+  #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
+  #        Kontakt-Teilen-Payload (Unicode-Roundtrip)
   tests/signal-protocol.spec.ts
+  tests/signal-qa.spec.ts
   tests/avatar-chunk-transport.spec.ts
-  tests/test-448bx-notification-click.spec.ts
-  tests/test-448x.spec.ts
+  tests/app-runtime.spec.ts
 )
 
 echo
