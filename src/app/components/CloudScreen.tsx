@@ -282,8 +282,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       try { await dropCachedFile(file.id); } catch {}
       broadcastCloudFileRemoved(file.id);
       await reloadTrash();
-    } catch {
-      setTrashError(t('cloud.trash.purgeFailed'));
+    } catch (err) {
+      // 524a A6b-pre: ohne Speicher-Geheimnis auf diesem Gerät nicht löschbar.
+      setTrashError(err instanceof Error && err.message === 'purge_secret_missing'
+        ? t('cloud.secretMissingOnDevice') : t('cloud.trash.purgeFailed'));
     } finally {
       setBusy(null);
     }
@@ -870,7 +872,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       await deleteFileVersion(signingKey, owner, versionsTarget.id, versionId);
       await refreshVersions();
     } catch (err) {
-      setVersionsError(err instanceof Error ? err.message : 'version_delete_failed');
+      const msg = err instanceof Error ? err.message : 'version_delete_failed';
+      // 524a A6b-pre: ohne Speicher-Geheimnis auf diesem Gerät nicht löschbar.
+      setVersionsError(msg === 'delete_version_secret_missing' ? t('cloud.secretMissingOnDevice') : msg);
     } finally {
       setVersionsBusy(false);
     }
