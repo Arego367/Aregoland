@@ -18,7 +18,6 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { encryptSpaceCloudName, decryptSpaceCloudName } from '@/app/lib/space-cloud-crypto';
-import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import {
   captureSpaceProviderChainSecretsLocal,
   distributeSpaceProviderChainSecrets,
@@ -728,111 +727,20 @@ export async function setSpaceFileTags(
   return latest;
 }
 
-// ── 1226b: Cross-Owner-Kopie Haus → Nutzer ─────────────────────────────────
-
-export interface CrossOwnerUploadUrlsResponse {
-  space_file_id: string;
-  space_storage_key: string;
-  space_storage_provider: string;
-  space_upload_url: string;
-  patient_file_id: string;
-  patient_storage_key: string;
-  patient_storage_provider: string;
-  patient_upload_url: string;
-}
-
-export async function getCrossOwnerUploadUrls(
-  signingKey: SigningKey,
-  actor: string,
-  spaceId: string,
-  folderId: string,
-  recipientDeviceId: string,
-  mimeType: string,
-): Promise<CrossOwnerUploadUrlsResponse> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-cross-owner-upload-urls|${spaceId}|${folderId}|${actor}|${recipientDeviceId}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-file/cross-owner/upload-urls`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      folder_id: folderId,
-      requested_by: actor,
-      recipient_device_id: recipientDeviceId,
-      mime_type: mimeType,
-      signature, timestamp,
-    }),
-  });
-  return await jsonOrThrow(res, 'getCrossOwnerUploadUrls') as CrossOwnerUploadUrlsResponse;
-}
-
-export async function commitCrossOwnerFile(
-  signingKey: SigningKey,
-  actor: string,
-  args: {
-    space_id: string;
-    space_name: string;
-    recipient_device_id: string;
-    /** 366e: Public-Key des Empfängers (aus `lookupRecipientPublicKey`) — für
-     *  die PWCv1-Verschlüsselung von Patient-Namen + Herkunfts-Haus-Namen. */
-    recipient_public_key_jwk: JsonWebKey;
-    space_file_id: string;
-    space_storage_key: string;
-    patient_file_id: string;
-    patient_storage_key: string;
-    name: string;
-    mime_type: string;
-    size_bytes: number;
-    folder_id: string;
-    mls_epoch?: number | null;
-    /** 418g: Ordner-Schlüssel-Generation der Haus-Reihe (Patient-Kopie bleibt PWCv1). */
-    folder_key_id?: string | null;
-    deletable_after?: string | null;
-  },
-): Promise<{ space_file: SpaceCloudFile; patient_file: unknown }> {
-  const timestamp = Date.now();
-  const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
-  const folderKeyCanon = args.folder_key_id ?? '';
-  const deletableAfter = args.deletable_after ?? '';
-  // 366e: Der Name wird in zwei Schubladen gelegt — die Haus-Reihe verschlüsselt
-  // mit dem MLS-Epoch-Schlüssel (Haus-Mitglieder lesen), die Patient-Reihe +
-  // Herkunfts-Haus-Name mit dem PWCv1-Empfänger-Schlüssel (Patient liest sie
-  // unabhängig von der MLS-Mitgliedschaft).
-  const spaceName = await encryptSpaceCloudName(args.space_id, args.name);
-  const patientName = await encryptStringForRecipient(
-    args.recipient_device_id, args.recipient_public_key_jwk, args.name,
-  );
-  const sourceSpaceName = args.space_name
-    ? await encryptStringForRecipient(
-        args.recipient_device_id, args.recipient_public_key_jwk, args.space_name,
-      )
-    : '';
-  const canonical = `space-cloud-file-cross-owner-commit|${args.space_id}|${actor}|${args.recipient_device_id}|${args.space_file_id}|${args.space_storage_key}|${args.patient_file_id}|${args.patient_storage_key}|${args.folder_id}|${epochCanon}|${deletableAfter}|${folderKeyCanon}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-file/cross-owner/commit`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      ...args,
-      recipient_public_key_jwk: undefined,
-      committed_by: actor,
-      name: spaceName,
-      patient_name: patientName,
-      space_name: sourceSpaceName,
-      mls_epoch: args.mls_epoch ?? null,
-      folder_key_id: args.folder_key_id ?? null,
-      deletable_after: deletableAfter || undefined,
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'commitCrossOwnerFile') as {
-    space_file: SpaceCloudFile; patient_file: unknown;
-  };
-  const spaceFile = await decryptSpaceFileName(args.space_id, data.space_file);
-  mirrorSpaceFile(spaceFile); // 524a A5 — die Haus-Reihe in den Index spiegeln
-  return { ...data, space_file: spaceFile };
-}
+// ── 1226b/548l: Cross-Owner-Kopie Haus → Mitglied ─────────────────────────
+//
+// VORHER (1226b): Der Sender holte vom Server zwei Upload-URLs (Haus-Kopie +
+// Patient-Kopie in der HAUS-Wolke) und commit-tete über den Server
+// (/space-cloud-file/cross-owner/upload-urls + /commit). A6b (524cs) hat diese
+// Endpunkte entfernt → 404.
+//
+// JETZT (Option A, CEO 548l): Die Patienten-Kopie wandert P2P in die EIGENE
+// Wolke des Mitglieds (gehört ihm wirklich, bleibt nach Haus-Verlassen). Der
+// ganze Weg lebt client-direkt in `cross-owner-delivery.ts` (Angebot → Annahme
+// → Chunks → Bestätigung über den `space_sync_enc`-Envelope; Empfang +
+// eigene-Wolke-Ablage über `storeIncomingCrossOwnerFile` in `cloud-api.ts`).
+// Kein Server-Byte, kein Server-Index, lokale Outbox bei offline Empfänger.
+// `getCrossOwnerUploadUrls` + `commitCrossOwnerFile` sind damit ersatzlos weg.
 
 // ── 1226b/548f: Lösch-Anfrage-Flow — client-direkt über die Haus-Sync ────────
 //

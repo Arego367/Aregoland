@@ -2386,6 +2386,7 @@
     },
     "replicasOffline": "Diese Datei liegt nur auf: {{devices}} — gerade keines davon online.",
     "noReachableSource": "Diese Datei kann gerade nicht geöffnet werden — kein Speicher-Ort online erreichbar.",
+    "crossOwnerSecretMissing": "Diese erhaltene Datei liegt in deiner eigenen Wolke, aber der Zugang dazu ist auf diesem Gerät noch nicht eingerichtet. Öffne sie auf dem Gerät, auf dem du deine Wolke eingerichtet hast.",
     "desktopOffline": "Deine PC-Wolke ist gerade offline. Sobald sie wieder online ist, kannst du den Upload erneut starten.",
     "secretMissingOnDevice": "Der Zugangs-Schlüssel zu deinem Speicher liegt nicht auf diesem Gerät. Lösche endgültig auf dem Gerät, mit dem du den Speicher eingerichtet hast.",
     "addBookmark": "Lesezeichen einfügen",
@@ -2452,6 +2453,9 @@
     "deleteRequestSubmit": "Anfrage senden",
     "deleteRequestSent": "Anfrage ans Haus gesendet.",
     "crossOwnerInboxName": "Eingang",
+    "crossOwnerSent": "Kopie an {{name}} zugestellt — sie liegt jetzt in der eigenen Wolke des Mitglieds.",
+    "crossOwnerQueued": "{{name}} ist gerade nicht erreichbar. Die Kopie wartet auf deinem Gerät und wird zugestellt, sobald ihr beide zusammen online seid.",
+    "crossOwnerNoCloud": "{{name}} hat noch keine eigene Wolke eingerichtet — die Kopie ist noch nicht zustellbar. Sie wird automatisch zugestellt, sobald das Mitglied eine eigene Wolke hat.",
     "versions": {
       "menu": "Versionen",
       "title": "Versionen von „{{name}}\"",

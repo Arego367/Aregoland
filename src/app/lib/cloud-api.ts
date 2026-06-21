@@ -755,6 +755,75 @@ export async function commitFile(
   return file;
 }
 
+// ── 548l: Cross-Owner-Empfang — eingehende Patienten-Kopie in die EIGENE Wolke
+// des Mitglieds ablegen (Option A, CEO 548l). Die Bytes kommen P2P vom Haus-
+// Gerät (cross-owner-delivery.ts), bleiben PWCv1-verschlüsselt (nur der
+// Empfänger entschlüsselt sie) und werden hier in einen direkt-fähigen eigenen
+// Ordner hochgeladen + als Index-Datei mit Herkunfts-Markern (source_space_*)
+// eingetragen. Damit gehört die Kopie wirklich dem Mitglied — sie bleibt auch,
+// wenn es das Haus verlässt. Kein Server-Byte, kein Server-Index (eiserne Regel).
+
+/** Erster direkt-fähiger Top-Ordner der eigenen Wolke (Provider-Kette lokal
+ *  auflösbar) — Ziel für eine eingehende Cross-Owner-Kopie. `null` = das
+ *  Mitglied hat (noch) keine eigene Wolke eingerichtet; der Absender bekommt
+ *  dann „noch nicht zustellbar" statt eines stillen Fehlschlags. */
+export function findOwnCloudUploadFolder(owner: string): string | null {
+  for (const f of readRecords<CloudIndexFolderRecord>('folder')) {
+    if (f.parentFolderId) continue; // Provider-Kette hängt am Top-Ordner
+    if (seedFolderUploadLocally(owner, f.id)) return f.id;
+  }
+  return null;
+}
+
+/** `true`, wenn das Mitglied eine direkt-beschreibbare eigene Wolke hat — der
+ *  Empfänger kann eine Cross-Owner-Kopie annehmen. */
+export function hasOwnCloudInbox(owner: string): boolean {
+  return findOwnCloudUploadFolder(owner) !== null;
+}
+
+export async function storeIncomingCrossOwnerFile(
+  owner: string,
+  args: {
+    name: string;            // Klartext (vom Empfänger entschlüsselt)
+    mimeType: string;
+    blob: Blob;              // PWCv1-Blob — bleibt verschlüsselt liegen
+    sourceSpaceId: string;
+    sourceSpaceFileId: string;
+    sourceSpaceName: string; // Klartext, Herkunfts-Haus-Name
+  },
+): Promise<CloudFile | null> {
+  const folderId = findOwnCloudUploadFolder(owner);
+  if (!folderId) return null;
+  const seeded = seedFolderUploadLocally(owner, folderId);
+  if (!seeded || !seeded.candidates?.length) return null;
+  const result = await uploadBlobWithChain(
+    seeded.candidates, args.blob, 'application/octet-stream', undefined, { folderId },
+  );
+  const file: CloudFile = {
+    id: seeded.file_id,
+    owner_device_id: owner,
+    folder_id: folderId,
+    name: args.name,
+    mime_type: args.mimeType,
+    size_bytes: args.blob.size,
+    storage_provider: result.provider,
+    storage_key: result.storage_key,
+    created_at: Date.now(),
+    external_url: null,
+    deletable_after: null,
+    source_space_id: args.sourceSpaceId,
+    source_space_file_id: args.sourceSpaceFileId,
+    source_space_name: args.sourceSpaceName || null,
+    received_at: new Date().toISOString(),
+    deleted_at: null,
+    retention_mode: null,
+    retention_value: null,
+    tags: [],
+  };
+  saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');
+  return file;
+}
+
 // ── 1226b: Lösch-Kennzeichen pro Datei nachträglich setzen ────────────────
 export async function setUserFileDeletableAfter(
   _signingKey: SigningKey,
@@ -1348,9 +1417,13 @@ export async function getDownloadUrl(owner: string, fileId: string): Promise<str
  * Anbieter direkt-fähig ist und der Client Config+Geheimnis hat. Liefert den
  * verschlüsselten Blob oder `null`, wenn kein Direkt-Adapter da ist ODER die
  * Direkt-Übertragung scheitert — der Aufrufer nimmt dann den Server-Weg
- * (getDownloadDescriptor + fetchCloudBlob). Cross-Owner-Kopien (source_space_id)
- * sind ausgenommen: ihre Bytes liegen in der Haus-Wolke, deren Geheimnisse hier
- * nicht client-seitig vorliegen.
+ * (getDownloadDescriptor + fetchCloudBlob).
+ *
+ * 548l: Cross-Owner-Kopien (source_space_id) liegen seit Option A in der EIGENEN
+ * Wolke des Mitglieds (storeIncomingCrossOwnerFile), nicht mehr in der Haus-
+ * Wolke — der Direkt-Weg gilt also auch für sie (eigener Provider, eigene
+ * Geheimnisse lokal). Entschlüsselt wird danach mit dem PWCv1-Empfänger-
+ * Schlüssel (decryptFromSender), nicht dem Ordner-Schlüssel.
  */
 export async function fetchFolderBlobDirect(
   folderId: string,

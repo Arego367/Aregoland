@@ -627,14 +627,24 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (file.external_url) throw new Error('cloud_bookmark_no_blob');
     let encrypted: Blob | null = await getCachedFile(file.id);
     const cacheHit = encrypted !== null;
-    if (!encrypted && !file.source_space_id) {
+    if (!encrypted) {
       // 524ay: zuerst Direkt-Download Gerät←Speicher (kein Server-Byte-Proxy),
       // wenn der Anbieter direkt-fähig ist und der Client Config+Geheimnis hat.
       // null = kein Direkt-Adapter / Direktweg gescheitert → Server-Weg unten.
+      // 548l: Gilt jetzt auch für Cross-Owner-Kopien (source_space_id) — sie
+      // liegen seit Option A in der eigenen Wolke des Mitglieds, deren Provider
+      // direkt-fähig ist. Entschlüsselt wird unten per decryptFromSender.
       encrypted = await fetchFolderBlobDirect(
         file.folder_id, file.storage_provider, file.storage_key,
         'application/octet-stream', { size: file.size_bytes },
       );
+    }
+    if (!encrypted && file.source_space_id) {
+      // 548l: Cross-Owner-Kopien liegen in der eigenen Wolke des Mitglieds; der
+      // Direkt-Weg ist der EINZIGE. Scheitert er (Provider-Geheimnis auf diesem
+      // Gerät noch nicht da), gibt es KEINEN Server-Fallback (der Endpunkt fiel
+      // mit A6b) — klare Meldung statt eines toten Server-Aufrufs.
+      throw new Error(t('cloud.crossOwnerSecretMissing'));
     }
     if (!encrypted) {
       // 1227c: Download-Descriptor liefert Bridge-Token für Cross-Device-Pfad

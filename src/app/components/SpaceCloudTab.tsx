@@ -55,7 +55,6 @@ import {
   getSpaceDownloadDescriptor, deleteSpaceFile, fetchSpaceCloudBlob, fetchSpaceCloudBlobDirect,
   getSpaceFolderProviderChain, setSpaceFolderProviderChain,
   setSpaceFileDeletableAfter,
-  getCrossOwnerUploadUrls, commitCrossOwnerFile,
   listSpaceCloudFileDeleteRequests, decideSpaceCloudFileDeleteRequest,
   listSpaceTrashFiles, restoreSpaceFile, purgeSpaceFile, emptySpaceTrash,
   getSpaceFileVersions, getSpaceFileVersionUploadUrl, commitSpaceFileVersion,
@@ -95,7 +94,7 @@ import {
 import {
   loadDelegationPolicy, saveDelegationPolicy, clearDelegationPolicy,
 } from '@/app/lib/space-cloud-delegation-policy';
-import { encryptForRecipient } from '@/app/lib/cross-owner-crypto';
+import { sendCrossOwnerCopy } from '@/app/lib/cross-owner-delivery';
 import {
   CloudFolderGalleryView, type GalleryFileItem,
 } from '@/app/components/CloudFolderGalleryView';
@@ -226,6 +225,9 @@ export default function SpaceCloudTab({
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 548l: Hinweis zur Cross-Owner-Zustellung (zugestellt / wartet, weil Mitglied
+  // offline / Mitglied hat noch keine eigene Wolke) — kein Fehler, eigener Kanal.
+  const [crossOwnerNotice, setCrossOwnerNotice] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -672,102 +674,62 @@ export default function SpaceCloudTab({
     setError(null);
     try {
       await ensureNameKey(); // 418m — Datei-Name darf nicht Klartext liegen
-      // ── Standard-Pfad: nur Haus-Wolke-Upload (kein Cross-Owner) ──────
-      if (!recipient) {
-        const upload = await getSpaceUploadUrl(signingKey, actorDeviceId, spaceId, currentParentId);
-        // 418g: jeder Upload wird verschlüsselt — Ordner-Schlüssel (SFv1),
-        // MLS-Exporter (SCv1) oder, bei kleinen Räumen ohne MLS, ein frisch
-        // verteilter Ordner-Schlüssel. Kein Klartext-Pfad mehr.
-        const plaintext = await file.arrayBuffer();
-        const enc = await resolveUploadEncryption(plaintext, currentParentId);
-        const putBody: Blob = enc.body;
-        const putMime = 'application/octet-stream';
-        const storedSize = enc.body.size;
-        const mlsEpoch = enc.mlsEpoch;
-        const folderKeyId = enc.folderKeyId;
-        const candidates = upload.candidates && upload.candidates.length
-          ? upload.candidates
-          : [{
-              position: 0,
-              provider: upload.storage_provider,
-              storage_key: upload.storage_key,
-              upload_url: upload.upload_url,
-            }];
-        // File extends Blob → putBody ist immer Blob-kompatibel; kein Cast nötig.
-        const body: Blob = putBody;
-        const result = await uploadBlobToSpaceChain(
-          candidates, body, putMime,
-          // 1227c: Cross-Device-Kontext für aregoland-desktop in der Haus-Chain.
-          signingKey ? { signingKey, requester: actorDeviceId } : undefined,
-          // 524bv: Direkt-Transfer auf Brücken-Geräten (Gerät→Speicher ohne Proxy).
-          { spaceId, folderId: currentParentId },
-        );
-        await commitSpaceFile(signingKey, actorDeviceId, spaceId, {
-          file_id: upload.file_id,
-          folder_id: currentParentId,
-          name: file.name,
-          mime_type: file.type || 'application/octet-stream',
-          size_bytes: storedSize,
-          storage_key: result.storage_key,
-          mls_epoch: mlsEpoch,
-          folder_key_id: folderKeyId,
-          storage_provider: result.provider,
-        });
-        await reload();
-        return;
-      }
-      // ── Cross-Owner-Pfad: zwei Blobs, atomarer Doppel-Commit ─────────
-      // Haus-Blob: SCv1 wie Standard. Patient-Blob: PWCv1 mit Empfänger-
-      // Public-Key. Server reicht zwei Upload-URLs (Haus + Patient-Storage),
-      // sender lädt beide hoch und commit-tet atomar.
-      const recipientInfo = await lookupRecipientPublicKey(recipient.deviceId);
+      setCrossOwnerNotice(null);
+      // ── Haus-Wolke-Upload — die Haus behält IHRE Kopie (Standard-Pfad, client-
+      // direkt, 418g-Verschlüsselung). Bei „An ein Mitglied senden" wandert
+      // ZUSÄTZLICH eine eigene Kopie P2P in die EIGENE Wolke des Mitglieds
+      // (Option A, 548l) — nichts davon läuft über den Server.
+      const upload = await getSpaceUploadUrl(signingKey, actorDeviceId, spaceId, currentParentId);
       const plaintext = await file.arrayBuffer();
       const mimeType = file.type || 'application/octet-stream';
-      // Haus-Blob: gleicher Verschlüsselungs-Pfad wie der Standard-Upload (418g —
-      // Ordner-Schlüssel / MLS / Klein-Raum-Schlüssel, nie Klartext). Die
-      // Patient-Kopie unten bleibt PWCv1.
-      const spaceEnc = await resolveUploadEncryption(plaintext, currentParentId);
-      const spaceBody: Blob = spaceEnc.body;
-      const storedSize = spaceEnc.body.size;
-      const mlsEpoch = spaceEnc.mlsEpoch;
-      const spaceFolderKeyId = spaceEnc.folderKeyId;
-      // Patient-Blob.
-      const patientBlob = await encryptForRecipient(
-        recipient.deviceId, recipientInfo.public_key_jwk, plaintext,
+      const enc = await resolveUploadEncryption(plaintext, currentParentId);
+      const candidates = upload.candidates && upload.candidates.length
+        ? upload.candidates
+        : [{
+            position: 0,
+            provider: upload.storage_provider,
+            storage_key: upload.storage_key,
+            upload_url: upload.upload_url,
+          }];
+      const result = await uploadBlobToSpaceChain(
+        candidates, enc.body, 'application/octet-stream',
+        // 1227c: Cross-Device-Kontext für aregoland-desktop in der Haus-Chain.
+        signingKey ? { signingKey, requester: actorDeviceId } : undefined,
+        // 524bv: Direkt-Transfer auf Brücken-Geräten (Gerät→Speicher ohne Proxy).
+        { spaceId, folderId: currentParentId },
       );
-      // URLs holen + beide Bodys hochladen.
-      const urls = await getCrossOwnerUploadUrls(
-        signingKey, actorDeviceId, spaceId, currentParentId,
-        recipient.deviceId, mimeType,
-      );
-      const spacePut = await fetch(urls.space_upload_url, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: spaceBody,
-      });
-      if (!spacePut.ok) throw new Error(`cross_owner_space_put_${spacePut.status}`);
-      const patientPut = await fetch(urls.patient_upload_url, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: patientBlob,
-      });
-      if (!patientPut.ok) throw new Error(`cross_owner_patient_put_${patientPut.status}`);
-      await commitCrossOwnerFile(signingKey, actorDeviceId, {
-        space_id: spaceId,
-        space_name: spaceName,
-        recipient_device_id: recipient.deviceId,
-        recipient_public_key_jwk: recipientInfo.public_key_jwk,
-        space_file_id: urls.space_file_id,
-        space_storage_key: urls.space_storage_key,
-        patient_file_id: urls.patient_file_id,
-        patient_storage_key: urls.patient_storage_key,
+      await commitSpaceFile(signingKey, actorDeviceId, spaceId, {
+        file_id: upload.file_id,
+        folder_id: currentParentId,
         name: file.name,
         mime_type: mimeType,
-        size_bytes: storedSize,
-        folder_id: currentParentId,
-        mls_epoch: mlsEpoch,
-        folder_key_id: spaceFolderKeyId,
+        size_bytes: enc.body.size,
+        storage_key: result.storage_key,
+        mls_epoch: enc.mlsEpoch,
+        folder_key_id: enc.folderKeyId,
+        storage_provider: result.provider,
       });
+      // ── Cross-Owner-Kopie P2P an das Mitglied (Option A, 548l) ───────
+      if (recipient) {
+        const recipientInfo = await lookupRecipientPublicKey(recipient.deviceId);
+        const outcome = await sendCrossOwnerCopy({
+          recipientDeviceId: recipient.deviceId,
+          recipientName: recipient.displayName,
+          recipientPublicKeyJwk: recipientInfo.public_key_jwk,
+          spaceId,
+          spaceName,
+          fileName: file.name,
+          mimeType,
+          plaintext,
+        });
+        if (outcome === 'sent') {
+          setCrossOwnerNotice(t('spaceCloud.crossOwnerSent', { name: recipient.displayName }));
+        } else if (outcome === 'no_cloud') {
+          setCrossOwnerNotice(t('spaceCloud.crossOwnerNoCloud', { name: recipient.displayName }));
+        } else {
+          setCrossOwnerNotice(t('spaceCloud.crossOwnerQueued', { name: recipient.displayName }));
+        }
+      }
       await reload();
     } catch (err) {
       // 374-A: Schlüssel des Mitglieds noch nicht gelernt — beide waren nie
@@ -785,7 +747,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, ensureNameKey, relayErrorMessage]);
+  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, ensureNameKey, relayErrorMessage, t]);
 
   // 418x/418ac: Delegierte hängen ihren gecachten Verwalter-Nachweis (CAP_MANAGE)
   // an die zerstörerischen Aufrufe (Löschen/Wiederherstellen/Provider-Kette/
@@ -1835,6 +1797,19 @@ export default function SpaceCloudTab({
           <span>{error}</span>
           <button
             onClick={() => setError(null)}
+            aria-label={t('common.close')}
+            className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {!showTrash && crossOwnerNotice && (
+        <div role="status" className="p-3 bg-teal-900/40 border border-teal-700 rounded-lg text-teal-100 text-xs flex items-start justify-between gap-2">
+          <span>{crossOwnerNotice}</span>
+          <button
+            onClick={() => setCrossOwnerNotice(null)}
             aria-label={t('common.close')}
             className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
           >

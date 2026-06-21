@@ -34,6 +34,7 @@ import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloud
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
+import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -672,6 +673,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                 for (const [id, jwk] of Object.entries(presenceKeys)) {
                   await learnIdentityKeyFromPresence(id, jwk);
                 }
+              }
+              // 548l: Ein Haus-Mitglied geht online → offene Cross-Owner-Sendungen
+              // an genau dieses Gerät erneut zustellen (lokale Outbox, kein Server-
+              // Puffer). Die online-Belege sind die mitgelieferten Schlüssel bzw.
+              // die wahren statuses-Einträge.
+              {
+                const onlineNow = new Set<string>(presenceKeys ? Object.keys(presenceKeys) : []);
+                for (const [id, online] of Object.entries(msg.statuses)) if (online === true) onlineNow.add(id);
+                for (const id of onlineNow) void flushCrossOwnerOutbox(id);
               }
               if (outboxTargets.size > 0) {
                 // 467b: Unter 469 ist der sichtbare Status IMMER null (alle
@@ -1371,7 +1381,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
@@ -1419,6 +1429,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Absender-ID (Rechte-Prüfung), KEIN Voll-Sync-Merge.
             if (isSpaceCloudRelayMessage(payload)) {
               applyIncomingSpaceCloudRelay(payload, encSender).catch(() => {});
+              return;
+            }
+            // 548l: Ebenso reist die Cross-Owner-Zustellung (Patienten-Kopie Haus
+            // → eigene Wolke des Mitglieds, Option A) über denselben Envelope —
+            // Angebot/Annahme/Chunks/Bestätigung. Gegen die authentifizierte
+            // Absender-ID, KEIN Voll-Sync-Merge.
+            if (isCrossOwnerDeliveryMessage(payload)) {
+              applyIncomingCrossOwnerDelivery(payload, encSender).catch(() => {});
               return;
             }
             handleMessage(ws, {
