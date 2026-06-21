@@ -5463,9 +5463,9 @@ function isQuietNowServer(windowsJson, tzOffsetMin) {
  * endlos weiterklingelte). Symmetrisch zur 440m-Klasse „aufgelegt → sofort weg".
  */
 async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
-  if (!fcmServiceAccount) return;
+  if (!fcmServiceAccount) return { ok: false, status: 0, reason: 'no_service_account' };
   const accessToken = await fetchFcmAccessToken();
-  if (!accessToken) return;
+  if (!accessToken) return { ok: false, status: 0, reason: 'no_access_token' };
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
   // 448ab: Beim Klingeln (action 'ring') die Anruf-Art mitschicken, damit die
   // native Hülle „Eingehender Videoanruf" statt nur „Eingehender Anruf" zeigt.
@@ -5474,23 +5474,36 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
     : action === 'reject'
       ? { _t: 'callreject', room: String(room) }
       : { _t: 'call', room: String(room), callType: callType === 'video' ? 'video' : 'audio' };
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      message: {
-        token,
-        data,
-        android: { priority: 'HIGH' },
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
       },
-    }),
-  });
+      body: JSON.stringify({
+        message: {
+          token,
+          data,
+          android: { priority: 'HIGH' },
+        },
+      }),
+    });
+  } catch (err) {
+    // 538g: Netzfehler beim FCM-Versand sichtbar machen (Diagnose).
+    return { ok: false, status: 0, reason: String(err && err.message || err) };
+  }
   if (!resp.ok && resp.status === 401) {
     fcmAccessToken = null;
   }
+  // 538g: Status zurückgeben, damit /push/call protokollieren kann, ob FCM die
+  // Nachricht angenommen hat (200) oder den Token abgelehnt hat (4xx).
+  let reason;
+  if (!resp.ok) {
+    try { reason = (await resp.text()).slice(0, 200); } catch { reason = undefined; }
+  }
+  return { ok: resp.ok, status: resp.status, reason };
 }
 
 /**
@@ -14512,26 +14525,37 @@ const server = createServer(async (req, res) => {
       if (!rows.length || !rows[0].values.length) {
         // 424: Ziel hat KEINEN registrierten Wake-Token → geschlossene App kann
         // nicht geweckt werden. Häufigste Ursache, dass „Anruf bei zu" nicht geht.
+        // 538g: datensparsam protokollieren (nur Zähler, keine IDs/Räume).
+        console.log(`[push/call] devices=${targetIds.length} tokens=0 pushed=0 reason=no_tokens`);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
         return;
       }
       let pushed = 0;
+      const fails = [];
       for (const [token, provider] of rows[0].values) {
         try {
           if (provider === 'fcm') {
-            await sendFcmCall(token, room, 'ring', callType);
-            pushed++;
+            // 538g: FCM-Ergebnis auswerten — nur bei echter Annahme (200) zählen.
+            const r = await sendFcmCall(token, room, 'ring', callType);
+            if (r && r.ok) pushed++;
+            else fails.push(`fcm:${r ? r.status : '?'}`);
           } else if (provider === 'webpush' && vapidKeys) {
             const r = await sendWebPush(JSON.parse(token), { _t: 'call', room: String(room), callType }, vapidKeys);
             if (r.ok) pushed++;
+            else fails.push(`webpush:${r.gone ? 'gone' : 'err'}`);
             // token ist global eindeutig (Endpoint+Keys) → Löschen nach Endpoint genügt.
-            else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+            if (!r.ok && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
           }
-        } catch {
+        } catch (err) {
           // Token/Abo evtl. ungültig — nicht löschen, Cleanup erledigt das
+          fails.push('throw');
         }
       }
+      // 538g: datensparsame Diagnose-Zeile — nur Zähler + FCM/WebPush-Statuscodes,
+      // KEINE device_ids, KEIN room (Eiserne Regel: kein Server-Wissen über Inhalte).
+      const tokenCount = rows[0].values.length;
+      console.log(`[push/call] devices=${targetIds.length} tokens=${tokenCount} pushed=${pushed}${fails.length ? ' fails=' + fails.join(',') : ''}`);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, pushed }));
     } catch {
