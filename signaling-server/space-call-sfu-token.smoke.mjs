@@ -282,12 +282,26 @@ async function run() {
 
     // ── 6. SFU-Moderation: Kick/Mute werden an den SFU-Knoten relayt (529g) ──
     // Erster Joiner = Moderator (fail-open ohne publizierte Mod-Allowlist). Er
-    // kickt/mutet den zweiten Teilnehmer; der Server muss eine server-gestempelte
-    // Anweisung an den SFU-Knoten relayen, damit der Daemon den Teilnehmer hart
-    // aus dem LiveKit-Room wirft (kooperativer Kick allein reicht nicht).
+    // kickt/mutet einen weiteren Teilnehmer; der Server muss eine server-
+    // gestempelte Anweisung an den SFU-Knoten relayen, damit der Daemon den
+    // Teilnehmer hart aus dem LiveKit-Room wirft bzw. mutet (kooperatives
+    // Signaling allein reicht nicht).
+    //
+    // EIN persistenter Moderator über BEIDE Checks: er ist der erste Joiner des
+    // frischen Calls und bleibt es. Würde jeder Check seinen eigenen Moderator
+    // frisch öffnen, könnte er in einen noch nicht abgebauten Call des vorigen
+    // Checks joinen (async Teardown der schließenden Sockets) — dann wäre er
+    // NICHT Moderator und das Relay würde stillschweigend übersprungen (das war
+    // der frühere Flake: „0 relayte Mutes"). Den Moderator-Status bestätigen wir
+    // deterministisch über `moderatorId` im space_call_joined.
+    const mod = openMember(SFU_SPACE, await generateIdentity());
+    {
+      const jm = await mod.waitJoined;
+      assertTrue(jm.type === 'space_call_joined' && jm.moderatorId === mod.identity.deviceId,
+        `persistenter Moderator erwartet (frischer Call), war type=${jm.type} moderatorId=${jm.moderatorId}`);
+    }
+
     await check('Moderator-Kick im SFU-Space wird an den SFU-Knoten relayt (identity=Ziel)', async () => {
-      const mod = openMember(SFU_SPACE, await generateIdentity());
-      await mod.waitJoined;
       const victim = openMember(SFU_SPACE, await generateIdentity());
       await victim.waitJoined;
       await sleep(100);
@@ -299,13 +313,11 @@ async function run() {
       assertTrue(kicks[0].identity === victim.identity.deviceId, `SFU-Kick identity muss das Ziel sein, war ${kicks[0].identity}`);
       // Kooperativer Pfad bleibt: das Opfer bekommt weiterhin space_call_kicked.
       assertTrue(!!victim.received('space_call_kicked'), 'space_call_kicked an das Opfer erwartet');
-      mod.close(); victim.close();
+      victim.close();
       await sleep(150);
     });
 
     await check('Moderator-Mute im SFU-Space wird an den SFU-Knoten relayt (track)', async () => {
-      const mod = openMember(SFU_SPACE, await generateIdentity());
-      await mod.waitJoined;
       const target = openMember(SFU_SPACE, await generateIdentity());
       await target.waitJoined;
       await sleep(100);
@@ -316,9 +328,12 @@ async function run() {
       assertTrue(mutes.length === 1, `genau 1 relayter SFU-Mute erwartet, waren ${mutes.length}`);
       assertTrue(mutes[0].identity === target.identity.deviceId, `SFU-Mute identity muss das Ziel sein, war ${mutes[0].identity}`);
       assertTrue(mutes[0].track === 'video', `track=video erwartet, war ${mutes[0].track}`);
-      mod.close(); target.close();
+      target.close();
       await sleep(150);
     });
+
+    mod.close();
+    await sleep(100);
 
     // ── 5b. Ohne SFU-Knoten: Cap bleibt 8 ───────────────────────────────────
     await check('ohne SFU-Knoten: 9. Joiner bekommt call_full (Cap = 8)', async () => {
