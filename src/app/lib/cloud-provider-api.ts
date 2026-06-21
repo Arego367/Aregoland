@@ -1,22 +1,46 @@
 /**
- * Aregoland — Cloud-Provider-Wallet-API (Aufgabe 1224c, Card 10.4 / 10.10)
+ * Aregoland — Cloud-Provider-Wallet (548g, client-direkt; früher Card 10.4 / 10.10)
  *
- * REST-Client für `/user-cloud-provider/*`: Liste eigener Anbieter-Accounts,
- * NextCloud-Direkt-Anlegen (URL + App-Password), OAuth-Init/Callback für
- * OneDrive und Google Drive, Verbindungstest, Account-Löschen.
+ * Die zentralen Anbieter-Konten der NUTZER-Wolke (NextCloud, custom-s3, webdav)
+ * leben seit A6b (524cs) rein client-seitig: non-secret Config als
+ * `providerAccountRef`-Record im lokalen Wolke-Index (`cloud-index-sync.ts`,
+ * id-Namensraum `account:<uuid>`), das Geheimnis (App-Passwort / secretKey) im
+ * Geheimnis-Store (`cloud-folder-secret-sync.ts`). Beide syncen NUR P2P E2E
+ * zwischen den eigenen verknüpften Geräten — NIE über den Server (eiserne Regel).
  *
- * Refresh-Token verlässt den Server **nie** — die Wallet-API gibt nur
- * Metadaten zurück (id, label, provider, last_test_*). Der eigentliche
- * Storage-Roundtrip läuft über den Server-Proxy (`/user-cloud-proxy/*`).
+ * Mit A6b sind die früheren Server-Endpunkte `/user-cloud-provider*` gedroppt
+ * (524cs); dieses Modul ruft sie NICHT mehr (Migration 548g) — alles läuft gegen
+ * den lokalen Index. Der Verbindungstest geht client-direkt gegen den Speicher
+ * (Eigenbau-Adapter, kein Server-Proxy).
+ *
+ * Abgrenzung:
+ *  - Google Drive läuft über den client-seitigen PKCE-Login (`cloud-oauth-pkce.ts`)
+ *    und hält seine Tokens selbst in `providerAccountRef.config` — unberührt. Die
+ *    Wallet-UI merged jene Konten getrennt (`listLocalPkceAccounts`).
+ *  - OneDrive ist zurückgezogen (kein MS-Entwickler-Konto, kein Direkt-Weg —
+ *    akzeptierter Verlust 524bk); kein Knopf, kein „kommt später" (Aras 524bq).
  */
-import { signData, type SigningKey } from '@/app/auth/crypto';
-import { decryptCloudName } from '@/app/lib/cloud-crypto';
-
-const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
+import type { SigningKey } from '@/app/auth/crypto';
+import {
+  readRecords,
+  readRecord,
+  saveAndBroadcastRecord,
+  removeAndBroadcastRecord,
+  stampUpdatedAt,
+  type CloudIndexProviderAccountRecord,
+  type CloudIndexFolderRecord,
+  type CloudIndexFileRecord,
+} from '@/app/lib/cloud-index-sync';
+import {
+  setWalletAccountSecret,
+  getWalletAccountSecret,
+  removeWalletAccountSecret,
+  stripProviderSecretFields,
+} from '@/app/lib/cloud-folder-secret-sync';
+import { resolveStorageAdapter } from '@/app/lib/cloud-storage-adapter';
 
 export type CloudProviderId =
-  | 'onedrive' | 'google-drive' | 'nextcloud'
+  | 'google-drive' | 'nextcloud'
   | 'custom-s3' | 'webdav';
 
 /** 488a: Zugangsdaten-Anbieter, die zentral (im Wallet) eingerichtet werden —
@@ -33,17 +57,14 @@ export interface CloudProviderAccount {
   id: string;
   provider: CloudProviderId;
   label: string;
-  /** 488a: Maskierte Config (ohne Secrets) — bei Cred-Providern z.B. endpoint/
-   *  bucket/url/host, damit man Anbieter unterscheiden kann. Bei OAuth-/
-   *  NextCloud-Konten leer. */
+  /** Maskierte Config (ohne Secrets) — bei Cred-Providern z.B. endpoint/bucket/
+   *  url/host, damit man Anbieter unterscheiden kann. */
   config?: Record<string, unknown>;
-  /** 488a: Ordner, in deren Anbieter-Kette dieses Konto steckt. */
+  /** Ordner, in deren Anbieter-Kette dieses Konto per `account_id` steckt. */
   folders?: CloudProviderFolderRef[];
-  /** 488d: Gesamt-Kontingent in Bytes (vom Nutzer angegeben oder vom Anbieter
-   *  gemeldet). `null` = unbekannt → UI zeigt nur „belegt". */
+  /** Gesamt-Kontingent in Bytes (vom Nutzer angegeben). `null` = unbekannt. */
   quota_bytes?: number | null;
-  /** 488d: Belegt in Bytes — Summe aller Aregoland-Dateien dieses Anbieter-Typs
-   *  über alle Ordner (`storage_provider`-Summe, verschlüsselte Blob-Größen). */
+  /** Belegt in Bytes — Summe der Dateien in den Ordnern, die dieses Konto nutzen. */
   used_bytes?: number;
   created_at: string;
   updated_at: string;
@@ -59,251 +80,229 @@ export interface CloudProviderListResponse {
   account_based_providers: string[];
 }
 
-/** Aufgabe 1375 — OAuth-Anbieter sind nur konfiguriert, wenn der Server die
- *  passenden Client-ID/Secret-env-Variablen hat. Solange das nicht der Fall
- *  ist, blendet das UI die Knöpfe mit „Demnächst verfügbar"-Marker aus. */
-export interface OAuthConfig {
-  providers: {
-    'onedrive': boolean;
-    'google-drive': boolean;
+// Zentrale Wallet-Konten leben im `account:`-Namensraum des providerAccountRef-
+// Index — denselben, in dem auch die PKCE-Google-Konten liegen. Unterschieden
+// werden sie am `config.pkce`-Marker (PKCE) bzw. am Provider.
+const ACCOUNT_PREFIX = 'account:';
+const ACCOUNT_PROVIDERS: readonly string[] = ['nextcloud', 'custom-s3', 'webdav'];
+
+function nowIso(): string { return new Date().toISOString(); }
+
+function isWalletAccountId(id: string): boolean {
+  return id.startsWith(ACCOUNT_PREFIX);
+}
+
+/** True für ein zentrales Cred/NextCloud-Wallet-Konto (kein PKCE-Konto). */
+function isCredWalletRecord(rec: CloudIndexProviderAccountRecord): boolean {
+  if (!isWalletAccountId(rec.id)) return false;
+  const cfg = rec.config as { pkce?: unknown } | undefined;
+  if (cfg?.pkce) return false;
+  return ACCOUNT_PROVIDERS.includes(rec.provider);
+}
+
+// ── „Genutzt in Ordnern" + Belegt-Berechnung (client-seitig) ──────────────────
+//
+// Eine Ordner-Ketten-Position (`folderId:pos`) referenziert ein Wallet-Konto über
+// `config.account_id`. Daraus bauen wir pro Konto: die Ordner-Liste (Anzeige) und
+// die belegte Größe (Summe der Datei-Größen in diesen Ordnern + ihren Unterordnern;
+// die Kette wird am Top-Ordner konfiguriert und vererbt sich nach unten).
+
+function accountFolderUsage(): Map<string, Set<string>> {
+  // accountId → Set<folderId> der Ketten-Eigner, die das Konto referenzieren.
+  const byAccount = new Map<string, Set<string>>();
+  for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
+    if (isWalletAccountId(r.id)) continue; // nur Ketten-Positionen (folderId:pos)
+    const colon = r.id.lastIndexOf(':');
+    if (colon <= 0) continue;
+    const folderId = r.id.slice(0, colon);
+    const accId = (r.config as { account_id?: unknown } | undefined)?.account_id;
+    if (typeof accId !== 'string') continue;
+    if (!byAccount.has(accId)) byAccount.set(accId, new Set());
+    byAccount.get(accId)!.add(folderId);
+  }
+  return byAccount;
+}
+
+/** Alle Nachkommen-Ordner (inkl. der Wurzeln selbst) über die parentFolderId-Kante. */
+function expandWithDescendants(roots: Set<string>, folders: CloudIndexFolderRecord[]): Set<string> {
+  const childrenOf = new Map<string, string[]>();
+  for (const f of folders) {
+    const p = f.parentFolderId;
+    if (p) {
+      if (!childrenOf.has(p)) childrenOf.set(p, []);
+      childrenOf.get(p)!.push(f.id);
+    }
+  }
+  const out = new Set<string>(roots);
+  const stack = [...roots];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    for (const child of childrenOf.get(cur) ?? []) {
+      if (!out.has(child)) { out.add(child); stack.push(child); }
+    }
+  }
+  return out;
+}
+
+function usedBytesForFolders(folderIds: Set<string>, files: CloudIndexFileRecord[]): number {
+  let sum = 0;
+  for (const f of files) {
+    if (f.deletedAt) continue;
+    if (folderIds.has(f.folderId)) sum += (typeof f.sizeBytes === 'number' ? f.sizeBytes : 0);
+  }
+  return sum;
+}
+
+function toAccount(
+  rec: CloudIndexProviderAccountRecord,
+  folderRefs: CloudProviderFolderRef[],
+  usedBytes: number,
+): CloudProviderAccount {
+  return {
+    id: rec.id,
+    provider: rec.provider as CloudProviderId,
+    label: rec.label || rec.provider,
+    config: { ...(rec.config || {}) },
+    folders: folderRefs,
+    quota_bytes: rec.quotaBytes ?? null,
+    used_bytes: usedBytes,
+    created_at: rec.createdAt ? new Date(rec.createdAt).toISOString() : rec.updatedAt,
+    updated_at: rec.updatedAt,
+    last_test_at: rec.lastTestAt || '',
+    last_test_ok: Boolean(rec.lastTestOk),
   };
 }
 
-async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
-  const ct = res.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) {
-    throw new Error(`${op}: non-json response (status ${res.status}, content-type "${ct}")`);
-  }
-  const data = await res.json();
-  if (!res.ok) throw new Error(`${op}: ${data?.error ?? res.status}`);
-  return data;
-}
-
-// 492: Die „genutzt in Ordnern"-Referenzen tragen den Ordner-Namen
-// verschlüsselt (`enc:wn1:…`, Server sieht nur Ciphertext). Beim Lesen den
-// Klartext herstellen, sonst zeigt das Wallet-Sheet den langen Ciphertext-Blob
-// (überläuft den Dialog). Schlägt die Entschlüsselung fehl (fremdes Gerät ohne
-// Master-Key), bleibt ein Schloss-Symbol statt Crash — wie in cloud-api.ts.
-const LOCKED_NAME = '🔒';
-
-async function decryptFolderRefName(owner: string, stored: string): Promise<string> {
-  if (!stored) return stored;
-  try {
-    return await decryptCloudName(owner, stored);
-  } catch {
-    return LOCKED_NAME;
-  }
-}
-
 export async function listProviderAccounts(owner: string): Promise<CloudProviderListResponse> {
-  const res = await fetch(`${BASE}/user-cloud-provider`, {
-    headers: { 'x-aregoland-id': owner },
+  const records = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').filter(isCredWalletRecord);
+  const usage = accountFolderUsage();
+  const folders = readRecords<CloudIndexFolderRecord>('folder');
+  const files = readRecords<CloudIndexFileRecord>('file');
+  const folderName = new Map(folders.map((f) => [f.id, f.name]));
+
+  const accounts = records.map((rec) => {
+    const owners = usage.get(rec.id) ?? new Set<string>();
+    const folderRefs: CloudProviderFolderRef[] = [...owners].map((fid) => ({
+      folder_id: fid, name: folderName.get(fid) || '',
+    }));
+    const scope = expandWithDescendants(owners, folders);
+    return toAccount(rec, folderRefs, usedBytesForFolders(scope, files));
   });
-  const data = await jsonOrThrow(res, 'listProviderAccounts') as CloudProviderListResponse;
-  await Promise.all(data.accounts.map(async (a) => {
-    if (!a.folders) return;
-    a.folders = await Promise.all(a.folders.map(async (f) => ({
-      ...f, name: await decryptFolderRefName(owner, f.name),
-    })));
-  }));
-  return data;
+
+  return {
+    owner,
+    accounts,
+    known_providers: [...ACCOUNT_PROVIDERS],
+    accepted_providers: [...ACCOUNT_PROVIDERS],
+    account_based_providers: [...ACCOUNT_PROVIDERS],
+  };
 }
 
-export async function getOAuthConfig(): Promise<OAuthConfig> {
-  const res = await fetch(`${BASE}/user-cloud-provider/oauth/config`);
-  return await jsonOrThrow(res, 'getOAuthConfig') as OAuthConfig;
+// ── Anlegen ───────────────────────────────────────────────────────────────────
+
+function createWalletAccount(
+  provider: CloudProviderId,
+  label: string,
+  fullConfig: Record<string, unknown>,
+  quotaBytes: number | null,
+): CloudProviderAccount {
+  const id = `${ACCOUNT_PREFIX}${crypto.randomUUID()}`;
+  const config = stripProviderSecretFields(provider, fullConfig);
+  const rec = stampUpdatedAt<CloudIndexProviderAccountRecord>({
+    id,
+    updatedAt: '',
+    provider,
+    label,
+    config,
+    quotaBytes: quotaBytes ?? null,
+    lastTestAt: '',
+    lastTestOk: false,
+    createdAt: Date.now(),
+  });
+  // Non-secret Config in den P2P-Index, Geheimnis getrennt in den Geheimnis-Store —
+  // beides nur zwischen den eigenen Geräten, nie zum Server.
+  saveAndBroadcastRecord('providerAccountRef', rec, 'add');
+  setWalletAccountSecret(id, provider, fullConfig);
+  return toAccount(rec, [], 0);
 }
 
 export async function createNextcloudAccount(
-  signingKey: SigningKey,
-  owner: string,
+  _signingKey: SigningKey,
+  _owner: string,
   args: { label: string; url: string; username: string; password: string; quotaBytes?: number | null },
 ): Promise<CloudProviderAccount> {
-  const timestamp = Date.now();
-  const canonical = `cloud-provider-create|${owner}|nextcloud|${args.label}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-provider`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner,
-      provider: 'nextcloud',
-      label: args.label,
-      config: { url: args.url, username: args.username, password: args.password },
-      quota_bytes: args.quotaBytes ?? null,
-      signature,
-      timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'createNextcloudAccount') as { account: CloudProviderAccount };
-  return data.account;
+  void _signingKey; void _owner;
+  return createWalletAccount('nextcloud', args.label || 'NextCloud', {
+    url: args.url, username: args.username, password: args.password,
+  }, args.quotaBytes ?? null);
 }
 
-/**
- * 488a: Zugangsdaten-Anbieter (custom-s3 / webdav) zentral im Wallet
- * anlegen. Wie NextCloud geht die Config NICHT in den signierten Canonical —
- * sie enthält Secrets; der Identitäts-Header schützt sie. Server validiert die
- * Pflichtfelder je Provider und verschlüsselt die Config beim Speichern.
- */
 export async function createCredProviderAccount(
-  signingKey: SigningKey,
-  owner: string,
+  _signingKey: SigningKey,
+  _owner: string,
   provider: CredProviderId,
   args: { label: string; config: Record<string, unknown>; quotaBytes?: number | null },
 ): Promise<CloudProviderAccount> {
-  const timestamp = Date.now();
-  const canonical = `cloud-provider-create|${owner}|${provider}|${args.label}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-provider`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner,
-      provider,
-      label: args.label,
-      config: args.config,
-      quota_bytes: args.quotaBytes ?? null,
-      signature,
-      timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'createCredProviderAccount') as { account: CloudProviderAccount };
-  return data.account;
+  void _signingKey; void _owner;
+  return createWalletAccount(provider, args.label, args.config, args.quotaBytes ?? null);
 }
 
-export async function startOAuthFlow(
-  signingKey: SigningKey,
-  owner: string,
-  args: { provider: 'onedrive' | 'google-drive'; label: string; redirectUri: string },
-): Promise<{ state: string; authorize_url: string }> {
-  const timestamp = Date.now();
-  const canonical = `cloud-provider-oauth-start|${owner}|${args.provider}|${args.label}|${args.redirectUri}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-provider/oauth/start`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner,
-      provider: args.provider,
-      label: args.label,
-      redirect_uri: args.redirectUri,
-      signature,
-      timestamp,
-    }),
-  });
-  return await jsonOrThrow(res, 'startOAuthFlow') as { state: string; authorize_url: string };
-}
-
-export async function completeOAuthFlow(
-  signingKey: SigningKey,
-  owner: string,
-  args: { state: string; code: string; redirectUri: string },
-): Promise<CloudProviderAccount> {
-  const timestamp = Date.now();
-  const canonical = `cloud-provider-oauth-callback|${owner}|${args.state}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-provider/oauth/callback`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner,
-      state: args.state,
-      code: args.code,
-      redirect_uri: args.redirectUri,
-      signature,
-      timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'completeOAuthFlow') as { account: CloudProviderAccount };
-  return data.account;
-}
+// ── Verbindungstest (client-direkt gegen den Speicher) ────────────────────────
 
 export async function testProviderAccount(
-  signingKey: SigningKey,
-  owner: string,
+  _signingKey: SigningKey,
+  _owner: string,
   accountId: string,
 ): Promise<{ ok: boolean; detail?: string; last_test_at: string; quota_bytes?: number | null }> {
-  const timestamp = Date.now();
-  const canonical = `cloud-provider-test|${accountId}|${owner}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-provider/${encodeURIComponent(accountId)}/test`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, signature, timestamp }),
-  });
-  return await jsonOrThrow(res, 'testProviderAccount') as { ok: boolean; detail?: string; last_test_at: string; quota_bytes?: number | null };
+  void _signingKey; void _owner;
+  const rec = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
+  const lastTestAt = nowIso();
+  if (!rec) return { ok: false, detail: 'account_not_found', last_test_at: lastTestAt };
+
+  const config = { ...(rec.config || {}), ...(getWalletAccountSecret(accountId) ?? {}) };
+  let ok = false;
+  let detail: string | undefined;
+  const adapter = resolveStorageAdapter(rec.provider, config);
+  if (!adapter) {
+    detail = 'provider_not_directly_testable';
+  } else {
+    const testKey = `aregoland-conntest/${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      await adapter.putWhole(testKey, new Uint8Array([1]), 'application/octet-stream');
+      await adapter.delete(testKey);
+      ok = true;
+    } catch (err) {
+      detail = err instanceof Error ? err.message : String(err);
+    }
+  }
+  saveAndBroadcastRecord('providerAccountRef', stampUpdatedAt({
+    ...rec, lastTestAt, lastTestOk: ok,
+  }));
+  return { ok, detail, last_test_at: lastTestAt, quota_bytes: rec.quotaBytes ?? null };
 }
 
-/**
- * 488d: Gesamt-Kontingent eines Anbieters manuell setzen/korrigieren.
- * `quotaBytes = null` löscht den Wert (nächster Test darf ihn wieder beim
- * Anbieter abfragen). Canonical: `cloud-provider-update|<id>|<owner>|<quota ?? "">|<ts>`.
- */
+// ── Kontingent setzen / Konto löschen ─────────────────────────────────────────
+
 export async function updateProviderQuota(
-  signingKey: SigningKey,
-  owner: string,
+  _signingKey: SigningKey,
+  _owner: string,
   accountId: string,
   quotaBytes: number | null,
 ): Promise<{ ok: boolean; quota_bytes: number | null }> {
-  const timestamp = Date.now();
+  void _signingKey; void _owner;
+  const rec = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
+  if (!rec) return { ok: false, quota_bytes: null };
   const normalized = (typeof quotaBytes === 'number' && quotaBytes > 0) ? Math.round(quotaBytes) : null;
-  const canonical = `cloud-provider-update|${accountId}|${owner}|${normalized ?? ''}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-provider/${encodeURIComponent(accountId)}`, {
-    method: 'PATCH',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, quota_bytes: normalized, signature, timestamp }),
-  });
-  return await jsonOrThrow(res, 'updateProviderQuota') as { ok: boolean; quota_bytes: number | null };
+  saveAndBroadcastRecord('providerAccountRef', stampUpdatedAt({ ...rec, quotaBytes: normalized }));
+  return { ok: true, quota_bytes: normalized };
 }
 
 export async function deleteProviderAccount(
-  signingKey: SigningKey,
-  owner: string,
+  _signingKey: SigningKey,
+  _owner: string,
   accountId: string,
 ): Promise<void> {
-  const timestamp = Date.now();
-  const canonical = `cloud-provider-delete|${accountId}|${owner}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-provider/${encodeURIComponent(accountId)}`, {
-    method: 'DELETE',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, signature, timestamp }),
-  });
-  await jsonOrThrow(res, 'deleteProviderAccount');
-}
-
-// ── OAuth-State-Cache im localStorage ──────────────────────────────────────
-//
-// Beim OAuth-Redirect zu Microsoft/Google geben wir der SPA den `state`-Token
-// mit. Nach dem Callback (Browser kommt mit `?code=...&state=...` zurück)
-// müssen wir wissen, welcher Provider/Label/Owner zum State gehörte — der
-// Server kennt das, aber wir brauchen den Owner-Signing-Key, der nur im
-// Browser-Speicher lebt. Lösung: kleines Side-Cache pro state-Token.
-const PENDING_KEY = 'aregoland.cloudOAuth.pending.v1';
-
-export interface PendingOAuth {
-  state: string;
-  provider: 'onedrive' | 'google-drive';
-  label: string;
-  owner: string;
-  redirectUri: string;
-  createdAt: number;
-}
-
-export function rememberPendingOAuth(pending: PendingOAuth): void {
-  localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
-}
-
-export function consumePendingOAuth(state: string): PendingOAuth | null {
-  const raw = localStorage.getItem(PENDING_KEY);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as PendingOAuth;
-    if (parsed.state !== state) return null;
-    localStorage.removeItem(PENDING_KEY);
-    return parsed;
-  } catch {
-    return null;
-  }
+  void _signingKey; void _owner;
+  removeAndBroadcastRecord('providerAccountRef', accountId);
+  removeWalletAccountSecret(accountId);
 }

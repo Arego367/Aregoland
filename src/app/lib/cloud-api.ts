@@ -43,6 +43,7 @@ import {
   readFolderProviderSecrets,
   folderProviderSecretId,
   getFolderProviderSecret,
+  getWalletAccountSecret,
   FOLDER_PROVIDER_SECRET_FIELDS,
 } from '@/app/lib/cloud-folder-secret-sync';
 // 524ay Wiring — Datei-Bytes wandern direkt Gerät↔Speicher (kein Server-Byte-
@@ -1093,9 +1094,23 @@ function buildFolderDirectAdapter(folderId: string, position: number, provider: 
     const ref = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', `${fid}:${position}`);
     if (!ref) continue;
     const baseConfig = (ref.config && typeof ref.config === 'object') ? (ref.config as Record<string, unknown>) : {};
-    const secrets = getFolderProviderSecret(fid, position) ?? {};
+    // 548g: Verweist die Position auf ein zentrales Wallet-Konto (`account_id`),
+    // wird die Adapter-Config aus dem Konto hydratisiert — non-secret Config aus
+    // dem providerAccountRef-Index, Geheimnis aus dem Wallet-Konten-Store. Sonst
+    // (Inline-Cred, Bestand) zählt die Config + das Positions-Geheimnis direkt.
+    const accountId = typeof baseConfig.account_id === 'string' ? baseConfig.account_id : null;
+    let resolveProvider = provider;
+    let resolveConfig: Record<string, unknown>;
+    if (accountId) {
+      const acc = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
+      if (!acc) continue;
+      resolveProvider = acc.provider || provider;
+      resolveConfig = { ...(acc.config || {}), ...(getWalletAccountSecret(accountId) ?? {}) };
+    } else {
+      resolveConfig = { ...baseConfig, ...(getFolderProviderSecret(fid, position) ?? {}) };
+    }
     try {
-      const adapter = resolveStorageAdapter(provider, { ...baseConfig, ...secrets });
+      const adapter = resolveStorageAdapter(resolveProvider, resolveConfig);
       if (adapter) return adapter;
     } catch {
       // z.B. unvollständige S3-Config (Geheimnis noch nicht synct) → nächster Weg.

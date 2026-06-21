@@ -158,7 +158,9 @@ export function ProviderChainSheet({
 
   // 488c: Einen bereits zentral verbundenen Wallet-Anbieter dem Ordner
   // zuweisen — als `account_id`-Referenz, kein Neu-Eintrag pro Ordner. Der
-  // Chain-Resolver hydratisiert die Zugangsdaten serverseitig aus dem Wallet.
+  // client-seitige Chain-Resolver (`buildFolderDirectAdapter`, 548g)
+  // hydratisiert die Zugangsdaten aus dem lokalen Wallet-Konto (Index +
+  // Geheimnis-Store), kein Server.
   const assignAccount = useCallback((account: WalletAccountSummary) => {
     setEntries((prev) => prev.concat([{
       position: prev.length,

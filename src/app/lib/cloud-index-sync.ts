@@ -147,6 +147,18 @@ export interface CloudIndexProviderAccountRecord extends CloudIndexBase {
   provider: string;
   label?: string;
   config: Record<string, unknown>;
+  /**
+   * 548g — nur bei zentralen Wallet-Konten (`account:<uuid>`, NextCloud/Cred)
+   * gesetzt: Gesamt-Kontingent in Bytes (null/fehlt = unbekannt) und der letzte
+   * client-direkte Verbindungstest. Ordner-Ketten-Positionen (`folderId:pos`) und
+   * PKCE-Konten lassen diese Felder leer.
+   */
+  quotaBytes?: number | null;
+  lastTestAt?: string;
+  lastTestOk?: boolean;
+  /** 548g — Anlege-Zeitpunkt eines Wallet-Kontos (ms); bleibt stabil, während
+   *  `updatedAt` bei jedem Test/Kontingent-Update vorrückt. */
+  createdAt?: number;
 }
 
 export type CloudIndexRecord =

@@ -1,13 +1,15 @@
 /**
- * Aregoland — Cloud-Provider-Wallet-Sheet (Aufgabe 1224c, Card 10.4)
+ * Aregoland — Cloud-Provider-Wallet-Sheet (Card 10.4; client-direkt seit 548g)
  *
- * Verbundene Anbieter-Accounts pro Nutzer: OneDrive, Google Drive, NextCloud.
- * Liste mit Test-Knopf und Löschen, plus „Anbieter hinzufügen"-Pfad mit drei
- * Optionen — NextCloud inline (URL + Username + App-Password), OneDrive und
- * Google Drive per OAuth-Redirect.
+ * Verbundene Anbieter-Konten pro Nutzer: Google Drive, NextCloud, custom-s3,
+ * webdav. Liste mit Test-Knopf, Kontingent-Editor und Löschen, plus „Anbieter
+ * hinzufügen"-Pfad — NextCloud + Cred inline, Google Drive per client-seitigem
+ * PKCE-Login (`cloud-oauth-pkce.ts`). OneDrive ist zurückgezogen (kein MS-Konto,
+ * 524bk/524bq) — kein Knopf, kein „kommt später".
  *
- * Refresh-Token bleibt server-seitig. Hier laufen nur Metadaten + die
- * Redirect-URLs durch.
+ * Nichts läuft über den Server: Konten leben im lokalen Wolke-Index (non-secret)
+ * + Wallet-Konten-Geheimnis (P2P), der Verbindungstest geht client-direkt gegen
+ * den Speicher (`cloud-provider-api.ts`). Google-PKCE hält seine Tokens lokal.
  *
  * EAA: aria-Labels, focus-visible-Ringe, 44 px Touch-Ziele, Live-Region für
  * Status-Updates.
@@ -23,11 +25,10 @@ import {
 import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
-  consumePendingOAuth, createNextcloudAccount, createCredProviderAccount, deleteProviderAccount,
-  getOAuthConfig, CRED_PROVIDER_IDS,
-  listProviderAccounts, rememberPendingOAuth, startOAuthFlow, testProviderAccount,
-  completeOAuthFlow, updateProviderQuota,
-  type CloudProviderAccount, type CredProviderId, type OAuthConfig,
+  createNextcloudAccount, createCredProviderAccount, deleteProviderAccount,
+  CRED_PROVIDER_IDS,
+  listProviderAccounts, testProviderAccount, updateProviderQuota,
+  type CloudProviderAccount, type CredProviderId,
 } from '@/app/lib/cloud-provider-api';
 import {
   CredProviderFields, providerDisplayName, normalizeProviderConfig,
@@ -74,10 +75,6 @@ export function CloudProviderSettingsSheet({
   const { t } = useTranslation();
 
   const [accounts, setAccounts] = useState<CloudProviderAccount[]>([]);
-  // OAuth-Konfig (Aufgabe 1375): wenn der Server für OneDrive/Google Drive
-  // keine Client-ID hat, lehnt er /oauth/start mit 503 ab. Wir zeigen die
-  // Buttons dann als „Demnächst verfügbar" statt sie tot wirken zu lassen.
-  const [oauthConfig, setOauthConfig] = useState<OAuthConfig | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -87,7 +84,7 @@ export function CloudProviderSettingsSheet({
     | { kind: 'picking' }
     | { kind: 'nextcloud-form' }
     | { kind: 'cred-form'; provider: CredProviderId }
-    | { kind: 'oauth-busy'; provider: 'onedrive' | 'google-drive' };
+    | { kind: 'oauth-busy'; provider: 'google-drive' };
   const [addState, setAddState] = useState<AddState>({ kind: 'idle' });
 
   const reload = useCallback(async () => {
@@ -116,97 +113,40 @@ export function CloudProviderSettingsSheet({
     }
   }, [open, reload]);
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    getOAuthConfig()
-      .then((cfg) => { if (!cancelled) setOauthConfig(cfg); })
-      .catch(() => { if (!cancelled) setOauthConfig({ providers: { onedrive: false, 'google-drive': false } }); });
-    return () => { cancelled = true; };
-  }, [open]);
-
-  const onedriveReady = oauthConfig?.providers.onedrive ?? false;
   // 524a A4: Google Drive geht auf den client-seitigen PKCE-Weg, sobald eine
   // öffentliche Client-ID konfiguriert ist (VITE_GOOGLE_DRIVE_CLIENT_ID). Dann
-  // läuft der Login direkt mit Google, der Server kennt den Schlüssel nie. Ohne
-  // Client-ID fällt der Knopf auf den bisherigen Server-Weg zurück.
-  const gdrivePkceReady = isGoogleDrivePkceReady();
-  const gdriveReady = gdrivePkceReady || (oauthConfig?.providers['google-drive'] ?? false);
+  // läuft der Login direkt mit Google, der Server kennt den Schlüssel nie. Fehlt
+  // die Client-ID, ist der Google-Knopf inaktiv (kein toter Server-Weg).
+  const gdriveReady = isGoogleDrivePkceReady();
 
-  // OAuth-Callback-Behandlung: prüft die aktuelle URL auf einen Rückkehr-Code.
-  // Zwei Wege: (1) client-seitiges PKCE (Google Drive) — erkannt am lokal
-  // gemerkten `state` (Google verlangt eine query-freie Redirect-URI, daher
-  // KEIN `cloud_oauth`-Tag); (2) der bisherige Server-Weg (OneDrive) mit
-  // `?cloud_oauth=<provider>`. Läuft auch bei geschlossenem Sheet (das
-  // Component-Mounting in den Settings reicht).
+  // OAuth-Callback-Behandlung (nur client-seitiges PKCE für Google Drive): am
+  // lokal gemerkten `state` erkennbar (Google verlangt eine query-freie Redirect-
+  // URI). Der Tausch läuft direkt mit Google — kein Server, der refresh_token
+  // landet nur im lokalen Wolke-Index. Läuft auch bei geschlossenem Sheet.
   useEffect(() => {
     if (!owner) return;
     const params = new URLSearchParams(window.location.search);
-    const tag = params.get('cloud_oauth');
     const code = params.get('code');
     const state = params.get('state');
-    const err = params.get('error');
-
-    // (1) PKCE-Rückkehr (Google Drive, client-seitig): am gemerkten `state`
-    // erkennbar. Tausch direkt mit Google — der Server ist nicht beteiligt, der
-    // refresh_token landet nur im lokalen Wolke-Index.
-    if (code && state) {
-      const pkce = consumePendingPkce(state);
-      if (pkce) {
-        window.history.replaceState({}, '', window.location.pathname + window.location.hash);
-        if (pkce.owner !== owner) { setError('oauth_owner_mismatch'); return; }
-        (async () => {
-          try {
-            const tokens = await exchangeGoogleCode({
-              clientId: pkce.clientId, code, redirectUri: pkce.redirectUri, codeVerifier: pkce.codeVerifier,
-            });
-            saveLocalPkceAccount({ owner, label: pkce.label, tokens, clientId: pkce.clientId });
-            void reload();
-            setStatusNote(t('cloud.providers.accountAddedStatus', { provider: 'Google Drive' }));
-            onAccountsChanged?.();
-          } catch (errPkce) {
-            setError(errPkce instanceof Error ? errPkce.message : 'oauth_exchange_failed');
-          }
-        })();
-        return;
-      }
-    }
-
-    // (2) Server-Weg (OneDrive): braucht den `cloud_oauth`-Tag + signingKey.
-    if (!tag || !signingKey) return;
-    // Query-Params aus der URL putzen, damit ein Reload nicht doppelt verarbeitet.
-    const cleanedUrl = window.location.pathname + window.location.hash;
-    window.history.replaceState({}, '', cleanedUrl);
-    if (err) {
-      setError(`oauth-error: ${err}`);
-      return;
-    }
-    if (!code || !state) {
-      setError('oauth_missing_code_state');
-      return;
-    }
-    const pending = consumePendingOAuth(state);
-    if (!pending) {
-      setError('oauth_state_not_pending');
-      return;
-    }
-    if (pending.owner !== owner) {
-      setError('oauth_owner_mismatch');
-      return;
-    }
+    if (!code || !state) return;
+    const pkce = consumePendingPkce(state);
+    if (!pkce) return;
+    window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+    if (pkce.owner !== owner) { setError('oauth_owner_mismatch'); return; }
     (async () => {
       try {
-        const account = await completeOAuthFlow(signingKey, owner, {
-          state, code, redirectUri: pending.redirectUri,
+        const tokens = await exchangeGoogleCode({
+          clientId: pkce.clientId, code, redirectUri: pkce.redirectUri, codeVerifier: pkce.codeVerifier,
         });
-        setAccounts((prev) => prev.concat([account]));
-        setStatusNote(t('cloud.providers.accountAddedStatus', { provider: providerDisplayName(account.provider) }));
+        saveLocalPkceAccount({ owner, label: pkce.label, tokens, clientId: pkce.clientId });
+        void reload();
+        setStatusNote(t('cloud.providers.accountAddedStatus', { provider: 'Google Drive' }));
         onAccountsChanged?.();
-      } catch (errExchange) {
-        setError(errExchange instanceof Error ? errExchange.message : 'oauth_exchange_failed');
+      } catch (errPkce) {
+        setError(errPkce instanceof Error ? errPkce.message : 'oauth_exchange_failed');
       }
     })();
-  }, [owner, signingKey, onAccountsChanged, t, reload]);
+  }, [owner, onAccountsChanged, t, reload]);
 
   const handleTest = useCallback(async (accountId: string) => {
     // 524a A4: PKCE-Konten haben keine Server-Config zum Testen — der Direkt-
@@ -281,48 +221,31 @@ export function CloudProviderSettingsSheet({
     }
   }, [signingKey, owner, editingQuota]);
 
-  const handleStartOAuth = useCallback(async (provider: 'onedrive' | 'google-drive', label: string) => {
+  const handleStartGoogleDrive = useCallback(async (label: string) => {
     setError(null);
     // 524a A4: Google Drive geht client-seitig per PKCE — kein Server, kein
     // Geheimnis. Wir erzeugen verifier/challenge lokal, schicken nur die
     // Challenge mit zum Redirect und tauschen den Code nach der Rückkehr direkt
     // bei Google (siehe Callback-Handler).
     const clientId = getGoogleDriveClientId();
-    if (provider === 'google-drive' && clientId) {
-      setAddState({ kind: 'oauth-busy', provider });
-      try {
-        // Feste, query-freie Redirect-URI (Origin-Wurzel) — Google verlangt
-        // exakte Übereinstimmung mit einer registrierten Redirect-URI und lässt
-        // keine Query-Parameter zu. Die App nutzt Hash-Routing, lädt also an `/`;
-        // die Rückkehr wird über den gemerkten `state` erkannt, nicht über die URL.
-        const redirectUri = window.location.origin + '/';
-        const codeVerifier = generateCodeVerifier();
-        const codeChallenge = await deriveCodeChallenge(codeVerifier);
-        const state = generateState();
-        rememberPendingPkce({ state, provider: 'google-drive', label, owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
-        window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'oauth_start_failed');
-        setAddState({ kind: 'picking' });
-      }
-      return;
-    }
-    if (!signingKey) return;
-    setAddState({ kind: 'oauth-busy', provider });
+    if (!clientId) return;
+    setAddState({ kind: 'oauth-busy', provider: 'google-drive' });
     try {
-      const redirectUri = window.location.origin + window.location.pathname + '?cloud_oauth=' + encodeURIComponent(provider);
-      const data = await startOAuthFlow(signingKey, owner, { provider, label, redirectUri });
-      rememberPendingOAuth({
-        state: data.state, provider, label, owner, redirectUri, createdAt: Date.now(),
-      });
-      // Browser zum Anbieter schicken. Wenn der Anbieter zurück-redirected,
-      // erkennt der useEffect oben den Code und vervollständigt den Account.
-      window.location.href = data.authorize_url;
+      // Feste, query-freie Redirect-URI (Origin-Wurzel) — Google verlangt exakte
+      // Übereinstimmung mit einer registrierten Redirect-URI und lässt keine
+      // Query-Parameter zu. Die App nutzt Hash-Routing, lädt also an `/`; die
+      // Rückkehr wird über den gemerkten `state` erkannt, nicht über die URL.
+      const redirectUri = window.location.origin + '/';
+      const codeVerifier = generateCodeVerifier();
+      const codeChallenge = await deriveCodeChallenge(codeVerifier);
+      const state = generateState();
+      rememberPendingPkce({ state, provider: 'google-drive', label, owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
+      window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'oauth_start_failed');
       setAddState({ kind: 'picking' });
     }
-  }, [signingKey, owner]);
+  }, [owner]);
 
   // NextCloud-Inline-Form-State (lokal, weil leichtgewichtig)
   const [ncLabel, setNcLabel] = useState('');
@@ -628,34 +551,16 @@ export function CloudProviderSettingsSheet({
             <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4">
               <div className="text-sm text-gray-400 mb-2">{t('cloud.providers.pickProvider')}</div>
               <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleStartOAuth('onedrive', 'OneDrive')}
-                  disabled={!signingKey || !onedriveReady}
-                  className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
-                >
-                  <ExternalLink size={16} aria-hidden="true" />
-                  <span>OneDrive {accountsByProvider.onedrive?.length ? `(${accountsByProvider.onedrive.length})` : ''}</span>
-                  {!onedriveReady ? (
-                    <span className="ms-auto text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
-                      {t('cloud.firstSetup.comingSoon')}
-                    </span>
-                  ) : null}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStartOAuth('google-drive', 'Google Drive')}
-                  disabled={!signingKey || !gdriveReady}
-                  className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
-                >
-                  <ExternalLink size={16} aria-hidden="true" />
-                  <span>Google Drive {accountsByProvider['google-drive']?.length ? `(${accountsByProvider['google-drive'].length})` : ''}</span>
-                  {!gdriveReady ? (
-                    <span className="ms-auto text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
-                      {t('cloud.firstSetup.comingSoon')}
-                    </span>
-                  ) : null}
-                </button>
+                {gdriveReady ? (
+                  <button
+                    type="button"
+                    onClick={() => handleStartGoogleDrive('Google Drive')}
+                    className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                  >
+                    <ExternalLink size={16} aria-hidden="true" />
+                    <span>Google Drive {accountsByProvider['google-drive']?.length ? `(${accountsByProvider['google-drive'].length})` : ''}</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => setAddState({ kind: 'nextcloud-form' })}

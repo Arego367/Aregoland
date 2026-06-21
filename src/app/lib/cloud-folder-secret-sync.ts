@@ -52,11 +52,35 @@ export type FolderProviderSecretRecord = FolderProviderSecretSync;
  * (signaling-server/storage.js). Diese Felder sind die einzigen, die client-seitig
  * geheim gehalten werden müssen; alle anderen (endpoint/bucket/accessKey, url/
  * username, host/port/username/basePath) liegen im providerAccountRef-Index.
+ *
+ * 548g — `nextcloud` kommt hinzu: das zentrale Wallet-Konto (CloudProviderSettings)
+ * trägt ein App-Passwort. Es ist KEIN Ordner-Ketten-Provider (die Nutzer-Kette
+ * akzeptiert nur custom-s3/webdav/google-drive), also bleibt die Ordner-Kette von
+ * diesem Eintrag unberührt; er greift nur über die Wallet-Konten-Helfer unten.
  */
 export const FOLDER_PROVIDER_SECRET_FIELDS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'custom-s3': ['secretKey'],
   'webdav': ['password'],
+  'nextcloud': ['password'],
 });
+
+/**
+ * 548g — Non-Secret-Felder einer Provider-Config (alle Secret-Felder raus). Spiegel
+ * der früheren Server-Maskierung, jetzt rein client-seitig: der Rest wandert in den
+ * providerAccountRef-Index (P2P), die Secrets bleiben hier im Geheimnis-Store.
+ */
+export function stripProviderSecretFields(
+  provider: string,
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const fields = FOLDER_PROVIDER_SECRET_FIELDS[provider];
+  if (!fields) return { ...config };
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(config)) {
+    if (!fields.includes(k)) out[k] = v;
+  }
+  return out;
+}
 
 // ── Helfer ───────────────────────────────────────────────────────────────────
 
@@ -210,6 +234,48 @@ export function pruneFolderProviderSecrets(folderId: string, keepIds: Set<string
       removeFolderProviderSecret(rec.folderId, rec.position);
     }
   }
+}
+
+// ── Wallet-Konten-Geheimnisse (548g) ──────────────────────────────────────────
+//
+// Die zentralen Wallet-Konten (NextCloud / custom-s3 / webdav, id-Namensraum
+// `account:<uuid>`) halten ihr Geheimnis im SELBEN Store wie die Ordner-Ketten-
+// Positionen — gleiche LWW-/Tombstone-/Snapshot-Mechanik, nur mit der Konto-id als
+// Schlüssel (folderId = accountId, position 0). So gilt die eiserne Regel ohne
+// Sonderweg: das Geheimnis liegt nur lokal und synct nur P2P E2E zwischen den
+// eigenen Geräten, NIE über den Server. (Der Google-Drive-PKCE-Weg hält seinen
+// refresh_token weiter in `providerAccountRef.config` — unberührt.)
+
+/** Trägt das Geheimnis eines Wallet-Kontos lokal ein + verteilt es P2P E2E. */
+export function setWalletAccountSecret(
+  accountId: string,
+  provider: string,
+  config: Record<string, unknown> | null | undefined,
+): void {
+  const secrets = extractProviderSecrets(provider, config);
+  if (!secrets) return;
+  const record: FolderProviderSecretRecord = {
+    id: accountId,
+    folderId: accountId,
+    position: 0,
+    provider,
+    secrets,
+    updatedAt: nowIso(),
+  };
+  internalSave(record);
+  broadcast({ type: "folder_provider_secret_upsert", record, ts: nowIso() });
+}
+
+/** Die geheimen Felder eines Wallet-Kontos, oder `null`. */
+export function getWalletAccountSecret(accountId: string): Record<string, unknown> | null {
+  const rec = safeRead().find((r) => r.id === accountId);
+  return rec ? rec.secrets : null;
+}
+
+/** Entfernt das Geheimnis eines Wallet-Kontos lokal + broadcastet die Löschung. */
+export function removeWalletAccountSecret(accountId: string): void {
+  internalRemove(accountId);
+  broadcast({ type: "folder_provider_secret_remove", id: accountId, ts: nowIso() });
 }
 
 // ── Snapshot-Bau (Antwort auf request_snapshot) ───────────────────────────────

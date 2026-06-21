@@ -16,17 +16,13 @@
  *
  * EAA: aria-Labels, Focus-Ringe, 44 px Touch-Ziele, klare Sprache.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CenteredDialog, DialogTitle, DialogDescription } from '@/app/components/ui/AppDialog';
 import {
   ChevronLeft, Cloud, ExternalLink, HardDrive, Loader2, Monitor, Server, X,
 } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
-import {
-  getOAuthConfig, rememberPendingOAuth, startOAuthFlow,
-  type OAuthConfig,
-} from '@/app/lib/cloud-provider-api';
 import {
   isGoogleDrivePkceReady, getGoogleDriveClientId,
   generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl,
@@ -89,25 +85,12 @@ export function CloudFirstSetupWizard({
   const { t } = useTranslation();
   const [step, setStep] = useState<WizardStep>('pick');
   const [error, setError] = useState<string | null>(null);
-  // OAuth-Konfig vom Server — solange `ONEDRIVE_CLIENT_ID` und
-  // `GDRIVE_CLIENT_ID` nicht gesetzt sind, lehnt der Server den OAuth-Start
-  // mit 503 ab. Der Wizard markiert solche Knöpfe als „Demnächst verfügbar"
-  // statt sie tot wirken zu lassen (Aufgabe 1375).
-  const [oauthConfig, setOauthConfig] = useState<OAuthConfig | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    getOAuthConfig()
-      .then((cfg) => { if (!cancelled) setOauthConfig(cfg); })
-      .catch(() => { if (!cancelled) setOauthConfig({ providers: { onedrive: false, 'google-drive': false } }); });
-    return () => { cancelled = true; };
-  }, [open]);
-
-  const onedriveReady = oauthConfig?.providers.onedrive ?? false;
   // 524a A4: Google Drive geht client-seitig per PKCE, sobald eine öffentliche
-  // Client-ID konfiguriert ist — dann unabhängig vom Server-OAuth-Status.
-  const gdriveReady = isGoogleDrivePkceReady() || (oauthConfig?.providers['google-drive'] ?? false);
+  // Client-ID konfiguriert ist (`VITE_GOOGLE_DRIVE_CLIENT_ID`). Fehlt sie, ist
+  // der Knopf inaktiv (kein toter Server-Weg — A6b 548g). OneDrive ist
+  // zurückgezogen (kein MS-Konto, kein Direkt-Weg — 524bk/524bq).
+  const gdriveReady = isGoogleDrivePkceReady();
 
   // Schließen = Flag setzen. Der Nutzer hat den Wizard gesehen, egal ob er
   // einen Pfad gewählt oder mit X abgebrochen hat — beim nächsten Öffnen
@@ -135,51 +118,30 @@ export function CloudFirstSetupWizard({
     onClose();
   }, [owner, onClose]);
 
-  const handleOAuth = useCallback(async (provider: 'onedrive' | 'google-drive') => {
+  const handleGoogleDrive = useCallback(async () => {
     if (!owner) return;
     setError(null);
     // 524a A4: Google Drive client-seitig per PKCE — kein Server, kein
     // Geheimnis. Die Rückkehr verarbeitet die globale Callback-Logik in
     // CloudProviderSettingsSheet (über den gemerkten `state`).
     const clientId = getGoogleDriveClientId();
-    if (provider === 'google-drive' && clientId) {
-      setStep('busy');
-      try {
-        // Feste, query-freie Redirect-URI (Origin-Wurzel) — exakte Übereinstimmung
-        // mit der bei Google registrierten Redirect-URI; Hash-Routing lädt an `/`.
-        const redirectUri = window.location.origin + '/';
-        const codeVerifier = generateCodeVerifier();
-        const codeChallenge = await deriveCodeChallenge(codeVerifier);
-        const state = generateState();
-        rememberPendingPkce({ state, provider: 'google-drive', label: 'Google Drive', owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
-        markFirstSetupDone(owner);
-        window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : t('cloud.firstSetup.oauthStartFailed'));
-        setStep('pick');
-      }
-      return;
-    }
-    if (!signingKey) return;
+    if (!clientId) return;
     setStep('busy');
     try {
-      const label = provider === 'onedrive' ? 'OneDrive' : 'Google Drive';
-      const redirectUri = window.location.origin + window.location.pathname
-        + '?cloud_oauth=' + encodeURIComponent(provider);
-      const data = await startOAuthFlow(signingKey, owner, { provider, label, redirectUri });
-      rememberPendingOAuth({
-        state: data.state, provider, label, owner, redirectUri, createdAt: Date.now(),
-      });
-      // Flag setzen, bevor wir die SPA verlassen. Beim Zurück-Redirect vom
-      // Anbieter (siehe CloudProviderSettingsSheet useEffect) ist der Wizard
-      // dann nicht mehr im Weg.
+      // Feste, query-freie Redirect-URI (Origin-Wurzel) — exakte Übereinstimmung
+      // mit der bei Google registrierten Redirect-URI; Hash-Routing lädt an `/`.
+      const redirectUri = window.location.origin + '/';
+      const codeVerifier = generateCodeVerifier();
+      const codeChallenge = await deriveCodeChallenge(codeVerifier);
+      const state = generateState();
+      rememberPendingPkce({ state, provider: 'google-drive', label: 'Google Drive', owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
       markFirstSetupDone(owner);
-      window.location.href = data.authorize_url;
+      window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
     } catch (err) {
       setError(err instanceof Error ? err.message : t('cloud.firstSetup.oauthStartFailed'));
       setStep('pick');
     }
-  }, [signingKey, owner, t]);
+  }, [owner, t]);
 
   const handleOwnServer = useCallback(() => {
     setError(null);
@@ -226,24 +188,15 @@ export function CloudFirstSetupWizard({
                   hint={t('cloud.firstSetup.pcHint')}
                   onClick={handlePc}
                 />
-                <PathButton
-                  icon={<Cloud size={24} aria-hidden="true" className="text-blue-400" />}
-                  title={t('cloud.firstSetup.onedriveChoice')}
-                  hint={t('cloud.firstSetup.onedriveHint')}
-                  onClick={() => void handleOAuth('onedrive')}
-                  disabled={!signingKey || !onedriveReady}
-                  comingSoon={!onedriveReady}
-                  comingSoonLabel={t('cloud.firstSetup.comingSoon')}
-                />
-                <PathButton
-                  icon={<Cloud size={24} aria-hidden="true" className="text-amber-400" />}
-                  title={t('cloud.firstSetup.gdriveChoice')}
-                  hint={t('cloud.firstSetup.gdriveHint')}
-                  onClick={() => void handleOAuth('google-drive')}
-                  disabled={!signingKey || !gdriveReady}
-                  comingSoon={!gdriveReady}
-                  comingSoonLabel={t('cloud.firstSetup.comingSoon')}
-                />
+                {gdriveReady ? (
+                  <PathButton
+                    icon={<Cloud size={24} aria-hidden="true" className="text-amber-400" />}
+                    title={t('cloud.firstSetup.gdriveChoice')}
+                    hint={t('cloud.firstSetup.gdriveHint')}
+                    onClick={() => void handleGoogleDrive()}
+                    disabled={!signingKey}
+                  />
+                ) : null}
                 <PathButton
                   icon={<Server size={24} aria-hidden="true" className="text-purple-400" />}
                   title={t('cloud.firstSetup.ownServerChoice')}
