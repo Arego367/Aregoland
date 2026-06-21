@@ -235,6 +235,16 @@ interface Conn {
   handshakeAt?: number;
   /** Ephemeres ECDH-Schluesselpaar — transient, lebt nur bis answer eintrifft. */
   _ephKP?: CryptoKeyPair | null;
+  /** 538: Trickle-ICE-Puffer. Über das Signaling getrickelte ICE-Kandidaten der
+   *  Gegenseite treffen oft ein, BEVOR die lokale RTCPeerConnection existiert oder
+   *  ihre Remote-Description gesetzt ist (der Aufbau wartet u.a. auf den
+   *  /turn-credentials-Fetch). addIceCandidate würde dann werfen und der Kandidat
+   *  wäre verloren — auf Loopback unkritisch (nur Host-Kandidaten, sofort da),
+   *  cross-Netz fatal: die spät getrickelten TURN-Relay-Kandidaten sind die
+   *  EINZIGEN, die durch beide NATs kommen. Gehen sie verloren, findet ICE nie
+   *  einen Pfad → 20s-Timeout → „Empfänger konnte nicht erreicht werden". Daher
+   *  hier zwischenpuffern und nach setRemoteDescription nachschieben. */
+  pendingIce?: RTCIceCandidateInit[];
   /** WebRTC-Rolle dieses Handshakes — der Initiator baut die X3DH-Session aus
    *  dem live empfangenen Peer-Bundle auf (379e). */
   isInitiator?: boolean;
@@ -1797,11 +1807,16 @@ export class P2PManager {
               peerPub,
             );
             await c.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
+            // 538: vor der Answer getrickelte Kandidaten jetzt nachschieben.
+            await this.flushPendingIce(c);
           } catch { /* ignorieren */ }
         }
 
-        if (msg.type === 'ice' && c.pc) {
-          try { await c.pc.addIceCandidate(msg.candidate); } catch { /* ok */ }
+        if (msg.type === 'ice') {
+          // 538: c.pc kann noch fehlen / ohne Remote-Description sein → puffern
+          // statt verwerfen (sonst gehen cross-Netz die TURN-Relay-Kandidaten
+          // verloren).
+          await this.addOrQueueIce(c, msg.candidate);
         }
 
         if (msg.type === 'peer_left') {
@@ -1858,6 +1873,32 @@ export class P2PManager {
    * Generiert pro Handshake neue ephemere ECDH-Keys → Forward Secrecy.
    * Versucht X3DH wenn Signal Store + Peer-ID verfügbar.
    */
+  /**
+   * 538: Eingehenden ICE-Kandidaten der Gegenseite verarbeiten. Solange die lokale
+   * RTCPeerConnection noch keine Remote-Description hat (oder noch gar nicht
+   * existiert), wirft addIceCandidate — der Kandidat wird stattdessen gepuffert und
+   * von flushPendingIce() nach setRemoteDescription nachgeschoben. Sonst direkt
+   * hinzufügen.
+   */
+  private async addOrQueueIce(c: Conn, candidate: RTCIceCandidateInit): Promise<void> {
+    if (c.pc && c.pc.remoteDescription) {
+      try { await c.pc.addIceCandidate(candidate); } catch { /* ok */ }
+      return;
+    }
+    (c.pendingIce ??= []).push(candidate);
+  }
+
+  /** 538: Gepufferte ICE-Kandidaten nachschieben, sobald die Remote-Description
+   *  steht. */
+  private async flushPendingIce(c: Conn): Promise<void> {
+    const queued = c.pendingIce;
+    if (!queued || !queued.length || !c.pc) return;
+    c.pendingIce = [];
+    for (const candidate of queued) {
+      try { await c.pc.addIceCandidate(candidate); } catch { /* ok */ }
+    }
+  }
+
   private async startWebRTC(c: Conn, isInitiator: boolean, offerMsg?: any) {
     // Alter PC aufräumen
     this.teardownPeer(c);
@@ -1943,6 +1984,8 @@ export class P2PManager {
       const peerPub = await importECDHPublicKey(offerMsg.ek);
       c.sessionKey = await deriveSessionKey(ephKP.privateKey, peerPub);
       await pc.setRemoteDescription({ type: 'offer', sdp: offerMsg.sdp });
+      // 538: vor dem Offer getrickelte Kandidaten jetzt nachschieben.
+      await this.flushPendingIce(c);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       c.ws?.send(JSON.stringify({
@@ -2446,5 +2489,6 @@ export class P2PManager {
     c.pc = null;
     c.sessionKey = null;
     c._ephKP = null;
+    c.pendingIce = []; // 538: Trickle-ICE-Puffer für den nächsten Handshake leeren
   }
 }

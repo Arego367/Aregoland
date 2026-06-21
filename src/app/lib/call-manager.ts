@@ -278,11 +278,8 @@ export class CallManager {
       await pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp! });
       console.log('[CallManager] Offer gesetzt — signalingState:', pc.signalingState);
 
-      // Gepufferte ICE-Kandidaten anwenden
-      for (const candidate of this.pendingIceCandidates) {
-        try { await pc.addIceCandidate(candidate); } catch { /* ok */ }
-      }
-      this.pendingIceCandidates = [];
+      // 538: vor dem Offer getrickelte Kandidaten jetzt nachschieben.
+      await this.flushPendingIce();
 
       // 30s Timeout: wenn nicht angenommen → beenden
       this.startRingTimeout();
@@ -352,6 +349,8 @@ export class CallManager {
       try {
         console.log('[CallManager] Answer empfangen — SDP:', signal.sdp?.length, 'chars');
         await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
+        // 538: vor der Answer getrickelte Kandidaten der Gegenseite nachschieben.
+        await this.flushPendingIce();
         this.setState('connecting');
         this.startConnectTimeout();
       } catch (err) {
@@ -378,8 +377,13 @@ export class CallManager {
   private async handleIce(signal: CallSignal): Promise<void> {
     if (!signal.candidate) return;
 
-    // Wenn PC noch nicht existiert (ICE vor Offer) → puffern
-    if (!this.pc) {
+    // 538: Puffern, solange die Remote-Description noch fehlt — nicht nur wenn der
+    // PC ganz fehlt. Auf der Anrufer-Seite existiert der PC schon (Offer gesendet),
+    // aber die Remote-Description steht erst mit der Answer; die davor getrickelten
+    // ICE-Kandidaten der Gegenseite würden sonst werfen und verloren gehen. Cross-
+    // Netz sind genau das die TURN-Relay-Kandidaten, ohne die kein Pfad zustande
+    // kommt → Anruf hängt im Aufbau.
+    if (!this.pc || !this.pc.remoteDescription) {
       this.pendingIceCandidates.push(signal.candidate);
       return;
     }
@@ -388,6 +392,19 @@ export class CallManager {
       await this.pc.addIceCandidate(signal.candidate);
     } catch (err) {
       console.warn('[CallManager] ICE Candidate Fehler:', err);
+    }
+  }
+
+  /** 538: Gepufferte ICE-Kandidaten nachschieben, sobald die Remote-Description
+   *  steht (Offer- wie Answer-Seite). */
+  private async flushPendingIce(): Promise<void> {
+    if (!this.pc || !this.pendingIceCandidates.length) return;
+    const queued = this.pendingIceCandidates;
+    this.pendingIceCandidates = [];
+    for (const candidate of queued) {
+      try { await this.pc.addIceCandidate(candidate); } catch (err) {
+        console.warn('[CallManager] ICE Candidate Fehler (flush):', err);
+      }
     }
   }
 
