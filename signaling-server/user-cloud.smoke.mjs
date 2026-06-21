@@ -603,7 +603,7 @@ async function run() {
   // baut ad-hoc einen Adapter. Mit leerer Config (alle drei Provider) muss
   // das Ergebnis `{ ok: false }` sein (Null-Adapter testConnection→false),
   // und mit unbekanntem Provider 400.
-  for (const prov of ['custom-s3', 'webdav', 'sftp']) {
+  for (const prov of ['custom-s3', 'webdav']) {
     const tts = Date.now();
     const tcanon = `cloud-test-connection|${OWNER}|${prov}|${tts}`;
     const tsig = await signCanonical(ownerIdentity.privateKey, tcanon);

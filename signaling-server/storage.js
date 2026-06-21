@@ -75,10 +75,15 @@ export const KNOWN_STORAGE_PROVIDERS = Object.freeze([
 // Validierung lehnt ihn jetzt ab. Bestehende Top-Ordner mit `aregoland-
 // hetzner` in der Chain laufen unverändert weiter — die Validierung greift
 // erst beim nächsten PUT.
+// **524bq (Juni 2026):** `sftp` wurde aus der Endkunden-Auswahl entfernt
+// (Aras-Entscheidung: SFTP erstmal weglassen, keine Hinweise in der App). SFTP
+// braucht für den Direkt-Transfer einen geprüften SSH-Baustein, den wir nicht
+// selbst nachbauen — also vorerst gar nicht anbieten. Der Adapter bleibt wie bei
+// `aregoland-hetzner` server-intern in `KNOWN_STORAGE_PROVIDERS` und fällt mit
+// dem Server-Byte-Proxy (A6b/524ak, samt `ssh2-sftp-client`/524j) ganz weg.
 export const ACCEPTED_STORAGE_PROVIDERS = Object.freeze([
   'custom-s3',
   'webdav',
-  'sftp',
   'onedrive',
   'google-drive',
   'nextcloud',

@@ -56,7 +56,6 @@ export type FolderProviderSecretRecord = FolderProviderSecretSync;
 export const FOLDER_PROVIDER_SECRET_FIELDS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'custom-s3': ['secretKey'],
   'webdav': ['password'],
-  'sftp': ['password', 'privateKey', 'passphrase'],
 });
 
 // ── Helfer ───────────────────────────────────────────────────────────────────

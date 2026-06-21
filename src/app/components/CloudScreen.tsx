@@ -948,8 +948,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, [owner, t]);
 
   // 1227e: „Eigener Server"-Pfad aus dem Wizard. Legt einen ersten Top-Ordner
-  // an und öffnet die Anbieter-Liste darauf — der Nutzer wählt dort S3,
-  // WebDAV oder SFTP (Card 10.4 Protokoll-Adapter aus 1224d).
+  // an und öffnet die Anbieter-Liste darauf — der Nutzer wählt dort S3 oder
+  // WebDAV (Card 10.4 Protokoll-Adapter aus 1224d).
   const handleWizardOwnServer = useCallback(async () => {
     if (!signingKey || !owner) return;
     setBusy('first-setup-own-server');

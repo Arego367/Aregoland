@@ -30,8 +30,8 @@
  *     der Pfad, den Aras (beide Geräte nativ) nutzt.
  *   • Reiner BROWSER: nur `fetch`, das der CORS-Policy unterliegt — der Bucket
  *     braucht dann eine CORS-Freigabe für die App-Herkunft. Das ist der Randfall.
- * WebDAV und SFTP sind weiter nicht angebunden (eigenes Protokoll, kein SigV4) und
- * werfen einen klaren {@link BackupTransferUnavailableError}. So baut der
+ * WebDAV ist weiter nicht angebunden (eigenes Protokoll, kein SigV4) und
+ * wirft einen klaren {@link BackupTransferUnavailableError}. So baut der
  * Sicherungs-Motor (486c) auf einer ehrlichen Grundlage auf und die UI kann
  * unpassende Anbieter aussperren.
  *
@@ -43,7 +43,7 @@ import type { BackupCloudAccessSync } from '@/app/lib/device-sync';
 import { getBackupCloudAccess } from '@/app/lib/cloud-access-sync';
 import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
 
-/** Anbieter ist gültig, aber auf dieser Plattform nicht direkt erreichbar (z.B. WebDAV/SFTP im Browser). */
+/** Anbieter ist gültig, aber auf dieser Plattform nicht direkt erreichbar (z.B. WebDAV im Browser). */
 export class BackupTransferUnavailableError extends Error {
   constructor(message: string) {
     super(message);
@@ -465,14 +465,14 @@ async function s3Delete(cfg: S3Config, key: string, now: Date): Promise<void> {
 // ── Anbieter-Dispatch ─────────────────────────────────────────────────────────
 
 const S3_PROVIDERS = new Set(['custom-s3', 's3']);
-const NATIVE_ONLY_PROVIDERS = new Set(['webdav', 'sftp']);
+const NATIVE_ONLY_PROVIDERS = new Set(['webdav']);
 
 function ensureSupported(provider: string): void {
   if (S3_PROVIDERS.has(provider)) return;
   if (NATIVE_ONLY_PROVIDERS.has(provider)) {
-    // WebDAV/SFTP: kein Browser-Direktweg (CORS / kein SFTP im Browser). Der
-    // native Pfad (Tauri/Capacitor) ist noch nicht verdrahtet — bis dahin ehrlich
-    // sperren, statt einen stillen Fehlschlag vorzutäuschen.
+    // WebDAV: kein Browser-Direktweg (CORS). Der native Pfad (Tauri) ist noch
+    // nicht verdrahtet — bis dahin ehrlich sperren, statt einen stillen
+    // Fehlschlag vorzutäuschen.
     throw new BackupTransferUnavailableError(`backup_transfer_provider_native_required:${provider}`);
   }
   throw new BackupTransferUnavailableError(`backup_transfer_provider_unsupported:${provider}`);

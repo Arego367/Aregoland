@@ -1,7 +1,7 @@
 /**
  * Aregoland — Geteilte Eingabe-Felder für Zugangsdaten-Anbieter (Aufgabe 488a)
  *
- * custom-s3, generisches WebDAV und SFTP brauchen anbieter-spezifische Felder.
+ * custom-s3 und generisches WebDAV brauchen anbieter-spezifische Felder.
  * Damit der Ordner-Ketten-Editor (`ProviderChainSheet`) und die zentrale
  * „Verbundene Anbieter"-Verwaltung (`CloudProviderSettingsSheet`) exakt
  * dieselben Felder zeigen, liegen sie hier als ein Baustein. Validierung lebt
@@ -26,8 +26,6 @@ export function providerDisplayName(provider: string): string {
       return 'NextCloud';
     case 'webdav':
       return 'WebDAV';
-    case 'sftp':
-      return 'SFTP';
     case 'aregoland-desktop':
       return 'Aregoland-Desktop';
     default:
@@ -141,13 +139,11 @@ interface CredProviderFieldsProps {
 }
 
 /**
- * Rendert die anbieter-spezifischen Eingabe-Felder für custom-s3 / webdav /
- * sftp. `local` ist die aktuelle Config, `set(key, value)` schreibt ein Feld.
+ * Rendert die anbieter-spezifischen Eingabe-Felder für custom-s3 / webdav.
+ * `local` ist die aktuelle Config, `set(key, value)` schreibt ein Feld.
  */
 export function CredProviderFields({ provider, local, set, showLabel = true }: CredProviderFieldsProps) {
   const { t } = useTranslation();
-  // SFTP: Mode-Toggle (Password vs. Public-Key)
-  const sftpMode = (local.privateKey && !local.password) ? 'key' : 'password';
 
   return (
     <>
@@ -198,58 +194,6 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
           <Field label={t('cloud.providers.setup.webdav.password')}>
             <input aria-label={t('cloud.providers.setup.webdav.passwordPlaceholder')} type="password" value={String(local.password || '')} onChange={(e) => set('password', e.target.value)}
               placeholder={t('cloud.providers.setup.webdav.passwordPlaceholder')} className={INPUT_CLASS} />
-          </Field>
-        </>
-      ) : null}
-
-      {provider === 'sftp' ? (
-        <>
-          <Field label={t('cloud.providers.setup.sftp.host')}>
-            <input aria-label={t('cloud.providers.setup.sftp.hostPlaceholder')} type="text" value={String(local.host || '')} onChange={(e) => set('host', e.target.value)}
-              placeholder={t('cloud.providers.setup.sftp.hostPlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <Field label={t('cloud.providers.setup.sftp.port')}>
-            <input aria-label={t('cloud.providers.setup.sftp.portPlaceholder')} type="number" min={1} max={65535} value={String(local.port || '')} onChange={(e) => set('port', e.target.value ? Number(e.target.value) : '')}
-              placeholder={t('cloud.providers.setup.sftp.portPlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <Field label={t('cloud.providers.setup.sftp.username')}>
-            <input aria-label={t('cloud.providers.setup.sftp.usernamePlaceholder')} type="text" value={String(local.username || '')} onChange={(e) => set('username', e.target.value)}
-              placeholder={t('cloud.providers.setup.sftp.usernamePlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <fieldset className="space-y-2">
-            <legend className="text-xs text-gray-400">{t('cloud.providers.setup.sftp.authMode')}</legend>
-            <label className="flex items-center gap-2 text-sm text-gray-300">
-              <input type="radio" name="sftp-auth" checked={sftpMode === 'password'}
-                onChange={() => { set('privateKey', ''); set('passphrase', ''); }} />
-              {t('cloud.providers.setup.sftp.authModePassword')}
-            </label>
-            <label className="flex items-center gap-2 text-sm text-gray-300">
-              <input type="radio" name="sftp-auth" checked={sftpMode === 'key'}
-                onChange={() => { set('password', ''); }} />
-              {t('cloud.providers.setup.sftp.authModeKey')}
-            </label>
-          </fieldset>
-          {sftpMode === 'password' ? (
-            <Field label={t('cloud.providers.setup.sftp.password')}>
-              <input aria-label={t('cloud.providers.setup.sftp.passwordPlaceholder')} type="password" value={String(local.password || '')} onChange={(e) => set('password', e.target.value)}
-                placeholder={t('cloud.providers.setup.sftp.passwordPlaceholder')} className={INPUT_CLASS} />
-            </Field>
-          ) : (
-            <>
-              <Field label={t('cloud.providers.setup.sftp.privateKey')} help={t('cloud.providers.setup.sftp.privateKeyHelp')}>
-                <textarea aria-label={t('cloud.providers.setup.sftp.privateKeyPlaceholder')} value={String(local.privateKey || '')} onChange={(e) => set('privateKey', e.target.value)}
-                  placeholder={t('cloud.providers.setup.sftp.privateKeyPlaceholder')}
-                  rows={5} className={`${INPUT_CLASS} font-mono text-xs`} />
-              </Field>
-              <Field label={t('cloud.providers.setup.sftp.passphrase')}>
-                <input aria-label={t('cloud.providers.setup.sftp.passphrasePlaceholder')} type="password" value={String(local.passphrase || '')} onChange={(e) => set('passphrase', e.target.value)}
-                  placeholder={t('cloud.providers.setup.sftp.passphrasePlaceholder')} className={INPUT_CLASS} />
-              </Field>
-            </>
-          )}
-          <Field label={t('cloud.providers.setup.sftp.basePath')} help={t('cloud.providers.setup.sftp.basePathHelp')}>
-            <input aria-label={t('cloud.providers.setup.sftp.basePathPlaceholder')} type="text" value={String(local.basePath || '')} onChange={(e) => set('basePath', e.target.value)}
-              placeholder={t('cloud.providers.setup.sftp.basePathPlaceholder')} className={INPUT_CLASS} />
           </Field>
         </>
       ) : null}

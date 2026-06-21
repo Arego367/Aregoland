@@ -30,7 +30,6 @@ const expect = (label, actual, expected) => {
 const FIELDS = {
   'custom-s3': ['secretKey'],
   'webdav': ['password'],
-  'sftp': ['password', 'privateKey', 'passphrase'],
 };
 function extractProviderSecrets(provider, config) {
   const fields = FIELDS[provider];
@@ -48,9 +47,6 @@ expect('extract: s3 secretKey',
   extractProviderSecrets('custom-s3', { endpoint: 'e', accessKey: 'a', secretKey: 'S' }), { secretKey: 'S' });
 expect('extract: webdav password',
   extractProviderSecrets('webdav', { url: 'u', username: 'n', password: 'P' }), { password: 'P' });
-expect('extract: sftp alle Secret-Felder',
-  extractProviderSecrets('sftp', { host: 'h', username: 'n', password: 'P', privateKey: 'K', passphrase: 'X' }),
-  { password: 'P', privateKey: 'K', passphrase: 'X' });
 expect('extract: leeres Passwort -> null (behalten)',
   extractProviderSecrets('webdav', { url: 'u', username: 'n', password: '' }), null);
 expect('extract: kein Secret-Feld -> null',
@@ -121,7 +117,7 @@ function prune(store, folderId, keepIds, atMs) {
   const s = makeStore();
   save(s, mkRec('f1', 0, 'custom-s3', { secretKey: 'S0' }, '2026-06-20T10:00:00.000Z'));
   save(s, mkRec('f1', 1, 'webdav', { password: 'P1' }, '2026-06-20T10:00:00.000Z'));
-  save(s, mkRec('f2', 0, 'sftp', { password: 'PX' }, '2026-06-20T10:00:00.000Z'));
+  save(s, mkRec('f2', 0, 'webdav', { password: 'PX' }, '2026-06-20T10:00:00.000Z'));
   // Kette von f1 auf eine Position gekürzt -> nur f1:0 bleibt; f2 ist ein anderer Ordner.
   prune(s, 'f1', new Set(['f1:0']), Date.parse('2026-06-20T12:00:00.000Z'));
   expect('Prune: gekürzte Position entfernt', s.records.find((r) => r.id === 'f1:1'), undefined);

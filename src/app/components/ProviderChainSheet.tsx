@@ -12,7 +12,7 @@
  *     Sortieren, Entfernen, Aregoland-Hetzner doppelt eintragen (redundant,
  *     aber das ist die Chain-Foundation).
  *   - Sub c: OneDrive, Google Drive, NextCloud (OAuth-/WebDAV-Adapter).
- *   - Sub d (jetzt): custom-s3, generisches WebDAV, SFTP — inkl. Provider-
+ *   - Sub d (jetzt): custom-s3, generisches WebDAV — inkl. Provider-
  *     spezifischer Config-Editor und Verbindungs-Test-Knopf.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -77,7 +77,7 @@ interface ProviderChainSheetProps {
   onManageWallet?: () => void;
 }
 
-const CRED_PROVIDERS = new Set(['custom-s3', 'webdav', 'sftp']);
+const CRED_PROVIDERS = new Set(['custom-s3', 'webdav']);
 const ACCOUNT_PROVIDERS = new Set(['onedrive', 'google-drive', 'nextcloud']);
 
 // `providerDisplayName`, `ensureUrlScheme`, `normalizeProviderConfig` und die
@@ -98,9 +98,6 @@ function isEntryConfigured(entry: ProviderChainEntry): boolean {
   }
   if (entry.provider === 'webdav') {
     return Boolean(cfg.url && cfg.username);
-  }
-  if (entry.provider === 'sftp') {
-    return Boolean(cfg.host && cfg.username && (cfg.password || cfg.privateKey));
   }
   return false;
 }
@@ -501,7 +498,7 @@ export function ProviderChainSheet({
 
 // ── Provider-spezifische Config-Editoren (Aufgabe 1224d) ─────────────────
 //
-// custom-s3, webdav und sftp brauchen Anbieter-spezifische Felder. Statt
+// custom-s3 und webdav brauchen Anbieter-spezifische Felder. Statt
 // pro Provider eine eigene Komponente bauen wir hier eine kleine Switch-
 // Komponente, die die richtigen Felder einblendet. Felder bleiben generic
 // (Text-Inputs); Validierung lebt auf der Save-Seite (Server schickt 400

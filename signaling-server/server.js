@@ -10441,6 +10441,16 @@ const server = createServer(async (req, res) => {
         }));
         return;
       }
+      // 524bq: `sftp` ist nicht mehr in `ACCEPTED_STORAGE_PROVIDERS` (Aras —
+      // SFTP wird Endkunden nicht mehr angeboten). Der Adapter bleibt für den
+      // Byte-Proxy bis A6b/524j, aber neue SFTP-Konten lehnen wir hier ab (wie
+      // die Chain-Pfade es ohnehin tun) — sonst entstünde ein nicht
+      // zuweisbares Wallet-Konto.
+      if (isCred && !ACCEPTED_STORAGE_PROVIDERS.includes(provider)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'provider_not_accepted', provider }));
+        return;
+      }
       if (!signature || typeof timestamp !== 'number') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));

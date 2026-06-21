@@ -17,11 +17,11 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 export type CloudProviderId =
   | 'onedrive' | 'google-drive' | 'nextcloud'
-  | 'custom-s3' | 'webdav' | 'sftp';
+  | 'custom-s3' | 'webdav';
 
 /** 488a: Zugangsdaten-Anbieter, die zentral (im Wallet) eingerichtet werden —
  *  Pflichtfelder + Secret-Maskierung spiegeln den Ordner-Ketten-Editor. */
-export const CRED_PROVIDER_IDS = ['custom-s3', 'webdav', 'sftp'] as const;
+export const CRED_PROVIDER_IDS = ['custom-s3', 'webdav'] as const;
 export type CredProviderId = (typeof CRED_PROVIDER_IDS)[number];
 
 export interface CloudProviderFolderRef {
@@ -140,7 +140,7 @@ export async function createNextcloudAccount(
 }
 
 /**
- * 488a: Zugangsdaten-Anbieter (custom-s3 / webdav / sftp) zentral im Wallet
+ * 488a: Zugangsdaten-Anbieter (custom-s3 / webdav) zentral im Wallet
  * anlegen. Wie NextCloud geht die Config NICHT in den signierten Canonical —
  * sie enthält Secrets; der Identitäts-Header schützt sie. Server validiert die
  * Pflichtfelder je Provider und verschlüsselt die Config beim Speichern.

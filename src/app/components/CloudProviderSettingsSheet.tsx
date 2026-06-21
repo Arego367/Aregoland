@@ -49,7 +49,7 @@ interface CloudProviderSettingsSheetProps {
    *  Komponent kann z.B. das Provider-Chain-Sheet neu laden. */
   onAccountsChanged?: () => void;
   /**
-   * 488a: Verbindungs-Test für Cred-Provider (custom-s3/webdav/sftp) VOR dem
+   * 488a: Verbindungs-Test für Cred-Provider (custom-s3/webdav) VOR dem
    * Speichern — der Caller spricht `/user-cloud-test-connection` an. Ohne
    * Callback ist der Test-Knopf im Cred-Formular ausgeblendet.
    */
@@ -65,10 +65,6 @@ function configSummary(a: CloudProviderAccount): string {
     return [c.endpoint, c.bucket].filter(Boolean).map(String).join(' · ');
   }
   if (a.provider === 'webdav') return c.url ? String(c.url) : '';
-  if (a.provider === 'sftp') {
-    const host = c.host ? String(c.host) : '';
-    return host ? host + (c.port ? `:${c.port}` : '') : '';
-  }
   return '';
 }
 
@@ -371,7 +367,7 @@ export function CloudProviderSettingsSheet({
     }
   }, [signingKey, owner, ncLabel, ncUrl, ncUser, ncPw, ncCapNum, ncCapUnit, t, onAccountsChanged, handleTest]);
 
-  // ── 488a: Cred-Provider-Inline-Form (custom-s3 / webdav / sftp) ────────────
+  // ── 488a: Cred-Provider-Inline-Form (custom-s3 / webdav) ───────────────────
   // Dieselben Felder wie im Ordner-Ketten-Editor (geteilter Baustein
   // `CredProviderFields`). Hier landet der Anbieter zentral im Wallet.
   const [credCfg, setCredCfg] = useState<Record<string, unknown>>({});
@@ -394,7 +390,6 @@ export function CloudProviderSettingsSheet({
     const c = credCfg;
     if (credProvider === 'custom-s3') return Boolean(c.endpoint && c.bucket && c.accessKey && c.secretKey);
     if (credProvider === 'webdav') return Boolean(c.url && c.username);
-    if (credProvider === 'sftp') return Boolean(c.host && c.username && (c.password || c.privateKey));
     return false;
   }, [credProvider, credCfg]);
 

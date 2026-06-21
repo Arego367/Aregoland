@@ -20,7 +20,6 @@
  *            installierten App (Browser-CORS, Aras 524i/524n) über native/http.ts.
  *   • Google Drive — Drive-v3-REST direkt, Token client-seitig aus dem PKCE-Login
  *            (cloud-oauth-pkce.ts, A4). KEIN client_secret, kein Server.
- *   • SFTP — zurückgestellt (CEO 524aw): eigener nativer Folge-Baustein.
  *   • OneDrive — deferred bis MS-Konto (Aras 524n) — bleibt vorerst Server-Weg.
  *
  * Die hier bewegten Bytes sind beim Eintreffen BEREITS verschlüsselt (cloud-crypto
@@ -139,8 +138,8 @@ async function httpSend(
     // AbortSignal — eine laufende native Anfrage lässt sich nicht mitten im
     // Transfer abbrechen. Der Motor prüft den Abbruch zwischen den Chunks
     // (Multipart), sodass S3-Uploads/-Downloads zeitnah stoppen; ein Voll-PUT/
-    // -GET läuft nativ zu Ende. Echte In-Flight-Abbruchbarkeit folgt mit der
-    // SFTP-/Nativ-Welle (signal ins native_http_request-Command).
+    // -GET läuft nativ zu Ende. Echte In-Flight-Abbruchbarkeit folgt, sobald
+    // native/http.ts ein AbortSignal ins native_http_request-Command reicht.
     let res;
     try {
       res = await nativeHttpRequest({ method, url, headers, body: body ?? null });
@@ -602,8 +601,8 @@ class GoogleDriveAdapter implements StorageAdapter {
  * können — der Aufrufer (Wiring) fällt dann graceful auf den Server-Proxy zurück,
  * solange der noch lebt (bis A6b/524ak).
  *
- * Nicht-direkt (null): 'sftp' (zurückgestellt, eigener nativer Folge-Schritt,
- * CEO 524aw), 'onedrive' (deferred bis MS-Konto, Aras 524n), unbekannte Provider.
+ * Nicht-direkt (null): 'onedrive' (deferred bis MS-Konto, Aras 524n),
+ * unbekannte Provider.
  */
 export function resolveStorageAdapter(provider: string, config: Record<string, unknown>): StorageAdapter | null {
   switch (provider) {
@@ -645,6 +644,6 @@ export function isDirectTransferSupported(provider: string): boolean {
     case 'nextcloud':
       return isNativeHttpAvailable();
     default:
-      return false; // sftp/onedrive/unbekannt → Server-Proxy bis Folge-Welle
+      return false; // onedrive/unbekannt → Server-Proxy bis Folge-Welle
   }
 }

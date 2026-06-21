@@ -4,7 +4,7 @@
  * Beim allerersten Öffnen der Wolke fragt dieser Modal-Dialog:
  * „Wo soll deine Wolke leben?" mit vier Pfaden — PC/Mac (Tauri),
  * OneDrive (OAuth aus 1224c), Google Drive (OAuth aus 1224c), Eigener
- * Server (Provider-Chain-Sheet mit S3/WebDAV/SFTP aus 1224d).
+ * Server (Provider-Chain-Sheet mit S3/WebDAV aus 1224d).
  *
  * Aregoland verkauft seit 1227b keinen Speicher mehr — der Wizard führt
  * den Nutzer einmalig durch die Wahl seiner eigenen Infrastruktur.
@@ -77,7 +77,7 @@ interface CloudFirstSetupWizardProps {
   onClose: () => void;
   /** Wird gerufen, wenn der Nutzer „Eigener Server" wählt. Der Eltern-
    *  Screen legt einen ersten Top-Ordner an und öffnet das
-   *  Provider-Chain-Sheet mit S3/WebDAV/SFTP-Auswahl. */
+   *  Provider-Chain-Sheet mit S3/WebDAV-Auswahl. */
   onOpenOwnServer: () => void;
 }
 

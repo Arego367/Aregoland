@@ -61,7 +61,9 @@ assertTrue(KNOWN_STORAGE_PROVIDERS.includes('webdav'), 'webdav in KNOWN_STORAGE_
 assertTrue(KNOWN_STORAGE_PROVIDERS.includes('sftp'), 'sftp in KNOWN_STORAGE_PROVIDERS');
 assertTrue(ACCEPTED_STORAGE_PROVIDERS.includes('custom-s3'), 'custom-s3 in ACCEPTED_STORAGE_PROVIDERS');
 assertTrue(ACCEPTED_STORAGE_PROVIDERS.includes('webdav'), 'webdav in ACCEPTED_STORAGE_PROVIDERS');
-assertTrue(ACCEPTED_STORAGE_PROVIDERS.includes('sftp'), 'sftp in ACCEPTED_STORAGE_PROVIDERS');
+// 524bq: sftp ist Endkunden nicht mehr angeboten (raus aus ACCEPTED), der
+// Adapter bleibt aber server-intern in KNOWN bis A6b/524j.
+assertTrue(!ACCEPTED_STORAGE_PROVIDERS.includes('sftp'), 'sftp NICHT mehr in ACCEPTED_STORAGE_PROVIDERS');
 assertEq(adapterKindFor('webdav'), 'webdav', 'adapterKindFor(webdav)');
 assertEq(adapterKindFor('sftp'), 'sftp', 'adapterKindFor(sftp)');
 assertEq(adapterKindFor('custom-s3'), 's3', 'adapterKindFor(custom-s3)');
