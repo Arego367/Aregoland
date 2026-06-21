@@ -65,6 +65,10 @@ import {
   type SpaceCloudFileDeleteRequest,
   type SpaceFileVersionsResponse, type SpaceRetentionMode,
 } from '@/app/lib/space-cloud-api';
+// 524ca: Mitglied→Brücke-Relay für Haus-Wolke-Downloads ohne eigenes Geheimnis.
+import { relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
+import { isDirectTransferSupported } from '@/app/lib/cloud-storage-adapter';
+import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopOfflineError } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
@@ -202,6 +206,19 @@ export default function SpaceCloudTab({
   spaceMembers = [],
 }: SpaceCloudTabProps) {
   const { t } = useTranslation();
+
+  // 524ca: Relay-/Rechte-Fehler in eine ehrliche, alltagsdeutsche Meldung
+  // übersetzen (Aras 524bq: keine Zukunfts-Versprechen, klarer Klartext).
+  // null = kein Relay-/Rechte-Fehler → Aufrufer nimmt seine Standard-Meldung.
+  const relayErrorMessage = useCallback((err: unknown): string | null => {
+    if (err instanceof NoBridgeOnlineError) return t('spaceCloud.noBridgeOnline');
+    if (err instanceof RoomCloudAccessDeniedError) {
+      if (err.op === 'upload') return t('spaceCloud.accessDeniedUpload');
+      if (err.op === 'delete') return t('spaceCloud.accessDeniedDelete');
+      return t('spaceCloud.accessDeniedSee');
+    }
+    return null;
+  }, [t]);
 
   const [crumbs, setCrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: spaceName }]);
   const [folders, setFolders] = useState<SpaceCloudFolder[]>([]);
@@ -757,7 +774,10 @@ export default function SpaceCloudTab({
     } catch (err) {
       // 374-A: Schlüssel des Mitglieds noch nicht gelernt — beide waren nie
       // gleichzeitig online. Klare Ansage statt Roh-Fehlercode.
-      if (err instanceof Error && err.message === 'cross_owner_recipient_key_not_learned') {
+      const relayMsg = relayErrorMessage(err);
+      if (relayMsg) {
+        setError(relayMsg);
+      } else if (err instanceof Error && err.message === 'cross_owner_recipient_key_not_learned') {
         setError(
           'Der Schlüssel dieses Mitglieds ist noch nicht bekannt. Das Mitglied muss einmal gleichzeitig mit dir online gewesen sein, dann kannst du die Datei für es ablegen.',
         );
@@ -767,7 +787,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, ensureNameKey]);
+  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, ensureNameKey, relayErrorMessage]);
 
   // 418x/418ac: Delegierte hängen ihren gecachten Verwalter-Nachweis (CAP_MANAGE)
   // an die zerstörerischen Aufrufe (Löschen/Wiederherstellen/Provider-Kette/
@@ -895,7 +915,10 @@ export default function SpaceCloudTab({
       await refreshSpaceVersions();
       await reload();
     } catch (err) {
-      if (err instanceof DesktopOfflineError) {
+      const relayMsg = relayErrorMessage(err);
+      if (relayMsg) {
+        setVersionsError(relayMsg);
+      } else if (err instanceof DesktopOfflineError) {
         setVersionsError(t('cloud.desktopOffline'));
       } else {
         setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');
@@ -903,7 +926,7 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload, resolveUploadEncryption]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload, resolveUploadEncryption, relayErrorMessage]);
 
   const handleRestoreSpaceVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
@@ -988,11 +1011,28 @@ export default function SpaceCloudTab({
     // 266j: Download-URL verlangt jetzt eine Gründer-Signatur.
     if (!signingKey) throw new Error('signing_key_required');
     // 524bv: Auf einem Brücken-Gerät erst direkt vom Speicher laden (kein Proxy);
-    // null = keine Brücke / kein Direkt-Adapter / Direktweg scheiterte → Server-Weg.
+    // null = keine Brücke / kein Direkt-Adapter / Direktweg scheiterte → weiter.
     let raw = await fetchSpaceCloudBlobDirect(
       spaceId, file.folder_id, file.storage_provider, file.storage_key,
       'application/octet-stream', { size: file.size_bytes },
     );
+    // 524ca: Mitglied-Pfad — kein eigenes Geheimnis. Bytes über eine ONLINE Brücke
+    // relayen. Recht „sehen" verweigert → harter Fehler. Keine Brücke online →
+    // bis A6b graceful auf den Server-Weg; Relay-Fehler ebenso. Nur für direkt-
+    // fähige Anbieter (sonst bringt das Relay nichts → direkt Server-Weg).
+    if (!raw && isDirectTransferSupported(file.storage_provider)) {
+      try {
+        raw = await relayDownloadViaBridge({
+          spaceId, folderId: file.folder_id, provider: file.storage_provider,
+          storageKey: file.storage_key, mimeType: 'application/octet-stream', size: file.size_bytes,
+        });
+      } catch (relayErr) {
+        if (relayErr instanceof RoomCloudAccessDeniedError) throw relayErr;
+        if (!(relayErr instanceof NoBridgeOnlineError)) {
+          console.warn('[SpaceCloud-524ca] Relay-Download fehlgeschlagen, Server-Fallback:', relayErr);
+        }
+      }
+    }
     if (!raw) {
       const descr = await getSpaceDownloadDescriptor(signingKey, actorDeviceId, spaceId, file.id);
       raw = await fetchSpaceCloudBlob(descr.url, 'application/octet-stream', {
@@ -1031,11 +1071,11 @@ export default function SpaceCloudTab({
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'download_failed');
+      setError(relayErrorMessage(err) ?? (err instanceof Error ? err.message : 'download_failed'));
     } finally {
       setBusy(null);
     }
-  }, [loadSpaceFileBlob]);
+  }, [loadSpaceFileBlob, relayErrorMessage]);
 
   const handleRename = useCallback(async () => {
     if (!renameTarget || !signingKey) return;

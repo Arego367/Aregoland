@@ -2656,6 +2656,10 @@
   },
   "spaceCloud": {
     "noAccess": "Du brauchst eine Rolle im Haus, um die Dateien zu sehen. Frag den Gründer.",
+    "noBridgeOnline": "Gerade ist kein Verwalter-Gerät online. Eine Datei kann erst übertragen werden, wenn ein Gerät des Gründers oder eines Verwalters online ist.",
+    "accessDeniedUpload": "Du darfst in diesem Raum keine Dateien hochladen.",
+    "accessDeniedSee": "Du darfst die Dateien in diesem Raum nicht ansehen.",
+    "accessDeniedDelete": "Du darfst in diesem Raum keine Dateien löschen.",
     "newEntry": "Neu",
     "newFolder": "Neuer Ordner",
     "newFolderDesc": "Lege einen neuen Ordner in der Haus-Wolke an.",

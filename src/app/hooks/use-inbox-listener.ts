@@ -33,6 +33,7 @@ import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDeleg
 import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
+import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1364,7 +1365,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!id?.deviceId) return;
           const myId = id.deviceId;
           const encSpaceId = msg.space_id;
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage>(msg.enc, myId).then((payload) => {
+          // 524ca: Die libsignal-AUTHENTIFIZIERTE Absender-ID des Envelopes
+          // (entschlüsselt nur mit passender 1:1-Session → nicht fälschbar). Die
+          // Brücke braucht sie als das anfragende Mitglied für die Rechte-Prüfung.
+          const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
+            ? (msg.enc as { sender_device_id: string }).sender_device_id
+            : '';
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
@@ -1404,6 +1411,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             // LWW-Merge bzw. Schnappschuss-Austausch, kein Voll-Sync-Merge.
             if (isRoomRightsMessage(payload)) {
               applyIncomingRoomRights(payload).catch(() => {});
+              return;
+            }
+            // 524ca: Ebenso reist das Mitglied→Brücke-Relay (Bytes-Transfer der
+            // Haus-Wolke) über denselben Envelope — die Brücke bedient Anfragen,
+            // das Mitglied empfängt die Antworten. Gegen die authentifizierte
+            // Absender-ID (Rechte-Prüfung), KEIN Voll-Sync-Merge.
+            if (isSpaceCloudRelayMessage(payload)) {
+              applyIncomingSpaceCloudRelay(payload, encSender).catch(() => {});
               return;
             }
             handleMessage(ws, {

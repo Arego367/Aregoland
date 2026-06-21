@@ -36,6 +36,10 @@ import {
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
 import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
+// 524ca: Mitglied→Brücke-Relay — ein normales Mitglied (kein Geheimnis) schiebt
+// seine Bytes P2P über eine online Brücke zum externen Speicher, statt über den
+// Server-Proxy. NoBridgeOnline = keine Brücke erreichbar (bis A6b Server-Fallback).
+import { relayUploadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
 import { getUploadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import {
   TAURI_BRIDGE_URL_PREFIX,
@@ -1044,6 +1048,41 @@ export async function uploadBlobToSpaceChain(
   directCtx?: { spaceId: string; folderId: string; requesterDeviceId?: string },
 ): Promise<{ provider: string; storage_key: string }> {
   if (!candidates.length) throw new Error('space upload chain leer');
+  // 524ca: Mitglied-Pfad. Ist dieses Gerät KEINE Brücke (kein Geheimnis für
+  // irgendeinen Kandidaten), aber ein Haus-Ordner-Kontext liegt vor, dann die
+  // Bytes über eine ONLINE Brücke relayen (Mitglied↔Brücke↔Speicher) statt über
+  // den Server-Byte-Proxy. Die Brücke prüft dort das Raum-Recht des Mitglieds.
+  // - denied  → hart werfen (kein Server-Fallback, der das Gate umginge).
+  // - keine Brücke online / Relay-Fehler → bis A6b graceful auf den heutigen
+  //   Server-/Bridge-Weg unten (CEO-Hartgrenze 524ah: Byte-Pfad bricht nicht).
+  if (directCtx) {
+    const amBridge = candidates.some(
+      (c) => buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, c.position, c.provider) != null,
+    );
+    // Nur relayen, wenn ein Kandidat überhaupt direkt-fähig ist (S3/WebDAV-nativ/
+    // Google). Für aregoland-desktop/onedrive bringt das Relay nichts → direkt den
+    // bestehenden Server-/Bridge-Weg nehmen (kein 8-s-Angebots-Timeout).
+    const anyDirectCapable = candidates.some((c) => isDirectTransferSupported(c.provider));
+    if (!amBridge && anyDirectCapable) {
+      try {
+        return await relayUploadViaBridge({
+          spaceId: directCtx.spaceId,
+          folderId: directCtx.folderId,
+          candidates,
+          blob,
+          contentType,
+        });
+      } catch (err) {
+        if (err instanceof RoomCloudAccessDeniedError) throw err;
+        if (err instanceof NoBridgeOnlineError) {
+          console.warn('[SpaceCloud-524ca] keine Brücke online — Server-Fallback (bis A6b)');
+        } else {
+          console.warn('[SpaceCloud-524ca] Relay fehlgeschlagen, Server-Fallback:', err);
+        }
+        // Fall-through auf die Kandidaten-Schleife (Server-/Bridge-Proxy).
+      }
+    }
+  }
   let lastErr: unknown = null;
   for (const candidate of candidates) {
     // 524bv: Direkt-Upload auf einem Brücken-Gerät. Provider-voll (507/413) →

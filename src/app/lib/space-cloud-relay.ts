@@ -1,0 +1,826 @@
+// Aufgabe 524ca — Mitglied→Brücke-Relay für die HAUS-Wolke (Direkt-Transfer Teil 2).
+//
+// Modell (Weg B, Aras 524bo/524bs, CEO 524bk/524bt): NUR ein speicher-besitzendes
+// Gerät (Gründer + CAP_MANAGE-Verwalter) hält das Speicher-Geheimnis lokal
+// (space-cloud-folder-secret-sync.ts) und redet direkt mit dem externen Speicher
+// (S3/WebDAV/Google). Ein normales Mitglied hat KEIN Geheimnis. Statt über den
+// Server-Byte-Proxy schiebt es seine — bereits Ordner-Schlüssel-verschlüsselten —
+// Bytes P2P über ein ONLINE Brücken-Gerät: Mitglied ↔ Brücke ↔ Speicher.
+//
+// EISERNE REGEL: Das Speicher-Geheimnis verlässt NIE das Brücken-Gerät. Der
+// Signaling-Server vermittelt nur die 1:1-libsignal-Nachrichten (gleicher opake
+// `space_sync_enc`-Envelope wie der Haus-Voll-Sync / Ordner-Schlüssel / Index),
+// speichert KEINE Bytes und sieht nur Ciphertext + `space_id`/Ziel-ID (Routing).
+//
+// Anders als der Desktop-Bridge-Relay (tauri-bridge.ts, desktop_relay_*) schreibt
+// die Brücke NICHTS auf die lokale Platte — sie hält die Bytes nur im RAM, bis sie
+// sie zum externen Speicher überträgt bzw. von dort holt.
+//
+// Rechte-Durchsetzung (524bx): Die Brücke prüft VOR jeder Operation die Raum-Rechte
+// (sehen/hochladen/löschen) des ANFRAGENDEN Mitglieds — gegen die libsignal-
+// authentifizierte Absender-ID (`sender_device_id` des Envelopes), NICHT gegen ein
+// vom Mitglied behauptetes Feld (sonst wäre das Gate trivial fälschbar). Da nur die
+// Brücke das Geheimnis hat, kann kein Mitglied das Gate umgehen.
+//
+// Auffindbarkeit: Ein Mitglied schickt ein „Angebot" an ALLE Brücken-Geräte des
+// Hauses und nimmt die ERSTE Zusage. Sagt binnen Zeitlimit keine Brücke zu, ist
+// keine online → ehrliche Klartext-Meldung (Aras 524bq: keine Zukunfts-Versprechen,
+// keine Server-Byte-Proxy-Dauerlösung). Der Aufrufer (space-cloud-api) nutzt den
+// Server-Proxy bis A6b nur noch als gracefulen Notnagel, nicht als Dauerbetrieb.
+
+import { sendSpaceSync } from '@/app/lib/spaces-api';
+import { loadIdentity } from '@/app/auth/identity';
+import {
+  listBridgeDeviceIds,
+  getSpaceFolderProviderFullConfig,
+  readSpaceFolderProviderSecrets,
+} from '@/app/lib/space-cloud-folder-secret-sync';
+import {
+  resolveStorageAdapter,
+  isDirectTransferSupported,
+  StorageAdapterError,
+  type StorageAdapter,
+} from '@/app/lib/cloud-storage-adapter';
+import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
+import { getUploadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
+import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
+import { readSpaceRecords, type SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
+
+// ── Parameter ────────────────────────────────────────────────────────────────
+
+/** Roh-Größe pro Chunk; base64 bläht ~4/3 auf. Größer = weniger Ratchet-Schritte. */
+const CHUNK_SIZE = 256 * 1024;
+/** Wartezeit auf die erste Brücken-Zusage (Angebot/Anfrage). */
+const OFFER_TIMEOUT_MS = 8000;
+/** Inaktivitäts-Limit pro laufendem Transfer (kein Frame mehr → Abbruch). */
+const INACTIVITY_TIMEOUT_MS = 30000;
+
+// ── Fehler ───────────────────────────────────────────────────────────────────
+
+/**
+ * Keine Brücke hat zugesagt (keine online / keine mit Geheimnis erreichbar).
+ * Der Aufrufer entscheidet, ob er (bis A6b) graceful auf den Server-Proxy fällt
+ * oder die ehrliche Meldung zeigt.
+ */
+export class NoBridgeOnlineError extends Error {
+  constructor() {
+    super('no_bridge_online');
+    this.name = 'NoBridgeOnlineError';
+  }
+}
+
+// ── Drahtformat ──────────────────────────────────────────────────────────────
+
+type CandidateRef = { position: number; provider: string; storage_key: string };
+
+interface RelayBase {
+  kind: 'space-cloud-relay';
+  space_id: string;
+  requestId: string;
+}
+// Mitglied → Brücken
+interface UploadOfferMsg extends RelayBase {
+  op: 'upload-offer';
+  folderId: string;
+  candidates: CandidateRef[];
+  contentType: string;
+  totalBytes: number;
+}
+// Mitglied → Gewinner-Brücke
+interface UploadChunkMsg extends RelayBase {
+  op: 'upload-chunk';
+  seq: number;
+  data: string; // base64
+  last: boolean;
+}
+// Brücke → Mitglied
+interface UploadResultMsg extends RelayBase {
+  op: 'upload-result';
+  ok: boolean;
+  provider?: string;
+  storage_key?: string;
+  error?: string;
+}
+// Mitglied → Brücken
+interface DownloadRequestMsg extends RelayBase {
+  op: 'download-request';
+  folderId: string;
+  provider: string;
+  storageKey: string;
+  mimeType: string;
+  size?: number;
+}
+// Mitglied → Gewinner-Brücke
+interface DownloadGoMsg extends RelayBase {
+  op: 'download-go';
+}
+// Brücke → Mitglied
+interface DownloadChunkMsg extends RelayBase {
+  op: 'download-chunk';
+  seq: number;
+  data: string; // base64
+  last: boolean;
+}
+interface DownloadResultMsg extends RelayBase {
+  op: 'download-result';
+  ok: false;
+  error: string;
+}
+// Brücke → Mitglied: generische Zusage (Upload + Download)
+interface AcceptMsg extends RelayBase {
+  op: 'accept';
+}
+// Brücke → Mitglied: Ablehnung (denied = Recht fehlt; unsupported = keine Brücke/kein Adapter)
+interface RejectMsg extends RelayBase {
+  op: 'reject';
+  reason: 'denied' | 'unsupported' | 'error';
+}
+// beide Richtungen: Abbruch (Gewinner steht fest → Verlierer aufräumen; o. Fehler)
+interface CancelMsg extends RelayBase {
+  op: 'cancel';
+}
+
+export type SpaceCloudRelayMessage =
+  | UploadOfferMsg
+  | UploadChunkMsg
+  | UploadResultMsg
+  | DownloadRequestMsg
+  | DownloadGoMsg
+  | DownloadChunkMsg
+  | DownloadResultMsg
+  | AcceptMsg
+  | RejectMsg
+  | CancelMsg;
+
+export function isSpaceCloudRelayMessage(payload: unknown): payload is SpaceCloudRelayMessage {
+  return (
+    !!payload &&
+    typeof payload === 'object' &&
+    (payload as { kind?: unknown }).kind === 'space-cloud-relay' &&
+    typeof (payload as { requestId?: unknown }).requestId === 'string'
+  );
+}
+
+// ── base64-Helfer (wie tauri-bridge.ts) ──────────────────────────────────────
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+function decodeBase64(data: string): Uint8Array {
+  const bin = atob(data);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
+}
+
+// libsignal ist zustandsbehaftet: der Ratchet schreitet PRO Verschlüsselung fort,
+// zwei gleichzeitige `encryptSpaceSync` auf DERSELBEN Session zerstören die
+// Reihenfolge. Deshalb läuft JEDE Nachricht an ein Ziel durch eine pro-Ziel
+// serialisierte Warteschlange — Steuer-Frames (`send`, fire-and-forget) UND
+// Strom-Frames (`sendSeq`, awaitend) teilen sich dieselbe Kette, sodass nie zwei
+// Verschlüsselungen ans selbe Ziel überlappen. Der Server reicht die Frames in
+// Empfangsreihenfolge ans Ziel weiter.
+const sendChains = new Map<string, Promise<void>>();
+function enqueueSend(target: string, msg: SpaceCloudRelayMessage): Promise<void> {
+  const prev = sendChains.get(target) ?? Promise.resolve();
+  const next = prev.then(() => sendSpaceSync(target, msg)).then(
+    () => {},
+    () => {},
+  );
+  sendChains.set(target, next);
+  // Kette aufräumen, sobald sie leer läuft (kein unbegrenztes Map-Wachstum).
+  void next.then(() => {
+    if (sendChains.get(target) === next) sendChains.delete(target);
+  });
+  return next;
+}
+/** Steuer-Nachricht (Einzel-Frame): fire-and-forget, aber pro-Ziel serialisiert. */
+function send(target: string, msg: SpaceCloudRelayMessage): void {
+  void enqueueSend(target, msg);
+}
+/** Strom-Frame: pro-Ziel serialisiert senden und auf den Abschluss warten. */
+async function sendSeq(target: string, msg: SpaceCloudRelayMessage): Promise<void> {
+  await enqueueSend(target, msg);
+}
+
+function myDeviceId(): string {
+  return loadIdentity()?.deviceId ?? '';
+}
+
+/** Brücken-Geräte eines Hauses ohne das eigene Gerät. */
+function otherBridges(spaceId: string): string[] {
+  const me = myDeviceId();
+  return listBridgeDeviceIds(spaceId).filter((d) => d && d !== me);
+}
+
+// ── Adapter-Auflösung auf der Brücke (Eigenkopie, vermeidet Import-Zyklus) ─────
+//
+// space-cloud-api.ts importiert dieses Modul für die Mitglied-Seite; daher darf
+// das Relay NICHT zurück auf space-cloud-api importieren. Die zwei winzigen
+// Adapter-Helfer sind Spiegel von space-cloud-api.buildSpaceDirectAdapter*.
+
+function bridgeAdapter(
+  spaceId: string,
+  folderId: string,
+  position: number,
+  provider: string,
+): StorageAdapter | null {
+  if (!isDirectTransferSupported(provider)) return null;
+  const fullConfig = getSpaceFolderProviderFullConfig(spaceId, folderId, position);
+  if (!fullConfig) return null; // dieses Gerät ist keine Brücke (kein Geheimnis)
+  try {
+    return resolveStorageAdapter(provider, fullConfig);
+  } catch {
+    return null;
+  }
+}
+
+function isProviderFull(status: number): boolean {
+  return status === 507 || status === 413;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MITGLIED-SEITE — laufende Transfers, auf Antworten der Brücke wartend
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface MemberUpload {
+  type: 'upload';
+  winner: string | null;
+  settle: (err: Error | null, result?: { provider: string; storage_key: string }) => void;
+}
+interface MemberDownload {
+  type: 'download';
+  winner: string | null;
+  chunks: Map<number, Uint8Array>;
+  lastSeq: number | null;
+  settle: (err: Error | null, bytes?: Uint8Array) => void;
+  bump: () => void; // Inaktivitäts-Timer zurücksetzen
+}
+type MemberTransfer = MemberUpload | MemberDownload;
+
+const memberTransfers = new Map<string, MemberTransfer>();
+
+/**
+ * Mitglied-Seite: eine — bereits verschlüsselte — Datei über eine online Brücke
+ * zum externen Speicher hochladen. Wirft `NoBridgeOnlineError`, wenn keine Brücke
+ * zusagt, bzw. `RoomCloudAccessDeniedError`, wenn die Brücke das Hochladen-Recht
+ * im Raum verweigert (kein stiller Fallback, der das Gate umginge).
+ */
+export async function relayUploadViaBridge(args: {
+  spaceId: string;
+  folderId: string;
+  candidates: CandidateRef[];
+  blob: Blob;
+  contentType: string;
+}): Promise<{ provider: string; storage_key: string }> {
+  const bridges = otherBridges(args.spaceId);
+  if (!bridges.length) throw new NoBridgeOnlineError();
+
+  const requestId = crypto.randomUUID();
+  const bytes = new Uint8Array(await args.blob.arrayBuffer());
+
+  const winner = await new Promise<string>((resolve, reject) => {
+    let decided = false;
+    const offerTimer = setTimeout(() => {
+      if (decided) return;
+      decided = true;
+      memberTransfers.delete(requestId);
+      reject(new NoBridgeOnlineError());
+    }, OFFER_TIMEOUT_MS);
+
+    const transfer: MemberUpload = {
+      type: 'upload',
+      winner: null,
+      settle: () => {}, // wird nach der Auswahl gesetzt
+    };
+    // Während der Angebots-Phase nimmt der Dispatcher accept/reject über onOffer.
+    (transfer as unknown as { onOffer?: (from: string, msg: SpaceCloudRelayMessage) => void }).onOffer = (
+      from,
+      msg,
+    ) => {
+      if (decided) return;
+      if (msg.op === 'accept') {
+        decided = true;
+        clearTimeout(offerTimer);
+        transfer.winner = from;
+        // Verlierer-Brücken aufräumen (best effort).
+        for (const b of bridges) if (b !== from) send(b, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'cancel' });
+        resolve(from);
+      } else if (msg.op === 'reject' && msg.reason === 'denied') {
+        decided = true;
+        clearTimeout(offerTimer);
+        memberTransfers.delete(requestId);
+        reject(new RoomCloudAccessDeniedError('upload', null));
+      }
+      // reject:unsupported/error → diese Brücke kann nicht; auf andere / Timeout warten.
+    };
+    memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
+
+    // Angebot an alle Brücken (nur Routing-Felder, KEINE Server-Upload-URL/Geheimnis).
+    for (const b of bridges) {
+      send(b, {
+        kind: 'space-cloud-relay',
+        space_id: args.spaceId,
+        requestId,
+        op: 'upload-offer',
+        folderId: args.folderId,
+        candidates: args.candidates.map((c) => ({ position: c.position, provider: c.provider, storage_key: c.storage_key })),
+        contentType: args.contentType,
+        totalBytes: bytes.length,
+      });
+    }
+  });
+
+  // Phase 2: Chunks an die Gewinner-Brücke streamen, auf das Ergebnis warten.
+  return await new Promise<{ provider: string; storage_key: string }>((resolve, reject) => {
+    let done = false;
+    let inactivity = setTimeout(onInactive, INACTIVITY_TIMEOUT_MS);
+    function bump() {
+      clearTimeout(inactivity);
+      inactivity = setTimeout(onInactive, INACTIVITY_TIMEOUT_MS);
+    }
+    function onInactive() {
+      if (done) return;
+      done = true;
+      memberTransfers.delete(requestId);
+      send(winner, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'cancel' });
+      reject(new Error('relay_upload_timeout'));
+    }
+    const transfer: MemberUpload = {
+      type: 'upload',
+      winner,
+      settle: (err, result) => {
+        if (done) return;
+        done = true;
+        clearTimeout(inactivity);
+        memberTransfers.delete(requestId);
+        if (err) reject(err);
+        else resolve(result!);
+      },
+    };
+    (transfer as unknown as { bump?: () => void }).bump = bump;
+    memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
+
+    void (async () => {
+      try {
+        const total = bytes.length;
+        let seq = 0;
+        for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
+          if (done) return;
+          const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
+          const last = off + CHUNK_SIZE >= total;
+          await sendSeq(winner, {
+            kind: 'space-cloud-relay',
+            space_id: args.spaceId,
+            requestId,
+            op: 'upload-chunk',
+            seq: seq++,
+            data: encodeBase64(slice),
+            last,
+          });
+          bump();
+          if (last) break;
+        }
+      } catch (err) {
+        if (!done) {
+          done = true;
+          clearTimeout(inactivity);
+          memberTransfers.delete(requestId);
+          reject(err instanceof Error ? err : new Error('relay_upload_send_failed'));
+        }
+      }
+    })();
+  });
+}
+
+/**
+ * Mitglied-Seite: eine Haus-Wolke-Datei über eine online Brücke vom externen
+ * Speicher holen. Liefert den (noch Ordner-Schlüssel-verschlüsselten) Blob.
+ * Wirft `NoBridgeOnlineError` bzw. `RoomCloudAccessDeniedError` analog zum Upload.
+ */
+export async function relayDownloadViaBridge(args: {
+  spaceId: string;
+  folderId: string;
+  provider: string;
+  storageKey: string;
+  mimeType: string;
+  size?: number;
+}): Promise<Blob> {
+  const bridges = otherBridges(args.spaceId);
+  if (!bridges.length) throw new NoBridgeOnlineError();
+
+  const requestId = crypto.randomUUID();
+
+  const winner = await new Promise<string>((resolve, reject) => {
+    let decided = false;
+    const offerTimer = setTimeout(() => {
+      if (decided) return;
+      decided = true;
+      memberTransfers.delete(requestId);
+      reject(new NoBridgeOnlineError());
+    }, OFFER_TIMEOUT_MS);
+
+    const transfer: MemberDownload = {
+      type: 'download',
+      winner: null,
+      chunks: new Map(),
+      lastSeq: null,
+      settle: () => {},
+      bump: () => {},
+    };
+    (transfer as unknown as { onOffer?: (from: string, msg: SpaceCloudRelayMessage) => void }).onOffer = (
+      from,
+      msg,
+    ) => {
+      if (decided) return;
+      if (msg.op === 'accept') {
+        decided = true;
+        clearTimeout(offerTimer);
+        for (const b of bridges) if (b !== from) send(b, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'cancel' });
+        resolve(from);
+      } else if (msg.op === 'reject' && msg.reason === 'denied') {
+        decided = true;
+        clearTimeout(offerTimer);
+        memberTransfers.delete(requestId);
+        reject(new RoomCloudAccessDeniedError('see', null));
+      }
+    };
+    memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
+
+    for (const b of bridges) {
+      send(b, {
+        kind: 'space-cloud-relay',
+        space_id: args.spaceId,
+        requestId,
+        op: 'download-request',
+        folderId: args.folderId,
+        provider: args.provider,
+        storageKey: args.storageKey,
+        mimeType: args.mimeType,
+        size: args.size,
+      });
+    }
+  });
+
+  // Phase 2: Gewinner zum Senden auffordern, Chunks sammeln.
+  return await new Promise<Blob>((resolve, reject) => {
+    let done = false;
+    let inactivity = setTimeout(onInactive, INACTIVITY_TIMEOUT_MS);
+    function bump() {
+      clearTimeout(inactivity);
+      inactivity = setTimeout(onInactive, INACTIVITY_TIMEOUT_MS);
+    }
+    function onInactive() {
+      if (done) return;
+      done = true;
+      memberTransfers.delete(requestId);
+      send(winner, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'cancel' });
+      reject(new Error('relay_download_timeout'));
+    }
+    const transfer: MemberDownload = {
+      type: 'download',
+      winner,
+      chunks: new Map(),
+      lastSeq: null,
+      bump,
+      settle: (err, bytes) => {
+        if (done) return;
+        done = true;
+        clearTimeout(inactivity);
+        memberTransfers.delete(requestId);
+        if (err) reject(err);
+        else resolve(new Blob([bytes!.buffer as ArrayBuffer], { type: args.mimeType }));
+      },
+    };
+    memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
+    send(winner, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'download-go' });
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BRÜCKE-SEITE — eingehende Anfragen von Mitgliedern bedienen
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface BridgeInbound {
+  spaceId: string;
+  folderId: string;
+  requester: string;
+  candidates: CandidateRef[];
+  contentType: string;
+  totalBytes: number;
+  chunks: Map<number, Uint8Array>;
+  lastSeq: number | null;
+  timer: ReturnType<typeof setTimeout>;
+}
+const bridgeInbound = new Map<string, BridgeInbound>();
+
+function clearBridge(requestId: string): void {
+  const st = bridgeInbound.get(requestId);
+  if (st) clearTimeout(st.timer);
+  bridgeInbound.delete(requestId);
+}
+function bumpBridge(requestId: string): void {
+  const st = bridgeInbound.get(requestId);
+  if (!st) return;
+  clearTimeout(st.timer);
+  st.timer = setTimeout(() => clearBridge(requestId), INACTIVITY_TIMEOUT_MS);
+}
+
+/** Kann dieses Gerät irgendeinen der Kandidaten direkt bedienen (= ist Brücke)? */
+function canServeAny(spaceId: string, folderId: string, candidates: CandidateRef[]): boolean {
+  return candidates.some((c) => bridgeAdapter(spaceId, folderId, c.position, c.provider) != null);
+}
+
+/**
+ * Sicherheits-Kern (524ca): Den ECHTEN Ordner eines Speicher-Schlüssels aus dem
+ * AUTHORITATIVEN lokalen Haus-Index auflösen — NICHT dem vom Mitglied behaupteten
+ * `folderId` vertrauen. Sonst könnte ein Mitglied mit Recht in Ordner A einen
+ * Speicher-Schlüssel aus Ordner B nennen (folderId=A, storageKey=<B>) und das
+ * Raum-Gate umgehen. Der Index (Datei-Records mit storageProvider+storageKey↔
+ * folderId) wird haus-weit P2P verteilt, die Brücke hat ihn. `null` = unbekannter
+ * Schlüssel (z.B. brandneuer Upload-Schlüssel, der noch nicht committed ist).
+ */
+function resolveFolderForStorageKey(spaceId: string, provider: string, storageKey: string): string | null {
+  for (const r of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)) {
+    if (r.storageKey === storageKey && r.storageProvider === provider) return r.folderId;
+  }
+  return null;
+}
+
+/** Hat dieses Gerät für IRGENDEINE Position dieses Providers einen Direkt-Adapter (= ist Brücke)? */
+function canServeProvider(spaceId: string, folderId: string, provider: string): boolean {
+  if (!isDirectTransferSupported(provider)) return false;
+  const prefix = `${spaceId}:${folderId}:`;
+  for (const r of readSpaceFolderProviderSecrets()) {
+    if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
+    if (bridgeAdapter(spaceId, folderId, r.position, provider)) return true;
+  }
+  return false;
+}
+
+async function bridgeDoUpload(requestId: string, st: BridgeInbound): Promise<void> {
+  // Bytes in Seq-Reihenfolge zusammensetzen.
+  const maxSeq = st.lastSeq ?? -1;
+  let total = 0;
+  for (let i = 0; i <= maxSeq; i++) {
+    const c = st.chunks.get(i);
+    if (!c) {
+      // Lücke → unvollständig. Ergebnis-Fehler, Mitglied fällt zurück / meldet.
+      send(st.requester, { kind: 'space-cloud-relay', space_id: st.spaceId, requestId, op: 'upload-result', ok: false, error: 'incomplete' });
+      return;
+    }
+    total += c.length;
+  }
+  const bytes = new Uint8Array(total);
+  let pos = 0;
+  for (let i = 0; i <= maxSeq; i++) {
+    const c = st.chunks.get(i)!;
+    bytes.set(c, pos);
+    pos += c.length;
+  }
+
+  // Direkt-Upload (kein Proxy-Fallback — die Brücke IST der Direktweg).
+  let result: { provider: string; storage_key: string } | null = null;
+  let lastErr: unknown = null;
+  for (const c of st.candidates) {
+    const adapter = bridgeAdapter(st.spaceId, st.folderId, c.position, c.provider);
+    if (!adapter) continue;
+    try {
+      await uploadFile(adapter, c.storage_key, bytes, {
+        contentType: st.contentType,
+        rateBytesPerSec: getUploadRateLimitBytesPerSec(),
+        transferId: c.storage_key,
+      });
+      result = { provider: c.provider, storage_key: c.storage_key };
+      break;
+    } catch (err) {
+      if (err instanceof StorageAdapterError && isProviderFull(err.status ?? 0)) {
+        lastErr = err;
+        continue; // nächster Kandidat
+      }
+      lastErr = err;
+      break;
+    }
+  }
+  if (result) {
+    send(st.requester, { kind: 'space-cloud-relay', space_id: st.spaceId, requestId, op: 'upload-result', ok: true, provider: result.provider, storage_key: result.storage_key });
+  } else {
+    send(st.requester, { kind: 'space-cloud-relay', space_id: st.spaceId, requestId, op: 'upload-result', ok: false, error: lastErr instanceof Error ? lastErr.message : 'upload_failed' });
+  }
+}
+
+/** Laufende Brücken-Downloads (für Abbruch beim Mitglied-cancel). */
+const bridgeDownloads = new Map<string, AbortController>();
+
+async function bridgeDoDownload(spaceId: string, folderId: string, requester: string, requestId: string, provider: string, storageKey: string, _mimeType: string, size: number | undefined): Promise<void> {
+  // Rechte bereits beim accept gegen den ECHTEN Ordner geprüft; hier erneut hart
+  // prüfen (Defense-in-Depth). Verweigerung → download-result (kein `reject`, das
+  // das Mitglied in Phase 2 nicht mehr auswertet und nur in den Timeout liefe).
+  const access = evaluateRoomCloudAccess(spaceId, folderId, 'see', requester);
+  if (!access.allowed) {
+    send(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-result', ok: false, error: 'access_denied' });
+    return;
+  }
+  // Ersten passenden Provider-Slot finden (Brücke kennt die Position aus dem Geheimnis).
+  let adapter: StorageAdapter | null = null;
+  const prefix = `${spaceId}:${folderId}:`;
+  for (const r of readSpaceFolderProviderSecrets()) {
+    if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
+    adapter = bridgeAdapter(spaceId, folderId, r.position, provider);
+    if (adapter) break;
+  }
+  if (!adapter) {
+    send(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-result', ok: false, error: 'no_adapter' });
+    return;
+  }
+  const ctrl = new AbortController();
+  bridgeDownloads.set(requestId, ctrl);
+  try {
+    const bytes = await downloadFile(adapter, storageKey, { size, signal: ctrl.signal });
+    let seq = 0;
+    const total = bytes.length;
+    for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
+      if (ctrl.signal.aborted) return; // Mitglied hat abgebrochen → Strom stoppen
+      const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
+      const last = off + CHUNK_SIZE >= total;
+      await sendSeq(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-chunk', seq: seq++, data: encodeBase64(slice), last });
+      if (last) break;
+    }
+  } catch (err) {
+    if (!ctrl.signal.aborted) {
+      send(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-result', ok: false, error: err instanceof Error ? err.message : 'download_failed' });
+    }
+  } finally {
+    bridgeDownloads.delete(requestId);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DISPATCHER (aus use-inbox-listener, nach decryptSpaceSync)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Eingehende Relay-Nachricht verarbeiten. `senderDeviceId` ist die
+ * libsignal-AUTHENTIFIZIERTE Absender-ID des Envelopes (nicht fälschbar) — die
+ * Brücke nutzt sie als das anfragende Mitglied für die Rechte-Prüfung.
+ */
+export async function applyIncomingSpaceCloudRelay(
+  msg: SpaceCloudRelayMessage,
+  senderDeviceId: string,
+): Promise<void> {
+  const me = myDeviceId();
+  if (!senderDeviceId || senderDeviceId === me) return;
+
+  // ── Mitglied-Seite: Antworten der Brücke auf einen eigenen laufenden Transfer ──
+  const own = memberTransfers.get(msg.requestId);
+  if (own) {
+    // Während der Angebots-Phase: accept/reject an onOffer.
+    const onOffer = (own as unknown as { onOffer?: (from: string, m: SpaceCloudRelayMessage) => void }).onOffer;
+    if ((msg.op === 'accept' || msg.op === 'reject') && onOffer) {
+      onOffer(senderDeviceId, msg);
+      return;
+    }
+    // Während der Transfer-Phase: nur vom Gewinner akzeptieren.
+    if (own.winner && senderDeviceId !== own.winner) return;
+    if (own.type === 'upload' && msg.op === 'upload-result') {
+      const bump = (own as unknown as { bump?: () => void }).bump;
+      bump?.();
+      if (msg.ok) own.settle(null, { provider: msg.provider ?? '', storage_key: msg.storage_key ?? '' });
+      else own.settle(new Error(msg.error ?? 'relay_upload_failed'));
+      return;
+    }
+    if (own.type === 'download') {
+      if (msg.op === 'download-chunk') {
+        own.bump();
+        own.chunks.set(msg.seq, decodeBase64(msg.data));
+        if (msg.last) own.lastSeq = msg.seq;
+        // Vollständig? (alle Seqs 0..lastSeq vorhanden)
+        if (own.lastSeq != null && own.chunks.size === own.lastSeq + 1) {
+          let total = 0;
+          for (let i = 0; i <= own.lastSeq; i++) total += own.chunks.get(i)!.length;
+          const out = new Uint8Array(total);
+          let pos = 0;
+          for (let i = 0; i <= own.lastSeq; i++) { const c = own.chunks.get(i)!; out.set(c, pos); pos += c.length; }
+          own.settle(null, out);
+        }
+        return;
+      }
+      if (msg.op === 'download-result' && !msg.ok) {
+        own.settle(new Error(msg.error ?? 'relay_download_failed'));
+        return;
+      }
+    }
+    if (msg.op === 'cancel') {
+      own.settle(new Error('relay_cancelled'));
+      return;
+    }
+    return;
+  }
+
+  // ── Brücke-Seite: Anfragen von Mitgliedern ──
+  if (msg.op === 'upload-offer') {
+    // Nur eine echte Brücke (Geheimnis lokal) mit direkt-fähigem Kandidaten zusagen.
+    if (!canServeAny(msg.space_id, msg.folderId, msg.candidates)) {
+      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'unsupported' });
+      return;
+    }
+    // Recht „hochladen" im behaupteten Ordner — UND, falls ein Kandidaten-Schlüssel
+    // bereits zu einer EXISTIERENDEN Datei gehört (Überschreib-Versuch), auch im
+    // ECHTEN Ordner dieser Datei. So kann ein Mitglied keine Datei eines Ordners
+    // überschreiben, in dem es kein Hochladen-Recht hat.
+    const uploadGateFolders = new Set<string>([msg.folderId]);
+    for (const c of msg.candidates) {
+      const real = resolveFolderForStorageKey(msg.space_id, c.provider, c.storage_key);
+      if (real) uploadGateFolders.add(real);
+    }
+    for (const gateFolder of uploadGateFolders) {
+      if (!evaluateRoomCloudAccess(msg.space_id, gateFolder, 'upload', senderDeviceId).allowed) {
+        send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'denied' });
+        return;
+      }
+    }
+    const st: BridgeInbound = {
+      spaceId: msg.space_id,
+      folderId: msg.folderId,
+      requester: senderDeviceId,
+      candidates: msg.candidates,
+      contentType: msg.contentType,
+      totalBytes: msg.totalBytes,
+      chunks: new Map(),
+      lastSeq: null,
+      timer: setTimeout(() => clearBridge(msg.requestId), INACTIVITY_TIMEOUT_MS),
+    };
+    bridgeInbound.set(msg.requestId, st);
+    send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'accept' });
+    return;
+  }
+  if (msg.op === 'upload-chunk') {
+    const st = bridgeInbound.get(msg.requestId);
+    if (!st || st.requester !== senderDeviceId) return;
+    st.chunks.set(msg.seq, decodeBase64(msg.data));
+    if (msg.last) st.lastSeq = msg.seq;
+    bumpBridge(msg.requestId);
+    if (st.lastSeq != null && st.chunks.size === st.lastSeq + 1) {
+      const captured = st;
+      clearBridge(msg.requestId);
+      await bridgeDoUpload(msg.requestId, captured);
+    }
+    return;
+  }
+  if (msg.op === 'download-request') {
+    // Sicherheits-Kern: gegen den ECHTEN Ordner des Schlüssels prüfen (aus dem
+    // Index), NICHT gegen den behaupteten folderId. Unbekannter Schlüssel = keine
+    // bekannte Datei → unsupported (Mitglied fällt bis A6b auf den Server-Weg).
+    const realFolder = resolveFolderForStorageKey(msg.space_id, msg.provider, msg.storageKey);
+    if (!realFolder) {
+      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'unsupported' });
+      return;
+    }
+    // Cheap accept: Brücke (Geheimnis für den ECHTEN Ordner) + Recht „sehen". Bytes
+    // erst auf download-go holen.
+    if (!canServeProvider(msg.space_id, realFolder, msg.provider)) {
+      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'unsupported' });
+      return;
+    }
+    const access = evaluateRoomCloudAccess(msg.space_id, realFolder, 'see', senderDeviceId);
+    if (!access.allowed) {
+      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'denied' });
+      return;
+    }
+    const st: BridgeInbound = {
+      spaceId: msg.space_id,
+      folderId: realFolder,
+      requester: senderDeviceId,
+      candidates: [{ position: 0, provider: msg.provider, storage_key: msg.storageKey }],
+      contentType: msg.mimeType,
+      totalBytes: msg.size ?? 0,
+      chunks: new Map(),
+      lastSeq: null,
+      timer: setTimeout(() => clearBridge(msg.requestId), INACTIVITY_TIMEOUT_MS),
+    };
+    // Download-Parameter für das spätere download-go merken.
+    (st as unknown as { dl?: { provider: string; storageKey: string; mimeType: string; size?: number } }).dl = {
+      provider: msg.provider, storageKey: msg.storageKey, mimeType: msg.mimeType, size: msg.size,
+    };
+    bridgeInbound.set(msg.requestId, st);
+    send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'accept' });
+    return;
+  }
+  if (msg.op === 'download-go') {
+    const st = bridgeInbound.get(msg.requestId);
+    if (!st || st.requester !== senderDeviceId) return;
+    const dl = (st as unknown as { dl?: { provider: string; storageKey: string; mimeType: string; size?: number } }).dl;
+    clearBridge(msg.requestId);
+    if (dl) await bridgeDoDownload(st.spaceId, st.folderId, senderDeviceId, msg.requestId, dl.provider, dl.storageKey, dl.mimeType, dl.size);
+    return;
+  }
+  if (msg.op === 'cancel') {
+    clearBridge(msg.requestId);
+    // Laufenden Download abbrechen (sonst streamt die Brücke ins Leere weiter).
+    const ctrl = bridgeDownloads.get(msg.requestId);
+    if (ctrl) { ctrl.abort(); bridgeDownloads.delete(msg.requestId); }
+    return;
+  }
+}
