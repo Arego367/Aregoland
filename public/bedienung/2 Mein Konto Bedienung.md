@@ -13,7 +13,7 @@ Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts*
 * **Profil bearbeiten** — Name, Spitzname, Foto, Adressen, Kontaktdaten, soziale Links
 * **QR-Code teilen / scannen** — Kontakte hinzufügen (eigener Code ab 12 Jahren)
 * **Alter bestätigen** — über die EUDI-Verifizierung (schaltet die alters-passenden Funktionen frei)
-* **Einstellungen anpassen** — Sprache, Darstellung, Benachrichtigungen, Startseite, Datenschutz, App-Sperre, Backup
+* **Einstellungen anpassen** — Sprache, Darstellung, Benachrichtigungen, Startseite, Datenschutz, App-Sperre (Backup & Wiederherstellung liegt unter Privatsphäre & Sicherheit)
 * **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen
 * **Backup machen / Konto wiederherstellen**
 * **Konto zurücksetzen, Cache leeren oder Profildaten löschen**
@@ -77,23 +77,22 @@ Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen du
 
 **PRIVATSPHÄRE & SICHERHEIT**
 * **Datenschutz & Sicherheit** — enthält den Abschnitt „Daten löschen" (siehe unten)
-* **Backup & Wiederherstellung** — Backup erstellen, importieren, Konto wiederherstellen
+
+Hinweis: **Backup & Wiederherstellung** liegt unter Einstellungen → **Privatsphäre & Sicherheit** → „Backup & Wiederherstellung". Siehe unten.
 
 **APP**
-* **App Einstellungen** — **Sprache** (27 Sprachen) und die **App-Sperre** (Biometrie oder PIN beim App-Start)
-* **Farben & Darstellung** — Hell/Dunkel, Farben, Schrift u.v.m.
+* **App Einstellungen** — **Sprache** (27 Sprachen), **Farben & Darstellung** (Hell/Dunkel, Farben, Schrift u.v.m.), die **App-Sperre** (Biometrie oder PIN beim App-Start), die **Startseite** (was beim App-Start zuerst kommt) und die App-Aktualisierung, alles auf einer Seite
 * **Benachrichtigungen** — Push, Nachrichten, Anrufe, Töne, Aufgaben-Trigger, Ruhezeiten, und was in der Benachrichtigung erscheint
-* **Startseite** — was beim App-Start zuerst kommt
 * … sowie je eine Zeile pro Modul (Menschen, Alltag, Haus, Welt, Entdecken, Geld, Wolke) für die modul-eigenen Einstellungen
 
 **FAMILIE**
 * **Familie & Kinder** — Kind-Konten und Verwalter-Verknüpfung (siehe unten)
 
-Hinweis: Schalter wie „Öffentlich auffindbar", „Profil-Sichtbarkeit", „Online-Status anzeigen", „Blockierte Nutzer" und „eigener Anruf-Server" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite.
+Hinweis: Schalter wie „Öffentlich auffindbar", „Profil-Sichtbarkeit", „Blockierte Nutzer" und „eigener Anruf-Server" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite.
 
 ### Startseite
 
-Einstellungen → APP → „Startseite". Drei ausklappbare Bereiche:
+Einstellungen → APP → „App Einstellungen", Abschnitt „Startseite". Drei ausklappbare Bereiche:
 
 * **Startseite** — welcher Bereich beim Start zuerst erscheint: Übersicht (Kachel-Übersicht) oder direkt ein Modul.
 * **Dashboard-Kacheln** — pro Kachel ein Schalter (zeigen/ausblenden) und ein Griff zum Sortieren. „Auf Standard zurücksetzen" stellt alle wieder her.
@@ -101,7 +100,7 @@ Einstellungen → APP → „Startseite". Drei ausklappbare Bereiche:
 
 ### Farben & Darstellung
 
-Einstellungen → APP → „Farben & Darstellung". Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
+Einstellungen → APP → „App Einstellungen", Abschnitt „Farben & Darstellung". Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
 
 * **Hell oder Dunkel**
 * **Akzentfarbe** — acht Farben, Standard Blau
@@ -130,7 +129,6 @@ Einstellungen → FAMILIE → „Familie & Kinder". Der Bereich hat zwei Teile:
 * **Startbildschirm**
 * **Sichtbare Kalender-Layer** — pro Haus, in dem du Mitglied bist, ob das Kind dessen Kalender-Layer sieht (Standard: alle deine Häuser sichtbar)
 * **Ruhezeiten** (Quiet Hours)
-* **Sichtbarkeit**
 
 Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Echtzeit-Benachrichtigung**.
 
@@ -155,7 +153,7 @@ Wichtig: Die Sperre wirkt **nur auf diesem Gerät**. **Kein Reset über den Serv
 
 ### Backup & Wiederherstellung
 
-Backup lebt in Mein Konto: Einstellungen → PRIVATSPHÄRE & SICHERHEIT → **Backup & Wiederherstellung**. Dort gibt es:
+Backup lebt unter Einstellungen → **Privatsphäre & Sicherheit** → **Backup & Wiederherstellung**. Dort gibt es:
 
 * **Backup erstellen** — eine verschlüsselte `.aregoland`-Datei. Die Verschlüsselung passiert auf deinem Gerät; Aregoland-Server sehen nur unlesbaren Salat.
 * **Backup importieren** — eine `.aregoland`-Datei zurückspielen.
@@ -171,7 +169,7 @@ Was im Backup steckt: Identität, Kalender, Einstellungen, Blockliste, Räume, P
 
 Aregoland läuft auf mehreren Geräten gleichzeitig. Sie teilen denselben EUDI-Hash und dieselbe AL-ID, aber jedes hat eigene Geräte-ID und eigenen Schlüssel. Der Server stellt jede Nachricht nur einmal zu (an dein primäres Gerät, sonst an ein anderes); zwischen deinen Geräten läuft die Synchronisation per P2P, Ende-zu-Ende verschlüsselt.
 
-**Neues Gerät hinzufügen:** auf dem neuen Gerät über Backup & Wiederherstellung den EUDI-Hash eingeben → bestehende Geräte erscheinen → „Dieses Gerät hinzufügen". **Gerät verloren?** In der Geräte-Liste auf das verlorene Gerät → „Entfernen" (oder „Ablösen") — nur diese eine Geräte-ID wird ungültig, die anderen laufen weiter.
+**Neues Gerät hinzufügen:** auf dem neuen Gerät über Einstellungen → Privatsphäre & Sicherheit → „Backup & Wiederherstellung" den EUDI-Hash eingeben → bestehende Geräte erscheinen → „Dieses Gerät hinzufügen". **Gerät verloren?** In der Geräte-Liste auf das verlorene Gerät → „Entfernen" (oder „Ablösen") — nur diese eine Geräte-ID wird ungültig, die anderen laufen weiter.
 
 **Geräte verwalten:** Einstellungen → KONTO → „Geräte" — alle Geräte mit Online-Status, umbenennen, Hauptgerät umstellen, einzelne entfernen.
 

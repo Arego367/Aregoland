@@ -30,7 +30,7 @@ Es gibt **keinen** Weg, das Alters-Gate zu überspringen. Solange du nichts best
 
 ### Konto wiederherstellen / weiteres Gerät
 
-Das passiert **nicht** im Willkommen-Screen, sondern unter „Mein Konto" (Backup & Wiederherstellung, Geräte & Profile). Ein bestehendes Konto auf ein neues Gerät holst du über die EU-Wallet (EUDI-Hash) oder eine `.aregoland`-Backup-Datei aus der Wolke. Details: `Bedienung/2 Mein Konto.md`.
+Das passiert **nicht** im Willkommen-Screen, sondern über Einstellungen → Privatsphäre & Sicherheit → „Backup & Wiederherstellung" (Geräte & Profile bleiben unter „Mein Konto"). Ein bestehendes Konto auf ein neues Gerät holst du über die EU-Wallet (EUDI-Hash) oder eine `.aregoland`-Backup-Datei. Details: `Bedienung/2 Mein Konto.md`.
 
 ### Wichtig zu wissen (Start)
 
@@ -58,7 +58,7 @@ Auf dem Gerät des Kindes wählst du „Dieses Gerät gehört einem Kind", tipps
 Unter „Mein Konto → Einstellungen → Sprache". Siehe `Bedienung/2 Mein Konto.md`.
 
 **Wie hole ich mein altes Konto auf ein neues Gerät?**
-Über „Mein Konto" (Backup & Wiederherstellung / Geräte & Profile) — mit der EU-Wallet (EUDI-Hash) oder einer `.aregoland`-Backup-Datei aus der Wolke. Im Willkommen-Screen gibt es dafür keinen Knopf.
+Über Einstellungen → Privatsphäre & Sicherheit → „Backup & Wiederherstellung" — mit der EU-Wallet (EUDI-Hash) oder einer `.aregoland`-Backup-Datei. Im Willkommen-Screen gibt es dafür keinen Knopf.
 
 **Bin ich ein Eltern- oder ein Kind-Konto?**
 Beim Start bekommt jeder zunächst ein normales Konto. Ein **Kind-Konto** entsteht dadurch, dass das Gerät über „Dieses Gerät gehört einem Kind" mit einem Verwalter verbunden wird. Ein normales Konto kann später Verwalter eines oder mehrerer Kinder werden.
