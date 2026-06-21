@@ -99,7 +99,6 @@ import { initSettingsSync } from "@/app/lib/settings-sync";
 import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
 import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
-import { mountCloudShareHost, unmountCloudShareHost } from "@/app/lib/cloud-share-host";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { flushNativeColdStartCalls, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
 import {
@@ -494,18 +493,6 @@ export default function App() {
     void runStartupShellUpdateCheck();
   }, []);
 
-  // 1254b: Wolke-Direkt-Download-Sender-Host starten, sobald die Identität geladen ist.
-  useEffect(() => {
-    const id = identity?.deviceId;
-    if (!id) {
-      unmountCloudShareHost();
-      return;
-    }
-    mountCloudShareHost(id).catch((err) => {
-      console.warn('[Cloud-1254b] Share-Host konnte nicht starten:', err);
-    });
-    return () => { unmountCloudShareHost(); };
-  }, [identity?.deviceId]);
 
   // 1146b: Alt-Anfragen-Welt einmalig in normale PersistedChats migrieren.
   useEffect(() => { migratePendingRequestsOnce(); }, []);

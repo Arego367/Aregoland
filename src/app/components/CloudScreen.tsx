@@ -32,7 +32,6 @@ import {
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
-import FileShareLinksSheet from '@/app/components/FileShareLinksSheet';
 import AppHeader from '@/app/components/AppHeader';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
@@ -229,8 +228,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // 1253b (Card 10.18): Tags pro Datei.
   const [tagsTarget, setTagsTarget] = useState<CloudFile | null>(null);
-  // 1254b (Card 10.x): Direkt-Download-Link-Sheet pro Datei.
-  const [shareTarget, setShareTarget] = useState<CloudFile | null>(null);
   const [tagsBusy, setTagsBusy] = useState(false);
   const [tagsError, setTagsError] = useState<string | null>(null);
   // Tag-Filter im aktuellen Ordner — leer = nicht gefiltert. Kommagetrennte
@@ -1069,15 +1066,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
         <span>{t('cloud.tags.menu')}</span>
       </DropdownMenu.Item>
-      {!file.external_url && !file.source_space_id && (
-        <DropdownMenu.Item
-          onSelect={() => setShareTarget(file)}
-          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-        >
-          <Link2 size={16} aria-hidden="true" className="text-gray-400" />
-          <span>{t('cloud.share.menu')}</span>
-        </DropdownMenu.Item>
-      )}
       {file.source_space_id && (
         <DropdownMenu.Item
           onSelect={() => { setDeleteRequestTarget(file); setDeleteRequestReason(''); }}
@@ -1967,17 +1955,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           errorMessage={tagsError}
           onClose={() => { setTagsTarget(null); setTagsError(null); }}
           onSave={(newTags) => void handleSaveTags(newTags)}
-        />
-      )}
-
-      {/* 1254b (Card 10.x): Direkt-Download-Link-Sheet pro Datei. */}
-      {shareTarget && signingKey && owner && (
-        <FileShareLinksSheet
-          open={shareTarget != null}
-          file={shareTarget}
-          owner={owner}
-          signingKey={signingKey}
-          onClose={() => setShareTarget(null)}
         />
       )}
 

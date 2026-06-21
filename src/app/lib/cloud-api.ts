@@ -29,7 +29,6 @@ import {
   type CloudIndexFileVersionRecord,
   type CloudIndexFileTagRecord,
   type CloudIndexReplicaRecord,
-  type CloudIndexShareTokenRecord,
   type CloudIndexSettingsRecord,
   type CloudIndexProviderAccountRecord,
 } from '@/app/lib/cloud-index-sync';
@@ -334,18 +333,6 @@ function indexToReplica(r: CloudIndexReplicaRecord): CloudFileReplica {
     updated_at: r.updatedAt,
     device_name: r.deviceName ?? null,
     online: false,
-  };
-}
-
-function indexToShareToken(r: CloudIndexShareTokenRecord): CloudShareToken {
-  return {
-    token: r.id,
-    file_id: r.fileId,
-    sender_device_id: r.senderDeviceId,
-    sender_pubkey_fingerprint: r.senderPubkeyFingerprint,
-    created_at: r.createdAt,
-    expires_at: r.expiresAt,
-    revoked_at: r.revokedAt,
   };
 }
 
@@ -1931,120 +1918,4 @@ export async function setFileRetention(
   const rec = readRecord<CloudIndexFileRecord>('file', fileId);
   if (!rec) throw new Error('file_not_found');
   return indexToFile(rec, owner, readTagMap().get(fileId) ?? []);
-}
-
-// ── 1254a/1254b: Direkt-Download-Share-Tokens (Card 10.x) ─────────────────
-// Server-Schicht (1254a) hält `user_cloud_share_tokens`; das Frontend (1254b)
-// erzeugt + listet + widerruft pro Datei. Der eigentliche Datei-Stream geht
-// nicht über die Server, sondern P2P via WebRTC (siehe `cloud-share-host.ts`).
-
-export interface CloudShareToken {
-  token: string;
-  file_id: string;
-  sender_device_id: string;
-  sender_pubkey_fingerprint: string | null;
-  created_at: string;
-  expires_at: string;
-  revoked_at: string | null;
-}
-
-export interface CreateShareTokenResult {
-  token: CloudShareToken;
-  /** Volle URL mit URL-Hash-Schlüssel — wird vom Frontend zusammengesetzt. */
-  url: string;
-}
-
-export async function createShareToken(
-  signingKey: SigningKey,
-  owner: string,
-  fileId: string,
-  ttlMs: number,
-  senderPubkeyFingerprint?: string,
-): Promise<CloudShareToken> {
-  const timestamp = Date.now();
-  const canonical = `cloud-share-token-create|${fileId}|${owner}|${ttlMs}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const body: Record<string, unknown> = { owner, ttl_ms: ttlMs, signature, timestamp };
-  if (senderPubkeyFingerprint) body.sender_pubkey_fingerprint = senderPubkeyFingerprint;
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/share-token`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-      body: JSON.stringify(body),
-    },
-  );
-  const data = await jsonOrThrow(res, 'createShareToken') as CloudShareToken;
-  // A3: Token-Metadaten in den Index spiegeln + broadcasten (der Datei-Stream
-  // selbst läuft P2P, nicht über den Server).
-  saveAndBroadcastRecord('shareTokenMeta', stampUpdatedAt({
-    id: data.token,
-    updatedAt: '',
-    fileId: data.file_id,
-    senderDeviceId: data.sender_device_id,
-    senderPubkeyFingerprint: data.sender_pubkey_fingerprint,
-    createdAt: data.created_at,
-    expiresAt: data.expires_at,
-    revokedAt: data.revoked_at,
-  }), 'add');
-  return data;
-}
-
-export async function listShareTokens(owner: string, fileId: string): Promise<CloudShareToken[]> {
-  // Index-first: Token-Metadaten der Datei aus dem lokalen Share-Topf.
-  const local = readRecords<CloudIndexShareTokenRecord>('shareTokenMeta')
-    .filter((r) => r.fileId === fileId);
-  if (local.length > 0) return local.map(indexToShareToken);
-  try {
-    const res = await fetch(
-      `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/share-tokens`,
-      { headers: { 'x-aregoland-id': owner } },
-    );
-    const data = await jsonOrThrow(res, 'listShareTokens') as { tokens?: CloudShareToken[] };
-    const tokens = Array.isArray(data.tokens) ? data.tokens : [];
-    for (const tk of tokens) {
-      internalSaveRecord('shareTokenMeta', {
-        id: tk.token,
-        updatedAt: tk.created_at || new Date(0).toISOString(),
-        fileId: tk.file_id,
-        senderDeviceId: tk.sender_device_id,
-        senderPubkeyFingerprint: tk.sender_pubkey_fingerprint,
-        createdAt: tk.created_at,
-        expiresAt: tk.expires_at,
-        revokedAt: tk.revoked_at,
-      });
-    }
-    return tokens;
-  } catch {
-    return [];
-  }
-}
-
-export interface RevokeShareTokenResult {
-  ok: boolean;
-  token: string;
-  file_id: string;
-  revoked_at: string;
-}
-
-export async function revokeShareToken(
-  signingKey: SigningKey,
-  owner: string,
-  token: string,
-): Promise<RevokeShareTokenResult> {
-  const timestamp = Date.now();
-  const canonical = `cloud-share-token-revoke|${token}|${owner}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/share-token/${encodeURIComponent(token)}`, {
-    method: 'DELETE',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, signature, timestamp }),
-  });
-  const data = await jsonOrThrow(res, 'revokeShareToken') as RevokeShareTokenResult;
-  // A3: Widerruf-Zeitpunkt am Token-Record patchen + broadcasten.
-  const existing = readRecord<CloudIndexShareTokenRecord>('shareTokenMeta', token);
-  if (existing) {
-    saveAndBroadcastRecord('shareTokenMeta', stampUpdatedAt({ ...existing, revokedAt: data.revoked_at }));
-  }
-  return data;
 }

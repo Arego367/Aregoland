@@ -1,6 +1,6 @@
 /**
  * Cloud-Index-Sync — der Metadaten-Index der NUTZER-Wolke (Dateinamen, Ordner,
- * Größen, Versionen, Tags, Replikate, Share-Token-Metadaten, Einstellungen und
+ * Größen, Versionen, Tags, Replikate, Einstellungen und
  * die Anbieter-Konten-Referenzen) lebt künftig lokal auf dem Gerät und gleicht
  * sich P2P zwischen den verknüpften Geräten desselben EUDI-Hash über den
  * `device-sync.ts`-Kanal ab (Aufgabe 524a, Schritt A1). Pattern wie
@@ -25,7 +25,6 @@
  *  - `aregoland_cloud_index_versions`    — CloudIndexFileVersionRecord[]
  *  - `aregoland_cloud_index_tags`        — CloudIndexFileTagRecord[]
  *  - `aregoland_cloud_index_replicas`    — CloudIndexReplicaRecord[]
- *  - `aregoland_cloud_index_share_meta`  — CloudIndexShareTokenRecord[]
  *  - `aregoland_cloud_index_settings`    — CloudIndexSettingsRecord[]  (Singleton id 'default')
  *  - `aregoland_cloud_index_providers`   — CloudIndexProviderAccountRecord[]
  *
@@ -127,20 +126,6 @@ export interface CloudIndexReplicaRecord extends CloudIndexBase {
   deviceName?: string | null;
 }
 
-/**
- * Metadaten eines Direkt-Download-Share-Tokens (Server: user_cloud_share_tokens).
- * id = `token`. Der eigentliche Datei-Stream läuft P2P (cloud-share-host.ts),
- * nicht über den Server — hier liegt nur die Buchführung.
- */
-export interface CloudIndexShareTokenRecord extends CloudIndexBase {
-  fileId: string;
-  senderDeviceId: string;
-  senderPubkeyFingerprint: string | null;
-  createdAt: string;
-  expiresAt: string;
-  revokedAt: string | null;
-}
-
 /** Wolke-Einstellungen des Nutzers (Server: user_cloud_settings). Singleton id 'default'. */
 export interface CloudIndexSettingsRecord extends CloudIndexBase {
   defaultRetentionMode: 'all' | 'count' | 'days';
@@ -170,7 +155,6 @@ export type CloudIndexRecord =
   | CloudIndexFileVersionRecord
   | CloudIndexFileTagRecord
   | CloudIndexReplicaRecord
-  | CloudIndexShareTokenRecord
   | CloudIndexSettingsRecord
   | CloudIndexProviderAccountRecord;
 
@@ -180,7 +164,6 @@ export type CloudIndexKind =
   | 'fileVersion'
   | 'fileTag'
   | 'replica'
-  | 'shareTokenMeta'
   | 'settings'
   | 'providerAccountRef';
 
@@ -201,7 +184,6 @@ const STORE: Record<CloudIndexKind, StoreMeta> = {
   fileVersion:        { key: 'aregoland_cloud_index_versions',   pot: 'cloudidx_version',   notify: 'aregoland-cloud-index-versions-changed' },
   fileTag:            { key: 'aregoland_cloud_index_tags',       pot: 'cloudidx_tag',       notify: 'aregoland-cloud-index-tags-changed' },
   replica:            { key: 'aregoland_cloud_index_replicas',   pot: 'cloudidx_replica',   notify: 'aregoland-cloud-index-replicas-changed' },
-  shareTokenMeta:     { key: 'aregoland_cloud_index_share_meta', pot: 'cloudidx_share',     notify: 'aregoland-cloud-index-share-changed' },
   settings:           { key: 'aregoland_cloud_index_settings',   pot: 'cloudidx_settings',  notify: 'aregoland-cloud-index-settings-changed' },
   providerAccountRef: { key: 'aregoland_cloud_index_providers',  pot: 'cloudidx_provider',  notify: 'aregoland-cloud-index-providers-changed' },
 };

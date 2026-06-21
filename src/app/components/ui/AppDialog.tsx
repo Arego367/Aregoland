@@ -19,7 +19,7 @@
  *
  *   - {@link AdaptiveSheet} — Bottom-Sheet auf Mobile, zentrierte Karte ab
  *     `sm:`. Für Sheets die auf Desktop besser zentriert lesen
- *     (FileShareLinksSheet, FileTagsSheet, FileVersionsSheet,
+ *     (FileTagsSheet, FileVersionsSheet,
  *     CloudProviderSettingsSheet).
  *
  * AlertDialog-Varianten ({@link CenteredAlertDialog}, {@link ConfirmDialog})
