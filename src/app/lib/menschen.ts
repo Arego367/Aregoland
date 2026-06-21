@@ -1,6 +1,9 @@
 /** Menschen-Aktivitätsmodell — vereinte Liste aus Chats, Anruf-Log und Kontakten (siehe Aufgabe 1021a). */
 
 import { loadContacts, loadBlocked } from "@/app/auth/contacts";
+import { loadIdentity } from "@/app/auth/identity";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { looksLikeInternalControlText } from "@/app/lib/internal-control-types";
 import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
@@ -261,6 +264,25 @@ export function buildMenschenEntries(): MenschenEntry[] {
   const blocked = new Set(loadBlocked());
   if (blocked.size) {
     for (const id of blocked) byId.delete(id);
+  }
+
+  // 539a: Das EIGENE Konto darf nie als Kontakt/Chat in der eigenen Menschen-Liste
+  // stehen (Aras-Bug: „ich sehe mich selbst als Kontakt"). Ein vor dem Empfangs-/
+  // Speicher-Fix als „Kontakt" gelandetes eigenes Zweitgerät (gleicher EUDI-Hash,
+  // andere deviceId) wird hier am Lese-Pfad ausgeblendet — ohne Migration/Reset,
+  // wie die 445-/293-Netze oben.
+  const ownIds = new Set(getAccountRoster().map((d) => d.deviceId));
+  const meId = loadIdentity()?.deviceId;
+  if (meId) ownIds.add(meId);
+  for (const id of ownIds) byId.delete(id);
+
+  // 539a: Eine vor dem Empfangs-Fix als roher Chat-Text durchgeschlagene interne
+  // Steuer-Nachricht (z.B. `{"_t":"device_roster",…}`) nie als Vorschau zeigen.
+  // Nur die Vorschau wird geleert — ein echter Kontakt bleibt in der Liste.
+  for (const entry of byId.values()) {
+    if (entry.lastActivity?.type === "message" && looksLikeInternalControlText(entry.lastActivity.preview)) {
+      entry.lastActivity = { ...entry.lastActivity, preview: undefined };
+    }
   }
 
   return Array.from(byId.values());

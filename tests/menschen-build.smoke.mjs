@@ -73,6 +73,8 @@ const K = {
   requests: "aregoland_contact_requests",
   shares: "aregoland_contact_shares",
   categories: "aregoland_contact_categories",
+  identity: "aregoland_identity",
+  accountDevices: "aregoland_account_devices",
 };
 
 // ── 1. Zusammenführung: Chat + Anruf für dieselbe ID = EIN Eintrag ───────────
@@ -190,6 +192,42 @@ console.log("\n── Blockierte filtern ──");
   const entries = buildMenschenEntries();
   ok(!byId(entries, "ivan"), "blockierte ID ist nicht in der Liste");
   ok(!!byId(entries, "jane"), "nicht-blockierte ID bleibt in der Liste");
+}
+
+// ── 8. Eigenes Konto (Bug 539): nie als Kontakt in der eigenen Liste ─────────
+console.log("\n── Eigenes Konto ausblenden ──");
+{
+  seed({
+    [K.chats]: [
+      { id: "self-dev", name: "Aras Wilkat", avatarUrl: "", isGroup: false, lastMessage: "x", time: "07:00", sortKey: 1000, unreadCount: 0, roomId: "" },
+      { id: "sib-dev", name: "Aras Wilkat", avatarUrl: "", isGroup: false, lastMessage: "y", time: "07:01", sortKey: 1001, unreadCount: 0, roomId: "" },
+      { id: "kim", name: "Kim", avatarUrl: "", isGroup: false, lastMessage: "z", time: "07:02", sortKey: 1002, unreadCount: 0, roomId: "" },
+    ],
+    [K.identity]: { deviceId: "self-dev" },
+    [K.accountDevices]: { "sib-dev": { deviceId: "sib-dev", publicKeyJwk: {}, isMain: false, updatedAt: "2026-01-01T00:00:00.000Z" } },
+  });
+  const entries = buildMenschenEntries();
+  ok(!byId(entries, "self-dev"), "eigenes Gerät (Identität) ist nicht in der Liste");
+  ok(!byId(entries, "sib-dev"), "eigenes Schwestergerät (Konto-Roster) ist nicht in der Liste");
+  ok(!!byId(entries, "kim"), "fremder Kontakt bleibt in der Liste");
+}
+
+// ── 9. Geleaktes Steuerpaket (Bug 539): roher device_roster nie als Vorschau ──
+console.log("\n── Steuerpaket-Vorschau neutralisieren ──");
+{
+  const rosterJson = JSON.stringify({ _t: "device_roster", senderDeviceId: "leo", devices: [], updatedAt: "2026-01-01T00:00:00.000Z", signature: "" });
+  seed({
+    [K.chats]: [
+      { id: "leo", name: "Leo", avatarUrl: "", isGroup: false, lastMessage: rosterJson, time: "06:00", sortKey: 1000, unreadCount: 0, roomId: "" },
+      { id: "mona", name: "Mona", avatarUrl: "", isGroup: false, lastMessage: "hallo", time: "06:01", sortKey: 1001, unreadCount: 0, roomId: "" },
+    ],
+  });
+  const entries = buildMenschenEntries();
+  const leo = byId(entries, "leo");
+  const mona = byId(entries, "mona");
+  ok(!!leo, "Kontakt mit geleaktem Steuerpaket bleibt in der Liste");
+  eq(leo.lastActivity?.preview, undefined, "rohes device_roster-JSON wird nicht als Vorschau gezeigt");
+  eq(mona.lastActivity?.preview, "hallo", "echte Nachricht bleibt als Vorschau erhalten");
 }
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────

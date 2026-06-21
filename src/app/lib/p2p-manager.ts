@@ -39,6 +39,7 @@ import { resolveCallSecurity } from '@/app/lib/call-security';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { AccountDevice } from '@/app/lib/device-sync';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
+import { INTERNAL_CONTROL_TYPES, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
 
 export type P2PStatus =
   | 'connecting'
@@ -577,28 +578,6 @@ export interface DeviceRosterMessage {
   updatedAt: string;
   signature: string;
 }
-
-/**
- * Interne `_t`-Steuerpaket-Typen — Pakete, die der Empfänger STILL verarbeitet und
- * NIE als Chat-Text rendert (507b). Normalerweise trägt jedes dieser Pakete einen
- * Envelope-Typ (`msg.t`) und wird oben im Empfangs-Switch sauber abgezweigt. Geht
- * der Envelope-Typ unterwegs verloren (z.B. Transport-Race rund um 503/506) und
- * fällt das Paket in den Chat-Fallback durch, fängt diese Liste es dort ab: ein
- * `_t`, das hier steht, ist garantiert kein Chat-Inhalt und darf nie als rohes
- * JSON in der Unterhaltung auftauchen. Die im Fallback regulär gerenderten
- * Chat-Typen (`file`, `group_msg`, `msg`) stehen bewusst NICHT in dieser Liste.
- */
-const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  'device_roster', 'profile_share',
-  'calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp',
-  'calendar_proposal', 'calendar_proposal_response',
-  'slot_request', 'slot_response', 'event_alternative_proposal',
-  'absence_update', 'booking_relay', 'absence_relay',
-  'task_invite', 'task_status_update', 'task_list_invite', 'task_list_item_status',
-  'room_task_upsert', 'room_task_remove', 'room_task_comment',
-  'group_event', 'mls_welcome',
-  'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk',
-]);
 
 export class P2PManager {
   private conns = new Map<string, Conn>();
@@ -2473,6 +2452,12 @@ export class P2PManager {
               this.messageCb?.(c.roomId, { text, timestamp: ts });
             }
           } catch {
+            // 539a: Auch ein NICHT (mehr) sauber parsebares internes Steuerpaket
+            // (abgeschnittenes/fragmentiertes Frame, verlorener Envelope-Typ) darf
+            // nie als rohes `{"_t":"device_roster",…}` in der Unterhaltung landen.
+            // Das Objekt-Netz oben greift nur bei gültigem JSON; dieser String-
+            // Marker fängt den Rest ab, bevor er als Chat gerendert wird.
+            if (looksLikeInternalControlText(text)) return;
             // Kein JSON → normaler Text
             this.messageCb?.(c.roomId, { text, timestamp: ts });
           }

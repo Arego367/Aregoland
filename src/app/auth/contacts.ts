@@ -2,6 +2,7 @@
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
 import { loadIdentity } from "@/app/auth/identity";
+import { getAccountRoster } from "@/app/lib/account-devices";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { removeContactRoster, deleteContactDeviceRosters } from "@/app/lib/contact-device-rosters";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
@@ -78,6 +79,13 @@ function internalSaveContact(contact: StoredContact): void {
   // als Kontakt ist immer ein Fehler.
   const myDeviceId = loadIdentity()?.deviceId;
   if (myDeviceId && contact.deviceId === myDeviceId) return;
+  // 539a: Auch ein SCHWESTERGERÄT des eigenen Kontos (gleicher EUDI-Hash, andere
+  // deviceId) ist kein Kontakt — die eigenen Geräte gleichen sich still über
+  // device-sync ab und teilen ihre `device_roster` untereinander NICHT als
+  // Kontakt-Verkehr. Ohne diesen Guard landet ein eigenes Zweitgerät als
+  // „Kontakt" in der Menschen-Liste (eigenes Konto erscheint doppelt) und sein
+  // Geräte-Abgleich-Paket kann als roher Chat-Text durchschlagen.
+  if (getAccountRoster().some((d) => d.deviceId === contact.deviceId)) return;
 
   const tsMs = Date.parse(contact.addedAt) || 0;
   // 370: Lösch-Notiz verdeckt einen älteren/gleichalten Eintrag → keine Wiederbelebung.
