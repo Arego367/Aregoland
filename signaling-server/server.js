@@ -3736,6 +3736,25 @@ function getSpaceSfu(spaceId) {
   return null;
 }
 
+// Eine server-gestempelte Steuer-Nachricht gezielt an die SFU-Knoten eines
+// Space relayen (nur Knoten mit gültigem `sfu`-Inserat — ein Nicht-SFU-Knoten
+// kann mit dem Frame nichts anfangen). Genutzt für SFU-Token-Anfragen (529b)
+// und SFU-Moderation (Kick/Mute, 529g). Returnt die Zahl der bedienten Knoten.
+function relayToSpaceSfuNodes(spaceId, payloadText) {
+  if (!spaceId || typeof payloadText !== 'string') return 0;
+  const nodeSockets = nodeSocketsBySpaceId.get(spaceId);
+  if (!nodeSockets) return 0;
+  let delivered = 0;
+  for (const peer of nodeSockets) {
+    if (peer.readyState !== 1) continue;
+    const ns = wsNodeSessions.get(peer);
+    if (ns && ns.sfu && ns.sfu.url) {
+      try { peer.send(payloadText); delivered++; } catch {}
+    }
+  }
+  return delivered;
+}
+
 // 379a: replayPendingToNode/replayPendingToHelper sind ersatzlos entfallen — der
 // Server puffert keine `space-chat:`/`space-meta:`-Pakete mehr, also gibt es beim
 // (Re)Connect eines Knotens/Helfers nichts nachzureichen. Live-Verkehr läuft
@@ -16283,17 +16302,7 @@ wss.on('connection', (ws, req) => {
         identity, // server-verifiziert
         requestId,
       });
-      let delivered = 0;
-      const nodeSockets = nodeSocketsBySpaceId.get(spaceId);
-      if (nodeSockets) {
-        for (const peer of nodeSockets) {
-          if (peer.readyState !== 1) continue;
-          const ns = wsNodeSessions.get(peer);
-          if (ns && ns.sfu && ns.sfu.url) {
-            try { peer.send(relayText); delivered++; } catch {}
-          }
-        }
-      }
+      const delivered = relayToSpaceSfuNodes(spaceId, relayText);
       if (delivered === 0) {
         // Race: SFU-Knoten ist zwischen getSpaceSfu und hier weggefallen.
         sfuTokenRequests.delete(requestId);
@@ -16323,6 +16332,19 @@ wss.on('connection', (ws, req) => {
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
       fanOutSpaceCallToInfra(spaceId, payload, ws);
+
+      // Aufgabe 529g: Im SFU-Modus den Track zusätzlich SERVER-seitig auf der
+      // SFU stummschalten (RoomService.MutePublishedTrack im Daemon), damit ein
+      // manipulierter Client den Mute nicht einfach ignorieren kann. Moderator-
+      // Recht oben geprüft; No-Op, falls der Call gerade Mesh ist.
+      if (getSpaceSfu(spaceId)) {
+        relayToSpaceSfuNodes(spaceId, JSON.stringify({
+          type: 'space_call_sfu_mute',
+          spaceId,
+          identity: targetId,
+          track: msg.track === 'video' ? 'video' : 'audio',
+        }));
+      }
       return;
     }
 
@@ -16381,6 +16403,21 @@ wss.on('connection', (ws, req) => {
       // für den Replay-Puffer als auch der participant_left-Broadcast.
       fanOutSpaceCallToInfra(spaceId, kickedPayload, ws);
       fanOutSpaceCallToInfra(spaceId, kickMsg, ws);
+
+      // Aufgabe 529g: Im SFU-Modus reicht das kooperative Signaling nicht — ein
+      // manipulierter Client könnte mit gültigem Token im LiveKit-Room
+      // verbleiben und weiter publizieren. Hostet das Haus eine SFU, weisen wir
+      // deren Knoten an, den Teilnehmer SERVER-seitig aus dem Room zu werfen
+      // (RoomService.RemoveParticipant im Daemon). Das Moderator-Recht ist oben
+      // bereits geprüft (`isCallModerator`); `identity` ist die Ziel-deviceId.
+      // Harmloser No-Op, falls der Call gerade Mesh ist (Ziel nicht im Room).
+      if (getSpaceSfu(spaceId)) {
+        relayToSpaceSfuNodes(spaceId, JSON.stringify({
+          type: 'space_call_sfu_kick',
+          spaceId,
+          identity: targetId,
+        }));
+      }
 
       // Gekickten aus Room-System entfernen
       const callRoomId = `space-call:${spaceId}`;

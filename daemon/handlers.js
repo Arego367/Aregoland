@@ -27,6 +27,7 @@ const IGNORED_TYPES = new Set([
 ]);
 
 import { issueLiveKitToken } from './livekit-token.js';
+import { removeParticipant, muteParticipantTrack } from './livekit-room.js';
 
 const CALL_ROSTER_KIND = 'call';
 
@@ -104,6 +105,48 @@ export function createHandlers({ store, storage, log, livekit = null }) {
         } catch (err) {
           log(`[handlers] SFU-Token-Fehler: ${err.message}`);
           send({ type: 'space_call_sfu_token', spaceId, targetId: identity, requestId, error: 'token_failed' });
+        }
+        return true;
+      }
+
+      // SFU-Moderation: server-seitiger Kick/Mute (Aufgabe 529g). Im SFU-Modus
+      // läuft das Media über DIESEN Knoten-Container — ein vom Moderator
+      // gekickter, aber manipulierter Client könnte sonst mit gültigem Token im
+      // LiveKit-Room verbleiben und weiter publizieren. Der Server hat das
+      // Moderator-Recht (`moderateCalls`) bereits geprüft und relayt eine
+      // gestempelte Anweisung hierher; der Daemon wirft den Teilnehmer hart aus
+      // dem Room (RemoveParticipant) bzw. mutet seinen Track (Eigenbau-Twirp,
+      // livekit-room.js — kein livekit-server-sdk). Ohne konfigurierte SFU
+      // (`livekit` null) oder unvollständige Anweisung: stiller No-Op.
+      if (type === 'space_call_sfu_kick' || type === 'space_call_sfu_mute') {
+        const spaceId = String(msg.spaceId ?? msg.space_id ?? '');
+        const identity = String(msg.identity ?? msg.targetId ?? '');
+        if (!livekit || !spaceId || !identity) return true;
+        const room = `space-call:${spaceId}`;
+        try {
+          if (type === 'space_call_sfu_kick') {
+            await removeParticipant({
+              apiUrl: livekit.apiUrl,
+              apiKey: livekit.apiKey,
+              apiSecret: livekit.apiSecret,
+              room,
+              identity,
+            });
+            log(`[handlers] SFU-Kick: ${identity} aus ${room} entfernt`);
+          } else {
+            const track = msg.track === 'video' ? 'video' : 'audio';
+            const r = await muteParticipantTrack({
+              apiUrl: livekit.apiUrl,
+              apiKey: livekit.apiKey,
+              apiSecret: livekit.apiSecret,
+              room,
+              identity,
+              track,
+            });
+            log(`[handlers] SFU-Mute: ${identity} ${track} @ ${room} → ${r.muted ? r.trackSid : r.reason}`);
+          }
+        } catch (err) {
+          log(`[handlers] SFU-${type === 'space_call_sfu_kick' ? 'Kick' : 'Mute'}-Fehler: ${err.message}`);
         }
         return true;
       }

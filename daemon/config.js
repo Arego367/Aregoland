@@ -51,6 +51,12 @@ export function loadConfig() {
   const livekit = lkUrl
     ? {
         url: lkUrl.replace(/\/+$/, ''),
+        // Lokale RoomService-API des SFU-Containers (HTTP/Twirp, Aufgabe 529g).
+        // `url` ist die ÖFFENTLICHE wss-Adresse für die Clients (über TLS-Proxy);
+        // die Moderations-Aufrufe (Kick/Mute, livekit-room.js) gehen dagegen
+        // direkt an den Container im Compose-Netz. Default = Service-Name `livekit`
+        // auf Port 7880; per LIVEKIT_API_URL überschreibbar.
+        apiUrl: (process.env.LIVEKIT_API_URL ?? 'http://livekit:7880').replace(/\/+$/, ''),
         apiKey: requireEnv('LIVEKIT_API_KEY'),
         apiSecret: requireEnv('LIVEKIT_API_SECRET'),
         // Ab dieser Teilnehmerzahl wechselt ein Call vom 8er-Mesh auf die SFU

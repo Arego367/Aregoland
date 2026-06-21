@@ -15,7 +15,7 @@ WORKDIR /home/node/app
 
 COPY --from=builder --chown=node:node /build/node_modules ./node_modules
 COPY --chown=node:node package.json ./
-COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js storage.js handlers.js livekit-token.js ./
+COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js storage.js handlers.js livekit-token.js livekit-room.js ./
 
 # Persistentes Volume — identity.json, daemon.db (Pairing + Replikations-Log).
 VOLUME /home/node/app/data
