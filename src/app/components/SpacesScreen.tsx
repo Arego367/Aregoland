@@ -9,7 +9,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone, Video,
   ClipboardList, Filter, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock, Network, Ban, HardDrive, Inbox, Repeat, ShieldAlert
+  Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -54,7 +54,6 @@ import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findA
 import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
-import { getSpaceStorageProvider, type SpaceStorageProviderResponse } from "@/app/lib/space-storage-provider";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
@@ -607,8 +606,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1217e: Speicher-Anbieter (Card 6.73 Sub e). Foundation-Schicht — UI bietet
   // aktuell nur den Default (Aregoland-Hetzner). Weitere Anbieter (OneDrive,
   // Google Drive, NextCloud, eigener S3) folgen mit der Dokumente-Welle.
-  const [storageProvider, setStorageProvider] = useState<SpaceStorageProviderResponse | null>(null);
-  const [storageLoading, setStorageLoading] = useState(false);
 
   // News/Posts
   const [showCreatePost, setShowCreatePost] = useState(false);
@@ -1364,26 +1361,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("aregoland-space-node-revoked", onRevoked);
     };
   }, [selectedSpace?.id, settingsOpen["nodes"], identity?.deviceId]);
-
-  // 1217e: Speicher-Anbieter laden beim Öffnen der „storage"-Sektion.
-  useEffect(() => {
-    if (!selectedSpace || !settingsOpen["storage"]) {
-      setStorageProvider(null);
-      return;
-    }
-    const spaceId = selectedSpace.id;
-    let cancelled = false;
-    const load = async () => {
-      setStorageLoading(true);
-      const data = await getSpaceStorageProvider(spaceId);
-      if (!cancelled) {
-        setStorageProvider(data);
-        setStorageLoading(false);
-      }
-    };
-    void load();
-    return () => { cancelled = true; };
-  }, [selectedSpace?.id, settingsOpen["storage"]]);
 
   /**
    * Bruecke fuer den Call-Sender-Key (6.24): synthetischer Channel
@@ -10300,49 +10277,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
                   </div>
 
-                  {/* ── Speicher-Anbieter (1227e, Card 6.73 Sub e → Per-Ordner-Chain) ──
-                      1227e: Der frühere Disabled-Stub mit hartkodiertem
-                      `aregoland-hetzner` ist raus. Speicher wird nicht mehr
-                      pro Haus zentral gesetzt, sondern pro Top-Ordner in der
-                      Haus-Wolke (Card 10.2 Provider-Chain, 1224b/c/d). Diese
-                      Section zeigt nur einen Hinweis-Block; die Anbieter-
-                      Liste pro Ordner lebt im „Dateien"-Tab. */}
-                  <div>
-                  <SettingsSection
-                    id="storage"
-                    icon={<HardDrive size={16} aria-hidden="true" />}
-                    title={t('spaces.storageProviderTitle')}
-                    visible={myRole === "founder" || myRole === "admin"}
-                    isOpen={settingsOpen["storage"] ?? false}
-                    onToggle={() => toggleSection("storage")}
-                  >
-                    {(() => {
-                      const effective = storageProvider?.effective;
-                      const isExplicit = effective?.source === 'explicit';
-                      const updatedAt = effective?.updated_at;
-                      const updatedAtFmt = updatedAt ? formatPayDateDE(updatedAt) : '';
-                      return (
-                        <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-3">
-                          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.storageProviderPerFolderHint')}</p>
-
-                          {storageLoading && !storageProvider ? (
-                            <p className="text-xs text-gray-500 italic">{t('spaces.storageProviderLoading')}</p>
-                          ) : (
-                            <div className="flex items-center gap-2 text-[10px] text-gray-500">
-                              <span className={`inline-block w-2 h-2 rounded-full ${isExplicit ? 'bg-blue-400' : 'bg-gray-600'}`} aria-hidden="true" />
-                              <span>{isExplicit ? t('spaces.storageProviderSourceExplicit') : t('spaces.storageProviderSourceDefault')}</span>
-                              {isExplicit && updatedAtFmt && (
-                                <span className="text-gray-600">· {t('spaces.storageProviderUpdated', { date: updatedAtFmt })}</span>
-                              )}
-                            </div>
-                          )}
-
-                          <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.storageProviderManageHint')}</p>
-                        </div>
-                      );
-                    })()}
-                  </SettingsSection>
-                  </div>
+                  {/* 536p: Die alte „Speicher-Anbieter"-Section (1217e/1227e,
+                      nur-Anzeige über GET /space-storage-provider) ist raus —
+                      der Endpunkt und die server-gehaltenen Speicher-Zugangs-
+                      daten sind entfernt. Den Anhang-Speicher legt der Verwalter
+                      jetzt über SpaceAttachmentStorageSection fest (536k,
+                      HausSettingsTab); der Per-Ordner-Speicher der Haus-Wolke
+                      lebt im „Dateien"-Tab. */}
                     </div>
                   </div>
                   )}

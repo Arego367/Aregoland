@@ -93,10 +93,6 @@ import {
   getFileUrl,
   getUploadUrl,
   deleteFile,
-  resolveSpaceAdapter,
-  ACCEPTED_STORAGE_PROVIDERS,
-  KNOWN_STORAGE_PROVIDERS,
-  DEFAULT_STORAGE_PROVIDER,
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
@@ -1513,25 +1509,12 @@ async function initDb() {
   // Sub a-Schema entsorgen, falls noch vorhanden — wir sind vor GA, kein Migrationspfad.
   try { db.run(`DROP TABLE IF EXISTS space_node_pairing_tokens`); } catch {}
 
-  // Aufgabe 1217e: Storage-Adapter-Foundation (Card 6.73 Sub e).
-  // Pro Haus (room_id = '') und optional pro Raum (room_id = '<roomId>')
-  // hinterlegbar. Aktuell vom UI gesetzt: nur 'aregoland-hetzner' — die
-  // Schicht selbst kann mehr (siehe storage.js → KNOWN_STORAGE_PROVIDERS).
-  // `config` ist JSON, für 'aregoland-hetzner' immer '{}' (S3-Creds kommen
-  // aus Server-Env). Folge-Wellen mit OneDrive/Google Drive/NextCloud/
-  // custom-s3 schalten weitere Werte für `provider` über die UI frei.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS space_storage_providers (
-      space_id      TEXT NOT NULL,
-      room_id       TEXT NOT NULL DEFAULT '',
-      provider      TEXT NOT NULL DEFAULT 'aregoland-hetzner',
-      config        TEXT NOT NULL DEFAULT '{}',
-      updated_at    TEXT NOT NULL,
-      updated_by    TEXT NOT NULL,
-      PRIMARY KEY (space_id, room_id)
-    )
-  `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_storage_providers_space ON space_storage_providers(space_id)`); } catch {}
+  // 536p: Tabelle space_storage_providers (1217e) ENTFERNT — server-gehaltene
+  // Speicher-Zugangsdaten waren ein Verstoß gegen „Server speichert nichts".
+  // Raum-Anhänge laufen client-direkt in den Per-Haus-Anhang-Speicher (536d/
+  // 536k); der Server kennt nur noch den presigned Hetzner-Plattform-Fallback
+  // (Env-Creds, Modell b). Alt-Tabelle wegräumen (vor GA, kein Migrationspfad).
+  try { db.run(`DROP TABLE IF EXISTS space_storage_providers`); } catch {}
 
   // 524 A6b (Verstoß 1): Nutzer-Wolke-Metadaten vom Server gelöst. Ordner-/
   // Datei-Index liegt client-seitig (cloud-index-sync.ts) und gleicht P2P ab;
@@ -8874,234 +8857,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /space-storage-provider?space_id=...&room_id=... ───────────────
-  //
-  // Aufgabe 1217e (Card 6.73 Sub e). Liest die Provider-Bindung für ein Haus
-  // (room_id leer/nicht gesetzt) oder einen Raum-Override. Wenn nichts
-  // konfiguriert ist, gibt der Endpoint den globalen Default zurück, damit
-  // die UI eine konsistente Anzeige hat („Aregoland-Hetzner (Standard)").
-  if (req.method === 'GET' && req.url.startsWith('/space-storage-provider')) {
-    try {
-      const url = new URL(req.url, 'http://localhost');
-      const spaceId = url.searchParams.get('space_id') || '';
-      const roomId = url.searchParams.get('room_id') || '';
-      if (!spaceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
-        return;
-      }
-      // Konkreter Eintrag (Raum-Override oder Haus-weit, je nach roomId)
-      const specific = db.exec(
-        `SELECT provider, config, updated_at, updated_by FROM space_storage_providers WHERE space_id = ? AND room_id = ?`,
-        [spaceId, roomId],
-      );
-      let row = null;
-      if (specific.length && specific[0].values.length) {
-        const [provider, config, updatedAt, updatedBy] = specific[0].values[0];
-        let cfg = {};
-        try { cfg = config ? JSON.parse(config) : {}; } catch { cfg = {}; }
-        row = { provider: String(provider), config: cfg, updated_at: updatedAt, updated_by: updatedBy, source: 'explicit' };
-      }
-      // Effektiver Provider (Fallback auf Haus-Eintrag bei Raum-Anfrage, dann Default)
-      let effective = row;
-      if (!effective && roomId) {
-        const houseRow = db.exec(
-          `SELECT provider, config, updated_at, updated_by FROM space_storage_providers WHERE space_id = ? AND room_id = ''`,
-          [spaceId],
-        );
-        if (houseRow.length && houseRow[0].values.length) {
-          const [provider, config, updatedAt, updatedBy] = houseRow[0].values[0];
-          let cfg = {};
-          try { cfg = config ? JSON.parse(config) : {}; } catch { cfg = {}; }
-          effective = { provider: String(provider), config: cfg, updated_at: updatedAt, updated_by: updatedBy, source: 'space' };
-        }
-      }
-      if (!effective) {
-        effective = { provider: DEFAULT_STORAGE_PROVIDER, config: {}, updated_at: null, updated_by: null, source: 'default' };
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        space_id: spaceId,
-        room_id: roomId,
-        binding: row,
-        effective,
-        known_providers: KNOWN_STORAGE_PROVIDERS,
-        accepted_providers: ACCEPTED_STORAGE_PROVIDERS,
-        default_provider: DEFAULT_STORAGE_PROVIDER,
-      }));
-    } catch (err) {
-      console.error('[Storage-1217e] GET /space-storage-provider:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // ── PUT /space-storage-provider ─────────────────────────────────────────
-  //
-  // Body: { space_id, room_id?, provider, config?, updated_by }. Sub e
-  // akzeptiert ausschließlich provider = 'aregoland-hetzner' (siehe
-  // ACCEPTED_STORAGE_PROVIDERS in storage.js). Folge-Wellen erweitern.
-  // `config` wird für 'aregoland-hetzner' ignoriert (S3-Creds aus Env).
-  if (req.method === 'PUT' && req.url === '/space-storage-provider') {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const body = await readBody(req);
-      const parsed = body ? JSON.parse(body) : {};
-      const spaceId = String(parsed.space_id || '');
-      const roomId = String(parsed.room_id || '');
-      const provider = String(parsed.provider || '');
-      const updatedBy = String(parsed.updated_by || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!spaceId || !provider || !updatedBy) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id, provider, updated_by erforderlich' }));
-        return;
-      }
-      // 266b Notriegel: `updated_by` war vorher eine reine Behauptung (keine
-      // Signatur). Jetzt: Header == updated_by, ECDSA-Signatur, Skew ±60 s,
-      // und das Speicher-Ziel binden darf nur der Haus-Gründer.
-      if (updatedBy !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'updated_by_mismatch' }));
-        return;
-      }
-      if (!ACCEPTED_STORAGE_PROVIDERS.includes(provider)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          error: 'provider_not_accepted',
-          accepted: ACCEPTED_STORAGE_PROVIDERS,
-        }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const canonical = `space-storage-provider-set|${spaceId}|${roomId}|${updatedBy}|${provider}|${timestamp}`;
-      const sigOk = await verifyEcdsaSignature(updatedBy, String(signature), canonical);
-      if (!sigOk) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const founderId = getSpaceFounderId(spaceId);
-      if (!founderId || updatedBy !== founderId) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
-        return;
-      }
-      // Config-Sanitisierung: für 'aregoland-hetzner' immer '{}' speichern.
-      const configJson = provider === 'aregoland-hetzner' ? '{}' : JSON.stringify(parsed.config || {});
-      const nowIso = new Date().toISOString();
-      // sql.js kennt kein ON CONFLICT REPLACE für TEXT-Composite-Keys ohne
-      // expliziten UNIQUE-Index — UPSERT via DELETE+INSERT bleibt portabel.
-      db.run(
-        `DELETE FROM space_storage_providers WHERE space_id = ? AND room_id = ?`,
-        [spaceId, roomId],
-      );
-      db.run(
-        `INSERT INTO space_storage_providers (space_id, room_id, provider, config, updated_at, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [spaceId, roomId, provider, configJson, nowIso, updatedBy],
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        space_id: spaceId,
-        room_id: roomId,
-        provider,
-        updated_at: nowIso,
-        updated_by: updatedBy,
-      }));
-    } catch (err) {
-      console.error('[Storage-1217e] PUT /space-storage-provider:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
-
-  // ── DELETE /space-storage-provider ──────────────────────────────────────
-  //
-  // Body: { space_id, room_id?, updated_by }. Entfernt eine Bindung — der
-  // betroffene Scope fällt zurück auf den nächsten Wert in der Auflösungs-
-  // Reihenfolge (Raum → Haus → Default).
-  if (req.method === 'DELETE' && req.url === '/space-storage-provider') {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const body = await readBody(req);
-      const parsed = body ? JSON.parse(body) : {};
-      const spaceId = String(parsed.space_id || '');
-      const roomId = String(parsed.room_id || '');
-      const updatedBy = String(parsed.updated_by || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!spaceId || !updatedBy) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id, updated_by erforderlich' }));
-        return;
-      }
-      // 266b Notriegel: Speicher-Bindung lösen = Speicher-Ziel umbiegen →
-      // signaturpflichtig (Header == updated_by, Skew ±60 s) und nur Gründer.
-      if (updatedBy !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'updated_by_mismatch' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const canonical = `space-storage-provider-delete|${spaceId}|${roomId}|${updatedBy}|${timestamp}`;
-      const sigOk = await verifyEcdsaSignature(updatedBy, String(signature), canonical);
-      if (!sigOk) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const founderId = getSpaceFounderId(spaceId);
-      if (!founderId || updatedBy !== founderId) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
-        return;
-      }
-      db.run(
-        `DELETE FROM space_storage_providers WHERE space_id = ? AND room_id = ?`,
-        [spaceId, roomId],
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, space_id: spaceId, room_id: roomId }));
-    } catch (err) {
-      console.error('[Storage-1217e] DELETE /space-storage-provider:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
+  // 536p: GET/PUT/DELETE /space-storage-provider (1217e) ENTFERNT — die
+  // server-gehaltenen Speicher-Zugangsdaten (Tabelle space_storage_providers)
+  // waren ein Verstoß gegen „Server speichert nichts". Anhang-Speicher legt
+  // der Verwalter jetzt client-direkt fest (536k); der Server kennt nur noch
+  // den presigned Hetzner-Plattform-Fallback (Env-Creds, Modell b).
 
   // ── Aufgabe 1227c: Aregoland-Desktop Cross-Device-Pfad ──────────────────────
   //
@@ -13828,7 +13588,7 @@ const server = createServer(async (req, res) => {
       const safe = /^[A-Za-z0-9_-]+$/;
 
       if (action === 'upload-url') {
-        const { spaceId, attachmentId, mimeType, roomId } = parsed;
+        const { spaceId, attachmentId, mimeType } = parsed;
         if (!spaceId || !attachmentId || !mimeType) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'spaceId, attachmentId, mimeType erforderlich' }));
@@ -13854,31 +13614,15 @@ const server = createServer(async (req, res) => {
            ON CONFLICT(s3_key) DO NOTHING`,
           [s3Key, deviceId, new Date().toISOString()]
         );
-        // 1217e: Pro-Haus-Storage-Provider auflösen (Raum-Override optional).
-        const safeRoomId = roomId && safe.test(roomId) ? roomId : '';
-        const adapter = resolveSpaceAdapter(db, spaceId, safeRoomId);
-        let url;
-        // 208b: Nicht-S3-Häuser (WebDAV/SFTP/OneDrive/Google-Drive) können keine
-        // presigned URL liefern — ihr getUploadUrl wirft bewusst. Signal ist
-        // `downloadFile` (nur die Proxy-Adapter bieten den Pipe-Helper). Wie
-        // bei der Wolke (1224d) reicht der Server das Blob durch: Client PUT'tet
-        // zur Proxy-URL, der Server schreibt es mit uploadFile in den Haus-
-        // Speicher. S3 (Default/Hetzner) bleibt beim presigned-Direkt-Upload.
-        if (typeof adapter.downloadFile === 'function') {
-          const token = mintProxyToken({
-            scope: 'space-attachment-upload',
-            space_id: spaceId,
-            room_id: safeRoomId,
-            s3_key: s3Key,
-            exp: Date.now() + 15 * 60 * 1000, // 15 min — große Uploads
-          });
-          url = `/room-task-attachments/proxy/upload?token=${encodeURIComponent(token)}`;
-        } else {
-          // Client lädt encrypted-ciphertext hoch → Content-Type ist immer octet-stream.
-          url = await adapter.getUploadUrl(s3Key, 'application/octet-stream');
-        }
+        // 536p: Nur noch der presigned Hetzner-Plattform-Fallback (Modell b).
+        // Client lädt den encrypted-ciphertext direkt zum Eimer — KEIN Byte über
+        // den Server. Eigene Haus-Speicher laufen client-direkt (536d/536k) und
+        // erreichen diesen Endpoint gar nicht erst. Content-Type ist immer
+        // octet-stream (verschlüsselter Brei). `provider` bleibt im Antwort-
+        // Schema für ältere Clients, ist aber stets der Default.
+        const url = await getUploadUrl(s3Key, 'application/octet-stream');
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, url, s3Key, provider: adapter.provider }));
+        res.end(JSON.stringify({ ok: true, url, s3Key, provider: 'aregoland-hetzner' }));
         return;
       }
 
@@ -13889,27 +13633,11 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/...) erforderlich' }));
           return;
         }
-        // spaceId aus dem Key ableiten — Format: room-task-attachments/<spaceId>/<attachmentId>
-        const keyParts = s3Key.split('/');
-        const spaceIdFromKey = keyParts[1] || '';
-        const adapter = resolveSpaceAdapter(db, spaceIdFromKey);
-        let url;
-        // 208b: Nicht-S3-Häuser haben kein presigning — Server-Proxy wie beim
-        // Upload. Client GET'tet die Proxy-URL, der Server zieht das Blob mit
-        // downloadFile aus dem Haus-Speicher und pipet es durch.
-        if (typeof adapter.downloadFile === 'function') {
-          const token = mintProxyToken({
-            scope: 'space-attachment-download',
-            space_id: spaceIdFromKey,
-            s3_key: s3Key,
-            exp: Date.now() + 15 * 60 * 1000,
-          });
-          url = `/room-task-attachments/proxy/download?token=${encodeURIComponent(token)}`;
-        } else {
-          url = await adapter.getFileUrl(s3Key);
-        }
+        // 536p: presigned Hetzner-Plattform-Fallback — Client GET'tet die
+        // signierte Adresse direkt am Eimer, kein Byte über den Server.
+        const url = await getFileUrl(s3Key);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, url, provider: adapter.provider }));
+        res.end(JSON.stringify({ ok: true, url, provider: 'aregoland-hetzner' }));
         return;
       }
 
@@ -13920,8 +13648,6 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/...) erforderlich' }));
           return;
         }
-        const keyParts = s3Key.split('/');
-        const spaceIdFromKey = keyParts[1] || '';
         // 208c: Nur der Hochlader darf löschen. Bei whole_space-Sichtbarkeit
         // kennt jedes Raum-Mitglied den s3Key — ohne diese Prüfung könnte ein
         // Fremder den Nachweis löschen. Der Lösch-Knopf in der Oberfläche zeigt
@@ -13943,11 +13669,11 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'not_attachment_uploader' }));
           return;
         }
-        const adapter = resolveSpaceAdapter(db, spaceIdFromKey);
-        await adapter.deleteFile(s3Key);
+        // 536p: Default-Adapter (Hetzner) löscht den Plattform-Fallback-Blob.
+        await deleteFile(s3Key);
         db.run(`DELETE FROM room_task_attachment_owners WHERE s3_key = ?`, [s3Key]);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, provider: adapter.provider }));
+        res.end(JSON.stringify({ ok: true, provider: 'aregoland-hetzner' }));
         return;
       }
     } catch (err) {
@@ -13958,80 +13684,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── Room-Task-Attachments Server-Proxy (208b) — Nicht-S3-Häuser ─────────────
-  //
-  // Spiegelt den Wolke-Proxy (1224d). Häuser mit WebDAV/SFTP/OneDrive/Google-
-  // Drive haben kein presigning: Credentials müssen serverseitig bleiben.
-  // upload-url/download-url minten für diese Adapter eine Proxy-URL mit HMAC-
-  // signiertem, kurzlebigem Token. Hier reicht der Server das verschlüsselte
-  // Blob durch — Klartext sieht er nie (Client hat E2E-verschlüsselt).
-  if (req.method === 'PUT' && req.url.startsWith('/room-task-attachments/proxy/upload')) {
-    try {
-      const u = new URL(req.url, 'http://x');
-      const payload = verifyProxyToken(u.searchParams.get('token') || '');
-      if (!payload || payload.scope !== 'space-attachment-upload') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_token' }));
-        return;
-      }
-      if (Date.now() > Number(payload.exp || 0)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'token_expired' }));
-        return;
-      }
-      // Adapter neu auflösen — Provider/Key sind in den Token gegossen, die
-      // Config darf inzwischen geändert worden sein.
-      const adapter = resolveSpaceAdapter(db, String(payload.space_id || ''), String(payload.room_id || ''));
-      if (typeof adapter.uploadFile !== 'function') {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'adapter_no_upload_pipe' }));
-        return;
-      }
-      const buf = await readBodyBuffer(req);
-      const contentType = req.headers['content-type'] || 'application/octet-stream';
-      await adapter.uploadFile(String(payload.s3_key), buf, contentType);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      console.error('[RoomTaskAttachments] PUT proxy/upload:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'upload_failed', detail: String(err?.message || err) }));
-    }
-    return;
-  }
-  if (req.method === 'GET' && req.url.startsWith('/room-task-attachments/proxy/download')) {
-    try {
-      const u = new URL(req.url, 'http://x');
-      const payload = verifyProxyToken(u.searchParams.get('token') || '');
-      if (!payload || payload.scope !== 'space-attachment-download') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_token' }));
-        return;
-      }
-      if (Date.now() > Number(payload.exp || 0)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'token_expired' }));
-        return;
-      }
-      const adapter = resolveSpaceAdapter(db, String(payload.space_id || ''));
-      if (typeof adapter.downloadFile !== 'function') {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'adapter_no_download_pipe' }));
-        return;
-      }
-      const buf = await adapter.downloadFile(String(payload.s3_key));
-      res.writeHead(200, {
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': buf.length,
-      });
-      res.end(buf);
-    } catch (err) {
-      console.error('[RoomTaskAttachments] GET proxy/download:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'download_failed', detail: String(err?.message || err) }));
-    }
-    return;
-  }
+  // 536p: Server-Proxy /room-task-attachments/proxy/{upload,download} (208b)
+  // ENTFERNT — das war der echte Byte-Durchlauf über den Server (Verstoß
+  // gegen „Server speichert nichts"). Nicht-S3-Häuser übertragen ihre
+  // Anhänge seit 536d client-direkt (space-attachment-transfer.ts); der
+  // Server kennt nur noch den presigned Hetzner-Fallback (kein Byte-Pipe).
 
   // /fsk/generate + /fsk/redeem ENTFERNT (366ad). FSK-Senkung ist nicht mehr
   // selbst-freischaltbar — kein Code, kein Token, kein Einlösen. Freigaben

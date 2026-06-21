@@ -665,7 +665,7 @@ async function run() {
   assertEq(res.status, 200, 'chain top folder create');
   const chainTop = (await res.json()).folder;
 
-  // 8a) GET liefert Default-Chain (Server-Default, da kein space_storage_providers-Eintrag).
+  // 8a) GET liefert Default-Chain (Server-Default aregoland-hetzner, kein expliziter Ketten-Eintrag).
   res = await fetch(
     `${BASE}/space-cloud-folder/${chainTop.id}/providers?space_id=${encodeURIComponent(SPACE_ID)}`,
     { headers: { 'x-aregoland-id': FOUNDER } },
