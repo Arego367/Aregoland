@@ -184,6 +184,8 @@ sudo ufw allow 7881/udp
 | Problem | Lösung |
 |---------|--------|
 | Clients verbinden sich nicht | Ports prüfen (7880, 7881 TCP+UDP), Firewall checken |
+| SFU-Container crasht beim Start (`rand.Intn(0x0)`) | `use_external_ip: false` + `node_ip` (öffentliche IP) in `livekit.yaml` setzen — im Container findet die STUN-IP-Erkennung sonst nichts und der Start crasht |
+| Daemon crasht mit `EACCES … identity.json` | Veraltetes Daemon-Image — neu bauen (`docker compose build daemon`); seit Aufgabe 529i legt das Dockerfile das `data`-Verzeichnis node-eigen an |
 | "ICE failed" | NAT-Konfiguration prüfen, `node_ip` in livekit.yaml setzen |
 | Token wird abgelehnt | `LIVEKIT_API_SECRET` (.env) ≠ `keys:`-Wert (livekit.yaml) → angleichen |
 | Hohe Latenz | Knoten näher an den Nutzern platzieren, UDP sicherstellen |

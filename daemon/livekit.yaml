@@ -10,9 +10,15 @@ port: 7880
 rtc:
   port_range_start: 7881
   port_range_end: 7881
-  use_external_ip: true
-  # Hinter NAT (Heim-Knoten): öffentliche IP eintragen + Port-Forwarding 7880/7881.
-  # node_ip: 203.0.113.50
+  # use_external_ip lässt LiveKit die öffentliche IP per STUN ermitteln. Im
+  # Container (nur Bridge-IP sichtbar) schlägt das oft fehl und der SFU-Start
+  # CRASHT dann (`rand.Intn(0x0)`, Aufgabe 529i). Darum hinter Docker/NAT:
+  # use_external_ip ausschalten UND node_ip auf die öffentliche IP des Knotens
+  # setzen (+ Port-Forwarding 7880 TCP / 7881 TCP+UDP). Nur wenn der Knoten
+  # direkt mit öffentlicher IP am Netz hängt und STUN erreichbar ist, kann
+  # use_external_ip: true bleiben und node_ip entfallen.
+  use_external_ip: false
+  node_ip: 203.0.113.50   # ← öffentliche IP des Knotens eintragen (Pflicht)
 
 keys:
   # Format: <api_key>: <api_secret> — api_key muss LIVEKIT_API_KEY entsprechen

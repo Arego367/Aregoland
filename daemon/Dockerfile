@@ -18,6 +18,10 @@ COPY --chown=node:node package.json ./
 COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js storage.js handlers.js livekit-token.js livekit-room.js ./
 
 # Persistentes Volume — identity.json, daemon.db (Pairing + Replikations-Log).
+# Das Verzeichnis vorab als node-User anlegen, BEVOR es zum VOLUME wird: sonst
+# erbt das benannte Docker-Volume root-Ownership und der node-User bekommt
+# EACCES beim Schreiben von identity.json (Start-Crash, Aufgabe 529i).
+RUN mkdir -p /home/node/app/data
 VOLUME /home/node/app/data
 ENV DAEMON_DATA_DIR=/home/node/app/data
 
