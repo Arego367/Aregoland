@@ -8,7 +8,7 @@
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { loadIdentity } from '@/app/auth/identity';
-import { encryptCloudName, decryptCloudName, encryptCloudUrl, decryptCloudUrl } from '@/app/lib/cloud-crypto';
+import { encryptCloudName, decryptCloudName, decryptCloudUrl } from '@/app/lib/cloud-crypto';
 import { decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
 // 524a A2/A3 — der Metadaten-Index der Nutzer-Wolke lebt lokal (cloud-index-sync.ts).
 // A2: Die Lese-Pfade lesen index-first; der Server dient nur noch als Backfill-Quelle,
@@ -695,6 +695,12 @@ export async function getUploadUrl(
   owner: string,
   folderId: string,
 ): Promise<UploadUrlResponse> {
+  // 524a A6b-pre: direkt-fähigen Ordner client-seitig seeden (kein Server-Aufruf).
+  // file_id/storage_key/Kette kommen aus dem lokalen Index; der Direkt-Transfer
+  // (uploadBlobWithChain mit directCtx) überträgt Gerät→Speicher. Nur wenn kein
+  // client-seitiger Weg da ist (onedrive/unkonfiguriert), den Server fragen.
+  const seeded = seedFolderUploadLocally(owner, folderId);
+  if (seeded) return seeded;
   const timestamp = Date.now();
   const canonical = `cloud-file-upload-url|${owner}|${folderId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -729,8 +735,36 @@ export async function commitFile(
     encrypted_name_override?: string;
   },
 ): Promise<CloudFile> {
-  const timestamp = Date.now();
   const storageProvider = args.storage_provider ?? '';
+  // 524a A6b-pre: direkt-fähiger Anbieter → der ganze Schreibweg ist
+  // client-seitig, KEIN Server-Commit. Der Server hält die Datei-Zeile nicht;
+  // Listen/Download lesen index-first/direkt. onedrive bleibt server-seitig bis A6b.
+  if (isDirectTransferSupported(storageProvider)) {
+    const file: CloudFile = {
+      id: args.file_id,
+      owner_device_id: owner,
+      folder_id: args.folder_id,
+      name: args.name, // Klartext; Bytes liegen verschlüsselt beim Anbieter
+      mime_type: args.mime_type,
+      size_bytes: args.size_bytes,
+      storage_provider: storageProvider,
+      storage_key: args.storage_key,
+      created_at: Date.now(),
+      external_url: null,
+      deletable_after: args.deletable_after ?? null,
+      source_space_id: null,
+      source_space_file_id: null,
+      source_space_name: null,
+      received_at: null,
+      deleted_at: null,
+      retention_mode: null,
+      retention_value: null,
+      tags: [],
+    };
+    saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');
+    return file;
+  }
+  const timestamp = Date.now();
   const deletableAfter = args.deletable_after ?? '';
   const { encrypted_name_override: _override, ...wireArgs } = args; // 486a: nicht an den Server schicken
   const encName = _override ?? await encryptCloudName(owner, args.name); // 366e (Name nicht im Canonical)
@@ -756,27 +790,16 @@ export async function commitFile(
 
 // ── 1226b: Lösch-Kennzeichen pro Datei nachträglich setzen ────────────────
 export async function setUserFileDeletableAfter(
-  signingKey: SigningKey,
+  _signingKey: SigningKey,
   owner: string,
   fileId: string,
   deletableAfter: string | null,
 ): Promise<CloudFile> {
-  const timestamp = Date.now();
-  const value = deletableAfter ?? '';
-  const canonical = `cloud-file-deletable-after|${fileId}|${owner}|${value}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/deletable-after`,
-    {
-      method: 'PATCH',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-      body: JSON.stringify({ owner, deletable_after: value || null, signature, timestamp }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'setUserFileDeletableAfter') as { file: CloudFile };
-  // A3: nur das Lösch-Kennzeichen patchen (Antwort trägt Namen verschlüsselt).
+  // 524a A6b-pre: Lösch-Kennzeichen ist reine Metadaten — index-only.
   patchFileIndex(fileId, { deletableAfter: deletableAfter ?? null });
-  return data.file;
+  const rec = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (!rec) throw new Error('file_not_found');
+  return indexToFile(rec, owner, readTagMap().get(fileId) ?? []);
 }
 
 // ── 1253: Tags pro Datei (Card 10.18) ──────────────────────────────────
@@ -1037,41 +1060,129 @@ function isProviderFullStatus(status: number): boolean {
 
 // ── 524ay: Direkt-Transfer-Adapter aus dem CLIENT-State auflösen ────────────
 //
+// ── 524a A6b-pre: Top-Ordner-Auflösung + client-seitiges Seeding ─────────────
+// Bis A6b säte der SERVER file_id/storage_key/Provider-Kette (getUploadUrl) und
+// hielt die Datei-/Versions-Zeilen. A6b-pre macht den Client für DIREKT-fähige
+// Anbieter (S3/WebDAV/Google) selbst-tragend: IDs + storage_key lokal gemintet
+// (gleiche Muster wie der Server), Kandidaten-Kette aus dem lokalen
+// providerAccountRef-Index, Metadaten index-only. Der Server-Weg bleibt nur für
+// NICHT-direkte Anbieter (onedrive) bis A6b/524ak. Non-breaking, solange der
+// Server lebt: direkt → client, onedrive → server (CEO-Hartgrenze 524ah).
+
+// Zufalls-ID im Server-Namensraum (nach A6b prüft kein Server das Format mehr).
+function mintLocalFileId(): string { return `cfile-${crypto.randomUUID()}`; }
+function mintLocalVersionId(): string { return `cfilever-${crypto.randomUUID()}`; }
+function userCloudStorageKey(owner: string, fileId: string): string {
+  return `user-cloud/${owner}/${fileId}`;
+}
+function userCloudVersionStorageKey(owner: string, fileId: string, versionId: string): string {
+  return `user-cloud/${owner}/${fileId}/v-${versionId}`;
+}
+
+// Provider-Kette/Geheimnisse liegen am TOP-Ordner (der Server löst die Kette über
+// die Eltern-Hierarchie auf). Client-seitig denselben Weg über den lokalen
+// Ordner-Index gehen, damit auch Uploads in Unterordner direkt-seedbar sind.
+function topFolderIdLocal(folderId: string): string {
+  const first = readRecord<CloudIndexFolderRecord>('folder', folderId);
+  if (!first) return folderId;
+  let current: CloudIndexFolderRecord = first;
+  const seen = new Set<string>();
+  while (current.parentFolderId && !seen.has(current.id)) {
+    seen.add(current.id);
+    const parent = readRecord<CloudIndexFolderRecord>('folder', current.parentFolderId);
+    if (!parent) break;
+    current = parent;
+  }
+  return current.id;
+}
+
 // Baut für (folderId, position, provider) einen Eigenbau-StorageAdapter aus dem
 // client-seitig gehaltenen Provider-Config (providerAccountRef-Index, gespiegelt
 // aus dem MASKIERTEN Server-Response — endpoint/bucket/accessKey/url/username)
 // plus den NUR lokal/P2P gehaltenen Geheimnissen (cloud-folder-secret-sync:
-// secretKey/password — NIE am Server). Fehlt etwas, ist der Provider nicht
-// direkt-fähig (sftp/onedrive) oder die Config unvollständig (resolve wirft),
+// secretKey/password — NIE am Server). Erst am übergebenen Ordner, dann am
+// Top-Ordner suchen (die Kette wird auf dem Top-Ordner konfiguriert und vererbt
+// sich auf die Unterordner). Fehlt etwas (sftp/onedrive, Config/Geheimnis fehlt),
 // kommt null → der Aufrufer fällt graceful auf den Server-Proxy zurück (bis
 // A6b/524ak den Proxy löscht). Kein Server-Kontakt für die Geheimnisse.
 function buildFolderDirectAdapter(folderId: string, position: number, provider: string): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
-  const ref = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', `${folderId}:${position}`);
-  const baseConfig = (ref?.config && typeof ref.config === 'object') ? (ref.config as Record<string, unknown>) : {};
-  const secrets = getFolderProviderSecret(folderId, position) ?? {};
-  try {
-    return resolveStorageAdapter(provider, { ...baseConfig, ...secrets });
-  } catch {
-    // z.B. unvollständige S3-Config (Geheimnis noch nicht synct) → Server-Weg.
-    return null;
+  const topId = topFolderIdLocal(folderId);
+  const ids = topId === folderId ? [folderId] : [folderId, topId];
+  for (const fid of ids) {
+    const ref = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', `${fid}:${position}`);
+    if (!ref) continue;
+    const baseConfig = (ref.config && typeof ref.config === 'object') ? (ref.config as Record<string, unknown>) : {};
+    const secrets = getFolderProviderSecret(fid, position) ?? {};
+    try {
+      const adapter = resolveStorageAdapter(provider, { ...baseConfig, ...secrets });
+      if (adapter) return adapter;
+    } catch {
+      // z.B. unvollständige S3-Config (Geheimnis noch nicht synct) → nächster Weg.
+    }
   }
+  return null;
 }
 
 // Der Download kennt nur den Provider (aus der Datei-Zeile), nicht die Position
-// in der Kette. Über alle providerAccountRef-Positionen des Ordners die erste
-// passende Provider-Position nehmen, deren Adapter sich auflösen lässt.
+// in der Kette. Über alle providerAccountRef-Positionen des Ordners (und des
+// Top-Ordners) die erste passende Provider-Position nehmen, deren Adapter sich
+// auflösen lässt.
 function buildFolderDirectAdapterByProvider(folderId: string, provider: string): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
-  const prefix = `${folderId}:`;
-  for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
-    if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
-    const position = Number(r.id.slice(prefix.length));
-    if (!Number.isFinite(position)) continue;
-    const adapter = buildFolderDirectAdapter(folderId, position, provider);
-    if (adapter) return adapter;
+  const topId = topFolderIdLocal(folderId);
+  const ids = topId === folderId ? [folderId] : [folderId, topId];
+  for (const fid of ids) {
+    const prefix = `${fid}:`;
+    for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
+      if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
+      const position = Number(r.id.slice(prefix.length));
+      if (!Number.isFinite(position)) continue;
+      const adapter = buildFolderDirectAdapter(fid, position, provider);
+      if (adapter) return adapter;
+    }
   }
   return null;
+}
+
+// Upload-Kandidaten LOKAL aus dem providerAccountRef-Index des Top-Ordners bauen
+// — nur direkt-fähige Positionen mit auflösbarem Adapter. Liefert null, wenn der
+// Ordner keinen client-seitigen Weg hat (onedrive/unkonfiguriert/Geheimnis fehlt)
+// → der Aufrufer nimmt den Server-Weg, bis A6b den Proxy löscht.
+function seedFolderUploadLocally(owner: string, folderId: string): UploadUrlResponse | null {
+  const topId = topFolderIdLocal(folderId);
+  const prefix = `${topId}:`;
+  const usable = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')
+    .filter((r) => r.id.startsWith(prefix))
+    .map((r) => ({ position: Number(r.id.slice(prefix.length)), provider: r.provider }))
+    .filter((r) => Number.isFinite(r.position) && isDirectTransferSupported(r.provider)
+      && buildFolderDirectAdapter(topId, r.position, r.provider) !== null)
+    .sort((a, b) => a.position - b.position);
+  if (!usable.length) return null;
+  const fileId = mintLocalFileId();
+  const storageKey = userCloudStorageKey(owner, fileId);
+  const candidates: UploadCandidate[] = usable.map((r) => ({
+    position: r.position, provider: r.provider, storage_key: storageKey, upload_url: '',
+  }));
+  return { file_id: fileId, storage_key: storageKey, storage_provider: candidates[0].provider, upload_url: '', candidates };
+}
+
+// Versions-Upload analog seeden (mintet version_id + Versions-storage_key). Nur
+// wenn die Ziel-Datei direkt-seedbar ist (ihr Anbieter ist direkt-fähig und ein
+// Adapter auflösbar). Sonst null → Server-Weg.
+function seedFileVersionUploadLocally(owner: string, fileId: string): VersionUploadUrlResponse | null {
+  const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (!fileRec || !isDirectTransferSupported(fileRec.storageProvider)) return null;
+  if (buildFolderDirectAdapterByProvider(fileRec.folderId, fileRec.storageProvider) === null) return null;
+  const versionId = mintLocalVersionId();
+  const storageKey = userCloudVersionStorageKey(owner, fileId, versionId);
+  const candidate: UploadCandidate = {
+    position: 0, provider: fileRec.storageProvider, storage_key: storageKey, upload_url: '',
+  };
+  return {
+    file_id: fileId, version_id: versionId, storage_key: storageKey,
+    storage_provider: fileRec.storageProvider, upload_url: '', candidates: [candidate],
+  };
 }
 
 export async function uploadBlobWithChain(
@@ -1115,6 +1226,14 @@ export async function uploadBlobWithChain(
       }
     }
     try {
+      // 524a A6b-pre: rein client-geseedeter Kandidat (kein Server-URL). Der
+      // Direkt-Weg oben ist der einzige; scheitert er, gibt es hier nichts zu
+      // versuchen — kein `fetch('')` gegen die eigene Origin (irreführender
+      // Fehler). Zum nächsten Kandidaten; lastErr (echter Direkt-Fehler) bleibt.
+      if (!candidate.upload_url) {
+        lastErr = lastErr ?? new Error(`direct_only_no_server_url:${candidate.provider}`);
+        continue;
+      }
       // 1227a: Aregoland-Desktop-Adapter — Server liefert `tauri-bridge:<key>`
       // als upload_url. In Tauri-Kontext schreiben wir lokal über die Bridge.
       // 1227c: außerhalb von Tauri + mit `desktop_bridge_token` versuchen wir
@@ -1261,46 +1380,27 @@ export async function fetchFolderBlobDirect(
   }
 }
 
-export async function deleteFile(signingKey: SigningKey, owner: string, fileId: string): Promise<void> {
-  const timestamp = Date.now();
-  const canonical = `cloud-file-delete|${fileId}|${owner}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-file/${encodeURIComponent(fileId)}`, {
-    method: 'DELETE',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, signature, timestamp }),
-  });
-  await jsonOrThrow(res, 'deleteFile');
-  // A3: Soft-Delete = ab in den Papierkorb (deletedAt setzen), nicht entfernen.
+export async function deleteFile(_signingKey: SigningKey, _owner: string, fileId: string): Promise<void> {
+  // 524a A6b-pre: Soft-Delete (Papierkorb) ist reine Metadaten — index-only,
+  // kein Server. Die Bytes bleiben beim Anbieter, bis purgeFile sie entfernt.
   patchFileIndex(fileId, { deletedAt: new Date().toISOString() });
 }
 
 // ── 1242: Papierkorb (Card 10.16) ──────────────────────────────────────────
 
 export async function listTrashFiles(owner: string): Promise<CloudFile[]> {
-  const res = await fetch(`${BASE}/user-cloud-file/trash`, {
-    headers: { 'x-aregoland-id': owner },
-  });
-  const data = await jsonOrThrow(res, 'listTrashFiles') as { files?: CloudFile[] };
-  const raw = data.files ?? [];
-  return Promise.all(raw.map((f) => decryptCloudFileName(owner, f))); // 366e
+  // 524a A6b-pre: Papierkorb-Liste index-only — alle Dateien mit deletedAt.
+  return readRecords<CloudIndexFileRecord>('file')
+    .filter((r) => r.deletedAt)
+    .map((r) => indexToFile(r, owner, readTagMap().get(r.id) ?? []));
 }
 
 export async function restoreFile(
-  signingKey: SigningKey,
-  owner: string,
+  _signingKey: SigningKey,
+  _owner: string,
   fileId: string,
 ): Promise<void> {
-  const timestamp = Date.now();
-  const canonical = `cloud-file-restore|${fileId}|${owner}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/restore`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, signature, timestamp }),
-  });
-  await jsonOrThrow(res, 'restoreFile');
-  // A3: aus dem Papierkorb zurück (deletedAt löschen).
+  // 524a A6b-pre: aus dem Papierkorb zurück = reine Metadaten — index-only.
   patchFileIndex(fileId, { deletedAt: null });
 }
 
@@ -1309,6 +1409,29 @@ export async function purgeFile(
   owner: string,
   fileId: string,
 ): Promise<void> {
+  const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
+  // 524a A6b-pre: direkt-fähiger Anbieter → die Bytes (aktuelle Datei + alle
+  // archivierten Versionen) selbst beim Anbieter löschen, dann den Index
+  // endgültig räumen. Kein Server-Proxy. onedrive bleibt server-seitig bis A6b.
+  if (fileRec && isDirectTransferSupported(fileRec.storageProvider)) {
+    // Ohne Speicher-Geheimnis auf DIESEM Gerät können wir die Bytes nicht
+    // löschen — den Index-Verweis dann NICHT entfernen (sonst verwaiste Bytes
+    // ohne Referenz). Ehrlicher Fehler; die Datei bleibt im Papierkorb, das
+    // Hauptgerät (mit Geheimnis) kann endgültig leeren.
+    const adapter = buildFolderDirectAdapterByProvider(fileRec.folderId, fileRec.storageProvider);
+    if (!adapter) throw new Error('purge_secret_missing');
+    const keys = [
+      fileRec.storageKey,
+      ...readRecords<CloudIndexFileVersionRecord>('fileVersion')
+        .filter((v) => v.fileId === fileId)
+        .map((v) => v.storageKey),
+    ];
+    // adapter.delete toleriert 404 (= schon weg). Wirft es bei echtem Fehler,
+    // propagieren wir — der Index-Record bleibt, ein Retry wiederholt alles.
+    for (const key of keys) await adapter.delete(key);
+    purgeFileLocal(fileId);
+    return;
+  }
   const timestamp = Date.now();
   const canonical = `cloud-file-purge|${fileId}|${owner}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -1326,79 +1449,66 @@ export async function emptyTrash(
   signingKey: SigningKey,
   owner: string,
 ): Promise<{ purged: number }> {
-  const timestamp = Date.now();
-  const canonical = `cloud-file-trash-empty|${owner}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-file/trash/empty`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, signature, timestamp }),
-  });
-  const data = await jsonOrThrow(res, 'emptyTrash') as { purged?: number };
-  // A3: alle im Papierkorb liegenden Dateien lokal endgültig entfernen.
-  for (const f of readRecords<CloudIndexFileRecord>('file').filter((r) => r.deletedAt)) {
-    purgeFileLocal(f.id);
+  // 524a A6b-pre: jede Papierkorb-Datei einzeln endgültig löschen — purgeFile
+  // entscheidet je Anbieter direkt (Bytes selbst löschen) vs. Server (onedrive).
+  const trashed = readRecords<CloudIndexFileRecord>('file').filter((r) => r.deletedAt);
+  let purged = 0;
+  for (const f of trashed) {
+    try { await purgeFile(signingKey, owner, f.id); purged++; }
+    catch (err) { console.warn('[Cloud-524a A6b-pre] emptyTrash purge fehlgeschlagen:', err); }
   }
-  return { purged: Number(data.purged) || 0 };
+  return { purged };
 }
 
 // ── 1224c: Lesezeichen-Modus (Card 10.1 Modell b) ──────────────────────────
 
 export async function setFolderBookmarkMode(
-  signingKey: SigningKey,
+  _signingKey: SigningKey,
   owner: string,
   folderId: string,
   enabled: boolean,
 ): Promise<CloudFolder> {
-  const timestamp = Date.now();
-  const canonical = `cloud-folder-bookmark|${folderId}|${owner}|${enabled ? 1 : 0}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}/bookmark-mode`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, enabled, signature, timestamp }),
-  });
-  const data = await jsonOrThrow(res, 'setFolderBookmarkMode') as { folder: CloudFolder };
-  // A3: nur das Lesezeichen-Flag patchen (Antwort trägt Namen verschlüsselt).
+  // 524a A6b-pre: Lesezeichen-Modus ist reine Metadaten — index-only.
   patchFolderIndex(folderId, { bookmarkMode: enabled });
-  return data.folder;
+  const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
+  if (!rec) throw new Error('folder_not_found');
+  return indexToFolder(rec, owner);
 }
 
 export async function createFileBookmark(
-  signingKey: SigningKey,
+  _signingKey: SigningKey,
   owner: string,
   args: { folder_id: string; name: string; mime_type?: string; external_url: string },
 ): Promise<CloudFile> {
-  const timestamp = Date.now();
   const mimeType = args.mime_type ?? 'application/octet-stream';
-  // 366o: Die externe Adresse reist jetzt verschlüsselt (Grundsatz „Server
-  // sieht nur Ciphertext"). Damit kann der Server die http/https-Whitelist
-  // nicht mehr prüfen — die Prüfung wandert hierher, VOR das Verschlüsseln.
+  // Die http/https-Whitelist hier prüfen (366o); danach index-only.
   const externalUrl = args.external_url.trim();
   if (!/^https?:\/\//i.test(externalUrl)) {
     throw new Error('cloud.bookmarkUrlSchemeInvalid');
   }
-  const encName = await encryptCloudName(owner, args.name); // 366e
-  const encUrl = await encryptCloudUrl(owner, externalUrl); // 366o
-  const canonical = `cloud-file-bookmark|${owner}|${args.folder_id}|${encName}|${encUrl}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-file/bookmark`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner,
-      folder_id: args.folder_id,
-      name: encName,
-      mime_type: mimeType,
-      external_url: encUrl,
-      signature,
-      timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'createFileBookmark') as { file: CloudFile };
-  const file = await decryptCloudFileName(owner, data.file);
-  // A3: Lesezeichen-Datei in den Index spiegeln (Name + externalUrl im Klartext
-  // aus der entschlüsselten Antwort).
+  // 524a A6b-pre: Lesezeichen-Datei index-only — id lokal minten, Klartext-Name +
+  // externe Adresse in den Index (kein Anbieter, keine Bytes). Kein Server.
+  const file: CloudFile = {
+    id: mintLocalFileId(),
+    owner_device_id: owner,
+    folder_id: args.folder_id,
+    name: args.name,
+    mime_type: mimeType,
+    size_bytes: 0,
+    storage_provider: '',
+    storage_key: '',
+    created_at: Date.now(),
+    external_url: externalUrl,
+    deletable_after: null,
+    source_space_id: null,
+    source_space_file_id: null,
+    source_space_name: null,
+    received_at: null,
+    deleted_at: null,
+    retention_mode: null,
+    retention_value: null,
+    tags: [],
+  };
   saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');
   return file;
 }
@@ -1602,6 +1712,10 @@ export async function getFileVersionUploadUrl(
   fileId: string,
   mimeType: string,
 ): Promise<VersionUploadUrlResponse> {
+  // 524a A6b-pre: direkt-seedbare Datei → version_id + Versions-storage_key lokal
+  // minten (kein Server-Aufruf). Sonst Server-Weg (onedrive), bis A6b.
+  const seeded = seedFileVersionUploadLocally(owner, fileId);
+  if (seeded) return seeded;
   const timestamp = Date.now();
   const canonical = `cloud-file-version-upload-url|${owner}|${fileId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -1628,8 +1742,38 @@ export async function commitFileVersion(
     storage_provider?: string;
   },
 ): Promise<CloudFile> {
-  const timestamp = Date.now();
   const storageProvider = args.storage_provider ?? '';
+  // 524a A6b-pre: direkt-fähiger Anbieter → den bisherigen Aktuell-Stand lokal
+  // als alte Version archivieren (Versions-ID lokal minten — der Server tat das
+  // bisher) und die Datei auf den neuen Inhalt patchen. Kein Server-Commit.
+  if (isDirectTransferSupported(storageProvider)) {
+    const prev = readRecord<CloudIndexFileRecord>('file', args.file_id);
+    if (prev) {
+      const nowIso = new Date().toISOString();
+      saveAndBroadcastRecord('fileVersion', stampUpdatedAt({
+        id: mintLocalVersionId(),
+        updatedAt: '',
+        fileId: args.file_id,
+        storageProvider: prev.storageProvider,
+        storageKey: prev.storageKey,
+        mimeType: prev.mimeType,
+        sizeBytes: prev.sizeBytes,
+        createdAt: new Date(prev.createdAt || 0).toISOString(),
+        archivedAt: nowIso,
+      }), 'add');
+    }
+    patchFileIndex(args.file_id, {
+      storageKey: args.storage_key,
+      storageProvider,
+      mimeType: args.mime_type,
+      sizeBytes: args.size_bytes,
+    });
+    const updated = readRecord<CloudIndexFileRecord>('file', args.file_id);
+    return updated
+      ? indexToFile(updated, owner, readTagMap().get(args.file_id) ?? [])
+      : { ...(prev ? indexToFile(prev, owner, []) : ({} as CloudFile)), storage_key: args.storage_key, storage_provider: storageProvider };
+  }
+  const timestamp = Date.now();
   const canonical = `cloud-file-version-commit|${owner}|${args.file_id}|${args.version_id}|${args.storage_key}|${storageProvider}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(
@@ -1670,6 +1814,36 @@ export async function restoreFileVersion(
   fileId: string,
   versionId: string,
 ): Promise<CloudFile> {
+  // 524a A6b-pre: direkt-fähige Datei → lokal wiederherstellen. Der bisherige
+  // Aktuell-Stand wird als alte Version archiviert, die gewählte Version wird
+  // Aktuell-Stand (und verlässt die Versionsliste). Kein Server-Aufruf.
+  const fileRecDirect = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (fileRecDirect && isDirectTransferSupported(fileRecDirect.storageProvider)) {
+    const versionRec = readRecord<CloudIndexFileVersionRecord>('fileVersion', versionId);
+    if (versionRec) {
+      const nowIso = new Date().toISOString();
+      saveAndBroadcastRecord('fileVersion', stampUpdatedAt({
+        id: mintLocalVersionId(),
+        updatedAt: '',
+        fileId,
+        storageProvider: fileRecDirect.storageProvider,
+        storageKey: fileRecDirect.storageKey,
+        mimeType: fileRecDirect.mimeType,
+        sizeBytes: fileRecDirect.sizeBytes,
+        createdAt: new Date(fileRecDirect.createdAt || 0).toISOString(),
+        archivedAt: nowIso,
+      }), 'add');
+      patchFileIndex(fileId, {
+        storageKey: versionRec.storageKey,
+        storageProvider: versionRec.storageProvider,
+        mimeType: versionRec.mimeType,
+        sizeBytes: versionRec.sizeBytes,
+      });
+      removeAndBroadcastRecord('fileVersion', versionId);
+    }
+    const updated = readRecord<CloudIndexFileRecord>('file', fileId);
+    return updated ? indexToFile(updated, owner, readTagMap().get(fileId) ?? []) : indexToFile(fileRecDirect, owner, []);
+  }
   const timestamp = Date.now();
   const canonical = `cloud-file-version-restore|${owner}|${fileId}|${versionId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -1704,6 +1878,21 @@ export async function deleteFileVersion(
   fileId: string,
   versionId: string,
 ): Promise<void> {
+  // 524a A6b-pre: direkt-fähige alte Version → die Bytes selbst beim Anbieter
+  // löschen (adapter.delete) statt über den Server-Proxy, dann den Index-Record
+  // entfernen. Sonst Server-Weg (onedrive), bis A6b.
+  const versionRec = readRecord<CloudIndexFileVersionRecord>('fileVersion', versionId);
+  if (versionRec && isDirectTransferSupported(versionRec.storageProvider)) {
+    const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
+    const adapter = fileRec ? buildFolderDirectAdapterByProvider(fileRec.folderId, versionRec.storageProvider) : null;
+    // Ohne Geheimnis auf diesem Gerät die Bytes nicht löschbar → Record NICHT
+    // entfernen (sonst verwaiste Bytes ohne Referenz). adapter.delete toleriert
+    // 404; ein echter Fehler propagiert, der Versions-Record bleibt für Retry.
+    if (!adapter) throw new Error('delete_version_secret_missing');
+    await adapter.delete(versionRec.storageKey);
+    removeAndBroadcastRecord('fileVersion', versionId);
+    return;
+  }
   const timestamp = Date.now();
   const canonical = `cloud-file-version-delete|${owner}|${fileId}|${versionId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -1721,33 +1910,17 @@ export async function deleteFileVersion(
 }
 
 export async function setFileRetention(
-  signingKey: SigningKey,
+  _signingKey: SigningKey,
   owner: string,
   fileId: string,
   mode: RetentionMode | null,
   value: number | null,
 ): Promise<CloudFile> {
-  const timestamp = Date.now();
-  const canonical = `cloud-file-retention|${owner}|${fileId}|${mode ?? ''}|${value ?? ''}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/retention`,
-    {
-      method: 'PUT',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-      body: JSON.stringify({
-        owner,
-        retention_mode: mode,
-        retention_value: value,
-        signature,
-        timestamp,
-      }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'setFileRetention') as { file: CloudFile };
-  // A3: Per-Datei-Retention patchen (Antwort trägt Namen verschlüsselt).
+  // 524a A6b-pre: Per-Datei-Retention ist reine Metadaten — index-only.
   patchFileIndex(fileId, { retentionMode: mode, retentionValue: value });
-  return data.file;
+  const rec = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (!rec) throw new Error('file_not_found');
+  return indexToFile(rec, owner, readTagMap().get(fileId) ?? []);
 }
 
 // ── 1254a/1254b: Direkt-Download-Share-Tokens (Card 10.x) ─────────────────
