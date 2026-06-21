@@ -467,11 +467,137 @@ export interface SpaceProviderChainCaptureResult {
 }
 
 /**
+ * 524ct: Identitäts-Schlüssel eines Anbieters aus seiner NON-SECRET Config —
+ * `custom-s3` über endpoint/region/bucket/accessKey, `webdav` über url/username.
+ * Über einen Reorder hinweg folgt ein NICHT neu eingetipptes Geheimnis dieser
+ * Identität auf die neue Position, statt an der alten Position liegen zu bleiben.
+ * Anders als die Nutzer-Wolke (die einen unbedingt geschriebenen
+ * providerAccountRef-Index hat) ist der Geheimnis-Store hier die EINZIGE
+ * client-seitige Quelle der Haus-Kette, darum muss die Zuordnung beim Umsortieren
+ * mitwandern (Befund Review 524cs).
+ */
+export function spaceProviderIdentity(
+  provider: string,
+  config: Record<string, unknown> | null | undefined,
+): string {
+  const c = config && typeof config === 'object' ? (config as Record<string, unknown>) : {};
+  const s = (v: unknown): string => (v === undefined || v === null ? '' : String(v));
+  switch (provider) {
+    case 'custom-s3':
+      return `custom-s3|${s(c.endpoint)}|${s(c.region)}|${s(c.bucket)}|${s(c.accessKey)}`;
+    case 'webdav':
+      return `webdav|${s(c.url)}|${s(c.username)}`;
+    default:
+      return `${provider}|${Object.keys(c).sort().map((k) => `${k}=${s(c[k])}`).join('&')}`;
+  }
+}
+
+/**
+ * 524ct: Den bestehenden Geheimnis-Record finden, der zur neuen Position gehört —
+ * primär über die Anbieter-IDENTITÄT (reorder-robust), als Rückfall über die
+ * gleiche Position (gleicher Provider; deckt fehlende Identitäts-Felder ab, etwa
+ * wenn die Config nicht mitgesendet wurde). Bereits zugeordnete Records (`consumed`)
+ * werden nicht ein zweites Mal vergeben.
+ */
+function findCarrySecret(
+  existing: SpaceFolderProviderSecretRecord[],
+  consumed: Set<string>,
+  provider: string,
+  nonSecretConfig: Record<string, unknown> | undefined,
+  position: number,
+): SpaceFolderProviderSecretRecord | null {
+  const wantId = spaceProviderIdentity(provider, nonSecretConfig);
+  for (const r of existing) {
+    if (consumed.has(r.id) || r.provider !== provider) continue;
+    if (spaceProviderIdentity(r.provider, r.config) === wantId) return r;
+  }
+  for (const r of existing) {
+    if (consumed.has(r.id) || r.provider !== provider) continue;
+    if (r.position === position) return r;
+  }
+  return null;
+}
+
+/** Plan-Ergebnis der reinen Capture-Logik (kein localStorage, kein Netz). */
+export interface SpaceChainSecretPlan {
+  /** Soll-Records (unbedingt zu schreiben — auch reines Umsortieren). */
+  save: SpaceFolderProviderSecretRecord[];
+  /** Record-ids, die zu entfernen sind (weggefallene Positionen). */
+  removeIds: string[];
+  /** Lösch-Push-Liste für die Brücken-Verteilung. */
+  removed: Array<{ folderId: string; position: number }>;
+}
+
+/**
+ * 524ct: REINE Planung (kein localStorage, kein Netz, deterministisch testbar) —
+ * bildet aus den bestehenden Geheimnis-Records eines Ordners + der neuen Eingabe-
+ * Kette die Soll-Records. Reorder-robust: ein nicht neu eingetipptes Geheimnis
+ * FOLGT seinem Anbieter (Identität) auf die neue Position. Die non-secret Config
+ * wird bei JEDEM Save aktualisiert (unbedingt), damit `getSpaceFolderProviderChain`
+ * und das Seeding auch nach reinem Umsortieren die richtige Kette lesen — der frühere
+ * Bug war, dass beim Reorder ohne Secret-Eingabe gar nicht geschrieben wurde und die
+ * Position↔Anbieter-Zuordnung stale blieb.
+ */
+export function planSpaceProviderChainSecrets(args: {
+  spaceId: string;
+  folderId: string;
+  /** Bestehende Records NUR dieses Ordners (Snapshot vor der Mutation). */
+  existing: SpaceFolderProviderSecretRecord[];
+  inputProviders: Array<{ provider: string; config?: Record<string, unknown> }>;
+  resultProviders: Array<{ position: number; provider: string }>;
+  nowIso: string;
+}): SpaceChainSecretPlan {
+  const { spaceId, folderId, existing, inputProviders, resultProviders, nowIso: now } = args;
+  const consumed = new Set<string>();
+  const keep = new Set<string>();
+  const save: SpaceFolderProviderSecretRecord[] = [];
+
+  for (const p of resultProviders) {
+    const id = spaceFolderProviderSecretId(spaceId, folderId, p.position);
+    const input = inputProviders[p.position];
+    const nonSecret = extractNonSecretConfig(p.provider, input?.config);
+    const freshSecret = extractProviderSecrets(p.provider, input?.config);
+
+    // Den passenden Alt-Record bestimmen (für Carry bzw. um ihn zu konsumieren).
+    const match = findCarrySecret(existing, consumed, p.provider, nonSecret, p.position);
+    if (match) consumed.add(match.id);
+
+    const secrets = freshSecret ?? match?.secrets ?? null;
+    if (!secrets) continue; // weder eingegeben noch übertragbar → kein Record (wie bisher)
+
+    keep.add(id);
+    save.push({
+      id,
+      spaceId,
+      folderId,
+      position: p.position,
+      provider: p.provider,
+      secrets,
+      // non-secret Config aus der Eingabe bevorzugen (aktuell), sonst die des
+      // übernommenen Records — so bleibt die Config beim reinen Reorder erhalten.
+      config: nonSecret ?? match?.config,
+      updatedAt: now,
+    });
+  }
+
+  const removeIds: string[] = [];
+  const removed: Array<{ folderId: string; position: number }> = [];
+  for (const rec of existing) {
+    if (keep.has(rec.id)) continue;
+    removeIds.push(rec.id);
+    removed.push({ folderId: rec.folderId, position: rec.position });
+  }
+  return { save, removeIds, removed };
+}
+
+/**
  * SYNCHRON, KEIN Netz: trägt die Geheimnisse der gesetzten Kette lokal ein und
  * prunet weggefallene Slots. Der lokale Store ist damit GESCHRIEBEN, BEVOR
  * `setSpaceFolderProviderChain` zurückkehrt — das Wiring (A6b) liest danach kein
- * stale/leeres Geheimnis (Befund Review 524bi). Gibt zurück, was an die Brücken zu
- * verteilen ist (frische Records + weggefallene Slots).
+ * stale/leeres Geheimnis (Befund Review 524bi). Reorder-robust seit 524ct: die
+ * Soll-Records werden UNBEDINGT geschrieben (auch reines Umsortieren) und ein nicht
+ * neu eingetipptes Geheimnis folgt seinem Anbieter auf die neue Position. Gibt
+ * zurück, was an die Brücken zu verteilen ist (Soll-Records + weggefallene Slots).
  */
 export function captureSpaceProviderChainSecretsLocal(args: {
   spaceId: string;
@@ -482,27 +608,20 @@ export function captureSpaceProviderChainSecretsLocal(args: {
   resultProviders: Array<{ position: number; provider: string }>;
 }): SpaceProviderChainCaptureResult {
   const { spaceId, folderId, inputProviders, resultProviders } = args;
-  const keep = new Set<string>();
-  const stored: SpaceFolderProviderSecretRecord[] = [];
-  for (const p of resultProviders) {
-    // Position bleibt erhalten — auch wenn diesmal kein neues Secret eingegeben wurde
-    // (leeres Editor-Feld = bestehendes Geheimnis behalten).
-    keep.add(spaceFolderProviderSecretId(spaceId, folderId, p.position));
-    const input = inputProviders[p.position];
-    if (!input) continue;
-    const rec = setSpaceFolderProviderSecret(spaceId, folderId, p.position, p.provider, input.config);
-    if (rec) stored.push(rec);
-  }
-  // Weggefallene Positionen dieses Ordners entfernen (lokal) + zum Verteilen merken.
   const prefix = `${spaceId}:${folderId}:`;
-  const removed: Array<{ folderId: string; position: number }> = [];
-  for (const rec of readSpaceFolderProviderSecrets()) {
-    if (rec.id.startsWith(prefix) && !keep.has(rec.id)) {
-      removed.push({ folderId: rec.folderId, position: rec.position });
-      removeSpaceFolderProviderSecret(rec.spaceId, rec.folderId, rec.position);
-    }
-  }
-  return { stored, removed };
+  // Snapshot der Alt-Records dieses Ordners VOR der Mutation (für Carry-by-Identity).
+  const existing = readSpaceFolderProviderSecrets().filter((r) => r.id.startsWith(prefix));
+  const plan = planSpaceProviderChainSecrets({
+    spaceId,
+    folderId,
+    existing,
+    inputProviders,
+    resultProviders,
+    nowIso: nowIso(),
+  });
+  for (const rec of plan.save) internalSave(rec);
+  for (const id of plan.removeIds) internalRemove(id);
+  return { stored: plan.save, removed: plan.removed };
 }
 
 /**

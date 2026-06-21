@@ -174,5 +174,143 @@ function isEligibleBridgeRequester(space, policy, requesterId, myDeviceId, now) 
 expect('Diskriminator: request-Nachricht erkannt',
   isSpaceFolderProviderSecretMessage({ kind: 'space-folder-secret', op: 'request', space_id: 'sA', requester_id: 'M1' }), true);
 
+// ── 524ct: Reorder-robuste Capture (planSpaceProviderChainSecrets, 1:1-Nachbau) ──
+// BUG (Befund Review 524cs): Der Haus-Geheimnis-Store ist die EINZIGE client-seitige
+// Quelle der Haus-Provider-Kette (getSpaceFolderProviderChain + Seeding lesen ihn).
+// Bisher wurde ein Slot nur geschrieben, wenn ein Secret eingegeben war — beim Reorder
+// einer Mehr-Anbieter-Kette mit MASKIERTEN (leeren) Secrets blieb die Position↔Anbieter-
+// Zuordnung stale und die bewegte Position verlor Config+Secret. FIX: ein nicht neu
+// eingetipptes Geheimnis FOLGT seinem Anbieter (Identität endpoint/bucket bzw.
+// url/username) auf die neue Position; die Soll-Records werden UNBEDINGT geschrieben.
+function extractNonSecretConfig(provider, config) {
+  if (!config || typeof config !== 'object') return undefined;
+  const secretFields = new Set(FIELDS[provider] ?? []);
+  const out = {};
+  for (const [k, v] of Object.entries(config)) {
+    if (secretFields.has(k)) continue;
+    if (v === undefined || v === null || v === '') continue;
+    out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+function spaceProviderIdentity(provider, config) {
+  const c = config && typeof config === 'object' ? config : {};
+  const s = (v) => (v === undefined || v === null ? '' : String(v));
+  switch (provider) {
+    case 'custom-s3': return `custom-s3|${s(c.endpoint)}|${s(c.region)}|${s(c.bucket)}|${s(c.accessKey)}`;
+    case 'webdav': return `webdav|${s(c.url)}|${s(c.username)}`;
+    default: return `${provider}|${Object.keys(c).sort().map((k) => `${k}=${s(c[k])}`).join('&')}`;
+  }
+}
+function findCarrySecret(existing, consumed, provider, nonSecretConfig, position) {
+  const wantId = spaceProviderIdentity(provider, nonSecretConfig);
+  for (const r of existing) {
+    if (consumed.has(r.id) || r.provider !== provider) continue;
+    if (spaceProviderIdentity(r.provider, r.config) === wantId) return r;
+  }
+  for (const r of existing) {
+    if (consumed.has(r.id) || r.provider !== provider) continue;
+    if (r.position === position) return r;
+  }
+  return null;
+}
+function planSpaceProviderChainSecrets({ spaceId, folderId, existing, inputProviders, resultProviders, nowIso }) {
+  const consumed = new Set();
+  const keep = new Set();
+  const save = [];
+  for (const p of resultProviders) {
+    const recId = id(spaceId, folderId, p.position);
+    const input = inputProviders[p.position];
+    const nonSecret = extractNonSecretConfig(p.provider, input?.config);
+    const freshSecret = extractProviderSecrets(p.provider, input?.config);
+    const match = findCarrySecret(existing, consumed, p.provider, nonSecret, p.position);
+    if (match) consumed.add(match.id);
+    const secrets = freshSecret ?? match?.secrets ?? null;
+    if (!secrets) continue;
+    keep.add(recId);
+    save.push({ id: recId, spaceId, folderId, position: p.position, provider: p.provider, secrets, config: nonSecret ?? match?.config, updatedAt: nowIso });
+  }
+  const removeIds = [];
+  const removed = [];
+  for (const rec of existing) {
+    if (keep.has(rec.id)) continue;
+    removeIds.push(rec.id);
+    removed.push({ folderId: rec.folderId, position: rec.position });
+  }
+  return { save, removeIds, removed };
+}
+const mkFull = (spaceId, folderId, position, provider, secrets, config, updatedAt) =>
+  ({ id: id(spaceId, folderId, position), spaceId, folderId, position, provider, secrets, config, updatedAt });
+
+{
+  const T0 = '2026-06-20T10:00:00.000Z';
+  const NOW = '2026-06-21T12:00:00.000Z';
+  // Zwei-Anbieter-Kette: S3 (bucketA) @0, WebDAV (nc1) @1.
+  const s3Cfg = { endpoint: 'https://s3.example', region: 'eu', bucket: 'bucketA', accessKey: 'AK' };
+  const davCfg = { url: 'https://nc.example/dav', username: 'nc1' };
+  const existing = [
+    mkFull('sA', 'f1', 0, 'custom-s3', { secretKey: 'S3SECRET' }, s3Cfg, T0),
+    mkFull('sA', 'f1', 1, 'webdav', { password: 'DAVPASS' }, davCfg, T0),
+  ];
+
+  // REORDER mit MASKIERTEN Secrets: WebDAV nach @0, S3 nach @1 — Editor sendet die
+  // non-secret Config (Identitäts-Felder vorhanden), aber KEIN Secret.
+  const plan = planSpaceProviderChainSecrets({
+    spaceId: 'sA', folderId: 'f1', existing,
+    inputProviders: [{ provider: 'webdav', config: { ...davCfg } }, { provider: 'custom-s3', config: { ...s3Cfg } }],
+    resultProviders: [{ position: 0, provider: 'webdav' }, { position: 1, provider: 'custom-s3' }],
+    nowIso: NOW,
+  });
+  const at = (pos) => plan.save.find((r) => r.position === pos);
+  expect('Reorder: @0 ist jetzt WebDAV', at(0)?.provider, 'webdav');
+  expect('Reorder: WebDAV-Secret folgt auf @0', at(0)?.secrets.password, 'DAVPASS');
+  expect('Reorder: WebDAV-Config folgt auf @0', at(0)?.config.username, 'nc1');
+  expect('Reorder: @1 ist jetzt S3', at(1)?.provider, 'custom-s3');
+  expect('Reorder: S3-Secret folgt auf @1', at(1)?.secrets.secretKey, 'S3SECRET');
+  expect('Reorder: S3-Config folgt auf @1', at(1)?.config.bucket, 'bucketA');
+  expect('Reorder: nichts entfernt (beide Positionen bleiben)', plan.removeIds, []);
+  expect('Reorder: Records unbedingt geschrieben (2)', plan.save.length, 2);
+
+  // Single-Provider-Re-Save mit maskiertem Secret → Secret bleibt erhalten, Config aktuell.
+  const single = planSpaceProviderChainSecrets({
+    spaceId: 'sA', folderId: 'f1',
+    existing: [mkFull('sA', 'f1', 0, 'webdav', { password: 'KEEP' }, davCfg, T0)],
+    inputProviders: [{ provider: 'webdav', config: { url: davCfg.url, username: 'nc1-renamed' } }],
+    resultProviders: [{ position: 0, provider: 'webdav' }],
+    nowIso: NOW,
+  });
+  expect('Re-Save: Secret behalten', single.save[0]?.secrets.password, 'KEEP');
+  expect('Re-Save: Config aktualisiert', single.save[0]?.config.username, 'nc1-renamed');
+
+  // Kette kürzen [S3@0, DAV@1] → [S3@0]: DAV-Slot entfernt, S3 bleibt.
+  const shorten = planSpaceProviderChainSecrets({
+    spaceId: 'sA', folderId: 'f1', existing,
+    inputProviders: [{ provider: 'custom-s3', config: { ...s3Cfg } }],
+    resultProviders: [{ position: 0, provider: 'custom-s3' }],
+    nowIso: NOW,
+  });
+  expect('Kürzen: S3 @0 bleibt mit Secret', shorten.save.find((r) => r.position === 0)?.secrets.secretKey, 'S3SECRET');
+  expect('Kürzen: WebDAV-Slot entfernt', shorten.removeIds, ['sA:f1:1']);
+
+  // Neu-Eingabe für bewegten Anbieter: frisches Secret gewinnt, alte Position aufgeräumt.
+  const retyped = planSpaceProviderChainSecrets({
+    spaceId: 'sA', folderId: 'f1', existing,
+    inputProviders: [{ provider: 'webdav', config: { ...davCfg, password: 'NEWPASS' } }, { provider: 'custom-s3', config: { ...s3Cfg } }],
+    resultProviders: [{ position: 0, provider: 'webdav' }, { position: 1, provider: 'custom-s3' }],
+    nowIso: NOW,
+  });
+  expect('Neu-Eingabe: frisches WebDAV-Secret @0', retyped.save.find((r) => r.position === 0)?.secrets.password, 'NEWPASS');
+  expect('Neu-Eingabe: S3-Secret folgt @1', retyped.save.find((r) => r.position === 1)?.secrets.secretKey, 'S3SECRET');
+
+  // Brand-neuer Anbieter ohne Secret → kein Record (keine Phantom-Kette).
+  const noSecret = planSpaceProviderChainSecrets({
+    spaceId: 'sA', folderId: 'f2', existing: [],
+    inputProviders: [{ provider: 'custom-s3', config: { endpoint: 'e', bucket: 'b', accessKey: 'a' } }],
+    resultProviders: [{ position: 0, provider: 'custom-s3' }],
+    nowIso: NOW,
+  });
+  expect('Ohne Secret: kein Record geschrieben', noSecret.save.length, 0);
+}
+
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE GRÜN');
 process.exit(failed ? 1 : 0);
