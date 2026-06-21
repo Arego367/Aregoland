@@ -31,6 +31,7 @@
  *  - `aregoland_space_index_versions` — SpaceIndexFileVersionRecord[]
  *  - `aregoland_space_index_tags`     — SpaceIndexFileTagRecord[]
  *  - `aregoland_space_index_settings` — SpaceIndexSettingsRecord[]  (id = spaceId)
+ *  - `aregoland_space_index_delete_requests` — SpaceIndexFileDeleteRequestRecord[] (548f)
  *
  * Konfliktauflösung: Last-Write-Wins via `updatedAt` pro Datensatz; Lösch-Notizen
  * (Tombstones, Aufgabe 370) verhindern die Wiederbelebung gelöschter Einträge
@@ -124,19 +125,40 @@ export interface SpaceIndexSettingsRecord extends SpaceIndexBase {
   defaultRetentionValue: number | null;
 }
 
+/**
+ * 548f: Lösch-Antrag eines Mitglieds an die Haus-Admins (früher Server:
+ * space_cloud_file_delete_requests). Ein Mitglied (z.B. der Empfänger einer
+ * Cross-Owner-Kopie) bittet das Absender-Haus, SEINE Kopie der Datei zu löschen
+ * (DSGVO). Wandert über die Haus-Sync wie jeder andere Index-Record (LWW); die
+ * Entscheidung der Admins (accept/reject) ist nur ein neuer `updatedAt`-Stempel
+ * desselben Records. id = client-erzeugte Antrag-UUID.
+ */
+export interface SpaceIndexFileDeleteRequestRecord extends SpaceIndexBase {
+  spaceFileId: string;
+  requestedByDeviceId: string;
+  reason: string;
+  status: 'pending' | 'accepted' | 'rejected';
+  decidedByDeviceId: string;
+  decidedAt: string;
+  decidedReason: string;
+  createdAt: string;
+}
+
 export type SpaceIndexRecord =
   | SpaceIndexFolderRecord
   | SpaceIndexFileRecord
   | SpaceIndexFileVersionRecord
   | SpaceIndexFileTagRecord
-  | SpaceIndexSettingsRecord;
+  | SpaceIndexSettingsRecord
+  | SpaceIndexFileDeleteRequestRecord;
 
 export type SpaceIndexKind =
   | 'folder'
   | 'file'
   | 'fileVersion'
   | 'fileTag'
-  | 'settings';
+  | 'settings'
+  | 'fileDeleteRequest';
 
 /** Schnappschuss-Nutzlast: pro Record-Art ein Array (leere Arten dürfen fehlen). */
 export type SpaceIndexSnapshotRecords = Partial<Record<SpaceIndexKind, SpaceIndexRecord[]>>;
@@ -155,6 +177,7 @@ const STORE: Record<SpaceIndexKind, StoreMeta> = {
   fileVersion: { key: 'aregoland_space_index_versions', pot: 'spaceidx_version',  notify: 'aregoland-space-index-versions-changed' },
   fileTag:     { key: 'aregoland_space_index_tags',     pot: 'spaceidx_tag',      notify: 'aregoland-space-index-tags-changed' },
   settings:    { key: 'aregoland_space_index_settings', pot: 'spaceidx_settings', notify: 'aregoland-space-index-settings-changed' },
+  fileDeleteRequest: { key: 'aregoland_space_index_delete_requests', pot: 'spaceidx_delreq', notify: 'aregoland-space-index-delete-requests-changed' },
 };
 
 export const SPACE_INDEX_KINDS = Object.keys(STORE) as SpaceIndexKind[];

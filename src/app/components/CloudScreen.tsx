@@ -41,7 +41,7 @@ import {
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   setFolderBookmarkMode, createFileBookmark,
   listFileReplicas, reportFileReplica,
-  setUserFileDeletableAfter, requestCrossOwnerDeletion,
+  setUserFileDeletableAfter,
   listTrashFiles, restoreFile, purgeFile, emptyTrash,
   getFileVersions, getFileVersionUploadUrl, commitFileVersion,
   restoreFileVersion, deleteFileVersion, setFileRetention,
@@ -52,6 +52,9 @@ import {
 import {
   listProviderAccounts, type CloudProviderAccount,
 } from '@/app/lib/cloud-provider-api';
+// 548f: Der Cross-Owner-Lösch-Antrag (Patient → Absender-Haus) ist ein Haus-Index-
+// Record und wandert P2P über die Haus-Sync, kein Server mehr.
+import { createSpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
 import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
 import { decryptFromSender, plaintextSizeFromPwcv1 } from '@/app/lib/cross-owner-crypto';
 import {
@@ -895,13 +898,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [deleteRequestTarget, setDeleteRequestTarget] = useState<CloudFile | null>(null);
   const [deleteRequestReason, setDeleteRequestReason] = useState('');
   const handleSubmitDeleteRequest = useCallback(async () => {
-    if (!deleteRequestTarget || !signingKey || !owner) return;
+    if (!deleteRequestTarget || !owner) return;
+    // 548f: Cross-Owner-Kopie kennt ihr Herkunfts-Haus (source_space_id) und die
+    // Datei dort (source_space_file_id) — der Antrag wandert client-direkt dorthin.
+    const { source_space_id: spaceId, source_space_file_id: spaceFileId } = deleteRequestTarget;
+    if (!spaceId || !spaceFileId) { setError('delete_request_no_source'); return; }
     setBusy('delete-request');
     setError(null);
     try {
-      await requestCrossOwnerDeletion(
-        signingKey, owner, deleteRequestTarget.id, deleteRequestReason.trim(),
-      );
+      createSpaceCloudFileDeleteRequest(owner, spaceId, spaceFileId, deleteRequestReason.trim());
       setDeleteRequestTarget(null);
       setDeleteRequestReason('');
     } catch (err) {
@@ -909,7 +914,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } finally {
       setBusy(null);
     }
-  }, [deleteRequestTarget, deleteRequestReason, signingKey, owner]);
+  }, [deleteRequestTarget, deleteRequestReason, owner]);
 
   const handleRename = useCallback(async () => {
     if (!renameTarget || !signingKey || !owner) return;

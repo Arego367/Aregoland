@@ -72,6 +72,7 @@ import {
   type SpaceIndexFileVersionRecord,
   type SpaceIndexFileTagRecord,
   type SpaceIndexSettingsRecord,
+  type SpaceIndexFileDeleteRequestRecord,
 } from '@/app/lib/space-cloud-index-sync';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -833,59 +834,98 @@ export async function commitCrossOwnerFile(
   return { ...data, space_file: spaceFile };
 }
 
-// ── 1226b: Lösch-Anfrage-Flow (Admin-Sicht) ───────────────────────────────
-export async function listSpaceCloudFileDeleteRequests(
-  signingKey: SigningKey,
-  actor: string,
-  spaceId: string,
-  status: 'pending' | 'all' = 'pending',
-): Promise<SpaceCloudFileDeleteRequest[]> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-delete-requests-list|${spaceId}|${actor}|${timestamp}`;
-  const params = await signedGetParams(signingKey, canonical, {
-    space_id: spaceId, status, timestamp: String(timestamp),
-  });
-  const res = await fetch(
-    `${BASE}/space-cloud-file/delete-requests?${params.toString()}`,
-    { headers: { 'x-aregoland-id': actor } },
-  );
-  const data = await jsonOrThrow(res, 'listSpaceCloudFileDeleteRequests') as {
-    requests?: SpaceCloudFileDeleteRequest[];
+// ── 1226b/548f: Lösch-Anfrage-Flow — client-direkt über die Haus-Sync ────────
+//
+// A6b (524cs) hat die Server-Endpunkte (/space-cloud-file/delete-requests +
+// /delete-request/:id/decide) entfernt. Der Lösch-Antrag ist jetzt ein ganz
+// normaler Haus-Index-Record (kind 'fileDeleteRequest'): er wandert P2P über die
+// Haus-Sync (space_sync_enc) wie Ordner/Dateien, mergt per LWW und überlebt
+// Offline-Phasen lokal. Kein Byte und kein Index läuft über den Server.
+
+/** Index-Record → API-Form (für die bestehende UI in SpaceCloudTab). */
+function deleteRequestIndexToApi(r: SpaceIndexFileDeleteRequestRecord): SpaceCloudFileDeleteRequest {
+  return {
+    id: r.id,
+    space_file_id: r.spaceFileId,
+    owner_space_id: r.spaceId,
+    requested_by_device_id: r.requestedByDeviceId,
+    reason: r.reason,
+    status: r.status,
+    decided_by_device_id: r.decidedByDeviceId,
+    decided_at: r.decidedAt,
+    decided_reason: r.decidedReason,
+    created_at: r.createdAt,
   };
-  return Array.isArray(data.requests) ? data.requests : [];
 }
 
-export async function decideSpaceCloudFileDeleteRequest(
-  signingKey: SigningKey,
+/**
+ * 548f: Ein Mitglied stellt einen Lösch-Antrag ans Absender-Haus (DSGVO). Der
+ * Antrag entsteht client-seitig, wird lokal gespeichert und an die Haus-Mitglieder
+ * gepusht. Voraussetzung: das Gerät ist (noch) Mitglied des Hauses, sonst geht der
+ * Broadcast ins Leere (kein Server-Puffer — eiserne Regel).
+ */
+export function createSpaceCloudFileDeleteRequest(
+  requestedByDeviceId: string,
+  spaceId: string,
+  spaceFileId: string,
+  reason: string,
+): { request_id: string } {
+  const requestId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  saveAndBroadcastSpaceRecord('fileDeleteRequest', {
+    spaceId,
+    id: requestId,
+    updatedAt: now,
+    spaceFileId,
+    requestedByDeviceId,
+    reason: (reason || '').slice(0, 500),
+    status: 'pending',
+    decidedByDeviceId: '',
+    decidedAt: '',
+    decidedReason: '',
+    createdAt: now,
+  }, 'add');
+  return { request_id: requestId };
+}
+
+/** 548f: Lösch-Anträge eines Hauses aus dem lokalen Index (Admin-Sicht). */
+export function listSpaceCloudFileDeleteRequests(
+  spaceId: string,
+  status: 'pending' | 'all' = 'pending',
+): SpaceCloudFileDeleteRequest[] {
+  return readSpaceRecords<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', spaceId)
+    .filter((r) => status === 'all' || r.status === 'pending')
+    .map(deleteRequestIndexToApi);
+}
+
+/**
+ * 548f: Admin entscheidet über einen Lösch-Antrag. Die Entscheidung ist ein neuer
+ * LWW-Stempel desselben Records (bleibt als Audit erhalten). Bei `accept` löscht
+ * das Haus seine eigene Kopie der Datei (samt Tags/Versionen) aus dem Index.
+ */
+export function decideSpaceCloudFileDeleteRequest(
   actor: string,
   spaceId: string,
   requestId: string,
   decision: 'accept' | 'reject',
   reason: string,
-  delegation?: DelegationGrant | null,
-): Promise<{ decision: string; status: string }> {
-  const timestamp = Date.now();
-  const cleanReason = (reason || '').slice(0, 500);
-  const canonical = `space-cloud-file-delete-request-decide|${requestId}|${actor}|${decision}|${cleanReason}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/delete-request/${encodeURIComponent(requestId)}/decide`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        decided_by: actor,
-        decision,
-        reason: cleanReason,
-        signature, timestamp,
-        ...(delegation ? { delegation } : {}),
-      }),
-    },
-  );
-  return await jsonOrThrow(res, 'decideSpaceCloudFileDeleteRequest') as {
-    decision: string; status: string;
-  };
+): { decision: string; status: string } {
+  const rec = readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', requestId);
+  if (!rec || rec.spaceId !== spaceId) {
+    throw new Error('decideSpaceCloudFileDeleteRequest: request_not_found');
+  }
+  const status: 'accepted' | 'rejected' = decision === 'accept' ? 'accepted' : 'rejected';
+  saveAndBroadcastSpaceRecord('fileDeleteRequest', stampSpaceIndex({
+    ...rec,
+    status,
+    decidedByDeviceId: actor,
+    decidedAt: new Date().toISOString(),
+    decidedReason: (reason || '').slice(0, 500),
+  }));
+  if (decision === 'accept') {
+    removeSpaceFileFromIndex(spaceId, rec.spaceFileId);
+  }
+  return { decision, status };
 }
 
 // ── 1224b: Provider-Chain pro Haus-Top-Ordner ──────────────────────────────

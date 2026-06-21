@@ -418,13 +418,11 @@ export default function SpaceCloudTab({
       setFolders(folderList);
       setFiles(fileList);
       setFocusIndex(0);
-      // 1226b: Pending Lösch-Anfragen laden — nur für Admin-Sicht sinnvoll,
-      // aber der Server liefert sie für alle (Filter client-seitig). Wir
-      // tolerieren Fehler stumm, damit der Haupt-Ladevorgang nicht hängt.
-      if (canDelete && signingKey) {
+      // 1226b/548f: Pending Lösch-Anfragen aus dem lokalen Haus-Index lesen
+      // (client-direkt, kein Server). Nur die Admin-Sicht braucht sie.
+      if (canDelete) {
         try {
-          const reqs = await listSpaceCloudFileDeleteRequests(signingKey, actorDeviceId, spaceId, 'pending');
-          setPendingDeleteRequests(reqs);
+          setPendingDeleteRequests(listSpaceCloudFileDeleteRequests(spaceId, 'pending'));
         } catch { setPendingDeleteRequests([]); }
       } else {
         setPendingDeleteRequests([]);
@@ -979,13 +977,14 @@ export default function SpaceCloudTab({
   const [decideTarget, setDecideTarget] = useState<SpaceCloudFileDeleteRequest | null>(null);
   const [decideReason, setDecideReason] = useState('');
   const handleDecide = useCallback(async (decision: 'accept' | 'reject') => {
-    if (!decideTarget || !signingKey) return;
+    if (!decideTarget) return;
     setBusy('decide');
     setError(null);
     try {
-      await decideSpaceCloudFileDeleteRequest(
-        signingKey, actorDeviceId, spaceId, decideTarget.id, decision, decideReason.trim(),
-        await loadManageGrant(),
+      // 548f: Entscheidung client-direkt — Status-Update + (bei accept) Löschung
+      // der Haus-Kopie wandern über die Haus-Sync, kein Server.
+      decideSpaceCloudFileDeleteRequest(
+        actorDeviceId, spaceId, decideTarget.id, decision, decideReason.trim(),
       );
       setDecideTarget(null);
       setDecideReason('');
@@ -995,7 +994,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [decideTarget, decideReason, signingKey, actorDeviceId, spaceId, reload, loadManageGrant]);
+  }, [decideTarget, decideReason, actorDeviceId, spaceId, reload]);
 
   // 1226b: Open-Decide-Dialog für die Datei via ihrer pending-request-ID.
   const openDecideForFile = useCallback((requestId: string) => {

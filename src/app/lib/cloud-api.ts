@@ -842,28 +842,11 @@ export async function setFileTags(
   return latest;
 }
 
-// ── 1226b: Cross-Owner-Lösch-Anfrage (Patient → Haus) ─────────────────────
-export async function requestCrossOwnerDeletion(
-  signingKey: SigningKey,
-  owner: string,
-  fileId: string,
-  reason: string,
-): Promise<{ request_id: string }> {
-  const timestamp = Date.now();
-  const cleanReason = (reason || '').slice(0, 500);
-  const canonical = `cloud-file-delete-request|${fileId}|${owner}|${cleanReason}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/delete-request`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-      body: JSON.stringify({ owner, reason: cleanReason, signature, timestamp }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'requestCrossOwnerDeletion') as { request_id: string };
-  return data;
-}
+// 1226b/548f: Die Cross-Owner-Lösch-Anfrage (Patient → Haus) lief früher über den
+// Server-Endpunkt /user-cloud-file/:id/delete-request. Mit A6b (524cs) ist der weg.
+// Sie ist jetzt ein Haus-Index-Record und lebt in `space-cloud-api.ts`
+// (`createSpaceCloudFileDeleteRequest`) — der Antrag wandert P2P über die Haus-Sync
+// an die Absender-Haus-Admins, kein Server.
 
 // ── 1226b: Patient holt seinen eigenen Private-Key für Decrypt — Helper liegt
 // bei der Identity-Schicht. Hier nur ein dünner Lookup-Helper für den Sender
