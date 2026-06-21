@@ -1011,7 +1011,7 @@ function buildSpaceDirectAdapter(
 // Der Download kennt nur den Provider (aus der Datei-Zeile), nicht die Position
 // in der Kette — über die lokalen Geheimnis-Slots dieses Ordners die erste
 // passende Provider-Position nehmen, deren Adapter sich auflösen lässt.
-function buildSpaceDirectAdapterByProvider(
+export function buildSpaceDirectAdapterByProvider(
   spaceId: string,
   folderId: string,
   provider: string,

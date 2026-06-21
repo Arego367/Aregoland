@@ -685,8 +685,16 @@ export interface RoomTask {
 export interface RoomTaskAttachment {
   /** Stabile UUID des Anhangs — wird auch Teil des S3-Keys. */
   id: string;
-  /** Voller S3-Key: `room-task-attachments/<spaceId>/<id>`. */
+  /** Voller Speicher-Schlüssel: `room-task-attachments/<spaceId>/<id>`. */
   s3Key: string;
+  /**
+   * 536c: Speicher-Backend, das die (verschlüsselten) Bytes hält — z.B.
+   * `custom-s3` oder `webdav` bei client-direktem Haus-Speicher. Fehlt das Feld
+   * (Alt-Anhänge bzw. Plattform-Fallback Modell b), liegen die Bytes im
+   * Plattform-Eimer und werden über den Server-Weg geladen. Bestimmt beim
+   * Download, welcher Direkt-Adapter aufgelöst wird (space-attachment-transfer.ts).
+   */
+  provider?: string;
   /** Originaler Dateiname (rein zur Anzeige, optional). */
   fileName: string;
   /** MIME-Type der Original-Datei (nur Foto + PDF in dieser Welle). */
