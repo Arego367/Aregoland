@@ -33,16 +33,18 @@ import {
   type CloudIndexSettingsRecord,
   type CloudIndexProviderAccountRecord,
 } from '@/app/lib/cloud-index-sync';
-// 524ax Foundation — die SECRET-Felder der Ordner-Provider-Kette (S3 secretKey,
+// 524ax/A6b — die SECRET-Felder der Ordner-Provider-Kette (S3 secretKey,
 // WebDAV/SFTP password/privateKey/passphrase) leben client-seitig kanonisch und
 // syncen NUR P2P E2E zwischen den eigenen Geräten (cloud-folder-secret-sync.ts),
-// nie über den Server. Das parallele Server-Posting bleibt bis 524ay bestehen.
+// nie über den Server. Mit A6b (524cs) ist das frühere parallele Server-Posting
+// der Geheimnisse vollständig entfernt — der Server kennt sie nicht mehr.
 import {
   setFolderProviderSecret,
   pruneFolderProviderSecrets,
   readFolderProviderSecrets,
   folderProviderSecretId,
   getFolderProviderSecret,
+  FOLDER_PROVIDER_SECRET_FIELDS,
 } from '@/app/lib/cloud-folder-secret-sync';
 // 524ay Wiring — Datei-Bytes wandern direkt Gerät↔Speicher (kein Server-Byte-
 // Proxy): die Eigenbau-StorageAdapter (S3-SigV4 / WebDAV / Google-Drive-PKCE)
@@ -588,23 +590,22 @@ export async function createFolder(
   // statt der Per-Gerät-Namens-Verschlüsselung. Nur der Cloud-Abgleich nutzt das.
   encryptedNameOverride?: string,
 ): Promise<CloudFolder> {
-  const timestamp = Date.now();
-  const encName = encryptedNameOverride ?? await encryptCloudName(owner, name); // 366e
-  const canonical = `cloud-folder-create|${owner}|${encName}|${parentFolderId ?? ''}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-folder`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner, name: encName,
-      parent_folder_id: parentFolderId ?? undefined,
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'createFolder') as { folder: CloudFolder };
-  const folder = await decryptCloudFolderName(owner, data.folder);
-  // A3: frischen Ordner in den Index spiegeln + broadcasten (Klartext-Name aus
-  // der entschlüsselten Antwort).
+  void signingKey;
+  void encryptedNameOverride;
+  // A6b (524cs): Ordner sind reine Metadaten — index-only, id client-seitig
+  // gemintet, Klartext-Name direkt in den Index (kein Server: POST
+  // /user-cloud-folder ist gedroppt). Der Index gleicht P2P zu den Geräten ab.
+  const now = Date.now();
+  const folder: CloudFolder = {
+    id: `cfolder-${crypto.randomUUID()}`,
+    owner_device_id: owner,
+    parent_folder_id: parentFolderId ?? null,
+    name,
+    storage_provider: '',
+    storage_config: null,
+    created_at: now,
+    updated_at: now,
+  };
   saveAndBroadcastRecord('folder', stampUpdatedAt(folderToIndex(folder)), 'add');
   return folder;
 }
@@ -615,19 +616,13 @@ export async function renameFolder(
   folderId: string,
   newName: string,
 ): Promise<CloudFolder> {
-  const timestamp = Date.now();
-  const encName = await encryptCloudName(owner, newName); // 366e
-  const canonical = `cloud-folder-update|${folderId}|${owner}|${encName}||${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}`, {
-    method: 'PATCH',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, name: encName, signature, timestamp }),
-  });
-  const data = await jsonOrThrow(res, 'renameFolder') as { folder: CloudFolder };
-  // A3: Klartext-Name liegt als Argument vor — direkt patchen + broadcasten.
+  void signingKey;
+  // A6b (524cs): index-only — Klartext-Name direkt patchen, kein Server (PATCH
+  // /user-cloud-folder ist gedroppt).
   patchFolderIndex(folderId, { name: newName });
-  return decryptCloudFolderName(owner, data.folder);
+  const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
+  if (!rec) throw new Error('folder_not_found');
+  return indexToFolder(rec, owner);
 }
 
 export async function moveFolder(
@@ -636,36 +631,20 @@ export async function moveFolder(
   folderId: string,
   newParentFolderId: string | null,
 ): Promise<CloudFolder> {
-  const timestamp = Date.now();
-  const canonical = `cloud-folder-update|${folderId}|${owner}||${newParentFolderId ?? ''}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}`, {
-    method: 'PATCH',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner,
-      parent_folder_id: newParentFolderId ?? null,
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'moveFolder') as { folder: CloudFolder };
-  // A3: nur das neue Eltern-Feld patchen — die Server-Antwort trägt den Namen
-  // verschlüsselt, daher NICHT aus ihr in den Index spiegeln.
+  void signingKey;
+  // A6b (524cs): index-only — nur das Eltern-Feld patchen, kein Server (PATCH
+  // /user-cloud-folder ist gedroppt).
   patchFolderIndex(folderId, { parentFolderId: newParentFolderId ?? null });
-  return data.folder;
+  const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
+  if (!rec) throw new Error('folder_not_found');
+  return indexToFolder(rec, owner);
 }
 
 export async function deleteFolder(signingKey: SigningKey, owner: string, folderId: string): Promise<void> {
-  const timestamp = Date.now();
-  const canonical = `cloud-folder-delete|${folderId}|${owner}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}`, {
-    method: 'DELETE',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, signature, timestamp }),
-  });
-  await jsonOrThrow(res, 'deleteFolder');
-  // A3: Ordner + Nachfahren + deren Dateien lokal entfernen (Server kaskadiert).
+  void signingKey;
+  void owner;
+  // A6b (524cs): index-only — Ordner + Nachfahren + deren Dateien lokal entfernen
+  // + Lösch-Notizen broadcasten (kein Server: DELETE /user-cloud-folder gedroppt).
   cascadeDeleteFolderLocal(folderId);
 }
 
@@ -939,14 +918,50 @@ export interface FolderProviderChainResponse {
   default_provider: string;
 }
 
+// A6b (524cs): die Provider-Kette lebt vollständig client-seitig im lokalen
+// Wolke-Index (providerAccountRef-Records, P2P-gesynct). Der frühere Server-
+// Endpoint /user-cloud-folder/:id/providers ist mit A6b gedroppt. Direkt-fähige
+// Anbieter (S3-Stil / WebDAV / Google-Drive-PKCE); sftp ist raus (524bz),
+// onedrive ohne Direkt-Weg vertagt (kein MS-Konto).
+const ACCEPTED_FOLDER_PROVIDERS = ['custom-s3', 'webdav', 'google-drive'];
+
 export async function getFolderProviderChain(
   owner: string,
   folderId: string,
 ): Promise<FolderProviderChainResponse> {
-  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}/providers`, {
-    headers: { 'x-aregoland-id': owner },
-  });
-  return await jsonOrThrow(res, 'getFolderProviderChain') as FolderProviderChainResponse;
+  void owner;
+  const prefix = `${folderId}:`;
+  const providers = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')
+    .filter((r) => r.id.startsWith(prefix))
+    .map((r) => ({
+      position: Number(r.id.slice(prefix.length)),
+      provider: r.provider,
+      config: { ...(r.config || {}) },
+    }))
+    .filter((p) => Number.isFinite(p.position))
+    .sort((a, b) => a.position - b.position);
+  return {
+    folder_id: folderId,
+    providers,
+    accepted_providers: [...ACCEPTED_FOLDER_PROVIDERS],
+    known_providers: [...ACCEPTED_FOLDER_PROVIDERS],
+    default_provider: '',
+  };
+}
+
+// Non-Secret-Felder einer Provider-Config (Spiegel der Server-Maskierung, jetzt
+// client-seitig): alle Secret-Felder raus, der Rest wandert in den P2P-Index.
+function stripFolderProviderSecretFields(
+  provider: string,
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const fields = FOLDER_PROVIDER_SECRET_FIELDS[provider];
+  if (!fields) return { ...config };
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(config)) {
+    if (!fields.includes(k)) out[k] = v;
+  }
+  return out;
 }
 
 export async function setFolderProviderChain(
@@ -955,22 +970,25 @@ export async function setFolderProviderChain(
   folderId: string,
   providers: Array<{ provider: string; config?: Record<string, unknown> }>,
 ): Promise<FolderProviderChainResponse> {
-  const timestamp = Date.now();
-  const providerCsv = providers.map((p) => p.provider).join(',');
-  const canonical = `cloud-folder-providers|${folderId}|${owner}|${providerCsv}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}/providers`, {
-    method: 'PUT',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, providers, signature, timestamp }),
-  });
-  const result = await jsonOrThrow(res, 'setFolderProviderChain') as FolderProviderChainResponse;
-  // A3: Provider-Chain pro Ordner als providerAccountRef-Records spiegeln, je
-  // Position ein Record (id = `${folderId}:${position}`). Stale Positionen
-  // entfernen, falls die Chain kürzer wurde. Hinweis: die OAuth-Zugangsdaten in
-  // `config` (OneDrive/Google) wandern in A4 endgültig auf den Client (PKCE) —
-  // hier reisen sie nur über den verschlüsselten Geräte-Sync-Kanal an die
-  // eigenen Geräte, nicht über den Server-Index.
+  void signingKey;
+  void owner;
+  // A6b (524cs): die Provider-Kette wird rein client-seitig geschrieben — KEIN
+  // Server-Posting mehr (der frühere PUT /user-cloud-folder/:id/providers ist
+  // gedroppt, die Geheimnisse kennt der Server nicht mehr). Positionen aus dem
+  // Eingabe-Array-Index (der Editor baut `providers` positionsweise). Non-Secret-
+  // Config in den P2P-Index (providerAccountRef), Secrets getrennt in den lokalen
+  // Secret-Sync — BEIDES nur P2P zwischen den eigenen Geräten, NIE zum Server.
+  const result: FolderProviderChainResponse = {
+    folder_id: folderId,
+    providers: providers.map((p, i) => ({
+      position: i,
+      provider: p.provider,
+      config: stripFolderProviderSecretFields(p.provider, p.config || {}),
+    })),
+    accepted_providers: [...ACCEPTED_FOLDER_PROVIDERS],
+    known_providers: [...ACCEPTED_FOLDER_PROVIDERS],
+    default_provider: '',
+  };
   const prefix = `${folderId}:`;
   const keep = new Set<string>();
   for (const p of result.providers) {
@@ -986,27 +1004,15 @@ export async function setFolderProviderChain(
   for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
     if (r.id.startsWith(prefix) && !keep.has(r.id)) removeAndBroadcastRecord('providerAccountRef', r.id);
   }
-  // 524ax Foundation: die SECRET-Felder (S3 secretKey, WebDAV/SFTP password/
-  // privateKey/passphrase) client-seitig kanonisch halten + P2P an die eigenen
-  // Geräte syncen — NIE zum Server. Anders als der providerAccountRef-Mirror oben
-  // (der aus dem MASKIERTEN Server-Response stammt) lesen wir die Secrets aus dem
-  // EINGABE-`providers` (Klartext, vom Editor) und mappen positionsweise auf die
-  // autoritativen Positionen des Server-Response. Das parallele Server-Posting oben
-  // bleibt vorerst bestehen (Proxy signiert bis zum Wiring 524ay weiter) — kein
-  // Bruch; 524ay stoppt das Posting und baut die Maskierung ab.
-  // Eingabe-Entry positionsweise zuordnen: der Aufrufer (ProviderChainSheet) baut
-  // `providers` mit Array-Index = Position, daher `providers[p.position]` (robust
-  // gegen die Sortierung des Server-Response). Neu eingegebene Secrets schreiben.
-  for (const p of result.providers) {
-    const input = providers[p.position];
-    if (input) setFolderProviderSecret(folderId, p.position, p.provider, input.config);
+  // SECRET-Felder positionsweise aus dem EINGABE-Klartext lokal halten + P2P syncen.
+  for (let i = 0; i < providers.length; i++) {
+    setFolderProviderSecret(folderId, i, providers[i].provider, providers[i].config || {});
   }
   // `secretKeep` enthält nur Positionen, deren gespeichertes Geheimnis zum AKTUELLEN
   // Provider passt. Wird eine Position umsortiert / durch einen anderen Provider
   // ersetzt UND kein neues Secret eingegeben, fällt das alte (jetzt fehlplatzierte)
-  // Geheimnis weg, statt 524ay ein falsches Secret an den falschen Adapter zu geben
-  // (sicheres „fehlt" statt „falsch"). Leeres Editor-Feld bei gleichem Provider =
-  // behalten (die id steht dann in secretKeep).
+  // Geheimnis weg (sicheres „fehlt" statt „falsch"). Leeres Editor-Feld bei gleichem
+  // Provider = behalten (die id steht dann in secretKeep).
   const chainProviderAt = new Map(result.providers.map((p) => [folderProviderSecretId(folderId, p.position), p.provider]));
   const secretKeep = new Set<string>();
   for (const r of readFolderProviderSecrets()) {
@@ -1028,19 +1034,23 @@ export async function testCloudProviderConnection(
   provider: string,
   config: Record<string, unknown>,
 ): Promise<{ ok: boolean; detail?: string }> {
-  const timestamp = Date.now();
-  const canonical = `cloud-test-connection|${owner}|${provider}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-test-connection`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, provider, config, signature, timestamp }),
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    return { ok: false, detail: `HTTP ${res.status}: ${text.slice(0, 200)}` };
+  void signingKey;
+  void owner;
+  // A6b (524cs): Verbindungstest läuft client-seitig DIREKT gegen den Speicher
+  // (kein Server-Proxy mehr — der ist gedroppt). Kleiner Schreib-/Lösch-Round-
+  // Trip mit dem Eigenbau-Adapter; die Zugangsdaten verlassen das Gerät nicht.
+  const adapter = resolveStorageAdapter(provider, config);
+  if (!adapter) {
+    return { ok: false, detail: 'provider_not_directly_testable' };
   }
-  return await res.json() as { ok: boolean; detail?: string };
+  const testKey = `aregoland-conntest/${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    await adapter.putWhole(testKey, new Uint8Array([1]), 'application/octet-stream');
+    await adapter.delete(testKey);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 // ── 1224b: Upload mit Provider-Chain-Fallback ──────────────────────────────

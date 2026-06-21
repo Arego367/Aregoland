@@ -24,6 +24,7 @@ import {
   distributeSpaceProviderChainSecrets,
   getSpaceFolderProviderFullConfig,
   readSpaceFolderProviderSecrets,
+  extractNonSecretConfig,
 } from '@/app/lib/space-cloud-folder-secret-sync';
 // 524bv: Direkt-Transfer der Haus-Wolke — Eigenbau-Adapter + resumabler Motor,
 // genau wie die Nutzer-Wolke (524ay). Auf einem BRÜCKEN-Gerät (hält das Geheimnis)
@@ -412,24 +413,20 @@ export async function createSpaceFolder(
   name: string,
   parentFolderId: string | null,
 ): Promise<SpaceCloudFolder> {
-  const timestamp = Date.now();
-  const encName = await encryptSpaceCloudName(spaceId, name); // 366e
-  const canonical = `space-cloud-folder-create|${spaceId}|${actor}|${encName}|${parentFolderId ?? ''}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-folder`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      created_by: actor,
-      name: encName,
-      parent_folder_id: parentFolderId ?? undefined,
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'createSpaceFolder') as { folder: SpaceCloudFolder };
-  const folder = await decryptSpaceFolderName(spaceId, data.folder);
-  // 524a A5: in den lokalen Index spiegeln + an die Mitglieder pushen.
+  void signingKey;
+  // A6b (524cs): Haus-Ordner sind reine Metadaten — index-only, id client-seitig
+  // gemintet, Klartext-Name direkt in den Haus-Index (kein Server: POST
+  // /space-cloud-folder ist gedroppt). Der Index gleicht über die Haus-Sync ab.
+  const nowIso = new Date().toISOString();
+  const folder: SpaceCloudFolder = {
+    id: `scfolder-${crypto.randomUUID()}`,
+    owner_space_id: spaceId,
+    parent_folder_id: parentFolderId ?? null,
+    name,
+    created_by_device_id: actor,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
   saveAndBroadcastSpaceRecord('folder', stampSpaceIndex(spaceFolderToIndex(folder)), 'add');
   return folder;
 }
@@ -441,28 +438,15 @@ export async function renameSpaceFolder(
   folderId: string,
   newName: string,
 ): Promise<SpaceCloudFolder> {
-  const timestamp = Date.now();
-  const encName = await encryptSpaceCloudName(spaceId, newName); // 366e
-  const canonical = `space-cloud-folder-update|${spaceId}|${folderId}|${actor}|${encName}||${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-folder/${encodeURIComponent(folderId)}`, {
-    method: 'PATCH',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      updated_by: actor,
-      name: encName,
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'renameSpaceFolder') as { folder: SpaceCloudFolder };
-  const folder = await decryptSpaceFolderName(spaceId, data.folder);
-  // 524a A5: Index aktualisieren (Klartext-Name) + pushen.
+  void signingKey;
+  void actor;
+  // A6b (524cs): index-only — Klartext-Name direkt patchen, kein Server (PATCH
+  // /space-cloud-folder ist gedroppt).
   const existing = readSpaceRecord<SpaceIndexFolderRecord>('folder', folderId);
-  saveAndBroadcastSpaceRecord('folder', stampSpaceIndex({
-    ...(existing ?? spaceFolderToIndex(folder)), name: newName, spaceId, id: folderId,
-  }));
-  return folder;
+  if (!existing) throw new Error('folder_not_found');
+  const updated = stampSpaceIndex({ ...existing, name: newName, spaceId, id: folderId });
+  saveAndBroadcastSpaceRecord('folder', updated);
+  return indexToSpaceFolder(updated);
 }
 
 export async function moveSpaceFolder(
@@ -472,29 +456,15 @@ export async function moveSpaceFolder(
   folderId: string,
   newParentFolderId: string | null,
 ): Promise<SpaceCloudFolder> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-folder-update|${spaceId}|${folderId}|${actor}||${newParentFolderId ?? ''}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-folder/${encodeURIComponent(folderId)}`, {
-    method: 'PATCH',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      updated_by: actor,
-      parent_folder_id: newParentFolderId ?? null,
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'moveSpaceFolder') as { folder: SpaceCloudFolder };
-  // 524a A5: nur den Eltern-Ordner im Index umhängen (Name bleibt der gecachte
-  // Klartext — `data.folder.name` ist hier Ciphertext und würde ihn überschreiben).
+  void signingKey;
+  void actor;
+  // A6b (524cs): index-only — nur den Eltern-Ordner umhängen, kein Server (PATCH
+  // /space-cloud-folder ist gedroppt).
   const existing = readSpaceRecord<SpaceIndexFolderRecord>('folder', folderId);
-  if (existing) {
-    saveAndBroadcastSpaceRecord('folder', stampSpaceIndex({
-      ...existing, parentFolderId: newParentFolderId ?? null,
-    }));
-  }
-  return data.folder;
+  if (!existing) throw new Error('folder_not_found');
+  const updated = stampSpaceIndex({ ...existing, parentFolderId: newParentFolderId ?? null });
+  saveAndBroadcastSpaceRecord('folder', updated);
+  return indexToSpaceFolder(updated);
 }
 
 export async function deleteSpaceFolder(
@@ -504,22 +474,12 @@ export async function deleteSpaceFolder(
   folderId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-folder-delete|${spaceId}|${folderId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-folder/${encodeURIComponent(folderId)}`, {
-    method: 'DELETE',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      deleted_by: actor,
-      signature, timestamp,
-      ...(delegation ? { delegation } : {}),
-    }),
-  });
-  await jsonOrThrow(res, 'deleteSpaceFolder');
-  // 524a A5: den Ordner-Teilbaum im Index entfernen (Ordner + enthaltene Dateien
-  // samt Tags/Versionen, rekursiv) + die Löschungen an die Mitglieder pushen.
+  void signingKey;
+  void actor;
+  void delegation;
+  // A6b (524cs): index-only — den Ordner-Teilbaum (Ordner + enthaltene Dateien
+  // samt Tags/Versionen, rekursiv) lokal entfernen + Löschungen an die Mitglieder
+  // pushen (kein Server: DELETE /space-cloud-folder ist gedroppt).
   removeSpaceFolderSubtreeFromIndex(spaceId, folderId);
 }
 
@@ -945,17 +905,31 @@ export interface SpaceFolderProviderChainResponse {
   default_provider: string;
 }
 
+// A6b (524cs): direkt-fähige Haus-Anbieter (S3-Stil / WebDAV). sftp ist raus
+// (524bz); google-drive/onedrive sind im Haus-Editor nicht vorgesehen.
+const SPACE_ACCEPTED_PROVIDERS = ['custom-s3', 'webdav'];
+
 export async function getSpaceFolderProviderChain(
   actor: string,
   spaceId: string,
   folderId: string,
 ): Promise<SpaceFolderProviderChainResponse> {
-  const params = new URLSearchParams({ space_id: spaceId });
-  const res = await fetch(
-    `${BASE}/space-cloud-folder/${encodeURIComponent(folderId)}/providers?${params.toString()}`,
-    { headers: { 'x-aregoland-id': actor } },
-  );
-  return await jsonOrThrow(res, 'getSpaceFolderProviderChain') as SpaceFolderProviderChainResponse;
+  void actor;
+  // A6b: Die Haus-Provider-Kette lebt client-seitig im Brücken-Geheimnis-Store
+  // (space-cloud-folder-secret-sync) — non-secret Config + Secrets liegen lokal,
+  // P2P an die Brücken verteilt. Der frühere Server-Endpoint ist gedroppt.
+  const providers = readSpaceFolderProviderSecrets()
+    .filter((r) => r.spaceId === spaceId && r.folderId === folderId)
+    .map((r) => ({ position: r.position, provider: r.provider, config: { ...(r.config || {}) } }))
+    .sort((a, b) => a.position - b.position);
+  return {
+    folder_id: folderId,
+    space_id: spaceId,
+    providers,
+    accepted_providers: [...SPACE_ACCEPTED_PROVIDERS],
+    known_providers: [...SPACE_ACCEPTED_PROVIDERS],
+    default_provider: '',
+  };
 }
 
 export async function setSpaceFolderProviderChain(
@@ -966,31 +940,27 @@ export async function setSpaceFolderProviderChain(
   providers: Array<{ provider: string; config?: Record<string, unknown> }>,
   delegation?: DelegationGrant | null,
 ): Promise<SpaceFolderProviderChainResponse> {
-  const timestamp = Date.now();
-  const providerCsv = providers.map((p) => p.provider).join(',');
-  const canonical = `space-cloud-folder-providers|${spaceId}|${folderId}|${actor}|${providerCsv}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-folder/${encodeURIComponent(folderId)}/providers`,
-    {
-      method: 'PUT',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        updated_by: actor,
-        providers,
-        signature, timestamp,
-        ...(delegation ? { delegation } : {}),
-      }),
-    },
-  );
-  const result = await jsonOrThrow(res, 'setSpaceFolderProviderChain') as SpaceFolderProviderChainResponse;
-  // 524bi: Die Anbieter-Geheimnisse client-seitig auf den Brücken-Geräten halten.
-  // (1) SYNCHRON lokal ablegen + weggefallene Slots prunen — der lokale Store ist
-  //     geschrieben, bevor wir zurückkehren (das Wiring liest kein stale Geheimnis).
+  void signingKey;
+  void delegation;
+  // A6b (524cs): rein client-seitig — KEIN Server-Posting mehr (PUT /space-cloud-
+  // folder/:id/providers ist gedroppt). Positionen aus dem Eingabe-Array-Index.
+  const result: SpaceFolderProviderChainResponse = {
+    folder_id: folderId,
+    space_id: spaceId,
+    providers: providers.map((p, i) => ({
+      position: i,
+      provider: p.provider,
+      config: extractNonSecretConfig(p.provider, p.config) ?? {},
+    })),
+    accepted_providers: [...SPACE_ACCEPTED_PROVIDERS],
+    known_providers: [...SPACE_ACCEPTED_PROVIDERS],
+    default_provider: '',
+  };
+  // Die Anbieter-Geheimnisse client-seitig auf den Brücken-Geräten halten.
+  // (1) SYNCHRON lokal ablegen + weggefallene Slots prunen (Store geschrieben,
+  //     bevor wir zurückkehren — das Wiring liest kein stale Geheimnis).
   // (2) BEST-EFFORT an die übrigen Brücken (Gründer + CAP_MANAGE-Verwalter) verteilen.
-  // Nicht-brechend: das obige Server-Posting bleibt parallel bestehen (der Byte-Proxy
-  // signiert bis A6b/524ak weiter); der Posting-Stopp + Maskierungs-Abbau folgt mit A6b.
+  // NIE zum Server (eiserne Regel).
   try {
     const capture = captureSpaceProviderChainSecretsLocal({
       spaceId,

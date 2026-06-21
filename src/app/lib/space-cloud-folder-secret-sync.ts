@@ -171,7 +171,7 @@ export function spaceFolderProviderSecretId(spaceId: string, folderId: string, p
  * Direkt-Adapter zu bauen; sie sind kein Geheimnis, reisen aber trotzdem nur an
  * Brücken (selber ECIES-Blob), weil nur Brücken überhaupt einen Adapter brauchen.
  */
-function extractNonSecretConfig(
+export function extractNonSecretConfig(
   provider: string,
   config: Record<string, unknown> | null | undefined,
 ): Record<string, unknown> | undefined {
