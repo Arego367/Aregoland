@@ -46,6 +46,9 @@ import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { loadDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
+import { loadIdentity } from '@/app/auth/identity';
+import { CAP_MANAGE } from '@/app/lib/space-cloud-delegation';
+import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import {
   markTombstone,
   clearTombstone,
@@ -86,7 +89,7 @@ export interface SpaceFolderProviderSecretRecord {
  * im ECIES-`wrapped_blob` (bei `upsert`); auf der Wire stehen nur die Routing-/
  * Debug-Felder (space/folder/position), die nicht geheim sind.
  */
-export interface SpaceFolderProviderSecretMessage {
+export interface SpaceFolderProviderSecretOpMessage {
   kind: 'space-folder-secret';
   op: 'upsert' | 'remove';
   space_id: string;
@@ -98,6 +101,25 @@ export interface SpaceFolderProviderSecretMessage {
   set_by: string;
   set_at: string;
 }
+
+/**
+ * Catch-up-Anfrage (524bw): ein Brücken-Gerät, das beim Setzen offline war oder neu
+ * installiert wurde, bittet den Gründer um die Geheimnisse. Trägt KEINEN Inhalt —
+ * nur die Routing-Felder. Der Gründer gated die Antwort (Empfänger-Gating), siehe
+ * `isEligibleBridgeRequester`.
+ */
+export interface SpaceFolderProviderSecretRequestMessage {
+  kind: 'space-folder-secret';
+  op: 'request';
+  space_id: string;
+  /** Wer die Geheimnisse anfragt — dorthin gehen die (neu gewrappten) Antworten. */
+  requester_id: string;
+  ts: string;
+}
+
+export type SpaceFolderProviderSecretMessage =
+  | SpaceFolderProviderSecretOpMessage
+  | SpaceFolderProviderSecretRequestMessage;
 
 /** True, wenn ein entschlüsselter Haus-Sync-Payload ein Anbieter-Geheimnis ist. */
 export function isSpaceFolderProviderSecretMessage(
@@ -223,6 +245,36 @@ export function listBridgeDeviceIds(spaceId: string): string[] {
   for (const d of policy?.issuedDeviceIds ?? []) if (d) ids.add(d);
   ids.delete('aregoland');
   return Array.from(ids);
+}
+
+/**
+ * SICHERHEITS-KERN des Catch-ups (524bw): Wer darf einen Geheimnis-Snapshot
+ * anfordern? NUR der Gründer antwortet (er hält die kanonische Rechte-Notiz), und
+ * NUR an ein Gerät aus seiner eigenen `issuedDeviceIds`-Liste mit noch GÜLTIGEM
+ * (nicht abgelaufenem) CAP_MANAGE-Grant. Ein normales Mitglied — nicht in der Liste
+ * oder dessen Grant abgelaufen ist — wird abgewiesen; sonst könnte es per `request`
+ * das Speicher-Geheimnis abgreifen (= das Loch, das Weg B gerade verhindert).
+ *
+ * Maßgeblich ist die Sicht des GRÜNDERS (sein `DelegationPolicy`-Merker), nicht der
+ * vom Anfrager behauptete Grant — die echte Quelle der Wahrheit, wer aktuell Brücke
+ * ist, liegt beim Gründer (Aras-Linie 418: der Server führt keine Rechte-Liste).
+ */
+export function isEligibleBridgeRequester(
+  spaceId: string,
+  requesterId: string,
+  myDeviceId: string,
+  now: number = Date.now(),
+): boolean {
+  if (!requesterId || requesterId === 'aregoland' || requesterId === myDeviceId) return false;
+  // Nur der Gründer antwortet auf Geheimnis-Anfragen.
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space || !space.founderId || space.founderId !== myDeviceId) return false;
+  // Der Anfrager muss ein delegiertes Brücken-Gerät mit noch gültigem Grant sein.
+  const policy = loadDelegationPolicy(spaceId);
+  if (!policy) return false;
+  if (!policy.issuedDeviceIds.includes(requesterId)) return false;
+  if (!(policy.expiresAt > now)) return false;
+  return true;
 }
 
 // ── Lese-Seite (für das Wiring) ───────────────────────────────────────────────
@@ -486,6 +538,73 @@ export async function distributeSpaceProviderChainSecrets(
   }
 }
 
+// ── Catch-up (Offline-Brücke holt das Geheimnis nach) ────────────────────────
+
+/**
+ * Requester-Seite (524bw): ein Brücken-Gerät, das beim Setzen offline war oder neu
+ * installiert wurde, bittet den Gründer um die Haus-Anbieter-Geheimnisse. Beim
+ * Öffnen der Haus-Wolke aufrufen (analog `requestSpaceCloudIndex`). Fire-and-forget.
+ *
+ * Es wird NUR angefragt, wenn dieses Gerät plausibel eine Brücke ist (es hält einen
+ * noch gültigen CAP_MANAGE-Nachweis) — sonst wäre es sinnloser Verkehr, den der
+ * Gründer ohnehin abweist. Die Anfrage geht direkt an den Gründer (er ist der
+ * einzige Antworter). Idempotent: trifft die Antwort ein, mergt sie per LWW.
+ */
+export async function requestSpaceFolderProviderSecrets(spaceId: string): Promise<void> {
+  const me = loadIdentity()?.deviceId ?? '';
+  if (!me) return;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  const founderId = space?.founderId;
+  // Der Gründer hält das Geheimnis selbst — er fragt nicht nach.
+  if (!founderId || founderId === me) return;
+  // Nur eine echte Brücke fragt (gültiger CAP_MANAGE-Grant) — sonst Verkehr umsonst.
+  const grant = await loadUsableDelegation(spaceId, me, CAP_MANAGE);
+  if (!grant) return;
+  const message: SpaceFolderProviderSecretRequestMessage = {
+    kind: 'space-folder-secret',
+    op: 'request',
+    space_id: spaceId,
+    requester_id: me,
+    ts: nowIso(),
+  };
+  try {
+    await sendSpaceSync(founderId, message);
+  } catch {
+    // Gründer gerade offline — der Catch-up folgt beim nächsten Öffnen.
+  }
+}
+
+/**
+ * Responder-Seite (524bw): der Gründer beantwortet eine Geheimnis-Anfrage, NACHDEM
+ * das Empfänger-Gating (`isEligibleBridgeRequester`) bestanden ist. Jeder lokale
+ * Geheimnis-Record des Hauses wird für genau den Anfrager neu per ECIES gewrappt und
+ * als `upsert` zugestellt — gleiche Mechanik wie die Live-Verteilung. KEINE
+ * Server-Ablage (eiserne Regel). Best-effort, nie brechend.
+ */
+async function respondToSecretRequest(
+  spaceId: string,
+  requesterId: string,
+  myDeviceId: string,
+): Promise<void> {
+  if (!isEligibleBridgeRequester(spaceId, requesterId, myDeviceId)) return;
+  let publicKeyJwk: JsonWebKey;
+  try {
+    publicKeyJwk = (await lookupRecipientPublicKey(requesterId)).public_key_jwk;
+  } catch {
+    // P-256-Schlüssel des Anfragers noch nicht gelernt — Catch-up folgt beim nächsten
+    // Versuch, sobald beide einmal zusammen online waren.
+    return;
+  }
+  const records = safeRead().filter((r) => r.spaceId === spaceId);
+  for (const rec of records) {
+    try {
+      await pushSecretToBridge(rec, requesterId, publicKeyJwk, myDeviceId);
+    } catch {
+      /* best-effort pro Record */
+    }
+  }
+}
+
 // ── Empfänger-Pfad (Live, über den Inbox-Listener) ────────────────────────────
 
 /**
@@ -499,8 +618,15 @@ export async function applyIncomingSpaceFolderProviderSecret(
   myDeviceId: string,
   myPrivateKeyJwk: JsonWebKey,
 ): Promise<boolean> {
-  if (!message || message.recipient_device_id !== myDeviceId) return false;
-  if (!message.space_id || !message.folder_id) return false;
+  if (!message || !message.space_id) return false;
+  // Catch-up-Anfrage (524bw): nur der Gründer beantwortet sie, und nur an gültige
+  // Brücken-Geräte (Gating in respondToSecretRequest). Kein Empfänger-/Ordner-Check.
+  if (message.op === 'request') {
+    await respondToSecretRequest(message.space_id, message.requester_id, myDeviceId);
+    return true;
+  }
+  if (message.recipient_device_id !== myDeviceId) return false;
+  if (!message.folder_id) return false;
   if (message.op === 'remove') {
     internalRemove(
       spaceFolderProviderSecretId(message.space_id, message.folder_id, message.position),

@@ -127,5 +127,52 @@ expect('Diskriminator: eigene Nachricht', isSpaceFolderProviderSecretMessage({ k
 expect('Diskriminator: Ordner-Schlüssel abgelehnt', isSpaceFolderProviderSecretMessage({ kind: 'cloud-folder-key' }), false);
 expect('Diskriminator: Voll-Sync (kein kind) abgelehnt', isSpaceFolderProviderSecretMessage({ space_id: 's' }), false);
 
+// ── 524bw: Catch-up Empfänger-Gating (isEligibleBridgeRequester, 1:1-Nachbau) ──
+// SICHERHEITS-KERN: nur der Gründer antwortet, und nur an ein Gerät aus seiner
+// eigenen issuedDeviceIds-Liste mit nicht abgelaufenem Grant. Ein normales Mitglied
+// (nicht gelistet / Grant abgelaufen) wird abgewiesen → kann das Speicher-Geheimnis
+// NICHT per request abgreifen.
+function isEligibleBridgeRequester(space, policy, requesterId, myDeviceId, now) {
+  if (!requesterId || requesterId === 'aregoland' || requesterId === myDeviceId) return false;
+  if (!space || !space.founderId || space.founderId !== myDeviceId) return false; // nur Gründer
+  if (!policy) return false;
+  if (!policy.issuedDeviceIds.includes(requesterId)) return false;
+  if (!(policy.expiresAt > now)) return false; // abgelaufen
+  return true;
+}
+{
+  const NOW = Date.parse('2026-06-21T12:00:00.000Z');
+  const FUTURE = Date.parse('2026-07-01T00:00:00.000Z');
+  const PAST = Date.parse('2026-06-01T00:00:00.000Z');
+  const space = { id: 'sA', founderId: 'F' };
+  const policy = { issuedDeviceIds: ['M1', 'M2'], expiresAt: FUTURE };
+
+  // Gründer (me=F) beantwortet eine echte Brücke (M1) mit gültigem Grant.
+  expect('Gating: gültige Brücke (M1) wird beantwortet',
+    isEligibleBridgeRequester(space, policy, 'M1', 'F', NOW), true);
+  // Normales Mitglied (X, nicht in issuedDeviceIds) wird ABGEWIESEN.
+  expect('Gating: Nicht-Brücke (X) abgewiesen',
+    isEligibleBridgeRequester(space, policy, 'X', 'F', NOW), false);
+  // Abgelaufener Grant → ABGEWIESEN, auch wenn M1 gelistet ist.
+  expect('Gating: abgelaufener Grant abgewiesen',
+    isEligibleBridgeRequester(space, { issuedDeviceIds: ['M1'], expiresAt: PAST }, 'M1', 'F', NOW), false);
+  // Antworter ist NICHT der Gründer (me=M2) → niemand wird beantwortet.
+  expect('Gating: Nicht-Gründer antwortet nicht',
+    isEligibleBridgeRequester(space, policy, 'M1', 'M2', NOW), false);
+  // Selbst-Anfrage (requester === me) → abgewiesen.
+  expect('Gating: Selbst-Anfrage abgewiesen',
+    isEligibleBridgeRequester(space, policy, 'F', 'F', NOW), false);
+  // Kein Policy-Merker beim Gründer → niemand wird beantwortet.
+  expect('Gating: ohne Policy keine Antwort',
+    isEligibleBridgeRequester(space, null, 'M1', 'F', NOW), false);
+  // Server-Pseudo als Anfrager → abgewiesen.
+  expect('Gating: Server-Pseudo (aregoland) abgewiesen',
+    isEligibleBridgeRequester(space, { issuedDeviceIds: ['aregoland'], expiresAt: FUTURE }, 'aregoland', 'F', NOW), false);
+}
+
+// ── 524bw: Wire-Diskriminator erkennt auch die request-Nachricht ──────────────
+expect('Diskriminator: request-Nachricht erkannt',
+  isSpaceFolderProviderSecretMessage({ kind: 'space-folder-secret', op: 'request', space_id: 'sA', requester_id: 'M1' }), true);
+
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE GRÜN');
 process.exit(failed ? 1 : 0);
