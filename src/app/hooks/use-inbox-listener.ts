@@ -32,6 +32,7 @@ import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolde
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationMessage } from "@/app/lib/space-cloud-delegation-sync";
 import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
+import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1300,7 +1301,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 237g: Pro Anfrager auf die sichtbaren Räume filtern
                 // (filterRoomsForRecipient, gleiche Sicht wie das Organigramm), inkl.
                 // der darin sichtbaren Kanäle — wie buildSyncPayload.
-                rooms: filterRoomsForRecipient((space.rooms ?? space.subrooms) ?? [], msg.requester_id, space.members, space.founderId).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}) })),
+                rooms: filterRoomsForRecipient((space.rooms ?? space.subrooms) ?? [], msg.requester_id, space.members, space.founderId).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}), ...(sr.cloudFolderId ? { cloudFolderId: sr.cloudFolderId } : {}) })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
                 appearance,
@@ -1363,7 +1364,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!id?.deviceId) return;
           const myId = id.deviceId;
           const encSpaceId = msg.space_id;
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
@@ -1396,6 +1397,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (id.privateKeyJwk) {
                 applyIncomingSpaceFolderProviderSecret(payload, myId, id.privateKeyJwk).catch(() => {});
               }
+              return;
+            }
+            // 524bx: Ebenso reisen die raum-gebundenen Wolke-Rechte (pro Raum,
+            // pro Mitglied: sehen/hochladen/löschen) über denselben Envelope —
+            // LWW-Merge bzw. Schnappschuss-Austausch, kein Voll-Sync-Merge.
+            if (isRoomRightsMessage(payload)) {
+              applyIncomingRoomRights(payload).catch(() => {});
               return;
             }
             handleMessage(ws, {

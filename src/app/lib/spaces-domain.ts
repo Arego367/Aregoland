@@ -177,6 +177,13 @@ export interface Room {
   // pro Ebene (Schnittmenge entlang aller Eltern). Fehlend/leer = nur Personen-
   // Maske (kein Verhaltenswechsel für Bestandsräume). Logik: lib/room-membership.ts.
   visibleRoles?: (SpaceRole | string)[];
+  // Aufgabe 524bx: optionale Zuordnung einer Raum-Wolke — die Id eines
+  // Haus-Wolke-Ordners (space_cloud_folders / SpaceCloudFolder), der diesem Raum
+  // als „dein Platz" dient (Aras 524bs). Dateien in Unter-Ordnern erben den Raum
+  // über die Ordner-Eltern-Kette. Die raum-gebundenen Rechte (sehen/hochladen/
+  // löschen pro Mitglied) leben in lib/space-room-rights-sync.ts; Setzen/Auflösen
+  // + Brücken-Durchsetzung in lib/space-room-cloud.ts. Fehlend = keine Raum-Wolke.
+  cloudFolderId?: string;
 }
 
 // Aufgabe 415: Welche Identitäts-Angabe der Gründer beim Beitritt von
@@ -902,7 +909,14 @@ export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | unde
       const useRemote = !localSr.createdAt || rSr.createdAt > localSr.createdAt;
       const unionMembers = Array.from(new Set([...(localSr.memberIds ?? []), ...(rSr.memberIds ?? [])]));
       const channels = mergeSpaceChannels(localSr.channels, rSr.channels);
-      merged[li] = { ...(useRemote ? rSr : localSr), memberIds: unionMembers, channels };
+      // 524bx: die Raum-Wolke-Zuordnung (`cloudFolderId`) konvergiert unabhängig
+      // vom `createdAt`-LWW (wie memberIds/channels) — ein eingehender Wert gewinnt,
+      // sonst bleibt der lokale. So erreicht eine vom Gründer frisch gesetzte
+      // Zuordnung auch Mitglieder, deren Raum-Kopie nicht älter ist. Best-effort
+      // (keine Per-Feld-Zeitstempel); die kanonische Wahrheit hält ohnehin das
+      // Brücken-Gerät lokal (Durchsetzung in space-room-cloud.ts).
+      const cloudFolderId = rSr.cloudFolderId ?? localSr.cloudFolderId;
+      merged[li] = { ...(useRemote ? rSr : localSr), memberIds: unionMembers, channels, cloudFolderId };
     } else {
       merged.push(rSr);
     }
@@ -953,7 +967,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 237g: Pro Empfänger auf die sichtbaren Räume filtern (filterRoomsForRecipient,
     // gleiche Sicht wie das Organigramm), inkl. der darin sichtbaren Kanäle. Merge
     // beim Empfänger via `mergeSpaceRooms` (Union per id).
-    rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     appearance: (appearance.icon || appearance.banner) ? appearance : undefined,

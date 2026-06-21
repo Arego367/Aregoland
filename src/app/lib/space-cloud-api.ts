@@ -35,6 +35,7 @@ import {
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
+import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { getUploadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import {
   TAURI_BRIDGE_URL_PREFIX,
@@ -1037,7 +1038,10 @@ export async function uploadBlobToSpaceChain(
   // 524bv: Haus-Ordner-Kontext für den Direkt-Transfer. Vorhanden + dieses Gerät
   // ist eine Brücke → direkt Gerät→Speicher (kein Server-Byte-Proxy); sonst
   // graceful Fallback auf den heutigen Server-/Bridge-Weg.
-  directCtx?: { spaceId: string; folderId: string },
+  // 524bx: `requesterDeviceId` ist das Mitglied, FÜR das die Brücke überträgt
+  // (vom Mitglied→Brücke-Relay 524ca gesetzt). Fehlt es → eigene Operation der
+  // Brücke (self). Vor dem Direkt-Upload prüft die Brücke die Raum-Rechte.
+  directCtx?: { spaceId: string; folderId: string; requesterDeviceId?: string },
 ): Promise<{ provider: string; storage_key: string }> {
   if (!candidates.length) throw new Error('space upload chain leer');
   let lastErr: unknown = null;
@@ -1046,6 +1050,12 @@ export async function uploadBlobToSpaceChain(
     // nächster Kandidat; anderer Fehler → Fall-through auf den Server-Weg DIESES
     // Kandidaten (CEO-Hartgrenze 524ah: Byte-Pfad bricht im Testfenster nicht).
     if (directCtx) {
+      // 524bx: Brücken-Durchsetzung — die Raum-Rechte des Anfragenden VOR der
+      // Operation prüfen (Hochladen). self/Brücke/raumlos = erlaubt; ein normales
+      // Mitglied ohne `upload`-Recht im Raum wird hart abgewiesen (kein stiller
+      // Server-Fallback, der das Gate umginge). Materiell wirksam mit 524ca.
+      const access = evaluateRoomCloudAccess(directCtx.spaceId, directCtx.folderId, 'upload', directCtx.requesterDeviceId);
+      if (!access.allowed) throw new RoomCloudAccessDeniedError('upload', access.roomId);
       const adapter = buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, candidate.position, candidate.provider);
       if (adapter) {
         try {
@@ -1159,8 +1169,15 @@ export async function fetchSpaceCloudBlobDirect(
   provider: string,
   storageKey: string,
   mimeType: string,
-  opts?: { size?: number; signal?: AbortSignal },
+  // 524bx: `requesterDeviceId` ist das Mitglied, FÜR das die Brücke lädt (vom
+  // Relay 524ca gesetzt). Fehlt es → eigene Operation der Brücke (self).
+  opts?: { size?: number; signal?: AbortSignal; requesterDeviceId?: string },
 ): Promise<Blob | null> {
+  // 524bx: Brücken-Durchsetzung — Raum-Recht „sehen" des Anfragenden prüfen, BEVOR
+  // gelesen wird. Bei Verweigerung hart werfen (kein null-Rückfall auf den
+  // Server-Weg, der das Gate umginge). self/Brücke/raumlos = erlaubt.
+  const access = evaluateRoomCloudAccess(spaceId, folderId, 'see', opts?.requesterDeviceId);
+  if (!access.allowed) throw new RoomCloudAccessDeniedError('see', access.roomId);
   const adapter = buildSpaceDirectAdapterByProvider(spaceId, folderId, provider);
   if (!adapter) return null;
   try {

@@ -78,6 +78,7 @@ import {
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { distributeFolderKey, ensureSpaceNameKey, fetchAllFolderKeysFromServer } from '@/app/lib/space-cloud-folder-key-sync';
 import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
+import { requestRoomRights } from '@/app/lib/space-room-rights-sync';
 import { requestSpaceFolderProviderSecrets } from '@/app/lib/space-cloud-folder-secret-sync';
 import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
@@ -446,6 +447,9 @@ export default function SpaceCloudTab({
     // (Catch-up beim Öffnen / nach Beitritt). Eintreffende Schnappschüsse mergen
     // per LWW und feuern die Reaktivitäts-Events, die `reload` neu lesen lassen.
     requestSpaceCloudIndex(spaceId);
+    // 524bx: die raum-gebundenen Wolke-Rechte (sehen/hochladen/löschen pro Raum,
+    // pro Mitglied) P2P nachfragen — gleicher Catch-up wie der Index.
+    requestRoomRights(spaceId);
     // 524bw: ist dieses Gerät eine Brücke (delegierter Verwalter), das beim Setzen
     // offline war/neu installiert wurde, das Haus-Anbieter-Geheimnis beim Gründer
     // nachfragen (Offline-Catch-up). Der Gründer gated die Antwort.
