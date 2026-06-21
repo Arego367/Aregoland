@@ -19,7 +19,23 @@ import { signData, type SigningKey } from '@/app/auth/crypto';
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { encryptSpaceCloudName, decryptSpaceCloudName } from '@/app/lib/space-cloud-crypto';
 import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
-import { captureSpaceProviderChainSecretsLocal, distributeSpaceProviderChainSecrets } from '@/app/lib/space-cloud-folder-secret-sync';
+import {
+  captureSpaceProviderChainSecretsLocal,
+  distributeSpaceProviderChainSecrets,
+  getSpaceFolderProviderFullConfig,
+  readSpaceFolderProviderSecrets,
+} from '@/app/lib/space-cloud-folder-secret-sync';
+// 524bv: Direkt-Transfer der Haus-Wolke — Eigenbau-Adapter + resumabler Motor,
+// genau wie die Nutzer-Wolke (524ay). Auf einem BRÜCKEN-Gerät (hält das Geheimnis)
+// reden wir direkt mit dem Speicher; sonst bleibt der Server-Proxy-Fallback.
+import {
+  resolveStorageAdapter,
+  isDirectTransferSupported,
+  StorageAdapterError,
+  type StorageAdapter,
+} from '@/app/lib/cloud-storage-adapter';
+import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
+import { getUploadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -968,15 +984,90 @@ function isProviderFullStatusSpace(status: number): boolean {
   return status === 507 || status === 413;
 }
 
+// ── 524bv: Direkt-Transfer-Adapter der HAUS-Wolke aus dem CLIENT-State ──────
+//
+// Brücken-Modell (Weg B): NUR ein speicher-besitzendes Gerät (Gründer +
+// CAP_MANAGE-Verwalter) hält das Speicher-Geheimnis lokal (space-cloud-folder-
+// secret-sync.ts). Genau dort liefert `getSpaceFolderProviderFullConfig` die
+// volle Config (non-secret + secret) und der Adapter lässt sich auflösen — auf
+// jedem anderen Gerät (normales Mitglied) ist die Config `null` → kein Direkt-
+// Adapter, der Aufrufer fällt graceful auf den Server-Proxy zurück (bis A6b),
+// bzw. später aufs Member→Brücke-Relay (eigener Folge-Schritt). Kein Geheimnis
+// verlässt je das Gerät.
+function buildSpaceDirectAdapter(
+  spaceId: string,
+  folderId: string,
+  position: number,
+  provider: string,
+): StorageAdapter | null {
+  if (!isDirectTransferSupported(provider)) return null;
+  const fullConfig = getSpaceFolderProviderFullConfig(spaceId, folderId, position);
+  if (!fullConfig) return null; // dieses Gerät ist keine Brücke
+  try {
+    return resolveStorageAdapter(provider, fullConfig);
+  } catch {
+    // unvollständige Config (z.B. Geheimnis noch nicht synct) → Server-Weg.
+    return null;
+  }
+}
+
+// Der Download kennt nur den Provider (aus der Datei-Zeile), nicht die Position
+// in der Kette — über die lokalen Geheimnis-Slots dieses Ordners die erste
+// passende Provider-Position nehmen, deren Adapter sich auflösen lässt.
+function buildSpaceDirectAdapterByProvider(
+  spaceId: string,
+  folderId: string,
+  provider: string,
+): StorageAdapter | null {
+  if (!isDirectTransferSupported(provider)) return null;
+  const prefix = `${spaceId}:${folderId}:`;
+  for (const r of readSpaceFolderProviderSecrets()) {
+    if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
+    const adapter = buildSpaceDirectAdapter(spaceId, folderId, r.position, provider);
+    if (adapter) return adapter;
+  }
+  return null;
+}
+
 export async function uploadBlobToSpaceChain(
   candidates: SpaceUploadCandidate[],
   blob: Blob,
   contentType: string,
   crossDevice?: CrossDeviceBridgeContext,
+  // 524bv: Haus-Ordner-Kontext für den Direkt-Transfer. Vorhanden + dieses Gerät
+  // ist eine Brücke → direkt Gerät→Speicher (kein Server-Byte-Proxy); sonst
+  // graceful Fallback auf den heutigen Server-/Bridge-Weg.
+  directCtx?: { spaceId: string; folderId: string },
 ): Promise<{ provider: string; storage_key: string }> {
   if (!candidates.length) throw new Error('space upload chain leer');
   let lastErr: unknown = null;
   for (const candidate of candidates) {
+    // 524bv: Direkt-Upload auf einem Brücken-Gerät. Provider-voll (507/413) →
+    // nächster Kandidat; anderer Fehler → Fall-through auf den Server-Weg DIESES
+    // Kandidaten (CEO-Hartgrenze 524ah: Byte-Pfad bricht im Testfenster nicht).
+    if (directCtx) {
+      const adapter = buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, candidate.position, candidate.provider);
+      if (adapter) {
+        try {
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          await uploadFile(adapter, candidate.storage_key, bytes, {
+            contentType,
+            rateBytesPerSec: getUploadRateLimitBytesPerSec(),
+            transferId: candidate.storage_key,
+          });
+          return { provider: candidate.provider, storage_key: candidate.storage_key };
+        } catch (err) {
+          if (err instanceof StorageAdapterError && isProviderFullStatusSpace(err.status ?? 0)) {
+            console.warn(`[SpaceCloud-524bv] Direkt-Provider ${candidate.provider} voll (HTTP ${err.status}) — nächster Kandidat`);
+            lastErr = err;
+            continue;
+          }
+          console.warn(`[SpaceCloud-524bv] Direkt-Upload ${candidate.provider} fehlgeschlagen, Server-Fallback:`, err);
+          lastErr = err;
+          // Fall-through auf den Server-/Bridge-Weg dieses Kandidaten.
+        }
+      }
+    }
     try {
       // 1227a: aregoland-desktop-Marker — in Tauri lokal schreiben.
       // 1227c: außerhalb von Tauri + Bridge-Token + Cross-Device-Kontext →
@@ -1053,6 +1144,34 @@ export async function fetchSpaceCloudBlob(
   const res = await fetch(url);
   if (!res.ok) throw new Error(`download_get_${res.status}`);
   return await res.blob();
+}
+
+/**
+ * 524bv: Direkt-Download Brücke←Speicher (kein Server-Byte-Proxy), wenn dieses
+ * Gerät eine Brücke ist (Geheimnis lokal) und der Anbieter direkt-fähig ist.
+ * Liefert den verschlüsselten Blob oder `null` — dann nimmt der Aufrufer den
+ * Server-Weg (getSpaceDownloadDescriptor + fetchSpaceCloudBlob). Spiegel von
+ * `cloud-api.ts.fetchFolderBlobDirect`.
+ */
+export async function fetchSpaceCloudBlobDirect(
+  spaceId: string,
+  folderId: string,
+  provider: string,
+  storageKey: string,
+  mimeType: string,
+  opts?: { size?: number; signal?: AbortSignal },
+): Promise<Blob | null> {
+  const adapter = buildSpaceDirectAdapterByProvider(spaceId, folderId, provider);
+  if (!adapter) return null;
+  try {
+    const bytes = await downloadFile(adapter, storageKey, { size: opts?.size, signal: opts?.signal });
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return new Blob([copy.buffer as ArrayBuffer], { type: mimeType });
+  } catch (err) {
+    console.warn(`[SpaceCloud-524bv] Direkt-Download ${provider} fehlgeschlagen, Server-Fallback:`, err);
+    return null;
+  }
 }
 
 export interface SpaceDownloadDescriptor {

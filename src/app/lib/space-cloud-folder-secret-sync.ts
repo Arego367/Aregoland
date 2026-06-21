@@ -40,7 +40,7 @@
  * + Lösch-Notizen (Tombstones, Aufgabe 370).
  */
 
-import { extractProviderSecrets } from '@/app/lib/cloud-folder-secret-sync';
+import { extractProviderSecrets, FOLDER_PROVIDER_SECRET_FIELDS } from '@/app/lib/cloud-folder-secret-sync';
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
@@ -69,6 +69,14 @@ export interface SpaceFolderProviderSecretRecord {
   provider: string;
   /** Nur die geheimen Felder (Spiegel von `CRED_SECRET_FIELDS`). */
   secrets: Record<string, unknown>;
+  /**
+   * 524bv: NON-SECRET Provider-Config (S3 `endpoint`/`region`/`bucket`/`accessKey`
+   * bzw. WebDAV `url`/`username`). Reist im selben ECIES-Blob NUR an die Brücken —
+   * damit ein Brücken-Gerät den Direkt-Adapter ohne Server-Round-Trip bauen kann
+   * (anders als die Nutzer-Wolke gibt es für die Haus-Wolke keinen
+   * providerAccountRef-Index; nach A6b ist die maskierte Server-Config ohnehin weg).
+   */
+  config?: Record<string, unknown>;
   updatedAt: string;
 }
 
@@ -133,6 +141,27 @@ function dispatch(): void {
 /** Stabiler Schlüssel — Haus-skopiert (anders als die Nutzer-Wolke). */
 export function spaceFolderProviderSecretId(spaceId: string, folderId: string, position: number): string {
   return `${spaceId}:${folderId}:${position}`;
+}
+
+/**
+ * 524bv: Komplement zu `extractProviderSecrets` — alle Config-Felder OHNE die
+ * geheimen. Diese non-secret Felder darf ein Brücken-Gerät behalten, um den
+ * Direkt-Adapter zu bauen; sie sind kein Geheimnis, reisen aber trotzdem nur an
+ * Brücken (selber ECIES-Blob), weil nur Brücken überhaupt einen Adapter brauchen.
+ */
+function extractNonSecretConfig(
+  provider: string,
+  config: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | undefined {
+  if (!config || typeof config !== 'object') return undefined;
+  const secretFields = new Set<string>(FOLDER_PROVIDER_SECRET_FIELDS[provider] ?? []);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(config)) {
+    if (secretFields.has(k)) continue;
+    if (v === undefined || v === null || v === '') continue;
+    out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -207,6 +236,23 @@ export function getSpaceFolderProviderSecret(
   const id = spaceFolderProviderSecretId(spaceId, folderId, position);
   const rec = safeRead().find((r) => r.id === id);
   return rec ? rec.secrets : null;
+}
+
+/**
+ * 524bv: Die VOLLE Provider-Config (non-secret + secret) eines Haus-Ordner-Slots,
+ * fertig für `resolveStorageAdapter`. `null`, wenn dieses Gerät keine Brücke ist
+ * (kein Geheimnis lokal) — dann gibt es keinen Direkt-Adapter und der Aufrufer
+ * fällt auf den Server-Proxy / das Brücken-Relay zurück.
+ */
+export function getSpaceFolderProviderFullConfig(
+  spaceId: string,
+  folderId: string,
+  position: number,
+): Record<string, unknown> | null {
+  const id = spaceFolderProviderSecretId(spaceId, folderId, position);
+  const rec = safeRead().find((r) => r.id === id);
+  if (!rec) return null;
+  return { ...(rec.config ?? {}), ...rec.secrets };
 }
 
 /** Alle gespeicherten Haus-Anbieter-Geheimnisse (Export/Debug). */
@@ -333,6 +379,9 @@ export function setSpaceFolderProviderSecret(
     position,
     provider,
     secrets,
+    // 524bv: non-secret Config mitführen, damit die Brücke ohne Server den
+    // Direkt-Adapter bauen kann.
+    config: extractNonSecretConfig(provider, config),
     updatedAt: nowIso(),
   };
   internalSave(record);

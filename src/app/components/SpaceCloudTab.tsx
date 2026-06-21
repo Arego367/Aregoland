@@ -52,7 +52,7 @@ import {
   listSpaceFolders, listSpaceFiles, createSpaceFolder, renameSpaceFolder,
   moveSpaceFolder, deleteSpaceFolder, getSpaceUploadUrl, commitSpaceFile,
   uploadBlobToSpaceChain,
-  getSpaceDownloadDescriptor, deleteSpaceFile, fetchSpaceCloudBlob,
+  getSpaceDownloadDescriptor, deleteSpaceFile, fetchSpaceCloudBlob, fetchSpaceCloudBlobDirect,
   getSpaceFolderProviderChain, setSpaceFolderProviderChain,
   setSpaceFileDeletableAfter,
   getCrossOwnerUploadUrls, commitCrossOwnerFile,
@@ -670,6 +670,8 @@ export default function SpaceCloudTab({
           candidates, body, putMime,
           // 1227c: Cross-Device-Kontext für aregoland-desktop in der Haus-Chain.
           signingKey ? { signingKey, requester: actorDeviceId } : undefined,
+          // 524bv: Direkt-Transfer auf Brücken-Geräten (Gerät→Speicher ohne Proxy).
+          { spaceId, folderId: currentParentId },
         );
         await commitSpaceFile(signingKey, actorDeviceId, spaceId, {
           file_id: upload.file_id,
@@ -862,6 +864,8 @@ export default function SpaceCloudTab({
       const result = await uploadBlobToSpaceChain(
         candidates, body, 'application/octet-stream',
         signingKey ? { signingKey, requester: actorDeviceId } : undefined,
+        // 524bv: Direkt-Transfer auf Brücken-Geräten (Gerät→Speicher ohne Proxy).
+        { spaceId, folderId: versionsTarget.folder_id },
       );
       const updated = await commitSpaceFileVersion(signingKey, actorDeviceId, spaceId, {
         file_id: versionsTarget.id,
@@ -969,11 +973,19 @@ export default function SpaceCloudTab({
     // deren Storage-Provider `aregoland-desktop` ist (Verwalter-PC).
     // 266j: Download-URL verlangt jetzt eine Gründer-Signatur.
     if (!signingKey) throw new Error('signing_key_required');
-    const descr = await getSpaceDownloadDescriptor(signingKey, actorDeviceId, spaceId, file.id);
-    const raw = await fetchSpaceCloudBlob(descr.url, 'application/octet-stream', {
-      desktopBridgeToken: descr.desktopBridgeToken,
-      crossDevice: signingKey ? { signingKey, requester: actorDeviceId } : undefined,
-    });
+    // 524bv: Auf einem Brücken-Gerät erst direkt vom Speicher laden (kein Proxy);
+    // null = keine Brücke / kein Direkt-Adapter / Direktweg scheiterte → Server-Weg.
+    let raw = await fetchSpaceCloudBlobDirect(
+      spaceId, file.folder_id, file.storage_provider, file.storage_key,
+      'application/octet-stream', { size: file.size_bytes },
+    );
+    if (!raw) {
+      const descr = await getSpaceDownloadDescriptor(signingKey, actorDeviceId, spaceId, file.id);
+      raw = await fetchSpaceCloudBlob(descr.url, 'application/octet-stream', {
+        desktopBridgeToken: descr.desktopBridgeToken,
+        crossDevice: signingKey ? { signingKey, requester: actorDeviceId } : undefined,
+      });
+    }
     // 418g: Ordner-Schlüssel-Pfad (SFv1) — eingeschränkter Ordner oder
     // verschlüsselter kleiner Raum. Der passende gecachte Ordner-Schlüssel wird
     // über die key_id der Datei gezogen.
