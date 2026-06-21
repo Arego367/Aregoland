@@ -38,6 +38,7 @@ import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import type { SectionTileTone } from "../SectionTile";
 import HeaderActionsCard from "./HeaderActionsCard";
+import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
 
 const SPACES_KEY = "aregoland_spaces";
 
@@ -288,6 +289,14 @@ function HouseEditor({
           )}
 
           <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.networkHelperProfileHint')}</p>
+
+          {/* Anhang-Speicher des Hauses festlegen (Modell 2, 536k) — Verwalter-
+              Aktion: ein raumloser Haus-Wolke-Ordner als Ziel der Aufgaben-
+              Anhänge, damit sie client-direkt statt über den Server laufen. */}
+          <SpaceAttachmentStorageSection
+            spaceId={space.id}
+            memberDeviceIds={space.members.map((m) => m.deviceId).filter(Boolean)}
+          />
         </>
       )}
     </div>

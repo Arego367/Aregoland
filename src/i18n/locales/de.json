@@ -1966,7 +1966,23 @@
   "hausSettings": {
     "intro": "Pro Haus, in dem du Mitglied bist, stellst du hier deine persönlichen Optionen ein: ob das Haus in deiner Menschen-Liste auftaucht, wie du benachrichtigt wirst und – als Gründer oder Verwalter – ob dein Gerät beim Weiterleiten im Haus-Netzwerk hilft.",
     "empty": "Du bist noch in keinem Haus Mitglied.",
-    "tabHint": "Tipp: Dieselben Einstellungen findest du auch innerhalb des Hauses unter dem Tab mit dem Hausnamen."
+    "tabHint": "Tipp: Dieselben Einstellungen findest du auch innerhalb des Hauses unter dem Tab mit dem Hausnamen.",
+    "attachmentStorage": {
+      "label": "Anhang-Speicher",
+      "desc": "Wohin die Anhänge der Haus-Aufgaben (Fotos, PDFs) gehen. Wählst du hier einen eigenen Haus-Speicher, laufen die Dateien direkt von Gerät zu Speicher – nicht mehr über unseren Server.",
+      "loading": "Speicher-Ordner werden geladen …",
+      "configuredSubtitle": "Eingerichtet – Anhänge laufen direkt",
+      "directActive": "Neue Anhänge dieses Hauses werden direkt in diesen Speicher geladen. Unser Server sieht die Dateien nicht mehr.",
+      "clear": "Lösen",
+      "clearAria": "Anhang-Speicher dieses Hauses lösen",
+      "fallbackNotice": "Noch kein eigener Anhang-Speicher eingerichtet. Anhänge gehen vorübergehend über unseren Plattform-Speicher (verschlüsselt). Richte einen eigenen Speicher ein, damit die Dateien direkt laufen.",
+      "noEligibleFolder": "Kein passender Ordner gefunden. Lege in der Haus-Wolke zuerst einen Ordner OHNE Raum-Zuordnung an und hinterlege dort einen eigenen Speicher (S3 oder WebDAV). Danach erscheint er hier zur Auswahl.",
+      "pickLabel": "Ordner als Anhang-Speicher wählen",
+      "designate": "Festlegen",
+      "designateAria": "{{name}} als Anhang-Speicher festlegen",
+      "notDirectCapable": "Dieser Ordner hat keinen direkt-fähigen Speicher (S3 oder WebDAV) hinterlegt. Bitte erst einen hinterlegen, dann erneut festlegen.",
+      "saveError": "Konnte den Anhang-Speicher nicht festlegen. Bitte erneut versuchen."
+    }
   },
   "calendarSettings": {
     "bdEmpty": "Noch keine Geburtstage",
