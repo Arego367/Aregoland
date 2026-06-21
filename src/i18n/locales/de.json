@@ -2778,6 +2778,25 @@
       "savedWithSkipped": "{{count}} Mitglied(er) dürfen jetzt verwalten. Noch nicht erreichbar: {{names}} — der Erlaubnis-Schein folgt automatisch, sobald sie einmal mit dir online waren.",
       "savedNone": "Gespeichert. Keine Rolle darf mehr verwalten — bestehende Erlaubnis-Scheine laufen binnen 30 Tagen ab.",
       "error": "Konnte die Verwalter-Rechte nicht speichern. Bitte später erneut versuchen."
+    },
+    "roomRights": {
+      "menu": "Raum-Wolke-Rechte",
+      "title": "Raum-Wolke-Rechte",
+      "desc": "Jeder Raum hat seinen eigenen Ordner in der Haus-Wolke. Du legst hier fest, welcher Ordner zu welchem Raum gehört und was jedes Mitglied dort darf: sehen, hochladen, löschen. Die Rechte gelten nur in dem jeweiligen Raum und liegen direkt im Haus — nicht auf dem Server.",
+      "roomIntro": "Wähle den Ordner dieses Raums und setze für jedes Mitglied die drei Häkchen.",
+      "folderLabel": "Ordner dieses Raums",
+      "noFolderOption": "Kein Ordner zugewiesen",
+      "noFolderHint": "Diesem Raum ist noch kein Ordner zugewiesen. Solange das so ist, haben die Häkchen unten keine Wirkung — weise oben einen Ordner zu.",
+      "onlyThisRoom": "Diese Rechte gelten nur in diesem Raum.",
+      "canSee": "Sehen",
+      "canUpload": "Hochladen",
+      "canDelete": "Löschen",
+      "removeAccess": "Zugriff entfernen",
+      "remove": "Entfernen",
+      "removeAria": "Zugriff von {{name}} auf diesen Raum entfernen",
+      "removeDisabledHint": "Dieses Mitglied hat in diesem Raum noch keine Rechte.",
+      "noMembers": "In diesem Raum sind noch keine Mitglieder, denen du Rechte geben könntest.",
+      "noRooms": "Dieses Haus hat noch keine Räume."
     }
   },
   "spaces": {

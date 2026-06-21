@@ -41,7 +41,7 @@ import {
   ShieldCheck,
   ArrowLeft, Undo2, History,
   Tag as TagIcon, Search,
-  KeyRound, Lock, Users,
+  KeyRound, Lock, Users, FolderLock,
 } from 'lucide-react';
 import Button from '@/app/components/Button';
 import Toggle from '@/app/components/Toggle';
@@ -95,6 +95,7 @@ import { encryptForRecipient } from '@/app/lib/cross-owner-crypto';
 import {
   CloudFolderGalleryView, type GalleryFileItem,
 } from '@/app/components/CloudFolderGalleryView';
+import RoomCloudRightsSheet from '@/app/components/RoomCloudRightsSheet';
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
@@ -246,6 +247,10 @@ export default function SpaceCloudTab({
   // geprüft. Erweitert die Lösch-/Verwalter-Knöpfe für Delegierte (der Gründer
   // selbst braucht keinen Nachweis — er darf am Server immer).
   const [hasManageGrant, setHasManageGrant] = useState(false);
+
+  // 524by: „Raum-Wolke-Rechte"-Dialog (Gründer/Verwalter). Pro Raum jedem
+  // Mitglied die drei Häkchen sehen/hochladen/löschen setzen.
+  const [roomRightsOpen, setRoomRightsOpen] = useState(false);
 
   // 418y: „Wer darf verwalten"-Dialog (nur Gründer). Toggle pro Rolle → die
   // gewählten Rollen bekommen einen unterschriebenen Verwalter-Nachweis.
@@ -1533,6 +1538,19 @@ export default function SpaceCloudTab({
               <ShieldCheck size={18} aria-hidden="true" />
             </button>
           )}
+          {/* 524by: „Raum-Wolke-Rechte" — Gründer/Verwalter setzt pro Raum, pro
+              Mitglied die Häkchen sehen/hochladen/löschen. */}
+          {(isFounder || effectiveCanDelete) && (
+            <button
+              type="button"
+              onClick={() => setRoomRightsOpen(true)}
+              aria-label={t('spaceCloud.roomRights.menu')}
+              title={t('spaceCloud.roomRights.menu')}
+              className="p-2 rounded-full text-gray-300 hover:text-white hover:bg-white/10 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+            >
+              <FolderLock size={18} aria-hidden="true" />
+            </button>
+          )}
           {/* 1226b: Aufräum-Filter. */}
           <button
             type="button"
@@ -2358,6 +2376,15 @@ export default function SpaceCloudTab({
           </Button>
         </div>
       </CenteredDialog>
+
+      {/* 524by: Raum-Wolke-Rechte (Gründer/Verwalter) — pro Raum, pro Mitglied
+          die Häkchen sehen/hochladen/löschen + Raum→Ordner-Zuordnung. */}
+      <RoomCloudRightsSheet
+        open={roomRightsOpen}
+        onClose={() => setRoomRightsOpen(false)}
+        spaceId={spaceId}
+        actorDeviceId={actorDeviceId}
+      />
 
       {/* 1226b: Adressat-Picker für Cross-Owner-Upload. */}
       <CenteredDialog open={pickRecipientOpen} onClose={() => setPickRecipientOpen(false)}>
