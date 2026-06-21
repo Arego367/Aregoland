@@ -36,7 +36,7 @@ import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { encryptStringWithCode, decryptStringWithCode } from "@/app/lib/short-code-crypto";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
-import Toggle from "./Toggle";
+import Toggle, { ToggleTrack } from "./Toggle";
 import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from "@dnd-kit/sortable";
@@ -5093,9 +5093,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                           <div className="text-xs text-gray-500 mt-0.5">{t(`spaces.feature_${key}_desc`)}</div>
                         </div>
-                        <div className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${on ? 'bg-blue-600' : 'bg-gray-700'}`}>
-                          <div className={`w-5 h-5 rounded-full bg-white transition-transform ${on ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0'}`} />
-                        </div>
+                        <ToggleTrack checked={!!on} />
                       </button>
                     );
                   })}
@@ -6649,9 +6647,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${postPublic ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
                           >
                             <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
-                            <span className={`w-9 h-5 rounded-full relative transition-colors ${postPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
-                              <span className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${postPublic ? "translate-x-4 rtl:-translate-x-4" : "translate-x-0.5 rtl:-translate-x-0.5"}`} />
-                            </span>
+                            <ToggleTrack checked={postPublic} />
                           </button>
                           <Button onClick={handleCreatePost} disabled={!postTitle.trim() || (postBadge === "event" && !postEventDate)} block>
                             {t('spaces.publishPost')}
@@ -9099,10 +9095,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         <div className="text-xs text-gray-300">{t('spaces.publicToggle')}</div>
                                         <div className="text-[10px] text-gray-500">{t('spaces.publicToggleHint')}</div>
                                       </div>
-                                      <button type="button" role="switch" aria-checked={channelPublic} aria-label={t('spaces.publicToggle')} onClick={() => setChannelPublic(!channelPublic)}
-                                        className={`w-9 h-5 rounded-full transition-colors relative shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${channelPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
-                                        <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelPublic ? "translate-x-4 rtl:-translate-x-4" : "translate-x-0.5 rtl:-translate-x-0.5"}`} />
-                                      </button>
+                                      <Toggle checked={channelPublic} onChange={setChannelPublic} aria-label={t('spaces.publicToggle')} />
                                     </div>
                                   </>
                                 );
@@ -9321,7 +9314,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {/* Berechtigungen */}
                           <div className="space-y-1">
                             {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"] as const).map(perm => (
-                              <button key={perm}
+                              <button key={perm} type="button" role="switch" aria-checked={newRolePerms[perm]}
                                 onClick={() => {
                                   setNewRolePerms(prev => {
                                     const next = { ...prev, [perm]: !prev[perm] };
@@ -9329,11 +9322,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     return next;
                                   });
                                 }}
-                                className="w-full flex items-center justify-between p-2.5 rounded-lg transition-colors hover:bg-gray-800/50 bg-gray-900/30">
+                                className="w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-colors hover:bg-gray-800/50 bg-gray-900/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                                 <span className="text-xs text-gray-300">{t(`spaces.perm_${perm}`)}</span>
-                                <div className={`w-8 h-5 rounded-full transition-colors relative ${newRolePerms[perm] ? "bg-blue-600" : "bg-gray-700"}`}>
-                                  <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${newRolePerms[perm] ? "translate-x-3.5 rtl:-translate-x-3.5" : "translate-x-0.5 rtl:-translate-x-0.5"}`} />
-                                </div>
+                                <ToggleTrack checked={newRolePerms[perm]} />
                               </button>
                             ))}
                           </div>
