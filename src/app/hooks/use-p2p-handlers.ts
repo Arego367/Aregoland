@@ -399,6 +399,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         flushProfileShare(roomId);
         flushDeviceRoster(roomId);
         flushGroupInvite(roomId);
+        // 538: Reaktiver Anstoß für einen vorgemerkten Anruf. Ein vorgemerkter
+        // Anruf wartet nicht nur auf 'connected', sondern auch auf die geprüfte
+        // Signal-Linie (getCallChannelSecurity === 'signal'). Die ECDH→Signal-
+        // Konvergenz re-emittiert 'connected' (flushAfterSignalConverged), ohne
+        // den p2pStatus-String zu ändern — ChatScreens p2pStatus-Effekt würde
+        // also nicht erneut feuern. Dieses Fenster-Ereignis triggert die Pending-
+        // Flush-Prüfung bei JEDEM 'connected' (inkl. Signal-Konvergenz) erneut.
+        window.dispatchEvent(new CustomEvent('aregoland-p2p-connected', { detail: { room: roomId } }));
       }
     });
 

@@ -854,13 +854,21 @@ export default function ChatScreen({
         outgoingWakeRef.current = true;
       }
     }
-    if (p2pStatus === 'connected') {
+    // 538: Sofort starten NUR wenn Verbindung UND geprüfte Signal-Linie stehen.
+    // Steht die Verbindung, aber die Signal-Linie ist noch nicht konvergiert
+    // (getCallChannelSecurity !== 'signal'), NICHT direkt startCall rufen — das
+    // würde sofort den „Sichere Leitung steht noch nicht"-Toast werfen und der
+    // Klick wäre verloren. Stattdessen vormerken: tryFlushPendingCall startet den
+    // Anruf automatisch, sobald die Signal-Konvergenz das 'connected'-Ereignis
+    // re-emittiert. Im Normalfall (454k: Signal ab Sekunde 1) ist das hier sofort.
+    if (p2pStatus === 'connected' && getCallChannelSecurity?.() === 'signal') {
       startCall(type);
       return;
     }
-    // Noch nicht verbunden: Empfänger wird geweckt; Anruf vormerken, bis P2P steht.
-    // Längeres Fenster als bei reiner Online-Verbindung — eine kalt gestartete App
-    // braucht für Push → Aufwachen → Reconnect ein paar Sekunden.
+    // Noch nicht verbunden / Signal noch nicht konvergiert: Empfänger wird geweckt;
+    // Anruf vormerken, bis P2P + Signal-Linie stehen. Längeres Fenster als bei
+    // reiner Online-Verbindung — eine kalt gestartete App braucht für Push →
+    // Aufwachen → Reconnect ein paar Sekunden.
     pendingCallTypeRef.current = type;
     if (pendingCallTimerRef.current) clearTimeout(pendingCallTimerRef.current);
     pendingCallTimerRef.current = setTimeout(() => {
@@ -874,7 +882,7 @@ export default function ChatScreen({
         endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [chatLockReason, isGroup, chatId, roomId, p2pStatus, startCall, showToast, endOutgoingDialing]);
+  }, [chatLockReason, isGroup, chatId, roomId, p2pStatus, startCall, showToast, endOutgoingDialing, getCallChannelSecurity]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -904,17 +912,47 @@ export default function ChatScreen({
     return () => window.removeEventListener('aregoland-call-rejected-by-peer', onPeerRejected);
   }, [roomId, endOutgoingDialing, cm]);
 
-  // Sobald die Verbindung steht und ein Anruf vorgemerkt ist → sofort starten.
-  useEffect(() => {
-    if (p2pStatus === 'connected' && pendingCallTypeRef.current) {
+  // 538: Vorgemerkten Anruf starten, sobald Verbindung UND geprüfte Signal-Linie
+  // stehen. Beide Bedingungen müssen erfüllt sein — sonst würde startCall sofort
+  // den „Sichere Leitung steht noch nicht"-Toast werfen und über clearPendingCall
+  // die Vormerkung löschen, sodass die spätere Signal-Konvergenz keinen Retry mehr
+  // auslöst (der Nutzer hängt fest). Wir warten daher, bis getCallChannelSecurity
+  // === 'signal' ist; der 20s-Timer in initiateCall fängt den Fall ab, dass die
+  // Leitung nie zustande kommt.
+  const tryFlushPendingCall = useCallback(() => {
+    if (
+      pendingCallTypeRef.current &&
+      p2pStatus === 'connected' &&
+      getCallChannelSecurity?.() === 'signal'
+    ) {
       const type = pendingCallTypeRef.current;
       clearPendingCall();
       startCall(type);
     }
-  }, [p2pStatus, startCall, clearPendingCall]);
+  }, [p2pStatus, startCall, clearPendingCall, getCallChannelSecurity]);
 
-  // Beim Unmount oder Chat-Wechsel Pending-Anruf verwerfen
-  useEffect(() => () => clearPendingCall(), [clearPendingCall, chatId]);
+  // Erste Verbindung / p2pStatus-Wechsel.
+  useEffect(() => { tryFlushPendingCall(); }, [tryFlushPendingCall]);
+
+  // 538: Signal-Konvergenz (ECDH→Signal) re-emittiert 'connected' OHNE den
+  // p2pStatus-String zu ändern — der Effekt oben feuert dann nicht erneut. Dieses
+  // Fenster-Ereignis (use-p2p-handlers) deckt genau diesen Fall ab.
+  useEffect(() => {
+    const onConnected = (e: Event) => {
+      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
+      if (room && room !== roomId) return;
+      tryFlushPendingCall();
+    };
+    window.addEventListener('aregoland-p2p-connected', onConnected);
+    return () => window.removeEventListener('aregoland-p2p-connected', onConnected);
+  }, [tryFlushPendingCall, roomId]);
+
+  // Beim Unmount oder Chat-Wechsel Pending-Anruf verwerfen. 538: ChatScreen wird
+  // ohne `key` gerendert (App.tsx) — die Instanz wird beim Chat-Wechsel
+  // wiederverwendet, nicht neu gemountet. Darum auch den ausgehenden Wähl-Zustand
+  // (`outgoingDialing`) zurücksetzen, sonst bliebe das Dialing-Overlay mit dem
+  // FALSCHEN (neuen) Kontakt hängen, ohne dass Pending/Timer es je schließen.
+  useEffect(() => () => { clearPendingCall(); setOutgoingDialing(false); }, [clearPendingCall, chatId]);
 
   // 435b: Sobald der echte Anruf läuft (CallManager verlässt 'idle'), den
   // vorgelagerten Wähl-Bildschirm ablösen — das CallOverlay zeigt ab jetzt den
