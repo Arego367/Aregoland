@@ -762,7 +762,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             const callMsg = buildCallChatMessage({ callType: ct, direction: 'missed', durationSeconds: null, timestamp: ts });
             appendCallToHistory(roomId, callMsg);
             saveCallLogEntry({
-              id: callMsg.id, contactId: chat.id, contactName: nm, contactAvatar: chat.avatarUrl,
+              id: callMsg.id, contactId: chat.id, contactName: nm,
               callType: ct, direction: 'missed', timestamp: ts, durationSeconds: null,
             });
             window.dispatchEvent(new CustomEvent('aregoland-call-logged'));

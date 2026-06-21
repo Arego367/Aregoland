@@ -87,5 +87,43 @@ console.log("\n── geteilte ID zwischen Chat-Zeile und Anruf-Log ──");
   eq(log[0].direction, "missed", "Richtung im Log korrekt");
 }
 
+// ── 4. Forgejo #29: Avatar wird nicht persistiert (Quota-Schutz) ─────────────
+console.log("\n── Avatar wird nicht gespeichert (Forgejo #29) ──");
+{
+  store.clear();
+  const ts = 1700000000000;
+  saveCallLogEntry({ id: "a", contactId: "AC-x", contactName: "Mia", contactAvatar: "data:image/png;base64,AAAA", callType: "audio", direction: "missed", timestamp: ts, durationSeconds: null });
+  const log = loadCallLog();
+  eq("contactAvatar" in log[0], false, "neuer Eintrag enthält kein Avatar-Feld");
+  eq(store.get("aregoland_call_log").includes("base64"), false, "Avatar landet nicht im Storage");
+
+  // Altlast mit Avatar wird beim nächsten Schreiben mitmigriert (Feld entfernt).
+  store.set("aregoland_call_log", JSON.stringify([{ id: "old", contactId: "AC-y", contactName: "Tom", contactAvatar: "data:image/png;base64,BBBB", callType: "audio", direction: "missed", timestamp: ts, durationSeconds: null }]));
+  saveCallLogEntry({ id: "new", contactId: "AC-z", contactName: "Lea", callType: "audio", direction: "missed", timestamp: ts + 1, durationSeconds: null });
+  const migrated = loadCallLog();
+  eq(migrated.some((e) => "contactAvatar" in e), false, "alte Avatar-Altlast wird beim Schreiben entfernt");
+}
+
+// ── 5. Quota-Fehler crasht nicht (Forgejo #29) ───────────────────────────────
+console.log("\n── Quota-Fehler wird abgefangen ──");
+{
+  store.clear();
+  const realSet = globalThis.localStorage.setItem;
+  let calls = 0;
+  globalThis.localStorage.setItem = (k, v) => {
+    if (k === "aregoland_call_log" && calls++ === 0) {
+      const e = new Error("quota"); e.name = "QuotaExceededError"; throw e;
+    }
+    return realSet(k, v);
+  };
+  let threw = false;
+  try {
+    saveCallLogEntry({ id: "q", contactId: "AC-q", contactName: "Q", callType: "audio", direction: "missed", timestamp: 1, durationSeconds: null });
+  } catch { threw = true; }
+  globalThis.localStorage.setItem = realSet;
+  eq(threw, false, "QuotaExceededError wird abgefangen — kein Crash");
+  eq(loadCallLog().length, 1, "nach Retry ist der Eintrag gespeichert");
+}
+
 console.log(failed === 0 ? "\nAlle Tests bestanden." : `\n${failed} Test(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

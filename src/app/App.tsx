@@ -1303,7 +1303,7 @@ export default function App() {
     const callMsg = buildCallChatMessage({ callType, direction: 'missed', durationSeconds: null, timestamp: ts });
     appendCallToHistory(roomId, callMsg);
     saveCallLogEntry({
-      id: callMsg.id, contactId: chatId, contactName: chatName, contactAvatar: chatAvatar,
+      id: callMsg.id, contactId: chatId, contactName: chatName,
       callType, direction: 'missed', timestamp: ts, durationSeconds: null,
     });
     window.dispatchEvent(new CustomEvent('aregoland-call-logged'));

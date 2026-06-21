@@ -11,7 +11,13 @@ export interface CallLogEntry {
   id: string;
   contactId: string;
   contactName: string;
-  contactAvatar: string;
+  /**
+   * Wird NICHT mehr persistiert (Forgejo #29): ein Base64-Avatar pro Eintrag
+   * sprengte bei bis zu 500 Einträgen die localStorage-Quota. Name/Bild löst der
+   * Listen-Aufbau (menschen.ts) aus Kontakt/Chat/geteiltem Profil auf. Feld bleibt
+   * optional, damit alte (noch nicht migrierte) Einträge weiter rendern.
+   */
+  contactAvatar?: string;
   callType: CallType;
   direction: CallDirection;
   timestamp: number;
@@ -26,11 +32,32 @@ export function loadCallLog(): CallLogEntry[] {
   }
 }
 
+/** Entfernt das schwere Avatar-Feld — neuer Eintrag wie auch migrierte Altlast. */
+function stripAvatar({ contactAvatar: _drop, ...rest }: CallLogEntry): CallLogEntry {
+  return rest;
+}
+
+/**
+ * Schreibt das Anruf-Log quota-sicher. Bei QuotaExceededError werden die ältesten
+ * Einträge abgeworfen und einmal erneut versucht — die Historie ist unkritisch,
+ * lieber kürzen als die App crashen lassen (Forgejo #29).
+ */
+function persistCallLog(log: CallLogEntry[]): void {
+  try {
+    localStorage.setItem(CALL_LOG_KEY, JSON.stringify(log));
+  } catch {
+    try {
+      localStorage.setItem(CALL_LOG_KEY, JSON.stringify(log.slice(0, 100)));
+    } catch { /* Storage voll/blockiert — Anruf nicht protokolliert */ }
+  }
+}
+
 export function saveCallLogEntry(entry: CallLogEntry): void {
-  const log = loadCallLog();
-  log.unshift(entry);
+  // Avatar verwerfen (neu + alt) — siehe CallLogEntry.contactAvatar.
+  const log = loadCallLog().map(stripAvatar);
+  log.unshift(stripAvatar(entry));
   if (log.length > 500) log.splice(500);
-  localStorage.setItem(CALL_LOG_KEY, JSON.stringify(log));
+  persistCallLog(log);
 }
 
 // ── In-Chat-Anrufverlauf (440ae) ─────────────────────────────────────────────
@@ -81,7 +108,7 @@ export function removeCallLogEntriesFor(contactId: string): void {
   const log = loadCallLog();
   const filtered = log.filter((e) => e.contactId !== contactId);
   if (filtered.length === log.length) return;
-  localStorage.setItem(CALL_LOG_KEY, JSON.stringify(filtered));
+  persistCallLog(filtered.map(stripAvatar));
 }
 
 // ── Missed-Call-Seen-Tracking (1201) ─────────────────────────────────────────
@@ -106,7 +133,7 @@ export function getCallsSeenAt(contactId: string): number {
 export function markMissedCallsSeen(contactId: string): void {
   const all = loadCallsSeen();
   all[contactId] = Date.now();
-  localStorage.setItem(CALLS_SEEN_KEY, JSON.stringify(all));
+  try { localStorage.setItem(CALLS_SEEN_KEY, JSON.stringify(all)); } catch { /* Quota */ }
 }
 
 /** Entfernt den Seen-Timestamp eines Kontakts (Aufgabe 1299: Cleanup beim Kontakt-Entfernen). */
@@ -114,5 +141,5 @@ export function clearCallsSeenFor(contactId: string): void {
   const all = loadCallsSeen();
   if (!(contactId in all)) return;
   delete all[contactId];
-  localStorage.setItem(CALLS_SEEN_KEY, JSON.stringify(all));
+  try { localStorage.setItem(CALLS_SEEN_KEY, JSON.stringify(all)); } catch { /* Quota */ }
 }

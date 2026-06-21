@@ -920,8 +920,8 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
     <li
       role="button"
       tabIndex={0}
-      onClick={() => onOpenCallContact?.(c.contactId, c.contactName, c.contactAvatar)}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenCallContact?.(c.contactId, c.contactName, c.contactAvatar); } }}
+      onClick={() => onOpenCallContact?.(c.contactId, c.contactName, c.contactAvatar ?? "")}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenCallContact?.(c.contactId, c.contactName, c.contactAvatar ?? ""); } }}
       aria-label={t("menschen.openProfile", { name: c.contactName })}
       className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
     >

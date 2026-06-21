@@ -710,7 +710,6 @@ export default function ChatScreen({
       id: callMsg.id,
       contactId: chatId,
       contactName: chatName,
-      contactAvatar: chatAvatar ?? '',
       callType,
       direction,
       timestamp: ts,
