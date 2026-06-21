@@ -2904,6 +2904,7 @@
     "officialPrivacyS5Title": "5. Push-Benachrichtigungen",
     "officialPrivacyS5P1": "Damit du Nachrichten und Anrufe auch dann empfängst, wenn die App nicht geöffnet ist, nutzen wir auf Android Firebase Cloud Messaging (FCM, Google Ireland Limited). Auf anderen Plattformen (PWA im Browser) liefert der Browser die Benachrichtigungen direkt aus, ohne Drittanbieter-Dienst.",
     "officialPrivacyS5P2": "An diese Dienste werden ausschließlich die für die Zustellung notwendigen Metadaten übertragen (z. B. Geräte-Token, Zustell-Zeitstempel). Inhalte von Nachrichten oder Anrufen werden nicht übertragen.",
+    "officialPrivacyS5P3": "Deine Ruhezeiten und deine Zeitzone bleiben auf deinem Gerät — sie werden nicht an unseren Server oder an Google übertragen. Der Server löst die Benachrichtigung immer aus; dein Gerät entscheidet selbst, ob es während einer Ruhezeit still bleibt (Ton und Banner aus).",
     "officialPrivacyS6Title": "6. Cookies und lokaler Speicher",
     "officialPrivacyS6P1": "Aregoland nutzt ausschließlich technisch notwendigen lokalen Speicher (LocalStorage, IndexedDB, ggf. Cookies) zur Aufrechterhaltung der App-Funktion — z. B. zum Speichern deiner Schlüssel, deines Logins und deiner Einstellungen auf deinem eigenen Gerät.",
     "officialPrivacyS6P2": "Es findet kein Tracking, kein Profiling und keine Reichweitenmessung statt.",

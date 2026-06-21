@@ -15,7 +15,9 @@ const SIGNALING_BASE_URL =
 /**
  * 459f: Empfänger-Benachrichtigungs-Einstellungen, die der Server für den
  * ZUVERLÄSSIGEN (system-angezeigten) Nachrichten-Push braucht. Inhaltsfrei —
- * nur Schalter, Ruhezeit-Fenster (Uhrzeiten/Wochentage) und die Anzeige-Stufe.
+ * nur Schalter und die Anzeige-Stufe.
+ * 535l: Ruhezeiten/Zeitzone gehören NICHT mehr hierher — der Server kennt sie
+ * nicht (eiserne Regel), das Empfangsgerät unterdrückt eingehende Pushes lokal.
  */
 export interface PushPrefs {
   /** Nachrichten-Benachrichtigungen an (Master-Push UND Nachrichten an). */
@@ -24,10 +26,6 @@ export interface PushPrefs {
   sounds: boolean;
   /** Anzeige-Stufe: 'none' (generisch), 'sender' (Absender), 'full' (+Inhalt). */
   reveal: 'none' | 'sender' | 'full';
-  /** Scharfe Ruhezeit-Fenster [{start,end,days}] (eigen + Verwalter). */
-  quietWindows: { start: string; end: string; days: number[] }[];
-  /** Minuten ÖSTLICH von UTC (für die server-seitige Ruhezeit-Prüfung). */
-  tzOffset: number;
 }
 
 export async function registerPushToken(

@@ -12,7 +12,6 @@ import { registerPushToken, type PushPrefs } from '@/app/lib/signal/push-wakeup'
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { loadNotifSettings } from '@/app/lib/notif-settings';
 import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
-import { armedQuietWindows } from '@/app/lib/quiet-hours';
 import { isTauri } from '@/app/lib/tauri-bridge';
 
 /** Event, das eine erneute Push-Registrierung anstößt, wenn der Nutzer die
@@ -24,6 +23,9 @@ export const PUSH_PREFS_CHANGED_EVENT = 'aregoland-push-prefs-changed';
  * Push-Registrierung. Der Server braucht sie, weil der zuverlässige
  * Nachrichten-Push vom Android-System angezeigt wird (die App kann am
  * gesperrten Gerät nicht mehr selbst filtern). Inhaltsfrei.
+ * 535l: Ruhezeiten/Zeitzone NICHT mehr dabei — der Server kennt sie nicht
+ * (eiserne Regel); sie werden rein lokal auf dem Empfangsgerät durchgesetzt
+ * (Service Worker / native Hülle, gespiegelt über syncQuietHoursToBackground).
  */
 export function collectPushPrefs(): PushPrefs {
   const ns = loadNotifSettings();
@@ -34,9 +36,6 @@ export function collectPushPrefs(): PushPrefs {
     // 459h: WIRKSAME Stufe nach FSK-18-Gate — ein nicht-FSK-18-Konto meldet dem
     // Server immer „none", auch wenn lokal eine höhere Stufe gespeichert ist.
     reveal: effectiveChatPreviewLevel(),
-    quietWindows: armedQuietWindows(),
-    // getTimezoneOffset() ist Minuten HINTER UTC → negieren für „östlich von UTC".
-    tzOffset: -new Date().getTimezoneOffset(),
   };
 }
 
