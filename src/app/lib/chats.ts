@@ -291,9 +291,11 @@ export async function getRoomsWithPending(): Promise<string[]> {
 // (Datei über die ungeprüfte ECDH-Leitung blockiert). Ohne diese Queue ginge eine
 // vom Kind-Schutz blockierte Datei still verloren (kein Nachsenden, keine Anzeige).
 //
-// 454by: Speicher ist jetzt IndexedDB statt localStorage — eine Base64-Datei bis
-// 5 MB (~6,7 MB Text) sprengt sonst das localStorage-Kontingent und ging still
-// verloren. Die Funktionen sind dadurch async; die Queue-Semantik bleibt gleich.
+// 454by: Speicher ist jetzt IndexedDB statt localStorage — eine Base64-Datei
+// sprengt sonst das localStorage-Kontingent (~5 MB, geteilt mit dem ganzen
+// Verlauf) und ging still verloren. Seit 524ci gibt es keine feste Anhang-Grenze
+// mehr, IndexedDB fasst auch große Dateien. Die Funktionen sind dadurch async;
+// die Queue-Semantik bleibt gleich.
 
 export interface PendingFile {
   msgId: string;
@@ -332,9 +334,10 @@ export function loadPendingFiles(roomId: string): Promise<PendingFile[]> {
 
 /**
  * Legt eine Datei in die Wiederhol-Queue (454br/454by). Gibt true zurück, wenn das
- * Vormerken geklappt hat. Mit IndexedDB (454by) fasst der Speicher auch die größte
- * erlaubte Datei (5 MB) — ein false tritt nur noch bei echter Speicher-Erschöpfung
- * auf; dann bleibt es beim alten Verhalten (Datei-Bubble auf 'pending').
+ * Vormerken geklappt hat. Mit IndexedDB (454by) fasst der Speicher auch große
+ * Dateien (keine feste Grenze mehr seit 524ci) — ein false tritt nur noch bei
+ * echter Speicher-Erschöpfung auf; dann bleibt es beim alten Verhalten
+ * (Datei-Bubble auf 'pending').
  */
 export function savePendingFile(roomId: string, file: PendingFile): Promise<boolean> {
   return withFileQueueLock(roomId, async () => {

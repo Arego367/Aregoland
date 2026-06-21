@@ -1174,11 +1174,11 @@ export default function ChatScreen({
     if (!file) return;
     e.target.value = ''; // reset für erneute Auswahl
 
-    // Max 5 MB für P2P DataChannel
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Datei zu groß (max. 5 MB)');
-      return;
-    }
+    // 524ci: keine feste Größengrenze mehr — normale Anhänge zwischen Nutzern sind
+    // deren Sache. Die Datei reist gechunkt über den P2P-DataChannel (sendP2PFile),
+    // die Wiederhol-Queue liegt in IndexedDB (kein localStorage-Limit). Bis 536 den
+    // Direkt-Transfer fertig hat, fließen große Dateien noch durch den Server-Proxy
+    // — in der Testphase akzeptiert, der Direkt-Weg zieht nach.
 
     const reader = new FileReader();
     reader.onload = async () => {
