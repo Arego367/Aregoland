@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { ShieldCheck, Users, Camera, X, ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2 } from "lucide-react";
+import { ShieldCheck, Users, Camera, X, ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import QRCode from "react-qr-code";
 import {
@@ -22,6 +22,8 @@ import {
 } from "@/app/lib/device-pairing";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
+import PrivacyPolicy from "./PrivacyPolicy";
+import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-consent";
 
 /**
  * Zwei-Türen-Onboarding (Aufgabe 441h).
@@ -37,6 +39,12 @@ import NoticeBox from "./NoticeBox";
  * Wird in App.tsx VOR der App gerendert, solange ein Konto weder verifiziert noch
  * an einen Verwalter gekoppelt ist. `onComplete()` schließt das Onboarding, sobald
  * eine Tür durch ist.
+ *
+ * Datenschutz-Zustimmung (Aufgabe 535h, DSGVO-Befund 2): Bevor irgendeine Tür
+ * gewählt werden kann, muss der Nutzer (bzw. beim Kind das koppelnde Elternteil)
+ * die Datenschutzerklärung lesen können und aktiv bestätigen, dass er ihr zustimmt.
+ * Die Zustimmung wird rein lokal festgehalten (`privacy-consent.ts`), nie zum
+ * Server geschickt. Ist sie schon erteilt, wird das Tor übersprungen.
  */
 interface Props {
   onComplete: () => void;
@@ -50,6 +58,27 @@ const EUDI_LEVELS = [6, 12, 16, 18] as const;
 export default function OnboardingScreen({ onComplete }: Props) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>("choice");
+
+  // ── Datenschutz-Tor (535h) ───────────────────────────────────────────────────
+  // Vor der Tür-Wahl: Datenschutzerklärung lesbar + aktive Zustimmung. Liegt sie
+  // lokal schon vor, ist das Tor offen. Die Zustimmung verlässt das Gerät nie.
+  const [consentGiven, setConsentGiven] = useState(() => hasPrivacyConsent());
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [showPolicy, setShowPolicy] = useState(false);
+
+  const acceptConsent = useCallback(() => {
+    if (!consentChecked) return;
+    recordPrivacyConsent();
+    setConsentGiven(true);
+  }, [consentChecked]);
+
+  // Datenschutz-Overlay per Esc schließbar (Tastatur-Bedienung, EAA).
+  useEffect(() => {
+    if (!showPolicy) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowPolicy(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showPolicy]);
 
   // ── Tür A: EUDI ────────────────────────────────────────────────────────────
   const [eudiLevel, setEudiLevel] = useState<(typeof EUDI_LEVELS)[number]>(6);
@@ -222,8 +251,58 @@ export default function OnboardingScreen({ onComplete }: Props) {
             <p className="text-fg-muted text-sm leading-relaxed">{t("onboarding.welcomeBody")}</p>
           </div>
 
+          {/* ── Datenschutz-Tor: erst lesen + zustimmen, dann die Türen ── */}
+          {!consentGiven && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="shrink-0 w-11 h-11 rounded-xl bg-accent text-accent-fg flex items-center justify-center">
+                  <ShieldCheck size={22} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-fg">{t("onboarding.consentTitle")}</h2>
+                  <p className="text-sm text-fg-muted">{t("onboarding.consentSubtitle")}</p>
+                </div>
+              </div>
+
+              <NoticeBox tone="info">
+                <p>{t("onboarding.consentChildHint")}</p>
+              </NoticeBox>
+
+              <button
+                type="button"
+                onClick={() => setShowPolicy(true)}
+                className="w-full text-start flex items-center gap-3 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <ScrollText size={20} className="shrink-0 text-accent" aria-hidden="true" />
+                <span className="flex-1 font-medium text-fg">{t("onboarding.consentReadLink")}</span>
+                <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={consentChecked}
+                onClick={() => setConsentChecked((v) => !v)}
+                className="w-full text-start flex items-start gap-3 p-4 rounded-2xl bg-surface border border-line min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <span
+                  className={`shrink-0 mt-0.5 w-6 h-6 rounded-md border-2 flex items-center justify-center transition-colors ${
+                    consentChecked ? "bg-accent border-accent text-accent-fg" : "border-line bg-surface-2"
+                  }`}
+                >
+                  {consentChecked && <Check size={16} aria-hidden="true" />}
+                </span>
+                <span className="flex-1 text-sm text-fg leading-relaxed">{t("onboarding.consentCheckbox")}</span>
+              </button>
+
+              <Button block onClick={acceptConsent} disabled={!consentChecked}>
+                {t("onboarding.consentContinue")}
+              </Button>
+            </div>
+          )}
+
           {/* ── Wahl der zwei Türen ── */}
-          {mode === "choice" && (
+          {consentGiven && mode === "choice" && (
             <div className="space-y-3">
               <button
                 type="button"
@@ -431,6 +510,31 @@ export default function OnboardingScreen({ onComplete }: Props) {
 
         </div>
       </div>
+
+      {/* ── Datenschutzerklärung als Vollbild-Overlay (dunkel wie im Info-Bereich) ── */}
+      {showPolicy && (
+        <div
+          className="fixed inset-0 z-[60] bg-gray-900 text-white overflow-y-auto safe-edges"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("onboarding.policyTitle")}
+        >
+          <div className="sticky top-0 z-10 bg-gray-900/95 backdrop-blur border-b border-gray-700/50 flex items-center gap-3 px-4 py-3">
+            <button
+              type="button"
+              onClick={() => setShowPolicy(false)}
+              aria-label={t("common.back")}
+              className="p-2 rounded-full bg-black/40 text-white min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <ArrowLeft size={20} className="rtl-mirror" aria-hidden="true" />
+            </button>
+            <h2 className="font-bold text-base">{t("onboarding.policyTitle")}</h2>
+          </div>
+          <div className="mx-auto max-w-md px-4 py-4">
+            <PrivacyPolicy />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
