@@ -39,6 +39,52 @@ test.describe('Signal Protocol Integration', () => {
     expect(result.storeExists).toBe(true);
   });
 
+  test('Nebenläufige initializeSignal()-Aufrufe teilen EINE Identität (kein Race)', async ({ page }) => {
+    await page.goto('/');
+
+    const result = await page.evaluate(async () => {
+      // Frisches Gerät simulieren: Signal-Identitäts-DB vorher löschen, damit
+      // beide Aufrufe den „Neue Identität generieren"-Pfad treffen würden.
+      await new Promise<void>((resolve) => {
+        const req = indexedDB.deleteDatabase('aregoland-signal');
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      });
+
+      const mod = await import('/src/app/lib/signal/index.ts');
+
+      // Zwei Aufrufe gleichzeitig starten — vor dem Fix erzeugt jeder eine
+      // eigene registrationId + identityKeyPair (divergierende Identitäten).
+      const [a, b] = await Promise.all([
+        mod.initializeSignal(),
+        mod.initializeSignal(),
+      ]);
+
+      const bytesEqual = (x: ArrayBuffer, y: ArrayBuffer) => {
+        if (x.byteLength !== y.byteLength) return false;
+        const ax = new Uint8Array(x);
+        const ay = new Uint8Array(y);
+        for (let i = 0; i < ax.length; i++) if (ax[i] !== ay[i]) return false;
+        return true;
+      };
+
+      return {
+        sameRegId: a.registrationId === b.registrationId,
+        samePubKey: bytesEqual(a.identityKeyPair.pubKey, b.identityKeyPair.pubKey),
+        samePrivKey: bytesEqual(a.identityKeyPair.privKey, b.identityKeyPair.privKey),
+        sameStore: a.store === b.store,
+        regIdValid: typeof a.registrationId === 'number' && a.registrationId > 0,
+      };
+    });
+
+    expect(result.regIdValid).toBe(true);
+    expect(result.sameRegId).toBe(true);
+    expect(result.samePubKey).toBe(true);
+    expect(result.samePrivKey).toBe(true);
+    expect(result.sameStore).toBe(true);
+  });
+
   test('Session-Aufbau und Encrypt/Decrypt zwischen zwei Peers', async ({ page }) => {
     await page.goto('/');
 

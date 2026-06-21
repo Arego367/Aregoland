@@ -46,11 +46,43 @@ export interface SignalIdentity {
   store: SignalStore;
 }
 
+// Memoisierter In-Flight-/Ergebnis-Promise der Identitäts-Initialisierung.
+// Grund: initializeSignal() wird aus vielen Subsystemen nebenläufig aufgerufen
+// (WS-Inbox-Handler für space_sync_enc/space_sender_key_share, mehrere parallele
+// React-useEffects in SpacesScreen, sender-key-distribution, space-sync-crypto,
+// mls/*). Auf einem frischen Gerät (noch keine Identität in IndexedDB) durchläuft
+// JEDER dieser Aufrufe sonst den „Neue Identität generieren"-Pfad und erzeugt je
+// eigene registrationId + identityKeyPair — der zuletzt schreibende gewinnt in der
+// DB, die anderen Aufrufer halten aber bereits eine divergierende Identität in der
+// Hand (für MLS-Registrierung, Sender-Keys, Sessions). Ergebnis: kryptografisch
+// inkonsistente Identitäten. Da `await store.loadFromStorage()` ein Suspension-Punkt
+// ist, schützt das Generieren-und-Schreiben keine Atomarität — nur Memoisierung des
+// Promise serialisiert die Aufrufe auf EINE Identität.
+//
+// Modul-Level ist sicher: Jeder Identitäts-Wipe (manueller Reset, Auto-Reset bei
+// account_deleted, „Lokal löschen") ruft danach window.location.reload() (App.tsx,
+// account-deletion.ts) — der Reload setzt diesen Modul-Zustand zurück. Es gibt
+// keinen In-App-Identitätswechsel ohne Reload, daher kann der Memo nicht veralten.
+let identityPromise: Promise<SignalIdentity> | null = null;
+
 /**
  * Initialisiert Signal Protocol — lädt bestehende Identität aus IndexedDB
- * oder generiert eine neue.
+ * oder generiert eine neue. Memoisiert: alle (auch nebenläufigen) Aufrufe teilen
+ * sich EINE Identität (siehe `identityPromise`-Kommentar).
  */
-export async function initializeSignal(): Promise<SignalIdentity> {
+export function initializeSignal(): Promise<SignalIdentity> {
+  if (!identityPromise) {
+    identityPromise = doInitializeSignal().catch((err) => {
+      // Bei Fehler den Memo freigeben, damit ein späterer Aufruf erneut versucht
+      // (sonst klebte der Reject-Promise für die gesamte Sitzung fest).
+      identityPromise = null;
+      throw err;
+    });
+  }
+  return identityPromise;
+}
+
+async function doInitializeSignal(): Promise<SignalIdentity> {
   const store = new SignalStore();
 
   // Versuche bestehende Identität zu laden
