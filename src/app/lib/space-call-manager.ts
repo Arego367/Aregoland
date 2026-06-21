@@ -25,6 +25,7 @@
 
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers } from '@/app/lib/p2p-manager';
+import { LiveKitManager } from '@/app/lib/livekit-manager';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
 // Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
@@ -67,9 +68,22 @@ async function unsealCallSignal(keyBytes: Uint8Array, sealed: SealedCallSignal):
 // ── Typen ───────────────────────────────────────────────────────────────────
 
 export type SpaceCallState = 'idle' | 'joining' | 'active' | 'leaving';
-/** Reiner Mesh-Modus — frueherer SFU-Pfad (LiveKit) ist mit 25c entfernt. */
-export type SpaceCallMode = 'mesh';
+/**
+ * Medien-Transport des Calls (Aufgabe 529):
+ *  - `mesh`: heutiges 8er-WebRTC-Mesh (P2P, bis zur SFU-Schwelle)
+ *  - `sfu`:  Gruppen-Video ueber die SFU des EIGENEN Haus-Knotens (LiveKit),
+ *            ab Schwelle+1 Teilnehmern und nur wenn ein SFU-Knoten online ist.
+ * Der Modus ist eine reine Funktion von (sfuAvailable, sfuThreshold,
+ * Teilnehmerzahl) — alle Clients sehen dieselbe Teilnehmerliste vom Server und
+ * schalten darum konsistent zur selben Zeit um (kein Server-Schaltbefehl noetig).
+ */
+export type SpaceCallMode = 'mesh' | 'sfu';
 export type CallMediaType = 'audio' | 'video';
+
+/** Default-Schwelle, ab der (mit SFU-Knoten) auf die SFU gewechselt wird. */
+const DEFAULT_SFU_THRESHOLD = 6;
+/** Timeout fuer eine SFU-Token-Anfrage an den eigenen Knoten. */
+const SFU_TOKEN_TIMEOUT_MS = 10_000;
 
 export interface SpaceCallParticipant {
   deviceId: string;
@@ -177,6 +191,26 @@ export class SpaceCallManager {
   // Mesh-Modus
   private meshPeers = new Map<string, MeshPeer>();
 
+  // ── SFU-Modus (Aufgabe 529) ────────────────────────────────────────────────
+  /** Aktueller Medien-Transport. Startet immer als Mesh. */
+  private mode: SpaceCallMode = 'mesh';
+  /** SFU-Verbindung zur Knoten-SFU (nur im SFU-Modus belegt). */
+  private livekit: LiveKitManager | null = null;
+  /** Vom Server gemeldet: ist ein SFU-Knoten dieses Hauses online? */
+  private sfuAvailable = false;
+  /** Schwelle (Teilnehmerzahl), ab der auf die SFU gewechselt wird. */
+  private sfuThreshold = DEFAULT_SFU_THRESHOLD;
+  /** WebSocket-URL der Knoten-SFU (informativ; die echte URL kommt im Token). */
+  private sfuUrl: string | null = null;
+  /** Volle Teilnehmer-Menge inkl. uns selbst — Quelle fuer die Modus-Entscheidung. */
+  private participantIds = new Set<string>();
+  /** Im SFU-Modus: pro Teilnehmer der Kamera/Mic-Stream (deviceId→stream). */
+  private sfuRemoteStreams = new Map<string, MediaStream>();
+  /** Offene SFU-Token-Anfragen (requestId → Promise-Resolver). */
+  private sfuTokenWaiters = new Map<string, { resolve: (v: { url: string; token: string }) => void; reject: (e: Error) => void }>();
+  /** Schuetzt vor parallelen/ueberlappenden Moduswechseln. */
+  private sfuTransitioning = false;
+
   // Signaling-Reconnect (Server-Neustart überleben)
   private reconnecting = false;
   private reconnectAttempt = 0;
@@ -210,7 +244,7 @@ export class SpaceCallManager {
   // ── Getter ──────────────────────────────────────────────────────────────
 
   getState(): SpaceCallState { return this.state; }
-  getMode(): SpaceCallMode { return 'mesh'; }
+  getMode(): SpaceCallMode { return this.mode; }
   getModeratorId(): string | null { return this.moderatorId; }
   isModerator(): boolean { return this.myDeviceId != null && this.moderatorIds.has(this.myDeviceId); }
 
@@ -239,6 +273,17 @@ export class SpaceCallManager {
   }
 
   getParticipants(): SpaceCallParticipant[] {
+    if (this.mode === 'sfu') {
+      // Im SFU-Modus gibt es keine Mesh-PCs — die Teilnehmer-Liste kommt aus dem
+      // Server-Roster, die Streams vom LiveKitManager (deviceId = LiveKit-identity).
+      return Array.from(this.participantIds)
+        .filter(id => id !== this.myDeviceId)
+        .map(id => ({
+          deviceId: id,
+          stream: this.sfuRemoteStreams.get(id) ?? null,
+          screenStream: this.remoteScreenStreams.get(id) ?? null,
+        }));
+    }
     return Array.from(this.meshPeers.values()).map(p => ({
       deviceId: p.deviceId,
       stream: p.remoteStream.getTracks().length > 0 ? p.remoteStream : null,
@@ -352,7 +397,8 @@ export class SpaceCallManager {
       const myChannel = this.callChannelId();
       this.e2eeUnsubscribe = this.e2ee.subscribeKeyChanges((changedChannel) => {
         if (changedChannel != null && changedChannel !== myChannel) return;
-        void this.refreshAllPeerKeys();
+        if (this.mode === 'sfu') void this.refreshSfuKeys();
+        else void this.refreshAllPeerKeys();
         // 448bs: ein neu eingetroffener Sender-Key kann gepufferte, bisher nicht
         // entsiegelbare SDP/ICE-Pakete jetzt verwertbar machen.
         this.flushPendingSealedSignals();
@@ -510,6 +556,9 @@ export class SpaceCallManager {
       case 'space_call_screen_share':
         this.handleRemoteScreenShare(msg);
         break;
+      case 'space_call_sfu_token':
+        this.handleSfuToken(msg);
+        break;
       case 'space_call_error':
         console.error('[SpaceCallManager] Server-Fehler:', msg.error, msg.message);
         this.callbacks.onError(msg.message ?? msg.error);
@@ -524,6 +573,13 @@ export class SpaceCallManager {
     const participants: string[] = msg.participants ?? [];
     this.applyModerators(msg);
 
+    // 529: SFU-Eckdaten vom Server uebernehmen. `sfuAvailable` ist nur true, wenn
+    // ein SFU-Knoten DIESES Hauses online ist; die Schwelle gibt der Server vor.
+    this.participantIds = new Set(participants);
+    this.sfuAvailable = !!msg.sfuAvailable;
+    this.sfuThreshold = typeof msg.sfuThreshold === 'number' ? msg.sfuThreshold : DEFAULT_SFU_THRESHOLD;
+    this.sfuUrl = typeof msg.sfuUrl === 'string' ? msg.sfuUrl : null;
+
     this.setState('active');
 
     // Reconnect geglückt: wir sind wieder beim Signaling angemeldet.
@@ -536,23 +592,34 @@ export class SpaceCallManager {
 
     const others = participants.filter(p => p !== this.myDeviceId);
 
-    // Sender-Key an alle bestehenden Teilnehmer verteilen, bevor wir Mesh-PCs
-    // aufbauen — so kennen die Empfaenger unseren Key bei den ersten Frames.
+    // Sender-Key an alle bestehenden Teilnehmer verteilen — transport-unabhaengig.
+    // Im Mesh kennen die Empfaenger so unseren Key bei den ersten Frames; im SFU
+    // dient derselbe Per-Sender-Key als LiveKit-E2EE-Key (siehe refreshSfuKeys).
     if (this.e2ee && others.length > 0) {
       try { await this.e2ee.distribute(others); }
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung fehlgeschlagen', err); }
     }
 
-    // Mesh-Verbindungen aufbauen. Peers mit einer noch offenen (Neustart-
-    // überlebenden) Verbindung überspringen — sonst würden wir das laufende
-    // P2P-Mesh unnötig neu aushandeln. Für fehlende Peers gilt die
-    // deterministische Initiator-Regel (siehe `shouldInitiateTo`).
-    for (const peerId of others) {
-      if (this.meshPeers.has(peerId)) continue;
-      if (this.shouldInitiateTo(peerId)) await this.createMeshOffer(peerId);
+    // Mesh nur aufbauen, wenn wir (noch) NICHT in den SFU-Modus gehoeren — so
+    // bauen wir bei einem grossen Call nicht erst Mesh-PCs auf, die `reconcileMode`
+    // sofort wieder abreissen wuerde.
+    if (this.mode === 'mesh' && !this.desiredSfu()) {
+      // Mesh-Verbindungen aufbauen. Peers mit einer noch offenen (Neustart-
+      // überlebenden) Verbindung überspringen — sonst würden wir das laufende
+      // P2P-Mesh unnötig neu aushandeln. Für fehlende Peers gilt die
+      // deterministische Initiator-Regel (siehe `shouldInitiateTo`).
+      for (const peerId of others) {
+        if (this.meshPeers.has(peerId)) continue;
+        if (this.shouldInitiateTo(peerId)) await this.createMeshOffer(peerId);
+      }
+    } else if (this.mode === 'sfu') {
+      // Schon im SFU-Modus (z.B. nach Signaling-Reconnect): die LiveKit-Verbindung
+      // laeuft unabhaengig weiter — nur die Keys frisch ziehen.
+      void this.refreshSfuKeys();
     }
 
     this.emitParticipants();
+    this.reconcileMode();
   }
 
   /**
@@ -570,28 +637,39 @@ export class SpaceCallManager {
   private async handleParticipantJoined(msg: any) {
     const peerId = msg.deviceId as string;
 
+    if (peerId !== this.myDeviceId) this.participantIds.add(peerId);
+
     // Unseren Sender-Key an den Neuzugang verteilen, damit er unsere Frames
-    // ab dem ersten Moment dekodieren kann.
+    // ab dem ersten Moment dekodieren kann (Mesh wie SFU).
     if (this.e2ee && peerId !== this.myDeviceId) {
       try { await this.e2ee.distribute([peerId]); }
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung an Neu-Peer fehlgeschlagen', err); }
     }
 
-    // Mesh-Aufbau symmetrisch zur `handleJoined`-Regel: wenn unsere Arego-ID
-    // kleiner ist, bieten wir dem Neuzugang an; sonst warten wir auf dessen
-    // Offer (kommt über space_call_sdp). So entsteht pro Paar genau ein Offer.
-    if (peerId !== this.myDeviceId && !this.meshPeers.has(peerId) && this.shouldInitiateTo(peerId)) {
-      await this.createMeshOffer(peerId);
+    if (this.mode === 'mesh' && !this.desiredSfu()) {
+      // Mesh-Aufbau symmetrisch zur `handleJoined`-Regel: wenn unsere Arego-ID
+      // kleiner ist, bieten wir dem Neuzugang an; sonst warten wir auf dessen
+      // Offer (kommt über space_call_sdp). So entsteht pro Paar genau ein Offer.
+      if (peerId !== this.myDeviceId && !this.meshPeers.has(peerId) && this.shouldInitiateTo(peerId)) {
+        await this.createMeshOffer(peerId);
+      }
+    } else if (this.mode === 'sfu' && peerId !== this.myDeviceId) {
+      // Im SFU-Modus dem Neuzugang seinen empfangenen Sender-Key zuordnen, sobald
+      // er da ist (subscribeKeyChanges feuert ohnehin) — hier ein erster Versuch.
+      void this.refreshSfuKeys();
     }
 
     this.applyModerators(msg);
     this.emitParticipants();
+    this.reconcileMode();
   }
 
   // ── Teilnehmer verlassen ──────────────────────────────────────────────
 
   private async handleParticipantLeft(msg: any) {
     const peerId = msg.deviceId as string;
+
+    this.participantIds.delete(peerId);
 
     // Mesh-Peer aufraeumen
     const peer = this.meshPeers.get(peerId);
@@ -601,18 +679,234 @@ export class SpaceCallManager {
       this.meshPeers.delete(peerId);
     }
     this.remoteScreenStreams.delete(peerId);
+    this.sfuRemoteStreams.delete(peerId);
 
     // Forward Secrecy: eigenen Sender-Key rotieren + an verbleibende Teilnehmer
     // neu verteilen (analog zum Chat-Pfad, 1175c). Jedes Geraet rotiert seinen
-    // eigenen Call-Sender-Key — Haupt- wie Zweit-/Drittgeraet (Aufgabe 49).
+    // eigenen Call-Sender-Key — Haupt- wie Zweit-/Drittgeraet (Aufgabe 49). Greift
+    // in beiden Modi: im SFU schiebt refreshSfuKeys (ueber subscribeKeyChanges)
+    // den rotierten eigenen Key an LiveKit, der Ausgetretene kann ab dann auch
+    // ueber die SFU keine Frames mehr lesen.
     if (this.e2ee) {
-      const remaining = Array.from(this.meshPeers.keys());
+      const remaining = Array.from(this.participantIds).filter(id => id !== this.myDeviceId);
       try { await this.e2ee.rotateAndDistribute(remaining); }
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Rotation nach Leave fehlgeschlagen', err); }
     }
 
     this.applyModerators(msg);
     this.emitParticipants();
+    this.reconcileMode();
+  }
+
+  // ── SFU-Modus: Umschaltung Mesh ↔ SFU (Aufgabe 529) ──────────────────────
+
+  /**
+   * Soll der Call (mit der aktuellen Teilnehmerzahl) ueber die SFU laufen?
+   * Reine Funktion von (sfuAvailable, sfuThreshold, Teilnehmerzahl) — alle
+   * Clients rechnen dasselbe Ergebnis aus derselben Server-Teilnehmerliste und
+   * schalten darum konsistent. Bis einschliesslich der Schwelle bleibt es Mesh;
+   * ab Schwelle+1 (und nur mit online SFU-Knoten) geht es auf die SFU.
+   */
+  private desiredSfu(): boolean {
+    return this.sfuAvailable && this.participantIds.size > this.sfuThreshold;
+  }
+
+  /**
+   * Gleicht den tatsaechlichen Modus an den gewuenschten an. Wird nach jeder
+   * Roster-Aenderung (joined / participant_joined / participant_left) gerufen.
+   * Ueberlappende Wechsel sind durch `sfuTransitioning` ausgeschlossen.
+   */
+  private reconcileMode(): void {
+    if (this.state !== 'active' || this.sfuTransitioning) return;
+    const wantSfu = this.desiredSfu();
+    if (wantSfu && this.mode === 'mesh') void this.switchToSfu();
+    else if (!wantSfu && this.mode === 'sfu') void this.switchToMesh();
+  }
+
+  /**
+   * Mesh → SFU: Token vom eigenen Knoten holen, LiveKit verbinden, eigenen +
+   * bekannte Fremd-Sender-Keys setzen, lokale Tracks publishen, danach das Mesh
+   * abreissen. Schlaegt etwas fehl, bleiben wir im Mesh (Fallback).
+   */
+  private async switchToSfu(): Promise<void> {
+    if (this.mode === 'sfu' || this.sfuTransitioning || !this.spaceId) return;
+    this.sfuTransitioning = true;
+    let livekit: LiveKitManager | null = null;
+    try {
+      const { url, token } = await this.requestSfuToken();
+
+      livekit = new LiveKitManager({
+        onStatusChange: (status) => {
+          // SFU-Reconnect auf die bestehende „Verbindung wackelt"-Pille mappen.
+          if (status === 'reconnecting') this.callbacks.onReconnectingChange?.(true);
+          else if (status === 'connected') this.callbacks.onReconnectingChange?.(false);
+        },
+        onParticipantStream: (identity, stream) => {
+          if (stream) this.sfuRemoteStreams.set(identity, stream);
+          else this.sfuRemoteStreams.delete(identity);
+          this.emitParticipants();
+        },
+        onParticipantScreenShare: (identity, stream) => {
+          if (stream) this.remoteScreenStreams.set(identity, stream);
+          else this.remoteScreenStreams.delete(identity);
+          this.callbacks.onScreenShareChange(!!stream, identity);
+          this.emitParticipants();
+        },
+        onParticipantLeft: (identity) => {
+          this.sfuRemoteStreams.delete(identity);
+          this.emitParticipants();
+        },
+      });
+
+      await livekit.connect(url, token);
+
+      // Wurde der Call waehrend des Token-Holens/Connects beendet (leave/cleanup
+      // hat `this.livekit=null`/`mode='mesh'` schon gesetzt), die frisch
+      // verbundene SFU sofort wieder trennen — sonst bliebe eine besitzerlose
+      // LiveKit-Verbindung offen (Leak).
+      if (this.state !== 'active' || this.shuttingDown) {
+        try { livekit.disconnect(); } catch { /* ok */ }
+        return;
+      }
+
+      // Modus erst NACH erfolgreichem Connect umstellen — bis hierhin koennen wir
+      // sauber im Mesh bleiben, falls der Connect scheitert.
+      this.livekit = livekit;
+      this.mode = 'sfu';
+      this.remoteScreenStreams.clear(); // evtl. Mesh-Screen-Streams; SFU fuellt neu
+
+      // Eigener + bekannte Fremd-Sender-Keys an LiveKit (per-Teilnehmer-E2EE).
+      await this.refreshSfuKeys();
+
+      // Lokale Tracks publishen (derselbe Stream wie im Mesh).
+      const localStream = this.media.getStream();
+      if (localStream) await livekit.publishTracks(localStream);
+
+      // Eigenen Screen-Share, falls aktiv, in die SFU mitnehmen.
+      if (this.screenSharing && this.screenStream) {
+        const screenTrack = this.screenStream.getVideoTracks()[0];
+        if (screenTrack) { try { await livekit.publishScreenTrack(screenTrack); } catch { /* ok */ } }
+      }
+
+      // Mesh abreissen — ab jetzt laeuft Medien ueber die SFU.
+      this.teardownMesh();
+
+      console.log('[SpaceCallManager] Modus → SFU (Teilnehmer:', this.participantIds.size, ')');
+      this.emitParticipants();
+    } catch (err) {
+      console.warn('[SpaceCallManager] SFU-Wechsel fehlgeschlagen — bleibe Mesh:', err);
+      // Teil-Verbindung sauber abbauen, im Mesh bleiben.
+      try { livekit?.disconnect(); } catch { /* ok */ }
+      if (this.livekit === livekit) this.livekit = null;
+      if (this.mode === 'sfu') this.mode = 'mesh';
+    } finally {
+      this.sfuTransitioning = false;
+      // Hat sich das Roster waehrend des Wechsels geaendert, jetzt nachziehen.
+      this.reconcileMode();
+    }
+  }
+
+  /**
+   * SFU → Mesh: LiveKit trennen und das 8er-Mesh zu den verbliebenen Teilnehmern
+   * neu aufbauen (deterministische Initiator-Regel). Greift, wenn die
+   * Teilnehmerzahl wieder auf/unter die Schwelle faellt.
+   */
+  private async switchToMesh(): Promise<void> {
+    if (this.mode === 'mesh' || this.sfuTransitioning) return;
+    this.sfuTransitioning = true;
+    try {
+      try { this.livekit?.disconnect(); } catch { /* ok */ }
+      this.livekit = null;
+      this.sfuRemoteStreams.clear();
+      // SFU-Remote-Screen-Streams verwerfen — ihre Tracks sind mit dem Disconnect
+      // tot; das Mesh fuellt `remoteScreenStreams` bei Bedarf neu (sonst bliebe
+      // ein eingefrorenes Screen-Bild stehen).
+      this.remoteScreenStreams.clear();
+      this.mode = 'mesh';
+
+      const others = Array.from(this.participantIds).filter(id => id !== this.myDeviceId);
+      if (this.e2ee && others.length > 0) {
+        try { await this.e2ee.distribute(others); }
+        catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung (SFU→Mesh) fehlgeschlagen', err); }
+      }
+      for (const peerId of others) {
+        if (this.meshPeers.has(peerId)) continue;
+        if (this.shouldInitiateTo(peerId)) await this.createMeshOffer(peerId);
+      }
+
+      console.log('[SpaceCallManager] Modus → Mesh (Teilnehmer:', this.participantIds.size, ')');
+      this.emitParticipants();
+    } finally {
+      this.sfuTransitioning = false;
+      this.reconcileMode();
+    }
+  }
+
+  /**
+   * Schiebt den eigenen + alle bekannten Fremd-Sender-Keys an die LiveKit-E2EE.
+   * Eigener Key unter unserer deviceId (= Verschluesselung), Fremd-Keys unter der
+   * jeweiligen deviceId (= Entschluesselung). Idempotent; wird beim Wechsel, bei
+   * neuen Teilnehmern und bei jedem Key-Wechsel (subscribeKeyChanges) gerufen.
+   */
+  private async refreshSfuKeys(): Promise<void> {
+    if (this.mode !== 'sfu' || !this.livekit || !this.e2ee || !this.myDeviceId) return;
+    const ownKey = await this.e2ee.loadOwnKey().catch(() => null);
+    if (ownKey) {
+      try { await this.livekit.setParticipantKey(this.myDeviceId, ownKey); } catch { /* ok */ }
+    }
+    for (const peerId of this.participantIds) {
+      if (peerId === this.myDeviceId) continue;
+      const peerKey = await this.e2ee.loadPeerKey(peerId).catch(() => null);
+      if (peerKey) {
+        try { await this.livekit.setParticipantKey(peerId, peerKey); } catch { /* ok */ }
+      }
+    }
+  }
+
+  /**
+   * SFU-Token beim eigenen Knoten anfragen (ueber den Signaling-Server, der die
+   * Anfrage an die Haus-Knoten relayt und die `identity` server-seitig stempelt).
+   * Loest mit `{url, token}` oder verwirft bei Absage/Timeout.
+   */
+  private requestSfuToken(): Promise<{ url: string; token: string }> {
+    return new Promise((resolve, reject) => {
+      const requestId = `sfu-${this.myDeviceId ?? 'x'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const timer = setTimeout(() => {
+        this.sfuTokenWaiters.delete(requestId);
+        reject(new Error('SFU-Token Timeout'));
+      }, SFU_TOKEN_TIMEOUT_MS);
+      this.sfuTokenWaiters.set(requestId, {
+        resolve: (v) => { clearTimeout(timer); resolve(v); },
+        reject: (e) => { clearTimeout(timer); reject(e); },
+      });
+      this.wsSend({ type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId });
+    });
+  }
+
+  /** Antwort auf eine SFU-Token-Anfrage einsortieren (url+token oder Absage). */
+  private handleSfuToken(msg: any): void {
+    const requestId = msg.requestId != null ? String(msg.requestId) : '';
+    const waiter = this.sfuTokenWaiters.get(requestId);
+    if (!waiter) return; // unbekannt / abgelaufen
+    this.sfuTokenWaiters.delete(requestId);
+    if (msg.error) { waiter.reject(new Error(String(msg.error))); return; }
+    if (typeof msg.url !== 'string' || typeof msg.token !== 'string') {
+      waiter.reject(new Error('SFU-Token unvollstaendig'));
+      return;
+    }
+    waiter.resolve({ url: msg.url, token: msg.token });
+  }
+
+  /** Alle Mesh-PCs schliessen + Worker beenden (beim Wechsel auf SFU). */
+  private teardownMesh(): void {
+    for (const peer of this.meshPeers.values()) {
+      this.terminatePeerWorkers(peer);
+      peer.pc.onconnectionstatechange = null;
+      peer.pc.onicecandidate = null;
+      peer.pc.ontrack = null;
+      try { peer.pc.close(); } catch { /* ok */ }
+    }
+    this.meshPeers.clear();
   }
 
   // ── Mesh: SDP Handling ────────────────────────────────────────────────
@@ -669,6 +963,15 @@ export class SpaceCallManager {
     const sdp = resolved.text;
 
     if (sdpType === 'offer') {
+      // 529: Im stabilen SFU-Modus entstehen ohnehin keine Offers (handleJoined/
+      // handleParticipantJoined bauen dann kein Mesh auf). Ein verspaeteter Offer
+      // ueber die Wechsel-Grenze baut hoechstens eine halb-offene Mesh-PC, deren
+      // Gegenseite die Answer ignoriert — sie laeuft in `failed` und raeumt sich
+      // ueber `onconnectionstatechange` selbst ab. Darum KEIN harter Guard hier:
+      // beim Herunterstufen (SFU→Mesh) muss der Offer durchkommen, sonst bliebe
+      // ein Paar ohne Verbindung haengen (Initiator-Regel verteilt die Offers nur
+      // einseitig).
+
       // Incoming Offer — erstelle Answer
       const iceServers = await buildIceServers();
       const pc = new RTCPeerConnection({ iceServers });
@@ -999,11 +1302,16 @@ export class SpaceCallManager {
     const newTrack = await this.media.switchCamera();
     if (!newTrack) return;
 
-    // Track bei allen Mesh-Peers ersetzen
-    for (const [, peer] of this.meshPeers) {
-      const sender = peer.pc.getSenders().find(s => s.track?.kind === 'video');
-      if (sender) {
-        await sender.replaceTrack(newTrack);
+    if (this.mode === 'sfu' && this.livekit) {
+      // Im SFU-Modus den Kamera-Track in der LiveKit-Publication tauschen.
+      await this.livekit.replaceCameraTrack(newTrack);
+    } else {
+      // Track bei allen Mesh-Peers ersetzen
+      for (const [, peer] of this.meshPeers) {
+        const sender = peer.pc.getSenders().find(s => s.track?.kind === 'video');
+        if (sender) {
+          await sender.replaceTrack(newTrack);
+        }
       }
     }
 
@@ -1056,8 +1364,12 @@ export class SpaceCallManager {
       };
       document.addEventListener('visibilitychange', this.visibilityHandler);
 
-      // Track an alle Mesh-Peers senden
-      await this.addScreenTrackToMesh(screenTrack);
+      // Track verbreiten — im SFU-Modus ueber die SFU publishen, sonst ans Mesh.
+      if (this.mode === 'sfu' && this.livekit) {
+        await this.livekit.publishScreenTrack(screenTrack);
+      } else {
+        await this.addScreenTrackToMesh(screenTrack);
+      }
 
       // Allen Peers mitteilen dass Screen geteilt wird
       this.wsSend({
@@ -1096,8 +1408,12 @@ export class SpaceCallManager {
       this.screenStream.getTracks().forEach(t => t.stop());
     }
 
-    // Track von Mesh-Peers entfernen
-    this.removeScreenTrackFromMesh();
+    // Track entfernen — SFU-Publication aufloesen bzw. von den Mesh-Peers nehmen.
+    if (this.mode === 'sfu' && this.livekit) {
+      void this.livekit.unpublishScreenTrack();
+    } else {
+      this.removeScreenTrackFromMesh();
+    }
 
     // Allen Peers mitteilen
     this.wsSend({
@@ -1191,6 +1507,23 @@ export class SpaceCallManager {
       peer.pc.close();
     }
     this.meshPeers.clear();
+
+    // SFU aufraeumen (Aufgabe 529)
+    if (this.livekit) {
+      try { this.livekit.disconnect(); } catch { /* ok */ }
+      this.livekit = null;
+    }
+    this.sfuRemoteStreams.clear();
+    for (const waiter of this.sfuTokenWaiters.values()) {
+      try { waiter.reject(new Error('Call beendet')); } catch { /* ok */ }
+    }
+    this.sfuTokenWaiters.clear();
+    this.sfuTransitioning = false;
+    this.mode = 'mesh';
+    this.sfuAvailable = false;
+    this.sfuThreshold = DEFAULT_SFU_THRESHOLD;
+    this.sfuUrl = null;
+    this.participantIds.clear();
 
     // E2EE Subscription aufloesen
     if (this.e2eeUnsubscribe) {

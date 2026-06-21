@@ -1,15 +1,25 @@
 /**
- * LiveKit-Manager — Self-Hosted SFU Verbindung
+ * LiveKit-Manager — Self-Hosted SFU Verbindung (Gruppen-Video, Aufgabe 529)
  *
- * Verwaltet eine LiveKit Room-Verbindung mit E2E-Verschluesselung.
- * Der SFU-Node sieht nur verschluesselten Ciphertext (Insertable Streams / E2EE).
+ * Verwaltet eine LiveKit Room-Verbindung mit Ende-zu-Ende-Verschluesselung.
+ * Der SFU-Container (auf dem EIGENEN Haus-Knoten, Card 6.73) sieht nur
+ * verschluesselten Ciphertext — die Frame-Keys verlassen die Geraete nie.
+ *
+ * E2EE-Modell (passt 1:1 zum Mesh, Card 6.24):
+ *   Jedes Geraet hat seinen EIGENEN Call-Sender-Key (32 Byte). Es verschluesselt
+ *   seine ausgehenden Frames mit diesem Key; jeder Empfaenger entschluesselt die
+ *   Frames eines Senders mit DESSEN Sender-Key (per P2P verteilt, 6.24). LiveKit
+ *   unterstuetzt genau das ueber `sharedKey:false` — ein Schluessel pro
+ *   Teilnehmer-Identitaet. Wir setzen darum KEINEN gemeinsamen Room-Key, sondern
+ *   reichen die bestehenden Per-Sender-Keys durch (`setParticipantKey`). Die
+ *   Teilnehmer-Identitaet ist die deviceId (= LiveKit `identity` = Token-`sub`).
  *
  * Ablauf:
- *  1. Room-Connect zur Node-URL mit Token
- *  2. E2EE aktivieren (LiveKit Built-in E2EE mit SharedKey)
- *  3. Lokale Tracks publishen (Audio/Video)
- *  4. Remote-Tracks subscriben → MediaStream fuer CallOverlay
- *  5. Disconnect + Cleanup
+ *   1. Room-Connect zur Knoten-SFU-URL mit Token (vom eigenen Knoten ausgestellt)
+ *   2. E2EE aktivieren, eigenen + bekannte Fremd-Sender-Keys setzen
+ *   3. Lokale Tracks publishen (Audio/Video, optional Screen-Share)
+ *   4. Remote-Tracks pro Teilnehmer als MediaStream abbilden (deviceId→stream)
+ *   5. Disconnect + Cleanup
  */
 
 import {
@@ -18,11 +28,14 @@ import {
   Track,
   VideoPresets,
   ConnectionState,
-  ExternalE2EEKeyProvider,
-  E2EEOptions,
+  BaseKeyProvider,
+  type E2EEOptions,
+  type RemoteTrack,
   type RemoteTrackPublication,
   type RemoteParticipant,
+  type Participant,
   type LocalTrackPublication,
+  type LocalTrack,
 } from 'livekit-client';
 
 export type LiveKitStatus =
@@ -32,17 +45,69 @@ export type LiveKitStatus =
   | 'reconnecting'
   | 'error';
 
+/**
+ * Per-Teilnehmer-KeyProvider. Anders als der eingebaute
+ * `ExternalE2EEKeyProvider` (ein gemeinsamer Schluessel fuer alle) setzt diese
+ * Variante einen festen 256-Bit-Schluessel PRO Teilnehmer-Identitaet — passend
+ * zum Per-Sender-Key-Modell des Mesh.
+ *
+ * Optionen:
+ *  - `sharedKey:false`        → der Worker fuehrt einen Key pro Identitaet
+ *  - `keySize:256`            → AES-GCM-256 (wie der Mesh-Pfad)
+ *  - `ratchetWindowSize:0`    → kein automatisches Weiter-Ratcheten des Keys;
+ *                               unsere Keys sind fest und werden bei Leave
+ *                               bewusst rotiert + neu verteilt (Forward Secrecy)
+ *  - `failureTolerance:-1`    → ein voruebergehend noch fehlender Fremd-Key
+ *                               markiert den Key nicht dauerhaft als ungueltig
+ *
+ * Die rohen 32 Byte werden als HKDF-Key-Material importiert; LiveKit leitet mit
+ * festem Salt deterministisch denselben AES-GCM-Key auf Sende- und Empfangsseite
+ * ab. Damit reicht es, beidseitig dieselben 32 Byte zu kennen.
+ */
+class PerParticipantKeyProvider extends BaseKeyProvider {
+  constructor() {
+    super({
+      sharedKey: false,
+      keySize: 256,
+      ratchetWindowSize: 0,
+      failureTolerance: -1,
+    });
+  }
+
+  /** Setzt den Frame-Key fuer eine Teilnehmer-Identitaet (deviceId). */
+  async setKeyForParticipant(identity: string, keyBytes: Uint8Array): Promise<void> {
+    const material = await crypto.subtle.importKey(
+      'raw',
+      keyBytes as unknown as ArrayBuffer,
+      'HKDF',
+      false,
+      ['deriveBits', 'deriveKey'],
+    );
+    // protected — aus der Subklasse erlaubt. Loest das SetKey-Event aus, das der
+    // E2EEManager an den Worker weiterreicht (eigener Key = Publisher, sobald die
+    // Identitaet der lokalen entspricht; sonst Empfaenger-Key).
+    this.onSetEncryptionKey(material, identity, 0);
+  }
+}
+
 export interface LiveKitCallbacks {
   onStatusChange: (status: LiveKitStatus, error?: string) => void;
-  onRemoteStream: (stream: MediaStream) => void;
-  onRemoteStreamRemoved: () => void;
+  /** Kamera/Mikrofon-Stream eines Remote-Teilnehmers (null = entfernt). */
+  onParticipantStream: (identity: string, stream: MediaStream | null) => void;
+  /** Screen-Share-Stream eines Remote-Teilnehmers (null = beendet). */
+  onParticipantScreenShare: (identity: string, stream: MediaStream | null) => void;
+  /** Teilnehmer hat die SFU verlassen. */
+  onParticipantLeft: (identity: string) => void;
 }
 
 export class LiveKitManager {
   private room: Room | null = null;
+  private keyProvider: PerParticipantKeyProvider | null = null;
   private callbacks: LiveKitCallbacks;
-  private remoteStream: MediaStream | null = null;
   private status: LiveKitStatus = 'disconnected';
+  private streams = new Map<string, MediaStream>();        // identity → Kamera/Mic
+  private screenStreams = new Map<string, MediaStream>();  // identity → Screen
+  private screenPublication: LocalTrackPublication | null = null;
 
   constructor(callbacks: LiveKitCallbacks) {
     this.callbacks = callbacks;
@@ -52,32 +117,21 @@ export class LiveKitManager {
     return this.status;
   }
 
-  getRemoteStream(): MediaStream | null {
-    return this.remoteStream;
+  isConnected(): boolean {
+    return this.room?.state === ConnectionState.Connected;
   }
 
   /**
-   * Verbindung zum LiveKit-Node herstellen.
-   *
-   * @param nodeUrl  WebSocket-URL des LiveKit-Nodes (z.B. wss://livekit.example.com)
-   * @param token    JWT-Token fuer Authentifizierung (vom Signaling-Server generiert)
-   * @param e2eeKey  Shared Key fuer E2E-Verschluesselung (aus bestehendem ECDH-Key)
+   * Verbindung zur Knoten-SFU herstellen. Keys werden danach ueber
+   * `setParticipantKey` gesetzt (eigener + Fremd-Sender-Keys).
    */
-  async connect(
-    nodeUrl: string,
-    token: string,
-    e2eeKey: Uint8Array,
-  ): Promise<void> {
-    if (this.room) {
-      this.disconnect();
-    }
-
+  async connect(url: string, token: string): Promise<void> {
+    if (this.room) this.disconnect();
     this.setStatus('connecting');
 
     try {
-      // E2EE Setup mit SharedKey
-      const keyProvider = new ExternalE2EEKeyProvider();
-      keyProvider.setKey(e2eeKey as unknown as ArrayBuffer);
+      const keyProvider = new PerParticipantKeyProvider();
+      this.keyProvider = keyProvider;
 
       const e2eeOptions: E2EEOptions = {
         keyProvider,
@@ -96,48 +150,26 @@ export class LiveKitManager {
         e2ee: e2eeOptions,
       });
 
-      // Event-Handler
-      room.on(RoomEvent.Connected, () => {
-        this.setStatus('connected');
-      });
-
-      room.on(RoomEvent.Reconnecting, () => {
-        this.setStatus('reconnecting');
-      });
-
-      room.on(RoomEvent.Reconnected, () => {
-        this.setStatus('connected');
-      });
-
+      room.on(RoomEvent.Connected, () => this.setStatus('connected'));
+      room.on(RoomEvent.Reconnecting, () => this.setStatus('reconnecting'));
+      room.on(RoomEvent.Reconnected, () => this.setStatus('connected'));
       room.on(RoomEvent.Disconnected, () => {
-        this.cleanupRemoteStream();
+        this.clearAllStreams();
         this.setStatus('disconnected');
       });
-
-      room.on(
-        RoomEvent.TrackSubscribed,
-        (track, _pub: RemoteTrackPublication, _participant: RemoteParticipant) => {
-          this.handleTrackSubscribed(track);
-        },
+      room.on(RoomEvent.TrackSubscribed, (track, pub, participant) =>
+        this.handleTrackSubscribed(track, pub, participant),
+      );
+      room.on(RoomEvent.TrackUnsubscribed, (track, pub, participant) =>
+        this.handleTrackUnsubscribed(track, pub, participant),
+      );
+      room.on(RoomEvent.ParticipantDisconnected, (participant) =>
+        this.handleParticipantDisconnected(participant),
       );
 
-      room.on(
-        RoomEvent.TrackUnsubscribed,
-        (track, _pub: RemoteTrackPublication, _participant: RemoteParticipant) => {
-          this.handleTrackUnsubscribed(track);
-        },
-      );
-
-      room.on(RoomEvent.ConnectionQualityChanged, (_quality, participant) => {
-        if (participant.isLocal) return;
-        // Koennte spaeter fuer UI-Indikator genutzt werden
-      });
-
-      // Verbinden
-      await room.connect(nodeUrl, token);
+      await room.connect(url, token);
       this.room = room;
 
-      // E2EE aktivieren
       await room.setE2EEEnabled(true);
     } catch (err) {
       this.setStatus('error', err instanceof Error ? err.message : 'Verbindungsfehler');
@@ -146,22 +178,25 @@ export class LiveKitManager {
   }
 
   /**
-   * Lokale Audio/Video-Tracks publishen.
-   * Nutzt den bestehenden MediaStream vom MediaStreamManager.
+   * Frame-Key fuer eine Teilnehmer-Identitaet setzen. Eigene deviceId → eigener
+   * Sender-Key (Verschluesselung); Fremd-deviceId → empfangener Sender-Key
+   * (Entschluesselung). Mehrfach aufrufbar (Schluessel-Rotation nach Leave).
    */
+  async setParticipantKey(identity: string, keyBytes: Uint8Array): Promise<void> {
+    if (!this.keyProvider) return;
+    await this.keyProvider.setKeyForParticipant(identity, keyBytes);
+  }
+
+  /** Lokale Audio/Video-Tracks publishen (gemeinsamer Stream wie im Mesh). */
   async publishTracks(localStream: MediaStream): Promise<void> {
     if (!this.room || this.room.state !== ConnectionState.Connected) return;
 
-    const audioTracks = localStream.getAudioTracks();
-    const videoTracks = localStream.getVideoTracks();
-
-    for (const track of audioTracks) {
+    for (const track of localStream.getAudioTracks()) {
       await this.room.localParticipant.publishTrack(track, {
         source: Track.Source.Microphone,
       });
     }
-
-    for (const track of videoTracks) {
+    for (const track of localStream.getVideoTracks()) {
       await this.room.localParticipant.publishTrack(track, {
         source: Track.Source.Camera,
         videoEncoding: VideoPresets.h720.encoding,
@@ -169,51 +204,45 @@ export class LiveKitManager {
     }
   }
 
-  /**
-   * Einzelnen lokalen Track unpublishen (fuer Mic/Camera Toggle).
-   */
-  async unpublishTrack(track: MediaStreamTrack): Promise<void> {
-    if (!this.room) return;
+  /** Screen-Share-Track als eigene Quelle publishen. */
+  async publishScreenTrack(track: MediaStreamTrack): Promise<void> {
+    if (!this.room || this.room.state !== ConnectionState.Connected) return;
+    this.screenPublication = await this.room.localParticipant.publishTrack(track, {
+      source: Track.Source.ScreenShare,
+    });
+  }
 
-    const publications = this.room.localParticipant.trackPublications;
-    for (const [, pub] of publications) {
-      if ((pub as LocalTrackPublication).track?.mediaStreamTrack === track) {
-        await this.room.localParticipant.unpublishTrack(track);
-        break;
+  /** Screen-Share-Track wieder entfernen. */
+  async unpublishScreenTrack(): Promise<void> {
+    if (!this.room || !this.screenPublication) return;
+    const mediaTrack = this.screenPublication.track?.mediaStreamTrack;
+    if (mediaTrack) {
+      try { await this.room.localParticipant.unpublishTrack(mediaTrack); } catch { /* ok */ }
+    }
+    this.screenPublication = null;
+  }
+
+  /** Kamera-Track tauschen (Kamera-Wechsel) ohne Renegotiation-Bruch. */
+  async replaceCameraTrack(newTrack: MediaStreamTrack): Promise<void> {
+    if (!this.room) return;
+    for (const [, pub] of this.room.localParticipant.trackPublications) {
+      if (pub.source === Track.Source.Camera && pub.track) {
+        await (pub.track as LocalTrack).replaceTrack(newTrack);
+        return;
       }
     }
   }
 
-  /**
-   * Mic stumm schalten / aktivieren.
-   */
-  async setMicEnabled(enabled: boolean): Promise<void> {
-    if (!this.room) return;
-    await this.room.localParticipant.setMicrophoneEnabled(enabled);
-  }
-
-  /**
-   * Kamera an/aus.
-   */
-  async setCameraEnabled(enabled: boolean): Promise<void> {
-    if (!this.room) return;
-    await this.room.localParticipant.setCameraEnabled(enabled);
-  }
-
-  /**
-   * Verbindung sauber trennen.
-   */
+  /** Verbindung sauber trennen. */
   disconnect(): void {
     if (this.room) {
-      this.room.disconnect();
+      try { this.room.disconnect(); } catch { /* ok */ }
       this.room = null;
     }
-    this.cleanupRemoteStream();
+    this.keyProvider = null;
+    this.screenPublication = null;
+    this.clearAllStreams();
     this.setStatus('disconnected');
-  }
-
-  isConnected(): boolean {
-    return this.room?.state === ConnectionState.Connected;
   }
 
   // ── Privat ──────────────────────────────────────────────────────────────────
@@ -223,36 +252,70 @@ export class LiveKitManager {
     this.callbacks.onStatusChange(status, error);
   }
 
-  private handleTrackSubscribed(track: Track) {
+  private handleTrackSubscribed(
+    track: RemoteTrack,
+    pub: RemoteTrackPublication,
+    participant: RemoteParticipant,
+  ) {
+    const identity = participant.identity;
     const mediaTrack = track.mediaStreamTrack;
     if (!mediaTrack) return;
 
-    if (!this.remoteStream) {
-      this.remoteStream = new MediaStream();
+    // Screen-Share ist eine eigene Quelle (kein „zweiter Video-Track"-Rateschritt
+    // wie im Mesh — die SFU liefert die Source explizit).
+    if (pub.source === Track.Source.ScreenShare) {
+      const stream = new MediaStream([mediaTrack]);
+      this.screenStreams.set(identity, stream);
+      this.callbacks.onParticipantScreenShare(identity, stream);
+      return;
     }
 
-    this.remoteStream.addTrack(mediaTrack);
-    this.callbacks.onRemoteStream(this.remoteStream);
+    let stream = this.streams.get(identity);
+    if (!stream) stream = new MediaStream();
+    stream.addTrack(mediaTrack);
+    // Neuen Stream erzeugen, damit React/Overlay re-rendert.
+    const fresh = new MediaStream(stream.getTracks());
+    this.streams.set(identity, fresh);
+    this.callbacks.onParticipantStream(identity, fresh);
   }
 
-  private handleTrackUnsubscribed(track: Track) {
-    if (!this.remoteStream) return;
-
+  private handleTrackUnsubscribed(
+    track: RemoteTrack,
+    pub: RemoteTrackPublication,
+    participant: RemoteParticipant,
+  ) {
+    const identity = participant.identity;
     const mediaTrack = track.mediaStreamTrack;
-    if (mediaTrack) {
-      this.remoteStream.removeTrack(mediaTrack);
+
+    if (pub.source === Track.Source.ScreenShare) {
+      this.screenStreams.delete(identity);
+      this.callbacks.onParticipantScreenShare(identity, null);
+      return;
     }
 
-    // Wenn keine Tracks mehr, Stream entfernen
-    if (this.remoteStream.getTracks().length === 0) {
-      this.cleanupRemoteStream();
+    const stream = this.streams.get(identity);
+    if (!stream) return;
+    if (mediaTrack) stream.removeTrack(mediaTrack);
+
+    if (stream.getTracks().length === 0) {
+      this.streams.delete(identity);
+      this.callbacks.onParticipantStream(identity, null);
+    } else {
+      const fresh = new MediaStream(stream.getTracks());
+      this.streams.set(identity, fresh);
+      this.callbacks.onParticipantStream(identity, fresh);
     }
   }
 
-  private cleanupRemoteStream() {
-    if (this.remoteStream) {
-      this.remoteStream = null;
-      this.callbacks.onRemoteStreamRemoved();
-    }
+  private handleParticipantDisconnected(participant: Participant) {
+    const identity = participant.identity;
+    this.streams.delete(identity);
+    this.screenStreams.delete(identity);
+    this.callbacks.onParticipantLeft(identity);
+  }
+
+  private clearAllStreams() {
+    this.streams.clear();
+    this.screenStreams.clear();
   }
 }
