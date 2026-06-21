@@ -6,7 +6,7 @@ Stand: 14.06.2026
 
 Die Wolke ist dein Daten-Zuhause. Hier liegen Fotos, Videos, Dokumente, Akten — alles was du in Aregoland speicherst. Du entscheidest selbst, wo deine Sachen physisch liegen: auf deinem PC zuhause, auf einem Heim-Server, in einer eigenen Cloud wie NextCloud, oder gemischt. **Aregoland verkauft und vermietet selbst keinen Speicher** — wir verbinden dich nur mit dem Speicher, den du schon hast oder selbst anbindest. Egal wo er liegt.
 
-Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) liegt **nicht** hier in der Wolke, sondern unter Mein Konto → Einstellungen → Privatsphäre & Sicherheit → „Backup & Wiederherstellung". Die Wolke ist für deine Dateien da.
+Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) machst du in den **Wolke-Einstellungen** unter „Backup & Wiederherstellung" (Mein Konto → Einstellungen → Wolke) — es gehört thematisch hierher, denn es geht ums Sichern und Zurückholen deiner Daten. Der Wolke-Hauptbereich selbst ist für deine Dateien da.
 
 ## Was kann ich damit machen?
 
@@ -14,7 +14,6 @@ Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) liegt **nicht** h
 * **Wählen wo gespeichert wird** — pro Hauptordner einer oder mehrere Speicher gleichzeitig
 * **Schlagwörter** an Dateien hängen und danach filtern
 * **Anzeige-Modus pro Ordner** — Liste, Galerie oder Video-Galerie
-* **Direkt-Download-Link** erstellen — jemand ohne Aregoland-Konto lädt eine Datei herunter
 * **Lösch-Datum** an Dateien setzen — als Erinnerung für Aufbewahrungsfristen
 * **Foto-Backup vom Handy** einschalten — neue Aufnahmen landen automatisch in der Wolke
 * **Papierkorb** verwalten — gelöschte Dateien zurückholen oder endgültig wegräumen
@@ -27,7 +26,7 @@ Tipp im Dashboard auf die Wolke-Kachel (Wolken-Symbol, türkis). Beim ersten Mal
 
 * **Eigener PC** — die App zeigt dir Knöpfe für **Windows** und **Linux**. Du lädst die Aregoland-Desktop-App herunter, installierst sie, wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher. (Einen Mac-Download gibt es derzeit nicht.)
 * **Eigene Cloud (NextCloud)** — du verbindest dein NextCloud. Aregoland verschlüsselt deine Dateien, bevor sie hochgeladen werden; NextCloud sieht nur unlesbaren Daten-Brei.
-* **Eigener Server** — für Technik-Affine: NAS, Raspberry Pi, Heim-Server oder ein Speicher-Dienst (S3, WebDAV, SFTP).
+* **Eigener Server** — für Technik-Affine: NAS, Raspberry Pi, Heim-Server oder ein Speicher-Dienst (S3, WebDAV).
 * **Microsoft (OneDrive)** und **Google Drive** — stehen im Setup mit dem Schild **„Demnächst verfügbar"** und sind noch nicht wählbar.
 
 Du musst nicht direkt wählen — du kannst den Dialog mit dem X schließen und später jederzeit über das Mehr-Menü einen Speicher zuweisen.
@@ -53,7 +52,6 @@ Unterordner erben den Speicher vom Hauptordner — keine extra Frage bei jedem V
 
 * **Schlagwörter (Tags)** — häng an jede Datei beliebige Schlagwörter. Über die Suchleiste im Ordner filterst du danach; mehrere Begriffe wirken als UND-Filter.
 * **Anzeige-Modus pro Ordner** — Liste, Galerie oder Video-Galerie. Bilder-Ordner erkennt Aregoland automatisch.
-* **Direkt-Download-Link** — pro Datei. Jemand **ohne** Aregoland-Konto lädt die Datei direkt von deinem Gerät; der Entschlüsselungs-Schlüssel steckt nur im Link und geht nie an den Server. Laufzeit 1, 7 oder 30 Tage (oder eigener Wert), jederzeit widerrufbar.
 * **Lösch-Datum setzen** — pro Datei ein Datum als Erinnerung für Aufbewahrungsfristen. Der Filter „Nur reif zum Löschen anzeigen" zeigt fällige Dateien. Aregoland löscht nie von selbst — das Datum ist nur eine Aufräum-Hilfe.
 * **Eingang** — erhaltene Akten von anderen (z.B. einer Arztpraxis) landen in einem Eingang; von dort kannst du beim Absender-Haus auch eine **Löschung anfragen**.
 
@@ -80,11 +78,11 @@ In den Wolke-Einstellungen kannst du automatisches Backup einschalten: alle neue
 
 Standardmäßig ist das aus. Beim ersten Anschalten wird ein Anfangs-Stempel gesetzt — nur neue Aufnahmen werden automatisch hochgeladen. Wenn du alte Fotos auch sichern willst, machst du das manuell über Stapel-Auswahl.
 
-## Backup deiner Aregoland-Daten — liegt in Mein Konto
+## Backup & Wiederherstellung deiner Aregoland-Daten
 
-Das Backup deiner Aregoland-Daten (Chats, Profile, Kontakte, Einstellungen) machst du **nicht** in der Wolke, sondern unter **Mein Konto → Einstellungen → Privatsphäre & Sicherheit → „Backup & Wiederherstellung"**. Dort: Backup erstellen, Backup importieren (`.aregoland`-Datei), Wiederherstellung über den EUDI-Hash und der DSGVO-Daten-Export (Artikel 20).
+Das Backup deiner Aregoland-Daten (Chats, Profile, Kontakte, Einstellungen) machst du in den **Wolke-Einstellungen** unter **Mein Konto → Einstellungen → Wolke → „Backup & Wiederherstellung"**. Dort: Backup erstellen, Backup importieren (`.aregoland`-Datei), Wiederherstellung über den EUDI-Hash und der DSGVO-Daten-Export (Artikel 20).
 
-In der Wolke selbst gibt es nur das **Foto-Backup** vom Handy (siehe oben) — das ist eine andere Sache.
+Das **Foto-Backup** vom Handy (siehe oben) ist eine andere Sache — das schaltest du in den Wolke-Einstellungen separat ein und es sichert nur Fotos und Videos.
 
 ## Wo liegen deine Daten? (Übersicht)
 
