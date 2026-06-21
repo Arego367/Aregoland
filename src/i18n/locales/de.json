@@ -2895,7 +2895,7 @@
     "officialPrivacyS1P3Placeholder": "[E-Mail-Adresse wird vor dem öffentlichen Launch ergänzt.]",
     "officialPrivacyS2Title": "2. Hosting",
     "officialPrivacyS2P1": "Aregoland wird auf Servern der Hetzner Online GmbH in Nürnberg, Deutschland (EU) gehostet. Hetzner verarbeitet Daten ausschließlich auf Weisung im Rahmen eines Auftragsverarbeitungsvertrags.",
-    "officialPrivacyS2P2": "Aus betrieblichen und sicherheitstechnischen Gründen werden Server-Logs (z. B. IP-Adresse, Zeitstempel, abgerufene Ressource, User-Agent) temporär gespeichert und nach kurzer Zeit automatisch gelöscht.",
+    "officialPrivacyS2P2": "Der Webserver führt keine personenbezogenen Zugriffsprotokolle: IP-Adressen werden nicht in Server-Logs gespeichert. Das entspricht unserem Grundsatz, dass der Server keine Daten über dich vorhält.",
     "officialPrivacyS3Title": "3. Verschlüsselte Übertragung",
     "officialPrivacyS3P1": "Die Verbindung zwischen deinem Gerät und unseren Servern erfolgt ausschließlich über HTTPS (TLS).",
     "officialPrivacyS4Title": "4. App-Daten und Ende-zu-Ende-Verschlüsselung",

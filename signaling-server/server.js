@@ -4111,8 +4111,11 @@ function inspectBundleCommitHeader(req) {
     const ip = req.socket?.remoteAddress || 'unknown';
     if (!shouldLogUnknownBundle(ip, commit)) return;
     const ua = (req.headers['user-agent'] || '').slice(0, 200);
+    // 535k (DSGVO/Eiserne Regel): IP NICHT ins persistente Log (journald)
+    // schreiben. Die IP bleibt rein in-memory als Dedup-Schlüssel oben
+    // (shouldLogUnknownBundle) — ephemer, kein Server-Speicher.
     console.warn('[bundle-integrity] unknown-commit',
-      JSON.stringify({ commit, channel: VERSION_CHANNEL, ip, ua, path: (req.url || '').slice(0, 120) }));
+      JSON.stringify({ commit, channel: VERSION_CHANNEL, ua, path: (req.url || '').slice(0, 120) }));
   } catch { /* never break the request */ }
 }
 
