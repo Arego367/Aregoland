@@ -19,6 +19,7 @@ import { signData, type SigningKey } from '@/app/auth/crypto';
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { encryptSpaceCloudName, decryptSpaceCloudName } from '@/app/lib/space-cloud-crypto';
 import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
+import { captureSpaceProviderChainSecretsLocal, distributeSpaceProviderChainSecrets } from '@/app/lib/space-cloud-folder-secret-sync';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -940,7 +941,25 @@ export async function setSpaceFolderProviderChain(
       }),
     },
   );
-  return await jsonOrThrow(res, 'setSpaceFolderProviderChain') as SpaceFolderProviderChainResponse;
+  const result = await jsonOrThrow(res, 'setSpaceFolderProviderChain') as SpaceFolderProviderChainResponse;
+  // 524bi: Die Anbieter-Geheimnisse client-seitig auf den Brücken-Geräten halten.
+  // (1) SYNCHRON lokal ablegen + weggefallene Slots prunen — der lokale Store ist
+  //     geschrieben, bevor wir zurückkehren (das Wiring liest kein stale Geheimnis).
+  // (2) BEST-EFFORT an die übrigen Brücken (Gründer + CAP_MANAGE-Verwalter) verteilen.
+  // Nicht-brechend: das obige Server-Posting bleibt parallel bestehen (der Byte-Proxy
+  // signiert bis A6b/524ak weiter); der Posting-Stopp + Maskierungs-Abbau folgt mit A6b.
+  try {
+    const capture = captureSpaceProviderChainSecretsLocal({
+      spaceId,
+      folderId,
+      inputProviders: providers,
+      resultProviders: result.providers,
+    });
+    void distributeSpaceProviderChainSecrets(capture, spaceId, actor).catch(() => {});
+  } catch {
+    /* Der Geheimnis-Pfad darf den Chain-Set nie brechen. */
+  }
+  return result;
 }
 
 // ── 1224b: Upload mit Chain-Fallback (Haus-Wolke) ──────────────────────────

@@ -31,6 +31,7 @@ import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeyMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationMessage } from "@/app/lib/space-cloud-delegation-sync";
 import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
+import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1362,7 +1363,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!id?.deviceId) return;
           const myId = id.deviceId;
           const encSpaceId = msg.space_id;
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
@@ -1386,6 +1387,15 @@ export function useInboxListener(args: InboxListenerArgs) {
             // die lokale Ablage bzw. Schnappschuss-Austausch, kein Voll-Sync-Merge.
             if (isSpaceCloudIndexMessage(payload)) {
               applyIncomingSpaceCloudIndex(payload).catch(() => {});
+              return;
+            }
+            // 524bi: Ebenso reist das gewrappte Haus-Anbieter-Geheimnis über denselben
+            // Envelope — NUR an Brücken-Geräte (Gründer + CAP_MANAGE-Verwalter), ECIES
+            // für genau den Empfänger verpackt. Entpacken + lokal ablegen, kein Merge.
+            if (isSpaceFolderProviderSecretMessage(payload)) {
+              if (id.privateKeyJwk) {
+                applyIncomingSpaceFolderProviderSecret(payload, myId, id.privateKeyJwk).catch(() => {});
+              }
               return;
             }
             handleMessage(ws, {
