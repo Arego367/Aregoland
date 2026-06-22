@@ -64,6 +64,18 @@ object IncomingCallNotifier {
     private var currentCallType: String = "audio"
     private var currentCallerName: String? = null
 
+    // 538q: Ein sichtbarer Client (offene WebView) hat diesen Raum gerade als Anruf
+    // uebernommen und zeigt das In-App-Banner. Wir merken Raum + Zeitpunkt, damit ein
+    // knapp DANACH eintreffender call-Push keine doppelte native Benachrichtigung
+    // postet (Race: das WebRTC-Offer kommt ueber P2P an und triggert das Banner,
+    // BEVOR der langsamere FCM-call-Push ankommt — dann lief das frueher gepostete
+    // cancel ins Leere, und die Benachrichtigung erschien doppelt). Kurzes Fenster,
+    // damit ein spaeterer echter Hintergrund-Anruf desselben Raums nicht faelschlich
+    // unterdrueckt wird.
+    private var claimedRoom: String? = null
+    private var claimedAtMs: Long = 0L
+    private const val CLAIM_WINDOW_MS = 8_000L
+
     /**
      * 509f: Stand zum callcancel-Zeitpunkt für den FCM-Dienst — klingelte gerade ein
      * (am Sperrbildschirm/Hintergrund gezeigter) Anruf? Dann ist der callcancel ein
@@ -74,10 +86,36 @@ object IncomingCallNotifier {
     fun isVideoCall(): Boolean = currentCallType == "video"
 
     fun show(ctx: Context, room: String, callType: String) {
+        // 538q: Hat ein sichtbarer Client diesen Anruf gerade uebernommen (Banner
+        // laeuft schon), KEINE doppelte native Benachrichtigung posten.
+        if (room.isNotEmpty() && room == claimedRoom
+            && System.currentTimeMillis() - claimedAtMs < CLAIM_WINDOW_MS
+        ) {
+            Log.d(TAG, "show skipped: room already claimed by a visible client")
+            return
+        }
         currentRoom = room
         currentCallType = callType
         currentCallerName = null
         buildAndNotify(ctx, room, callType, null)
+    }
+
+    /**
+     * 538q: Ein sichtbarer Client (offene, entsperrte App) zeigt das In-App-Klingel-
+     * Banner und ist damit der ALLEINIGE sichtbare Kanal. Eine bereits gepostete
+     * native Anruf-Benachrichtigung wegraeumen UND den Raum kurzzeitig als
+     * „beansprucht" merken, damit ein knapp danach eintreffender call-Push (Banner
+     * zuerst, Push danach) keine doppelte Benachrichtigung mehr postet. Schliesst die
+     * Race-Luecke, die das blosse Wegraeumen offen liess. Ueber dem Sperrbildschirm
+     * wird diese Funktion NICHT gerufen (dort ist die native Anzeige der einzige
+     * Kanal — der Schutz liegt in cancelIncomingCallNotification).
+     */
+    fun claimByVisibleClient(ctx: Context, room: String?) {
+        if (!room.isNullOrEmpty()) {
+            claimedRoom = room
+            claimedAtMs = System.currentTimeMillis()
+        }
+        cancelNotificationOnly(ctx)
     }
 
     /**
@@ -151,6 +189,18 @@ object IncomingCallNotifier {
     }
 
     fun cancel(ctx: Context) {
+        // 538q: Der Anruf ist vorbei (callcancel/angenommen/abgelehnt) — auch die
+        // Raum-Beanspruchung loeschen, damit ein spaeterer Anruf desselben Raums
+        // wieder ganz normal nativ klingeln darf.
+        claimedRoom = null
+        claimedAtMs = 0L
+        cancelNotificationOnly(ctx)
+    }
+
+    /** Nur die sichtbare Benachrichtigung wegraeumen, OHNE die Raum-Beanspruchung
+     *  (538q) anzufassen — von claimByVisibleClient genutzt, das den Raum gerade
+     *  erst beansprucht hat. */
+    private fun cancelNotificationOnly(ctx: Context) {
         currentRoom = null
         currentCallType = "audio"
         currentCallerName = null

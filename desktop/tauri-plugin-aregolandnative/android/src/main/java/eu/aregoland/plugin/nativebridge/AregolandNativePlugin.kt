@@ -108,6 +108,11 @@ class CallAudioModeArgs {
     var speaker: Boolean? = null
 }
 
+@InvokeArg
+class CallRoomArgs {
+    var room: String? = null
+}
+
 @TauriPlugin(
     permissions = [
         // Foto-Sicherung (Aufgabe 497ap): Lese-Permissions für Bilder/Videos.
@@ -662,11 +667,22 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * ist das native Anruf-Deckblatt der einzige sichtbare Kanal. Der Vordergrund-
      * Check liegt auf der Web-Seite (document.visibilityState); hier nur der
      * Sperrbildschirm-Schutz.
+     *
+     * 538q: Wird optional der Anruf-Raum (room) mitgegeben, beansprucht der sichtbare
+     * Client diesen Raum kurzzeitig — ein knapp DANACH eintreffender call-Push wird
+     * dann gar nicht erst als native Benachrichtigung gepostet (schliesst die Race-
+     * Luecke „Banner zuerst, Push danach", bei der das blosse Wegraeumen ins Leere
+     * lief und die Benachrichtigung doppelt erschien). Ohne room nur wegraeumen.
      */
     @Command
     fun cancelIncomingCallNotification(invoke: Invoke) {
         if (!callOverLockscreen && !isDeviceLocked()) {
-            IncomingCallNotifier.cancel(activity.applicationContext)
+            val room = try {
+                invoke.parseArgs(CallRoomArgs::class.java).room
+            } catch (_: Throwable) {
+                null
+            }
+            IncomingCallNotifier.claimByVisibleClient(activity.applicationContext, room)
         }
         invoke.resolve()
     }

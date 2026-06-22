@@ -142,7 +142,7 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    pub fn cancel_incoming_call_notification(&self) -> crate::Result<()> {
+    pub fn cancel_incoming_call_notification(&self, _room: Option<String>) -> crate::Result<()> {
         Ok(())
     }
 

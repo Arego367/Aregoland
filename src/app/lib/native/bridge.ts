@@ -383,11 +383,20 @@ export function nativeNotifyCallEnded(): void {
  *  - Browser/PWA: die Service-Worker-Anruf-Benachrichtigung schließen.
  * Der Vordergrund-Check (document.visibilityState) liegt hier, damit ein im
  * Hintergrund klingelndes Gerät seine Benachrichtigung behält.
+ *
+ * 538q: Mit `roomId` beansprucht der sichtbare Client diesen Anruf-Raum kurzzeitig
+ * auf der nativen Seite — ein knapp DANACH eintreffender call-Push (das WebRTC-Offer
+ * kommt über P2P an und zeigt das Banner, BEVOR der langsamere FCM-Push ankommt)
+ * wird dann gar nicht erst als doppelte native Benachrichtigung gepostet. Ohne
+ * roomId (z.B. beim Annehmen/Ablehnen) nur wegräumen.
  */
-export function suppressSystemIncomingCallUi(): void {
+export function suppressSystemIncomingCallUi(roomId?: string): void {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
   if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('cancel_incoming_call_notification').catch(() => {});
+    void invokeNativePlugin<void>(
+      'cancel_incoming_call_notification',
+      roomId ? { room: roomId } : undefined,
+    ).catch(() => {});
   }
   // Browser/PWA: eine vom Service Worker gepostete Anruf-Benachrichtigung schließen
   // (der SW-push-Pfad zeigt sie, wenn er die Seite kurz als „nicht sichtbar" sah).

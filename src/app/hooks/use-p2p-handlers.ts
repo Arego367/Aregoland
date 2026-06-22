@@ -735,7 +735,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Anruf-Benachrichtigung wegräumen — sonst klingeln Banner UND
           // System-Benachrichtigung doppelt (Aras 509). Über dem Sperrbildschirm
           // bleibt die native Anzeige (508) — das prüft die native Seite selbst.
-          suppressSystemIncomingCallUi();
+          // 538q: roomId mitgeben — der sichtbare Client beansprucht den Raum, damit
+          // ein knapp DANACH eintreffender call-Push (Offer über P2P war schneller
+          // als der FCM-Push) keine doppelte native Benachrichtigung mehr postet.
+          suppressSystemIncomingCallUi(roomId);
           // 440y: Den jetzt feststehenden Namen (inkl. Chat-Eintrag-Fallback) auch
           // ans native Sperrbildschirm-Deckblatt melden — verfeinert die frühe
           // Auflösung aus dem call-incoming-Event, falls die nun mehr weiß.

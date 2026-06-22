@@ -96,6 +96,13 @@ struct CallAudioModePayload {
     speaker: bool,
 }
 
+// 538q: Optionaler Anruf-Raum, den ein sichtbarer Client beansprucht.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CallRoomPayload {
+    room: Option<String>,
+}
+
 impl<R: Runtime> AregolandNative<R> {
     pub fn shell_info(&self) -> crate::Result<Option<ShellInfo>> {
         let info: ShellInfo = self.0.run_mobile_plugin("shellInfo", ())?;
@@ -261,9 +268,11 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    pub fn cancel_incoming_call_notification(&self) -> crate::Result<()> {
-        self.0
-            .run_mobile_plugin::<serde_json::Value>("cancelIncomingCallNotification", ())?;
+    pub fn cancel_incoming_call_notification(&self, room: Option<String>) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "cancelIncomingCallNotification",
+            CallRoomPayload { room },
+        )?;
         Ok(())
     }
 

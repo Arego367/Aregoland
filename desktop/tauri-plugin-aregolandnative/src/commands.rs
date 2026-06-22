@@ -213,9 +213,15 @@ pub(crate) fn notify_call_ended<R: Runtime>(app: AppHandle<R>) -> Result<()> {
 /// 509a: Räumt die native System-Anruf-Benachrichtigung weg, wenn die App im
 /// Vordergrund ist (das In-App-Banner ist dann der alleinige Kanal). Über dem
 /// Sperrbildschirm bleibt die native Anzeige — das prüft die native Seite selbst.
+/// 538q: Optionaler `room` — der sichtbare Client beansprucht den Anruf-Raum kurz,
+/// damit ein knapp danach eintreffender call-Push keine doppelte Benachrichtigung
+/// postet (Race „Banner zuerst, Push danach").
 #[tauri::command]
-pub(crate) fn cancel_incoming_call_notification<R: Runtime>(app: AppHandle<R>) -> Result<()> {
-    app.aregolandnative().cancel_incoming_call_notification()
+pub(crate) fn cancel_incoming_call_notification<R: Runtime>(
+    app: AppHandle<R>,
+    room: Option<String>,
+) -> Result<()> {
+    app.aregolandnative().cancel_incoming_call_notification(room)
 }
 
 /// 509f: Reicht den REIN LOKAL aufgelösten Anrufer-Namen an die bereits gepostete
