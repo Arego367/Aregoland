@@ -648,4 +648,127 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
       await callee.ctx.close();
     }
   });
+
+  /**
+   * 550y — Aufwachen / Cross-Netz mit TOTEM DataChannel: der RESPONDER holt eine
+   * SCHON etablierte Signal-Session aus dem Store zurück, statt auf einen
+   * id-Handshake ÜBER DEN DataChannel zu warten.
+   *
+   * Aras' Bug (550v): „Anruf von Handy auf Kind Handy. Beim gesperrten/geschlossenen
+   * klingelt es weiter, Annehmen tut nichts, beide Seiten." Wurzel: Anrufe sind
+   * fail-closed auf die geprüfte Signal-Linie (454cn). Der Responder setzte seine
+   * In-Memory-Session aber NUR aus einem eingehenden {t:'id'}/{t:'sig'} über den
+   * DataChannel — und sendIdHandshake hat KEINEN Notweg-Relay. Öffnet der
+   * DataChannel nach dem Aufwachen / bei strengem NAT nie, blieb der Responder ohne
+   * Session → eingehender Offer wird verworfen, eigene Answer blockiert → Endlos-
+   * Klingeln. Fix: startWebRTC holt eine bereits etablierte Session für BEIDE Rollen
+   * aus dem Store zurück; der versiegelte Notweg-Relay trägt Offer/Answer dann auch
+   * ganz ohne DataChannel.
+   *
+   * Aufbau: 1) beide konvergieren regulär über den DataChannel auf Signal — DAMIT
+   * liegt die etablierte X3DH-Session persistent im Store beider Seiten. 2) Der
+   * DataChannel wird auf BEIDEN Seiten tot gestellt (send = No-Op) UND der
+   * Angerufene als „kaltes" Gerät mit FRISCHEM P2PManager neu aufgebaut (gleiche
+   * Identität → gleicher persistenter Store, aber leere In-Memory-Session, kein
+   * konvergierter Kanal). 3) Da kein id-Handshake mehr über den toten Kanal kommt,
+   * KANN die geprüfte Linie beim frischen Angerufenen nur noch aus dem Store-Restore
+   * stammen. 4) Anruf läuft komplett über den Relay: Offer kommt an, Annehmen
+   * greift, beide werden aktiv.
+   */
+  test('550y — Aufwachen/Cross-Netz: frischer Angerufener mit totem DataChannel holt Session aus dem Store → Anruf verbindet über Relay', async ({ browser }) => {
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
+
+    try {
+      // 1. Regulär konvergieren — die X3DH-Session landet persistent im Store beider.
+      expect(await waitP2PConnected(caller.page, 25_000), 'Anrufer-P2P verbindet').toBe(true);
+      expect(await waitP2PConnected(callee.page, 25_000), 'Angerufener-P2P verbindet').toBe(true);
+      expect(await waitSignalReady(caller.page, 20_000), 'Anrufer: Signal-Linie steht (Store gefüllt)').toBe(true);
+      expect(await waitSignalReady(callee.page, 20_000), 'Angerufener: Signal-Linie steht (Store gefüllt)').toBe(true);
+
+      // 2. DataChannel auf BEIDEN Seiten tot stellen — ab jetzt kommt KEIN
+      //    id-Handshake mehr über den Kanal durch (auch für frisch erzeugte Kanäle,
+      //    da der Patch auf dem Prototyp sitzt).
+      await freezeDataChannel(caller.page);
+      await freezeDataChannel(callee.page);
+
+      // 3. Den Angerufenen als „kaltes" Gerät neu aufbauen: alte Verbindung weg,
+      //    FRISCHER P2PManager (leere In-Memory-Session) mit GLEICHER Identität →
+      //    der persistente Store trägt die etablierte Session weiter. Der frische
+      //    Manager joint als Responder; ein id-Handshake über den toten Kanal ist
+      //    unmöglich → die Signal-Linie kann nur aus dem Store-Restore kommen.
+      await callee.page.evaluate(() => { (window as any).__p2p.disconnectAll(); });
+      await sleep(500);
+      await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
+
+      // KERN: der frische Angerufene konvergiert OHNE DataChannel-id-Handshake auf
+      //       die geprüfte Signal-Linie — allein durch den Store-Restore (550y).
+      expect(await waitSignalReady(callee.page, 25_000), 'Frischer Angerufener holt Signal-Session aus dem Store (ohne DataChannel)').toBe(true);
+
+      // 4. Anruf läuft komplett über den versiegelten Notweg-Relay.
+      await startCall(caller.page, 'audio');
+      expect(await waitForState(callee.page, 'incoming', 15_000), 'Offer kommt über den Relay an (Store-Session entsiegelt)').toBe(true);
+      expect(await acceptCall(callee.page, 12_000), 'Annehmen greift (Answer über Relay)').toBe(true);
+      expect(await waitForState(caller.page, 'active', 30_000), 'Anrufer wird aktiv (über Relay)').toBe(true);
+      expect(await waitForState(callee.page, 'active', 30_000), 'Angerufener wird aktiv (über Relay)').toBe(true);
+    } finally {
+      await caller.ctx.close();
+      await callee.ctx.close();
+    }
+  });
+
+  /**
+   * 538/550y — id-Handshake über den `id_relay`-Notweg: der direkte Chat-DataChannel
+   * öffnet NIE (Erstkontakt cross-Netz / strenges NAT/CGNAT), die geprüfte
+   * Signal-Linie konvergiert TROTZDEM — über den server-vermittelten Notweg.
+   *
+   * Wurzel: `sendIdHandshake` war an den offenen DataChannel gefesselt (`ch.send`
+   * only). Ohne Kanal konvergierte `signalSession` nie → `getCallChannelSecurity`
+   * blieb `null`/`'ecdh'` → der Anruf-Offer ging nie raus / wurde fail-closed
+   * verworfen (454cn). Fix: der id-Handshake reist über GENAU EINEN Transport —
+   * DataChannel wenn offen, sonst `id_relay` (analog `call_relay`); ausgelöst direkt
+   * nach der ECDH-`sessionKey`-Ableitung (Initiator im answer-WS-Handler, Responder
+   * nach dem Answer-Senden in startWebRTC).
+   *
+   * Test-Trick: `RTCPeerConnection.prototype.addIceCandidate` wird zum No-Op → keine
+   * PeerConnection verbindet je, der DataChannel öffnet NIE. offer/answer (mit `ek`)
+   * laufen weiter über das WS-Signaling, also steht der ECDH-`sessionKey` — der
+   * id-Handshake kann NUR über `id_relay` ankommen. Ohne den Fix bleibt
+   * `waitSignalReady` aus (verifiziert per Temp-Revert).
+   */
+  async function blockDataChannelEverOpening(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      (RTCPeerConnection.prototype as any).addIceCandidate = function () { return Promise.resolve(); };
+    });
+  }
+
+  test('538/550y — id_relay: DataChannel öffnet NIE → Signal-Linie konvergiert über den Notweg (Erstkontakt cross-Netz)', async ({ browser }) => {
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    // DataChannel kann auf KEINER Seite je öffnen (kein ICE wird angewandt).
+    await blockDataChannelEverOpening(caller.page);
+    await blockDataChannelEverOpening(callee.page);
+    await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
+
+    try {
+      // KERN: OHNE je einen offenen DataChannel konvergiert die geprüfte Signal-Linie
+      //       allein über den id_relay-Notweg (Erstkontakt, keine Vor-Session).
+      expect(await waitSignalReady(caller.page, 25_000), 'Anrufer konvergiert auf Signal über id_relay').toBe(true);
+      expect(await waitSignalReady(callee.page, 25_000), 'Angerufener konvergiert auf Signal über id_relay').toBe(true);
+
+      // Folge: der Anruf-Offer kommt über den call_relay an (kein fail-closed mehr),
+      // Annehmen greift — die Answer geht über den Relay zurück.
+      await startCall(caller.page, 'audio');
+      expect(await waitForState(callee.page, 'incoming', 15_000), 'Offer kommt über den Relay an (Signal-Linie steht)').toBe(true);
+      expect(await acceptCall(callee.page, 12_000), 'Annehmen greift (Answer über Relay)').toBe(true);
+    } finally {
+      await caller.ctx.close();
+      await callee.ctx.close();
+    }
+  });
 });

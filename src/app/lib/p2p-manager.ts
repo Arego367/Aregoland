@@ -1817,6 +1817,12 @@ export class P2PManager {
             await c.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
             // 538: vor der Answer getrickelte Kandidaten jetzt nachschieben.
             await this.flushPendingIce(c);
+            // 538/550y: Der ECDH-`sessionKey` steht jetzt (Initiator). Den id-
+            // Handshake sofort anstoßen — öffnet der DataChannel cross-Netz nie,
+            // trägt sendIdHandshake ihn über den `id_relay`-Notweg, sodass die
+            // geprüfte Signal-Linie auch ohne Kanal konvergiert. Bei offenem Kanal
+            // hat onopen ihn schon gesendet; ein zusätzlicher ECDH-id ist idempotent.
+            void this.sendIdHandshake(c);
           } catch { /* ignorieren */ }
         }
 
@@ -1830,6 +1836,20 @@ export class P2PManager {
         if (msg.type === 'peer_left') {
           this.teardownPeer(c);
           this.setStatus(c, 'waiting');
+        }
+
+        // 538/550y: versiegelter id-Handshake über den Notweg-Relay. Greift, wenn
+        // der direkte DataChannel (noch) nicht offen ist (cross-Netz/Aufwachen) —
+        // so konvergiert die geprüfte Signal-Linie auch ohne Kanal. Der Server hat
+        // nur den unlesbaren Block weitergereicht. Mit der Pair-Session entsiegeln
+        // und — wie der DataChannel-Weg — über processIdFrame verarbeiten.
+        if (msg.type === 'id_relay') {
+          if (!c.sessionKey && !c.signalSession) return;
+          try {
+            const { text, innerMsg } = await this.decryptForConn(c, String(msg.payload ?? ''));
+            if (innerMsg?.t === 'id') await this.processIdFrame(c, text);
+          } catch { /* Doppel / Session-Race → verwerfen */ }
+          return;
         }
 
         // 448bs: versiegeltes Anruf-Signal über den Notweg-Relay. Der Server hat
@@ -1913,22 +1933,39 @@ export class P2PManager {
     c.handshakeAt = performance.now();
     this.setStatus(c, 'handshake');
 
-    // 379e: X3DH-Session-Aufbau (nur als Initiator). Peer-Arego-ID kommt aus
-    // roomPeerMap oder wird aus der Pair-Room-ID abgeleitet (peerForRoom).
+    // 379e: X3DH-Session-Aufbau. Peer-Arego-ID kommt aus roomPeerMap oder wird aus
+    // der Pair-Room-ID abgeleitet (peerForRoom).
     // - Etablierte Double-Ratchet-Session weiterverwenden (Reconnect), ODER
     // - X3DH aus dem bereits GELERNTEN Peer-Bundle (peer-bundle-store) aufbauen.
     // Ist für den Peer noch kein Bundle gelernt (allererster Kontakt), bleibt die
     // Session null und wird gebaut, sobald das Bundle im id-Handshake eintrifft.
+    //
+    // 550y — Eine SCHON etablierte, ID-geprüfte Session holen jetzt BEIDE Rollen
+    // aus dem persistenten Store in den Speicher zurück (vorher nur der Initiator).
+    // Hintergrund von Aras' „klingelt weiter, Annehmen tut nichts" (550v) am
+    // gesperrten/kalten/Cross-Netz-Gerät: Der Responder setzte `c.signalSession`
+    // ausschließlich lazy aus einem eingehenden {t:'id'}/{t:'sig'} ÜBER DEN
+    // DataChannel (sendIdHandshake hat KEINEN Notweg-Relay). Öffnet der DataChannel
+    // nach dem Aufwachen oder bei strengem NAT/CGNAT nicht, blieb der Responder ohne
+    // In-Memory-Session — der eingehende Offer wird dann fail-closed verworfen
+    // (dispatchCallSignal) und die eigene Answer blockiert (sendCallSignal): beide
+    // Seiten klingeln endlos. Wird die bestehende Session hier sofort
+    // wiederhergestellt, trägt der Notweg-Relay Offer/Answer auch ganz ohne
+    // DataChannel — genau der „blinde Live-Bote" der Eisernen Regel. Sicherheit
+    // unverändert: nur das WIEDERVERWENDEN einer bereits ID-verifizierten Session
+    // (kein neues, ungeprüftes X3DH). Eine NEUE Session baut weiterhin NUR der
+    // Initiator aus dem gelernten Bundle (X3DH-Regel: der Responder leitet eine neue
+    // Session einzig aus der eingehenden PreKeyWhisperMessage ab).
     c.isInitiator = isInitiator;
     const peerDeviceId = this.peerForRoom(c.roomId);
-    if (isInitiator && this.signalStore && peerDeviceId) {
+    if (this.signalStore && peerDeviceId && !c.signalSession) {
       try {
         const { hasSignalSession, getSessionCipher, establishSession } =
           await import('@/app/lib/signal/session-manager');
         if (await hasSignalSession(this.signalStore, peerDeviceId)) {
           c.signalSession = getSessionCipher(this.signalStore, peerDeviceId);
-          console.debug(`[P2P] Signal-Session als Initiator wiederverwendet (${c.roomId})`);
-        } else {
+          console.debug(`[P2P] Signal-Session aus Store wiederverwendet (${c.roomId}, initiator=${isInitiator})`);
+        } else if (isInitiator) {
           const session = await establishSession(this.signalStore, peerDeviceId);
           if (session) {
             c.signalSession = session;
@@ -2003,6 +2040,11 @@ export class P2PManager {
         // 379e: Capability (Store da), nicht Session-Zustand — siehe offer.
         signalCapable: !!this.signalStore,
       }));
+      // 538/550y: Der ECDH-`sessionKey` steht jetzt (Responder). Den id-Handshake
+      // (mit eigenem Bundle) sofort anstoßen — öffnet der DataChannel cross-Netz
+      // nie, trägt sendIdHandshake ihn über den `id_relay`-Notweg. So lernt der
+      // Initiator das Responder-Bundle und baut die X3DH-Session auch ohne Kanal.
+      void this.sendIdHandshake(c);
     }
   }
 
@@ -2024,8 +2066,22 @@ export class P2PManager {
    * Responder seine Session ab und beide reden durchgängig Signal.
    */
   private async sendIdHandshake(c: Conn): Promise<void> {
+    // 538/550y — der id-Handshake reist über GENAU EINEN Transport: den
+    // DataChannel, wenn er offen ist, sonst den server-vermittelten Pair-Room-WS-
+    // Notweg (`id_relay`, exakt analog zum `call_relay` 448bs). Vorher war er an
+    // den offenen DataChannel gefesselt (`ch.send` only) — fand ICE über getrennte
+    // NATs/CGNAT keinen Pfad ODER öffnete der Kanal nach dem Aufwachen nie, konnte
+    // die geprüfte `signalSession` NIE konvergieren → `getCallChannelSecurity`
+    // blieb `null`/`'ecdh'` → der eingehende Offer wurde fail-closed verworfen und
+    // die eigene Answer blockiert (454cn): beide Seiten klingelten endlos (Aras
+    // 538i/550v). Der Server reicht den verschlüsselten Block nur blind weiter
+    // (Eiserne Regel, blinder Live-Bote) — kein Klartext, kein Speicher.
+    // NUR EIN Transport pro Versand: dieselbe `{t:'sig'}`-PreKey/Whisper über beide
+    // Wege würde den Signal-Ratchet beim doppelten Entschlüsseln stören.
     const ch = c.channel;
-    if (!ch || ch.readyState !== 'open') return;
+    const channelOpen = !!ch && ch.readyState === 'open';
+    const wsOpen = c.ws?.readyState === WebSocket.OPEN;
+    if (!channelOpen && !wsOpen) return;
     if ((!c.sessionKey && !c.signalSession) || !c.identityPayload) return;
     try {
       // signalCapable + eigenes signiertes Live-Bundle (379e) in den
@@ -2054,7 +2110,111 @@ export class P2PManager {
       } catch { /* kein localStorage */ }
       const payloadStr = JSON.stringify(payload);
       const encrypted = await this.encryptForConn(c, payloadStr, 'id');
-      ch.send(encrypted);
+      // DataChannel bevorzugt (direkt, kein Server im Pfad); sonst Notweg-Relay.
+      if (channelOpen) {
+        ch!.send(encrypted);
+      } else {
+        c.ws!.send(JSON.stringify({ type: 'id_relay', payload: encrypted }));
+      }
+    } catch { /* ignorieren */ }
+  }
+
+  /**
+   * 454ax/379e — verarbeitet einen entschlüsselten id-Handshake-Rahmen (Identität +
+   * Live-Bundle + MLS-KeyPackages der Gegenseite). Ausgelagert, damit BEIDE
+   * Eingangs-Wege ihn nutzen: der direkte DataChannel (`ch.onmessage`) UND der
+   * Notweg-Relay (`id_relay` im WS-Handler). Selbe self-zertifizierende Prüfung,
+   * kein zusätzlicher Server-Einblick. Mehrfach-Aufruf ist unkritisch (idempotent —
+   * id wird per 449d/502a/Reconnect ohnehin mehrfach gesendet).
+   */
+  private async processIdFrame(c: Conn, text: string): Promise<void> {
+    try {
+      const info = JSON.parse(text) as P2PIdentityInfo;
+      // 454ax: Bevor irgendetwas aus dem id-Handshake als Kontakt gespeichert
+      // (contactCb → onContactDiscovered → saveContact) oder der Identitäts-
+      // Schlüssel gelernt wird, self-zertifizierend nachrechnen, dass der
+      // gelieferte Schlüssel wirklich zur behaupteten Arego-ID gehört
+      // (Fingerabdruck == ID). Solange die Sitzung noch die schwache ECDH-
+      // Erstkontakt-Leitung ist, könnte ein gekaperter Server sonst einen
+      // fremden Schlüssel unter fremder ID unterschieben — gleiche Klasse wie
+      // 454r (Karten-Pfade) / 454af (Verwalter-Freigabe). fail-closed: bei
+      // Abweichung oder Legacy-48-Bit-ID weder Kontakt speichern noch lernen.
+      // (Der starke Signal-Bündel-Pfad unten prüft separat über verifyPeerBundle.)
+      let idSelfCertified = false;
+      if (info.deviceId && info.publicKeyJwk) {
+        try {
+          const { isKeySelfCertifying } = await import('@/app/lib/learned-identity-keys');
+          idSelfCertified = await isKeySelfCertifying(info.deviceId, info.publicKeyJwk);
+        } catch { idSelfCertified = false; }
+      }
+      if (idSelfCertified && info.deviceId && info.displayName && info.publicKeyJwk)
+        this.contactCb?.(info);
+      // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
+      // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
+      // Cloud braucht ihn, um eine Datei verschlüsselt für ein Haus-
+      // Mitglied abzulegen, ohne ihn aus dem Server-Verzeichnis zu ziehen.
+      // Nur lernen, wenn der Schlüssel self-zertifiziert (454ax) UND die
+      // behauptete ID die erwartete Pair-Room-Gegenseite ist.
+      if (idSelfCertified && info.deviceId && info.publicKeyJwk) {
+        const peerId = this.peerForRoom(c.roomId) || info.deviceId;
+        if (peerId === info.deviceId) {
+          try {
+            const { storeLearnedIdentityKey } = await import('@/app/lib/learned-identity-keys');
+            storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName);
+          } catch { /* ignorieren */ }
+        }
+      }
+      // 379e: Live-Pre-Key-Bundle der Gegenseite prüfen + lernen. Nur, wenn
+      // die behauptete Geräte-ID auch die erwartete Pair-Room-Gegenseite ist;
+      // die Prüfung selbst bindet das Bundle self-zertifizierend an die ID.
+      if (info.signalBundle && info.deviceId && info.publicKeyJwk && this.signalStore) {
+        const peerId = this.peerForRoom(c.roomId) || info.deviceId;
+        if (peerId === info.deviceId) {
+          try {
+            const { verifyAndStoreLearnedBundle } = await import('@/app/lib/signal/peer-bundle-store');
+            const verified = await verifyAndStoreLearnedBundle(
+              info.deviceId, info.publicKeyJwk, info.signalBundle,
+            );
+            // Nur der WebRTC-Initiator baut die X3DH-Session aus dem Bundle
+            // (processPreKey → PreKeyWhisperMessage). Der Responder leitet
+            // seine Session lazy aus genau dieser Nachricht ab.
+            if (verified && c.isInitiator && !c.signalSession) {
+              const { establishSessionFromBundle } = await import('@/app/lib/signal/session-manager');
+              const session = await establishSessionFromBundle(this.signalStore, info.deviceId, verified);
+              if (session) {
+                c.signalSession = session;
+                console.debug(`[P2P] Signal-Session als Initiator aus Live-Bundle aufgebaut (${c.roomId}) — id erneut über Signal senden, damit der Responder konvergiert`);
+                // 449d: id JETZT erneut senden — diesmal über die frische
+                // Signal-Session. Das erste id (beim onopen) ging über ECDH,
+                // weil das Bundle erst mit DIESER Nachricht kam. Dieses zweite
+                // id ist eine PreKeyWhisperMessage; der Responder leitet daraus
+                // SEINE Session ab → beide durchgängig Signal statt der
+                // Responder bleibt auf ECDH (Punkt 1 aus 449).
+                void this.sendIdHandshake(c);
+                this.flushAfterSignalConverged(c.roomId);  // 454br
+              }
+            }
+          } catch { /* ignorieren → ECDH-Fallback */ }
+        }
+      }
+      // 379e/381: öffentliche MLS-KeyPackages der Gegenseite lernen (Pool
+      // für den MLS-Add beim Gruppen-Bootstrap, ersetzt den Server-Vorrat).
+      // Ab 381 ein Pool (`mlsKeyPackages`); `mlsKeyPackage` (Einzelwert) wird
+      // für alte Clients weiter akzeptiert.
+      {
+        const learnedKps = Array.isArray(info.mlsKeyPackages)
+          ? info.mlsKeyPackages
+          : (info.mlsKeyPackage ? [info.mlsKeyPackage] : []);
+        if (learnedKps.length && info.deviceId) {
+          const peerId = this.peerForRoom(c.roomId) || info.deviceId;
+          if (peerId === info.deviceId) {
+            try {
+              const { storeLearnedKeyPackages } = await import('@/app/lib/mls/key-package');
+              storeLearnedKeyPackages(info.deviceId, learnedKps);
+            } catch { /* ignorieren */ }
+          }
+        }
+      }
     } catch { /* ignorieren */ }
   }
 
@@ -2094,95 +2254,7 @@ export class P2PManager {
         const { text, innerMsg: msg } = await this.decryptForConn(c, data);
 
         if (msg.t === 'id') {
-          try {
-            const info = JSON.parse(text) as P2PIdentityInfo;
-            // 454ax: Bevor irgendetwas aus dem id-Handshake als Kontakt gespeichert
-            // (contactCb → onContactDiscovered → saveContact) oder der Identitäts-
-            // Schlüssel gelernt wird, self-zertifizierend nachrechnen, dass der
-            // gelieferte Schlüssel wirklich zur behaupteten Arego-ID gehört
-            // (Fingerabdruck == ID). Solange die Sitzung noch die schwache ECDH-
-            // Erstkontakt-Leitung ist, könnte ein gekaperter Server sonst einen
-            // fremden Schlüssel unter fremder ID unterschieben — gleiche Klasse wie
-            // 454r (Karten-Pfade) / 454af (Verwalter-Freigabe). fail-closed: bei
-            // Abweichung oder Legacy-48-Bit-ID weder Kontakt speichern noch lernen.
-            // (Der starke Signal-Bündel-Pfad unten prüft separat über verifyPeerBundle.)
-            let idSelfCertified = false;
-            if (info.deviceId && info.publicKeyJwk) {
-              try {
-                const { isKeySelfCertifying } = await import('@/app/lib/learned-identity-keys');
-                idSelfCertified = await isKeySelfCertifying(info.deviceId, info.publicKeyJwk);
-              } catch { idSelfCertified = false; }
-            }
-            if (idSelfCertified && info.deviceId && info.displayName && info.publicKeyJwk)
-              this.contactCb?.(info);
-            // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
-            // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
-            // Cloud braucht ihn, um eine Datei verschlüsselt für ein Haus-
-            // Mitglied abzulegen, ohne ihn aus dem Server-Verzeichnis zu ziehen.
-            // Nur lernen, wenn der Schlüssel self-zertifiziert (454ax) UND die
-            // behauptete ID die erwartete Pair-Room-Gegenseite ist.
-            if (idSelfCertified && info.deviceId && info.publicKeyJwk) {
-              const peerId = this.peerForRoom(c.roomId) || info.deviceId;
-              if (peerId === info.deviceId) {
-                try {
-                  const { storeLearnedIdentityKey } = await import('@/app/lib/learned-identity-keys');
-                  storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName);
-                } catch { /* ignorieren */ }
-              }
-            }
-            // 379e: Live-Pre-Key-Bundle der Gegenseite prüfen + lernen. Nur, wenn
-            // die behauptete Geräte-ID auch die erwartete Pair-Room-Gegenseite ist;
-            // die Prüfung selbst bindet das Bundle self-zertifizierend an die ID.
-            if (info.signalBundle && info.deviceId && info.publicKeyJwk && this.signalStore) {
-              const peerId = this.peerForRoom(c.roomId) || info.deviceId;
-              if (peerId === info.deviceId) {
-                try {
-                  const { verifyAndStoreLearnedBundle } = await import('@/app/lib/signal/peer-bundle-store');
-                  const verified = await verifyAndStoreLearnedBundle(
-                    info.deviceId, info.publicKeyJwk, info.signalBundle,
-                  );
-                  // Nur der WebRTC-Initiator baut die X3DH-Session aus dem Bundle
-                  // (processPreKey → PreKeyWhisperMessage). Der Responder leitet
-                  // seine Session lazy aus genau dieser Nachricht ab.
-                  if (verified && c.isInitiator && !c.signalSession) {
-                    const { establishSessionFromBundle } = await import('@/app/lib/signal/session-manager');
-                    const session = await establishSessionFromBundle(this.signalStore, info.deviceId, verified);
-                    if (session) {
-                      c.signalSession = session;
-                      console.debug(`[P2P] Signal-Session als Initiator aus Live-Bundle aufgebaut (${c.roomId}) — id erneut über Signal senden, damit der Responder konvergiert`);
-                      // 449d: id JETZT erneut senden — diesmal über die frische
-                      // Signal-Session. Das erste id (beim onopen) ging über ECDH,
-                      // weil das Bundle erst mit DIESER Nachricht kam. Dieses zweite
-                      // id ist eine PreKeyWhisperMessage; der Responder leitet daraus
-                      // SEINE Session ab → beide durchgängig Signal statt der
-                      // Responder bleibt auf ECDH (Punkt 1 aus 449).
-                      void this.sendIdHandshake(c);
-                      this.flushAfterSignalConverged(c.roomId);  // 454br
-
-                    }
-                  }
-                } catch { /* ignorieren → ECDH-Fallback */ }
-              }
-            }
-            // 379e/381: öffentliche MLS-KeyPackages der Gegenseite lernen (Pool
-            // für den MLS-Add beim Gruppen-Bootstrap, ersetzt den Server-Vorrat).
-            // Ab 381 ein Pool (`mlsKeyPackages`); `mlsKeyPackage` (Einzelwert) wird
-            // für alte Clients weiter akzeptiert.
-            {
-              const learnedKps = Array.isArray(info.mlsKeyPackages)
-                ? info.mlsKeyPackages
-                : (info.mlsKeyPackage ? [info.mlsKeyPackage] : []);
-              if (learnedKps.length && info.deviceId) {
-                const peerId = this.peerForRoom(c.roomId) || info.deviceId;
-                if (peerId === info.deviceId) {
-                  try {
-                    const { storeLearnedKeyPackages } = await import('@/app/lib/mls/key-package');
-                    storeLearnedKeyPackages(info.deviceId, learnedKps);
-                  } catch { /* ignorieren */ }
-                }
-              }
-            }
-          } catch { /* ignorieren */ }
+          await this.processIdFrame(c, text);
         } else if (msg.t === 'call') {
           try {
             const signal = JSON.parse(text) as CallSignal;
