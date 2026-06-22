@@ -269,8 +269,11 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
     const caller = await createParticipant(browser, 'Anrufer');
     const callee = await createParticipant(browser, 'Angerufener');
     const room = [caller.deviceId, callee.deviceId].sort().join(':');
-    await connectParticipant(caller, callee.deviceId, room, true);
-    await connectParticipant(callee, caller.deviceId, room, true);
+    // 550q: Anruf ist kontakte-only (shouldDropIncomingFrom). Beide Seiten
+    // tragen sich gegenseitig als Kontakt ein, sonst verwirft der stille Abwurf
+    // den eingehenden Offer und der Angerufene klingelt nie.
+    await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
 
     try {
       expect(await waitP2PConnected(caller.page, 25_000), 'Anrufer-P2P verbindet').toBe(true);
@@ -302,8 +305,11 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
     const caller = await createParticipant(browser, 'Anrufer');
     const callee = await createParticipant(browser, 'Angerufener');
     const room = [caller.deviceId, callee.deviceId].sort().join(':');
-    await connectParticipant(caller, callee.deviceId, room, true);
-    await connectParticipant(callee, caller.deviceId, room, true);
+    // 550q: Anruf ist kontakte-only (shouldDropIncomingFrom). Beide Seiten
+    // tragen sich gegenseitig als Kontakt ein, sonst verwirft der stille Abwurf
+    // den eingehenden Offer und der Angerufene klingelt nie.
+    await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
 
     try {
       expect(await waitP2PConnected(caller.page, 25_000)).toBe(true);
@@ -327,8 +333,11 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
     const caller = await createParticipant(browser, 'Anrufer');
     const callee = await createParticipant(browser, 'Angerufener');
     const room = [caller.deviceId, callee.deviceId].sort().join(':');
-    await connectParticipant(caller, callee.deviceId, room, true);
-    await connectParticipant(callee, caller.deviceId, room, true);
+    // 550q: Anruf ist kontakte-only (shouldDropIncomingFrom). Beide Seiten
+    // tragen sich gegenseitig als Kontakt ein, sonst verwirft der stille Abwurf
+    // den eingehenden Offer und der Angerufene klingelt nie.
+    await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
 
     try {
       expect(await waitP2PConnected(caller.page, 25_000)).toBe(true);
@@ -446,8 +455,11 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
     const caller = await createParticipant(browser, 'Anrufer');
     const callee = await createParticipant(browser, 'Angerufener');
     const room = [caller.deviceId, callee.deviceId].sort().join(':');
-    await connectParticipant(caller, callee.deviceId, room, true);
-    await connectParticipant(callee, caller.deviceId, room, true);
+    // 550q: Anruf ist kontakte-only (shouldDropIncomingFrom). Beide Seiten
+    // tragen sich gegenseitig als Kontakt ein, sonst verwirft der stille Abwurf
+    // den eingehenden Offer und der Angerufene klingelt nie.
+    await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
 
     try {
       // 1. P2P muss erst sauber stehen — die Session (Versiegelung) entsteht im
@@ -519,8 +531,11 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
     const caller = await createParticipant(browser, 'Anrufer');
     const callee = await createParticipant(browser, 'Angerufener');
     const room = [caller.deviceId, callee.deviceId].sort().join(':');
-    await connectParticipant(caller, callee.deviceId, room, true);
-    await connectParticipant(callee, caller.deviceId, room, true);
+    // 550q: Anruf ist kontakte-only (shouldDropIncomingFrom). Beide Seiten
+    // tragen sich gegenseitig als Kontakt ein, sonst verwirft der stille Abwurf
+    // den eingehenden Offer und der Angerufene klingelt nie.
+    await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
 
     try {
       // Session muss erst über den Kanal-Handshake stehen — der Relay nutzt sie.
@@ -565,11 +580,23 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
    * baut auf. Deckt damit dieselbe Gate (geprüfte Signal-Linie), die auch der Chat
    * (chatFailClosed) verlangt.
    */
-  async function connectDeferredSignal(party: Party, peerId: string, room: string): Promise<void> {
-    await party.page.evaluate(async ({ peerId, room }) => {
+  async function connectDeferredSignal(
+    party: Party,
+    peerId: string,
+    room: string,
+    // 550q: kontakte-only — den Peer vorab als Kontakt eintragen, sonst greift
+    // der stille Abwurf (shouldDropIncomingFrom) und der Offer kommt nie an.
+    seedContacts: { deviceId: string; displayName: string }[] = [],
+  ): Promise<void> {
+    await party.page.evaluate(async ({ peerId, room, seedContacts }) => {
       const { P2PManager } = await import('/src/app/lib/p2p-manager.ts');
       const { CallManager } = await import('/src/app/lib/call-manager.ts');
       const identity = JSON.parse(localStorage.getItem('aregoland_identity')!);
+      if (seedContacts.length) {
+        localStorage.setItem('aregoland_contacts', JSON.stringify(
+          seedContacts.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName, publicKeyJwk: {}, addedAt: new Date().toISOString() })),
+        ));
+      }
       const p2p = new P2PManager();
       p2p.setIdentityPayload(JSON.stringify({
         deviceId: identity.deviceId, displayName: identity.displayName, publicKeyJwk: identity.publicKeyJwk,
@@ -593,15 +620,15 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
           if (result.bundle) p2p.setSignalBundle(result.bundle);
         })();
       }, 600);
-    }, { peerId, room });
+    }, { peerId, room, seedContacts });
   }
 
   test('Startup-Race (502a): Signal-Setup erst NACH connect → konvergiert doch, Anruf baut auf', async ({ browser }) => {
     const caller = await createParticipant(browser, 'Anrufer');
     const callee = await createParticipant(browser, 'Angerufener');
     const room = [caller.deviceId, callee.deviceId].sort().join(':');
-    await connectDeferredSignal(caller, callee.deviceId, room);
-    await connectDeferredSignal(callee, caller.deviceId, room);
+    await connectDeferredSignal(caller, callee.deviceId, room, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectDeferredSignal(callee, caller.deviceId, room, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
 
     try {
       expect(await waitP2PConnected(caller.page, 25_000)).toBe(true);
