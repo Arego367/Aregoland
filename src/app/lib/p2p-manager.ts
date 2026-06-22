@@ -769,6 +769,19 @@ export class P2PManager {
     const c = this.conns.get(roomId);
     if (!c) { this.connect(roomId); return; }
     this.reconnectConnIfStale(c);
+    // 550v — Beim Anruf-Wecken die geprüfte Signal-Linie sofort nachfordern.
+    // Steht der DataChannel (z.B. als nach Netzwechsel wieder „open" gemeldeter
+    // Zombie) noch, hängt die Verbindung aber auf der ungeprüften ECDH-Leitung,
+    // werden ALLE Anruf-Signale still verworfen (454cn fail-closed: Anrufe nur
+    // über Signal). Genau das ist Aras' „klingelt weiter, mal geht mal nicht" am
+    // gesperrten/kalten Gerät: Offer/Answer fallen lautlos durch, beide Seiten
+    // klingeln endlos. Der erneute id-Handshake trägt das Live-Bundle nach und
+    // erzwingt die Konvergenz auf Signal, sodass Offer/Answer durchkommen. Greift
+    // NUR bei offenem Kanal ohne Signal-Session — No-Op, wenn Signal schon steht
+    // (kein Sicherheits-Aufweichen, die geprüfte Linie bleibt Pflicht). Bei totem
+    // Socket baut reconnectConnIfStale oben neu auf; dessen frischer Kanal sendet
+    // den Handshake bei onopen ohnehin.
+    if (c.channel?.readyState === 'open' && !c.signalSession) void this.sendIdHandshake(c);
   }
 
   // ── Callbacks registrieren ─────────────────────────────────────────────────
