@@ -23,6 +23,7 @@
 
 import { deriveRoomId } from "@/app/auth/share";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
+import { getPersonDevices } from "@/app/lib/person-identity";
 
 /** Ein einzelnes Anruf-Ziel: ein Gerät der Gegenseite + die Pair-Room dorthin. */
 export interface CallTarget {
@@ -61,6 +62,13 @@ export function resolveCallTargets(myDeviceId: string, contactDeviceId: string):
   add(contactDeviceId, false, true);
   for (const d of getContactDevices(contactDeviceId)) {
     add(d.deviceId, d.isMain === true, d.deviceId === contactDeviceId);
+  }
+  // 538o: Zusätzlich ALLE Geräte der PERSON (Union über alle geteilten Listen). So
+  // klingelt der Anruf auch dann auf jedem Gerät der Person, wenn unter DIESER
+  // bekannten ID (noch) keine Liste empfangen wurde, ein anderes Gerät der Person
+  // seine Liste aber geteilt hat — robust für „6 Geräte, alle online".
+  for (const d of getPersonDevices(contactDeviceId)) {
+    add(d.deviceId, d.isMain, d.deviceId === contactDeviceId);
   }
   return targets;
 }

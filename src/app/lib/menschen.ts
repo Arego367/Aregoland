@@ -13,6 +13,7 @@ import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadContactRequests } from "@/app/lib/contact-requests";
 import { resolveContactRequestName, resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
+import { buildPersonIndex, type PersonIndex } from "@/app/lib/person-identity";
 import i18n from "@/i18n/i18n";
 
 export type MenschenKind = "person" | "group" | "room";
@@ -285,7 +286,67 @@ export function buildMenschenEntries(): MenschenEntry[] {
     }
   }
 
-  return Array.from(byId.values());
+  // 538o: Mehrere Geräte EINER Person zu EINEM Eintrag zusammenfassen. Bisher hing
+  // jeder Eintrag an genau einer Geräte-ID — eine Person mit Handy + PC erschien
+  // doppelt (Aras' Bug „ich sehe dich/mich doppelt"). Die Geräte werden über die
+  // P2P geteilten Geräte-Listen zu einer Person gruppiert (person-identity).
+  return collapsePersons(Array.from(byId.values()));
+}
+
+/**
+ * 538o: Führt alle Person-Einträge, deren Geräte-IDs laut {@link person-identity}
+ * zur selben Person gehören, zu EINEM Eintrag zusammen. Gruppen, Räume und Einzel-
+ * Personen (genau ein Gerät bekannt) bleiben unverändert — keine Regression für den
+ * Ein-Geräte-Pfad. Der zusammengeführte Eintrag erbt die ID des Vertreter-Geräts
+ * (Hauptgerät, sonst kleinste ID) — diese ID stammt aus einem echten vorhandenen
+ * Eintrag der Gruppe, bleibt also navigierbar (öffnet einen vorhandenen Chat).
+ */
+function collapsePersons(entries: MenschenEntry[]): MenschenEntry[] {
+  const index = buildPersonIndex();
+  const buckets = new Map<string, MenschenEntry[]>();
+  const passthrough: MenschenEntry[] = [];
+  for (const e of entries) {
+    if (e.kind !== "person") { passthrough.push(e); continue; }
+    const pid = index.personIdOf(e.id);
+    const list = buckets.get(pid);
+    if (list) list.push(e); else buckets.set(pid, [e]);
+  }
+  const merged: MenschenEntry[] = [];
+  for (const list of buckets.values()) {
+    merged.push(list.length === 1 ? list[0] : mergePersonBucket(list, index));
+  }
+  return [...passthrough, ...merged];
+}
+
+/** Faltet die Einträge aller Geräte einer Person zu einem Eintrag (538o). */
+function mergePersonBucket(list: MenschenEntry[], index: PersonIndex): MenschenEntry {
+  // Vertreter deterministisch: Hauptgerät zuerst, sonst kleinste ID.
+  const rep = [...list].sort((a, b) => {
+    const am = index.isMain(a.id) ? 0 : 1;
+    const bm = index.isMain(b.id) ? 0 : 1;
+    if (am !== bm) return am - bm;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  })[0];
+
+  const acc: MenschenEntry = { ...rep, unreadCount: 0, missedCallCount: 0, lastCallAt: 0, lastActivity: undefined };
+  const cats = new Set<string>(rep.categories ?? []);
+  let req = false, share = false;
+  for (const e of list) {
+    acc.unreadCount += e.unreadCount;
+    acc.missedCallCount += e.missedCallCount;
+    if (e.lastCallAt > acc.lastCallAt) acc.lastCallAt = e.lastCallAt;
+    if ((e.lastActivity?.timestamp ?? 0) > (acc.lastActivity?.timestamp ?? 0)) acc.lastActivity = e.lastActivity;
+    for (const c of e.categories ?? []) cats.add(c);
+    req = req || e.contactRequest === true;
+    share = share || e.contactShare === true;
+    // Name/Bild-Lücken des Vertreters aus den übrigen Geräten füllen.
+    if ((!acc.name || acc.name === acc.id) && e.name && e.name !== e.id) acc.name = e.name;
+    if (!acc.avatar && e.avatar) acc.avatar = e.avatar;
+  }
+  acc.categories = cats.size ? Array.from(cats) : [];
+  if (req) acc.contactRequest = true; else delete acc.contactRequest;
+  if (share) acc.contactShare = true; else delete acc.contactShare;
+  return acc;
 }
 
 /** Smart-Sortierung: verpasste Anrufe + ungelesene Nachrichten oben, dann Recency. */

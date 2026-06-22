@@ -67,6 +67,19 @@ export function findContactByDevice(deviceId: string): string | null {
   return null;
 }
 
+/**
+ * Alle gespeicherten Kontakt-Geräte-Listen — je Eintrag die bekannte Geräte-ID des
+ * Kontakts (Schlüssel) plus die von ihm geteilte Geräte-Liste. Grundlage für die
+ * Personen-Gruppierung ({@link person-identity}, Aufgabe 538): so lassen sich alle
+ * Geräte EINER Person über alle Listen hinweg zu EINER Person zusammenführen.
+ */
+export function getAllContactRosters(): Array<{ knownDeviceId: string; devices: AccountDevice[] }> {
+  return Object.entries(loadStore()).map(([knownDeviceId, entry]) => ({
+    knownDeviceId,
+    devices: entry.devices,
+  }));
+}
+
 /** Selbst-zertifizierte Geräte-Einträge herausfiltern (ID == Fingerabdruck). */
 async function keepSelfCertified(devices: AccountDevice[]): Promise<AccountDevice[]> {
   const out: AccountDevice[] = [];

@@ -1,0 +1,125 @@
+/**
+ * Personen-Identität — alle Geräte EINER Person als EINE Person führen (Aufgabe 538).
+ *
+ * Problem: Ein Kontakt-Eintrag, ein Chat und ein Anruf-Log-Eintrag hängen je an
+ * GENAU EINER Geräte-ID. Hat eine Person mehrere Geräte (Handy + PC + …), tauchte sie
+ * bisher MEHRFACH auf — als getrennte Kontakte/Chats — und ein Anruf erreichte nur das
+ * eine bekannte Gerät. Dieses Modul fasst die Geräte einer Person anhand der bereits
+ * P2P geteilten Geräte-Listen ({@link contact-device-rosters}, Multi-Device Phase 2)
+ * deterministisch zu EINER Person zusammen.
+ *
+ * Gruppierung: Union-Find über alle bekannten Kontakt-Geräte-Listen. Jede geteilte
+ * Liste verbindet ihren Schlüssel (die bekannte Geräte-ID) mit allen darin gelisteten
+ * Geräten zu EINER Gruppe — egal über welches Gerät die Liste empfangen wurde, und
+ * transitiv über mehrere Listen hinweg. So werden auch zwei unabhängig hinzugefügte
+ * Geräte derselben Person zusammengeführt, sobald nur EINES seine Liste geteilt hat
+ * (robust für „6 Geräte, alle online", Aras 538o).
+ *
+ * Kanonische Personen-ID: stabiler Vertreter der Gruppe — das als Hauptgerät
+ * markierte Gerät, sonst die lexikografisch kleinste Geräte-ID. Rein aus lokalen
+ * Daten abgeleitet, keine Migration, kein Server (EISERNE REGEL: die Geräte-Listen
+ * stammen P2P vom Kontakt, nichts davon liegt auf dem Server).
+ */
+
+import { getAllContactRosters } from "@/app/lib/contact-device-rosters";
+
+export interface PersonDevice {
+  deviceId: string;
+  isMain: boolean;
+}
+
+export interface PersonIndex {
+  /** Kanonische Personen-ID einer Geräte-ID (die ID selbst, wenn unbekannt/allein). */
+  personIdOf(deviceId: string): string;
+  /** Alle Geräte der Person (inkl. der gegebenen ID). Mindestens die ID selbst. */
+  devicesOf(deviceId: string): PersonDevice[];
+  /** Ob die Geräte-ID in IRGENDEINER geteilten Liste als Hauptgerät markiert ist. */
+  isMain(deviceId: string): boolean;
+}
+
+/**
+ * Baut den Personen-Index EINMAL aus allen geteilten Geräte-Listen. Für Heiß-Pfade
+ * (Menschen-Liste) einmal bauen und mehrfach abfragen, statt pro Eintrag neu.
+ */
+export function buildPersonIndex(): PersonIndex {
+  const parent = new Map<string, string>();
+  const mainIds = new Set<string>();
+
+  const ensure = (x: string): void => {
+    if (parent.get(x) === undefined) parent.set(x, x);
+  };
+  const find = (x: string): string => {
+    let root = x;
+    while (parent.get(root) !== undefined && parent.get(root) !== root) root = parent.get(root)!;
+    // Pfad-Verkürzung für spätere Abfragen.
+    let cur = x;
+    while (parent.get(cur) !== undefined && parent.get(cur) !== cur) {
+      const next = parent.get(cur)!;
+      parent.set(cur, root);
+      cur = next;
+    }
+    return root;
+  };
+  const union = (a: string, b: string): void => {
+    ensure(a); ensure(b);
+    const ra = find(a), rb = find(b);
+    if (ra === rb) return;
+    // Kleinere ID als Wurzel → deterministischer, stabiler Vertreter.
+    if (ra < rb) parent.set(rb, ra); else parent.set(ra, rb);
+  };
+
+  for (const roster of getAllContactRosters()) {
+    if (!roster.knownDeviceId) continue;
+    ensure(roster.knownDeviceId);
+    for (const d of roster.devices) {
+      if (!d?.deviceId) continue;
+      union(roster.knownDeviceId, d.deviceId);
+      if (d.isMain === true) mainIds.add(d.deviceId);
+    }
+  }
+
+  // Gruppen materialisieren: Wurzel → alle Mitglieder.
+  const groups = new Map<string, string[]>();
+  for (const id of parent.keys()) {
+    const root = find(id);
+    const arr = groups.get(root);
+    if (arr) arr.push(id); else groups.set(root, [id]);
+  }
+
+  // Kanonische Personen-ID je Gruppe: Hauptgerät zuerst, sonst kleinste ID.
+  const canonical = new Map<string, string>();      // Mitglied-ID → Personen-ID
+  const membersByPerson = new Map<string, string[]>();
+  for (const members of groups.values()) {
+    const sorted = [...members].sort();
+    const personId = sorted.find((m) => mainIds.has(m)) ?? sorted[0];
+    membersByPerson.set(personId, sorted);
+    for (const m of members) canonical.set(m, personId);
+  }
+
+  return {
+    personIdOf(deviceId) {
+      return canonical.get(deviceId) ?? deviceId;
+    },
+    devicesOf(deviceId) {
+      const personId = canonical.get(deviceId);
+      const members = personId ? membersByPerson.get(personId) : undefined;
+      const ids = members && members.length ? members : [deviceId];
+      return ids.map((id) => ({ deviceId: id, isMain: mainIds.has(id) }));
+    },
+    isMain(deviceId) {
+      return mainIds.has(deviceId);
+    },
+  };
+}
+
+/** Einzelabfrage: kanonische Personen-ID zu einer Geräte-ID. */
+export function resolvePersonId(deviceId: string): string {
+  if (!deviceId) return deviceId;
+  return buildPersonIndex().personIdOf(deviceId);
+}
+
+/** Einzelabfrage: alle Geräte der Person zu einer Geräte-ID (inkl. ihr selbst). */
+export function getPersonDevices(deviceId: string): PersonDevice[] {
+  if (!deviceId) return [];
+  return buildPersonIndex().devicesOf(deviceId);
+}

@@ -22,6 +22,7 @@ import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
+import { resolveCallTargets } from '@/app/lib/call-targets';
 import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
 import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
@@ -518,6 +519,11 @@ export default function ChatScreen({
   // verbunden/beendet". Ist er beim Ende noch true, hat der Empfänger nie
   // angenommen → wir räumen dessen klingelnde Benachrichtigung per Push weg.
   const outgoingWakeRef = useRef(false);
+  // 538o: Die beim Ausgangs-Anruf geweckten Ziel-Geräte (Multi-Device-Fan-out). Pro
+  // Gerät der Person ging ein Weck-Push raus; legt der Anrufer vor dem Annehmen auf,
+  // müssen ALLE diese klingelnden Geräte wieder weggeräumt werden, nicht nur das eine
+  // bekannte. Fällt auf das bekannte Gerät zurück, wenn (noch) keine Ziele bekannt sind.
+  const outgoingWokenTargetsRef = useRef<Array<{ deviceId: string; room: string }>>([]);
 
   // 440ae: Meta-Daten des laufenden Anrufs, um beim Ende einen Anruf-Verlaufs-
   // Eintrag zu protokollieren (Richtung, Start, ob jemals verbunden, Dauer).
@@ -755,13 +761,21 @@ export default function ChatScreen({
         if (!isGroup) {
           const identity = loadIdentity();
           if (identity) {
-            void sendCallCancelPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
+            // 538o: Abbruch-Push an ALLE geweckten Geräte (Fan-out), nicht nur das bekannte.
+            const key = getSigningKey(identity);
+            const targets = outgoingWokenTargetsRef.current.length
+              ? outgoingWokenTargetsRef.current
+              : [{ deviceId: chatId, room: roomId }];
+            for (const t of targets) {
+              void sendCallCancelPush(identity.deviceId, key, t.deviceId, t.room, identity.publicKeyJwk);
+            }
+            outgoingWokenTargetsRef.current = [];
           }
         }
       }
     }
     // 'active' = Empfänger hat angenommen → keine Rücknahme mehr nötig.
-    if (callState === 'active') outgoingWakeRef.current = false;
+    if (callState === 'active') { outgoingWakeRef.current = false; outgoingWokenTargetsRef.current = []; }
     prevCallStateRef.current = callState;
   });
 
@@ -819,7 +833,15 @@ export default function ChatScreen({
       if (!isGroup) {
         const identity = loadIdentity();
         if (identity) {
-          void sendCallCancelPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
+          // 538o: Abbruch-Push an ALLE geweckten Geräte (Fan-out), nicht nur das bekannte.
+          const key = getSigningKey(identity);
+          const targets = outgoingWokenTargetsRef.current.length
+            ? outgoingWokenTargetsRef.current
+            : [{ deviceId: chatId, room: roomId }];
+          for (const t of targets) {
+            void sendCallCancelPush(identity.deviceId, key, t.deviceId, t.room, identity.publicKeyJwk);
+          }
+          outgoingWokenTargetsRef.current = [];
         }
       }
     }
@@ -843,9 +865,18 @@ export default function ChatScreen({
       const identity = loadIdentity();
       if (identity) {
         const permit = getCallPermitFor(chatId) ?? undefined;
-        // 448ab: callType (audio/video) mitgeben → native Anruf-Benachrichtigung
-        // des geschlossenen Empfänger-Geräts zeigt „Eingehender Videoanruf".
-        void sendCallPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk, permit, type);
+        const signingKey = getSigningKey(identity);
+        // 538o: Den Weck-Push an ALLE Geräte der Person fan-outen, nicht nur an das
+        // eine bekannte (Aras' Bug „nur ein Gerät klingelt / Handy weckt nicht").
+        // resolveCallTargets liefert je Geräte-ID die eigene Pair-Room; ohne geteilte
+        // Liste ist das genau das bekannte Gerät (kein Verhaltenswechsel).
+        const targets = resolveCallTargets(identity.deviceId, chatId);
+        for (const tgt of targets) {
+          // 448ab: callType (audio/video) mitgeben → native Anruf-Benachrichtigung
+          // des geschlossenen Empfänger-Geräts zeigt „Eingehender Videoanruf".
+          void sendCallPush(identity.deviceId, signingKey, tgt.deviceId, tgt.roomId, identity.publicKeyJwk, permit, type);
+        }
+        outgoingWokenTargetsRef.current = targets.map((t) => ({ deviceId: t.deviceId, room: t.roomId }));
         // 424n: Merken, dass wir den Empfänger geweckt haben. Legt der Anrufer
         // auf, BEVOR der Empfänger annimmt, müssen wir dessen klingelnde
         // Benachrichtigung wieder wegräumen (sonst klingelt ein geschlossenes
