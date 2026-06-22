@@ -81,27 +81,34 @@ export function isEudiVerifiedAge(): boolean {
 }
 
 /**
- * Globale Sperre der Selbst-Freischaltung zum Live-Gang (Aras 550k/550q).
+ * Globaler Live-Gang-Hebel für die Selbst-Freischaltung (Aras 550k/550q/553a).
  *
- * Solange `true`, sind die beiden 16+-Schalter („Anfragen erlauben" /
- * „In der Suche auffindbar") app-weit inaktiv — JEDER ist contacts-only und
- * nicht offen auffindbar, egal was lokal gespeichert ist. Beim Live-Gang (mehr
- * Nutzer, EUDI scharf) wird das hier auf `false` gesetzt; die Schalter sind
- * vollständig gebaut (EUDI-fertig) und greifen dann sofort, ohne dass am
- * Verbindungs-/Anruf-Code nochmal etwas geändert werden muss. Aras' Wunsch:
- * „kein Bock, das mit ‚anrufen funktioniert nicht‘ nochmal anzufassen".
+ * Der EINE globale Schalter, der entscheidet, ob die beiden 16+-Schalter
+ * („Anfragen erlauben" / „In der Suche auffindbar") überhaupt nutzbar sind.
+ *
+ * - `true`  = Testphase: die Schalter sind ab EUDI-verbürgtem FSK 16 verfügbar
+ *   und einschaltbar — Auffindbarkeit/Anfragen lassen sich JETZT real testen.
+ * - `false` = offizieller Live-Gang: die Schalter sind app-weit wieder gesperrt,
+ *   JEDER ist contacts-only und nicht offen auffindbar (egal was lokal steht).
+ *
+ * 553a: Default ist in der Testphase bewusst `true` (statt der früheren harten
+ * Launch-Sperre). Zum echten Start wird hier auf `false` umgelegt — der Hebel
+ * bleibt erhalten, nur sein Default kippt. Die Schalter sind vollständig gebaut
+ * (EUDI-fertig) und greifen so oder so, ohne dass am Verbindungs-/Anruf-Code
+ * nochmal etwas geändert werden muss. Aras' Wunsch: „kein Bock, das mit
+ * ‚anrufen funktioniert nicht‘ nochmal anzufassen".
  */
-export const SELF_UNLOCK_DISABLED_FOR_LAUNCH = true;
+export const SELF_UNLOCK_TESTPHASE_ENABLED = true;
 
 /**
  * Darf dieses Konto die Fremd-Erreichbarkeit / offene Auffindbarkeit selbst
  * freischalten (die beiden 16+-Schalter)? Nur ab EUDI-verbürgtem FSK 16 und nur,
- * solange die Selbst-Freischaltung nicht zum Live-Gang global gesperrt ist
- * ({@link SELF_UNLOCK_DISABLED_FOR_LAUNCH}). Unter FSK 16 niemals — die ganz
+ * solange der globale Live-Gang-Hebel die Selbst-Freischaltung erlaubt
+ * ({@link SELF_UNLOCK_TESTPHASE_ENABLED}). Unter FSK 16 niemals — die ganz
  * Kleinen bleiben zu, die 12–15-Jährigen finden sich nur im geteilten Ort.
  */
 export function canSelfUnlockReachability(): boolean {
-  return !SELF_UNLOCK_DISABLED_FOR_LAUNCH && loadFskLevel() >= 16 && isEudiVerifiedAge();
+  return SELF_UNLOCK_TESTPHASE_ENABLED && loadFskLevel() >= 16 && isEudiVerifiedAge();
 }
 
 /**

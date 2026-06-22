@@ -64,9 +64,10 @@ export function shouldDropFromUnknown(deviceId: string): boolean {
  * gibts kein Anruf", gilt für Kind UND Erwachsene). Nur ein Konto, das die
  * Fremd-Erreichbarkeit SELBST freigeschaltet hat, lässt Fremde durch — und das
  * geht ausschließlich ab EUDI-verbürgtem FSK 16 mit dem Schalter „Anfragen
- * erlauben" ({@link loadContactRequestPolicy}). Zum Live-Gang ist die
- * Selbst-Freischaltung global aus ({@link canSelfUnlockReachability}), also ist
- * zum Start JEDER strikt contacts-only.
+ * erlauben" ({@link loadContactRequestPolicy}). Der globale Live-Gang-Hebel
+ * ({@link canSelfUnlockReachability}) steuert, ob die Selbst-Freischaltung
+ * überhaupt greift: in der Testphase AN (jetzt testbar), zum offiziellen Start
+ * AUS — dann ist JEDER strikt contacts-only.
  */
 export function strangerCallsAllowed(): boolean {
   return canSelfUnlockReachability() && loadContactRequestPolicy() === "allow";

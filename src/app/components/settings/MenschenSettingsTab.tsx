@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
-import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_DISABLED_FOR_LAUNCH } from "@/app/lib/child-lock";
+import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED } from "@/app/lib/child-lock";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import CollapsibleSection from "../CollapsibleSection";
@@ -108,19 +108,21 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const availableTabs = useMemo(() => loadTabs(), []);
   // 344a: Konten unter FSK 16 dürfen sich nicht öffentlich auffindbar machen.
   const underFsk16 = useMemo(() => loadFskLevel() < 16, []);
-  // 550q: Die beiden Selbst-Freischaltungs-Schalter („Anfragen erlauben" /
-  // „In der Suche auffindbar") sind nur ab EUDI-verbürgtem FSK 16 nutzbar UND
-  // zum Live-Gang global gesperrt ({@link SELF_UNLOCK_DISABLED_FOR_LAUNCH}). Bis
-  // dahin ist JEDER contacts-only und nicht offen auffindbar — der eigentliche
-  // Anruf-/Auffindbarkeits-Schutz hängt nicht an dieser UI, sondern an
-  // {@link canSelfUnlockReachability} (Anruf-Gate, native Hülle). Die Schalter
-  // sind vollständig gebaut (EUDI-fertig) und greifen, sobald der Live-Gang
-  // freigeschaltet wird.
+  // 550q/553a: Die beiden Selbst-Freischaltungs-Schalter („Anfragen erlauben" /
+  // „In der Suche auffindbar") sind ab EUDI-verbürgtem FSK 16 nutzbar, sobald der
+  // globale Live-Gang-Hebel die Selbst-Freischaltung erlaubt
+  // ({@link SELF_UNLOCK_TESTPHASE_ENABLED}). In der Testphase steht der Hebel auf
+  // AN, die Schalter sind also jetzt testbar. Erst zum offiziellen Start wird der
+  // Hebel umgelegt → dann ist JEDER wieder contacts-only und nicht offen
+  // auffindbar. Der eigentliche Anruf-/Auffindbarkeits-Schutz hängt nicht an
+  // dieser UI, sondern an {@link canSelfUnlockReachability} (Anruf-Gate, native
+  // Hülle).
   const selfUnlockAvailable = useMemo(() => canSelfUnlockReachability(), []);
   // Nur durch den Live-Gang gesperrt (Konto wäre sonst berechtigt: EUDI-FSK 16+)?
-  // Dann ein eigener, erklärender Hinweis statt der „unter 16"-Begründung.
+  // Dann ein eigener, erklärender Hinweis statt der „unter 16"-Begründung. In der
+  // Testphase (Hebel AN) entfällt der Hinweis — die Schalter sind ja nutzbar.
   const liveGatePending = useMemo(
-    () => SELF_UNLOCK_DISABLED_FOR_LAUNCH && loadFskLevel() >= 16 && isEudiVerifiedAge(),
+    () => !SELF_UNLOCK_TESTPHASE_ENABLED && loadFskLevel() >= 16 && isEudiVerifiedAge(),
     [],
   );
   const discoverabilityLocked = !selfUnlockAvailable;
