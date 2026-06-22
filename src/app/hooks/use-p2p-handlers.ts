@@ -328,6 +328,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 446f: Ein stummgeschalteter Chat meldet sich GAR NICHT — auch nicht
           // mit dem In-App-Toast (der Ungelesen-Zähler oben läuft still weiter).
           const muted = isChatMuted(chat?.id ?? null);
+          // 446e/448aq: Was in Toast UND System-Benachrichtigung steht, richtet
+          // sich nach der Chat-Vorschau-Stufe. Default seit 459 („full"): Name +
+          // Vorschau. „sender" zeigt nur den Namen, „none" generisch „Neue
+          // Nachricht" / „Du hast eine neue Nachricht" — kein Name, kein Inhalt
+          // (forensik-sicher, übersteht Deinstallation/Selbstlöschung). Name und
+          // Vorschau sind hier bereits REIN LOKAL aufgelöst
+          // (resolveSenderDisplayName / msg-Vorschau), nie über Push.
+          // 459h: WIRKSAME Stufe (FSK-18-Gate) — ein nicht-FSK-18-Konto bleibt hart
+          // auf 'none', selbst wenn lokal eine höhere Stufe gespeichert wäre.
+          const previewLevel = effectiveChatPreviewLevel();
+          const previewTitle = previewLevel !== 'none' ? name : i18n.t('settings.notifContentGenericTitle');
+          const previewBody = previewLevel === 'full' ? preview : i18n.t('settings.notifContentGenericBody');
           // 448bd: Tippen auf den Toast öffnet direkt den passenden Chat.
           const openThisChat = chat
             ? () => {
@@ -341,23 +353,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 setToast(null);
               }
             : undefined;
-          if (!muted) setToast({ text: `${name}: ${preview}`, type: 'info', onClick: openThisChat });
+          // 550o: Der In-App-Toast folgt derselben Staffelung wie die
+          // System-Benachrichtigung — none = generisch, sender = nur Name,
+          // full = Name + Vorschau. Vorher zeigte der Toast IMMER Name + Inhalt
+          // und übersprang den Inhalt-Schalter (chat_preview).
+          const toastText = previewLevel === 'full'
+            ? `${name}: ${preview}`
+            : previewLevel === 'sender'
+            ? name
+            : i18n.t('settings.notifContentGenericTitle');
+          if (!muted) setToast({ text: toastText, type: 'info', onClick: openThisChat });
           // 446f: getEffectiveDndForSender bündelt Stummschaltung, Ruhezeiten
           // (eigen + Verwalter) und Kalender-Block-DND — 'silent' unterdrückt
           // Ton, Vibration und System-Benachrichtigung.
           const blockDnd = getEffectiveDndForSender(chat?.id ?? null);
-          // 446e/448aq: Was in der Benachrichtigung steht, richtet sich nach der
-          // Chat-Vorschau-Stufe. Default seit 459 („full"): Name + Vorschau.
-          // „sender" zeigt nur den Namen, „none" generisch „Neue Nachricht" /
-          // „Du hast eine neue Nachricht" — kein Name, kein Inhalt (forensik-
-          // sicher, übersteht Deinstallation/Selbstlöschung). Name und Vorschau
-          // sind hier bereits REIN LOKAL aufgelöst (resolveSenderDisplayName /
-          // msg-Vorschau), nie über Push.
-          // 459h: WIRKSAME Stufe (FSK-18-Gate) — ein nicht-FSK-18-Konto bleibt hart
-          // auf 'none', selbst wenn lokal eine höhere Stufe gespeichert wäre.
-          const previewLevel = effectiveChatPreviewLevel();
-          const previewTitle = previewLevel !== 'none' ? name : i18n.t('settings.notifContentGenericTitle');
-          const previewBody = previewLevel === 'full' ? preview : i18n.t('settings.notifContentGenericBody');
           if ('Notification' in window && Notification.permission === 'granted') {
             const ns = readNotifSettings();
             if (ns.push && ns.messages && blockDnd !== 'silent') {
@@ -1065,9 +1074,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const preview = msg.type === 'image' ? 'Bild'
           : msg.type === 'file' ? (msg.fileName ?? 'Datei')
           : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+        // 550o: Der Gruppen-Toast folgt derselben Inhalt-Staffelung wie der
+        // 1:1-Toast und die System-Benachrichtigung (effectiveChatPreviewLevel):
+        // none = generisch, sender = Gruppe + Absender (kein Inhalt),
+        // full = Gruppe + Absender + Vorschau. Vorher immer voll.
+        const groupPreviewLevel = effectiveChatPreviewLevel();
+        const groupToastText = groupPreviewLevel === 'full'
+          ? `${groupName} · ${senderLabel}: ${preview}`
+          : groupPreviewLevel === 'sender'
+          ? `${groupName} · ${senderLabel}`
+          : i18n.t('settings.notifContentGenericTitle');
         // 448bd: Tippen auf den Gruppen-Toast öffnet die Gruppe.
         setToast({
-          text: `${groupName} · ${senderLabel}: ${preview}`,
+          text: groupToastText,
           type: 'info',
           onClick: () => {
             openChatRef.current?.(groupRoomId, {
