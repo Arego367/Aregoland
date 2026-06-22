@@ -21,8 +21,9 @@ import Tabs from './Tabs';
 import SettingsCard from './SettingsCard';
 import { setContactStatus } from '@/app/lib/chats';
 import {
-  createSharePayload, decodePayload, isShortCode,
-  registerShortCode, redeemShortCode, ContactSharePayload,
+  createSharePayload, decodePayload, isPairingCode,
+  registerPairingCode, redeemShortCode, ContactSharePayload,
+  SHORT_CODE_LENGTH, QR_CODE_LENGTH,
 } from '@/app/auth/share';
 
 interface AddContactScreenProps {
@@ -163,13 +164,17 @@ function ShortCodeInput({
 
 function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onContactAdded: (c: StoredContact) => void }) {
   const { t } = useTranslation();
-  // 554: QR und Kurzcode sind jetzt EIN und dasselbe — der QR trägt nur noch den
-  // 6-Zeichen-Einmal-Code (winzige Datenmenge, dadurch groß und zuverlässig
-  // scannbar), nicht mehr den vollen Payload (Name + Schlüssel). Das Kennenlernen
-  // und der Schlüsseltausch laufen wie beim getippten Kurzcode über die Verbindung,
-  // die der geheime Code authentifiziert (Schlüssel↔ID-Bindung wird beim Einlösen
-  // lokal geprüft, processPayload → isKeySelfCertifying). Darum nur noch EIN Timer.
+  // 554/554i: QR und getippter Kurzcode teilen EINEN Mechanismus („der Code ist
+  // der Schlüssel"), unterscheiden sich aber in der LÄNGE — und damit nur diese
+  // beiden Codes selbst:
+  //  - getippter Kurzcode: 6 Zeichen (per Telefon durchsagbar), gehärtet.
+  //  - QR-Code:            langer Code (winzig im QR, aber unknackbar) → wasserdicht.
+  // Beide hinterlegen die GANZE Identität verschlossen unter dem jeweiligen Code
+  // auf dem Server (registerPairingCode). Der Schlüsseltausch beim Einlösen ist
+  // damit gegen einen gehackten Server abgesichert (kein Mittelsmann), ohne dass
+  // der Nutzer etwas vergleichen muss. Ein gemeinsamer 5-Min-Timer für beide.
   const [shortCode, setShortCode] = useState('');
+  const [qrCode, setQrCode] = useState('');
   const [codeMs, setCodeMs] = useState(0);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -186,15 +191,22 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
     setLoading(true);
     setError('');
     setShortCode('');
+    setQrCode('');
     try {
-      // 554: Payload-TTL = Code-Lebensdauer (1h, Server: 3_600_000 ms). Früher
-      // erzeugte „Mein Code" den Payload mit nur 10 min exp, der Server-Code lebte
-      // aber 1h — ein Einlösen nach 10 min schlug am exp-Check in processPayload
-      // fehl, obwohl der Code noch gültig war. Jetzt passen beide Fristen zusammen.
-      const payload = createSharePayload(identity, 60 * 60 * 1000); // 1h
-      const code = await registerShortCode(payload);
-      setShortCode(code);
-      setCodeMs(60 * 60 * 1000); // 1h
+      // 554i: Code-Gültigkeit 5 Min (Aras). Payload-`exp` = Server-TTL (beide
+      // 300_000 ms) — der Einlöser prüft `exp` in processPayload, der Server räumt
+      // nach derselben Frist auf. Ein kürzeres Fenster verkleinert das ohnehin
+      // schon (durch das Sealen) winzige Angriffs-Fenster zusätzlich.
+      const payload = createSharePayload(identity, 5 * 60 * 1000); // 5 Min
+      // Beide Codes für DIESELBE Identität registrieren — QR lang (wasserdicht),
+      // getippter Code 6-stellig (gehärtet). Parallel, ein Server-Roundtrip-Paar.
+      const [typed, qr] = await Promise.all([
+        registerPairingCode(payload, SHORT_CODE_LENGTH),
+        registerPairingCode(payload, QR_CODE_LENGTH),
+      ]);
+      setShortCode(typed);
+      setQrCode(qr);
+      setCodeMs(5 * 60 * 1000); // 5 Min
     } catch {
       setError(t('addContact.serverUnreachable'));
     } finally {
@@ -213,7 +225,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
     return () => clearInterval(id);
   }, [codeMs > 0]);
 
-  const codeExpired = codeMs <= 0 && shortCode !== '';
+  const codeExpired = codeMs <= 0 && (shortCode !== '' || qrCode !== '');
 
   if (myCodeBlocked) {
     return (
@@ -229,12 +241,13 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
 
   return (
     <div className="space-y-4">
-      {/* QR-Code — trägt nur den Kurzcode, dadurch winzig + sicher scannbar (554) */}
+      {/* QR-Code — trägt den langen Pairing-Code (554i): winzig im QR, sicher
+          scannbar UND wasserdicht (der Code IST der Schlüssel). */}
       <div className="flex flex-col items-center">
         <div className="relative">
           <div className={`bg-white p-4 rounded-2xl shadow-xl transition-all ${codeExpired ? 'grayscale opacity-40 blur-sm' : ''}`}>
-            {shortCode ? (
-              <QRCode value={shortCode} size={200} bgColor="#fff" fgColor="#111827" />
+            {qrCode ? (
+              <QRCode value={qrCode} size={200} bgColor="#fff" fgColor="#111827" />
             ) : (
               <div className="w-[200px] h-[200px] flex items-center justify-center">
                 <Loader2 size={32} className="text-gray-400 animate-spin" />
@@ -269,7 +282,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
             <span className="text-xs text-gray-500">— {t('addContact.shortCodeHint')}</span>
           </div>
           <div className={`text-xs font-medium flex items-center gap-1 ${
-            codeMs < 300_000 ? 'text-orange-400' : 'text-gray-500'
+            codeMs < 120_000 ? 'text-orange-400' : 'text-gray-500'
           }`}>
             <Clock size={11} />
             {formatCountdown(codeMs, t('addContact.expired'))}
@@ -674,10 +687,12 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         (decodedText) => {
           const raw = decodedText.trim();
           stopScanner();
-          // 554: Der neue QR trägt nur den 6-Zeichen-Kurzcode → über den Server
-          // einlösen (Pubkey + Schlüsseltausch laufen über die Verbindung). Ein
-          // alter QR mit vollem Payload bleibt als Rückfall scannbar.
-          if (isShortCode(raw)) {
+          // 554/554i: Der QR trägt einen langen Pairing-Code → über den Server
+          // einlösen, die Identität kommt aus dem mit dem Code verschlossenen Blob
+          // (wasserdicht). Ältere QR mit kurzem Code werden ebenso erkannt
+          // (isPairingCode deckt 6–64 Zeichen ab); ein ganz alter QR mit vollem
+          // Payload bleibt als Rückfall scannbar.
+          if (isPairingCode(raw)) {
             void redeemAndProcess(raw);
             return;
           }

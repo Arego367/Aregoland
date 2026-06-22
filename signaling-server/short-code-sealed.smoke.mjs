@@ -118,7 +118,23 @@ try {
   const legacy = await postLegacy.json();
   assert(/^[A-Z2-9]{6}$/.test(legacy.code), `Server-vergebener Code-Format ${legacy.code}`);
 
-  console.log('\nPASS: Kurzcode-Name nur Ciphertext, Client-Code + 409-Kollision + Alt-Kompat.');
+  // 6. 554i: langer QR-Code (26 Zeichen) → Server akzeptiert + reicht round-trip.
+  //    Der QR trägt seit 554i einen langen Code; der `sealed`-Blob hält die ganze
+  //    verschlüsselte Identität (hier ein Platzhalter — Krypto deckt der Client ab).
+  const LONG_CODE = 'K7M9PQRSTUVWXYZ234567ABCDE'; // 26 Zeichen [A-Z2-9]
+  const LONG_SEALED = 'enc:sc1:' + 'A'.repeat(6000); // großer Identitäts-Blob
+  const postLong = await fetch(`${BASE}/code`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: LONG_CODE, payload: PUBLIC_PAYLOAD, sealed: LONG_SEALED }),
+  });
+  assertEq(postLong.status, 200, 'POST /code (langer QR-Code) Status');
+  assertEq((await postLong.json()).code, LONG_CODE, 'Server übernimmt den langen QR-Code');
+  const getLong = await fetch(`${BASE}/code/${LONG_CODE}`);
+  assertEq(getLong.status, 200, 'GET /code (langer QR-Code) Status');
+  const gotLong = await getLong.json();
+  assertEq(gotLong.sealed, LONG_SEALED, 'GET liefert großen Identitäts-Blob unversehrt');
+
+  console.log('\nPASS: Pairing-Code-Identität nur Ciphertext, kurz + langer QR-Code, 409-Kollision + Alt-Kompat.');
 } catch (err) {
   failed = true;
   console.error('\n' + err.message);

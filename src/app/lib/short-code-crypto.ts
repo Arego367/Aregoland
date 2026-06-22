@@ -1,24 +1,29 @@
 /**
- * Aregoland — Kurzcode-Namens-Verschlüsselung (Aufgabe 366x, Teil b)
+ * Aregoland — Pairing-Code-Verschlüsselung (Aufgabe 366x; erweitert in 554i)
  *
- * Der 6-Zeichen-Kurzcode (share.ts) ist der EINZIGE Fall im Kontakt-Knüpf-Pfad,
- * in dem der Empfänger ANONYM ist ("wer den Code hat") — es gibt keinen
- * Public-Key der Gegenseite, gegen den wir per ECIES (cross-owner-crypto.ts,
- * `enc:pw1:`) verschlüsseln könnten. Der einzige gemeinsame Geheimwert zwischen
- * dem Code-Anzeiger und dem Code-Einlöser ist der Code selbst.
+ * Der Pairing-Code (share.ts) ist der Fall im Kontakt-Knüpf-Pfad, in dem der
+ * Empfänger ANONYM ist ("wer den Code hat") — es gibt keinen Public-Key der
+ * Gegenseite, gegen den wir per ECIES (cross-owner-crypto.ts, `enc:pw1:`)
+ * verschlüsseln könnten. Der einzige gemeinsame Geheimwert zwischen Code-Anzeiger
+ * und Code-Einlöser ist der Code selbst.
  *
- * Damit der Signaling-Server den Anzeige-Namen des Anzeigers NICHT mehr im
- * Klartext sieht (er puffert den Kurzcode bis zu 1 h), leiten wir aus dem Code
- * einen symmetrischen AES-GCM-256-Schlüssel ab (PBKDF2-SHA-256) und sealen den
- * Namen damit. Der Einlöser tippt denselben Code, leitet denselben Schlüssel ab
- * und entschlüsselt.
+ * Wir leiten aus dem Code einen symmetrischen AES-GCM-256-Schlüssel ab
+ * (PBKDF2-SHA-256) und sealen damit. Der Einlöser tippt/scannt denselben Code,
+ * leitet denselben Schlüssel ab und entschlüsselt.
  *
- * SCHWÄCHER als ECIES: der Code hat nur ~30 Bit Entropie (32^6, CHARSET ohne
- * verwechselbare Zeichen). Ein Angreifer mit dem Ciphertext könnte den
- * Schlüsselraum durchprobieren — die hohe PBKDF2-Iterationszahl verteuert das,
- * macht es aber nicht unmöglich. Trotzdem ein klarer Gewinn gegenüber Klartext,
- * und der Code lebt nur 1 h und ist einmalig. Der QR-Weg ist NICHT betroffen
- * (läuft nicht über den Server — der Scanner liest die Karte direkt vom Schirm).
+ * 366x sealte damit nur den Anzeige-Namen. **554i** sealt damit die GANZE Identität
+ * (Arego-ID + Public-Key + Signal-Bundle + Name): „der Code IST der Schlüssel".
+ * Damit reist der Public-Key NICHT mehr im Server-Klartext — ein gehackter Server
+ * kann ihn weder lesen noch gegen einen fremden Schlüssel tauschen (Mittelsmann
+ * ausgeschlossen). Das gilt seit 554i für QR UND getippten Code: beide laufen jetzt
+ * über den Server-Token, nur die Code-LÄNGE unterscheidet sich.
+ *
+ * Code-Stärke (siehe share.ts): QR = langer Code (~130 Bit) → der Schlüsselraum ist
+ * selbst mit dem Ciphertext in der Hand nicht durchprobierbar, wasserdicht. Getippter
+ * Code = 6 Zeichen (~30 Bit) → gehärtet: die hohe PBKDF2-Iterationszahl verteuert
+ * jeden Rate-Versuch, der Code ist einmalig + läuft in 5 Min ab. (Der separate
+ * „Mein Konto"-QR in QRCodeScreen läuft nicht hierüber — er trägt die Karte direkt
+ * im Bild.)
  *
  * Format (selbst-beschreibend, damit der Lesepfad Alt-Klartext ohne Präfix
  * erkennt): `enc:sc1:` + base64( IV(12) || ciphertext+GCM-Tag ).
