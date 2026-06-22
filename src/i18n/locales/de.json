@@ -4072,6 +4072,11 @@
     "mutedByModerator": "Moderator hat dich stummgeschaltet",
     "activeParticipants": "{{count}} aktiv"
   },
+  "crisisHelp": {
+    "title": "Du bist nicht allein",
+    "body": "Es klingt, als ginge es dir gerade nicht gut. Dafür gibt es Menschen, die dir sofort und kostenlos helfen — anonym, rund um die Uhr.",
+    "openButton": "Hilfe-Angebote öffnen"
+  },
   "help": {
     "title": "Hilfe",
     "supportChat": "Support-Chat",

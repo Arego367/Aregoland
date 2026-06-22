@@ -4,6 +4,8 @@ import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, Calendar
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import CrisisHelpCard from "./CrisisHelpCard";
+import { isCrisisQuery } from "@/app/lib/crisis-help";
 import SettingsCard from "./SettingsCard";
 import { CenteredDialog, BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Toggle from "@/app/components/Toggle";
@@ -2386,8 +2388,14 @@ export default function CalendarScreen({
                 </motion.div>
               )}
             </AnimatePresence>
+            {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. */}
+            {isCrisisQuery(calSearchQuery) && (
+              <div className="px-4 pb-3">
+                <CrisisHelpCard />
+              </div>
+            )}
             {/* Search results */}
-            {(calSearchQuery.trim() || hasActiveSearchFilters) && (
+            {!isCrisisQuery(calSearchQuery) && (calSearchQuery.trim() || hasActiveSearchFilters) && (
               <div className="px-4 pb-3 max-h-64 overflow-y-auto space-y-1.5">
                 {searchResults.length === 0 ? (
                   <p className="text-xs text-gray-500 text-center py-3">{t('calendar.noSearchResults')}</p>

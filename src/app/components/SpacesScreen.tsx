@@ -15,6 +15,8 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
+import CrisisHelpCard from "./CrisisHelpCard";
+import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
 import { isAccountUnverified, areChildRoomLikesBlocked } from "@/app/lib/child-lock";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
@@ -4619,7 +4621,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             );
           })()}
 
-          {filteredSpaces.length === 0 && (
+          {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. */}
+          {isCrisisQuery(searchQuery) && (
+            <div className="pb-2"><CrisisHelpCard /></div>
+          )}
+
+          {!isCrisisQuery(searchQuery) && filteredSpaces.length === 0 && (
             <div className="text-center py-12 text-gray-500">
               <Search size={32} className="mx-auto mb-3 opacity-50"  aria-hidden="true" />
               <p className="text-sm">{t('spaces.noSearchResults')}</p>
@@ -4629,7 +4636,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           {/* 196b: Ziehen nur wenn canReorder — sonst statische Liste, damit eine
               gefilterte/sortierte/durchsuchte Ansicht keine verdrehte Reihenfolge speichert.
               values ist immer an die gezeigte Liste (filteredSpaces) gebunden. */}
-          {filteredSpaces.length > 0 && canReorder && (
+          {!isCrisisQuery(searchQuery) && filteredSpaces.length > 0 && canReorder && (
             <Reorder.Group axis="y" values={filteredSpaces} onReorder={handleReorder} className="space-y-3">
               {filteredSpaces.map((space) => (
                 <Reorder.Item key={space.id} value={space} className="list-none">
@@ -4638,7 +4645,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               ))}
             </Reorder.Group>
           )}
-          {filteredSpaces.length > 0 && !canReorder && (
+          {!isCrisisQuery(searchQuery) && filteredSpaces.length > 0 && !canReorder && (
             <div className="space-y-3">
               {filteredSpaces.map((space) => (
                 <div key={space.id} className="list-none">
@@ -4804,7 +4811,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
 
             {/* Ergebnisse */}
-            {discoverLoading ? (
+            {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. */}
+            {isCrisisQuery(discoverSearch) ? (
+              <CrisisHelpCard />
+            ) : discoverLoading ? (
               <div className="text-center py-12 text-gray-500 text-sm">Lade…</div>
             ) : discoverSpaces.length === 0 ? (
               <div className="text-center py-12">

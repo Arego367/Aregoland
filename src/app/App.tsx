@@ -433,6 +433,19 @@ export default function App() {
     return () => window.removeEventListener('aregoland-fsk-updated', refresh);
   }, []);
 
+  // 555e (DSA 552j): Aus jedem Suchfeld kann CrisisHelpCard per
+  // `aregoland-open-emergency-help` den Notfall-Tab anfordern. Hier auf den
+  // Hilfe-Screen wechseln und dort den Notfall-Tab freischalten (gleiche
+  // Mechanik wie IntrusionAlertBanner/AccountLockedModal weiter unten).
+  useEffect(() => {
+    const open = () => {
+      navigateTo("help");
+      setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
+    };
+    window.addEventListener("aregoland-open-emergency-help", open);
+    return () => window.removeEventListener("aregoland-open-emergency-help", open);
+  }, []);
+
   // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
   useEffect(() => { runMenschenMigrationOnce(); }, []);
 

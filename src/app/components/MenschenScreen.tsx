@@ -7,6 +7,8 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import CrisisHelpCard from "./CrisisHelpCard";
+import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { AddContactScreen } from "./AddContactScreen";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { isChildLocked } from "@/app/lib/child-lock";
@@ -362,7 +364,11 @@ export default function MenschenScreen({
       )}
 
       <div className="flex-1 overflow-y-auto">
-        {searchActive && searchResults ? (
+        {searchActive && isCrisisQuery(searchQuery) ? (
+          <div className="p-4">
+            <CrisisHelpCard />
+          </div>
+        ) : searchActive && searchResults ? (
           <SearchResultsView
             query={searchQuery}
             results={searchResults}
