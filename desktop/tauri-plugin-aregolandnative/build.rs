@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "get_fcm_token",
     "set_quiet_hours",
     "set_notif_prefs",
+    "set_call_contacts",
     "has_hardware_key",
     "generate_hardware_key",
     "sign_with_hardware_key",

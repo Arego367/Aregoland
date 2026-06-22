@@ -38,6 +38,7 @@ interface IdentityShape {
 interface FskShape {
   level?: number;
   verified?: boolean;
+  method?: string;
 }
 
 /** True wenn das aktuelle Konto ein Kind-Konto ist (is_child=true oder accountType=child). */
@@ -58,6 +59,49 @@ export function loadFskLevel(): number {
   } catch {
     return 0;
   }
+}
+
+/**
+ * True, wenn die FSK-Stufe EUDI-verbürgt ist (echte Alters-Bestätigung über die
+ * EUDI-Karte), nicht nur selbst angegeben oder vom Verwalter gesetzt. Die
+ * Alters-Erreichbarkeit (Fremd-Erreichbarkeit, alters-gematchte Auffindbarkeit
+ * im geteilten Ort, offene Verzeichnis-Suche) stützt sich AUSSCHLIESSLICH
+ * hierauf (Aras 550l/550q) — nie auf selbst angegebenes Alter, sonst gäbe ein
+ * als „FSK 12" getarnter Erwachsener ein Einfallstor. FSK 12/16/18 sind ohnehin
+ * EUDI-pflichtig (siehe auth/fsk.ts), FSK 0/6 setzt der Verwalter (method
+ * "parent") — die zählen hier bewusst NICHT als EUDI-verbürgt.
+ */
+export function isEudiVerifiedAge(): boolean {
+  try {
+    const f: FskShape = JSON.parse(localStorage.getItem(FSK_KEY) ?? "{}");
+    return f.verified === true && f.method === "eudi";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Globale Sperre der Selbst-Freischaltung zum Live-Gang (Aras 550k/550q).
+ *
+ * Solange `true`, sind die beiden 16+-Schalter („Anfragen erlauben" /
+ * „In der Suche auffindbar") app-weit inaktiv — JEDER ist contacts-only und
+ * nicht offen auffindbar, egal was lokal gespeichert ist. Beim Live-Gang (mehr
+ * Nutzer, EUDI scharf) wird das hier auf `false` gesetzt; die Schalter sind
+ * vollständig gebaut (EUDI-fertig) und greifen dann sofort, ohne dass am
+ * Verbindungs-/Anruf-Code nochmal etwas geändert werden muss. Aras' Wunsch:
+ * „kein Bock, das mit ‚anrufen funktioniert nicht‘ nochmal anzufassen".
+ */
+export const SELF_UNLOCK_DISABLED_FOR_LAUNCH = true;
+
+/**
+ * Darf dieses Konto die Fremd-Erreichbarkeit / offene Auffindbarkeit selbst
+ * freischalten (die beiden 16+-Schalter)? Nur ab EUDI-verbürgtem FSK 16 und nur,
+ * solange die Selbst-Freischaltung nicht zum Live-Gang global gesperrt ist
+ * ({@link SELF_UNLOCK_DISABLED_FOR_LAUNCH}). Unter FSK 16 niemals — die ganz
+ * Kleinen bleiben zu, die 12–15-Jährigen finden sich nur im geteilten Ort.
+ */
+export function canSelfUnlockReachability(): boolean {
+  return !SELF_UNLOCK_DISABLED_FOR_LAUNCH && loadFskLevel() >= 16 && isEudiVerifiedAge();
 }
 
 /**

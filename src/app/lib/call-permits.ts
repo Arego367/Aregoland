@@ -3,9 +3,13 @@
  *
  * Der Signaling-Server darf NICHT wissen, wer mit wem befreundet ist
  * („wer mit wem"-Versprechen) und speichert NICHTS. Darum liegt das Anruf-Gate
- * allein auf dem Empfänger-Gerät: ein Kind (FSK 0/6) nimmt nur Anrufe aus seiner
- * Kontaktliste an — und diese Liste steuert der Verwalter. Ab FSK 12 entscheidet
- * das Kind selbst (siehe `shouldDropIncomingFrom` in menschen-unknown.ts).
+ * allein auf dem Empfänger-Gerät: ANRUF ist für ALLE kontakte-only (Aras 550q) —
+ * ein Fremder kommt nie durch (stiller Abwurf), egal welche FSK-Stufe. Nur ein
+ * EUDI-FSK-16+-Konto kann die Fremd-Erreichbarkeit selbst freischalten (zum
+ * Live-Gang global aus). Siehe `shouldDropIncomingFrom`/`strangerCallsAllowed`
+ * in menschen-unknown.ts und das Geräte-Gate der nativen Hülle (native-call-gate.ts,
+ * CallContactsStore.kt). Die frühere „ab FSK 12 entscheidet das Kind selbst"-Linie
+ * (550a/550f) ist mit 550q ersetzt.
  *
  * Die früheren Anruf-Erlaubnis-Scheine (84a) sind mit 550a ENTFERNT (Aras: „keine
  * Erlaubnis-Zettel, Server speichert nichts"). Geblieben sind nur:

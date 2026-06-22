@@ -54,6 +54,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn set_call_contacts(&self, _contacts_json: String) -> crate::Result<()> {
+        Ok(())
+    }
+
     // Hardware-Schlüssel gibt es nur auf Android (AndroidKeyStore). Auf Desktop
     // ruft das Frontend diese Befehle nie auf (es prüft vorher hasTauriAndroidShell()
     // bzw. die gecachte ShellInfo). Die Stubs müssen nur sauber kompilieren.

@@ -93,6 +93,15 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // Doppel). Und nur, wenn Push UND Anrufe nicht abgeschaltet sind.
                 val room = data["room"] ?: ""
                 val callType = data["callType"] ?: "audio"
+                // 550q (Variante B): Kontakte-only-Gate auf dem Gerät. Ist der
+                // Anruf-Raum NICHT in der vom Web gespiegelten Kontakt-/Erlaubt-
+                // Liste, wird der Anruf STILL abgewiesen — keine Benachrichtigung,
+                // kein Wecken. Der Anrufer merkt nichts (stiller Abwurf), das
+                // gesperrte Kind-Gerät klingelt für Fremde nie. Der Server kennt
+                // die Liste nicht (liegt nur lokal).
+                if (!CallContactsStore.isAllowed(applicationContext, room)) {
+                    return
+                }
                 if (!AregolandNativePlugin.isAppVisible.get()
                     && NotifPrefsStore.pushEnabled(applicationContext)
                     && NotifPrefsStore.callsEnabled(applicationContext)

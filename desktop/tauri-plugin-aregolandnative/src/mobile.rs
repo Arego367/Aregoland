@@ -45,6 +45,16 @@ struct SetNotifPrefsPayload {
     prefs_json: String,
 }
 
+// 550q: Erlaubte Anruf-Pair-Rooms (Kontakte-only-Gate auf dem Gerät, Variante B).
+// Inhaltsfrei — nur opake Raum-IDs (die ohnehin durchs Signaling laufen), KEINE
+// Kontaktliste/Namen. Der FCM-Dienst prüft sie, bevor er am gesperrten Gerät
+// klingelt; ein Nicht-Kontakt wird still abgewiesen.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetCallContactsPayload {
+    contacts_json: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AliasPayload {
@@ -133,6 +143,14 @@ impl<R: Runtime> AregolandNative<R> {
         self.0.run_mobile_plugin::<serde_json::Value>(
             "setNotifPrefs",
             SetNotifPrefsPayload { prefs_json },
+        )?;
+        Ok(())
+    }
+
+    pub fn set_call_contacts(&self, contacts_json: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "setCallContacts",
+            SetCallContactsPayload { contacts_json },
         )?;
         Ok(())
     }

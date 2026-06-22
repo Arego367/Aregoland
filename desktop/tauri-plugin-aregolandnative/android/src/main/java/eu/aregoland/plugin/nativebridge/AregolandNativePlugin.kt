@@ -66,6 +66,11 @@ class NotifPrefsArgs {
 }
 
 @InvokeArg
+class CallContactsArgs {
+    var contactsJson: String? = null
+}
+
+@InvokeArg
 class AliasArgs {
     var alias: String? = null
 }
@@ -394,6 +399,19 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun setNotifPrefs(invoke: Invoke) {
         val args = invoke.parseArgs(NotifPrefsArgs::class.java)
         NotifPrefsStore.save(activity.applicationContext, args.prefsJson)
+        invoke.resolve()
+    }
+
+    /**
+     * 550q: Erlaubte Anruf-Pair-Rooms (Kontakte-only-Gate, Variante B) in
+     * app-private SharedPreferences spiegeln. Der FCM-Dienst prüft sie, bevor er
+     * am gesperrten Gerät klingelt. Inhaltsfrei — nur opake Raum-IDs, keine
+     * Kontaktliste/Namen.
+     */
+    @Command
+    fun setCallContacts(invoke: Invoke) {
+        val args = invoke.parseArgs(CallContactsArgs::class.java)
+        CallContactsStore.save(activity.applicationContext, args.contactsJson)
         invoke.resolve()
     }
 

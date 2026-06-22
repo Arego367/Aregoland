@@ -75,6 +75,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::get_fcm_token,
             commands::set_quiet_hours,
             commands::set_notif_prefs,
+            commands::set_call_contacts,
             commands::has_hardware_key,
             commands::generate_hardware_key,
             commands::sign_with_hardware_key,

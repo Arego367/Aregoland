@@ -347,6 +347,17 @@ export function nativeSetNotifPrefs(prefsJson: string): void {
   void invokeNativePlugin<void>('set_notif_prefs', { prefsJson }).catch(() => {});
 }
 
+/**
+ * 550q (Variante B): Spiegelt die erlaubten Anruf-Pair-Rooms (Kontakte-only-Gate)
+ * in die Hülle. Der FCM-Dienst prüft sie, bevor er am gesperrten Gerät klingelt —
+ * ein Nicht-Kontakt wird still abgewiesen. Inhaltsfrei: nur opake Raum-IDs +
+ * ein „Fremde erlauben"-Flag, keine Kontaktliste/Namen. No-Op im Browser.
+ */
+export function nativeSetCallContacts(contactsJson: string): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_call_contacts', { contactsJson }).catch(() => {});
+}
+
 // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────
 
 /**

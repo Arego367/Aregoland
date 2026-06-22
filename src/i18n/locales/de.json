@@ -841,6 +841,7 @@
     "visNone": "Niemand",
     "childNotDiscoverable": "Kinder-Konten sind nicht öffentlich auffindbar",
     "under16NotDiscoverable": "Erst ab Altersfreigabe 16 (FSK 16) öffentlich auffindbar",
+    "selfUnlockLiveGate": "Dieser Schalter wird mit dem offiziellen Start freigeschaltet. Bis dahin bist du nur für deine Kontakte erreichbar und nicht in der Suche auffindbar.",
     "directoryRegister": "Im Verzeichnis registriert",
     "directoryRemoved": "Aus Verzeichnis entfernt",
     "notifBasicsTitle": "Grundeinstellungen",

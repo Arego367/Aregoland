@@ -33,6 +33,18 @@ export function usePushRouting(opts: {
     return () => { cleanup?.(); };
   }, [identity?.deviceId]);
 
+  // 550q (Variante B): erlaubte Anruf-Pair-Rooms (Kontakte-only-Gate) in die
+  // native Hülle spiegeln und bei Kontakt-/FSK-/Schalter-Änderungen aktuell
+  // halten — so klingelt das gesperrte Gerät nur bei Kontakten.
+  useEffect(() => {
+    if (!identity) return;
+    let cleanup: (() => void) | null = null;
+    import("@/app/lib/native-call-gate").then(({ setupNativeCallContactsSync }) => {
+      cleanup = setupNativeCallContactsSync();
+    });
+    return () => { cleanup?.(); };
+  }, [identity?.deviceId]);
+
   // Web-Push-Abo (350a) + Reminder-Schedule-Sync (350b): beim Start sicherstellen
   // und auf Settings-/Reminder-Wechsel reagieren.
   useEffect(() => {

@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
-import { loadFskLevel } from "@/app/lib/child-lock";
+import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_DISABLED_FOR_LAUNCH } from "@/app/lib/child-lock";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import CollapsibleSection from "../CollapsibleSection";
@@ -108,7 +108,22 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const availableTabs = useMemo(() => loadTabs(), []);
   // 344a: Konten unter FSK 16 dürfen sich nicht öffentlich auffindbar machen.
   const underFsk16 = useMemo(() => loadFskLevel() < 16, []);
-  const discoverabilityLocked = isChildAccount || underFsk16;
+  // 550q: Die beiden Selbst-Freischaltungs-Schalter („Anfragen erlauben" /
+  // „In der Suche auffindbar") sind nur ab EUDI-verbürgtem FSK 16 nutzbar UND
+  // zum Live-Gang global gesperrt ({@link SELF_UNLOCK_DISABLED_FOR_LAUNCH}). Bis
+  // dahin ist JEDER contacts-only und nicht offen auffindbar — der eigentliche
+  // Anruf-/Auffindbarkeits-Schutz hängt nicht an dieser UI, sondern an
+  // {@link canSelfUnlockReachability} (Anruf-Gate, native Hülle). Die Schalter
+  // sind vollständig gebaut (EUDI-fertig) und greifen, sobald der Live-Gang
+  // freigeschaltet wird.
+  const selfUnlockAvailable = useMemo(() => canSelfUnlockReachability(), []);
+  // Nur durch den Live-Gang gesperrt (Konto wäre sonst berechtigt: EUDI-FSK 16+)?
+  // Dann ein eigener, erklärender Hinweis statt der „unter 16"-Begründung.
+  const liveGatePending = useMemo(
+    () => SELF_UNLOCK_DISABLED_FOR_LAUNCH && loadFskLevel() >= 16 && isEudiVerifiedAge(),
+    [],
+  );
+  const discoverabilityLocked = !selfUnlockAvailable;
 
   const [discoverable, setDiscoverable] = useState(() => localStorage.getItem(DISCOVERABLE_KEY) === "true");
   const [directoryStatus, setDirectoryStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
@@ -468,10 +483,10 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               {/* Schalter 1: Anfragen erlauben (343c) — auf Kind-Konten ausgeblendet
                   (4.9-Hardlock / 343d). */}
               {!isChildAccount && (
-                <div className="flex items-center justify-between gap-4 pb-3 border-b border-line">
+                <div className={`flex items-center justify-between gap-4 pb-3 border-b border-line ${!selfUnlockAvailable ? "opacity-60" : ""}`}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={`p-2 rounded-lg shrink-0 ${requestsAllowed ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
-                      {requestsAllowed ? <UserPlus size={18} aria-hidden="true" /> : <UserX size={18} aria-hidden="true" />}
+                    <div className={`p-2 rounded-lg shrink-0 ${requestsAllowed && selfUnlockAvailable ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
+                      {requestsAllowed && selfUnlockAvailable ? <UserPlus size={18} aria-hidden="true" /> : <UserX size={18} aria-hidden="true" />}
                     </div>
                     <div className="min-w-0">
                       <div className="font-medium text-sm text-fg">{t('settings.contactRequestPolicyAllow')}</div>
@@ -479,8 +494,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     </div>
                   </div>
                   <Toggle
-                    checked={requestsAllowed}
+                    checked={requestsAllowed && selfUnlockAvailable}
                     onChange={() => updateContactRequestPolicy(requestsAllowed ? "block" : "allow")}
+                    disabled={!selfUnlockAvailable}
                     aria-label={t('settings.contactRequestPolicyAllow')}
                   />
                 </div>
@@ -562,6 +578,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               {!isChildAccount && underFsk16 && (
                 <NoticeBox tone="warning" icon={<Shield size={14} aria-hidden="true" />}>
                   {t('settings.under16NotDiscoverable')}
+                </NoticeBox>
+              )}
+              {/* 550q: Berechtigt (EUDI-FSK 16+), aber die Selbst-Freischaltung ist
+                  zum Live-Gang noch global gesperrt. */}
+              {liveGatePending && (
+                <NoticeBox tone="info" icon={<Clock size={14} aria-hidden="true" />}>
+                  {t('settings.selfUnlockLiveGate')}
                 </NoticeBox>
               )}
               {directoryStatus === "success" && (

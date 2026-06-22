@@ -13,6 +13,7 @@ permissions = [
     "allow-get-fcm-token",
     "allow-set-quiet-hours",
     "allow-set-notif-prefs",
+    "allow-set-call-contacts",
     "allow-has-hardware-key",
     "allow-generate-hardware-key",
     "allow-sign-with-hardware-key",

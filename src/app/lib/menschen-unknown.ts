@@ -12,9 +12,9 @@
 
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
-import { isChildAccount } from "@/app/lib/child-lock";
+import { canSelfUnlockReachability } from "@/app/lib/child-lock";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
-import { loadFsk } from "@/app/auth/fsk";
+import { loadContactRequestPolicy } from "@/app/lib/contact-request-policy";
 
 const UNKNOWN_POLICY_KEY = "aregoland_unknown_policy";
 const MIGRATION_MARKER_KEY = "aregoland_unknown_policy_migrated_v1";
@@ -58,27 +58,40 @@ export function shouldDropFromUnknown(deviceId: string): boolean {
 }
 
 /**
- * 454ar: Einheitliches Empfänger-Gate — „bekannter, erlaubter Kontakt? ja/nein".
- * Bei nein wird das eingehende Ereignis (Anruf-Signal; perspektivisch jedes
- * Empfänger-Gate) sofort verworfen, genau wie der Unbekannte-Filter eingehende
- * Nachrichten verwirft. Damit greift ein Kontakt-Entzug/-Block SOFORT auf der
- * Empfänger-Seite, ohne zweites paralleles System.
+ * Darf ein FREMDER (Nicht-Kontakt) den Empfänger per Anruf erreichen?
+ *
+ * Default NEIN: Anruf ist für ALLE kontakte-only (Aras 550n/550q — „ohne Kontakte
+ * gibts kein Anruf", gilt für Kind UND Erwachsene). Nur ein Konto, das die
+ * Fremd-Erreichbarkeit SELBST freigeschaltet hat, lässt Fremde durch — und das
+ * geht ausschließlich ab EUDI-verbürgtem FSK 16 mit dem Schalter „Anfragen
+ * erlauben" ({@link loadContactRequestPolicy}). Zum Live-Gang ist die
+ * Selbst-Freischaltung global aus ({@link canSelfUnlockReachability}), also ist
+ * zum Start JEDER strikt contacts-only.
+ */
+export function strangerCallsAllowed(): boolean {
+  return canSelfUnlockReachability() && loadContactRequestPolicy() === "allow";
+}
+
+/**
+ * 454ar/550q: Einheitliches Anruf-Empfänger-Gate — „bekannter Kontakt? ja/nein".
+ * Bei nein wird das eingehende Anruf-Signal SOFORT und STILL verworfen
+ * (stiller Abwurf, Aras 550j/550q): beim Anrufer sieht alles normal aus, beim
+ * Empfänger kommt nichts an, kein Hinweis aufs Blocken (kein Existenz-/Online-
+ * Leak). Damit greift ein Kontakt-Entzug/-Block sofort, ohne zweites System.
  * - Blockierte: immer weg.
- * - Kind-Konto FSK 0/6: NUR aktuell gespeicherte (= vom Verwalter freigegebene)
- *   Kontakte dürfen durch. „Kenne ich dich? Nein → kommt nicht durch" (Aras 550a).
- *   Der Verwalter steuert die Kontaktliste; wer nicht drin steht, klingelt nicht.
- *   Kein Anruf-Erlaubnis-Schein mehr — die Kontaktliste IST das Gate.
- * - Kind-Konto ab FSK 12: das Kind entscheidet selbst (Aras 550a) — ein Unbekannter
- *   darf klingeln, das Kind nimmt an oder lehnt ab, genau wie ein Erwachsener.
- * - Erwachsene: wie der bestehende Unbekannte-Filter (Setting `block` → Unbekannte weg).
+ * - Bekannter Kontakt (oder ein weiteres Gerät eines Kontakts, siehe
+ *   {@link isUnknownSender}): immer durch.
+ * - Fremder: kontakte-only für ALLE → stiller Abwurf, AUSSER das Konto hat die
+ *   Fremd-Erreichbarkeit selbst freigeschaltet ({@link strangerCallsAllowed},
+ *   nur EUDI-FSK 16+, zum Live-Gang global aus). Kein FSK-Sonderweg mehr für
+ *   Kinder — die frühere „ab FSK 12 darf jeder klingeln"-Linie (550a/550f) ist
+ *   mit Aras' Final-Entscheidung 550q ersetzt.
  */
 export function shouldDropIncomingFrom(deviceId: string): boolean {
   if (!deviceId) return true;
   if (isBlocked(deviceId)) return true;
-  // 550a: Bis FSK 6 ist die Verwalter-Kontaktliste das harte Gate; ab FSK 12
-  // entscheidet das Kind selbst (wie Erwachsene über den Unbekannte-Filter).
-  if (isChildAccount() && (loadFsk()?.level ?? 0) < 12) return isUnknownSender(deviceId);
-  return shouldDropFromUnknown(deviceId);
+  if (!isUnknownSender(deviceId)) return false;
+  return !strangerCallsAllowed();
 }
 
 /** Einmalige Migration der Alt-Anfragen-Welt (1021m → 1146b):

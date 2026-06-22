@@ -44,6 +44,14 @@ pub(crate) fn set_notif_prefs<R: Runtime>(app: AppHandle<R>, prefs_json: String)
     app.aregolandnative().set_notif_prefs(prefs_json)
 }
 
+/// 550q: Spiegelt die erlaubten Anruf-Pair-Rooms (Kontakte-only-Gate, Variante B)
+/// in app-private SharedPreferences. Der FCM-Dienst prüft sie, bevor er am
+/// gesperrten Gerät klingelt — ein Nicht-Kontakt wird still abgewiesen.
+#[tauri::command]
+pub(crate) fn set_call_contacts<R: Runtime>(app: AppHandle<R>, contacts_json: String) -> Result<()> {
+    app.aregolandnative().set_call_contacts(contacts_json)
+}
+
 // ── Hardware-Schlüssel (Aufgabe 497o) ────────────────────────────────────────
 //
 // AndroidKeyStore-Hardware-Schlüssel (ECDSA P-256, StrongBox bevorzugt, TEE-
