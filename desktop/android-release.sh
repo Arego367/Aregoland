@@ -55,6 +55,18 @@ TAG="${1:-}"
 VERSION_CODE="${AREGOLAND_VERSION_CODE:-$(jq -r '.bundle.android.versionCode' "${TAURI_DIR}/tauri.android.conf.json")}"
 FORMATS="${AREGOLAND_ANDROID_FORMATS:-apk}"
 
+# versionName: aus dem Release-Tag ableiten (Single Source of Truth = Tag),
+# damit die im Play-Store sichtbare Version nie vom Tag abweicht (Aufgabe 538y:
+# Tag android-tauri-v0.4.8, aber Console zeigte 0.4.6 — der committete
+# tauri.conf.json-`version`-Wert blieb stehen, weil das Skript nur versionCode
+# setzte, nie versionName). Nur überschreiben, wenn der Tag dem Muster
+# android-tauri-v<semver> folgt; bei workflow_dispatch ist der Ref evtl. ein
+# Branch-Name (z.B. main) — dann bleibt der committete `version`-Wert stehen.
+VERSION_NAME=""
+if [[ "${TAG}" =~ ^android-tauri-v([0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?)$ ]]; then
+  VERSION_NAME="${BASH_REMATCH[1]}"
+fi
+
 log()  { printf "[android-tauri] %s\n" "$*"; }
 fail() { printf "[android-tauri] FEHLER: %s\n" "$*" >&2; exit 1; }
 
@@ -97,6 +109,19 @@ TMP_CONF="$(mktemp)"
 jq --argjson vc "${VERSION_CODE}" '.bundle.android.versionCode = $vc' \
   tauri.android.conf.json > "${TMP_CONF}" && mv "${TMP_CONF}" tauri.android.conf.json
 log "versionCode=${VERSION_CODE} in tauri.android.conf.json gesetzt"
+
+# versionName ephemer aus dem Tag in tauri.conf.json schreiben (Tauri liest den
+# Android-versionName aus dem Top-Level-`version`; tauri.android.conf.json kennt
+# nur versionCode). git reset --hard im CI stellt den committeten Stand vorher
+# wieder her, daher ist das Überschreiben hier unkritisch.
+if [[ -n "${VERSION_NAME}" ]]; then
+  TMP_VCONF="$(mktemp)"
+  jq --arg v "${VERSION_NAME}" '.version = $v' \
+    tauri.conf.json > "${TMP_VCONF}" && mv "${TMP_VCONF}" tauri.conf.json
+  log "versionName=${VERSION_NAME} in tauri.conf.json gesetzt (aus Tag ${TAG})"
+else
+  log "versionName: Tag '${TAG}' nicht im Muster android-tauri-v<semver> — committeter Wert aus tauri.conf.json bleibt"
+fi
 
 # Schritt 2 — generiertes Android-Projekt frisch erzeugen (gen/ ist gitignored).
 log "cargo tauri android init…"
@@ -262,6 +287,7 @@ $(for f in "${RENAMED[@]}"; do
 | Feld | Wert |
 |------|------|
 | Commit | \`${COMMIT}\` |
+| versionName | \`${VERSION_NAME:-$(jq -r '.version' "${TAURI_DIR}/tauri.conf.json")}\` |
 | versionCode | \`${VERSION_CODE}\` |
 NOTE
 )
