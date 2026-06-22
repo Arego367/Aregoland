@@ -21,9 +21,8 @@ import Tabs from './Tabs';
 import SettingsCard from './SettingsCard';
 import { setContactStatus } from '@/app/lib/chats';
 import {
-  createSharePayload, decodePayload, isPairingCode,
-  registerPairingCode, redeemShortCode, ContactSharePayload,
-  SHORT_CODE_LENGTH, QR_CODE_LENGTH,
+  createSharePayload, decodePayload, isShortCode,
+  registerShortCode, redeemShortCode, ContactSharePayload,
 } from '@/app/auth/share';
 
 interface AddContactScreenProps {
@@ -164,17 +163,12 @@ function ShortCodeInput({
 
 function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onContactAdded: (c: StoredContact) => void }) {
   const { t } = useTranslation();
-  // 554/554i: QR und getippter Kurzcode teilen EINEN Mechanismus („der Code ist
-  // der Schlüssel"), unterscheiden sich aber in der LÄNGE — und damit nur diese
-  // beiden Codes selbst:
-  //  - getippter Kurzcode: 6 Zeichen (per Telefon durchsagbar), gehärtet.
-  //  - QR-Code:            langer Code (winzig im QR, aber unknackbar) → wasserdicht.
-  // Beide hinterlegen die GANZE Identität verschlossen unter dem jeweiligen Code
-  // auf dem Server (registerPairingCode). Der Schlüsseltausch beim Einlösen ist
-  // damit gegen einen gehackten Server abgesichert (kein Mittelsmann), ohne dass
-  // der Nutzer etwas vergleichen muss. Ein gemeinsamer 5-Min-Timer für beide.
-  const [shortCode, setShortCode] = useState('');
-  const [qrCode, setQrCode] = useState('');
+  // 554/554a: QR und getippter Kurzcode sind DERSELBE 6-Zeichen-Einmal-Code — der
+  // QR ist nur die scannbare Darstellung (winzig → zuverlässig scannbar). Der Code
+  // dient NUR dem Verbinden (registerShortCode); der Schlüsseltausch läuft beim
+  // Verbinden über den P2P-Handshake (4.18), kein MITM-Anker (Aras-Entscheidung
+  // 554). Ein gemeinsamer 5-Min-Timer.
+  const [code, setCode] = useState('');
   const [codeMs, setCodeMs] = useState(0);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -190,22 +184,15 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
   const generate = useCallback(async () => {
     setLoading(true);
     setError('');
-    setShortCode('');
-    setQrCode('');
+    setCode('');
     try {
-      // 554i: Code-Gültigkeit 5 Min (Aras). Payload-`exp` = Server-TTL (beide
+      // Code-Gültigkeit 5 Min (Aras, 554). Payload-`exp` = Server-TTL (beide
       // 300_000 ms) — der Einlöser prüft `exp` in processPayload, der Server räumt
-      // nach derselben Frist auf. Ein kürzeres Fenster verkleinert das ohnehin
-      // schon (durch das Sealen) winzige Angriffs-Fenster zusätzlich.
+      // nach derselben Frist auf. EIN Code, der sowohl getippt als auch als QR
+      // gezeigt wird.
       const payload = createSharePayload(identity, 5 * 60 * 1000); // 5 Min
-      // Beide Codes für DIESELBE Identität registrieren — QR lang (wasserdicht),
-      // getippter Code 6-stellig (gehärtet). Parallel, ein Server-Roundtrip-Paar.
-      const [typed, qr] = await Promise.all([
-        registerPairingCode(payload, SHORT_CODE_LENGTH),
-        registerPairingCode(payload, QR_CODE_LENGTH),
-      ]);
-      setShortCode(typed);
-      setQrCode(qr);
+      const c = await registerShortCode(payload);
+      setCode(c);
       setCodeMs(5 * 60 * 1000); // 5 Min
     } catch {
       setError(t('addContact.serverUnreachable'));
@@ -225,7 +212,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
     return () => clearInterval(id);
   }, [codeMs > 0]);
 
-  const codeExpired = codeMs <= 0 && (shortCode !== '' || qrCode !== '');
+  const codeExpired = codeMs <= 0 && code !== '';
 
   if (myCodeBlocked) {
     return (
@@ -241,13 +228,13 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
 
   return (
     <div className="space-y-4">
-      {/* QR-Code — trägt den langen Pairing-Code (554i): winzig im QR, sicher
-          scannbar UND wasserdicht (der Code IST der Schlüssel). */}
+      {/* QR-Code — trägt denselben 6-Zeichen-Kurzcode (554a): winzige Datenmenge,
+          dadurch groß + zuverlässig scannbar. Der Code dient nur dem Verbinden. */}
       <div className="flex flex-col items-center">
         <div className="relative">
           <div className={`bg-white p-4 rounded-2xl shadow-xl transition-all ${codeExpired ? 'grayscale opacity-40 blur-sm' : ''}`}>
-            {qrCode ? (
-              <QRCode value={qrCode} size={200} bgColor="#fff" fgColor="#111827" />
+            {code ? (
+              <QRCode value={code} size={200} bgColor="#fff" fgColor="#111827" />
             ) : (
               <div className="w-[200px] h-[200px] flex items-center justify-center">
                 <Loader2 size={32} className="text-gray-400 animate-spin" />
@@ -295,15 +282,15 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
           </div>
         ) : error ? (
           <p className="text-xs text-red-400 text-center">{error}</p>
-        ) : shortCode ? (
+        ) : code ? (
           <div className="flex items-center justify-between bg-gray-900/60 rounded-xl px-4 py-3">
             <span className="text-2xl font-mono font-bold tracking-[0.3em] text-blue-300">
-              {shortCode}
+              {code}
             </span>
             <Button
               variant="ghost"
               onClick={async () => {
-                await navigator.clipboard.writeText(shortCode);
+                await navigator.clipboard.writeText(code);
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}
@@ -609,6 +596,12 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
       return;
     }
     markNonceUsed(payload.n);
+    // Schlüsseltausch (Aras-Entscheidung 554): Der Pubkey kam im Klartext über den
+    // Code (er ist nicht geheim) und wird beim Verbinden über den P2P-Handshake
+    // bestätigt (4.18). Kein MITM-Anker bewusst — bei der WebView-Architektur kommt
+    // der Client-Code ohnehin vom Server; ein Anker brächte keinen realen
+    // Zusatznutzen. Die self-zertifizierende Arego-ID (454r, oben) bleibt als
+    // Grund-Invariante (ID = Fingerabdruck des Schlüssels), das ist kein Zusatz-Anker.
     const contact: StoredContact = {
       deviceId: payload.deviceId,
       displayName: payload.displayName,
@@ -687,12 +680,10 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         (decodedText) => {
           const raw = decodedText.trim();
           stopScanner();
-          // 554/554i: Der QR trägt einen langen Pairing-Code → über den Server
-          // einlösen, die Identität kommt aus dem mit dem Code verschlossenen Blob
-          // (wasserdicht). Ältere QR mit kurzem Code werden ebenso erkannt
-          // (isPairingCode deckt 6–64 Zeichen ab); ein ganz alter QR mit vollem
-          // Payload bleibt als Rückfall scannbar.
-          if (isPairingCode(raw)) {
+          // 554/554a: Der QR trägt den 6-Zeichen-Kurzcode → über den Server
+          // einlösen (holt Pubkey + Name-Blob). Ein ganz alter QR mit vollem
+          // Payload bleibt als Rückfall scannbar (decodePayload).
+          if (isShortCode(raw)) {
             void redeemAndProcess(raw);
             return;
           }

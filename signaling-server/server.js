@@ -2,8 +2,8 @@
  * Arego Chat — Signaling Server v5
  *
  * HTTP:
- *  POST /code          → Pairing-Code registrieren (in-memory, TTL 5 Min; getippt 6-stellig ODER langer QR-Code)
- *  GET  /code/:c       → Pairing-Code einlösen (single-use, sofort gelöscht)
+ *  POST /code          → Kurzcode registrieren (in-memory + DB, TTL 5 Min, 6-stellig; QR = derselbe Code)
+ *  GET  /code/:c       → Kurzcode einlösen (single-use, sofort gelöscht)
  *
  *  POST /sym-pairing/:targetId → Sym-Pairing-Envelope an inbox:<targetId> (1263a)
  *
@@ -738,7 +738,7 @@ async function initDb() {
   // 358n: Pairing-Codes (Mein Code → + Kontakt) dauerhaft ablegen. Vorher lebten
   // sie nur in der In-Memory-Map `codes`; jeder Server-Neustart/Deploy wischte
   // alle offenen Codes → der Empfänger sah „Code nicht gefunden". Jetzt überlebt
-  // ein Code den Neustart bis zu seinem Ablauf (554i: 5 Min). `expires` ist ms-Epoch.
+  // ein Code den Neustart bis zu seinem Ablauf (5 Min, Aras 554). `expires` ist ms-Epoch.
   db.run(`
     CREATE TABLE IF NOT EXISTS pairing_codes (
       code      TEXT PRIMARY KEY,
@@ -746,11 +746,11 @@ async function initDb() {
       expires   INTEGER NOT NULL
     )
   `);
-  // 366x/554i: Verschlüsselter Blob (`enc:sc1:`) des Pairing-Codes. Der Client
-  // erzeugt den Code selbst und verschließt damit (366x: nur den Namen; 554i: die
-  // GANZE Identität inkl. Public-Key + Signal-Bundle) mit einem aus dem Code
-  // abgeleiteten Schlüssel; der Server speichert/reicht nur Ciphertext. NULL bei
-  // sehr alten Codes (Daten lagen dort noch im Payload-Klartext).
+  // 366x: Verschlüsselter Namens-Blob (`enc:sc1:`) des Kurzcodes. Der Client
+  // erzeugt den Code selbst und verschließt damit NUR die Namensfelder mit einem
+  // aus dem Code abgeleiteten Schlüssel; der Server speichert/reicht nur
+  // Ciphertext. Der Public-Key liegt daneben im Payload-Klartext (nicht geheim,
+  // 554). NULL bei sehr alten Codes (Name lag dort noch im Payload-Klartext).
   try { db.run(`ALTER TABLE pairing_codes ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
   // 370: Geräte-Abgleich läuft jetzt rein P2P. Der Server ist NUR noch Relay/
   // Signaling — kein Inhalts-Puffer mehr (harte Regel „Server nie Speicher",
@@ -5563,21 +5563,20 @@ const server = createServer(async (req, res) => {
         if (typeof payload !== 'string' || payload.length > 4096) {
           res.writeHead(400); res.end(); return;
         }
-        // 366x/554i: verschlüsselter Identitäts-Blob (`enc:sc1:`). Trägt seit 554i
-        // die GANZE Identität (Arego-ID + Public-Key + Signal-Bundle + Name), nicht
-        // mehr nur den Namen — der Server sieht nur Ciphertext und reicht ihn beim
-        // Einlösen opak zurück. Etwas größeres Limit, weil jetzt auch das Signal-
-        // Bundle + der Public-Key mit drin liegen.
-        const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 16384
+        // 366x: verschlüsselter Namens-Blob (`enc:sc1:`). Trägt NUR die
+        // Namensfelder (Anzeige-Name + ggf. AL-ID) — der Server sieht nur
+        // Ciphertext und reicht ihn beim Einlösen opak zurück. Der Public-Key
+        // reist daneben im Klartext-Payload (er ist nicht geheim, 554; kein
+        // MITM-Anker im Pairing).
+        const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 8192
           ? parsed.sealed : null;
         // 366x: Der Client erzeugt den Code jetzt selbst (er muss ihn zum Sealen
-        // kennen, bevor er registriert). Wir akzeptieren einen gültig geformten
-        // Client-Code, sofern er nicht mit einem noch gültigen Code kollidiert
-        // (409 → Client probiert einen neuen). Ohne Client-Code: alter Weg
-        // (Server vergibt) für Rückwärts-Kompatibilität. 554i: 6–64 Zeichen — der
-        // getippte Kurzcode ist 6-stellig, der QR-Code lang (wasserdicht).
+        // des Namens kennen, bevor er registriert). Wir akzeptieren einen gültig
+        // geformten Client-Code, sofern er nicht mit einem noch gültigen Code
+        // kollidiert (409 → Client probiert einen neuen). Ohne Client-Code: alter
+        // Weg (Server vergibt) für Rückwärts-Kompatibilität.
         const now = Date.now();
-        let code = typeof parsed.code === 'string' && /^[A-Z2-9]{6,64}$/.test(parsed.code)
+        let code = typeof parsed.code === 'string' && /^[A-Z2-9]{6}$/.test(parsed.code)
           ? parsed.code : null;
         if (code) {
           const inMem = codes.get(code);
@@ -5596,8 +5595,8 @@ const server = createServer(async (req, res) => {
         } else {
           code = generateCode();
         }
-        // 554i: TTL 5 Min (Aras). Kürzeres Fenster = kleinerer Angriffsspielraum
-        // gegen den getippten 6-Zeichen-Code und weniger lingerndes Ciphertext.
+        // TTL 5 Min (Aras, 554). Kürzeres Fenster = weniger lingerndes Ciphertext
+        // (Namens-Blob) und kleineres Zeitfenster für den Einmal-Code.
         const expires = now + 300_000;
         codes.set(code, { payload, expires, sealed });
         // 358n: auch dauerhaft ablegen, damit ein Deploy den Code nicht wischt.
@@ -5609,8 +5608,8 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // GET /code/:code  (554i: 6–64 Zeichen — kurzer getippter Code ODER langer QR-Code)
-  const codeMatch = req.method === 'GET' && req.url?.match(/^\/code\/([A-Z2-9]{6,64})$/i);
+  // GET /code/:code  (6-Zeichen-Kurzcode; QR trägt denselben Code)
+  const codeMatch = req.method === 'GET' && req.url?.match(/^\/code\/([A-Z2-9]{6})$/i);
   if (codeMatch) {
     const code = codeMatch[1].toUpperCase();
     let entry = codes.get(code);
