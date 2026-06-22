@@ -12352,28 +12352,76 @@ const server = createServer(async (req, res) => {
 
       const guardians = [v1, v2].filter(Boolean);
 
-      // ── FSK 18: KEINE automatische Loslösung mehr ──────────────────────
-      // Früher kappte der Server bei FSK 18 die Verwalter-Verknüpfung sofort
-      // (guardian_1/2 = NULL). Ein Kind (oder ein Fremder mit der Kind-ID)
-      // konnte sich damit per Knopfdruck aus der Aufsicht lösen. Ein Kind löst
-      // sich NICHT im Alleingang aus der Aufsicht — die Loslösung ist ein
-      // eigener, bewusster Schritt und braucht eine signierte Verwalter-
-      // Zustimmung (Eltern-Quittung). Die FSK-Stufe steigt hier, die
-      // Verwalter-Verknüpfung bleibt unangetastet. Verwalter werden nur über
-      // die Hochstufung informiert (bei FSK 18: Volljährigkeit erreicht).
-      for (const parentId of guardians) {
-        const notify = JSON.stringify({ type: 'child_fsk_upgraded', child_id: device_id, new_fsk: newFsk });
-        const parentSockets = onlineUsers.get(parentId);
-        let delivered = false;
-        if (parentSockets) {
-          for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
+      // ── FSK 18: automatische, sofortige Loslösung vom Verwalter ─────────
+      // Aras-Vorgabe (Aufgabe 555c): Mit FSK 18 ist man volljährig und tritt
+      // AUTOMATISCH und SOFORT aus der Verwalter-Aufsicht aus — kein eigener
+      // bewusster Flow, keine Eltern-Quittung. Sobald sich ein Konto als
+      // FSK 18 bestätigt, kappt der Server die Verknüpfung (guardian_1/2 =
+      // NULL); danach können Verwalter keine Einstellungen mehr ändern, keine
+      // Audit-Logs einsehen, keine Kontakte verwalten. Sicherheits-Anker ist
+      // das EUDI-verbürgte Alter (zum Live-Gang); in der Testphase ist FSK
+      // freie Selbstauskunft — gewollt und, wie alles, frei testbar.
+      const detaching = newFsk >= 18 && guardians.length > 0;
+      if (detaching) {
+        // Die Verknüpfung lebt pro Geräte-Zeile (jedes verknüpfte Konto-Gerät
+        // trägt guardian_1/2). Auf ALLEN nicht-abgespaltenen Geräten des
+        // Kontos lösen, damit kein Zweitgerät in der Aufsicht hängenbleibt.
+        const detachIds = new Set([device_id]);
+        if (eudiHashForFskSync) {
+          const linkedRows = db.exec(
+            `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+            [eudiHashForFskSync]
+          );
+          if (linkedRows.length && linkedRows[0].values.length) {
+            for (const r of linkedRows[0].values) detachIds.add(r[0]);
+          }
         }
-        if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
+        for (const id of detachIds) {
+          db.run(
+            `UPDATE user_auth SET guardian_1 = NULL, guardian_2 = NULL, nickname_self_edit = 1 WHERE device_id = ?`,
+            [id]
+          );
+        }
+
+        // Eigene Geräte: child_detached → lokale Verwalter-Daten löschen, Konto
+        // wird eigenständig (handleChildDetached, isMe-Zweig). Nur an die gerade
+        // online verknüpften Geräte (kein Server-Puffer, eiserne Regel); das
+        // anfragende Gerät ist online und übernimmt sofort.
+        const selfNotify = JSON.stringify({ type: 'child_detached', child_id: device_id, new_fsk: newFsk });
+        for (const id of detachIds) {
+          const sockets = onlineUsers.get(id);
+          if (sockets) {
+            for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(selfNotify); } catch {} } }
+          }
+        }
+
+        // Verwalter benachrichtigen: Kind ist eigenständig (entfernt das Profil).
+        for (const parentId of guardians) {
+          const notify = JSON.stringify({ type: 'child_detached', child_id: device_id, new_fsk: newFsk });
+          const parentSockets = onlineUsers.get(parentId);
+          let delivered = false;
+          if (parentSockets) {
+            for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
+          }
+          if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
+        }
+      } else {
+        // Normale FSK-Hochstufung ohne Loslösung: Verwalter über die Stufe
+        // informieren (bei FSK 18 ohne Verwalter gibt es nichts zu lösen).
+        for (const parentId of guardians) {
+          const notify = JSON.stringify({ type: 'child_fsk_upgraded', child_id: device_id, new_fsk: newFsk });
+          const parentSockets = onlineUsers.get(parentId);
+          let delivered = false;
+          if (parentSockets) {
+            for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
+          }
+          if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
+        }
       }
 
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, changed: true, fsk_stufe: newFsk, detached: false }));
+      res.end(JSON.stringify({ ok: true, changed: true, fsk_stufe: newFsk, detached: detaching }));
     } catch {
       res.writeHead(400); res.end();
     }

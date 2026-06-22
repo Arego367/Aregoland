@@ -1,6 +1,10 @@
-// Sicherheits-Regression Aufgabe 284 — /fsk/eudi-upgrade verlangt einen
-// kryptografischen Nachweis, dass der KONTOINHABER selbst hochstuft, und kappt
-// die Verwalter-Verknüpfung bei FSK 18 NICHT mehr automatisch.
+// Sicherheits-Regression Aufgabe 284 + Auto-Loslösung Aufgabe 555c —
+// /fsk/eudi-upgrade verlangt einen kryptografischen Nachweis, dass der
+// KONTOINHABER selbst hochstuft. Eine gültige, vom Inhaber signierte
+// Hochstufung auf FSK 18 löst die Verwalter-Verknüpfung AUTOMATISCH und SOFORT
+// (Aras 555c: mit 18 volljährig → eigenständig). Der Sicherheits-Anker bleibt
+// die Signatur: ein Fremder ohne den privaten Schlüssel des Kontos kann weder
+// hochstufen noch lösen.
 //
 // Angriff (vorher live ausnutzbar): Wer eine fremde Kind-ID kennt, schickte
 // { device_id: CHILD, verified_age: 18 } und der Server setzte FSK 18 UND
@@ -11,7 +15,7 @@
 //   3. Signatur mit fremdem Schlüssel (Angreifer)        → 403 invalid_signature.
 //   4. Abgelaufener Timestamp                            → 400 timestamp_expired.
 //   5. Gültige, vom Inhaber signierte Hochstufung auf 18 → 200, FSK 18,
-//      detached:false — Verwalter-Verknüpfung BLEIBT bestehen.
+//      detached:true — Verwalter-Verknüpfung wird automatisch gelöst.
 //
 // Lauf: node signaling-server/fsk-eudi-upgrade-auth.smoke.mjs
 
@@ -127,15 +131,15 @@ try {
   assertEq(beforeValid.json?.guardian_1, PARENT, '4b Verwalter nach Angriffen unverändert');
 
   // 5) Echte, vom Inhaber selbst signierte Hochstufung auf 18 → 200, FSK 18,
-  //    detached:false. Verwalter-Verknüpfung BLEIBT (keine automatische Kappung).
+  //    detached:true. Verwalter-Verknüpfung wird automatisch gelöst (555c).
   const r5 = await post('/fsk/eudi-upgrade', await signEudiUpgrade(victim, 18));
   assertEq(r5.status, 200, '5 gültige Hochstufung Status');
   assertEq(r5.json?.fsk_stufe, 18, '5 FSK auf 18 hochgestuft');
-  assertEq(r5.json?.detached, false, '5 KEINE automatische Loslösung');
+  assertEq(r5.json?.detached, true, '5 automatische Loslösung bei FSK 18');
 
   const after = await whoami(victim.id, victim);
   assertEq(after.json?.fsk_stufe, 18, '5 FSK 18 persistiert');
-  assertEq(after.json?.guardian_1, PARENT, '5 Verwalter-Verknüpfung BLEIBT bestehen');
+  assertEq(after.json?.guardian_1, null, '5 Verwalter-Verknüpfung automatisch gelöst');
 
   console.log('\nALL PASS');
 } catch (e) {
