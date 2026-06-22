@@ -1357,21 +1357,29 @@ export class P2PManager {
 
     // Notweg: versiegelt über den Pair-Room-WS relayen. Greift auch, wenn der
     // DataChannel gar nicht (mehr) offen ist — die Session lebt im Conn weiter.
+    let relayed = false;
     if (c.ws?.readyState === WebSocket.OPEN) {
-      try { c.ws.send(JSON.stringify({ type: 'call_relay', payload: sealed })); }
+      try { c.ws.send(JSON.stringify({ type: 'call_relay', payload: sealed })); relayed = true; }
       catch (err) { console.warn('[P2P] sendCallSignal Notweg-Relay FEHLER:', err); }
     }
 
     // Direkter Weg: über den DataChannel, wenn er offen ist.
+    let direct = false;
     if (this.isEncryptionReady(c)) {
-      try {
-        c.channel.send(sealed);
-        return true;
-      } catch (err) {
-        console.error('[P2P] sendCallSignal DataChannel FEHLER:', err);
-      }
+      try { c.channel.send(sealed); direct = true; }
+      catch (err) { console.error('[P2P] sendCallSignal DataChannel FEHLER:', err); }
     }
-    return false;
+
+    // 538x: Erfolg, sobald MINDESTENS EIN Weg das Signal rausgegeben hat — nicht
+    // nur der DataChannel. Cross-Netz (verschiedene Netze, NAT/Firewall) kommt der
+    // direkte Kanal oft gar nicht zustande; dann trägt allein der Notweg-Relay. Gab
+    // sendCallSignal hier trotz erfolgreichem Relay `false` zurück, hielt die
+    // CallManager-Warteschlange (flushOutgoing) am Offer/Answer fest und sendete die
+    // dahinter eingereihten ICE-Kandidaten NIE → der Anruf klingelte, aber die
+    // Medienverbindung kam nie zustande ("klingelt, aber keine Verbindung/kein Ton",
+    // Aras 538). Doppel-Zustellung über beide Wege fängt der Nonce-Dedup beim
+    // Empfänger ab (isNewCallSignal), die Reihenfolge bleibt erhalten.
+    return relayed || direct;
   }
 
   /**

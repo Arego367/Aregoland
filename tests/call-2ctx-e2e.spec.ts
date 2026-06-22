@@ -488,6 +488,72 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
   });
 
   /**
+   * 538x — Cross-Netz, direkter Kanal NIE sendebereit: Sind beide Geräte in
+   * verschiedenen Netzen (WLAN ↔ Mobilfunk, NAT/Firewall), kommt der direkte
+   * WebRTC-DataChannel oft GAR NICHT zustande — `isEncryptionReady` ist dauerhaft
+   * false, jedes Anruf-Signal kann NUR über den versiegelten Notweg-Relay raus.
+   *
+   * Genau hier brach der Anruf vor 538x: sendCallSignal gab trotz erfolgreichem
+   * Relay `false` zurück (Erfolg hing allein am DataChannel), worauf die
+   * CallManager-Warteschlange (flushOutgoing) am Offer/Answer festhielt und die
+   * dahinter eingereihten ICE-Kandidaten NIE rausschickte. Ergebnis: Es klingelte
+   * ('incoming' kommt über den Relay an), aber die Medienverbindung kam nie
+   * zustande — der Anruf wurde nie 'active' (Aras' "klingelt, aber keine
+   * Verbindung/kein Ton"). Erst die korrigierte Rückgabe (Relay zählt als
+   * zugestellt) lässt die ICE-Kandidaten fließen → beide Seiten werden 'active'.
+   *
+   * Unterschied zum Notweg-Test oben: dort bleibt der Kanal `readyState==='open'`
+   * (nur `send` ist ein No-Op) → `isEncryptionReady` blieb true und der Bug wurde
+   * NICHT getroffen. Hier wird der direkte Weg wirklich als unbenutzbar markiert.
+   */
+  async function forceDirectChannelUnusable(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      // Test-seitig: der direkte DataChannel gilt dauerhaft als NICHT sendebereit —
+      // exakt der Cross-Netz-Fall, in dem nur der Notweg-Relay (WS) trägt. Die
+      // Pair-Session (Versiegelung) bleibt unberührt, der Relay funktioniert weiter.
+      (window as any).__p2p.isEncryptionReady = () => false;
+    });
+  }
+
+  test('Cross-Netz (538x): direkter Kanal nie sendebereit → Anruf wird über den Relay AKTIV (ICE fließt)', async ({ browser }) => {
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    await connectParticipant(caller, callee.deviceId, room, true);
+    await connectParticipant(callee, caller.deviceId, room, true);
+
+    try {
+      // Session muss erst über den Kanal-Handshake stehen — der Relay nutzt sie.
+      expect(await waitP2PConnected(caller.page, 25_000), 'Anrufer-P2P verbindet').toBe(true);
+      expect(await waitP2PConnected(callee.page, 25_000), 'Angerufener-P2P verbindet').toBe(true);
+      expect(await waitSignalReady(caller.page, 20_000), 'Anrufer: geprüfte Signal-Linie steht').toBe(true);
+      expect(await waitSignalReady(callee.page, 20_000), 'Angerufener: geprüfte Signal-Linie steht').toBe(true);
+
+      // Ab jetzt: direkter Weg unbenutzbar auf BEIDEN Seiten — nur noch Relay.
+      await forceDirectChannelUnusable(caller.page);
+      await forceDirectChannelUnusable(callee.page);
+
+      await startCall(caller.page, 'audio');
+      expect(await waitForState(callee.page, 'incoming', 15_000), 'Offer kommt über den Relay an').toBe(true);
+      expect(await acceptCall(callee.page, 12_000), 'Annehmen greift').toBe(true);
+
+      // KERN (538x): Beide Seiten werden AKTIV — die ICE-Kandidaten beider Seiten
+      // erreichen die Gegenseite ausschließlich über den Relay. Vor dem Fix blieb
+      // es bei 'incoming'/'connecting' hängen, weil die ICE nie rausging.
+      expect(await waitForState(caller.page, 'active', 30_000), 'Anrufer wird aktiv (ICE über Relay)').toBe(true);
+      expect(await waitForState(callee.page, 'active', 30_000), 'Angerufener wird aktiv (ICE über Relay)').toBe(true);
+
+      await caller.page.evaluate(() => (window as any).__cm.hangup());
+      await sleep(1500);
+      expect(await getState(caller.page)).toBe('idle');
+      expect(await getState(callee.page)).toBe('idle');
+    } finally {
+      await caller.ctx.close();
+      await callee.ctx.close();
+    }
+  });
+
+  /**
    * 502a — Startup-Race: In App.tsx werden die Verbindungen für persistierte Chats
    * gestartet, WÄHREND der Signal-Key-Manager (Store + Bundle) noch asynchron lädt.
    * connectParticipant oben setzt Store/Bundle korrekt VOR connect — dieser Test
