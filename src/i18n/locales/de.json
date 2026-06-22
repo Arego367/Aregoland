@@ -1037,6 +1037,8 @@
     "fskCurrentStatus": "Aktueller Status",
     "fskVerified": "Verifiziert",
     "fskNotVerified": "Nicht verifiziert",
+    "fskTestphaseTitle": "Testphase",
+    "fskTestphaseText": "Du kannst deine FSK-Stufe gerade frei wählen und jederzeit ändern — das ist in der Testphase so gewollt und kein Mangel. Die feste Alters-Bestätigung über die EUDI-Wallet kommt zum offiziellen Start (voraussichtlich mit EUDI-Verfügbarkeit ~2027). Bis dahin ist die freie Wahl gewollt.",
     "fskWhyTitle": "Warum ist eine Verifizierung nötig?",
     "fskWhyText": "Aregoland schützt alle Nutzer — besonders Kinder. Ohne Altersverifizierung können soziale Funktionen nicht genutzt werden. So stellen wir sicher, dass jeder Nutzer altersgerecht geschützt ist.",
     "fskEudiTitle": "Selbst verifizieren",

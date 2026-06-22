@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Shield, ShieldCheck, Check, KeyRound } from "lucide-react";
+import { Shield, ShieldCheck, Check, KeyRound, Info } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/auth/identity";
@@ -72,6 +72,14 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
             title={`FSK ${fsk?.level ?? 0} — ${fsk?.verified ? t('settings.fskVerified') : t('settings.fskNotVerified')}`}
             description={t('settings.fskCurrentStatus')}
           />
+
+          {/* Testphase-Hinweis (555a/555d): die freie FSK-Wahl ist jetzt gewollt
+              und normal — kein Mangel. Der echte EUDI-Bind kommt erst zum Live-
+              Gang. Prominent oben, kanonische Hinweis-Box (info). */}
+          <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
+            <p className="font-semibold">{t('settings.fskTestphaseTitle')}</p>
+            <p className="mt-1">{t('settings.fskTestphaseText')}</p>
+          </NoticeBox>
 
           {/* Stufen-Übersicht — als aufklappbare Karte (Struktur A). */}
           <CollapsibleSection
