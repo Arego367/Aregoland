@@ -24,6 +24,18 @@ function generateClientCode(): string {
   return Array.from(bytes, (b) => CODE_CHARSET[b % CODE_CHARSET.length]).join('');
 }
 
+/**
+ * 554: Erkennt einen reinen 6-Zeichen-Kurzcode (z.B. aus einem gescannten
+ * QR-Code). Der QR trägt seit 554 nur noch diesen kurzen Einmal-Code statt des
+ * vollen Payloads (Name + Pubkey) — winzige Datenmenge, dadurch groß und
+ * zuverlässig scannbar. Form-Test gegen das Server-CHARSET (`[A-Z2-9]{6}`, ohne
+ * verwechselbare Zeichen); kollidiert nicht mit Base64-Payloads (länger, andere
+ * Zeichen) oder Verwalter-Codes (Bindestrich).
+ */
+export function isShortCode(raw: string): boolean {
+  return /^[A-Z2-9]{6}$/.test(raw.trim().toUpperCase());
+}
+
 export interface ContactSharePayload {
   v: 1;
   deviceId: string;

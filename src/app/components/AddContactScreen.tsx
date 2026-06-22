@@ -21,7 +21,7 @@ import Tabs from './Tabs';
 import SettingsCard from './SettingsCard';
 import { setContactStatus } from '@/app/lib/chats';
 import {
-  createSharePayload, encodePayload, decodePayload,
+  createSharePayload, decodePayload, isShortCode,
   registerShortCode, redeemShortCode, ContactSharePayload,
 } from '@/app/auth/share';
 
@@ -163,10 +163,13 @@ function ShortCodeInput({
 
 function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onContactAdded: (c: StoredContact) => void }) {
   const { t } = useTranslation();
-  const [qrPayload, setQrPayload] = useState<ContactSharePayload | null>(null);
-  const [qrEncoded, setQrEncoded] = useState('');
+  // 554: QR und Kurzcode sind jetzt EIN und dasselbe — der QR trägt nur noch den
+  // 6-Zeichen-Einmal-Code (winzige Datenmenge, dadurch groß und zuverlässig
+  // scannbar), nicht mehr den vollen Payload (Name + Schlüssel). Das Kennenlernen
+  // und der Schlüsseltausch laufen wie beim getippten Kurzcode über die Verbindung,
+  // die der geheime Code authentifiziert (Schlüssel↔ID-Bindung wird beim Einlösen
+  // lokal geprüft, processPayload → isKeySelfCertifying). Darum nur noch EIN Timer.
   const [shortCode, setShortCode] = useState('');
-  const [qrMs, setQrMs] = useState(0);
   const [codeMs, setCodeMs] = useState(0);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -184,12 +187,11 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
     setError('');
     setShortCode('');
     try {
-      const payload = createSharePayload(identity, 10 * 60 * 1000); // 10 Min
-      const encoded = encodePayload(payload);
-      setQrPayload(payload);
-      setQrEncoded(encoded);
-      setQrMs(10 * 60 * 1000);
-
+      // 554: Payload-TTL = Code-Lebensdauer (1h, Server: 3_600_000 ms). Früher
+      // erzeugte „Mein Code" den Payload mit nur 10 min exp, der Server-Code lebte
+      // aber 1h — ein Einlösen nach 10 min schlug am exp-Check in processPayload
+      // fehl, obwohl der Code noch gültig war. Jetzt passen beide Fristen zusammen.
+      const payload = createSharePayload(identity, 60 * 60 * 1000); // 1h
       const code = await registerShortCode(payload);
       setShortCode(code);
       setCodeMs(60 * 60 * 1000); // 1h
@@ -204,17 +206,14 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
     if (!myCodeBlocked) generate();
   }, [generate, myCodeBlocked]);
 
-  // Countdowns
+  // Countdown (ein gemeinsamer Timer für QR + Kurzcode — beide tragen denselben Code)
   useEffect(() => {
-    if (qrMs <= 0 && codeMs <= 0) return;
-    const t = setInterval(() => {
-      setQrMs((ms) => Math.max(0, ms - 1000));
-      setCodeMs((ms) => Math.max(0, ms - 1000));
-    }, 1000);
-    return () => clearInterval(t);
-  }, [qrMs > 0 || codeMs > 0]);
+    if (codeMs <= 0) return;
+    const id = setInterval(() => setCodeMs((ms) => Math.max(0, ms - 1000)), 1000);
+    return () => clearInterval(id);
+  }, [codeMs > 0]);
 
-  const qrExpired = qrMs <= 0 && qrPayload !== null;
+  const codeExpired = codeMs <= 0 && shortCode !== '';
 
   if (myCodeBlocked) {
     return (
@@ -230,19 +229,19 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
 
   return (
     <div className="space-y-4">
-      {/* QR-Code */}
+      {/* QR-Code — trägt nur den Kurzcode, dadurch winzig + sicher scannbar (554) */}
       <div className="flex flex-col items-center">
         <div className="relative">
-          <div className={`bg-white p-4 rounded-2xl shadow-xl transition-all ${qrExpired ? 'grayscale opacity-40 blur-sm' : ''}`}>
-            {qrEncoded ? (
-              <QRCode value={qrEncoded} size={180} bgColor="#fff" fgColor="#111827" />
+          <div className={`bg-white p-4 rounded-2xl shadow-xl transition-all ${codeExpired ? 'grayscale opacity-40 blur-sm' : ''}`}>
+            {shortCode ? (
+              <QRCode value={shortCode} size={200} bgColor="#fff" fgColor="#111827" />
             ) : (
-              <div className="w-[180px] h-[180px] flex items-center justify-center">
+              <div className="w-[200px] h-[200px] flex items-center justify-center">
                 <Loader2 size={32} className="text-gray-400 animate-spin" />
               </div>
             )}
           </div>
-          {qrExpired && (
+          {codeExpired && (
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <Button onClick={generate} size="sm" className="shadow-lg">
                 <RefreshCw size={14} />
@@ -252,12 +251,12 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
           )}
         </div>
 
-        {/* QR Timer */}
+        {/* Timer (gilt für QR + Kurzcode gemeinsam) */}
         <div className={`mt-2 flex items-center gap-1.5 text-xs font-medium ${
-          qrMs < 60_000 ? 'text-red-400' : 'text-gray-400'
+          codeMs < 60_000 ? 'text-red-400' : 'text-gray-400'
         }`}>
           <Clock size={12} />
-          <span>QR: {formatCountdown(qrMs, t('addContact.expired'))}</span>
+          <span>{formatCountdown(codeMs, t('addContact.expired'))}</span>
         </div>
       </div>
 
@@ -623,14 +622,16 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     onContactAdded(contact);
   };
 
-  const handleShortCode = async () => {
-    // 441k: Kurzcode-Einlösen ist für FSK 6/12 gesperrt (nur QR in Person).
-    if (inPersonOnly) { setError(t('addContact.inPersonOnlyHint')); return; }
-    if (shortCodeInput.replace(/\s/g, '').length < 6) return;
+  // 554: Kurzcode einlösen — geteilt vom getippten Code-Feld UND vom QR-Scanner
+  // (der neue QR trägt nur den Kurzcode). Holt den server-hinterlegten Payload
+  // (Pubkey, kein Name), processPayload prüft die Schlüssel↔ID-Bindung lokal.
+  // OHNE den inPersonOnly-Block — der gilt nur fürs Tippen (handleShortCode),
+  // nicht fürs QR-Scannen in Person (das ist für FSK 6/12 der erlaubte Weg).
+  const redeemAndProcess = async (code: string) => {
     setLoading(true);
     setError('');
     try {
-      const payload = await redeemShortCode(shortCodeInput);
+      const payload = await redeemShortCode(code);
       if (!payload) {
         setError(t('addContact.codeNotFound'));
         return;
@@ -641,6 +642,13 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleShortCode = async () => {
+    // 441k: Kurzcode-Einlösen (getippt) ist für FSK 6/12 gesperrt (nur QR in Person).
+    if (inPersonOnly) { setError(t('addContact.inPersonOnlyHint')); return; }
+    if (shortCodeInput.replace(/\s/g, '').length < 6) return;
+    await redeemAndProcess(shortCodeInput);
   };
 
   const stopScanner = useCallback(async () => {
@@ -664,14 +672,20 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 220, height: 220 } },
         (decodedText) => {
-          // QR decoded — try to parse as contact payload
-          const payload = decodePayload(decodedText.trim());
-          if (!payload) {
-            setError(t('addContact.invalidQR'));
-            stopScanner();
+          const raw = decodedText.trim();
+          stopScanner();
+          // 554: Der neue QR trägt nur den 6-Zeichen-Kurzcode → über den Server
+          // einlösen (Pubkey + Schlüsseltausch laufen über die Verbindung). Ein
+          // alter QR mit vollem Payload bleibt als Rückfall scannbar.
+          if (isShortCode(raw)) {
+            void redeemAndProcess(raw);
             return;
           }
-          stopScanner();
+          const payload = decodePayload(raw);
+          if (!payload) {
+            setError(t('addContact.invalidQR'));
+            return;
+          }
           void processPayload(payload);
         },
         () => { /* ignore scan failures */ }
