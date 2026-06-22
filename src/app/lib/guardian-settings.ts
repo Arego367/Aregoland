@@ -51,6 +51,7 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "quiet_hours",
   "visible_spaces",
   "fsk",
+  "room_likes",
 ];
 
 /**
@@ -119,6 +120,16 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
         applyGuardianFsk(level === "6" ? 6 : 0);
         return true;
       }
+      case "room_likes": {
+        // 552h: EU-Leitlinie 6.3.1.9 — Like-/Upvote-Zähler im Haus sind für
+        // Kind-Konten per Default aus; der Verwalter schaltet sie hier bewusst
+        // frei ("true") oder wieder zu. Gelesen von areChildRoomLikesBlocked()
+        // (child-lock); das Event hält den Haus-Feed live (SpacesScreen).
+        const enabled = (payload ?? "").trim() === "true";
+        localStorage.setItem("aregoland_child_room_likes", enabled ? "true" : "false");
+        window.dispatchEvent(new Event("aregoland-room-likes-changed"));
+        return true;
+      }
       default:
         return false;
     }
@@ -170,6 +181,8 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat deine sichtbaren Kalender angepasst.";
     case "fsk":
       return "Dein Verwalter hat deine Altersfreigabe (FSK) angepasst.";
+    case "room_likes":
+      return "Dein Verwalter hat die Gefällt-mir-Knöpfe im Haus angepasst.";
     default:
       return "Dein Verwalter hat eine Einstellung geändert.";
   }

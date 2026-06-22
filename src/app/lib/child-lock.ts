@@ -29,6 +29,8 @@
 const IDENTITY_KEY = "aregoland_identity";
 const FSK_KEY = "aregoland_fsk";
 const APPROVED_KEY = "aregoland_guardian_approved";
+/** Verwalter-Freigabe der Haus-„Gefällt-mir"/Upvote-Zähler fürs Kind (552h). */
+export const CHILD_ROOM_LIKES_KEY = "aregoland_child_room_likes";
 
 interface IdentityShape {
   is_child?: boolean;
@@ -185,6 +187,27 @@ export function isInPersonContactOnly(): boolean {
  */
 export function isChildStrangerScreened(): boolean {
   return isChildAccount() && loadFskLevel() < 16;
+}
+
+/**
+ * True wenn die Haus-„Gefällt-mir"/Upvote-Zähler für dieses Kind-Konto GESPERRT
+ * sind (EU-Kommission-Leitlinie zu Art. 28 DSA, 6.3.1.9 — Aufgabe 552h).
+ *
+ * Engagement-Metriken (Like-/Upvote-Zähler) dürfen für Minderjährige nicht per
+ * Default eingeschaltet sein. Für Kind-Konten sind sie daher gesperrt, bis der
+ * Verwalter sie bewusst freischaltet — die Freigabe kommt E2E über den Verwalter-
+ * Kanal (guardian-settings 'room_likes', FamilyTab) und landet in
+ * {@link CHILD_ROOM_LIKES_KEY} ("true" = frei). Erwachsene sind NIE gesperrt.
+ * Steuert das Verstecken des Like-Knopfs + -Zählers im Haus-News-Feed
+ * (SpacesScreen) sowie den Guard im Upvote-Handler (P2P-Sync-Pfad).
+ */
+export function areChildRoomLikesBlocked(): boolean {
+  if (!isChildAccount()) return false;
+  try {
+    return localStorage.getItem(CHILD_ROOM_LIKES_KEY) !== "true";
+  } catch {
+    return true; // Unlesbarer Status = sicherheitshalber gesperrt
+  }
 }
 
 /** Liste der vom Verwalter genehmigten Kontakt-IDs. */

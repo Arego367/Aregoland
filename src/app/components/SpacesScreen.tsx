@@ -16,7 +16,7 @@ import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { getActiveAbsences } from "@/app/lib/member-absence";
-import { isAccountUnverified } from "@/app/lib/child-lock";
+import { isAccountUnverified, areChildRoomLikesBlocked } from "@/app/lib/child-lock";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -292,6 +292,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => {
       window.removeEventListener("storage", refreshFsk);
       window.removeEventListener("aregoland-fsk-updated", refreshFsk);
+    };
+  }, []);
+  // 552h: Haus-„Gefällt-mir"/Upvote-Zähler sind für Kind-Konten gesperrt, bis der
+  // Verwalter sie freigibt (EU-Leitlinie 6.3.1.9). Live halten — die Freigabe
+  // kommt E2E vom Verwalter und feuert `aregoland-room-likes-changed`.
+  const [childLikesBlocked, setChildLikesBlocked] = useState(() => areChildRoomLikesBlocked());
+  useEffect(() => {
+    const refresh = () => setChildLikesBlocked(areChildRoomLikesBlocked());
+    window.addEventListener("storage", refresh);
+    window.addEventListener("aregoland-room-likes-changed", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("aregoland-room-likes-changed", refresh);
     };
   }, []);
   const [spaces, setSpaces] = useState<Space[]>(() => {
@@ -3006,6 +3019,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleUpvote = (postId: string) => {
     if (!selectedSpace || !identity) return;
     if (!canReactInSpace()) return;
+    // 552h: Like-/Upvote-Zähler sind für nicht freigeschaltete Kind-Konten gesperrt
+    // — auch der Aktions-Pfad (nicht nur die UI), da Räume P2P-synchronisiert sind.
+    if (areChildRoomLikesBlocked()) return;
     const updated = {
       ...selectedSpace,
       posts: selectedSpace.posts.map(p => {
@@ -6701,9 +6717,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                         {/* Actions */}
                         <div className="px-4 py-2 border-t border-gray-700/30 flex items-center gap-4">
+                          {/* 552h: Like-/Upvote-Knopf + -Zähler sind eine Engagement-
+                              Metrik — für nicht freigeschaltete Kind-Konten komplett
+                              ausgeblendet (EU-Leitlinie 6.3.1.9), nicht nur deaktiviert.
+                              Der Verwalter schaltet sie über die Verwalter-Einstellungen
+                              frei. Kommentare/Zusagen bleiben unberührt. */}
+                          {!childLikesBlocked && (
                           <button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label="Gefällt mir" aria-pressed={hasUpvoted} className={`flex items-center gap-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded disabled:cursor-not-allowed ${hasUpvoted ? "text-blue-400" : `text-gray-500 ${canReact ? "hover:text-gray-300" : ""}`}`}>
                             <ThumbsUp size={14} aria-hidden="true" /> {post.upvotes.length || ""}
                           </button>
+                          )}
                           <button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
                             aria-label="Kommentare"
                             className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-300 transition-colors">

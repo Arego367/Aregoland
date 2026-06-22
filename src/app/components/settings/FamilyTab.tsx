@@ -67,6 +67,8 @@ interface ChildGuardianSettings {
   start_screen?: string;
   notifications?: ChildNotifSettings;
   quiet_hours?: QuietHoursSettings;
+  // 552h: Verwalter-Freigabe der Haus-„Gefällt-mir"/Upvote-Zähler (Default aus).
+  room_likes?: boolean;
 }
 const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
 
@@ -724,7 +726,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -845,6 +847,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const currentQuietHours: QuietHoursSettings = childGuardianSettings.quiet_hours ?? QUIET_HOURS_DEFAULTS;
     const setChildQuietHours = (next: QuietHoursSettings) => {
       pushGuardianSetting('quiet_hours', JSON.stringify(next), { quiet_hours: next }, 'Ruhezeiten ans Kind übernommen');
+    };
+    // 552h: Verwalter schaltet die Haus-„Gefällt-mir"/Upvote-Zähler fürs Kind frei.
+    // Default aus (EU-Leitlinie 6.3.1.9) — der Schalter setzt 'room_likes' E2E ans Kind.
+    const childRoomLikes = childGuardianSettings.room_likes === true;
+    const toggleChildRoomLikes = () => {
+      const next = !childRoomLikes;
+      pushGuardianSetting('room_likes', next ? 'true' : 'false', { room_likes: next }, next ? 'Gefällt-mir im Haus freigeschaltet' : 'Gefällt-mir im Haus deaktiviert');
     };
 
     const loadAuditLog = async () => {
@@ -1374,6 +1383,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     description={childCallsEnabled ? 'Anrufe erlaubt' : 'Anrufe deaktiviert'}
                     checked={childCallsEnabled}
                     onChange={() => void handleToggleCallsEnabled()}
+                    disabled={childSettingSaving}
+                  />
+                  {/* 552h: Gefällt-mir/Upvote im Haus — für Kinder per Default aus
+                      (EU-Leitlinie 6.3.1.9). Der Verwalter schaltet die Zähler hier
+                      bewusst frei. */}
+                  <SettingRow
+                    title="Gefällt-mir im Haus"
+                    description={childRoomLikes ? 'Dein Kind sieht und nutzt die Gefällt-mir-Knöpfe' : 'Aus — keine Gefällt-mir-Zähler im Haus'}
+                    checked={childRoomLikes}
+                    onChange={toggleChildRoomLikes}
                     disabled={childSettingSaving}
                   />
                 </div>
