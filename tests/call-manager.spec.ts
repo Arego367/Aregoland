@@ -369,4 +369,84 @@ test.describe('CallManager State-Machine', () => {
     expect(result.camAfterToggle).toBe(false);
     expect(result.camEnabled).toBe(false);
   });
+
+  // 538af — Offer-Wiederholung: Geht das erste Offer über einen „Zombie"-Socket
+  // verloren (Sende-Funktion meldet Erfolg, das Signal kommt aber nie an), muss der
+  // Anrufer das Offer im Klingeln ERNEUT senden — mit demselben Nonce, damit der
+  // Empfänger ein durchgekommenes Doppel verwerfen kann. Ohne diese Wiederholung
+  // klingelt der Angerufene nach einer Leerlauf-Pause nie (Aras 538: „Anruf kommt
+  // nach einigen Minuten nicht mehr an", auch im selben WLAN).
+  test('Offer wird im Klingeln wiederholt (Zombie-Socket)', async ({ page, context }) => {
+    await context.grantPermissions(['camera', 'microphone']);
+    await setupApp(page);
+
+    const result = await page.evaluate(async () => {
+      const { CallManager } = await import('/src/app/lib/call-manager.ts');
+      const cm = new CallManager();
+      const offers: Array<string | undefined> = [];
+      // „Zombie": meldet Erfolg, verschluckt das Signal aber. Nonce mitzählen.
+      const mockSend = async (sig: { action: string; nonce?: string }) => {
+        if (sig.action === 'offer') {
+          // sendCallSignal setzt den Nonce normalerweise; im Test direkt belegen,
+          // damit alle Wiederholungen denselben tragen (gleiche Objekt-Referenz).
+          if (!sig.nonce) sig.nonce = 'fixed-nonce';
+          offers.push(sig.nonce);
+        }
+        return true;
+      };
+      await cm.startCall('audio', mockSend);
+      // Über mehrere Wiederholungs-Intervalle (2s) warten.
+      await new Promise((r) => setTimeout(r, 4600));
+      const state = cm.getState();
+      cm.destroy();
+      return { offerCount: offers.length, distinctNonces: new Set(offers).size, state };
+    });
+
+    // Initiales Offer + mindestens eine Wiederholung.
+    expect(result.offerCount).toBeGreaterThanOrEqual(2);
+    // Alle Wiederholungen tragen DENSELBEN Nonce (Empfänger-Dedup möglich).
+    expect(result.distinctNonces).toBe(1);
+    // Noch im Klingeln (keine Antwort gekommen).
+    expect(result.state).toBe('ringing');
+  });
+
+  // 538af — Sobald die Antwort kommt (State verlässt 'ringing'), stoppt die
+  // Offer-Wiederholung. Sonst liefen Wiederholungen in den laufenden Anruf hinein.
+  test('Offer-Wiederholung stoppt nach Antwort', async ({ page, context }) => {
+    await context.grantPermissions(['camera', 'microphone']);
+    await setupApp(page);
+
+    const result = await page.evaluate(async () => {
+      const { CallManager } = await import('/src/app/lib/call-manager.ts');
+      const cm = new CallManager();
+      let offersAfterAnswer = 0;
+      let answered = false;
+      let firstOfferSdp: string | undefined;
+      const mockSend = async (sig: { action: string; sdp?: string }) => {
+        if (sig.action === 'offer') {
+          if (!firstOfferSdp) firstOfferSdp = sig.sdp;
+          if (answered) offersAfterAnswer++;
+        }
+        return true;
+      };
+      await cm.startCall('audio', mockSend);
+      // Aus dem ECHTEN Offer des Anrufers eine passende Answer erzeugen.
+      const peer = new RTCPeerConnection();
+      await peer.setRemoteDescription({ type: 'offer', sdp: firstOfferSdp! });
+      const realAnswer = await peer.createAnswer();
+      await peer.setLocalDescription(realAnswer);
+      // Antwort einspielen → State 'ringing' → 'connecting'.
+      answered = true;
+      await cm.handleSignal({ _t: 'call', action: 'answer', callType: 'audio', sdp: realAnswer.sdp! }, mockSend);
+      // Über zwei Wiederholungs-Intervalle warten — es darf kein Offer mehr kommen.
+      await new Promise((r) => setTimeout(r, 4600));
+      const state = cm.getState();
+      cm.destroy();
+      peer.close();
+      return { offersAfterAnswer, state };
+    });
+
+    expect(result.offersAfterAnswer).toBe(0);
+    expect(result.state).not.toBe('ringing');
+  });
 });

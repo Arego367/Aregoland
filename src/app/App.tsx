@@ -1574,7 +1574,11 @@ export default function App() {
           registerClearHandler={registerClearHandlerCb}
           unregisterClearHandler={unregisterClearHandlerCb}
           sendCallSignal={async (roomId, signal) => manager.sendCallSignal(roomId, signal)}
-          connectCallRoom={(roomId) => manager.connect(roomId)}
+          // 538af — beim Anruf-Start nicht nur verbinden, sondern einen still toten
+          // („Zombie") Pair-Room-Socket sofort prüfen + neu aufbauen (NAT-Timeout,
+          // auch im selben WLAN). Sonst ginge das erste Offer ins Leere und der
+          // Anruf käme erst nach der ~20s-Heartbeat-Heilung an (oder gar nicht).
+          connectCallRoom={(roomId) => manager.ensureFreshConnection(roomId)}
           getCallChannelSecurity={() => manager.getCallChannelSecurity(activeChatData.roomId)}
           registerCallSignalHandler={registerCallSignalHandlerCb}
           unregisterCallSignalHandler={unregisterCallSignalHandlerCb}

@@ -63,6 +63,15 @@ const CONNECT_TIMEOUT_MS = 30_000;
 // Anrufer-Seite — so lange Zeit, sich zu erholen. Verstreicht die Frist ohne
 // 'connected', gilt der Anruf als verloren.
 const RECONNECT_GRACE_MS = 15_000;
+// 538af — Offer-Wiederholung: Eine länger ungenutzte Pair-Room-Verbindung kann ein
+// „Zombie" sein (Socket meldet OPEN, ist aber tot — Router-NAT-Timeout, auch im
+// selben WLAN). Das erste Offer geht dann ins Leere, sendCallSignal meldet
+// trotzdem Erfolg (Relay-send wirft nicht) → die Warteschlange verwirft das Offer
+// und der Anruf klingelt nie. Darum sendet der Anrufer das Offer im Klingeln
+// periodisch ERNEUT — mit demselben Nonce, sodass der Empfänger ein durchgekommenes
+// Doppel über isNewCallSignal verwirft, ein verlorenes erstes aber durch das nächste
+// nachkommt (sobald der Heartbeat/ensureFreshConnection die Verbindung geheilt hat).
+const OFFER_RESEND_INTERVAL_MS = 2_000;
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
@@ -84,6 +93,11 @@ export class CallManager {
   // Kanal das Signal annimmt.
   private outgoing: CallSignal[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  // 538af — der ausgehende Offer (Anrufer), für die periodische Wiederholung im
+  // Klingeln. Dieselbe Objekt-Referenz behält ihren beim ersten Senden gesetzten
+  // Nonce, sodass jede Wiederholung als Doppelgänger desselben Offers erkennbar ist.
+  private offerSignal: CallSignal | null = null;
+  private resendTimer: ReturnType<typeof setInterval> | null = null;
   private localDeviceId: string | null = null;
   private peerDeviceId: string | null = null;
   // 454d — Watchdog für den Verbindungsaufbau ('connecting' → 'active') und die
@@ -177,7 +191,11 @@ export class CallManager {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       console.log('[CallManager] Offer erstellt — SDP:', offer.sdp?.length, 'chars');
-      this.enqueueSignal({ _t: 'call', action: 'offer', callType: type, sdp: offer.sdp });
+      // 538af — Offer als feste Referenz halten und periodisch wiederholen (s.u.),
+      // damit ein über einen Zombie-Socket verlorenes erstes Offer nachkommt.
+      this.offerSignal = { _t: 'call', action: 'offer', callType: type, sdp: offer.sdp };
+      this.enqueueSignal(this.offerSignal);
+      this.startOfferResend();
 
       // 5. Ring-Timeout starten
       this.startRingTimeout();
@@ -249,6 +267,7 @@ export class CallManager {
       // Wir sind Callee — eigenen Call abbrechen, eingehenden Offer annehmen
       console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
       this.clearRingTimeout();
+      this.clearOfferResend(); // 538af — eigener Offer entfällt, keine Wiederholung
       this.clearOutgoing();
       this.media.cleanup();
       this.pc?.close();
@@ -346,6 +365,7 @@ export class CallManager {
     // ICE/DTLS fertig waren (454d, Befund 2).
     if (this.state === 'ringing') {
       this.clearRingTimeout();
+      this.clearOfferResend(); // 538af — Antwort da, keine Offer-Wiederholung mehr
       try {
         console.log('[CallManager] Answer empfangen — SDP:', signal.sdp?.length, 'chars');
         await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
@@ -486,6 +506,29 @@ export class CallManager {
   private clearOutgoing(): void {
     this.outgoing = [];
     if (this.flushTimer) { clearTimeout(this.flushTimer); this.flushTimer = null; }
+  }
+
+  // ── 538af: Offer-Wiederholung (Anrufer) ───────────────────────────────────
+
+  /**
+   * Solange der Anruf klingelt, das Offer periodisch erneut senden — mit DERSELBEN
+   * Objekt-Referenz (und damit demselben Nonce). Ein über einen Zombie-Socket
+   * verlorenes erstes Offer kommt so nach, sobald die Verbindung wieder lebt; ein
+   * durchgekommenes Doppel verwirft der Empfänger über isNewCallSignal. Re-eingereiht
+   * wird nur, wenn das Offer nicht ohnehin noch in der Warteschlange wartet (kein
+   * Stapeln); ICE-Kandidaten in der Schlange blockieren die Wiederholung nicht.
+   */
+  private startOfferResend(): void {
+    this.clearOfferResend();
+    this.resendTimer = setInterval(() => {
+      if (this.state !== 'ringing' || !this.offerSignal) { this.clearOfferResend(); return; }
+      if (this.outgoing.includes(this.offerSignal)) return; // wartet noch → kein Doppel
+      this.enqueueSignal(this.offerSignal);
+    }, OFFER_RESEND_INTERVAL_MS);
+  }
+
+  private clearOfferResend(): void {
+    if (this.resendTimer) { clearInterval(this.resendTimer); this.resendTimer = null; }
   }
 
   // ── Ring-Timeout ──────────────────────────────────────────────────────
@@ -641,6 +684,8 @@ export class CallManager {
     this.clearRingTimeout();
     this.clearConnectTimeout();
     this.clearReconnect();
+    this.clearOfferResend(); // 538af
+    this.offerSignal = null;
     this.clearOutgoing();
     this.isCaller = false;
     this.media.cleanup();
