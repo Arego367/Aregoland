@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -189,14 +190,40 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private var pendingCallerName: String? = null
     private var callOverLockscreen = false
 
-    // Native -> JS Anruf-Ereignisse werden gepuffert, bis das Frontend nach dem
-    // Mount seine window-Hoerer registriert und drainPendingCallEvents() ruft
-    // (Kaltstart ueber das Antippen der Anruf-Benachrichtigung — die Events
-    // entstehen in load(), lange bevor JS bereit ist). Analog zum pendingScripts/
-    // pageReady-Mechanismus der alten Huelle.
+    // Native -> JS Anruf-Ereignisse (callIncoming/callAccepted/callRejected).
+    //
+    // 550aa — RE-ZUSTELLBARER Puffer statt Einmal-Latch. Die App lädt ihr Frontend
+    // remote (frontendDist=app.aregoland.eu); Android friert/verwirft die Hintergrund-
+    // WebView ("Zombie", 448au/538af) und lädt sie beim Aufwachen NEU. Der alte
+    // Mechanismus setzte `callJsReady` EINMALIG auf true (erster drainPendingCallEvents)
+    // und nie zurück — nach einem WebView-Reload feuerte emitCall die Events darum per
+    // trigger() in die schon tote/neu ladende WebView, wo KEIN Hoerer sie fing: das
+    // native „Annehmen" (callAccepted) ging verloren, der Anruf verband nie, erst das
+    // spätere In-App-Banner + manuelles Tippen klappte (Aras 550aa, gesperrt/geschlossen).
+    //
+    // Jetzt: JEDES Anruf-Event wird mit Zeitstempel gepuffert (zusätzlich zum Live-
+    // trigger, falls JS bereit). Jeder frische Mount ruft drainPendingCallEvents() und
+    // bekommt so alle NOCH FRISCHEN (< TTL) Events erneut — egal ob die WebView kalt
+    // startet, neu lädt oder durchlief. Stale Events (Anruf längst vorbei) werden per
+    // TTL bereinigt; doppelte Zustellung an eine lebende WebView ist unschädlich (die
+    // JS-Hoerer sind idempotent: ensureFreshConnection, Set-add, state-guarded accept).
     private val callEventLock = Any()
     private var callJsReady = false
-    private val pendingCallEvents = ArrayList<Pair<String, JSObject>>()
+    // Fortlaufende, prozessweit eindeutige ID je Anruf-Event (550aa). Liegt im
+    // Payload als `cid`; die JS-Seite verwirft ein bereits behandeltes `cid` —
+    // so ist die Mehrfach-Zustellung desselben Events (Live + drain-Nachreichung)
+    // unschädlich, ein wirklich verlorenes (nie gesehenes) kommt aber durch.
+    private var callEventSeq = 0L
+    private data class PendingCallEvent(val event: String, val data: JSObject, val at: Long)
+    private val pendingCallEvents = ArrayList<PendingCallEvent>()
+    // Etwas über dem Ring-Timeout (RING_TIMEOUT_MS 30s) + Verbindungs-Karenz: ein
+    // Anruf-Event älter als das ist sicher überholt und wird nicht mehr nachgereicht.
+    private val callEventTtlMs = 40_000L
+
+    /** Überholte Anruf-Events verwerfen (muss unter callEventLock laufen). */
+    private fun pruneStaleCallEvents(now: Long) {
+        pendingCallEvents.removeAll { now - it.at > callEventTtlMs }
+    }
 
     // Aktivitaets-Sichtbarkeit prozessweit (der FCM-Dienst liest sie, um bei
     // sichtbarer App KEINE native Anruf-Benachrichtigung zu zeigen — dann greift
@@ -247,6 +274,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             activity.finish()
             return
         }
+        // 550aa — Eine frisch (neu) ladende WebView ist noch NICHT bereit: callJsReady
+        // zurücksetzen, bis ihr eigenes drainPendingCallEvents() wieder „bereit" meldet.
+        // Sonst feuerte emitCall nach einem Hintergrund-WebView-Reload live in eine tote
+        // Seite (verlorenes „Annehmen"). Gepufferte Events bleiben erhalten (TTL) und
+        // werden vom nächsten drain nachgereicht.
+        synchronized(callEventLock) { callJsReady = false }
+
         LocalBroadcastManager.getInstance(activity.applicationContext).registerReceiver(
             fcmReceiver,
             IntentFilter().apply {
@@ -733,13 +767,17 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     @Command
     fun drainPendingCallEvents(invoke: Invoke) {
-        val toFlush: List<Pair<String, JSObject>>
+        val now = SystemClock.elapsedRealtime()
+        val toFlush: List<PendingCallEvent>
         synchronized(callEventLock) {
             callJsReady = true
+            pruneStaleCallEvents(now)
+            // NICHT leeren: ein evtl. erneuter WebView-Reload kurz darauf soll dieselben
+            // noch frischen Events nochmals bekommen. Die TTL-Bereinigung hält den Puffer
+            // klein; doppelte Zustellung ist auf der JS-Seite idempotent (550aa).
             toFlush = ArrayList(pendingCallEvents)
-            pendingCallEvents.clear()
         }
-        activity.runOnUiThread { toFlush.forEach { trigger(it.first, it.second) } }
+        activity.runOnUiThread { toFlush.forEach { trigger(it.event, it.data) } }
         invoke.resolve()
     }
 
@@ -766,13 +804,20 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * direkt feuern; sonst puffern (Kaltstart, JS noch nicht gemountet).
      */
     private fun emitCall(event: String, data: JSObject) {
+        val now = SystemClock.elapsedRealtime()
+        val deliverLive: Boolean
         synchronized(callEventLock) {
-            if (!callJsReady) {
-                pendingCallEvents.add(event to data)
-                return
-            }
+            pruneStaleCallEvents(now)
+            // 550aa — eindeutige cid vergeben (einmal, bleibt über Re-Zustellungen
+            // gleich, da dasselbe JSObject gepuffert wird) → JS dedupliziert darüber.
+            data.put("cid", ++callEventSeq)
+            // IMMER puffern (zeitgestempelt), damit ein frisch ladender/auftauender Mount
+            // das Event per drainPendingCallEvents nachgereicht bekommt. Zusätzlich live
+            // feuern, falls JS schon bereit ist (laufende, lebende WebView).
+            pendingCallEvents.add(PendingCallEvent(event, data, now))
+            deliverLive = callJsReady
         }
-        activity.runOnUiThread { trigger(event, data) }
+        if (deliverLive) activity.runOnUiThread { trigger(event, data) }
     }
 
     /**

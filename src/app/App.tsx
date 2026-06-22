@@ -209,6 +209,14 @@ export default function App() {
   // gewählt haben — beim Anwenden wird die Standard-Vorlage als Chat-Nachricht
   // mitgesendet statt nur abgelehnt.
   const nativeRejectWithMsgRoomsRef = useRef<Set<string>>(new Set());
+  // 550aa: Schon behandelte native Anruf-Event-IDs (cid). Die native Hülle reicht
+  // ein Event mehrfach nach (Live + drain bei WebView-Reload/Auftauen), damit ein
+  // im Hintergrund verlorenes „Annehmen" nicht verschwindet. Über die cid verwerfen
+  // wir ein bereits behandeltes Event — sonst könnte ein re-zugestelltes (altes)
+  // callAccepted/callRejected einen neuen Anruf desselben Raums ungewollt
+  // annehmen/ablehnen. Bei einem echten WebView-Reload ist der Satz leer (frischer
+  // JS-Kontext) → die Events kommen für die neue Sitzung korrekt durch.
+  const seenNativeCallEventsRef = useRef<Set<number>>(new Set());
 
   /** Setzt Contact-Status in localStorage + React State gleichzeitig */
   const updateContactStatus = useCallback((deviceId: string, status: ContactStatus) => {
@@ -1340,9 +1348,20 @@ export default function App() {
   // Raum. Ist das Offer schon als Banner sichtbar → direkt anwenden; sonst Raum
   // vormerken (der Auto-Apply-Effekt unten greift, sobald das Offer eintrifft).
   useEffect(() => {
+    // 550aa: liefert true, wenn dieses native Anruf-Event (per cid) schon behandelt
+    // wurde — dann verwerfen. Ohne cid (alte Hülle) wird nie dedupliziert.
+    const isDuplicate = (cid?: number): boolean => {
+      if (typeof cid !== 'number') return false;
+      const seen = seenNativeCallEventsRef.current;
+      if (seen.has(cid)) return true;
+      seen.add(cid);
+      if (seen.size > 64) seen.delete(seen.values().next().value as number);
+      return false;
+    };
     const onAccepted = (e: Event) => {
-      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
-      if (!room) return;
+      const detail = (e as CustomEvent<{ room?: string; cid?: number }>).detail;
+      const room = detail?.room;
+      if (!room || isDuplicate(detail?.cid)) return;
       nativeRejectedRoomsRef.current.delete(room);
       if (incomingCallRef.current?.roomId === room) {
         acceptIncomingCall();
@@ -1351,10 +1370,10 @@ export default function App() {
       }
     };
     const onRejected = (e: Event) => {
-      const detail = (e as CustomEvent<{ room?: string; callType?: 'audio' | 'video'; rejectMessage?: boolean }>).detail;
+      const detail = (e as CustomEvent<{ room?: string; callType?: 'audio' | 'video'; rejectMessage?: boolean; cid?: number }>).detail;
       const room = detail?.room;
       const callType = detail?.callType ?? 'audio';
-      if (!room) return;
+      if (!room || isDuplicate(detail?.cid)) return;
       // 448ab: „Mit Nachricht ablehnen" vom Sperrbildschirm — Standard-Vorlage
       // (call.rejectMsgDefault) als Chat-Nachricht mitsenden.
       const withMessage = detail?.rejectMessage === true;
@@ -1442,9 +1461,15 @@ export default function App() {
   // Banner; über dem Sperrbildschirm bleibt die native Anzeige (508, native Prüfung).
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && incomingCallRef.current) {
-        suppressSystemIncomingCallUi();
-      }
+      if (document.visibilityState !== 'visible') return;
+      if (incomingCallRef.current) suppressSystemIncomingCallUi();
+      // 550aa: Wird die App wieder sichtbar (aus dem Hintergrund/Sperrbildschirm
+      // geweckt), die nativen Anruf-Events erneut abholen. Android friert/verwirft
+      // die Hintergrund-WebView — ein in dieser Zeit natives „Annehmen" (callAccepted)
+      // lief sonst ins Leere. Der native Puffer reicht alle noch frischen Events per
+      // drainPendingCallEvents nach (egal ob die WebView neu lud oder nur auftaute);
+      // doppelt zugestellte Events sind idempotent (Set-add / state-guarded accept).
+      flushNativeColdStartCalls();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
