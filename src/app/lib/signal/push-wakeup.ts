@@ -66,7 +66,8 @@ export async function registerPushToken(
  * Empfängers. Best-effort — Fehler werden geschluckt (das Wecken ist optional,
  * der P2P-Anruf läuft parallel weiter).
  *
- * @param permit Optionaler Anruf-Erlaubnis-Schein (nötig, um ein Kind zu wecken).
+ * 550a: Kein Anruf-Erlaubnis-Schein mehr — der Server gatet nicht nach Kontakt.
+ * Das Anruf-Gate liegt allein auf dem Empfänger-Gerät (Kontaktliste).
  */
 export async function sendCallPush(
   deviceId: string,
@@ -74,7 +75,6 @@ export async function sendCallPush(
   targetDeviceId: string,
   room: string,
   publicKeyJwk: JsonWebKey,
-  permit?: unknown,
   // 448ab: Anruf-Art mitgeben, damit die geschlossene/gesperrte App des
   // Empfängers schon in der nativen Anruf-Benachrichtigung sieht, ob es ein
   // Video-Anruf ist (vorher stand dort immer „Eingehender Anruf"). callType ist
@@ -95,7 +95,6 @@ export async function sendCallPush(
         target_device_id: targetDeviceId,
         room,
         callType,
-        permit: permit ?? null,
         signature,
         timestamp,
         // Self-zertifizierender Public-Key (Aufgabe 424l) — Anrufer-Prüfung

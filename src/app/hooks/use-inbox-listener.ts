@@ -13,7 +13,7 @@ import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
-import { storeCallPermit, handleCallPermitRevoked, handleContactRevokedAck, relayToInbox, flushPendingContactRevokes, type CallPermit } from "@/app/lib/call-permits";
+import { handleContactRevokedAck, relayToInbox, flushPendingContactRevokes } from "@/app/lib/call-permits";
 import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
@@ -1050,23 +1050,11 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Anrufer: Verwalter hat einen Anruf-Erlaubnis-Schein für ein Kind ausgestellt (84a).
-        // Schein speichern — wird beim Anruf an dieses Kind vorgelegt.
-        if (msg.type === 'call_permit_granted' && msg.permit && typeof msg.permit === 'object') {
-          try { storeCallPermit(msg.permit as CallPermit); } catch { /* defekter Schein ignorieren */ }
-          return;
-        }
-
-        // Anrufer: Verwalter hat die Anruf-Freigabe für dieses Kind zurückgenommen (454z, Weg B).
-        // Den gespeicherten Schein für dieses Kind löschen — ein ehrlicher Anrufer
-        // versucht danach nicht mehr zu wecken. Stiller Cleanup, keine Anzeige.
-        // 454cg: vor dem Löschen die Verwalter-Signatur + ID↔Schlüssel-Bindung
-        // prüfen (in handleCallPermitRevoked), sonst könnte ein fremder Absender
-        // einen gültigen Schein wegräumen.
-        if (msg.type === 'call_permit_revoked' && typeof msg.child_id === 'string') {
-          void handleCallPermitRevoked(msg, identity?.deviceId);
-          return;
-        }
+        // 550a: call_permit_granted / call_permit_revoked entfallen — es gibt keine
+        // Anruf-Erlaubnis-Scheine mehr. Das Anruf-Gate liegt allein auf dem
+        // Empfänger-Gerät (Kontaktliste). Ein Kontakt-Entzug läuft weiterhin über
+        // child_contact_revoked (Kind entfernt den Kontakt → Gate verwirft künftige
+        // Anrufe), nur ohne den überflüssigen Schein-Cleanup beim Anrufer.
 
         // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
         if (msg.type === 'child_settings_update' && msg.child_id && msg.kategorie) {

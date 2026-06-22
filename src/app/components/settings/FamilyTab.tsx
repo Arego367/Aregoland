@@ -6,7 +6,7 @@ import { loadFsk } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { linkToGuardian } from "@/app/lib/fsk-actions";
-import { buildCallPermit, loadCallGrants, markGrantIssued, ensureGrantRid, PERMIT_RENEW_AFTER_MS, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
+import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -46,7 +46,7 @@ import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
-import { recordGuardianAudit, getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
+import { getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
 import { resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
@@ -283,72 +283,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     window.addEventListener(GUARDIAN_AUDIT_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(GUARDIAN_AUDIT_UPDATED_EVENT, refresh);
   }, [isChildAccount]);
-  // Anruf-Erlaubnis-Scheine erneuern (84a). Scheine haben eine kurze Gültigkeit;
-  // damit ein Widerruf ohne serverseitige Sperrliste auskommt, frischt das
-  // Verwalter-Gerät noch gültige Freigaben rechtzeitig auf. Eine zurückgenommene
-  // Freigabe (recordCallGrant entfernt) wird hier nicht mehr erneuert → Schein läuft ab.
-  useEffect(() => {
-    if (isChildAccount || !identity) return;
-    const due = loadCallGrants().filter((g) => Date.now() - g.issuedAt > PERMIT_RENEW_AFTER_MS);
-    if (!due.length) return;
-    let cancelled = false;
-    (async () => {
-      for (const g of due) {
-        if (cancelled) return;
-        try {
-          const ts = new Date().toISOString();
-          const sig = await signData(getSigningKey(identity), g.childId + 'approve_contact' + g.contactId + ts);
-          // 454ar: erneuerter Schein trägt denselben stabilen Widerruf-Code (rid),
-          // damit ein einziger Server-Widerruf alle Erneuerungen mitsperrt.
-          const rid = g.rid ?? ensureGrantRid(g.childId, g.contactId);
-          const callPermit = await buildCallPermit(getSigningKey(identity), identity.deviceId, g.childId, g.contactId, rid);
-          // 368c: Kontakt-Anzeigename Ende-zu-Ende fürs Kind verschlüsseln (PWCv1),
-          // damit der Server ihn beim Schein-Erneuern nicht im Klartext sieht.
-          // Schlüssel aus dem Verwalter-Cache (kein linkedChildren-State-Dep im Effekt).
-          const childKey = getChildPublicKey(g.childId);
-          let displayNameEncrypted = '';
-          if (childKey && g.contactDisplayName) {
-            try { displayNameEncrypted = await encryptGuardianSettingPayload(g.childId, childKey, g.contactDisplayName); }
-            catch { displayNameEncrypted = ''; }
-          }
-          const renewResp = await fetch("/child-settings/approve-contact", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              parent_id: identity.deviceId,
-              child_id: g.childId,
-              contact_device_id: g.contactId,
-              display_name_encrypted: displayNameEncrypted,
-              contact_public_key_jwk: g.contactPublicKeyJwk ?? null,
-              call_permit: callPermit,
-              signature: sig,
-              timestamp: ts,
-            }),
-          });
-          // 368l: Auch die Schein-Erneuerung schreibt eine Server-Audit-Zeile
-          // (nur Art + Datum). Den Namen lokal + geräte-synchron dranhängen.
-          if (g.contactDisplayName) {
-            try {
-              const data = await renewResp.json();
-              if (typeof data?.audit_id === "number") {
-                recordGuardianAudit({
-                  auditId: data.audit_id,
-                  childId: g.childId,
-                  guardianId: identity.deviceId,
-                  kategorie: "contact_approval",
-                  aktion: "approve_contact",
-                  detail: g.contactDisplayName,
-                  zeitstempel: ts,
-                });
-              }
-            } catch { /* keine audit_id lesbar */ }
-          }
-          markGrantIssued(g.childId, g.contactId);
-        } catch { /* nächster Versuch beim nächsten Öffnen */ }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [isChildAccount, identity]);
+  // 550a: Die Schein-Erneuerung entfällt — es gibt keine Anruf-Erlaubnis-Scheine
+  // mehr (Aras: Server speichert nichts, keine Erlaubnis-Zettel). Das Anruf-Gate
+  // liegt allein auf dem Empfänger-Gerät (Kontaktliste). Eine Freigabe wirkt
+  // dauerhaft über die Kontaktliste des Kindes; ein Entzug läuft über
+  // child_contact_revoked (Hold-und-Pull), nicht über ablaufende Scheine.
 
   const childIdToName = useMemo(() => {
     const map = new Map<string, string>();

@@ -14,6 +14,7 @@ import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
+import { loadFsk } from "@/app/auth/fsk";
 
 const UNKNOWN_POLICY_KEY = "aregoland_unknown_policy";
 const MIGRATION_MARKER_KEY = "aregoland_unknown_policy_migrated_v1";
@@ -63,15 +64,20 @@ export function shouldDropFromUnknown(deviceId: string): boolean {
  * Nachrichten verwirft. Damit greift ein Kontakt-Entzug/-Block SOFORT auf der
  * Empfänger-Seite, ohne zweites paralleles System.
  * - Blockierte: immer weg.
- * - Kind-Konto: NUR aktuell gespeicherte (= vom Verwalter freigegebene) Kontakte
- *   dürfen durch — unabhängig vom Unbekannte-Setting (das es auf Kind-Konten nicht
- *   gibt). „erlaubt" = aktuelle Verwalter-Freigabe.
+ * - Kind-Konto FSK 0/6: NUR aktuell gespeicherte (= vom Verwalter freigegebene)
+ *   Kontakte dürfen durch. „Kenne ich dich? Nein → kommt nicht durch" (Aras 550a).
+ *   Der Verwalter steuert die Kontaktliste; wer nicht drin steht, klingelt nicht.
+ *   Kein Anruf-Erlaubnis-Schein mehr — die Kontaktliste IST das Gate.
+ * - Kind-Konto ab FSK 12: das Kind entscheidet selbst (Aras 550a) — ein Unbekannter
+ *   darf klingeln, das Kind nimmt an oder lehnt ab, genau wie ein Erwachsener.
  * - Erwachsene: wie der bestehende Unbekannte-Filter (Setting `block` → Unbekannte weg).
  */
 export function shouldDropIncomingFrom(deviceId: string): boolean {
   if (!deviceId) return true;
   if (isBlocked(deviceId)) return true;
-  if (isChildAccount()) return isUnknownSender(deviceId);
+  // 550a: Bis FSK 6 ist die Verwalter-Kontaktliste das harte Gate; ab FSK 12
+  // entscheidet das Kind selbst (wie Erwachsene über den Unbekannte-Filter).
+  if (isChildAccount() && (loadFsk()?.level ?? 0) < 12) return isUnknownSender(deviceId);
   return shouldDropFromUnknown(deviceId);
 }
 

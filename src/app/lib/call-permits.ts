@@ -1,21 +1,20 @@
 /**
- * Anruf-Erlaubnis-Scheine (84a, Variante A — datensparsam).
+ * Verwalter-gesteuerte Kontakt-Freigaben fürs Kind (Kinderschutz, 550a).
  *
- * Problem: Der Signaling-Server darf NICHT wissen, wer mit wem befreundet ist
- * („wer mit wem"-Versprechen). Er kennt nur die Verwalter-Beziehung. Damit ein
- * Anruf-Push ein Kind nur dann weckt, wenn der Anrufer freigegeben ist, signiert
- * der Verwalter beim Freigeben eines Kontakts einen kleinen Schein:
- *   „Kontakt <contact> darf Kind <child> anklingeln, gültig bis <exp>".
- * Der Anrufer legt den Schein beim Anruf-Push vor; der Server prüft NUR die
- * Verwalter-Unterschrift und speichert keine Kontaktliste.
+ * Der Signaling-Server darf NICHT wissen, wer mit wem befreundet ist
+ * („wer mit wem"-Versprechen) und speichert NICHTS. Darum liegt das Anruf-Gate
+ * allein auf dem Empfänger-Gerät: ein Kind (FSK 0/6) nimmt nur Anrufe aus seiner
+ * Kontaktliste an — und diese Liste steuert der Verwalter. Ab FSK 12 entscheidet
+ * das Kind selbst (siehe `shouldDropIncomingFrom` in menschen-unknown.ts).
  *
- * Widerruf ohne serverseitige Sperrliste: kurze Gültigkeit + Erneuerung durch das
- * Verwalter-Gerät. Nimmt der Verwalter eine Freigabe zurück, erneuert er den Schein
- * nicht mehr → er läuft ab (spätestens nach PERMIT_TTL_MS).
- *
- * Zwei Rollen, zwei Speicher:
- * - Anrufer-Gerät: empfangene Scheine (`aregoland_call_permits`), beim Anruf vorgelegt.
- * - Verwalter-Gerät: erteilte Freigaben (`aregoland_call_grants`), Basis für die Erneuerung.
+ * Die früheren Anruf-Erlaubnis-Scheine (84a) sind mit 550a ENTFERNT (Aras: „keine
+ * Erlaubnis-Zettel, Server speichert nichts"). Geblieben sind nur:
+ * - `approveContactForChild` — fügt einen Kontakt beim Kind ein (Hold-und-Pull über
+ *   die Verwalter-Outbox, kein Server-Speicher).
+ * - `aregoland_call_grants` — Verwalter-Bookkeeping, welche Kontakte einem Kind
+ *   freigegeben sind (UI-Status, Widerruf-Basis).
+ * - Kontakt-Entzug (`notifyContactRevoked`) — Hold-und-Pull-Widerruf ans Kind, das
+ *   den Kontakt entfernt; danach verwirft sein Gate jeden Anruf/jede Nachricht.
  */
 
 import {
@@ -30,208 +29,17 @@ import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
 import { sendGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 
-/** Gültigkeitsdauer eines frisch ausgestellten Scheins: 14 Tage. */
-export const PERMIT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-/** Erneuern, sobald die letzte Ausstellung älter als 7 Tage ist (Verwalter-Gerät). */
-export const PERMIT_RENEW_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
-
-const PERMITS_KEY = "aregoland_call_permits";
 const GRANTS_KEY = "aregoland_call_grants";
 
-export interface CallPermit {
-  v: 1;
-  /** Aregoland-ID des angerufenen Kindes. */
-  child: string;
-  /** Aregoland-ID des freigegebenen Anrufers (Kontakts). */
-  contact: string;
-  /** Ablauf-Zeitpunkt als ISO-String. */
-  exp: string;
-  /** Aregoland-ID des ausstellenden Verwalters. */
-  guardian: string;
-  /** Base64-ECDSA-Signatur des Verwalters über den kanonischen Schein-String. */
-  sig: string;
-  /**
-   * Stabiler Code (zufällige 128-Bit-Hex, pro child+contact konstant über alle
-   * Erneuerungen), Teil des signierten Scheins. War in 454ar der serverseitige
-   * Sofort-Sperr-Code; mit 454cx schlägt der Server über Widerrufe nichts mehr nach
-   * (Aras 454cu). Der rid bleibt nur noch aus Abwärtskompatibilität im Schein/in der
-   * Signatur (ausgestellte Scheine, Server-Daten-String). Der Widerruf läuft jetzt
-   * client-gehalten (Verwalter hält, Kind holt; siehe notifyContactRevoked).
-   */
-  rid?: string;
-}
-
-/** Kanonischer String, über den der Verwalter signiert (muss server-seitig 1:1 passen).
- *  Mit rid (454ar) ist er Teil der Signatur — ein Server kann den Code also nicht
- *  herausstreichen, um die Sperre zu umgehen (Signatur bräche). */
-function permitSigningString(child: string, contact: string, exp: string, rid?: string): string {
-  return rid
-    ? `callpermit:v1:${child}:${contact}:${exp}:${rid}`
-    : `callpermit:v1:${child}:${contact}:${exp}`;
-}
-
-/** 454ar: zufälliger 128-Bit-Widerruf-Code (hex). Unkenntlich — verrät dem Server
- *  nichts über Kind/Kontakt, ist aber pro Freigabe stabil und sofort sperrbar. */
-function genRid(): string {
-  const buf = new Uint8Array(16);
-  crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-// ── Verwalter-Seite: Schein ausstellen ──────────────────────────────────────
-
-/**
- * Stellt einen frisch signierten Schein aus (Verwalter-Gerät).
- * @param ttlMs Gültigkeitsdauer ab jetzt (Default PERMIT_TTL_MS).
- */
-export async function buildCallPermit(
-  signingKey: SigningKey,
-  guardianId: string,
-  childId: string,
-  contactId: string,
-  rid?: string,
-  ttlMs: number = PERMIT_TTL_MS,
-): Promise<CallPermit> {
-  const exp = new Date(Date.now() + ttlMs).toISOString();
-  const sig = await signData(signingKey, permitSigningString(childId, contactId, exp, rid));
-  const permit: CallPermit = { v: 1, child: childId, contact: contactId, exp, guardian: guardianId, sig };
-  if (rid) permit.rid = rid;
-  return permit;
-}
-
-// ── Anrufer-Seite: empfangene Scheine speichern + abrufen ────────────────────
-
-export function loadCallPermits(): CallPermit[] {
-  try {
-    const raw = localStorage.getItem(PERMITS_KEY);
-    if (!raw) return [];
-    const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Speichert einen empfangenen Schein. Pro (child, guardian) bleibt nur der jüngste. */
-export function storeCallPermit(permit: CallPermit): void {
-  if (!permit || permit.v !== 1 || !permit.child || !permit.contact || !permit.exp) return;
-  const list = loadCallPermits().filter(
-    (p) => !(p.child === permit.child && p.guardian === permit.guardian),
-  );
-  list.push(permit);
-  localStorage.setItem(PERMITS_KEY, JSON.stringify(list));
-}
-
-/**
- * Liefert einen noch gültigen Schein für den Anruf an `childId` (oder null).
- * Abgelaufene Scheine werden dabei nebenbei aussortiert.
- */
-export function getCallPermitFor(childId: string): CallPermit | null {
-  const now = Date.now();
-  const list = loadCallPermits();
-  const valid = list.filter((p) => new Date(p.exp).getTime() > now);
-  if (valid.length !== list.length) localStorage.setItem(PERMITS_KEY, JSON.stringify(valid));
-  return valid.find((p) => p.child === childId) ?? null;
-}
-
-/**
- * 454z (Weg B, Anrufer-Seite): Löscht alle gespeicherten Anruf-Scheine für dieses
- * Kind. Empfängt der Anrufer den Widerruf des Verwalters (`call_permit_revoked`),
- * ist sein Schein ungültig — er räumt ihn lokal weg, sodass er das Kind nicht mehr
- * zu wecken versucht. Stiller Cleanup (keine Anzeige). Der harte Fall (bösartiger
- * Anrufer behält den Schein, Kind offline) ist mit 454cx NICHT mehr serverseitig
- * sofort gedeckt — der Schein läuft als Backstop nach ≤14 Tagen aus (Aras 454cu).
- */
-export function removeCallPermitsForChild(childId: string, guardianId?: string): void {
-  if (!childId) return;
-  const list = loadCallPermits();
-  // Mit guardianId nur den Schein DIESES Verwalters für das Kind entfernen
-  // (454cg: der verifizierte Widerruf bindet genau diesen Verwalter; ein anderer
-  // Verwalter desselben Kindes behält seinen Schein).
-  const filtered = guardianId
-    ? list.filter((p) => !(p.child === childId && p.guardian === guardianId))
-    : list.filter((p) => p.child !== childId);
-  if (filtered.length !== list.length) localStorage.setItem(PERMITS_KEY, JSON.stringify(filtered));
-}
-
-/**
- * 454cg (Anrufer-Seite): Verifizierter Widerruf eines Anruf-Scheins.
- *
- * Der Anrufer kennt den Verwalter nicht direkt — er hat aber den vom Verwalter
- * signierten Schein (`CallPermit.guardian` + `.sig`). Darum prüft er den Widerruf
- * mit denselben Mitteln wie den Schein selbst: der mitgelieferte Verwalter-
- * Schlüssel MUSS den Verwalter-Fingerabdruck ergeben (ID↔Schlüssel-Bindung,
- * 454r-Prinzip) UND die Signatur über `child+aktion+contact+ts` muss stimmen.
- * Erst dann wird der Schein dieses Verwalters für dieses Kind gelöscht. So kann
- * ein fremder Absender keinen gültigen Schein wegräumen (schon vorher fail-safe,
- * jetzt zusätzlich fälschungssicher).
- */
-export async function handleCallPermitRevoked(
-  msg: {
-    child_id?: unknown;
-    contact_device_id?: unknown;
-    parent_id?: unknown;
-    parent_public_key_jwk?: unknown;
-    signature?: unknown;
-    timestamp?: unknown;
-  },
-  selfDeviceId: string | undefined,
-): Promise<void> {
-  const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
-  const contactId = typeof msg?.contact_device_id === "string" ? msg.contact_device_id : null;
-  const parentId = typeof msg?.parent_id === "string" ? msg.parent_id : null;
-  const parentJwk =
-    msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === "object"
-      ? (msg.parent_public_key_jwk as JsonWebKey)
-      : null;
-  const signature = typeof msg?.signature === "string" ? msg.signature : null;
-  const timestamp = typeof msg?.timestamp === "string" ? msg.timestamp : null;
-  // Der Relay zielt auf die Anrufer-Inbox: nur handeln, wenn der Widerruf an die
-  // eigene ID adressiert ist.
-  if (!childId || !contactId || contactId !== selfDeviceId) return;
-  if (!parentId || !parentJwk || !signature || !timestamp) {
-    console.warn("[454cg] call_permit_revoked ohne Signatur verworfen");
-    return;
-  }
-  // Nur einen tatsächlich vorliegenden Schein dieses Verwalters antasten.
-  const hasGuardianPermit = loadCallPermits().some(
-    (p) => p.child === childId && p.guardian === parentId,
-  );
-  if (!hasGuardianPermit) return;
-  // ID↔Schlüssel-Bindung: der gelieferte Schlüssel MUSS den Verwalter ergeben.
-  let derived: string;
-  try {
-    derived = await deriveDeviceIdFromJwk(parentJwk);
-  } catch {
-    return;
-  }
-  if (derived !== parentId) {
-    console.warn("[454cg] call_permit_revoked: Schlüssel passt nicht zum Verwalter — verworfen");
-    return;
-  }
-  const valid = await verifyAnyIdentitySignature(
-    parentJwk,
-    signature,
-    childId + "revoke_call_permit" + contactId + timestamp,
-  );
-  if (!valid) {
-    console.warn("[454cg] call_permit_revoked mit ungültiger Signatur verworfen");
-    return;
-  }
-  removeCallPermitsForChild(childId, parentId);
-}
-
-// ── Verwalter-Seite: erteilte Freigaben merken (Basis für Erneuerung) ────────
+// ── Verwalter-Seite: erteilte Freigaben merken (UI-Status, Widerruf-Basis) ────
 
 export interface CallGrant {
   childId: string;
   contactId: string;
   contactDisplayName?: string;
   contactPublicKeyJwk?: JsonWebKey;
-  /** Zeitpunkt der letzten Schein-Ausstellung (Unix-ms). */
+  /** Zeitpunkt der Freigabe (Unix-ms). */
   issuedAt: number;
-  /** 454ar: stabiler Widerruf-Code dieser Freigabe (siehe CallPermit.rid). */
-  rid?: string;
 }
 
 export function loadCallGrants(): CallGrant[] {
@@ -253,7 +61,6 @@ function saveCallGrants(list: CallGrant[]): void {
 export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?: number }): void {
   if (!grant.childId || !grant.contactId) return;
   const all = loadCallGrants();
-  const existing = all.find((g) => g.childId === grant.childId && g.contactId === grant.contactId);
   const list = all.filter(
     (g) => !(g.childId === grant.childId && g.contactId === grant.contactId),
   );
@@ -263,28 +70,11 @@ export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?
     contactDisplayName: grant.contactDisplayName,
     contactPublicKeyJwk: grant.contactPublicKeyJwk,
     issuedAt: grant.issuedAt ?? Date.now(),
-    // 454ar: stabilen Widerruf-Code über Erneuerungen hinweg beibehalten.
-    rid: grant.rid ?? existing?.rid ?? genRid(),
   });
   saveCallGrants(list);
 }
 
-/**
- * 454ar: Liefert den stabilen Widerruf-Code (rid) der Freigabe child+contact —
- * erzeugt und persistiert einen, falls noch keiner existiert (Erst-Freigabe oder
- * Alt-Freigabe vor 454ar). Der rid wandert in jeden ausgestellten Schein und ist
- * der unkenntliche Code, mit dem der Server den Schein sofort sperren kann.
- */
-export function ensureGrantRid(childId: string, contactId: string): string {
-  const list = loadCallGrants();
-  const g = list.find((x) => x.childId === childId && x.contactId === contactId);
-  if (g?.rid) return g.rid;
-  const rid = genRid();
-  if (g) { g.rid = rid; saveCallGrants(list); }
-  return rid;
-}
-
-/** Entfernt eine Freigabe — danach erneuert das Verwalter-Gerät den Schein nicht mehr (= Widerruf). */
+/** Entfernt eine Freigabe (Verwalter nimmt einen freigegebenen Kontakt zurück). */
 export function removeCallGrant(childId: string, contactId: string): void {
   saveCallGrants(loadCallGrants().filter((g) => !(g.childId === childId && g.contactId === contactId)));
 }
@@ -292,9 +82,8 @@ export function removeCallGrant(childId: string, contactId: string): void {
 /**
  * 454i: Entfernt ALLE Freigaben dieses Kontakts über ALLE Kinder — fürs Entfernen
  * oder Blockieren eines Kontakts. Die Anruf-Freigabe soll die Kontakt-Beziehung
- * nicht überleben: ist der Kontakt weg, wird kein Schein mehr erneuert. Gibt die
- * entfernten Freigaben zurück (Basis für eine spätere gezielte Widerruf-Zustellung
- * pro Kind). Auf Nicht-Verwalter-Geräten ein No-op (dort gibt es keine Freigaben).
+ * nicht überleben. Gibt die entfernten Freigaben zurück (Basis für die gezielte
+ * Widerruf-Zustellung pro Kind). Auf Nicht-Verwalter-Geräten ein No-op.
  */
 export function removeCallGrantsForContact(contactId: string): CallGrant[] {
   if (!contactId) return [];
@@ -302,14 +91,6 @@ export function removeCallGrantsForContact(contactId: string): CallGrant[] {
   const removed = all.filter((g) => g.contactId === contactId);
   if (removed.length) saveCallGrants(all.filter((g) => g.contactId !== contactId));
   return removed;
-}
-
-/** Markiert eine Freigabe als gerade erneuert (setzt issuedAt). */
-export function markGrantIssued(childId: string, contactId: string): void {
-  const list = loadCallGrants().map((g) =>
-    g.childId === childId && g.contactId === contactId ? { ...g, issuedAt: Date.now() } : g,
-  );
-  saveCallGrants(list);
 }
 
 // ── Widerruf client-gehalten: Hold-und-Pull (454cx, ersetzt 454ar/454z-Best-Effort) ──
@@ -464,12 +245,15 @@ export async function handleContactRevokedAck(msg: {
 export { relayToInbox };
 
 /**
- * Relayed EINEN Widerruf (child+contact) an Kind UND Anrufer. Frisch signiert:
- *  (a) ans Kind „child_contact_revoked" — das Kind prüft die Verwalter-Signatur und
- *      entfernt den Kontakt (sein Empfänger-Gate verwirft danach jeden Anruf/jede
- *      Nachricht dieses Kontakts) und quittiert (`child_contact_revoked_ack`).
- *  (b) an den Anrufer „call_permit_revoked" — ein ehrlicher Anrufer löscht den
- *      Schein und versucht nicht mehr zu wecken (signiert + ID-gebunden, 454cg).
+ * Relayed EINEN Kontakt-Widerruf (child+contact) ans Kind. Frisch signiert: das Kind
+ * prüft die Verwalter-Signatur und entfernt den Kontakt (sein Empfänger-Gate verwirft
+ * danach jeden Anruf/jede Nachricht dieses Kontakts) und quittiert
+ * (`child_contact_revoked_ack`).
+ *
+ * 550a: Die frühere zweite Zustellung an den Anrufer (`call_permit_revoked`) entfällt
+ * — es gibt keine Anruf-Erlaubnis-Scheine mehr, die der Anrufer löschen müsste. Der
+ * Schutz ist allein das Kind-Gate: ist der Kontakt beim Kind entfernt, verwirft das
+ * Gate jeden weiteren Anruf — egal was der Anrufer noch versucht.
  */
 async function relayRevokeFor(
   signingKey: SigningKey, guardianId: string, guardianJwk: JsonWebKey, childId: string, contactId: string,
@@ -490,21 +274,6 @@ async function relayRevokeFor(
     child_id: childId,
     contact_device_id: contactId,
     signature: childSig,
-    timestamp: ts,
-  });
-  // Eigene, distinkte Aktion, damit Kind- und Anrufer-Signatur nicht vertauschbar
-  // sind. Der Anrufer kennt den Verwalter nicht — der Verwalter-Schlüssel reist
-  // selbst-zertifizierend mit, der Anrufer rechnet ihn gegen die ID nach (454cg).
-  let callerSig: string;
-  try { callerSig = await signData(signingKey, childId + "revoke_call_permit" + contactId + ts); }
-  catch { callerSig = ""; }
-  relayToInbox(contactId, {
-    type: "call_permit_revoked",
-    parent_id: guardianId,
-    parent_public_key_jwk: guardianJwk,
-    child_id: childId,
-    contact_device_id: contactId,
-    signature: callerSig,
     timestamp: ts,
   });
 }
@@ -551,10 +320,10 @@ export async function flushPendingContactRevokes(forChildId?: string): Promise<v
 // ── Verwalter-Freigabe ans Kind pushen (gemeinsamer Pfad) ────────────────────
 
 /**
- * Gibt einen Kontakt beim Kind frei: signiert die Freigabe, stellt den
- * Anruf-Erlaubnis-Schein (84a) aus, merkt die Freigabe lokal (Basis für die
- * Erneuerung) und pusht sie über `/child-settings/approve-contact` ans
- * Kind-Gerät (markiert ihn dort guardians-genehmigt).
+ * Gibt einen Kontakt beim Kind frei: signiert die Freigabe, merkt sie lokal
+ * (Verwalter-Bookkeeping) und pusht sie über `/child-settings/approve-contact` ans
+ * Kind-Gerät (markiert ihn dort guardians-genehmigt). 550a: KEIN Anruf-Erlaubnis-
+ * Schein mehr — das Anruf-Gate liegt allein auf dem Empfänger-Gerät (Kontaktliste).
  *
  * Gemeinsam genutzt von:
  * - Verwalter-Inbox: fremde Anfrage annehmen (FamilyTab).
@@ -587,11 +356,6 @@ export async function approveContactForChild(args: {
   removePendingContactRevoke(childId, contactDeviceId);
   const ts = new Date().toISOString();
   const sig = await signData(signingKey, childId + 'approve_contact' + contactDeviceId + ts);
-  // 454ar: stabilen Widerruf-Code der Freigabe wiederverwenden (oder neu erzeugen),
-  // damit jeder ausgestellte Schein denselben rid trägt und sofort sperrbar bleibt.
-  const existingGrant = loadCallGrants().find((g) => g.childId === childId && g.contactId === contactDeviceId);
-  const rid = existingGrant?.rid ?? genRid();
-  const callPermit = await buildCallPermit(signingKey, guardianId, childId, contactDeviceId, rid);
   let displayNameEncrypted = '';
   if (childPublicKeyJwk && contactDisplayName) {
     try {
@@ -617,7 +381,6 @@ export async function approveContactForChild(args: {
       display_name_encrypted: displayNameEncrypted,
       contact_public_key_jwk: contactPublicKeyJwk ?? null,
       parent_public_key_jwk: parentPublicKeyJwk,
-      call_permit: callPermit,
       signature: sig,
       timestamp: ts,
     }),
@@ -633,15 +396,14 @@ export async function approveContactForChild(args: {
   if (!resp.ok) {
     throw new Error(`approve-contact fehlgeschlagen: HTTP ${resp.status}`);
   }
-  // Erst NACH bestätigter Server-Annahme die Freigabe lokal merken (Basis für die
-  // Schein-Erneuerung). So bleibt kein „Phantom-Grant" einer abgelehnten Freigabe
-  // zurück, der die Liste fälschlich als „schon freigegeben" markieren würde.
+  // Erst NACH bestätigter Server-Annahme die Freigabe lokal merken. So bleibt kein
+  // „Phantom-Grant" einer abgelehnten Freigabe zurück, der die Liste fälschlich als
+  // „schon freigegeben" markieren würde.
   recordCallGrant({
     childId,
     contactId: contactDeviceId,
     contactDisplayName,
     contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
-    rid,
   });
   // 483h: Kein Server-Offline-Puffer mehr (guardian_settings_sync). Die Freigabe
   // wird lokal gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf +

@@ -34,7 +34,6 @@ import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { sendCallPush, sendCallCancelPush, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
-import { getCallPermitFor } from "@/app/lib/call-permits";
 import { type CallTransport } from "@/app/lib/call-security";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -864,7 +863,6 @@ export default function ChatScreen({
     if (!isGroup) {
       const identity = loadIdentity();
       if (identity) {
-        const permit = getCallPermitFor(chatId) ?? undefined;
         const signingKey = getSigningKey(identity);
         // 538o: Den Weck-Push an ALLE Geräte der Person fan-outen, nicht nur an das
         // eine bekannte (Aras' Bug „nur ein Gerät klingelt / Handy weckt nicht").
@@ -874,7 +872,7 @@ export default function ChatScreen({
         for (const tgt of targets) {
           // 448ab: callType (audio/video) mitgeben → native Anruf-Benachrichtigung
           // des geschlossenen Empfänger-Geräts zeigt „Eingehender Videoanruf".
-          void sendCallPush(identity.deviceId, signingKey, tgt.deviceId, tgt.roomId, identity.publicKeyJwk, permit, type);
+          void sendCallPush(identity.deviceId, signingKey, tgt.deviceId, tgt.roomId, identity.publicKeyJwk, type);
         }
         outgoingWokenTargetsRef.current = targets.map((t) => ({ deviceId: t.deviceId, room: t.roomId }));
         // 424n: Merken, dass wir den Empfänger geweckt haben. Legt der Anrufer

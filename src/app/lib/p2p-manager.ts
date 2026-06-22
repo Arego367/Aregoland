@@ -143,6 +143,9 @@ interface TurnCredentials {
   credential?: string;
   ttl: number;
   urls: string[];
+  /** 550a: STUN-Adressen unseres EIGENEN Servers (coturn macht STUN+TURN) —
+   *  ersetzt das früher fest verdrahtete Google-STUN. Braucht keine Zugangsdaten. */
+  stunUrls?: string[];
 }
 
 let _turnCache: { creds: TurnCredentials; expiresAt: number } | null = null;
@@ -165,13 +168,18 @@ async function fetchTurnCredentials(): Promise<TurnCredentials | null> {
 }
 
 export async function buildIceServers(): Promise<RTCIceServer[]> {
-  const servers: RTCIceServer[] = [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ];
+  // 550a: Souveränität (Säule 5) — Geräte finden sich über UNSEREN eigenen
+  // STUN-Server (coturn auf dem Aregoland-Knoten), nicht mehr über Google. Beide
+  // Adressen (STUN ohne, TURN mit Zugangsdaten) liefert /turn-credentials.
+  const servers: RTCIceServer[] = [];
   const turn = await fetchTurnCredentials();
-  if (turn && turn.urls.length && turn.username && turn.credential) {
-    servers.push({ urls: turn.urls, username: turn.username, credential: turn.credential });
+  if (turn) {
+    if (turn.stunUrls && turn.stunUrls.length) {
+      servers.push({ urls: turn.stunUrls });
+    }
+    if (turn.urls.length && turn.username && turn.credential) {
+      servers.push({ urls: turn.urls, username: turn.username, credential: turn.credential });
+    }
   }
   return servers;
 }

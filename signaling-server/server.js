@@ -234,6 +234,10 @@ const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
 // urls-Liste → Client fällt auf reines STUN zurück.
 const TURN_SECRET = process.env.TURN_SECRET || '';
 const TURN_HOST = process.env.TURN_HOST || '';
+// 550a: Eigener STUN-Host (Souveränität, Säule 5 — ersetzt Google-STUN im Client).
+// coturn macht STUN+TURN auf demselben Knoten; STUN braucht keine Zugangsdaten,
+// darum getrennt ausgewiesen und auch ohne TURN_SECRET nutzbar. Default = TURN_HOST.
+const STUN_HOST = process.env.STUN_HOST || TURN_HOST;
 const TURN_TTL = 60 * 60;
 const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
 
@@ -887,18 +891,11 @@ async function initDb() {
   // server-validierten `child_profile_sync`-Relay (unten, ohne Puffer).
   try { db.run(`DROP TABLE IF EXISTS pending_child_sync`); } catch {}
 
-  // Anruf-Erlaubnis-Scheine für offline Anrufer (84a). Reiner Zustellpuffer:
-  // wird beim nächsten Inbox-Connect des Kontakts ausgeliefert UND sofort gelöscht
-  // (delete-on-deliver). KEINE Kontaktliste — der Server merkt sich keine Beziehung,
-  // nur den unzugestellten, vom Verwalter signierten Schein bis zur Auslieferung.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS pending_call_permits (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      contact_id TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    )
-  `);
+  // 550a: Anruf-Erlaubnis-Scheine (pending_call_permits) ENTFERNT. Der Server hebt
+  // nichts mehr auf — auch keinen signierten Schein. Das Anruf-Gate liegt jetzt
+  // allein auf dem Empfänger-Gerät (Kontaktliste: „kenne ich dich?"). Aras 550a:
+  // „Server speichert nichts, keine Erlaubnis-Zettel." Bestandstabelle abräumen.
+  try { db.run(`DROP TABLE IF EXISTS pending_call_permits`); } catch {}
 
   // 454cx: Der serverseitige Widerruf-Merker (revoked_call_permits, 454ar/454bg) ist
   // wieder ausgebaut (Aras 454cu). Der Server darf über Widerrufe nichts halten, wissen
@@ -1763,7 +1760,7 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
   // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
-  try { db.run(`DELETE FROM pending_call_permits WHERE contact_id = ?`, [deviceId]); } catch {}
+  // 550a: pending_call_permits ist entfernt — nichts mehr zu löschen.
   try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [deviceId, deviceId]); } catch {}
   // Aufgabe 1209: Bei reason='unpaid' (Hard-Delete am Tag 37 der Pay-Achse,
@@ -3351,12 +3348,9 @@ function runMaintenanceTick() {
   // 483h/483l: guardian_settings_sync- und pending_child_sync-TTL-Cleanup entfallen —
   // beide Server-Puffer sind ausgebaut (eiserne Regel). Kein Server-Speicher mehr für
   // Verwalter→Kind-Zustellungen; Ersatz ist die lokale Hold-und-Pull-Outbox.
-  // Anruf-Erlaubnis-Scheine im Zustellpuffer: älter als 14 Tage löschen (84a, TTL).
-  // Holt der Kontakt den Schein nie ab, erneuert ihn das Verwalter-Gerät ohnehin.
-  db.run(`DELETE FROM pending_call_permits WHERE created_at < ?`, [Date.now() - 14 * 24 * 60 * 60 * 1000]);
-  // 454cx: revoked_call_permits-Cleanup entfernt — der serverseitige Widerruf-Merker
-  // ist ausgebaut (Aras 454cu). Alt-DBs mit der Tabelle stören nicht; sie wird nicht
-  // mehr beschrieben/gelesen.
+  // 550a: pending_call_permits-TTL-Cleanup entfällt — der Zustellpuffer ist ausgebaut
+  // (Aras: Server speichert nichts, keine Erlaubnis-Zettel). Das Anruf-Gate liegt
+  // jetzt allein auf dem Empfänger-Gerät (Kontaktliste).
   // Push-Tokens: älter als 90 Tage löschen (ARE-345)
   const pushCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
   db.run(`DELETE FROM push_tokens WHERE updated_at < ?`, [pushCutoff]);
@@ -5453,37 +5447,10 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
   return { ok: resp.ok, status: resp.status, reason };
 }
 
-/**
- * Prüft einen Anruf-Erlaubnis-Schein (84a). Der Verwalter signiert beim Freigeben
- * eines Kontakts einen Schein „Kontakt X darf Kind C anklingeln, gültig bis exp".
- * Der Anrufer legt ihn beim Anruf-Push vor; der Server prüft NUR die
- * Verwalter-Unterschrift (Verwalter kennt er via user_auth) — er speichert KEINE
- * Kontaktliste. Widerruf = der Schein läuft ab (kurze Gültigkeit, Erneuerung durch
- * das Verwalter-Gerät), keine serverseitige Sperrliste.
- *
- * @returns true nur wenn: Schein gehört zu genau diesem Anrufer+Kind, der Aussteller
- *          ist ein AKTUELLER Verwalter des Kindes, noch nicht abgelaufen, Signatur gültig.
- */
-async function verifyCallPermit(permit, callerId, childId, v1, v2) {
-  if (!permit || typeof permit !== 'object') return false;
-  const { child, contact, exp, guardian, sig, rid } = permit;
-  if (!child || !contact || !exp || !guardian || !sig) return false;
-  if (child !== childId || contact !== callerId) return false;
-  // Aussteller MUSS aktueller Verwalter des Kindes sein (fängt auch den Fall ab,
-  // dass ein früherer Verwalter entfernt wurde — sein alter Schein wird ungültig).
-  if (!isGuardianMatch(guardian, v1, v2)) return false;
-  const expMs = new Date(exp).getTime();
-  if (!Number.isFinite(expMs) || expMs <= Date.now()) return false;
-  // 454cx: Kein serverseitiger rid-Sperr-Check mehr (Aras 454cu — der Server schlägt
-  // über Widerrufe nichts nach). Der Widerruf läuft client-gehalten (Verwalter hält,
-  // Kind holt beim Online-Gehen); der Schein läuft als Backstop nach ≤14 Tagen aus.
-  // Der rid bleibt Teil der Signatur (Abwärtskompatibilität mit ausgestellten
-  // Scheinen), wird aber nur noch zum Aufbau des Daten-Strings genutzt, nicht gesperrt.
-  const data = (rid && typeof rid === 'string')
-    ? `callpermit:v1:${child}:${contact}:${exp}:${rid}`
-    : `callpermit:v1:${child}:${contact}:${exp}`;
-  return await verifyEcdsaSignature(guardian, sig, data);
-}
+// 550a: verifyCallPermit ENTFERNT. Der Server gatet einen Anruf an ein Kind nicht
+// mehr über einen vorgelegten Erlaubnis-Schein — er weiß nichts über „wer mit wem".
+// Das Gate liegt jetzt allein auf dem Empfänger-Gerät (Kontaktliste: „kenne ich
+// dich?", FSK-0/6 nur Verwalter-Kontakte, ab FSK 12 entscheidet das Kind). Aras 550a.
 
 // ── Verwalter Rate Limiting ──────────────────────────────────────────────────
 function checkGuardianRateLimit(guardianId, kategorie) {
@@ -5560,9 +5527,12 @@ const server = createServer(async (req, res) => {
   // {username, credential, ttl, urls[]}. Ohne konfiguriertes Secret/Host →
   // 200 mit leerer urls-Liste, der Client nutzt dann nur STUN (kein Crash).
   if (req.method === 'GET' && req.url === '/turn-credentials') {
+    // 550a: Eigener STUN (kein Google) wird immer mitgeliefert, sobald ein Host
+    // konfiguriert ist — STUN braucht keine Zugangsdaten und greift auch ohne TURN.
+    const stunUrls = STUN_HOST ? [`stun:${STUN_HOST}:3478`] : [];
     if (!TURN_SECRET || !TURN_HOST) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ urls: [], ttl: 0 }));
+      res.end(JSON.stringify({ urls: [], stunUrls, ttl: 0 }));
       return;
     }
     const expiry = Math.floor(Date.now() / 1000) + TURN_TTL;
@@ -5577,7 +5547,7 @@ const server = createServer(async (req, res) => {
       `turns:${TURN_HOST}:5349`,
     ];
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ username, credential, ttl: TURN_TTL, urls }));
+    res.end(JSON.stringify({ username, credential, ttl: TURN_TTL, urls, stunUrls }));
     return;
   }
 
@@ -11596,7 +11566,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-contact') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, contact_device_id, contact_display_name, display_name_encrypted, contact_public_key_jwk, parent_public_key_jwk, call_permit, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, contact_device_id, contact_display_name, display_name_encrypted, contact_public_key_jwk, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !contact_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, contact_device_id, signature, timestamp erforderlich' }));
@@ -11695,46 +11665,10 @@ const server = createServer(async (req, res) => {
       // Kind offline, hält das VERWALTER-Gerät die Freigabe lokal (guardian-delivery-
       // outbox) und stellt sie über den Inbox-Relay (Hold-und-Pull) erneut zu, bis
       // das Kind quittiert.
-      // ── Anruf-Erlaubnis-Schein zusätzlich ans Anrufer-Gerät ausliefern (84a) ──
-      // Der Verwalter signiert beim Freigeben einen Schein „Kontakt darf Kind
-      // anklingeln". Der Server reicht ihn NUR an den Kontakt durch (online via WS,
-      // offline via delete-on-deliver-Puffer) — er speichert KEINE Kontaktliste und
-      // prüft die Unterschrift erst beim Anruf (POST /push/call). Light-Check: der
-      // Schein muss zu genau diesem Kind+Kontakt gehören und vom Verwalter stammen.
-      if (call_permit && typeof call_permit === 'object'
-          && call_permit.child === child_id
-          && call_permit.contact === contact_device_id
-          && call_permit.guardian === parent_id) {
-        // 454cx: Kein Un-Revoke mehr — der serverseitige Widerruf-Merker ist ausgebaut
-        // (Aras 454cu). Eine erneute Freigabe wirkt rein client-seitig: der neue Schein
-        // wird zugestellt und der Verwalter stellt das Kind-Update beim Online-Gehen zu.
-        const permitNotify = JSON.stringify({
-          type: 'call_permit_granted',
-          child_id,
-          contact_device_id,
-          permit: call_permit,
-        });
-        let permitDelivered = false;
-        for (const cid of getLinkedDeviceIds(contact_device_id)) {
-          const socks = onlineUsers.get(cid);
-          if (socks) {
-            for (const ws2 of socks) {
-              if (ws2.readyState === 1) { ws2.send(permitNotify); permitDelivered = true; }
-            }
-          }
-        }
-        if (!permitDelivered) {
-          db.run(
-            `INSERT INTO pending_call_permits (contact_id, payload, created_at) VALUES (?, ?, ?)`,
-            [contact_device_id, permitNotify, Date.now()]
-          );
-          // FIFO max 20 unzugestellte Scheine pro Kontakt
-          db.run(
-            `DELETE FROM pending_call_permits WHERE contact_id = ? AND id NOT IN (SELECT id FROM pending_call_permits WHERE contact_id = ? ORDER BY id DESC LIMIT 20)`,
-            [contact_device_id, contact_device_id]
-          );
-        }
-      }
+      // 550a: KEIN Anruf-Erlaubnis-Schein mehr ans Anrufer-Gerät. Das Anruf-Gate
+      // liegt allein auf dem Empfänger (Kontaktliste). Der Server reicht nur noch
+      // die Kontakt-Freigabe (child_contact_approved) ans Kind durch — kein Schein,
+      // kein Zustellpuffer.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
     } catch {
@@ -13944,12 +13878,15 @@ const server = createServer(async (req, res) => {
   // ── POST /push/call — High-Priority-Anruf-Push an Arego-ID (84a) ────────────
   // Weckt das geschlossene/gesperrte Gerät des Angerufenen für einen eingehenden
   // Anruf. Inhaltsfrei (Variante A): nur { _t:'call', room } — KEIN Name/Foto.
-  // KINDERSCHUTZ greift VOR dem Push: ein Fremder weckt ein Kind nie — nur ein
-  // vom Verwalter freigegebener Kontakt (Erlaubnis-Schein) oder der Verwalter selbst.
+  // KINDERSCHUTZ (550a): Das Anruf-Gate liegt auf dem EMPFÄNGER-Gerät (Kontaktliste).
+  // Der Server kennt keine Kontakte und gatet nicht mehr nach Anrufer; er respektiert
+  // nur den Verwalter-Hauptschalter `calls_enabled` (Anrufe fürs Kind ganz aus → kein
+  // Push). Ein Unbekannter, der die ID kennt, kann zwar wecken — das Kind-Gerät
+  // verwirft den Anruf bei FSK 0/6 aber sofort (kein Klingeln).
   if (req.method === 'POST' && req.url === '/push/call') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, room, permit, signature, timestamp, public_key_jwk, callType: rawCallType } = JSON.parse(body);
+      const { device_id, target_device_id, room, signature, timestamp, public_key_jwk, callType: rawCallType } = JSON.parse(body);
       // 448ab: Anruf-Art durchreichen (audio/video), damit die native
       // Benachrichtigung des Empfängers „Eingehender Videoanruf" zeigt. Nur
       // Routing-Metadatum, NICHT signiert — Fremdwert auf 'audio' normalisieren.
@@ -13984,8 +13921,12 @@ const server = createServer(async (req, res) => {
         return;
       }
       // ── KINDERSCHUTZ — vor dem Push prüfen ──────────────────────────────────
-      // Ist das Ziel ein Kind (hat einen Verwalter)? Dann darf NUR ein Verwalter
-      // oder ein per Erlaubnis-Schein freigegebener Kontakt anklingeln.
+      // 550a: Der Server gatet NICHT mehr nach Kontakt (er weiß nichts über „wer mit
+      // wem"). Das Anruf-Gate liegt jetzt allein auf dem Empfänger-Gerät
+      // (Kontaktliste: FSK 0/6 nur Verwalter-Kontakte, ab FSK 12 entscheidet das
+      // Kind). Hier bleibt nur der grobe Verwalter-Hauptschalter `calls_enabled`:
+      // hat der Verwalter Anrufe für dieses Kind ganz abgeschaltet, weckt der Server
+      // es gar nicht erst. Das ist ein Bit über das Kind selbst, KEINE Kontaktliste.
       const authRows = db.exec(
         `SELECT guardian_1, guardian_2, calls_enabled FROM user_auth WHERE device_id = ?`,
         [target_device_id]
@@ -13995,23 +13936,11 @@ const server = createServer(async (req, res) => {
       const v2 = arow ? arow[1] : null;
       const callsEnabled = arow ? arow[2] : 1;
       const isChildTarget = !!(v1 || v2);
-      if (isChildTarget) {
-        if (callsEnabled === 0) {
-          // Anrufe für dieses Kind vom Verwalter ganz abgeschaltet → kein Push.
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'calls_disabled' }));
-          return;
-        }
-        const callerIsGuardian = isGuardianMatch(device_id, v1, v2);
-        if (!callerIsGuardian) {
-          const permitOk = await verifyCallPermit(permit, device_id, target_device_id, v1, v2);
-          if (!permitOk) {
-            // Fremder/Nicht-freigegebener → NIE anklingeln. Kein Push.
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'not_allowed_for_child' }));
-            return;
-          }
-        }
+      if (isChildTarget && callsEnabled === 0) {
+        // Anrufe für dieses Kind vom Verwalter ganz abgeschaltet → kein Push.
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'calls_disabled' }));
+        return;
       }
       // Push-Tokens ALLER Geräte des Angerufenen laden (Multi-Device via EUDI-Link).
       const targetIds = [...getLinkedDeviceIds(target_device_id)];
@@ -14636,27 +14565,12 @@ wss.on('connection', (ws, req) => {
       }
 
       // 379a: Kein RAM-Puffer-Replay mehr beim Inbox-/Space-Chat-/Space-Meta-Join
-      // (inboxPending ist weg). Geliefert wird nur noch der live laufende Verkehr
-      // sowie — rein für die Inbox — die separat in SQLite gehaltenen, delete-on-
-      // deliver-gepflegten Anruf-Erlaubnis-Scheine. 483l: Der Kind-Profil-Replay
-      // (pending_child_sync) ist hier raus — das Profil wird nicht mehr server-
-      // gepuffert, sondern lokal vom Verwalter gehalten und per Hold-und-Pull
-      // zugestellt (guardian-delivery-outbox.ts).
-      if (isInbox) {
-        const targetId = roomId.replace('inbox:', '');
-        // Anruf-Erlaubnis-Scheine (84a) ausliefern UND sofort löschen (delete-on-deliver).
-        const permitRows = db.exec(`SELECT id, payload FROM pending_call_permits WHERE contact_id = ? ORDER BY id ASC`, [targetId]);
-        if (permitRows.length && permitRows[0].values.length) {
-          const permitIds = [];
-          for (const [id, payload] of permitRows[0].values) {
-            if (ws.readyState === 1) ws.send(payload);
-            permitIds.push(id);
-          }
-          if (permitIds.length) {
-            db.run(`DELETE FROM pending_call_permits WHERE id IN (${permitIds.map(() => '?').join(',')})`, permitIds);
-          }
-        }
-      }
+      // (inboxPending ist weg). Geliefert wird nur noch der live laufende Verkehr.
+      // 483l: Der Kind-Profil-Replay (pending_child_sync) ist raus — das Profil wird
+      // lokal vom Verwalter gehalten und per Hold-und-Pull zugestellt
+      // (guardian-delivery-outbox.ts). 550a: Auch die Anruf-Erlaubnis-Schein-
+      // Auslieferung beim Inbox-Join ist raus (pending_call_permits entfernt) — der
+      // Server hält keine Scheine mehr.
       return;
     }
 
