@@ -273,6 +273,82 @@ export function buildSupportDiagnostics(probeTitle: (id: ProbeId) => string): st
 }
 
 /**
+ * 565f — separater, transparenter „Technische Infos beilegen"-Block.
+ *
+ * Aras-Verfeinerung (präzisiert 565e): OS/Plattform/Version sollen NICHT mehr
+ * automatisch an den Support gehen, sondern hinter einem EIGENEN, standardmäßig
+ * AUSgeschalteten Schalter mit sichtbarer Liste. Dieser Block ist klar abgegrenzt
+ * vom Diagnose-Mitschrieb ({@link buildSupportDiagnostics}) und kommt nur mit, wenn
+ * der Nutzer den Schalter bewusst einschaltet (kein Auto-Senden).
+ *
+ * Inhalt bewusst eng: Betriebssystem + Version, Geräte-Typ (Handy/PC), App-Version,
+ * Plattform (Browser/native Hülle). KEINE Nutzer-Kennung (AL-ID), KEINE Geräte-ID,
+ * KEINE IP — diese Felder führt der Block ohnehin nicht.
+ */
+
+/** Marker-/Trenn-Kopf des Technische-Infos-Blocks (auch De-Dupe-Marker). */
+export const TECH_INFO_MARKER = "════ Technische Infos (ohne persönliche Kennungen) ════";
+
+/** OS + Version aus dem User-Agent ableiten (rein technisch, nicht identifizierend). */
+function detectOs(): string {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  let m: RegExpMatchArray | null;
+  if ((m = ua.match(/Android\s+([\d.]+)/))) return `Android ${m[1]}`;
+  if ((m = ua.match(/(?:iPhone|iPad|iPod)[^)]*?OS\s+([\d_]+)/))) return `iOS ${m[1].replace(/_/g, ".")}`;
+  if (ua.match(/Windows NT\s+10\.0/)) return "Windows 10/11"; // NT 10.0 deckt 10 und 11 ab (UA unterscheidet nicht)
+  if ((m = ua.match(/Windows NT\s+([\d.]+)/))) return `Windows (NT ${m[1]})`;
+  if ((m = ua.match(/Mac OS X\s+([\d_]+)/))) return `macOS ${m[1].replace(/_/g, ".")}`;
+  if (/Linux/.test(ua)) return "Linux";
+  return "unbekannt";
+}
+
+/** Geräte-Typ grob: Handy vs. PC (nur für den Support-Hinweis, nicht identifizierend). */
+function detectDeviceType(): "mobile" | "desktop" {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ? "mobile" : "desktop";
+}
+
+/** Plattform-Text wie im Diagnose-Kopf (Android-Hülle … / native Hülle / Browser/PWA). */
+function platformLabel(): string {
+  const info = getShellInfo();
+  return info
+    ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`
+    : isNativeShell()
+      ? "native Hülle"
+      : "Browser/PWA";
+}
+
+/**
+ * Roh-Werte für die sichtbare Liste unter dem Schalter. Die UI setzt die Labels
+ * (i18n) davor; {@link buildTechInfoBlock} baut daraus den teilbaren Text-Block.
+ */
+export function getTechInfo(): { os: string; deviceType: "mobile" | "desktop"; appVersion: string; platform: string } {
+  return {
+    os: detectOs(),
+    deviceType: detectDeviceType(),
+    appVersion: `${__APP_VERSION__} (${__GIT_HASH__})`,
+    platform: platformLabel(),
+  };
+}
+
+/**
+ * Den Technische-Infos-Block als anhängbaren Text bauen. Deutsche Labels hartcodiert
+ * — wie der Diagnose-Block ({@link getProbeText}) ist das technischer Inhalt, kein
+ * UI-Chrome. Wird über den „Diagnose anhängen"-Knopf nur dann ins Feld gehängt, wenn
+ * der Nutzer den Schalter eingeschaltet hat.
+ */
+export function buildTechInfoBlock(): string {
+  const ti = getTechInfo();
+  return [
+    TECH_INFO_MARKER,
+    `Betriebssystem: ${ti.os}`,
+    `Geräte-Typ: ${ti.deviceType === "mobile" ? "Handy" : "PC"}`,
+    `App-Version: ${ti.appVersion}`,
+    `Plattform: ${ti.platform}`,
+  ].join("\n");
+}
+
+/**
  * Einmal-Schnappschuss des Push-Zustands — beim EINschalten der Push-Sonde
  * aufgerufen (ProbeSection), damit gleich oben im Mitschnitt steht, ob die
  * Berechtigung erteilt ist und ob die Hülle überhaupt einen Weck-Kanal hat. Genau

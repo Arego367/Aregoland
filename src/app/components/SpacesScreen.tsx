@@ -60,7 +60,7 @@ import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
-import { buildSupportDiagnostics, SUPPORT_DIAG_MARKER, type ProbeId } from "@/app/lib/diagnostics";
+import { buildSupportDiagnostics, SUPPORT_DIAG_MARKER, buildTechInfoBlock, TECH_INFO_MARKER, getTechInfo, type ProbeId } from "@/app/lib/diagnostics";
 import QRCodeSvg from "react-qr-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -1525,6 +1525,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
 
   const [supportInput, setSupportInput] = useState("");
+  // 565f: separater, standardmäßig AUSgeschalteter Schalter „Technische Infos
+  // beilegen". Bewusste Geste pro Meldung — nicht persistiert, startet jedes Mal aus.
+  const [supportAttachTechInfo, setSupportAttachTechInfo] = useState(false);
   const [supportSending, setSupportSending] = useState(false);
   const [supportPendingFiles, setSupportPendingFiles] = useState<File[]>([]);
   const [supportHintDismissed, setSupportHintDismissed] = useState<boolean>(() => localStorage.getItem(SUPPORT_HINT_DISMISSED_KEY) === '1');
@@ -1567,18 +1570,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // (buildSupportDiagnostics → redactDiagnosticsForPublic), weil das Issue öffentlich
   // ist. Ist keine Diagnose eingeschaltet, gibt es nichts anzuhängen → Hinweis.
   const handleAttachDiagnostics = useCallback(() => {
-    const block = buildSupportDiagnostics((id: ProbeId) => t(`settings.diagnostics.${id}.title`));
-    if (!block) {
-      setSupportResult({ kind: 'error', text: t('spaces.officialSupportDiagNone') });
+    const diag = buildSupportDiagnostics((id: ProbeId) => t(`settings.diagnostics.${id}.title`));
+    // 565f: technische Infos nur mit, wenn der Schalter bewusst an ist (kein Auto).
+    const tech = supportAttachTechInfo ? buildTechInfoBlock() : null;
+    if (!diag && !tech) {
+      setSupportResult({ kind: 'error', text: t('spaces.officialSupportAttachNone') });
       return;
     }
     setSupportInput(prev => {
-      if (prev.includes(SUPPORT_DIAG_MARKER)) return prev; // schon angehängt — nicht doppeln
-      const sep = prev.trim() ? '\n\n' : '';
-      return `${prev}${sep}${block}`;
+      let next = prev;
+      if (diag && !next.includes(SUPPORT_DIAG_MARKER)) {
+        next = `${next}${next.trim() ? '\n\n' : ''}${diag}`;
+      }
+      if (tech && !next.includes(TECH_INFO_MARKER)) {
+        next = `${next}${next.trim() ? '\n\n' : ''}${tech}`;
+      }
+      return next;
     });
     setSupportResult(null);
-  }, [t]);
+  }, [t, supportAttachTechInfo]);
 
   const handleSendSupport = async () => {
     const trimmed = supportInput.trim();
@@ -1608,14 +1618,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const platform = detectSupportPlatform();
       const locale = i18n.language || 'de';
       const isMobile = platform.startsWith('Mobile');
+      // 565f: App-Version und Plattform gehen NICHT mehr automatisch mit (Aras).
+      // Wer sie beilegen will, schaltet den Schalter „Technische Infos beilegen" an
+      // und hängt den sichtbaren Block über den Diagnose-Knopf bewusst an. `locale`
+      // (Sprache) bleibt der schlanke anonyme Footer; das mobile/desktop-Label dient
+      // nur der internen Triage und steht nicht im Meldungstext.
       const res = await fetch('/support', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: text,
           device_id: identity.deviceId,
-          version: `${__APP_VERSION__} (${__GIT_HASH__})`,
-          platform,
           locale,
           labels: ['triage', 'support', isMobile ? 'mobile' : 'desktop'],
           screenshots,
@@ -5564,6 +5577,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ))}
                 </div>
               )}
+
+              {/* 565f: „Technische Infos beilegen" — eigener, transparenter Schalter,
+                  standardmäßig AUS. Darunter die sichtbare Liste dessen, was beim
+                  Diagnose-Anhängen mitgeht. Klar abgegrenzt vom Diagnose-Mitschrieb;
+                  keine Nutzer-/Geräte-Kennung, keine IP. */}
+              <div className="bg-gray-800/40 border border-gray-700/50 rounded-xl px-3 py-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex-1">
+                    <div className="text-sm text-white font-medium">{t('spaces.officialSupportTechInfoToggle')}</div>
+                    <div className="text-[11px] text-gray-400 leading-relaxed mt-0.5">{t('spaces.officialSupportTechInfoDesc')}</div>
+                  </div>
+                  <Toggle
+                    checked={supportAttachTechInfo}
+                    onChange={setSupportAttachTechInfo}
+                    aria-label={t('spaces.officialSupportTechInfoToggle')}
+                  />
+                </div>
+                <ul className="mt-2 pt-2 border-t border-gray-700/50 space-y-1 text-[11px]">
+                  {(() => {
+                    const ti = getTechInfo();
+                    const rows: Array<[string, string]> = [
+                      [t('spaces.officialSupportTechInfoOs'), ti.os],
+                      [t('spaces.officialSupportTechInfoDevice'), ti.deviceType === 'mobile' ? t('spaces.officialSupportTechInfoDeviceMobile') : t('spaces.officialSupportTechInfoDevicePc')],
+                      [t('spaces.officialSupportTechInfoAppVersion'), ti.appVersion],
+                      [t('spaces.officialSupportTechInfoPlatform'), ti.platform],
+                    ];
+                    return rows.map(([label, value]) => (
+                      <li key={label} className="flex justify-between gap-3">
+                        <span className="text-gray-400">{label}</span>
+                        <span className="text-gray-200 text-end break-all">{value}</span>
+                      </li>
+                    ));
+                  })()}
+                </ul>
+              </div>
 
               {/* Eingabe */}
               <div>
