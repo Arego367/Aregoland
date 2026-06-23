@@ -33,6 +33,7 @@ import type {
   AbsenceRelayMessage,
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
+import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { loadIdentity } from '@/app/auth/identity';
 import { resolveCallSecurity } from '@/app/lib/call-security';
@@ -1787,6 +1788,7 @@ export class P2PManager {
       ws.onopen = () => {
         if (c.destroyed) { ws.close(); return; }
         if (c.bootAt) console.debug(`[P2P] signaling open ${Math.round(performance.now() - c.bootAt)}ms (${c.roomId})`);
+        logDiag('connection', 'signaling open', `room=${diagShortId(c.roomId)}`); // 564b
         ws.send(JSON.stringify({ type: 'join', roomId: c.roomId }));
         this.setStatus(c, 'waiting');
         this.startHeartbeat(c); // 455: Liveness-Heartbeat ab jetzt
@@ -1872,11 +1874,13 @@ export class P2PManager {
       };
 
       ws.onerror = () => {
+        logDiag('connection', 'signaling error', `room=${diagShortId(c.roomId)}`); // 564b
         if (!c.destroyed) this.setStatus(c, 'error', 'Signaling nicht erreichbar');
       };
 
       ws.onclose = () => {
         if (c.destroyed) return;
+        logDiag('connection', 'signaling close', `room=${diagShortId(c.roomId)} reconnect#${c.reconnectAttempts + 1}`); // 564b
         this.stopHeartbeat(c); // 455
         this.teardownPeer(c);
         this.setStatus(c, 'disconnected');
@@ -1986,6 +1990,11 @@ export class P2PManager {
     c.pc = pc;
 
     pc.onicecandidate = ({ candidate }) => {
+      // 564b: ein relay-Kandidat heißt: direktes P2P scheitert am Netz, der
+      // coturn-Notweg greift (NAT/CGNAT). Nur diesen Fall protokollieren — die
+      // host/srflx-Kandidaten feuern zu häufig und sind weniger aussagekräftig.
+      if (candidate?.type === 'relay')
+        logDiag('connection', 'ICE relay (TURN-Notweg)', `room=${diagShortId(c.roomId)}`);
       if (candidate && c.ws?.readyState === WebSocket.OPEN)
         c.ws.send(JSON.stringify({ type: 'ice', candidate }));
     };
@@ -1993,6 +2002,7 @@ export class P2PManager {
     pc.onconnectionstatechange = () => {
       if (c.destroyed) return;
       const s = pc.connectionState;
+      logDiag('connection', 'peer state', `${s} room=${diagShortId(c.roomId)}`); // 564b
       if (s === 'connected') {
         if (c.handshakeAt) console.debug(`[P2P] connected — ICE/Handshake ${Math.round(performance.now() - c.handshakeAt)}ms (${c.roomId})`);
         c.reconnectAttempts = 0;
@@ -2222,12 +2232,14 @@ export class P2PManager {
     c.channel = ch;
 
     ch.onopen = () => {
+      logDiag('connection', 'data channel open', `room=${diagShortId(c.roomId)}`); // 564b
       if (!c.destroyed) { c.reconnectAttempts = 0; this.setStatus(c, 'connected'); }
       // Identitäts-Handshake → gegenseitiger Kontakt-Austausch
       void this.sendIdHandshake(c);
     };
 
     ch.onclose = () => {
+      logDiag('connection', 'data channel close', `room=${diagShortId(c.roomId)}`); // 564b
       if (!c.destroyed && c.status === 'connected') this.setStatus(c, 'waiting');
     };
 

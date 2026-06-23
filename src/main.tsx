@@ -11,6 +11,7 @@
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { initNativeBridge } from "./app/lib/native/bridge";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
+  import { initDiagnosticsProbes } from "./app/lib/diagnostics";
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
@@ -26,6 +27,9 @@
     // 558k: Anruf-Diagnose-Mithörer früh anhängen (vor dem ersten Render), damit
     // auch die nativen Kaltstart-Anruf-Ereignisse in den Mitschnitt kommen.
     initCallDiagnostics();
+    // 564b: Push-Sonde an die nativen Weck-/Token-Events hängen (selbst-enthalten);
+    // Verbindungs-/Abgleich-Sonde protokollieren direkt aus ihren Modulen.
+    initDiagnosticsProbes();
 
     createRoot(document.getElementById("root")!).render(<App />);
 

@@ -71,6 +71,9 @@ interface ChildGuardianSettings {
   room_likes?: boolean;
   // 564a: Verwalter-Freigabe der Anruf-Diagnose fürs Kind (Default aus).
   call_diagnostics?: boolean;
+  // 564b: Verwalter-Freigabe der weiteren Diagnose-Sonden (Verbindung, Push,
+  // Geräte-Abgleich) fürs Kind — ein Schalter für die ganze Welle (Default aus).
+  diagnostics?: boolean;
 }
 const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
 
@@ -728,7 +731,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'call_diagnostics',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'call_diagnostics' | 'diagnostics',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -864,6 +867,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const toggleChildCallDiag = () => {
       const next = !childCallDiag;
       pushGuardianSetting('call_diagnostics', next ? 'true' : 'false', { call_diagnostics: next }, next ? 'Anruf-Diagnose fürs Kind eingeschaltet' : 'Anruf-Diagnose fürs Kind ausgeschaltet');
+    };
+    // 564b: Weitere Diagnose-Sonden (Verbindung, Push, Geräte-Abgleich) fürs Kind.
+    // Default aus — der Verwalter schaltet sie gemeinsam frei, wenn beim Kind etwas
+    // hängt und wir den Ablauf sehen müssen. Text bleibt lokal, nur manuell geteilt.
+    const childDiag = childGuardianSettings.diagnostics === true;
+    const toggleChildDiag = () => {
+      const next = !childDiag;
+      pushGuardianSetting('diagnostics', next ? 'true' : 'false', { diagnostics: next }, next ? 'Diagnose fürs Kind eingeschaltet' : 'Diagnose fürs Kind ausgeschaltet');
     };
 
     const loadAuditLog = async () => {
@@ -1413,6 +1424,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     description={childCallDiag ? 'An — Anrufe deines Kindes werden lokal mitgeschrieben (nur zum Teilen bei Problemen)' : 'Aus — es wird nichts aufgezeichnet'}
                     checked={childCallDiag}
                     onChange={toggleChildCallDiag}
+                    disabled={childSettingSaving}
+                  />
+                  {/* 564b: Weitere Diagnose-Sonden fürs Kind — Verbindung, Push,
+                      Geräte-Abgleich gemeinsam. Standardmäßig aus; lokal, manuelles
+                      Teilen. Der Verwalter schaltet frei, wenn beim Kind etwas hängt. */}
+                  <SettingRow
+                    title="Weitere Diagnose (Verbindung, Push, Abgleich)"
+                    description={childDiag ? 'An — Verbindung, Push und Geräte-Abgleich werden lokal mitgeschrieben (nur zum Teilen bei Problemen)' : 'Aus — es wird nichts aufgezeichnet'}
+                    checked={childDiag}
+                    onChange={toggleChildDiag}
                     disabled={childSettingSaving}
                   />
                 </div>

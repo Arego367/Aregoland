@@ -1,14 +1,15 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, MessageCircle, BookOpen, Shield, Phone } from "lucide-react";
+import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
 const SecurityFaqTab = lazy(() => import("./SecurityFaqTab"));
 const EmergencyContactsTab = lazy(() => import("./EmergencyContactsTab"));
+const DiagnosticsTab = lazy(() => import("./DiagnosticsTab"));
 
-type HelpSubmenu = "main" | "usage" | "securityFaq" | "emergency";
+type HelpSubmenu = "main" | "usage" | "securityFaq" | "emergency" | "diagnostics";
 
 interface HelpScreenProps {
   onBack: () => void;
@@ -74,6 +75,13 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
       </Suspense>
     );
   }
+  if (active === "diagnostics") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <DiagnosticsTab onBack={goMain} {...accountSlots} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
@@ -98,6 +106,22 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
                   <MessageCircle size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.supportChat")}</span>
+              </div>
+              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+            </button>
+
+            {/* 564b: Diagnose — geräte-lokale Sonden zum Teilen, wenn etwas hängt.
+                Direkt nach dem Support-Chat: wer ein Problem meldet, findet hier
+                gleich den Mitschnitt zum Mitschicken. */}
+            <button
+              onClick={() => setActive("diagnostics")}
+              className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+            >
+              <div className="flex items-center gap-3">
+                <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400">
+                  <Activity size={20} aria-hidden="true" />
+                </div>
+                <span className="font-medium">{t("help.diagnostics")}</span>
               </div>
               <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
             </button>

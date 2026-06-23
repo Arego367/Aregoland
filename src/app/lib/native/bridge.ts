@@ -232,8 +232,12 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
       lastRegistered = token;
       lastPrefsJson = prefsJson;
       console.info('[native-bridge] push token registered');
+      // 564b: Push-Diagnose-Sonde mithören lassen (window-Event statt Direkt-Import,
+      // sonst Modul-Zyklus bridge↔diagnostics). Inhaltsfrei — nur „registriert/Fehler".
+      try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: true } })); } catch { /* egal */ }
     } catch (err) {
       console.warn('[native-bridge] push register failed', err);
+      try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: false } })); } catch { /* egal */ }
     }
   };
 

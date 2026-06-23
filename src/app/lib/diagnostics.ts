@@ -1,0 +1,271 @@
+/**
+ * Diagnose-Sonden — geräte-lokaler Mitschnitt häufiger Fehlerquellen (Aufgabe 564b).
+ *
+ * Schwester der Anruf-Diagnose (call-diagnostics.ts), aber generisch: ein kleines
+ * Sonden-Register, in das beliebige Sonden eingehängt werden. Jede Sonde schreibt
+ * Schritt für Schritt mit, an WELCHER Stelle etwas hängt — die erste Welle deckt
+ * die drei häufigsten „geht nicht"-Klassen ab:
+ *   • connection — Verbindung (Signaling-Socket, Peer-Verbindung, ICE/TURN-Notweg,
+ *                  Datenkanal). Antwortet auf „Nachrichten/Anrufe kommen nicht an".
+ *   • push       — Push-Zustellung (Weck-Ruf, Token-Registrierung, Berechtigung).
+ *                  Antwortet auf „ich werde nicht benachrichtigt".
+ *   • sync       — Geräte-Abgleich (Senden/Empfangen/Quittung der eigenen Geräte).
+ *                  Antwortet auf „auf dem zweiten Gerät fehlt etwas".
+ *
+ * EISERNE REGEL (gilt für JEDE Sonde, auch künftige — Deckblatt 564):
+ *   • LOKAL: alles bleibt im localStorage des Geräts, nichts geht von allein an
+ *     einen Server (passt zur Server-speichert-nichts-Regel).
+ *   • STANDARDMÄSSIG AUS: erst wenn der Nutzer die Sonde bewusst einschaltet, wird
+ *     überhaupt etwas mitgeschrieben. Bei Kind-Konten schaltet der Verwalter
+ *     (guardian-settings 'diagnostics' → {@link setProbeEnabled}).
+ *   • MANUELLES TEILEN: der Nutzer liest den Text und kopiert/teilt ihn SELBST.
+ *     Kein Auto-Senden, kein Auto-Anhängen.
+ *   • KEIN INHALT: nur technische Phasen/Zustände, niemals Gesprächsinhalte;
+ *     Raum-/Geräte-IDs sind opak und werden gekürzt ({@link shortId}).
+ *   • KEINE SCHNAPPSCHÜSSE: die App macht unter keinen Umständen ein Bild.
+ *
+ * Hinweis: Im Produktions-Build entfernt esbuild alle `console.*` (vite.config).
+ * Dieser Mitschnitt ist davon UNABHÄNGIG — genau dafür da, im echten Build etwas
+ * in der Hand zu haben. Pro Sonde ein Ringpuffer (max. MAX_ENTRIES) im
+ * localStorage, der den Kaltstart der WebView überlebt.
+ */
+
+import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+
+// Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
+declare const __BUILD_DATE__: string;
+
+/** Kennung einer Sonde. Neue Sonden hier ergänzen + in {@link DIAG_PROBES}. */
+export type ProbeId = "connection" | "push" | "sync";
+
+/**
+ * Sonden-Register. Reihenfolge = Anzeige-Reihenfolge in der Diagnose-Seite. Titel/
+ * Beschreibung kommen aus i18n (`settings.diagnostics.<id>.*`), das Icon setzt die
+ * UI (lucide). Eine neue Sonde besteht aus: Eintrag hier + i18n-Strings + den
+ * logDiag(id, …)-Aufrufen an den passenden Code-Stellen.
+ */
+export const DIAG_PROBES: readonly ProbeId[] = ["connection", "push", "sync"];
+
+interface DiagEntry {
+  /** epoch ms */
+  t: number;
+  /** kurzes Ereignis-Label, technisch (englisch wie der Code). */
+  ev: string;
+  /** optionales Detail. */
+  d?: string;
+}
+
+const MAX_ENTRIES = 240;
+/** UI-Event: irgendeine Sonde wurde ein-/ausgeschaltet (hält die Karten live). */
+export const DIAG_PROBE_EVENT = "aregoland-diag-probe-changed";
+
+const storageKey = (id: ProbeId) => `aregoland_diag_${id}`;
+const enabledKey = (id: ProbeId) => `aregoland_diag_${id}_enabled`;
+
+// Pro Sonde: in-Memory-Puffer (lazy aus localStorage geladen) + gebündelter Write.
+const buffers: Partial<Record<ProbeId, DiagEntry[]>> = {};
+const writeTimers: Partial<Record<ProbeId, ReturnType<typeof setTimeout> | null>> = {};
+let listenersAttached = false;
+
+function loadBuffer(id: ProbeId): DiagEntry[] {
+  try {
+    const raw = localStorage.getItem(storageKey(id));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as DiagEntry[]).slice(-MAX_ENTRIES) : [];
+  } catch {
+    return [];
+  }
+}
+
+function getBuffer(id: ProbeId): DiagEntry[] {
+  let b = buffers[id];
+  if (!b) {
+    b = loadBuffer(id);
+    buffers[id] = b;
+  }
+  return b;
+}
+
+/** Schreiben gebündelt (Verbindungs-/ICE-Ereignisse feuern häufig). */
+function scheduleWrite(id: ProbeId): void {
+  if (writeTimers[id]) return;
+  writeTimers[id] = setTimeout(() => {
+    writeTimers[id] = null;
+    try {
+      localStorage.setItem(storageKey(id), JSON.stringify(buffers[id] ?? []));
+    } catch {
+      /* localStorage voll/abgeschaltet — Diagnose ist best-effort. */
+    }
+  }, 250);
+}
+
+/**
+ * Ist die Sonde eingeschaltet? Standard: AUS. Ohne „true" schreibt {@link logDiag}
+ * nichts mit.
+ */
+export function isProbeEnabled(id: ProbeId): boolean {
+  try {
+    return localStorage.getItem(enabledKey(id)) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Opt-in-Schalter einer Sonde setzen. Steuert nur, OB aufgezeichnet wird — geteilt
+ * wird weiterhin nur manuell. Bei Kind-Konten ruft der Verwalter-Kanal dies auf
+ * (guardian-settings 'diagnostics'); das UI-Event hält die Karten live.
+ */
+export function setProbeEnabled(id: ProbeId, on: boolean): void {
+  try {
+    localStorage.setItem(enabledKey(id), on ? "true" : "false");
+  } catch {
+    /* Speicher gesperrt — Schalter ist best-effort, Default bleibt AUS. */
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(DIAG_PROBE_EVENT, { detail: { id } }));
+  } catch {
+    /* kein window (SSR/Test) — egal */
+  }
+}
+
+/** Kürzt eine opake Raum-/Geräte-ID auf einen lesbaren Anfang (kein Inhalt). */
+export function shortId(id: string | null | undefined): string {
+  if (!id) return "—";
+  return id.length > 12 ? `${id.slice(0, 12)}…` : id;
+}
+
+/**
+ * Ein Sonden-Ereignis protokollieren. Sehr billig (Array-Push + gebündelter
+ * Write); ist die Sonde aus, sofortiger Return. `ev` kurz und technisch halten,
+ * `detail` für Zustände — niemals Gesprächsinhalte.
+ */
+export function logDiag(id: ProbeId, ev: string, detail?: string): void {
+  if (!isProbeEnabled(id)) return; // standardmäßig AUS, erst opt-in
+  const b = getBuffer(id);
+  b.push({ t: Date.now(), ev, d: detail });
+  if (b.length > MAX_ENTRIES) buffers[id] = b.slice(-MAX_ENTRIES);
+  scheduleWrite(id);
+}
+
+/** Mitschnitt einer Sonde leeren (Knopf „Diagnose leeren"). */
+export function clearProbe(id: ProbeId): void {
+  buffers[id] = [];
+  const timer = writeTimers[id];
+  if (timer) {
+    clearTimeout(timer);
+    writeTimers[id] = null;
+  }
+  try {
+    localStorage.removeItem(storageKey(id));
+  } catch {
+    /* egal */
+  }
+}
+
+/** Anzahl gespeicherter Ereignisse (für die UI: „leer" vs. „X Einträge"). */
+export function probeCount(id: ProbeId): number {
+  return getBuffer(id).length;
+}
+
+function two(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+function three(n: number): string {
+  return n < 10 ? `00${n}` : n < 100 ? `0${n}` : String(n);
+}
+function clockTime(ms: number): string {
+  const dt = new Date(ms);
+  return `${two(dt.getHours())}:${two(dt.getMinutes())}:${two(dt.getSeconds())}.${three(dt.getMilliseconds())}`;
+}
+
+/**
+ * Den Mitschnitt einer Sonde als teilbaren Text bauen — mit Versions-/Plattform-
+ * Kopf, damit wir beim Lesen wissen, welche App-Version und welche Hülle das Gerät
+ * fährt. Wortgleicher Aufbau wie die Anruf-Diagnose, nur mit Sonden-Titel.
+ */
+export function getProbeText(id: ProbeId, title: string): string {
+  const info = getShellInfo();
+  const platform = info
+    ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`
+    : isNativeShell()
+      ? "native Hülle"
+      : "Browser/PWA";
+
+  const buffer = getBuffer(id);
+  const lines: string[] = [];
+  lines.push(`Aregoland — ${title}`);
+  lines.push(`App-Version: ${__APP_VERSION__} (${__GIT_HASH__}) — ${__BUILD_DATE__}`);
+  lines.push(`Plattform: ${platform}`);
+  lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);
+  lines.push(`Einträge: ${buffer.length}`);
+  lines.push("──────────────────────────────");
+
+  if (buffer.length === 0) {
+    lines.push("(noch keine Ereignisse aufgezeichnet)");
+    return lines.join("\n");
+  }
+
+  let prev = buffer[0].t;
+  for (const e of buffer) {
+    const sincePrev = e.t - prev;
+    prev = e.t;
+    const delta = sincePrev > 0 ? `+${sincePrev}ms` : "+0ms";
+    const detail = e.d ? `  ${e.d}` : "";
+    lines.push(`${clockTime(e.t)}  ${delta.padStart(8)}  ${e.ev}${detail}`);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Einmal-Schnappschuss des Push-Zustands — beim EINschalten der Push-Sonde
+ * aufgerufen (ProbeSection), damit gleich oben im Mitschnitt steht, ob die
+ * Berechtigung erteilt ist und ob die Hülle überhaupt einen Weck-Kanal hat. Genau
+ * das ist die erste Frage bei „ich werde nicht benachrichtigt".
+ */
+export function snapshotPushState(): void {
+  const info = getShellInfo();
+  let perm = "unbekannt";
+  try {
+    if (typeof Notification !== "undefined") perm = Notification.permission;
+  } catch {
+    /* kein Notification-API (alte WebView) — bleibt unbekannt */
+  }
+  const wake = info ? (info.fcmAvailable ? "FCM" : "keiner") : isNativeShell() ? "nativ" : "Web-Push/PWA";
+  logDiag("push", "Zustand beim Einschalten", `Berechtigung=${perm} Weck-Kanal=${wake}`);
+}
+
+/**
+ * Einmalig beim App-Start aufrufen (main.tsx). Hängt die Mithörer der Push-Sonde
+ * an die nativen Push-/Weck-Ereignisse (window-Events) — so ist die Push-Sonde
+ * selbst-enthalten und braucht keine Eingriffe in die Push-Behandlung. Die
+ * Verbindungs- und Abgleich-Sonden protokollieren direkt aus p2p-manager bzw.
+ * device-sync über {@link logDiag} (dort gibt es keine window-Events).
+ */
+export function initDiagnosticsProbes(): void {
+  if (listenersAttached || typeof window === "undefined") return;
+  listenersAttached = true;
+
+  // Push-Sonde: Weck-Rufe und Token-/Berechtigungs-Wechsel der nativen Hülle.
+  window.addEventListener("aregolandnative:push-wakeup", (e) => {
+    const d = (e as CustomEvent<{ _t?: string; room?: string }>).detail;
+    logDiag("push", "push-wakeup", `type=${d?._t ?? "?"} room=${shortId(d?.room)}`);
+  });
+  window.addEventListener("aregolandnative:fcm-token-changed", (e) => {
+    const d = (e as CustomEvent<{ token?: string }>).detail;
+    logDiag("push", "fcm-token-changed", d?.token ? "Token erneuert" : "Token leer");
+  });
+  window.addEventListener("aregolandnative:notification-clicked", (e) => {
+    const d = (e as CustomEvent<{ type?: string }>).detail;
+    logDiag("push", "notification-clicked", `type=${d?.type ?? "?"}`);
+  });
+  window.addEventListener("aregolandnative:user-unlocked", () => {
+    logDiag("push", "user-unlocked (Gerät entsperrt)");
+  });
+  // Token-Registrierung beim Signaling-Server (von bridge.ts gefeuert, 564b).
+  window.addEventListener("aregoland-push-register", (e) => {
+    const ok = (e as CustomEvent<{ ok?: boolean }>).detail?.ok;
+    logDiag("push", ok ? "token registered (Server)" : "token register FAILED");
+  });
+}

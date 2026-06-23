@@ -22,6 +22,7 @@
 
 import { loadIdentity, getEudiHash, getSigningKey, listLinkedDevices, type UserIdentity } from "@/app/auth/identity";
 import { sendSyncWakeup } from "@/app/lib/signal/push-wakeup";
+import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import {
   enqueueDeviceSyncOutbox,
   removeDeviceSyncOutbox,
@@ -653,6 +654,7 @@ class DeviceSyncManager {
     if (this.stopped) return;
     const id = crypto.randomUUID();
     const ob = enqueueDeviceSyncOutbox(event, id, Date.now());
+    logDiag('sync', 'send', `kind=${event.type}${ob ? ' (Outbox)' : ' (flüchtig)'}`); // 564b: nur Ereignis-Art, kein Inhalt
     if (ob) this.wakeOwnDevices();
     await this.sendEnvelope(event, ob);
   }
@@ -686,7 +688,9 @@ class DeviceSyncManager {
 
   /** Reicht alle persistent gepufferten Änderungen beim Join erneut ein (483g). */
   private drainOutbox(): void {
-    for (const item of loadDeviceSyncOutbox()) {
+    const items = loadDeviceSyncOutbox();
+    if (items.length) logDiag('sync', 'outbox drain', `${items.length} offen`); // 564b
+    for (const item of items) {
       this.sendEnvelope(item.event, item.id).catch(() => {});
     }
   }
@@ -704,6 +708,7 @@ class DeviceSyncManager {
     this.ws = ws;
     ws.onopen = () => {
       this.reconnectAttempts = 0;
+      logDiag('sync', 'channel open (join)'); // 564b
       ws.send(JSON.stringify({ type: 'join', roomId: room }));
       // Snapshot anfordern (für Backfill nach Offline-Phase oder Erstgerät-Init)
       const now = Date.now();
@@ -728,6 +733,7 @@ class DeviceSyncManager {
         const ack = parsed as WireAck;
         if (ack.sender === this.ownDeviceId) return;
         this.rememberDevice(ack.sender);
+        logDiag('sync', 'ack received (Outbox-Eintrag quittiert)', `from=${diagShortId(ack.sender)}`); // 564b
         removeDeviceSyncOutbox(ack._dsack);
         return;
       }
@@ -745,6 +751,7 @@ class DeviceSyncManager {
       if (!this.key) return;
       const event = await decryptEvent(this.key, env.iv, env.ciphertext);
       if (!event) return; // nicht entschlüsselbar → NICHT quittieren
+      logDiag('sync', 'received', `kind=${event.type} from=${diagShortId(env.sender)}`); // 564b: nur Ereignis-Art
       this.seen.add(env.id);
       // Erst nach erfolgreichem Entschlüsseln quittieren (483g).
       if (env.ob) this.sendAck(env.ob);

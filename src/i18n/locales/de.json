@@ -685,6 +685,36 @@
       "refresh": "Aktualisieren",
       "clear": "Leeren"
     },
+    "diagnostics": {
+      "intro": "Wenn etwas nicht klappt, kann dein Gerät Schritt für Schritt mitschreiben, an welcher Stelle es hängt. Schalte die passende Diagnose unten ein, mach dann das, was nicht funktioniert, und tippe danach auf „Teilen“ — dann sehen wir den Ablauf deines Geräts.",
+      "areaHint": "Jede Diagnose ist standardmäßig aus. Du schaltest sie selbst ein, alles bleibt nur auf deinem Gerät, und nichts geht von allein an einen Server — du teilst den Text selbst. Aufgezeichnet werden nur technische Schritte, niemals Gesprächsinhalte. Die App macht nie selbst ein Bild.",
+      "common": {
+        "privacyHint": "Bleibt nur auf deinem Gerät. Nichts geht von allein an einen Server — du teilst den Text selbst. Aufgezeichnet werden nur technische Schritte, keine Inhalte.",
+        "enableTitle": "Diagnose aufzeichnen",
+        "enableOn": "An — ab jetzt wird mitgeschrieben.",
+        "enableOff": "Aus — es wird nichts aufgezeichnet. Schalte es ein, bevor du das Problem nachstellst.",
+        "enableChildHint": "Dein Verwalter schaltet diese Diagnose frei.",
+        "offNotice": "Die Aufzeichnung ist aus. Schalte sie oben ein und stelle dann das Problem nach — danach steht der Ablauf hier.",
+        "logLabel": "Aufgezeichnete Schritte",
+        "share": "Teilen",
+        "copy": "Kopieren",
+        "copied": "Kopiert!",
+        "refresh": "Aktualisieren",
+        "clear": "Leeren"
+      },
+      "connection": {
+        "title": "Verbindung",
+        "intro": "Wenn Nachrichten oder Anrufe nicht ankommen, schreibt das Gerät mit, ob die Verbindung zur Gegenseite zustande kommt: erreicht es den Vermittlungs-Server, baut sich die direkte Geräte-zu-Geräte-Verbindung auf, oder muss der Notweg über unseren Server greifen, weil dein Netz keine direkte Verbindung zulässt."
+      },
+      "push": {
+        "title": "Push-Zustellung",
+        "intro": "Wenn du nicht benachrichtigt wirst (z.B. ein Anruf kommt nicht durch, während die App zu ist), schreibt das Gerät mit, ob es einen Weck-Ruf bekommt, ob es für Benachrichtigungen angemeldet ist und ob die Berechtigung erteilt ist."
+      },
+      "sync": {
+        "title": "Geräte-Abgleich",
+        "intro": "Wenn auf einem zweiten Gerät etwas fehlt (z.B. ein Chat oder eine Einstellung ist nicht da), schreibt das Gerät mit, ob sich deine Geräte direkt abgleichen: was gesendet wird, was ankommt und ob der Empfang bestätigt wird. Aufgezeichnet wird nur die Art der Änderung, nie ihr Inhalt."
+      }
+    },
     "notifications": "Benachrichtigungen",
     "privacy": "Datenschutz & Sicherheit",
     "helpSupport": "Hilfe & Support",
@@ -4096,6 +4126,7 @@
   "help": {
     "title": "Hilfe",
     "supportChat": "Support-Chat",
+    "diagnostics": "Diagnose",
     "usage": "Bedienung",
     "securityFaq": "Sicherheit",
     "emergency": "Notfall",
