@@ -190,9 +190,19 @@ src = src.replace(anchor_android, anchor_android + signing_block, 1)
 anchor_release = '        getByName("release") {\n'
 if anchor_release not in src:
     sys.exit("PATCH-FEHLER: Anker 'getByName(\"release\")' nicht gefunden")
+# Native Debug-Symbole ins AAB packen: Die Tauri-Hülle enthält nativen
+# Rust-Code (.so). Ohne Symbole kann der Play-Store Abstürze/ANRs nicht
+# auflösen (Play-Console-Warnung "App Bundle enthält nativen Code … keine
+# Symbole zum Debuggen", Aufgabe 557). debugSymbolLevel = "FULL" lässt Gradle
+# die Symbole (inkl. Zeilennummern) aus den .so-Dateien extrahieren und ins
+# Bundle legen. Der NDK liefert das nötige objcopy (NDK_HOME, Server-Setup).
 src = src.replace(
     anchor_release,
-    anchor_release + "            signingConfig = signingConfigs.getByName(\"release\")\n",
+    anchor_release
+    + "            signingConfig = signingConfigs.getByName(\"release\")\n"
+    + "            ndk {\n"
+    + "                debugSymbolLevel = \"FULL\"\n"
+    + "            }\n",
     1,
 )
 
