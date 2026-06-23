@@ -246,6 +246,39 @@ async function startCall(page: Page, type: 'audio' | 'video'): Promise<void> {
 }
 
 /**
+ * 558i — Zählt die WIRKLICH EMPFANGENEN Audio-Pakete dieser Seite über die echten
+ * WebRTC-Statistiken (inbound-rtp/audio, packetsReceived). 'active' allein beweist
+ * nur, dass die Leitung steht — NICHT, dass Ton fließt. Aras' Befund „ich höre mich
+ * selbst, aber den anderen nicht" ist genau Einweg-Ton: eine Seite empfängt 0 Pakete.
+ * Der RTCPeerConnection liegt zur Laufzeit offen auf dem CallManager (TS-`private`
+ * ist nur Compile-Zeit) → über __cm.pc erreichbar, ohne Produktiv-Code zu ändern.
+ */
+async function inboundAudioPackets(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const pc = (window as any).__cm?.pc as RTCPeerConnection | undefined | null;
+    if (!pc) return -1;
+    const stats = await pc.getStats();
+    let packets = 0;
+    stats.forEach((r: any) => {
+      if (r.type === 'inbound-rtp' && r.kind === 'audio') packets += r.packetsReceived || 0;
+    });
+    return packets;
+  });
+}
+
+/** Wartet, bis die Seite mindestens [min] Audio-Pakete empfangen hat (Ton fließt). */
+async function waitInboundAudio(page: Page, min: number, ms: number): Promise<number> {
+  const end = Date.now() + ms;
+  let last = 0;
+  while (Date.now() < end) {
+    last = await inboundAudioPackets(page);
+    if (last >= min) return last;
+    await sleep(250);
+  }
+  return last;
+}
+
+/**
  * Annehmen mit Retry: handleOffer erstellt den PC asynchron (await buildIceServers).
  * Ein zu früher acceptCall liefe ins Leere (PC noch null). Wir wiederholen, bis der
  * State über 'incoming' hinaus geht — robust gegen das Aufbau-Timing.
@@ -290,6 +323,14 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
       // KERN: beide Seiten erreichen 'active' — der Anruf verschwindet NICHT beim Anrufer.
       expect(await waitForState(caller.page, 'active', 30_000), 'Anrufer wird aktiv').toBe(true);
       expect(await waitForState(callee.page, 'active', 30_000), 'Angerufener wird aktiv').toBe(true);
+
+      // 558i: Ton muss in BEIDE Richtungen fließen. 'active' beweist nur die Leitung;
+      // Aras' „ich höre mich selbst, aber den anderen nicht" ist Einweg-Ton. Beide
+      // Seiten müssen echte Audio-Pakete empfangen (Fake-Mikro sendet einen Ton).
+      const callerRx = await waitInboundAudio(caller.page, 5, 15_000);
+      const calleeRx = await waitInboundAudio(callee.page, 5, 15_000);
+      expect(callerRx, 'Anrufer empfängt Audio-Pakete vom Angerufenen (nicht Einweg-Ton)').toBeGreaterThanOrEqual(5);
+      expect(calleeRx, 'Angerufener empfängt Audio-Pakete vom Anrufer (nicht Einweg-Ton)').toBeGreaterThanOrEqual(5);
 
       await caller.page.evaluate(() => (window as any).__cm.hangup());
       await sleep(1500);
