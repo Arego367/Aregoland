@@ -193,9 +193,17 @@ if anchor_release not in src:
 # Native Debug-Symbole ins AAB packen: Die Tauri-Hülle enthält nativen
 # Rust-Code (.so). Ohne Symbole kann der Play-Store Abstürze/ANRs nicht
 # auflösen (Play-Console-Warnung "App Bundle enthält nativen Code … keine
-# Symbole zum Debuggen", Aufgabe 557). debugSymbolLevel = "FULL" lässt Gradle
-# die Symbole (inkl. Zeilennummern) aus den .so-Dateien extrahieren und ins
-# Bundle legen. Der NDK liefert das nötige objcopy (NDK_HOME, Server-Setup).
+# Symbole zum Debuggen", Aufgabe 557/563). debugSymbolLevel = "FULL" lässt
+# Gradle die Symbole aus den .so-Dateien extrahieren und ins Bundle legen
+# (NDK liefert objcopy, NDK_HOME).
+#
+# ABER: FULL allein reicht nicht (das war die Lücke aus 557). Gradle extrahiert
+# per `llvm-objcopy --only-keep-debug` NUR die DWARF-Debug-Sektionen
+# (.debug_*). Cargos `release`-Profil baut aber standardmäßig OHNE Debug-Info
+# (debug=false) — die .so hat dann nur eine Symboltabelle (.symtab), KEINE
+# .debug_*-Sektionen. Gradle extrahiert dann nichts (leere Ausgabe), das AAB
+# bleibt symbollos, die Warnung bleibt. Lösung: Debug-Info beim Android-Build
+# einschalten — siehe CARGO_PROFILE_RELEASE_DEBUG vor Schritt 5.
 src = src.replace(
     anchor_release,
     anchor_release
@@ -209,6 +217,18 @@ src = src.replace(
 open(path, "w", encoding="utf-8").write(src)
 print("signingConfig injiziert")
 PYEOF
+
+# Debug-Info für den nativen Rust-Code einschalten — NUR für diesen
+# Android-Build (Aufgabe 563). Ohne DWARF-Debug-Info hat die .so keine
+# .debug_*-Sektionen und debugSymbolLevel="FULL" oben extrahiert nichts (siehe
+# Kommentar dort). Mit `CARGO_PROFILE_RELEASE_DEBUG` bekommt das committete
+# release-Profil hier zur Laufzeit Debug-Info, OHNE Cargo.toml zu ändern — die
+# Desktop-Builds (release.sh) bleiben unverändert schlank. Die Debug-Info landet
+# nur in den Play-Symbol-Dateien (BUNDLE-METADATA), NICHT in der App, die der
+# Nutzer lädt: Gradle streift die .so für die Auslieferung getrennt (strip).
+# `2` = volle Debug-Info inkl. Inline-Frames — für die schwer fassbaren nativen
+# Anruf-Abstürze (538/550/558) der lesbarste Stacktrace.
+export CARGO_PROFILE_RELEASE_DEBUG=2
 
 # Schritt 5 — bauen.
 ARTIFACTS=()
