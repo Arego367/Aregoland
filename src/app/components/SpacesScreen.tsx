@@ -1532,11 +1532,48 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [supportPendingFiles, setSupportPendingFiles] = useState<File[]>([]);
   const [supportHintDismissed, setSupportHintDismissed] = useState<boolean>(() => localStorage.getItem(SUPPORT_HINT_DISMISSED_KEY) === '1');
   const [supportResult, setSupportResult] = useState<
-    | { kind: 'success'; issueNumber: number; issueUrl?: string }
     | { kind: 'error'; text: string }
     | null
   >(null);
   const supportFileInputRef = useRef<HTMLInputElement>(null);
+
+  // 566b: Support-Chat als echtes Hin-und-Her. Das Gerät merkt sich LOKAL, welches
+  // Ticket „seins" ist (Ticket-Nummer + Geheimnis/Token) und den Gesprächsverlauf.
+  // KEINE AL-ID/Geräte-ID — die Verknüpfung ist allein Ticket-Nummer + Token hier
+  // auf dem Gerät. Mit dem Token ruft die App über den schmalen Server-Check
+  // /support/replies die Team-Antworten genau dieses einen Tickets ab.
+  type SupportMsg = { id: string; from: 'me' | 'team'; text: string; ts: string };
+  type SupportTicket = {
+    issueNumber: number;
+    token: string;
+    state: 'open' | 'closed';
+    messages: SupportMsg[];
+    lastTeamId: number;
+  };
+  const SUPPORT_TICKET_KEY = 'aregoland_support_ticket';
+  const loadSupportTicket = (): SupportTicket | null => {
+    try {
+      const raw = localStorage.getItem(SUPPORT_TICKET_KEY);
+      if (!raw) return null;
+      const t = JSON.parse(raw);
+      if (!t || typeof t.issueNumber !== 'number' || typeof t.token !== 'string') return null;
+      return {
+        issueNumber: t.issueNumber,
+        token: t.token,
+        state: t.state === 'closed' ? 'closed' : 'open',
+        messages: Array.isArray(t.messages) ? t.messages : [],
+        lastTeamId: typeof t.lastTeamId === 'number' ? t.lastTeamId : 0,
+      };
+    } catch { return null; }
+  };
+  const [supportTicket, setSupportTicket] = useState<SupportTicket | null>(() => loadSupportTicket());
+  const persistSupportTicket = useCallback((t: SupportTicket | null) => {
+    try {
+      if (t) localStorage.setItem(SUPPORT_TICKET_KEY, JSON.stringify(t));
+      else localStorage.removeItem(SUPPORT_TICKET_KEY);
+    } catch {}
+    setSupportTicket(t);
+  }, []);
 
   const dismissSupportHint = () => {
     localStorage.setItem(SUPPORT_HINT_DISMISSED_KEY, '1');
@@ -1623,6 +1660,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // und hängt den sichtbaren Block über den Diagnose-Knopf bewusst an. `locale`
       // (Sprache) bleibt der schlanke anonyme Footer; das mobile/desktop-Label dient
       // nur der internen Triage und steht nicht im Meldungstext.
+      // 566b: Bei offenem Ticket die Nachricht als Kommentar an dasselbe Ticket
+      // hängen (echtes Gespräch). Ohne offenes Ticket (oder nach Abschluss) legt
+      // der Server ein neues Ticket an und gibt ein frisches Antwort-Token zurück.
+      const activeTicket = supportTicket && supportTicket.state === 'open' ? supportTicket : null;
       const res = await fetch('/support', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1632,6 +1673,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           locale,
           labels: ['triage', 'support', isMobile ? 'mobile' : 'desktop'],
           screenshots,
+          ...(activeTicket ? { issue_number: activeTicket.issueNumber } : {}),
         }),
       });
       if (res.ok) {
@@ -1639,11 +1681,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Erst jetzt — nach bestätigtem Versand — Eingabe und Anhänge leeren.
         setSupportInput("");
         setSupportPendingFiles([]);
-        setSupportResult({
-          kind: 'success',
-          issueNumber: data.issue_number,
-          issueUrl: data.html_url || undefined,
-        });
+        // Lokal anzeigbarer Text (ohne Server-Footer): getippter Text + ggf. Hinweis
+        // auf angehängte Screenshots.
+        const shotNote = filesSnapshot.length
+          ? `${trimmed ? '\n' : ''}📎 ${t('spaces.officialSupportScreenshotCount', { count: filesSnapshot.length })}`
+          : '';
+        const meMsg: SupportMsg = {
+          id: `me-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          from: 'me',
+          text: `${trimmed}${shotNote}`.trim() || '📎',
+          ts: new Date().toISOString(),
+        };
+        if (activeTicket) {
+          persistSupportTicket({ ...activeTicket, messages: [...activeTicket.messages, meMsg] });
+        } else if (Number.isInteger(data.issue_number) && data.issue_number > 0) {
+          persistSupportTicket({
+            issueNumber: data.issue_number,
+            token: typeof data.reply_token === 'string' ? data.reply_token : '',
+            state: 'open',
+            messages: [meMsg],
+            lastTeamId: 0,
+          });
+        } else {
+          // Server-Antwort ohne brauchbare Ticket-Nummer: Nachricht ist raus, aber
+          // wir können kein Ticket zum Antworten-Abrufen anlegen → Hinweis.
+          setSupportResult({ kind: 'error', text: t('spaces.officialSupportErrSend') });
+        }
       } else if (res.status === 429) {
         setSupportResult({ kind: 'error', text: t('spaces.officialSupportErrRate') });
       } else {
@@ -1654,6 +1717,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     setSupportSending(false);
   };
+
+  // 566b: Team-Antworten abrufen, solange der Support-Tab offen und ein Ticket
+  // aktiv ist. Schmaler Server-Check /support/replies gibt NUR die Antworten genau
+  // dieses Tickets zurück und prüft das Token. Gentle Poll alle 25 s.
+  useEffect(() => {
+    if ((activeTab as string) !== 'support') return;
+    const ticket = supportTicket;
+    if (!ticket || !ticket.token || ticket.state === 'closed') return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/support/replies?issue_number=${ticket.issueNumber}&token=${encodeURIComponent(ticket.token)}`,
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled || !data?.ok) return;
+        const replies: Array<{ id: number; body: string; created_at: string }> = Array.isArray(data.replies) ? data.replies : [];
+        const nextState: 'open' | 'closed' = data.state === 'closed' ? 'closed' : 'open';
+        setSupportTicket(prev => {
+          if (!prev || prev.issueNumber !== ticket.issueNumber) return prev;
+          const knownTeamIds = new Set(prev.messages.filter(m => m.from === 'team').map(m => m.id));
+          const newTeam: SupportMsg[] = replies
+            .filter(r => !knownTeamIds.has(String(r.id)))
+            .map(r => ({ id: String(r.id), from: 'team' as const, text: String(r.body || ''), ts: r.created_at || new Date().toISOString() }));
+          if (newTeam.length === 0 && nextState === prev.state) return prev;
+          const maxId = replies.reduce((m, r) => Math.max(m, r.id || 0), prev.lastTeamId);
+          const merged: SupportTicket = { ...prev, state: nextState, lastTeamId: maxId, messages: [...prev.messages, ...newTeam] };
+          try { localStorage.setItem(SUPPORT_TICKET_KEY, JSON.stringify(merged)); } catch {}
+          return merged;
+        });
+      } catch { /* Netz-Aussetzer ignorieren, nächster Poll versucht es erneut */ }
+    };
+    poll();
+    const iv = setInterval(poll, 25000);
+    return () => { cancelled = true; clearInterval(iv); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, supportTicket?.issueNumber, supportTicket?.token, supportTicket?.state]);
 
   // Scan invite
   const [scanInput, setScanInput] = useState("");
@@ -5553,6 +5654,62 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </p>
               </div>
 
+              {/* 566b: Gesprächsverlauf — eigene Nachrichten und Team-Antworten als
+                  Sprechblasen, nach Zeit sortiert. */}
+              {supportTicket && supportTicket.messages.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-gray-500">
+                      {t("spaces.officialSupportTicketLabel", { number: supportTicket.issueNumber })}
+                    </span>
+                    <button
+                      onClick={() => { persistSupportTicket(null); setSupportResult(null); }}
+                      className="text-[11px] text-blue-400 hover:text-blue-300 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1 min-h-[44px]"
+                    >
+                      {t("spaces.officialSupportNewTicket")}
+                    </button>
+                  </div>
+                  <ul className="space-y-2" aria-label={t("spaces.officialSupportConversationLabel")}>
+                    {[...supportTicket.messages]
+                      .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0))
+                      .map(m => (
+                        <li
+                          key={m.id}
+                          className={`flex ${m.from === 'me' ? 'justify-end' : 'justify-start'}`}
+                        >
+                          <div
+                            className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                              m.from === 'me'
+                                ? 'bg-blue-600 text-white rounded-br-sm'
+                                : 'bg-gray-800 border border-gray-700/50 text-gray-100 rounded-bl-sm'
+                            }`}
+                          >
+                            {m.from === 'team' && (
+                              <div className="text-[10px] font-semibold text-blue-200 mb-0.5">
+                                {t("spaces.officialSupportTeamLabel")}
+                              </div>
+                            )}
+                            {m.text}
+                          </div>
+                        </li>
+                      ))}
+                  </ul>
+                  {supportTicket.state === 'open' && supportTicket.messages.some(m => m.from === 'team') === false && (
+                    <p className="text-[11px] text-gray-500 text-center">{t("spaces.officialSupportWaiting")}</p>
+                  )}
+                </div>
+              )}
+
+              {/* 566b: Abgeschlossenes Anliegen — Eingabe ausblenden, neues anbieten. */}
+              {supportTicket && supportTicket.state === 'closed' && (
+                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-3 text-center space-y-2">
+                  <p className="text-xs text-emerald-200/90 leading-relaxed">{t("spaces.officialSupportClosedNotice")}</p>
+                  <Button onClick={() => { persistSupportTicket(null); setSupportResult(null); }} className="mx-auto">
+                    {t("spaces.officialSupportNewTicket")}
+                  </Button>
+                </div>
+              )}
+
               {/* Datei-Vorschau */}
               {supportPendingFiles.length > 0 && (
                 <div className="flex gap-2 overflow-x-auto pb-1">
@@ -5613,7 +5770,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </ul>
               </div>
 
-              {/* Eingabe */}
+              {/* Eingabe — bei abgeschlossenem Anliegen ausgeblendet (566b) */}
+              {(!supportTicket || supportTicket.state === 'open') && (
               <div>
                 {/* Kein multiple: Android-WebView populiert input.files beim System-Foto-Picker mit mehreren Auswahlen teils nicht (e.target.files leer -> Bild verschwindet ohne Vorschau, Aufgabe 52). Bis zu SUPPORT_MAX_FILES Screenshots via mehrfaches Antippen, der Handler haengt an und kappt bei SUPPORT_MAX_FILES. */}
                 <input
@@ -5630,7 +5788,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   id="support-message-input"
                   value={supportInput}
                   onChange={e => { setSupportInput(e.target.value); if (supportResult) setSupportResult(null); }}
-                  placeholder={t("spaces.officialSupportPlaceholder")}
+                  placeholder={supportTicket ? t("spaces.officialSupportReplyPlaceholder") : t("spaces.officialSupportPlaceholder")}
                   disabled={supportSending}
                   rows={5}
                   className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-all resize-y"
@@ -5665,28 +5823,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </Button>
                 </div>
               </div>
-
-              {/* Bestätigung / Fehler */}
-              {supportResult?.kind === 'success' && (
-                <div
-                  role="status"
-                  className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2.5 text-xs text-emerald-200/90 leading-relaxed"
-                >
-                  {t("spaces.officialSupportSuccessPre")}{' '}
-                  {supportResult.issueUrl ? (
-                    <a
-                      href={supportResult.issueUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline hover:no-underline font-medium focus-visible:ring-2 focus-visible:ring-emerald-300 rounded"
-                    >
-                      {t("spaces.officialSupportIssueLabel", { number: supportResult.issueNumber })}
-                    </a>
-                  ) : (
-                    <span className="font-medium">{t("spaces.officialSupportIssueLabel", { number: supportResult.issueNumber })}</span>
-                  )}{' '}{t("spaces.officialSupportSuccessPost")}
-                </div>
               )}
+
+              {/* Fehler */}
               {supportResult?.kind === 'error' && (
                 <div
                   role="alert"

@@ -94,7 +94,7 @@ import {
   getUploadUrl,
   deleteFile,
 } from './storage.js';
-import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID } from 'crypto';
+import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 
 const PORT = process.env.PORT || 3001;
@@ -245,6 +245,14 @@ const TURN_HOST = process.env.TURN_HOST || '';
 const STUN_HOST = process.env.STUN_HOST || TURN_HOST;
 const TURN_TTL = 60 * 60;
 const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
+
+// 566b — unsichtbare Markierung (HTML-Kommentar, im gerenderten Markdown nicht
+// sichtbar) an JEDER vom Nutzer geschriebenen Support-Nachricht. So lassen sich
+// beim Antwort-Abruf (GET /support/replies) die Nutzer-Nachrichten von den
+// Team-Antworten trennen: Team-Antworten (aus der KZ/forgejo-antwort oder direkt
+// im Forgejo getippt) tragen diese Markierung NICHT. Beide Seiten schreiben mit
+// demselben Bot-Token, ein Autoren-Vergleich allein würde sie nicht trennen.
+const SUPPORT_USER_MARKER = '<!-- al-user -->';
 
 // Aufgabe 375: Cache für /api/downloads (Forgejo-Release-Assets). Releases sind
 // selten — 10 Min Cache reicht, hält die Forgejo-API von Last frei.
@@ -798,6 +806,19 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS room_task_attachment_owners (
       s3_key       TEXT PRIMARY KEY,
       uploader_id  TEXT NOT NULL,
+      created_at   TEXT NOT NULL
+    )
+  `);
+  // 566b — Support-Antwort-Token: verknüpft eine Ticket-Nummer (Forgejo-Issue)
+  // mit dem sha256-Hash eines auf dem Gerät erzeugten Geheimnisses. Damit kann
+  // GENAU der Ersteller die Team-Antworten zu SEINEM Ticket abrufen, ohne dass
+  // jemand fremde Ticket-Nummern durchprobieren kann. Keine AL-ID, keine Geräte-
+  // ID, keine IP — nur Ticket-Nummer ↔ Token-Hash. Der Token selbst liegt nur
+  // auf dem Gerät; der Server kennt nur den Hash und kann ihn nicht zurückrechnen.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS support_reply_tokens (
+      issue_number INTEGER PRIMARY KEY,
+      token_hash   TEXT NOT NULL,
       created_at   TEXT NOT NULL
     )
   `);
@@ -3455,6 +3476,11 @@ const supportRateLimit = new Map(); // deviceId → [timestamp, timestamp, ...]
 // rotieren, begrenzt die Forgejo-Issue-Flut und hält die Map klein.
 const supportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
+// 566b — Bremse für den schmalen Antwort-Abruf (GET /support/replies). Das ist
+// ein reiner Lese-Check (pollt regelmäßig), darum großzügig: 240/60 s pro IP
+// deckt eine Schule hinter einer NAT-IP (viele Geräte, ~alle 25 s ein Poll) ab.
+const supportPollIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+
 // Rate-Limiting für URL-Antrag (1178a): max 10 Anträge pro Tag pro Arego-ID
 const urlRequestRateLimit = new Map(); // deviceId → [timestamp, ...]
 
@@ -3869,6 +3895,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) supportIpRateLimit.delete(k);
     else                    supportIpRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of supportPollIpRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) supportPollIpRateLimit.delete(k);
+    else                    supportPollIpRateLimit.set(k, fresh);
   }
   for (const [k, stamps] of urlRequestIpRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -10271,12 +10302,15 @@ const server = createServer(async (req, res) => {
         if (version) parts.push(`Version ${version}`);
         if (platform) parts.push(platform);
         if (locale) parts.push(locale);
-        return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}`;
+        // SUPPORT_USER_MARKER kennzeichnet die Nachricht als Nutzer-Beitrag (566b),
+        // damit /support/replies sie von Team-Antworten unterscheidet.
+        return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}\n${SUPPORT_USER_MARKER}`;
       };
 
       // Schritt 1: Issue anlegen ODER bestehendes übernehmen
       let issueNumber = Number.isInteger(issue_number) && issue_number > 0 ? issue_number : null;
       let htmlUrl = null;
+      let replyToken = null; // 566b — nur beim Anlegen eines neuen Tickets gesetzt
       const isComment = !!issueNumber;
 
       if (!isComment) {
@@ -10298,6 +10332,24 @@ const server = createServer(async (req, res) => {
         const issue = await createRes.json();
         issueNumber = issue.number;
         htmlUrl = issue.html_url;
+
+        // 566b — Antwort-Token erzeugen: das Gerät bekommt es einmalig zurück und
+        // merkt es lokal. Server speichert NUR den sha256-Hash (nicht zurückrechenbar)
+        // neben der Ticket-Nummer. Damit kann später genau dieses Gerät die
+        // Team-Antworten zu seinem Ticket abrufen, ohne fremde Nummern zu erraten.
+        replyToken = nodeRandomBytes(24).toString('hex');
+        try {
+          const tokenHash = nodeCreateHash('sha256').update(replyToken).digest('hex');
+          db.run(
+            `INSERT OR REPLACE INTO support_reply_tokens (issue_number, token_hash, created_at) VALUES (?, ?, ?)`,
+            [issueNumber, tokenHash, new Date().toISOString()],
+          );
+        } catch (e) {
+          // Token-Speichern darf das Anlegen nicht scheitern lassen; ohne Token
+          // kann das Gerät später nur keine Antworten abrufen.
+          console.warn('[support] reply-token store failed:', String(e?.message || e));
+          replyToken = null;
+        }
       }
 
       // Schritt 2: Screenshots als Issue-Assets hochladen, Markdown sammeln
@@ -10358,6 +10410,9 @@ const server = createServer(async (req, res) => {
         kind: isComment ? 'comment' : 'issue',
         issue_number: issueNumber,
         html_url: htmlUrl,
+        // 566b — nur bei neuem Ticket: das Gerät merkt das Token lokal und ruft
+        // damit später die Team-Antworten ab. Bei Folge-Kommentaren null.
+        reply_token: replyToken,
       }));
     } catch (e) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -10396,6 +10451,100 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── GET /support/replies?issue_number=<n>&token=<t> — schmaler Antwort-Abruf ──
+  // 566b: Gibt NUR die Team-Antworten GENAU dieses einen Tickets zurück und prüft
+  // das beim Anlegen erzeugte Token. Ohne passendes Token: 403 — so kann niemand
+  // fremde Ticket-Nummern durchprobieren. Der Forgejo-Bot-Token bleibt server-
+  // seitig; die App bekommt nie einen Schlüssel, der alle Tickets öffnet.
+  // Antwort: { ok, state: 'open'|'closed', replies: [{ id, body, created_at }] }
+  // Team-Antworten = Kommentare OHNE die SUPPORT_USER_MARKER (Nutzer-Kommentare
+  // tragen sie, siehe supportFooter). Der Issue-Body (= erste Nutzer-Nachricht)
+  // ist nie dabei, da nur Kommentare betrachtet werden.
+  if (req.method === 'GET' && req.url?.startsWith('/support/replies')) {
+    try {
+      // Lese-Bremse pro IP (großzügig, da regelmäßiges Pollen) — vor allem
+      // sonstigen Arbeiten, damit ein Flooder nichts erzwingt.
+      const nowIp = Date.now();
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const hits = (supportPollIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (hits.length >= 240) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      hits.push(nowIp);
+      supportPollIpRateLimit.set(clientIp, hits);
+
+      const u = new URL(req.url, 'http://localhost');
+      const issueNumber = parseInt(u.searchParams.get('issue_number') || '', 10);
+      const token = (u.searchParams.get('token') || '').trim();
+      if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !token) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'bad_request' }));
+        return;
+      }
+
+      // Token gegen den gespeicherten Hash prüfen (zeitkonstanter Vergleich).
+      const rows = db.exec(`SELECT token_hash FROM support_reply_tokens WHERE issue_number = ?`, [issueNumber]);
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      const storedHash = String(rows[0].values[0][0]);
+      const givenHash = nodeCreateHash('sha256').update(token).digest('hex');
+      let ok = false;
+      try {
+        const a = Buffer.from(givenHash, 'hex');
+        const b = Buffer.from(storedHash, 'hex');
+        ok = a.length === b.length && timingSafeEqual(a, b);
+      } catch { ok = false; }
+      if (!ok) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forbidden' }));
+        return;
+      }
+
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
+        return;
+      }
+      const authHeaders = {
+        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+        'Accept': 'application/json',
+      };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
+
+      const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
+      if (!iRes.ok) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_failed' }));
+        return;
+      }
+      const issue = await iRes.json();
+
+      // Kommentare laden (Standard-Seite reicht: ein Support-Faden hat selten >50
+      // Beiträge; limit großzügig gesetzt).
+      const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments?limit=50`, { headers: authHeaders });
+      const comments = cRes.ok ? await cRes.json() : [];
+      const replies = (Array.isArray(comments) ? comments : [])
+        .filter(c => !String(c.body || '').includes(SUPPORT_USER_MARKER))
+        .map(c => ({ id: c.id, body: String(c.body || '').trim(), created_at: c.created_at }))
+        .filter(c => c.body.length > 0);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, state: issue.state === 'closed' ? 'closed' : 'open', replies }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
     }
     return;
   }
