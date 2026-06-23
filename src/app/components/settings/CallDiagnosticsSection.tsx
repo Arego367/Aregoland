@@ -1,14 +1,19 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Activity, Copy, Share2, Trash2, Info, Check, RefreshCw } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
+import SettingRow from "../SettingRow";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import { isChildAccount } from "@/app/lib/child-lock";
 import {
   getCallDiagnosticsText,
   clearCallDiagnostics,
   callDiagnosticsCount,
+  isCallDiagnosticsEnabled,
+  setCallDiagnosticsEnabled,
+  CALL_DIAG_ENABLED_EVENT,
 } from "@/app/lib/call-diagnostics";
 
 /**
@@ -29,6 +34,23 @@ export default function CallDiagnosticsSection({
   const [text, setText] = useState<string>(() => getCallDiagnosticsText());
   const [count, setCount] = useState<number>(() => callDiagnosticsCount());
   const [copied, setCopied] = useState(false);
+  // 564a: Opt-in-Schalter. Standard AUS. Bei Kind-Konten schaltet der Verwalter —
+  // das Kind sieht den Schalter, kann ihn aber nicht selbst umlegen (read-only).
+  const [enabled, setEnabled] = useState<boolean>(() => isCallDiagnosticsEnabled());
+  const childManaged = isChildAccount();
+
+  // Schalter live halten — auch wenn der Verwalter ihn aus der Ferne umlegt
+  // (guardian-settings 'call_diagnostics' feuert dasselbe Event).
+  useEffect(() => {
+    const sync = () => setEnabled(isCallDiagnosticsEnabled());
+    window.addEventListener(CALL_DIAG_ENABLED_EVENT, sync);
+    return () => window.removeEventListener(CALL_DIAG_ENABLED_EVENT, sync);
+  }, []);
+
+  const toggleEnabled = useCallback((next: boolean) => {
+    setCallDiagnosticsEnabled(next);
+    setEnabled(next);
+  }, []);
 
   const refresh = useCallback(() => {
     setText(getCallDiagnosticsText());
@@ -82,6 +104,28 @@ export default function CallDiagnosticsSection({
         <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
           {t("settings.callDiagnostics.privacyHint")}
         </NoticeBox>
+
+        {/* 564a: Opt-in-Schalter — standardmäßig AUS. Bei Kind-Konten gesperrt
+            (read-only), der Verwalter schaltet über den Verwalter-Kanal. */}
+        <SettingRow
+          title={t("settings.callDiagnostics.enableTitle")}
+          description={
+            childManaged
+              ? t("settings.callDiagnostics.enableChildHint")
+              : enabled
+                ? t("settings.callDiagnostics.enableOn")
+                : t("settings.callDiagnostics.enableOff")
+          }
+          checked={enabled}
+          onChange={toggleEnabled}
+          disabled={childManaged}
+        />
+
+        {!enabled && (
+          <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+            {t("settings.callDiagnostics.offNotice")}
+          </NoticeBox>
+        )}
 
         <label className="sr-only" htmlFor="call-diag-log">
           {t("settings.callDiagnostics.logLabel")}

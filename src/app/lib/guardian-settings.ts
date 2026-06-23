@@ -13,6 +13,7 @@ import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk } from "@/app/auth/fsk";
 import { saveGuardianQuietHours, type QuietHoursSettings } from "@/app/lib/quiet-hours";
+import { setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -52,6 +53,7 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "visible_spaces",
   "fsk",
   "room_likes",
+  "call_diagnostics",
 ];
 
 /**
@@ -130,6 +132,15 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
         return true;
       }
+      case "call_diagnostics": {
+        // 564a: Anruf-Diagnose ist standardmäßig AUS. Bei Kind-Konten schaltet der
+        // Verwalter sie bewusst frei ("true") oder wieder zu. setCallDiagnosticsEnabled
+        // schreibt denselben Schlüssel, den die App liest (isCallDiagnosticsEnabled),
+        // und feuert das UI-Event (CALL_DIAG_ENABLED_EVENT) für die Diagnose-Karte.
+        const enabled = (payload ?? "").trim() === "true";
+        setCallDiagnosticsEnabled(enabled);
+        return true;
+      }
       default:
         return false;
     }
@@ -183,6 +194,8 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat deine Altersfreigabe (FSK) angepasst.";
     case "room_likes":
       return "Dein Verwalter hat die Gefällt-mir-Knöpfe im Haus angepasst.";
+    case "call_diagnostics":
+      return "Dein Verwalter hat die Anruf-Diagnose angepasst.";
     default:
       return "Dein Verwalter hat eine Einstellung geändert.";
   }

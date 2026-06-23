@@ -69,6 +69,8 @@ interface ChildGuardianSettings {
   quiet_hours?: QuietHoursSettings;
   // 552h: Verwalter-Freigabe der Haus-„Gefällt-mir"/Upvote-Zähler (Default aus).
   room_likes?: boolean;
+  // 564a: Verwalter-Freigabe der Anruf-Diagnose fürs Kind (Default aus).
+  call_diagnostics?: boolean;
 }
 const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
 
@@ -726,7 +728,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'call_diagnostics',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -854,6 +856,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const toggleChildRoomLikes = () => {
       const next = !childRoomLikes;
       pushGuardianSetting('room_likes', next ? 'true' : 'false', { room_likes: next }, next ? 'Gefällt-mir im Haus freigeschaltet' : 'Gefällt-mir im Haus deaktiviert');
+    };
+    // 564a: Anruf-Diagnose fürs Kind. Default aus — der Verwalter schaltet sie
+    // bewusst frei, wenn ein Anruf beim Kind nicht klappt und wir den Ablauf sehen
+    // müssen. Geteilt wird der Text weiterhin nur manuell (am Kind-Gerät).
+    const childCallDiag = childGuardianSettings.call_diagnostics === true;
+    const toggleChildCallDiag = () => {
+      const next = !childCallDiag;
+      pushGuardianSetting('call_diagnostics', next ? 'true' : 'false', { call_diagnostics: next }, next ? 'Anruf-Diagnose fürs Kind eingeschaltet' : 'Anruf-Diagnose fürs Kind ausgeschaltet');
     };
 
     const loadAuditLog = async () => {
@@ -1393,6 +1403,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     description={childRoomLikes ? 'Dein Kind sieht und nutzt die Gefällt-mir-Knöpfe' : 'Aus — keine Gefällt-mir-Zähler im Haus'}
                     checked={childRoomLikes}
                     onChange={toggleChildRoomLikes}
+                    disabled={childSettingSaving}
+                  />
+                  {/* 564a: Anruf-Diagnose fürs Kind — standardmäßig aus. Der
+                      Verwalter schaltet sie frei, wenn ein Anruf nicht klappt;
+                      der Text bleibt lokal und wird nur manuell geteilt. */}
+                  <SettingRow
+                    title="Anruf-Diagnose"
+                    description={childCallDiag ? 'An — Anrufe deines Kindes werden lokal mitgeschrieben (nur zum Teilen bei Problemen)' : 'Aus — es wird nichts aufgezeichnet'}
+                    checked={childCallDiag}
+                    onChange={toggleChildCallDiag}
                     disabled={childSettingSaving}
                   />
                 </div>

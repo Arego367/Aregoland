@@ -37,6 +37,13 @@ const STORAGE_KEY = "aregoland_call_diag";
 // nächsten Aufwachen wieder auf. Wir merken den Lösch-Zeitpunkt und ignorieren native
 // Zeilen davor (kein nativer Lösch-Befehl nötig → keine Tauri-Befehl-/ACL-Plumbing).
 const CLEARED_AT_KEY = "aregoland_call_diag_cleared_at";
+// 564a: Opt-in-Schalter. Die Diagnose ist standardmäßig AUS — erst wenn der Nutzer
+// sie bewusst einschaltet (bei Kind-Konten der Verwalter über den Verwalter-Kanal,
+// guardian-settings 'call_diagnostics'), wird überhaupt etwas mitgeschrieben. Aras'
+// Linie für JEDE Diagnose-Sonde: lokal, standardmäßig aus, manuelles Teilen.
+const ENABLED_KEY = "aregoland_call_diag_enabled";
+/** UI-Event: der Opt-in-Schalter hat sich geändert (hält die Karte live). */
+export const CALL_DIAG_ENABLED_EVENT = "aregoland-call-diag-changed";
 const MAX_ENTRIES = 240;
 // Markiert eine aus der nativen Hülle stammende Zeile (vs. Web-Phase).
 const NATIVE_PREFIX = "［nativ］";
@@ -81,6 +88,42 @@ function scheduleWrite(): void {
   }, 250);
 }
 
+/**
+ * Ist die Anruf-Diagnose eingeschaltet? Standard: AUS (564a). Ohne „true" wird
+ * nichts mitgeschrieben — weder Web-Phasen noch native Breadcrumbs werden in den
+ * Mitschnitt übernommen.
+ */
+export function isCallDiagnosticsEnabled(): boolean {
+  try {
+    return localStorage.getItem(ENABLED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Opt-in-Schalter setzen (564a). Beim EINschalten wird der Stichtag „ab jetzt"
+ * gesetzt: ältere, noch im nativen Ringpuffer der Hülle liegende Zeilen aus der
+ * Zeit VOR dem Einschalten werden beim Durchreichen ignoriert (gleicher Filter wie
+ * „Diagnose leeren"). So taucht nichts auf, das vor der bewussten Einwilligung
+ * entstanden ist. Geteilt wird weiterhin nur manuell — dieser Schalter steuert nur,
+ * OB überhaupt aufgezeichnet wird.
+ */
+export function setCallDiagnosticsEnabled(on: boolean): void {
+  try {
+    localStorage.setItem(ENABLED_KEY, on ? "true" : "false");
+    if (on) {
+      // Stichtag setzen: nur ab jetzt entstandene native Zeilen dürfen surfacen.
+      try { localStorage.setItem(CLEARED_AT_KEY, String(Date.now())); } catch { /* egal */ }
+    }
+  } catch {
+    /* Speicher gesperrt — Schalter ist best-effort, Default bleibt AUS. */
+  }
+  try {
+    window.dispatchEvent(new Event(CALL_DIAG_ENABLED_EVENT));
+  } catch { /* kein window (SSR/Test) — egal */ }
+}
+
 /** Kürzt eine opake Raum-/Geräte-ID auf einen lesbaren Anfang. */
 export function shortId(id: string | null | undefined): string {
   if (!id) return "—";
@@ -92,6 +135,7 @@ export function shortId(id: string | null | undefined): string {
  * localStorage-Write). `ev` kurz und technisch halten; `detail` für Zustände.
  */
 export function logCallDiag(ev: string, detail?: string): void {
+  if (!isCallDiagnosticsEnabled()) return; // 564a: standardmäßig AUS, erst opt-in
   buffer.push({ t: Date.now(), ev, d: detail });
   if (buffer.length > MAX_ENTRIES) buffer = buffer.slice(-MAX_ENTRIES);
   scheduleWrite();
@@ -116,6 +160,7 @@ export function clearCallDiagnostics(): void {
  * Date.now()), also reiht sich alles korrekt zwischen die Web-Phasen ein.
  */
 export function ingestNativeCallDiag(raw: unknown): void {
+  if (!isCallDiagnosticsEnabled()) return; // 564a: aus = nichts aus der Hülle übernehmen
   let entries: DiagEntry[];
   try {
     const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
