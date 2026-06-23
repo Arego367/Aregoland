@@ -33,4 +33,11 @@
     <string name="missed_call_title_video">Verpasster Videoanruf</string>
     <string name="missed_call_from">Verpasster Anruf von %1$s</string>
     <string name="missed_call_from_video">Verpasster Videoanruf von %1$s</string>
+
+    <!-- Laufender-Anruf-Vordergrunddienst (Aufgabe 558). STILLER, dauerhafter
+         Hinweis, solange ein Anruf laeuft — haelt Mikrofon/Kamera und Prozess-
+         Priorität, damit der Anruf auch vom Sperrbildschirm/geschlossen verbindet. -->
+    <string name="call_ongoing_channel_name">Laufender Anruf</string>
+    <string name="call_ongoing_channel_desc">Hält den Anruf am Leben, solange er läuft — auch bei gesperrtem Gerät.</string>
+    <string name="call_ongoing_title">Anruf läuft</string>
 </resources>

@@ -692,6 +692,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     @Command
     fun notifyCallScreenVisible(invoke: Invoke) {
+        // 558: Anruf-Screen ist sichtbar -> Anruf-Vordergrunddienst sicherstellen. Deckt den
+        // AUSGEHENDEN/Vordergrund-Anruf ab (beim eingehenden lief er schon ueber acceptCall)
+        // und haelt das Mikrofon, falls der Bildschirm waehrend des Gespraechs sperrt.
+        // Mikrofon-Typ genuegt hier; den Video-Typ setzt der eingehende Pfad ueber acceptCall.
+        // ensureStarted statt start: laeuft der Dienst schon (eingehender Video-Anruf ueber
+        // acceptCall mit Kamera-Typ), NICHT auf nur-Mikrofon herabstufen.
+        CallForegroundService.ensureStarted(activity.applicationContext)
         activity.runOnUiThread { if (callOverLockscreen) removeLockCallOverlayView() }
         invoke.resolve()
     }
@@ -702,6 +709,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     @Command
     fun notifyCallEnded(invoke: Invoke) {
+        // 558: Anruf vorbei -> Vordergrunddienst stoppen (Mikrofon/Kamera + Prioritaet
+        // freigeben). MUSS hier stehen, weil relockAfterCall fuer Nicht-Sperrbildschirm-
+        // Anrufe frueh zurueckkehrt und den Stop sonst nie erreichte.
+        CallForegroundService.stop(activity.applicationContext)
         activity.runOnUiThread { relockAfterCall() }
         invoke.resolve()
     }
@@ -876,6 +887,12 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
     /** Benachrichtigung abbrechen und die Annahme an die WebView melden (WebRTC laeuft dort). */
     private fun acceptCall(room: String, callType: String) {
+        // 558: Anruf-Vordergrunddienst SOFORT starten — VOR dem getUserMedia der WebView.
+        // Ohne ihn gibt Android am gesperrten/geschlossenen Geraet das Mikrofon (bei Video
+        // auch die Kamera) nicht frei und das WebRTC-Answer scheitert stumm ("passiert
+        // nichts"). Er haelt zugleich die Prozess-Prioritaet, damit der P2P-Verbindungs-
+        // aufbau auch bei gesperrtem Geraet durchlaeuft (kein Doze-Throttling).
+        CallForegroundService.start(activity.applicationContext, callType == "video")
         IncomingCallNotifier.cancel(activity.applicationContext)
         emitCall("callAccepted", JSObject().put("room", room).put("callType", callType))
     }
@@ -1077,6 +1094,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     private fun relockAfterCall() {
         if (!callOverLockscreen) return
+        // 558: Lief der Anruf ueber dem Sperrbildschirm und endet (Auflegen ODER der
+        // 45s-Verbindungs-Timeout), den Vordergrunddienst sicher stoppen.
+        CallForegroundService.stop(activity.applicationContext)
         removeLockCallOverlayView()
         pendingCallerName = null
         callOverLockscreen = false

@@ -74,6 +74,17 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!--
+      Laufender-Anruf-Vordergrunddienst (Aufgabe 558): ohne ihn gibt Android ab
+      Android 11 das Mikrofon/Kamera der WebView nicht frei, wenn der Anruf vom
+      Sperrbildschirm oder geschlossen angenommen wird -> getUserMedia scheitert
+      stumm. FOREGROUND_SERVICE: Install-Time. FOREGROUND_SERVICE_MICROPHONE/CAMERA:
+      ab Android 14 (API 34) Pflicht je nach foregroundServiceType des Dienstes.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+
     <application
         android:networkSecurityConfig="@xml/network_security_config"
         tools:replace="android:networkSecurityConfig">
@@ -84,6 +95,19 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!--
+          Laufender-Anruf-Vordergrunddienst (Aufgabe 558). Startet beim Annehmen/
+          Starten eines Anrufs (VOR getUserMedia) und stoppt beim Auflegen. Haelt
+          Mikrofon/Kamera frei und den Prozess auf Vordergrund-Prioritaet, damit der
+          Anruf auch vom Sperrbildschirm/geschlossen verbindet. foregroundServiceType
+          deklariert beide moeglichen Typen; zur Laufzeit nutzt der Dienst microphone
+          (Sprachanruf) bzw. microphone+camera (Videoanruf).
+        -->
+        <service
+            android:name="eu.aregoland.plugin.nativebridge.CallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera" />
 
         <!--
           Wetter-Widget (Aufgabe 497aq). Homescreen-AppWidget; liest den aktiven
