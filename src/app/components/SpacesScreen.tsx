@@ -9,7 +9,8 @@ import {
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone, Video,
   ClipboardList, Filter, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert
+  Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert,
+  Stethoscope
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -59,6 +60,7 @@ import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { buildSupportDiagnostics, SUPPORT_DIAG_MARKER, type ProbeId } from "@/app/lib/diagnostics";
 import QRCodeSvg from "react-qr-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -1558,6 +1560,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const removeSupportPendingFile = (idx: number) => {
     setSupportPendingFiles(prev => prev.filter((_, i) => i !== idx));
   };
+
+  // 565b: alle EINGESCHALTETEN Diagnosen mit einem Tipp an die Nachricht anhängen.
+  // Bewusste Geste: der Block landet sichtbar im Eingabefeld, der Nutzer liest ihn
+  // und sendet selbst (kein Auto-Senden). Der Block ist von Kennungen befreit
+  // (buildSupportDiagnostics → redactDiagnosticsForPublic), weil das Issue öffentlich
+  // ist. Ist keine Diagnose eingeschaltet, gibt es nichts anzuhängen → Hinweis.
+  const handleAttachDiagnostics = useCallback(() => {
+    const block = buildSupportDiagnostics((id: ProbeId) => t(`settings.diagnostics.${id}.title`));
+    if (!block) {
+      setSupportResult({ kind: 'error', text: t('spaces.officialSupportDiagNone') });
+      return;
+    }
+    setSupportInput(prev => {
+      if (prev.includes(SUPPORT_DIAG_MARKER)) return prev; // schon angehängt — nicht doppeln
+      const sep = prev.trim() ? '\n\n' : '';
+      return `${prev}${sep}${block}`;
+    });
+    setSupportResult(null);
+  }, [t]);
 
   const handleSendSupport = async () => {
     const trimmed = supportInput.trim();
@@ -5575,6 +5596,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     title={t("spaces.officialSupportAttachTitle")}
                   >
                     <Paperclip size={18} aria-hidden="true" />
+                  </button>
+                  {/* 565b: eingeschaltete Diagnosen mit einem Tipp anhängen (sichtbar im Feld, Nutzer sendet selbst). */}
+                  <button
+                    onClick={handleAttachDiagnostics}
+                    disabled={supportSending}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-gray-800/50 hover:bg-gray-700 disabled:opacity-40 rounded-xl text-gray-300 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
+                    aria-label={t("spaces.officialSupportAttachDiag")}
+                    title={t("spaces.officialSupportAttachDiagTitle")}
+                  >
+                    <Stethoscope size={18} aria-hidden="true" />
                   </button>
                   <Button
                     onClick={handleSendSupport}

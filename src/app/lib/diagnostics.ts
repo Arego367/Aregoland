@@ -31,6 +31,7 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { isCallDiagnosticsEnabled, getCallDiagnosticsText } from "@/app/lib/call-diagnostics";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -216,6 +217,56 @@ export function getProbeText(id: ProbeId, title: string): string {
     lines.push(`${clockTime(e.t)}  ${delta.padStart(8)}  ${e.ev}${detail}`);
   }
   return lines.join("\n");
+}
+
+/**
+ * 565b — Diagnose an den Support-Chat anhängen.
+ *
+ * NICHT OFFENSICHTLICH, aber zentral: Der Support-Chat legt ein ÖFFENTLICHES
+ * Forgejo-Issue an (weltweit lesbar). Der lokale Mitschnitt führt zwar nur
+ * gekürzte, opake IDs ({@link shortId}: Raum-/Geräte-ID auf 12 Zeichen) — für das
+ * lokale Kopieren/Teilen (bewusste Geste) ist das in Ordnung, fürs öffentliche
+ * Issue ist selbst der Anfang einer Raum-/Geräte-ID identifizierend. Darum wird der
+ * an den Support angehängte Block über {@link redactDiagnosticsForPublic} von genau
+ * diesen Feldern befreit. Alles andere (Versions-/Plattform-Kopf, technische Phasen,
+ * Zeit-Deltas) bleibt — das sind die „technischen Schritte wie bisher".
+ */
+
+/** Markierungs-/Trenn-Kopf des Support-Diagnose-Blocks (auch De-Dupe-Marker). */
+export const SUPPORT_DIAG_MARKER = "════ Diagnose (technisch, ohne persönliche Kennungen) ════";
+
+// Feld-Namen in Detail-Texten, deren Wert eine (gekürzte) Raum-/Geräte-ID ist.
+// Wert = alles bis zum nächsten Leerzeichen; der Rest des Details (z.B.
+// „reconnect#2", „kind=move") bleibt erhalten. Liste bewusst eng auf die heute
+// geführten Kennungs-Felder; eine künftige Sonde mit eigenem ID-Feld hier ergänzen.
+const PUBLIC_REDACT_RE = /\b(room|from|peer|sender|device|id)=\S+/g;
+
+/**
+ * Identifizierende Felder aus einem Diagnose-Text entfernen, bevor er in ein
+ * ÖFFENTLICHES Issue wandert: Raum-/Geräte-IDs (auch gekürzte) raus, alles Übrige
+ * (technische Schritte, Zeiten, Version/Plattform) bleibt. IP-Adressen führt der
+ * Mitschnitt ohnehin nicht.
+ */
+export function redactDiagnosticsForPublic(text: string): string {
+  return text.replace(PUBLIC_REDACT_RE, (_m, key) => `${key}=…`);
+}
+
+/**
+ * Alle EINGESCHALTETEN Diagnosen (Anruf + Sonden) zu einem öffentlich teilbaren
+ * Block bündeln — für den „Diagnose anhängen"-Knopf im Support-Chat. Liefert `null`,
+ * wenn keine Diagnose eingeschaltet ist (dann gibt es nichts anzuhängen). Der Block
+ * ist bereits von Kennungen befreit ({@link redactDiagnosticsForPublic}); der Nutzer
+ * sieht ihn vor dem Senden im Feld und sendet selbst (bewusste Geste, kein
+ * Auto-Senden). `probeTitle` löst den i18n-Titel je Sonde auf.
+ */
+export function buildSupportDiagnostics(probeTitle: (id: ProbeId) => string): string | null {
+  const blocks: string[] = [];
+  if (isCallDiagnosticsEnabled()) blocks.push(getCallDiagnosticsText());
+  for (const id of DIAG_PROBES) {
+    if (isProbeEnabled(id)) blocks.push(getProbeText(id, probeTitle(id)));
+  }
+  if (blocks.length === 0) return null;
+  return `${SUPPORT_DIAG_MARKER}\n${redactDiagnosticsForPublic(blocks.join("\n\n"))}`;
 }
 
 /**
