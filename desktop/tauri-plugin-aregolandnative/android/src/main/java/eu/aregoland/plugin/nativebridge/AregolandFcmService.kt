@@ -47,6 +47,14 @@ class AregolandFcmService : FirebaseMessagingService() {
             data.forEach { (k, v) -> put(k, v) }
         }
 
+        // 558m: native Diagnose — welcher Push kam an (Typ + gekürzter Raum)? Sichtbar
+        // auch dann, wenn die WebView gerade tot/eingefroren ist (Sperrbildschirm).
+        CallDiagStore.log(
+            applicationContext,
+            "fcm:push",
+            "type=${data["_t"] ?: "?"} room=${CallDiagStore.shortId(data["room"])} appVisible=${AregolandNativePlugin.isAppVisible.get()}",
+        )
+
         when (data["_t"]) {
             "callcancel" -> {
                 // Aufgabe 424n: Der Anrufer hat aufgelegt, BEVOR angenommen wurde —
@@ -100,13 +108,21 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // gesperrte Kind-Gerät klingelt für Fremde nie. Der Server kennt
                 // die Liste nicht (liegt nur lokal).
                 if (!CallContactsStore.isAllowed(applicationContext, room)) {
+                    CallDiagStore.log(applicationContext, "fcm:call-dropped", "Raum nicht in Kontakt-Liste")
                     return
                 }
                 if (!AregolandNativePlugin.isAppVisible.get()
                     && NotifPrefsStore.pushEnabled(applicationContext)
                     && NotifPrefsStore.callsEnabled(applicationContext)
                 ) {
+                    CallDiagStore.log(applicationContext, "fcm:notif-show", "type=$callType room=${CallDiagStore.shortId(room)}")
                     IncomingCallNotifier.show(applicationContext, room, callType)
+                } else {
+                    CallDiagStore.log(
+                        applicationContext,
+                        "fcm:notif-skip",
+                        "appVisible=${AregolandNativePlugin.isAppVisible.get()} push=${NotifPrefsStore.pushEnabled(applicationContext)} calls=${NotifPrefsStore.callsEnabled(applicationContext)}",
+                    )
                 }
                 // Zusaetzlich die (ggf. lebende) WebView wecken, damit P2P sich neu
                 // verbindet und das WebRTC-Offer ueber den verschluesselten Kanal

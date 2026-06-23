@@ -280,6 +280,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // Seite (verlorenes „Annehmen"). Gepufferte Events bleiben erhalten (TTL) und
         // werden vom nächsten drain nachgereicht.
         synchronized(callEventLock) { callJsReady = false }
+        // 558m: native Diagnose — die WebView (re)lädt gerade. Sehen wir das am
+        // Sperrbildschirm NACH einem callAccepted, lebt die WebView wieder; bleibt es
+        // aus, blieb sie tot und das gepufferte „Annehmen" konnte nie greifen.
+        CallDiagStore.log(activity.applicationContext, "webview:load", null)
 
         LocalBroadcastManager.getInstance(activity.applicationContext).registerReceiver(
             fcmReceiver,
@@ -788,7 +792,16 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             // klein; doppelte Zustellung ist auf der JS-Seite idempotent (550aa).
             toFlush = ArrayList(pendingCallEvents)
         }
-        activity.runOnUiThread { toFlush.forEach { trigger(it.event, it.data) } }
+        // 558m: Gelegenheit nutzen — bei jedem Frontend-„bereit" den persistenten
+        // nativen Anruf-Mitschnitt (überlebt tote WebView/TTL) an die WebView reichen.
+        // Sie sortiert ihn nach Zeitstempel in die teilbare Diagnose ein. Das Frontend
+        // ruft drainPendingCallEvents beim Mount UND bei jedem Wieder-Sichtbarwerden
+        // (flushNativeColdStartCalls), also kommt der Mitschnitt nach jedem Aufwachen mit.
+        val nativeDiag = CallDiagStore.readJson(activity.applicationContext)
+        activity.runOnUiThread {
+            toFlush.forEach { trigger(it.event, it.data) }
+            trigger("callNativeDiag", JSObject().put("entries", nativeDiag))
+        }
         invoke.resolve()
     }
 
@@ -843,6 +856,14 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         val room = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_ROOM) ?: ""
         val callType = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_TYPE) ?: "audio"
 
+        // 558m: native Diagnose — das Antippen der Anruf-Benachrichtigung ist
+        // verarbeitet worden (überlebt eine tote WebView, anders als emitCall/TTL).
+        CallDiagStore.log(
+            activity.applicationContext,
+            "intent:$action",
+            "room=${CallDiagStore.shortId(room)} type=$callType locked=${isDeviceLocked()}",
+        )
+
         when (action) {
             IncomingCallNotifier.ACTION_CALL_DECLINE -> {
                 intent.action = null
@@ -893,7 +914,17 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // nichts"). Er haelt zugleich die Prozess-Prioritaet, damit der P2P-Verbindungs-
         // aufbau auch bei gesperrtem Geraet durchlaeuft (kein Doze-Throttling).
         CallForegroundService.start(activity.applicationContext, callType == "video")
+        CallDiagStore.log(activity.applicationContext, "fg-service:start", "video=${callType == "video"}")
         IncomingCallNotifier.cancel(activity.applicationContext)
+        // 558m: callAccepted gefeuert — und ob es LIVE in eine bereite WebView ging
+        // oder (WebView tot/lädt) nur gepuffert wurde. Genau diese Unterscheidung war
+        // bisher unsichtbar und ist der Kern des Sperrbildschirm-Bugs.
+        val live = synchronized(callEventLock) { callJsReady }
+        CallDiagStore.log(
+            activity.applicationContext,
+            "emit:callAccepted",
+            "room=${CallDiagStore.shortId(room)} ${if (live) "live (WebView bereit)" else "gepuffert (WebView nicht bereit)"}",
+        )
         emitCall("callAccepted", JSObject().put("room", room).put("callType", callType))
     }
 
@@ -1000,6 +1031,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * Auflegen (notify_call_ended) wird wieder gesperrt.
      */
     private fun acceptFromLock(room: String, callType: String) {
+        CallDiagStore.log(activity.applicationContext, "lock:accept", "room=${CallDiagStore.shortId(room)}")
         callOverLockscreen = true
         showConnectingCover()
         acceptCall(room, callType)

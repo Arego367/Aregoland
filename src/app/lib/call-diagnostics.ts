@@ -31,7 +31,15 @@ import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 declare const __BUILD_DATE__: string;
 
 const STORAGE_KEY = "aregoland_call_diag";
+// 558m: Zeitpunkt des letzten „Diagnose leeren". Die nativen Breadcrumbs liegen in
+// einem eigenen Ringpuffer der Hülle (überlebt tote WebView) und werden bei jedem
+// Aufwachen ERNEUT durchgereicht — ohne diesen Filter tauchten gelöschte Zeilen beim
+// nächsten Aufwachen wieder auf. Wir merken den Lösch-Zeitpunkt und ignorieren native
+// Zeilen davor (kein nativer Lösch-Befehl nötig → keine Tauri-Befehl-/ACL-Plumbing).
+const CLEARED_AT_KEY = "aregoland_call_diag_cleared_at";
 const MAX_ENTRIES = 240;
+// Markiert eine aus der nativen Hülle stammende Zeile (vs. Web-Phase).
+const NATIVE_PREFIX = "［nativ］";
 
 interface DiagEntry {
   /** epoch ms */
@@ -45,6 +53,9 @@ interface DiagEntry {
 let buffer: DiagEntry[] = loadBuffer();
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let listenersAttached = false;
+// 558m: bereits eingespielte native Zeilen (Dedupe-Schlüssel t|ev|d), damit die
+// wiederholte Durchreichung desselben nativen Mitschnitts nichts doppelt.
+const nativeSeen = new Set<string>();
 
 function loadBuffer(): DiagEntry[] {
   try {
@@ -89,8 +100,59 @@ export function logCallDiag(ev: string, detail?: string): void {
 /** Mitschnitt leeren (Knopf „Diagnose leeren"). */
 export function clearCallDiagnostics(): void {
   buffer = [];
+  nativeSeen.clear();
   if (writeTimer) { clearTimeout(writeTimer); writeTimer = null; }
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* egal */ }
+  // Lösch-Zeitpunkt merken: später erneut durchgereichte native Zeilen, die ÄLTER
+  // sind, werden ignoriert (der native Ringpuffer der Hülle behält sie sonst).
+  try { localStorage.setItem(CLEARED_AT_KEY, String(Date.now())); } catch { /* egal */ }
+}
+
+/**
+ * 558m: Native Anruf-Breadcrumbs der Hülle (Sperrbildschirm/geschlossen) in den
+ * Mitschnitt einsortieren. Die Hülle reicht ihren persistenten Mitschnitt bei jedem
+ * Aufwachen erneut durch — wir deduplizieren über t|ev|d und ignorieren Zeilen vor
+ * dem letzten „Diagnose leeren". Gemeinsame Epoch-ms-Uhr (System.currentTimeMillis ↔
+ * Date.now()), also reiht sich alles korrekt zwischen die Web-Phasen ein.
+ */
+export function ingestNativeCallDiag(raw: unknown): void {
+  let entries: DiagEntry[];
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return;
+    entries = parsed as DiagEntry[];
+  } catch {
+    return;
+  }
+  let clearedAt = 0;
+  try { clearedAt = Number(localStorage.getItem(CLEARED_AT_KEY) ?? 0) || 0; } catch { /* egal */ }
+
+  // Dedupe-Set aus dem (nach WebView-Reload aus localStorage geladenen) Puffer
+  // auffrischen: sonst würden bereits gespeicherte native Zeilen beim nächsten
+  // Durchreichen erneut angehängt (nativeSeen ist nach einem Reload leer).
+  for (const b of buffer) {
+    if (b.ev.startsWith(NATIVE_PREFIX)) {
+      nativeSeen.add(`${b.t}|${b.ev.slice(NATIVE_PREFIX.length)}|${b.d ?? ""}`);
+    }
+  }
+
+  let added = false;
+  for (const e of entries) {
+    if (!e || typeof e.t !== "number" || typeof e.ev !== "string") continue;
+    if (e.t < clearedAt) continue;
+    const key = `${e.t}|${e.ev}|${e.d ?? ""}`;
+    if (nativeSeen.has(key)) continue;
+    nativeSeen.add(key);
+    // Mit ［nativ］ markieren, damit beim Lesen klar ist: das kam aus der Hülle,
+    // nicht aus der WebView (genau die Phase, die am Sperrbildschirm sonst fehlt).
+    buffer.push({ t: e.t, ev: `${NATIVE_PREFIX}${e.ev}`, d: e.d });
+    added = true;
+  }
+  if (!added) return;
+  // Nach Zeitstempel sortieren, damit native + Web-Phasen in echter Reihenfolge stehen.
+  buffer.sort((a, b) => a.t - b.t);
+  if (buffer.length > MAX_ENTRIES) buffer = buffer.slice(-MAX_ENTRIES);
+  scheduleWrite();
 }
 
 /** Anzahl gespeicherter Ereignisse (für die UI: „leer" vs. „X Einträge"). */
@@ -169,6 +231,12 @@ export function initCallDiagnostics(): void {
   });
   window.addEventListener("aregolandnative:call-rejected", (e) => {
     logCallDiag("native:call-rejected (Ablehnen am Gerät)", `room=${roomOf(e)}`);
+  });
+  // 558m: persistenter nativer Mitschnitt der Hülle (überlebt tote WebView am
+  // Sperrbildschirm) — bei jedem Aufwachen durchgereicht, hier einsortiert.
+  window.addEventListener("aregolandnative:call-native-diag", (e) => {
+    const detail = (e as CustomEvent<{ entries?: unknown }>).detail;
+    ingestNativeCallDiag(detail?.entries);
   });
   document.addEventListener("visibilitychange", () => {
     logCallDiag("app:visibility", document.visibilityState);

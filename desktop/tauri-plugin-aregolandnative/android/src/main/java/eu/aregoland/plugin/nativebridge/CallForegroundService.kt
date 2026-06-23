@@ -49,6 +49,7 @@ class CallForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val video = intent?.getBooleanExtra(EXTRA_VIDEO, false) ?: false
         startInForeground(video)
+        CallDiagStore.log(applicationContext, "fg-service:started", "video=$video")
         // 558 (Leck-Sicherung): Stirbt die WebView nach der Annahme, ohne dass ihr
         // callState je auf 'idle' rendert, bleibt der reguläre Stop (notifyCallEnded)
         // aus und der Dienst klebte. Ein nativer Selbst-Stop-Watchdog (unabhängig vom
@@ -64,6 +65,7 @@ class CallForegroundService : Service() {
     override fun onDestroy() {
         watchdog.removeCallbacks(selfStop)
         isRunning = false
+        CallDiagStore.log(applicationContext, "fg-service:stopped", null)
         super.onDestroy()
     }
 

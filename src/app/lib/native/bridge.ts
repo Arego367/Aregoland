@@ -170,6 +170,10 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'callIncoming', relay('aregolandnative:call-incoming'));
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'callAccepted', relay('aregolandnative:call-accepted'));
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'callRejected', relay('aregolandnative:call-rejected'));
+    // 558m: persistenter nativer Anruf-Mitschnitt (Sperrbildschirm/geschlossen,
+    // überlebt eine tote WebView). Die Hülle reicht ihn bei jedem drainPendingCallEvents
+    // durch; call-diagnostics sortiert die Zeilen nach Zeitstempel in die Diagnose ein.
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'callNativeDiag', relay('aregolandnative:call-native-diag'));
   } catch {
     // Plugin ohne Event-Unterstützung → keine Brücke, kein Fehler.
   }
