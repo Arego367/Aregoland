@@ -30,6 +30,10 @@ export default function CallDiagnosticsSection({
   onToggle: () => void;
 }) {
   const { t } = useTranslation();
+  // 565d: „Teilen" nur zeigen, wenn die Plattform echtes natives Teilen kann
+  // (Handy/native Hülle). Auf Browser/PWA fehlt navigator.share → der Knopf wäre
+  // nur ein zweiter „Kopieren" und verschwindet darum; „Kopieren" wird dort primär.
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   // Beim Öffnen den aktuellen Stand einlesen; „Aktualisieren" liest neu.
   const [text, setText] = useState<string>(() => getCallDiagnosticsText());
   const [count, setCount] = useState<number>(() => callDiagnosticsCount());
@@ -140,15 +144,17 @@ export default function CallDiagnosticsSection({
         />
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="primary"
-            onClick={handleShare}
-            disabled={count === 0}
-            aria-label={t("settings.callDiagnostics.share")}
-          >
-            <Share2 size={16} aria-hidden="true" />
-            {t("settings.callDiagnostics.share")}
-          </Button>
+          {canShare && (
+            <Button
+              variant="primary"
+              onClick={handleShare}
+              disabled={count === 0}
+              aria-label={t("settings.callDiagnostics.share")}
+            >
+              <Share2 size={16} aria-hidden="true" />
+              {t("settings.callDiagnostics.share")}
+            </Button>
+          )}
           <Button
             variant="secondary"
             onClick={refresh}
@@ -158,7 +164,7 @@ export default function CallDiagnosticsSection({
             {t("settings.callDiagnostics.refresh")}
           </Button>
           <Button
-            variant="secondary"
+            variant={canShare ? "secondary" : "primary"}
             onClick={handleCopy}
             disabled={count === 0}
             aria-label={t("settings.callDiagnostics.copy")}

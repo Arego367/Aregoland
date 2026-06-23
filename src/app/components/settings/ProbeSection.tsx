@@ -49,6 +49,10 @@ export default function ProbeSection({
   const { t } = useTranslation();
   const base = `settings.diagnostics.${id}`;
   const title = t(`${base}.title`);
+  // 565d: „Teilen" nur zeigen, wenn die Plattform echtes natives Teilen kann
+  // (Handy/native Hülle). Auf Browser/PWA fehlt navigator.share → der Knopf wäre
+  // nur ein zweiter „Kopieren" und verschwindet darum; „Kopieren" wird dort primär.
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const [text, setText] = useState<string>(() => getProbeText(id, title));
   const [count, setCount] = useState<number>(() => probeCount(id));
@@ -159,15 +163,17 @@ export default function ProbeSection({
         />
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="primary"
-            onClick={handleShare}
-            disabled={count === 0}
-            aria-label={t("settings.diagnostics.common.share")}
-          >
-            <Share2 size={16} aria-hidden="true" />
-            {t("settings.diagnostics.common.share")}
-          </Button>
+          {canShare && (
+            <Button
+              variant="primary"
+              onClick={handleShare}
+              disabled={count === 0}
+              aria-label={t("settings.diagnostics.common.share")}
+            >
+              <Share2 size={16} aria-hidden="true" />
+              {t("settings.diagnostics.common.share")}
+            </Button>
+          )}
           <Button
             variant="secondary"
             onClick={refresh}
@@ -177,7 +183,7 @@ export default function ProbeSection({
             {t("settings.diagnostics.common.refresh")}
           </Button>
           <Button
-            variant="secondary"
+            variant={canShare ? "secondary" : "primary"}
             onClick={handleCopy}
             disabled={count === 0}
             aria-label={t("settings.diagnostics.common.copy")}
