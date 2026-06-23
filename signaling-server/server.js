@@ -223,6 +223,11 @@ function effectiveApprovedFsk(spaceId) {
 }
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
+// 565e: Support-Tickets landen in einem EIGENEN, PRIVATEN Repo (nur Team sieht
+// sie), getrennt vom oeffentlichen Code-Repo (FORGEJO_REPO bleibt unveraendert
+// oeffentlich — AGPL/Transparenz). Nur die /support-Endpunkte nutzen dieses Repo;
+// Release-Downloads und Raum-URL-Antraege bleiben auf FORGEJO_REPO.
+const FORGEJO_SUPPORT_REPO = process.env.FORGEJO_SUPPORT_REPO || 'Aregoland/aregoland-support';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
 
 // 449c: TURN-Zugangsdaten werden server-seitig ausgegeben (Endpoint
@@ -10259,7 +10264,7 @@ const server = createServer(async (req, res) => {
         'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
         'Accept': 'application/json',
       };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
 
       const supportFooter = () => {
         const parts = [];
@@ -10373,7 +10378,7 @@ const server = createServer(async (req, res) => {
         'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
         'Accept': 'application/json',
       };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
 
       const comment = reason === 'rejected' ? 'Abgelehnt — Issue geschlossen.' : 'Erledigt — Issue geschlossen.';
       await fetch(`${repoUrl}/issues/${issue_number}/comments`, {

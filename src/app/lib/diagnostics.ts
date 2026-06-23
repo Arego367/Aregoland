@@ -222,14 +222,17 @@ export function getProbeText(id: ProbeId, title: string): string {
 /**
  * 565b — Diagnose an den Support-Chat anhängen.
  *
- * NICHT OFFENSICHTLICH, aber zentral: Der Support-Chat legt ein ÖFFENTLICHES
- * Forgejo-Issue an (weltweit lesbar). Der lokale Mitschnitt führt zwar nur
- * gekürzte, opake IDs ({@link shortId}: Raum-/Geräte-ID auf 12 Zeichen) — für das
- * lokale Kopieren/Teilen (bewusste Geste) ist das in Ordnung, fürs öffentliche
- * Issue ist selbst der Anfang einer Raum-/Geräte-ID identifizierend. Darum wird der
- * an den Support angehängte Block über {@link redactDiagnosticsForPublic} von genau
- * diesen Feldern befreit. Alles andere (Versions-/Plattform-Kopf, technische Phasen,
- * Zeit-Deltas) bleibt — das sind die „technischen Schritte wie bisher".
+ * NICHT OFFENSICHTLICH, aber zentral: Der Support-Chat legt ein Forgejo-Issue an.
+ * Seit 565e ist das Support-Repo PRIVAT (nur Team, nicht mehr weltweit lesbar) —
+ * trotzdem bleibt die Linie: KEINE stabile Nutzer-/Geräte-Kennung im angehängten
+ * Block. Der lokale Mitschnitt führt zwar nur gekürzte, opake IDs ({@link shortId}:
+ * Raum-/Geräte-ID auf 12 Zeichen) — für das lokale Kopieren/Teilen (bewusste Geste)
+ * ist das in Ordnung, fürs Support-Issue ist selbst der Anfang einer Raum-/Geräte-ID
+ * identifizierend. Darum wird der an den Support angehängte Block über
+ * {@link redactDiagnosticsForPublic} von genau diesen Feldern befreit. Alles andere
+ * (Versions-/Plattform-Kopf, technische Phasen, Zeit-Deltas) bleibt — das sind die
+ * „technischen Schritte wie bisher"; OS/Plattform/Version sind im privaten Repo
+ * ausdrücklich erwünscht.
  */
 
 /** Markierungs-/Trenn-Kopf des Support-Diagnose-Blocks (auch De-Dupe-Marker). */
