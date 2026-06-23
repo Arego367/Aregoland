@@ -36,6 +36,7 @@
 
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
+import { logCallDiag } from '@/app/lib/call-diagnostics';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -138,6 +139,7 @@ export class CallManager {
   private setState(s: CallState) {
     if (this.state === s) return;
     console.log(`[CallManager] ${this.state} → ${s}`);
+    logCallDiag('state', `${this.state} → ${s} (${this.type})`);
     this.state = s;
     this.stateChangeCb?.(s, this.type);
     this.emitStreams();
@@ -168,12 +170,15 @@ export class CallManager {
     this.type = type;
     this.isCaller = true; // 454d — nur der Anrufer macht den ICE-Neustart
     this.cameraUnavailable = false;
+    logCallDiag('startCall (Anrufer)', `type=${type}`);
     this.setState('ringing');
 
     try {
       // 1. Media anfordern
+      logCallDiag('getUserMedia anfordern (Anrufer)');
       const { stream, cameraUnavailable } = await this.media.acquire(type);
       this.cameraUnavailable = cameraUnavailable;
+      logCallDiag('getUserMedia erhalten (Anrufer)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
 
       // 2. RTCPeerConnection erstellen (separater PC fuer Media)
       const iceServers = await buildIceServers();
@@ -191,6 +196,7 @@ export class CallManager {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       console.log('[CallManager] Offer erstellt — SDP:', offer.sdp?.length, 'chars');
+      logCallDiag('Offer erstellt+gesendet', `sdp=${offer.sdp?.length}B`);
       // 538af — Offer als feste Referenz halten und periodisch wiederholen (s.u.),
       // damit ein über einen Zombie-Socket verlorenes erstes Offer nachkommt.
       this.offerSignal = { _t: 'call', action: 'offer', callType: type, sdp: offer.sdp };
@@ -203,6 +209,7 @@ export class CallManager {
       this.emitStreams();
     } catch (err) {
       console.error('[CallManager] startCall FEHLER:', err);
+      logCallDiag('FEHLER startCall', String(err));
       this.errorCb?.(err, 'start');
       this.cleanup();
     }
@@ -220,6 +227,10 @@ export class CallManager {
     if (send) this.sendSignal = send;
 
     console.log('[CallManager] Signal empfangen:', signal.action, 'callType:', signal.callType, 'state:', this.state);
+    // ICE trickelt in Mengen — nicht jeden einzelnen protokollieren (Rauschen).
+    if (signal.action !== 'ice') {
+      logCallDiag('Signal empfangen', `${signal.action} type=${signal.callType ?? '?'} state=${this.state}`);
+    }
 
     switch (signal.action) {
       case 'offer':
@@ -315,17 +326,21 @@ export class CallManager {
   async acceptCall(): Promise<void> {
     if (this.state !== 'incoming' || !this.pc) {
       console.warn('[CallManager] acceptCall ignoriert — State:', this.state, 'PC:', !!this.pc);
+      logCallDiag('acceptCall IGNORIERT', `state=${this.state} pc=${!!this.pc}`);
       return;
     }
 
     this.clearRingTimeout();
+    logCallDiag('acceptCall (Annehmen → verbinden)', `type=${this.type}`);
     this.setState('connecting');
     this.cameraUnavailable = false;
 
     try {
       // 1. Media anfordern
+      logCallDiag('getUserMedia anfordern (Angerufener)');
       const { stream, cameraUnavailable } = await this.media.acquire(this.type);
       this.cameraUnavailable = cameraUnavailable;
+      logCallDiag('getUserMedia erhalten (Angerufener)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
 
       // 2. Lokale Tracks dem PC hinzufuegen
       stream.getTracks().forEach((t) => {
@@ -337,6 +352,7 @@ export class CallManager {
       const answer = await this.pc.createAnswer();
       await this.pc.setLocalDescription(answer);
       console.log('[CallManager] Answer erstellt — SDP:', answer.sdp?.length, 'chars');
+      logCallDiag('Answer erstellt+gesendet', `sdp=${answer.sdp?.length}B`);
       this.enqueueSignal({ _t: 'call', action: 'answer', callType: this.type, sdp: answer.sdp });
 
       // 454d (Befund 2): NICHT sofort 'active' — die Medienverbindung steht erst
@@ -347,6 +363,7 @@ export class CallManager {
       this.emitStreams();
     } catch (err) {
       console.error('[CallManager] acceptCall FEHLER:', err);
+      logCallDiag('FEHLER acceptCall (Mikro/Media?)', String(err));
       this.errorCb?.(err, 'accept');
       this.cleanup();
     }
@@ -430,6 +447,7 @@ export class CallManager {
 
   private handleHangup(): void {
     console.log('[CallManager] Hangup empfangen');
+    logCallDiag('Hangup von Gegenseite empfangen');
     this.cleanup();
   }
 
@@ -538,6 +556,7 @@ export class CallManager {
     this.ringTimer = setTimeout(() => {
       if (this.state === 'ringing' || this.state === 'incoming') {
         console.log('[CallManager] Ring-Timeout (30s) — Anruf beenden');
+        logCallDiag('Ring-Timeout (30s, nicht angenommen) — beenden');
         this.sendSignal?.({ _t: 'call', action: 'hangup', callType: this.type });
         this.cleanup();
       }
@@ -558,6 +577,9 @@ export class CallManager {
     this.remoteStream = new MediaStream();
     pc.ontrack = ({ track }) => {
       console.log('[CallManager] ontrack — Remote:', track.kind, 'enabled:', track.enabled);
+      // Wichtigstes Diagnose-Signal für „ich höre den anderen nicht": kommt der
+      // Remote-Audio-Track überhaupt an? Fehlt diese Zeile, fließt kein fremder Ton.
+      logCallDiag('ontrack (Ton/Bild der Gegenseite kommt an)', `${track.kind} enabled=${track.enabled} state=${track.readyState}`);
       this.remoteStream!.addTrack(track);
       // Neuen Stream erzeugen damit React re-rendert
       this.remoteStream = new MediaStream(this.remoteStream!.getTracks());
@@ -565,9 +587,17 @@ export class CallManager {
     };
 
     // ICE Candidates ueber DataChannel senden
+    let localCandidateCount = 0;
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) {
         console.log('[CallManager] ICE Candidate senden:', candidate.type, candidate.protocol);
+        // Nur die ersten paar Kandidaten protokollieren (darunter typ. host/srflx/
+        // relay — relay = TURN-Bote, entscheidend für Cross-Netz/Mobilfunk); sonst
+        // flutet ICE den Mitschnitt.
+        if (localCandidateCount < 4) {
+          logCallDiag('ICE-Kandidat (lokal)', `${candidate.type} ${candidate.protocol}`);
+        }
+        localCandidateCount++;
         this.enqueueSignal({
           _t: 'call',
           action: 'ice',
@@ -583,6 +613,7 @@ export class CallManager {
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       console.log('[CallManager] PC connectionState:', s);
+      logCallDiag('Verbindung (connectionState)', s);
       if (s === 'connected') {
         this.onMediaConnected();
       } else if (s === 'failed') {
@@ -599,6 +630,7 @@ export class CallManager {
     pc.oniceconnectionstatechange = () => {
       const ice = pc.iceConnectionState;
       console.log('[CallManager] PC iceConnectionState:', ice);
+      logCallDiag('Netzpfad (iceConnectionState)', ice);
       // 454d (Befund 2): Zusätzliches, plattform-robustes 'verbunden'-Signal —
       // manche Umgebungen melden iceConnection zuverlässiger als connectionState.
       // NUR Aufstufung; Abbau/Reconnect entscheidet allein connectionState oben.
@@ -664,6 +696,7 @@ export class CallManager {
       this.connectTimer = null;
       if (this.state === 'connecting') {
         console.log('[CallManager] Verbindungsaufbau-Timeout — Anruf beenden');
+        logCallDiag('Verbindungsaufbau-Timeout (30s) — beenden', 'ICE/DTLS kam nie auf connected');
         this.cleanup();
       }
     }, CONNECT_TIMEOUT_MS);

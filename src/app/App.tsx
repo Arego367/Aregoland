@@ -101,6 +101,7 @@ import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { flushNativeColdStartCalls, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
+import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import {
   ensureRootFolderOnStart as ensureDesktopRootFolderOnStart,
   isTauri as isAregolandDesktop,
@@ -1377,8 +1378,15 @@ export default function App() {
       if (!room || isDuplicate(detail?.cid)) return;
       nativeRejectedRoomsRef.current.delete(room);
       if (incomingCallRef.current?.roomId === room) {
+        logCallDiag('Annehmen am Gerät → Offer schon da, verbinde direkt', `room=${shortId(room)}`);
         acceptIncomingCall();
       } else {
+        // Hängt der Sperrbildschirm-/Hintergrund-Anruf: das „Annehmen" kommt an,
+        // aber das WebRTC-Offer ist noch NICHT da (P2P-Leitung am gewachten Gerät
+        // noch nicht aufgebaut). Wir merken den Raum vor — der Auto-Apply-Effekt
+        // verbindet, sobald das Offer eintrifft. Bleibt es aus, sieht man hier das
+        // Loch: „vorgemerkt", aber nie ein folgendes acceptCall/connecting.
+        logCallDiag('Annehmen am Gerät → Offer fehlt noch, vorgemerkt', `room=${shortId(room)}`);
         nativeAcceptedRoomsRef.current.add(room);
       }
     };
@@ -1463,6 +1471,7 @@ export default function App() {
       }
     } else if (nativeAcceptedRoomsRef.current.has(room)) {
       nativeAcceptedRoomsRef.current.delete(room);
+      logCallDiag('Offer eingetroffen → vorgemerktes Annehmen wird angewandt', `room=${shortId(room)}`);
       acceptIncomingCall();
     }
   }, [incomingCall, acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage]);

@@ -14,6 +14,7 @@ import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import Button from '@/app/components/Button';
 import { CallTone } from '@/app/lib/call-tone';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
+import { logCallDiag } from '@/app/lib/call-diagnostics';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
@@ -278,7 +279,10 @@ export default function CallOverlay({
   // Web/Desktop: No-Op (nativeSetCallAudioMode prüft die Hülle selbst).
   useEffect(() => {
     if (!speakerSupported) return;
-    if (callState === 'active') nativeSetCallAudioMode(true, speaker);
+    if (callState === 'active') {
+      logCallDiag('Ton-Route gesetzt (nativ)', `modus=Telefonat ${speaker ? 'Lautsprecher' : 'Ohr-Hörer'}`);
+      nativeSetCallAudioMode(true, speaker);
+    }
   }, [callState, speaker, speakerSupported]);
 
   // Beim Verlassen des Overlays (Auflegen → Unmount) den Audio-Modus zurück auf

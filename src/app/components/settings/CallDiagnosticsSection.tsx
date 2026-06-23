@@ -1,0 +1,144 @@
+import { useState, useCallback } from "react";
+import { useTranslation } from "react-i18next";
+import { Activity, Copy, Share2, Trash2, Info, Check, RefreshCw } from "lucide-react";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import Button from "../Button";
+import NoticeBox from "../NoticeBox";
+import {
+  getCallDiagnosticsText,
+  clearCallDiagnostics,
+  callDiagnosticsCount,
+} from "@/app/lib/call-diagnostics";
+
+/**
+ * 558k — Anruf-Diagnose-Karte (Struktur A). Zeigt den geräte-lokalen Mitschnitt
+ * des letzten Anruf-Ablaufs und lässt ihn teilen/kopieren, damit wir sehen, an
+ * welcher Stelle ein Anruf am echten Gerät hängt. Bleibt REIN LOKAL — der Text
+ * wird nur auf Knopfdruck vom Nutzer selbst geteilt (eiserne Regel).
+ */
+export default function CallDiagnosticsSection({
+  isOpen,
+  onToggle,
+}: {
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  // Beim Öffnen den aktuellen Stand einlesen; „Aktualisieren" liest neu.
+  const [text, setText] = useState<string>(() => getCallDiagnosticsText());
+  const [count, setCount] = useState<number>(() => callDiagnosticsCount());
+  const [copied, setCopied] = useState(false);
+
+  const refresh = useCallback(() => {
+    setText(getCallDiagnosticsText());
+    setCount(callDiagnosticsCount());
+  }, []);
+
+  const handleToggle = useCallback(() => {
+    if (!isOpen) refresh(); // beim Aufklappen frischen Stand zeigen
+    onToggle();
+  }, [isOpen, onToggle, refresh]);
+
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(getCallDiagnosticsText());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* Zwischenablage nicht verfügbar — der Text steht ja im Feld zum Ablesen. */
+    }
+  }, []);
+
+  const handleShare = useCallback(async () => {
+    const body = getCallDiagnosticsText();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: t("settings.callDiagnostics.title"), text: body });
+        return;
+      } catch {
+        /* abgebrochen oder nicht unterstützt → auf Kopieren zurückfallen */
+      }
+    }
+    await handleCopy();
+  }, [t, handleCopy]);
+
+  const handleClear = useCallback(() => {
+    clearCallDiagnostics();
+    refresh();
+  }, [refresh]);
+
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.callDiagnostics.title")}
+      leading={<SectionTile icon={Activity} tone="amber" />}
+      isOpen={isOpen}
+      onToggle={handleToggle}
+    >
+      <div className="p-3 space-y-3">
+        <p className="text-xs text-fg-muted">{t("settings.callDiagnostics.intro")}</p>
+
+        <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+          {t("settings.callDiagnostics.privacyHint")}
+        </NoticeBox>
+
+        <label className="sr-only" htmlFor="call-diag-log">
+          {t("settings.callDiagnostics.logLabel")}
+        </label>
+        <textarea
+          id="call-diag-log"
+          readOnly
+          value={text}
+          rows={12}
+          className="w-full rounded-lg border border-line bg-surface p-2 font-mono text-[11px] leading-snug text-fg whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-blue-500"
+          aria-label={t("settings.callDiagnostics.logLabel")}
+        />
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="primary"
+            onClick={handleShare}
+            disabled={count === 0}
+            aria-label={t("settings.callDiagnostics.share")}
+          >
+            <Share2 size={16} aria-hidden="true" />
+            {t("settings.callDiagnostics.share")}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={refresh}
+            aria-label={t("settings.callDiagnostics.refresh")}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+            {t("settings.callDiagnostics.refresh")}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={handleCopy}
+            disabled={count === 0}
+            aria-label={t("settings.callDiagnostics.copy")}
+          >
+            {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+            {copied ? t("settings.callDiagnostics.copied") : t("settings.callDiagnostics.copy")}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={handleClear}
+            disabled={count === 0}
+            aria-label={t("settings.callDiagnostics.clear")}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+            {t("settings.callDiagnostics.clear")}
+          </Button>
+        </div>
+
+        <div role="status" aria-live="polite" className="min-h-[1rem]">
+          {copied && (
+            <p className="text-xs text-accent">{t("settings.callDiagnostics.copied")}</p>
+          )}
+        </div>
+      </div>
+    </CollapsibleSection>
+  );
+}

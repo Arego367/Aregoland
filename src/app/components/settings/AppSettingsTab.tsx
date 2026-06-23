@@ -12,6 +12,7 @@ import RadioCardGroup from "../RadioCardGroup";
 import { ThemeSettingsSections } from "./ThemeTab";
 import { AppLockSettingsSections } from "./AppLockTab";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
+import CallDiagnosticsSection from "./CallDiagnosticsSection";
 import {
   isDesktopShell,
   getShellVersion,
@@ -263,6 +264,13 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
               onToggle={() => toggleSection('desktop')}
             />
           )}
+
+          {/* 558k: Anruf-Diagnose — geräte-lokaler Mitschnitt des Anruf-Ablaufs
+              zum Teilen, wenn ein Anruf am echten Gerät hängt. */}
+          <CallDiagnosticsSection
+            isOpen={openSection === 'callDiag'}
+            onToggle={() => toggleSection('callDiag')}
+          />
 
         </div>
       </div>

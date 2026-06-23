@@ -669,6 +669,17 @@
       "autoInstallDesc": "Gefundene Updates ohne Nachfrage herunterladen, installieren und die App neu starten.",
       "uacHint": "Beim Installieren fragt Windows einmal „Möchten Sie zulassen, dass diese App Änderungen vornimmt?“ — das ist normal."
     },
+    "callDiagnostics": {
+      "title": "Anruf-Diagnose",
+      "intro": "Wenn ein Anruf nicht richtig funktioniert (z.B. „Annehmen“ verbindet nicht oder du hörst den anderen nicht), schreibt das Gerät Schritt für Schritt mit, an welcher Stelle es hängt. Öffne diese Karte direkt nach dem kaputten Anruf, tippe „Teilen“ und schick uns den Text — damit sehen wir, was dein Gerät gemacht hat.",
+      "privacyHint": "Bleibt nur auf deinem Gerät. Nichts geht von allein an einen Server — du teilst den Text selbst. Es werden nur die Anruf-Schritte aufgezeichnet, keine Gesprächsinhalte.",
+      "logLabel": "Aufgezeichnete Anruf-Schritte",
+      "share": "Teilen",
+      "copy": "Kopieren",
+      "copied": "Kopiert!",
+      "refresh": "Aktualisieren",
+      "clear": "Leeren"
+    },
     "notifications": "Benachrichtigungen",
     "privacy": "Datenschutz & Sicherheit",
     "helpSupport": "Hilfe & Support",

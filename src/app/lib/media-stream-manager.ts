@@ -13,6 +13,8 @@
  *   msm.cleanup();
  */
 
+import { logCallDiag } from '@/app/lib/call-diagnostics';
+
 export type MediaKind = 'audio' | 'video';
 
 export interface AcquireResult {
@@ -57,6 +59,7 @@ export class MediaStreamManager {
         });
       } catch (videoErr) {
         console.warn('[MediaStreamManager] Kamera nicht verfügbar, Fallback auf Audio:', videoErr);
+        logCallDiag('Kamera nicht verfügbar — Fallback auf nur Ton', String(videoErr));
         this.stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
         cameraUnavailable = true;
       }

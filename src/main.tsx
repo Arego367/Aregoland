@@ -10,6 +10,7 @@
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { initNativeBridge } from "./app/lib/native/bridge";
+  import { initCallDiagnostics } from "./app/lib/call-diagnostics";
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
@@ -22,6 +23,10 @@
   // sofort das Shell. No-Op im Browser/PWA und in PC-Tauri (auflösung in einem
   // Microtask), darum kein nennenswerter Start-Verzug.
   void initNativeBridge().finally(() => {
+    // 558k: Anruf-Diagnose-Mithörer früh anhängen (vor dem ersten Render), damit
+    // auch die nativen Kaltstart-Anruf-Ereignisse in den Mitschnitt kommen.
+    initCallDiagnostics();
+
     createRoot(document.getElementById("root")!).render(<App />);
 
     // Aufgabe 38: stilles Auto-Update — neue Web-Version im Hintergrund laden und
