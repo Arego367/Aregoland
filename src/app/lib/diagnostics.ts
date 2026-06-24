@@ -12,6 +12,23 @@
  *   • sync       — Geräte-Abgleich (Senden/Empfangen/Quittung der eigenen Geräte).
  *                  Antwortet auf „auf dem zweiten Gerät fehlt etwas".
  *
+ * 571 — „Diagnose andersrum": dieselbe Mechanik, aber dem Nutzer als TRANSPARENZ-
+ * Einblick. Er schaltet selbst ein und sieht roh, was die App TUT und SENDET — der
+ * Beleg für „Server speichert nichts / alles P2P". Fünf weitere Sonden, jede einzeln
+ * zuschaltbar, alle nur lokal:
+ *   • chat       — Chat-Versand (direkt P2P / lokal gepuffert weil Gegenseite offline
+ *                  / Nachsenden beim Verbinden). Belegt: nichts liegt am Server.
+ *   • cloud      — Wolke-Sicherung (verschlüsselt in die EIGENE Cloud; der Server
+ *                  sieht nur Metadaten). Belegt: dein Inhalt geht an deinen Speicher.
+ *   • discover   — Welt/Entdecken (welche öffentliche Suche an den Server geht; der
+ *                  Server beantwortet nur die Suche, speichert sie nicht).
+ *   • network    — ALLE Server-/Netz-Anfragen roh (Adresse + Pfad + Methode + Status
+ *                  + gesendete Bytes; NIE Inhalt, NIE Query mit Token/Signatur). Das
+ *                  zentrale „was kontaktiert die App?"-Fenster — über einen einmal um
+ *                  window.fetch gelegten Mithörer (kein zentraler fetch-Wrapper im
+ *                  Code, darum hier; {@link installNetworkProbe}).
+ *   • sensors    — Sensor-Zugriffe (Kamera / Mikrofon / Standort an und wieder aus).
+ *
  * EISERNE REGEL (gilt für JEDE Sonde, auch künftige — Deckblatt 564):
  *   • LOKAL: alles bleibt im localStorage des Geräts, nichts geht von allein an
  *     einen Server (passt zur Server-speichert-nichts-Regel).
@@ -41,15 +58,34 @@ import {
 declare const __BUILD_DATE__: string;
 
 /** Kennung einer Sonde. Neue Sonden hier ergänzen + in {@link DIAG_PROBES}. */
-export type ProbeId = "connection" | "push" | "sync";
+export type ProbeId =
+  | "connection"
+  | "push"
+  | "sync"
+  | "chat"
+  | "cloud"
+  | "discover"
+  | "network"
+  | "sensors";
 
 /**
- * Sonden-Register. Reihenfolge = Anzeige-Reihenfolge in der Diagnose-Seite. Titel/
- * Beschreibung kommen aus i18n (`settings.diagnostics.<id>.*`), das Icon setzt die
- * UI (lucide). Eine neue Sonde besteht aus: Eintrag hier + i18n-Strings + den
- * logDiag(id, …)-Aufrufen an den passenden Code-Stellen.
+ * Sonden-Register. Reihenfolge = Bündel-Reihenfolge im Support-Block; die Anzeige-
+ * Reihenfolge setzt die Diagnose-Seite selbst (DiagnosticsTab). Titel/Beschreibung
+ * kommen aus i18n (`settings.diagnostics.<id>.*`), das Icon setzt die UI (lucide).
+ * Eine neue Sonde besteht aus: Eintrag hier + i18n-Strings + den logDiag(id, …)-
+ * Aufrufen an den passenden Code-Stellen (die `network`-Sonde braucht keine
+ * Einhäng-Punkte — sie hört zentral an window.fetch mit, {@link installNetworkProbe}).
  */
-export const DIAG_PROBES: readonly ProbeId[] = ["connection", "push", "sync"];
+export const DIAG_PROBES: readonly ProbeId[] = [
+  "connection",
+  "push",
+  "sync",
+  "chat",
+  "cloud",
+  "discover",
+  "network",
+  "sensors",
+];
 
 interface DiagEntry {
   /** epoch ms */
@@ -254,14 +290,24 @@ export const SUPPORT_DIAG_MARKER = "════ Diagnose (technisch, ohne pers�
 // geführten Kennungs-Felder; eine künftige Sonde mit eigenem ID-Feld hier ergänzen.
 const PUBLIC_REDACT_RE = /\b(room|from|peer|sender|device|id)=\S+/g;
 
+// 571: lange, opake Segmente in den `path=`-Werten der Netz-Sonde stutzen. Ein
+// Pfad wie /spaces/<spaceId> oder /join-requests/<gruenderId> trägt sonst eine
+// identifizierende Kennung ins (private) Support-Issue. Kurze, sprechende
+// Segmente (/push/call, /spaces, /turn-credentials, /user-cloud-file) bleiben —
+// nur Segmente ab 16 ID-Zeichen werden auf „/…" gekürzt.
+const PUBLIC_PATH_ID_RE = /\/[A-Za-z0-9_-]{16,}/g;
+
 /**
  * Identifizierende Felder aus einem Diagnose-Text entfernen, bevor er in ein
- * ÖFFENTLICHES Issue wandert: Raum-/Geräte-IDs (auch gekürzte) raus, alles Übrige
- * (technische Schritte, Zeiten, Version/Plattform) bleibt. IP-Adressen führt der
- * Mitschnitt ohnehin nicht.
+ * ÖFFENTLICHES Issue wandert: Raum-/Geräte-IDs (auch gekürzte) raus, dazu lange
+ * ID-Segmente in den Netz-Pfaden (571); alles Übrige (technische Schritte, Zeiten,
+ * Version/Plattform, Host + sprechender Pfad) bleibt. IP-Adressen und Query-Teile
+ * führt der Mitschnitt ohnehin nicht (die Netz-Sonde lässt die Query bewusst weg).
  */
 export function redactDiagnosticsForPublic(text: string): string {
-  return text.replace(PUBLIC_REDACT_RE, (_m, key) => `${key}=…`);
+  return text
+    .replace(PUBLIC_REDACT_RE, (_m, key) => `${key}=…`)
+    .replace(/\bpath=(\S+)/g, (_m, p) => `path=${p.replace(PUBLIC_PATH_ID_RE, "/…")}`);
 }
 
 /**
@@ -383,9 +429,94 @@ export function snapshotPushState(): void {
  * Verbindungs- und Abgleich-Sonden protokollieren direkt aus p2p-manager bzw.
  * device-sync über {@link logDiag} (dort gibt es keine window-Events).
  */
+/**
+ * 571 — grobe Größe eines Request-Bodys, NUR als Zahl (nie der Inhalt). Genug, um
+ * „da gingen ~2 MB raus" zu zeigen, ohne irgendetwas vom Inhalt zu führen. Unbekannte
+ * Body-Typen (Stream/FormData) liefern 0 → kein Größen-Hinweis.
+ */
+function estimateBodySize(body: BodyInit | null | undefined): number {
+  try {
+    if (!body) return 0;
+    if (typeof body === "string") return body.length;
+    if (body instanceof Blob) return body.size;
+    if (body instanceof ArrayBuffer) return body.byteLength;
+    if (ArrayBuffer.isView(body)) return body.byteLength;
+    if (body instanceof URLSearchParams) return body.toString().length;
+  } catch {
+    /* egal — Größe ist nur ein Hinweis */
+  }
+  return 0;
+}
+
+/**
+ * 571 — „Server-/Netz-Anfragen"-Sonde: legt EINMAL einen Mithörer um window.fetch,
+ * der jede ausgehende Anfrage roh protokolliert — Methode, Host, Pfad, Status,
+ * gesendete Bytes, Dauer. NIE der Inhalt, und ausdrücklich OHNE Query-Teil: dort
+ * stecken Token, Signaturen und device_id (siehe spaces-api/cloud-api) — die bleiben
+ * draußen. So sieht der Nutzer vollständig, WOHIN die App spricht und WOFÜR (Pfad),
+ * ohne dass ein Kennungs-/Inhalts-Leck entsteht. Ist die Sonde aus, reicht der
+ * Mithörer 1:1 durch (eine boolesche Prüfung Overhead).
+ *
+ * Reihenfolge: läuft in initDiagnosticsProbes NACH installBundleIntegrityHeader
+ * (main.tsx) — window.fetch ist dann bereits der Bundle-Header-Wrapper; wir legen
+ * uns als äußerste Schicht darüber und reichen an ihn durch.
+ */
+function installNetworkProbe(): void {
+  if (typeof window === "undefined" || typeof window.fetch !== "function") return;
+  const orig = window.fetch.bind(window);
+
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (!isProbeEnabled("network")) return orig(input as RequestInfo, init);
+
+    let host = "?";
+    let path = "?";
+    let method = "GET";
+    try {
+      const raw =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : (input as Request).url;
+      const u = new URL(raw, window.location.href);
+      host = u.host; // KEIN u.search — Query trägt Token/Signatur/device_id
+      path = u.pathname;
+      method = (
+        init?.method ?? (input instanceof Request ? input.method : "GET") ?? "GET"
+      ).toUpperCase();
+    } catch {
+      /* nicht parsebar — best effort */
+    }
+
+    const t0 = Date.now();
+    // Nur init.body wird vermessen — einen Request-Stream lesen wir NICHT (das
+    // würde ihn verbrauchen). Größe ist ohnehin nur ein grober Hinweis.
+    const sent = estimateBodySize(init?.body);
+    const sentNote = sent > 0 ? ` sent=${sent}B` : "";
+
+    return orig(input as RequestInfo, init).then(
+      (res) => {
+        logDiag(
+          "network",
+          `${method} ${res.status}`,
+          `host=${host} path=${path}${sentNote} +${Date.now() - t0}ms`,
+        );
+        return res;
+      },
+      (err: unknown) => {
+        logDiag("network", `${method} FAILED`, `host=${host} path=${path} ${String(err).slice(0, 60)}`);
+        throw err;
+      },
+    );
+  }) as typeof fetch;
+}
+
 export function initDiagnosticsProbes(): void {
   if (listenersAttached || typeof window === "undefined") return;
   listenersAttached = true;
+
+  // 571: Netz-Sonde — Mithörer um window.fetch (zentral, deckt alle Server-Kontakte).
+  installNetworkProbe();
 
   // Push-Sonde: Weck-Rufe und Token-/Berechtigungs-Wechsel der nativen Hülle.
   window.addEventListener("aregolandnative:push-wakeup", (e) => {

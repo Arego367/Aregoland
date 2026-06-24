@@ -30,6 +30,7 @@
 
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { savePendingMessage, savePendingFile } from "@/app/lib/chats";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 
 /** Ergebnis eines Fan-outs über alle Geräte eines Kontakts. */
@@ -67,9 +68,13 @@ export async function fanOutText(
     const ok = await manager.send(t.roomId, text, msgId);
     if (ok) {
       delivered = true;
+      // 571 chat-Sonde: belegt „direkt P2P, nichts am Server" — nur die Tatsache,
+      // niemals der Text (Inhaltsfreiheit, eiserne Regel).
+      logDiag("chat", "text sent (P2P direct)", `room=${shortId(t.roomId)}`);
     } else {
       savePendingMessage(t.roomId, msgId, text);
       pendingDeviceIds.push(t.deviceId);
+      logDiag("chat", "text queued (peer offline, local)", `room=${shortId(t.roomId)}`);
     }
   }
   return { delivered, pendingDeviceIds };
@@ -97,9 +102,12 @@ export async function fanOutFile(
     const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);
     if (ok) {
       delivered = true;
+      // 571 chat-Sonde: nur Größe, nie Datei-Inhalt/-Name (Inhaltsfreiheit).
+      logDiag("chat", "file sent (P2P direct)", `room=${shortId(t.roomId)} bytes=${fileData.length}`);
     } else {
       await savePendingFile(t.roomId, { msgId, fileData, fileName, fileMime });
       pendingDeviceIds.push(t.deviceId);
+      logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${fileData.length}`);
     }
   }
   return { delivered, pendingDeviceIds };

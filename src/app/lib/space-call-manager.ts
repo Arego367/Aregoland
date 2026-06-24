@@ -24,6 +24,7 @@
  */
 
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
+import { logDiag } from '@/app/lib/diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import { LiveKitManager } from '@/app/lib/livekit-manager';
 
@@ -1349,6 +1350,8 @@ export class SpaceCallManager {
         this.callbacks.onError('Kein Screen-Track erhalten');
         return;
       }
+      // 571 sensors-Sonde: Bildschirm-Freigabe an.
+      logDiag('sensors', 'screen share on');
 
       // Track-Ende erkennen (User klickt "Sharing beenden" im Browser-Dialog)
       screenTrack.onended = () => {
@@ -1406,6 +1409,8 @@ export class SpaceCallManager {
     // Screen-Track stoppen
     if (this.screenStream) {
       this.screenStream.getTracks().forEach(t => t.stop());
+      // 571 sensors-Sonde: Bildschirm-Freigabe aus.
+      logDiag('sensors', 'screen share off');
     }
 
     // Track entfernen — SFU-Publication aufloesen bzw. von den Mesh-Peers nehmen.

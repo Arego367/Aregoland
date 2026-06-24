@@ -16,6 +16,7 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
+import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
@@ -437,15 +438,19 @@ export default function ChatScreen({
       });
       cameraStreamRef.current = stream;
       setShowCamera(true);
+      // 571 sensors-Sonde: Kamera an (Foto im Chat).
+      logDiag('sensors', 'camera on (photo)');
     } catch {
       alert('Kamera konnte nicht geöffnet werden.');
     }
   }, []);
 
   const closeCamera = useCallback(() => {
+    const had = !!cameraStreamRef.current;
     cameraStreamRef.current?.getTracks().forEach((t) => t.stop());
     cameraStreamRef.current = null;
     setShowCamera(false);
+    if (had) logDiag('sensors', 'camera off (photo)');
   }, []);
 
   const capturePhoto = useCallback(async () => {

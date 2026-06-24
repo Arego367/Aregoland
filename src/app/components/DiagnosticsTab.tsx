@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Wifi, BellRing, Smartphone, Info } from "lucide-react";
+import { Wifi, BellRing, Smartphone, Info, MessageSquare, Cloud, Globe, Server, Camera } from "lucide-react";
 import AppHeader from "./AppHeader";
 import NoticeBox from "./NoticeBox";
 import CallDiagnosticsSection from "./settings/CallDiagnosticsSection";
@@ -10,7 +10,12 @@ import { snapshotPushState } from "@/app/lib/diagnostics";
 /**
  * 564b — Diagnose-Bereich beim Support (Hilfe → Diagnose). Bündelt alle geräte-
  * lokalen Diagnose-Sonden an EINER Stelle: die Anruf-Diagnose (558/564a) als
- * Grundlage plus die neue Welle (Verbindung, Push-Zustellung, Geräte-Abgleich).
+ * Grundlage plus die Fehler-Welle (Verbindung, Push-Zustellung, Geräte-Abgleich).
+ *
+ * 571 — „Diagnose andersrum": darunter die TRANSPARENZ-Sonden (Chat-Versand,
+ * Wolke-Sicherung, Welt/Entdecken, Server-/Netz-Anfragen, Sensor-Zugriffe). Gleiche
+ * Mechanik, andere Frage: nicht „warum klemmt es", sondern „zeig mir, was die App
+ * tut und sendet" — der Beleg für „Server speichert nichts / alles P2P".
  *
  * Jede Sonde folgt streng demselben Modell (Deckblatt 564): lokal, standardmäßig
  * AUS, manuelles Teilen, kein Inhalt, kein Auto-Upload, keine Schnappschüsse. 569a:
@@ -85,6 +90,57 @@ export default function DiagnosticsTab({
             tone="teal"
             isOpen={open === "sync"}
             onToggle={() => toggle("sync")}
+          />
+
+          {/* 571 — Transparenz-Sonden: „zeig mir, was die App tut und sendet". */}
+          <div className="pt-2">
+            <h2 className="text-sm font-semibold text-fg">{t("settings.diagnostics.transparencyTitle")}</h2>
+            <p className="mt-1 text-sm text-fg-muted">{t("settings.diagnostics.transparencyIntro")}</p>
+          </div>
+
+          {/* Chat-Versand — direkt P2P / lokal gepuffert / Nachsenden. */}
+          <ProbeSection
+            id="chat"
+            icon={MessageSquare}
+            tone="green"
+            isOpen={open === "chat"}
+            onToggle={() => toggle("chat")}
+          />
+
+          {/* Wolke-Sicherung — verschlüsselt in die eigene Cloud, Server nur Metadaten. */}
+          <ProbeSection
+            id="cloud"
+            icon={Cloud}
+            tone="cyan"
+            isOpen={open === "cloud"}
+            onToggle={() => toggle("cloud")}
+          />
+
+          {/* Welt/Entdecken — welche öffentliche Suche an den Server geht. */}
+          <ProbeSection
+            id="discover"
+            icon={Globe}
+            tone="indigo"
+            isOpen={open === "discover"}
+            onToggle={() => toggle("discover")}
+          />
+
+          {/* Server-/Netz-Anfragen — jede ausgehende Anfrage roh (Adresse + Pfad). */}
+          <ProbeSection
+            id="network"
+            icon={Server}
+            tone="pink"
+            isOpen={open === "network"}
+            onToggle={() => toggle("network")}
+          />
+
+          {/* Sensor-Zugriffe — Kamera / Mikrofon / Standort an und aus. */}
+          <ProbeSection
+            id="sensors"
+            icon={Camera}
+            tone="amber"
+            isOpen={open === "sensors"}
+            onToggle={() => toggle("sensors")}
           />
         </div>
       </div>

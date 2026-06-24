@@ -711,6 +711,28 @@
       "sync": {
         "title": "Geräte-Abgleich",
         "intro": "Wenn auf einem zweiten Gerät etwas fehlt (z.B. ein Chat oder eine Einstellung ist nicht da), schreibt das Gerät mit, ob sich deine Geräte direkt abgleichen: was gesendet wird, was ankommt und ob der Empfang bestätigt wird. Aufgezeichnet wird nur die Art der Änderung, nie ihr Inhalt."
+      },
+      "transparencyTitle": "Zeig mir, was die App tut",
+      "transparencyIntro": "Die folgenden Einblicke sind nicht für Fehler da, sondern für dich: schalte einen Bereich ein und sieh roh mit, was die App in diesem Moment macht und an wen sie etwas sendet. So kannst du selbst überprüfen, dass dein Inhalt direkt zwischen den Geräten läuft und der Server nichts speichert. Aufgezeichnet werden nur technische Schritte, nie Gesprächsinhalte — du teilst den Mitschnitt selbst (z.B. an eine KI, die ihn dir erklärt).",
+      "chat": {
+        "title": "Chat-Versand",
+        "intro": "Schreibt mit, wohin eine Nachricht geht: direkt von Gerät zu Gerät, oder — wenn die Gegenseite gerade aus ist — wartet sie lokal auf deinem Gerät und geht erst beim nächsten Verbinden raus. Belegt, dass keine Nachricht beim Server liegt. Aufgezeichnet wird nur die Tatsache und die Größe, nie der Text."
+      },
+      "cloud": {
+        "title": "Wolke-Sicherung",
+        "intro": "Schreibt mit, wenn etwas in deine eigene Cloud gesichert wird: dass es vorher auf deinem Gerät verschlüsselt wird, an welchen Speicher es geht und dass unser Server dabei nur die Größen-/Ordner-Angaben sieht — nie den Inhalt. Aufgezeichnet wird nur die Größe, nie Datei-Name oder -Inhalt."
+      },
+      "discover": {
+        "title": "Welt & Entdecken",
+        "intro": "Schreibt mit, wenn du öffentliche Häuser suchst oder Welt-Inhalte lädst: ob dafür überhaupt der Server gefragt wird und wie viele Treffer zurückkommen. Belegt, dass der Server nur die Suche beantwortet und sie nicht speichert. Aufgezeichnet wird nur die Treffer-Zahl, nie dein Suchbegriff."
+      },
+      "network": {
+        "title": "Server- & Netz-Anfragen",
+        "intro": "Der vollständige Einblick: jede Anfrage, die die App nach draußen schickt — an welche Adresse, welcher Pfad (also wofür), welche Methode, wie viel gesendet wurde. Hier siehst du roh, mit wem die App spricht. Aufgezeichnet wird nie der Inhalt und nie der Frage-Teil der Adresse (dort stehen Schlüssel und Kennungen)."
+      },
+      "sensors": {
+        "title": "Sensor-Zugriffe",
+        "intro": "Schreibt mit, wann die App auf Kamera, Mikrofon oder Standort zugreift und wann sie sie wieder freigibt — z.B. beim Anruf, beim Foto oder beim Wetter-Standort. So siehst du genau, wann ein Sensor an ist. Aufgezeichnet wird nur das An/Aus, nie ein Bild, Ton oder eine Koordinate."
       }
     },
     "notifications": "Benachrichtigungen",

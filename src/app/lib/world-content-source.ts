@@ -16,6 +16,7 @@ import {
   WORLD_CATEGORIES,
 } from "./world-mock-data";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { logDiag } from "@/app/lib/diagnostics";
 import type {
   WorldBroadcaster,
   WorldCategory,
@@ -102,6 +103,10 @@ class ArdZdfMockSource implements ContentSource {
     // Override kann nur strenger machen (siehe effectiveFskCap).
     const fskCap = effectiveFskCap(filter);
     items = items.filter((i) => i.fsk <= fskCap);
+
+    // 571 discover-Sonde: der Welt-Feed wird heute lokal gefiltert — KEIN Server
+    // gefragt. Belegt für den Nutzer, dass Welt-Inhalte ohne Server-Kontakt entstehen.
+    logDiag("discover", "world feed (local, no server)", `items=${items.length}`);
 
     return items;
   }

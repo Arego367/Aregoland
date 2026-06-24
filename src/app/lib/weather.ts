@@ -34,6 +34,7 @@ const STORAGE_CLIMATE_CACHE_PREFIX = 'aregoland_climate_cache_';
 // Tauri-Android-Plugin und ist im Browser/PC-Tauri ein No-Op.
 
 import { nativeSetWeatherWidgetLocation, nativeRefreshWeatherWidget } from '@/app/lib/native/bridge';
+import { logDiag } from '@/app/lib/diagnostics';
 
 function pushWidgetActiveLocation(): void {
   const loc = getActiveLocation();
@@ -1168,11 +1169,24 @@ export function getCurrentPosition(): Promise<GeolocationPosition> {
       reject(new Error('Geolocation nicht verfügbar'));
       return;
     }
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
-      enableHighAccuracy: false,
-      timeout: 15_000,
-      maximumAge: 5 * 60 * 1000,
-    });
+    // 571 sensors-Sonde: Standort wird abgefragt — nur die Tatsache, NIE die
+    // Koordinaten (die blieben sonst im Mitschnitt; Koordinaten sind Inhalt).
+    logDiag('sensors', 'location requested (weather)');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        logDiag('sensors', 'location granted (weather)');
+        resolve(pos);
+      },
+      (err) => {
+        logDiag('sensors', 'location denied/failed (weather)');
+        reject(err);
+      },
+      {
+        enableHighAccuracy: false,
+        timeout: 15_000,
+        maximumAge: 5 * 60 * 1000,
+      },
+    );
   });
 }
 

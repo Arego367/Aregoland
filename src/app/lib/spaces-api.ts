@@ -11,6 +11,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
+import { logDiag } from '@/app/lib/diagnostics';
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -204,7 +205,16 @@ export async function searchPublicSpaces(params?: {
     const res = await fetch(url.toString());
     if (!res.ok) return [];
     const data = await res.json();
-    return data.spaces ?? [];
+    const spaces = data.spaces ?? [];
+    // 571 discover-Sonde: belegt „der Server beantwortet nur die öffentliche Suche
+    // und speichert sie nicht" — nur Treffer-Zahl + ob ein Filter aktiv war, kein
+    // Suchbegriff (der könnte verraten, wonach jemand sucht).
+    logDiag(
+      "discover",
+      "public house search",
+      `results=${spaces.length} filter=${params?.q ? "text" : params?.tag ? "tag" : "none"}`,
+    );
+    return spaces;
   } catch {
     return [];
   }

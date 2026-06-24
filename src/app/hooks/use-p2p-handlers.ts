@@ -74,6 +74,7 @@ import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
 import {
@@ -618,6 +619,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           }
 
           if (delivered.length > 0) {
+            // 571 chat-Sonde: die lokale Outbox läuft beim (Wieder-)Verbinden leer —
+            // belegt „wartete lokal, nicht am Server, geht jetzt direkt raus".
+            logDiag("chat", "pending flushed (text)", `room=${shortId(roomId)} n=${delivered.length}`);
             updateMessagesStatus(roomId, delivered, 'delivered');
             removePendingMessages(roomId, delivered);
 
@@ -642,6 +646,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             else break;
           }
           if (fileDelivered.length > 0) {
+            logDiag("chat", "pending flushed (files)", `room=${shortId(roomId)} n=${fileDelivered.length}`);
             updateMessagesStatus(roomId, fileDelivered, 'delivered');
             await removePendingFiles(roomId, fileDelivered);
             if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {

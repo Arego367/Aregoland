@@ -32,6 +32,7 @@ import {
   type CloudFolder,
 } from '@/app/lib/cloud-api';
 import { encryptForUpload } from '@/app/lib/cloud-crypto';
+import { logDiag } from '@/app/lib/diagnostics';
 import { putCachedFile } from '@/app/lib/cloud-file-cache';
 import { broadcastCloudFileAdded } from '@/app/lib/cloud-file-sync';
 import { saveFolderModeOverride } from '@/app/lib/cloud-folder-mode';
@@ -149,8 +150,12 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
   // 2) Upload-URL + Chain-Kandidaten holen.
   const upload = await getUploadUrl(signing, deviceId, folderId);
 
+  // 571 cloud-Sonde: nur Größe, nie Datei-Name/-Inhalt (Inhaltsfreiheit).
+  logDiag("cloud", "backup item start", `bytes=${bytes.length}`);
+
   // 3) Verschluesseln mit dem Master-Key des Nutzers (WCv1, Card 10 Krypto).
   const encrypted = await encryptForUpload(deviceId, bytes.buffer as ArrayBuffer);
+  logDiag("cloud", "encrypted for own cloud (E2E)", `bytes=${encrypted.size}`);
 
   // 4) Über die Provider-Kette hochladen (gleicher Pfad wie der manuelle
   //    Upload im CloudScreen — Aregoland-Desktop / OneDrive / Google Drive /
@@ -171,6 +176,8 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
     // 524ay: Direkt-Transfer-Kontext (Aufnahmen-Ordner) — Gerät→Speicher direkt.
     { folderId },
   );
+  // 571 cloud-Sonde: belegt „Inhalt geht an DEINEN Speicher" (Provider der Kette).
+  logDiag("cloud", "uploaded to own cloud", `provider=${result.provider}`);
 
   // 5) Metadaten committen.
   await commitFile(signing, deviceId, {
@@ -182,6 +189,8 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
     storage_key: result.storage_key,
     storage_provider: result.provider,
   });
+  // 571 cloud-Sonde: der Server bekommt NUR Metadaten (kein Datei-Inhalt).
+  logDiag("cloud", "metadata committed (server, no content)");
 
   // 6) Lokaler Cache (Card 10.12) — eigener Upload landet sofort im
   //    IndexedDB-Cache, so daß die Galerie-Tile beim ersten Öffnen ohne

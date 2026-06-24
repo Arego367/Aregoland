@@ -14,6 +14,7 @@
  */
 
 import { logCallDiag } from '@/app/lib/call-diagnostics';
+import { logDiag } from '@/app/lib/diagnostics';
 
 export type MediaKind = 'audio' | 'video';
 
@@ -57,15 +58,19 @@ export class MediaStreamManager {
           audio: AUDIO_CONSTRAINTS,
           video: { facingMode: this.currentFacingMode },
         });
+        // 571 sensors-Sonde: Kamera + Mikrofon an (Anruf). Nur die Tatsache.
+        logDiag('sensors', 'camera + mic on (call)', `facing=${this.currentFacingMode}`);
       } catch (videoErr) {
         console.warn('[MediaStreamManager] Kamera nicht verfügbar, Fallback auf Audio:', videoErr);
         logCallDiag('Kamera nicht verfügbar — Fallback auf nur Ton', String(videoErr));
         this.stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
         cameraUnavailable = true;
+        logDiag('sensors', 'mic on (call, no camera)');
       }
     } else {
       console.log('[MediaStreamManager] getUserMedia — audio only');
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+      logDiag('sensors', 'mic on (call)');
     }
 
     console.log(
@@ -170,10 +175,13 @@ export class MediaStreamManager {
   /** Alle Tracks stoppen und Stream freigeben. */
   cleanup(): void {
     if (!this.stream) return;
+    const kinds = this.stream.getTracks().map((t) => t.kind);
     this.stream.getTracks().forEach((t) => {
       t.stop();
       console.log('[MediaStreamManager] Track gestoppt:', t.kind, t.label);
     });
     this.stream = null;
+    // 571 sensors-Sonde: Kamera/Mikrofon wieder freigegeben.
+    logDiag('sensors', 'camera/mic off (call)', `had=${kinds.join('+') || 'none'}`);
   }
 }
