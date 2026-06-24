@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ShieldAlert, WifiOff, Smartphone, AlertCircle } from "lucide-react";
+import { ShieldAlert, WifiOff, Smartphone, AlertCircle, Clock } from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import DurationInput from "../DurationInput";
 import { hasTauriAndroidShell } from "@/app/lib/native/bridge";
 import {
   getSecurityLockSettings,
@@ -114,6 +115,43 @@ export default function SecuritySettingsTab({
                 checked={settings.offlineLockEnabled}
                 onChange={(next) => update({ ...settings, offlineLockEnabled: next })}
               />
+            </div>
+          </CollapsibleSection>
+
+          {/* Schalter 2 — letzter Kontakt zu lange her → App gesperrt. */}
+          <CollapsibleSection
+            variant="card"
+            title="Lange ohne Verbindung → App gesperrt"
+            leading={<SectionTile icon={Clock} tone="amber" />}
+            isOpen={openSection === "lastContact"}
+            onToggle={() => toggleSection("lastContact")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                Hatte dein Gerät länger als die eingestellte Zeit keinen Kontakt zu
+                Aregoland, sperrt sich die App. Das schützt, falls dein Gerät
+                verloren geht und einfach offline weiterläuft. Sobald wieder Kontakt
+                besteht, öffnet sie sich von selbst — du musst nichts eingeben.
+              </p>
+              <SettingRow
+                title="Nach langer Verbindungspause sperren"
+                description="Gezählt wird der letzte gültige Kontakt zum Server — ganz ohne zusätzliche Abfrage, nur lokal."
+                checked={settings.lastContactLockEnabled}
+                onChange={(next) => update({ ...settings, lastContactLockEnabled: next })}
+              />
+              {settings.lastContactLockEnabled && (
+                <div className="ps-1">
+                  <label className="block text-xs text-fg-muted mb-1" htmlFor="securityLastContact">
+                    Erlaubte Zeit ohne Verbindung
+                  </label>
+                  <DurationInput
+                    id="securityLastContact"
+                    ariaLabel="Erlaubte Zeit ohne Verbindung bis zur Sperre"
+                    valueMs={settings.lastContactWindowMs}
+                    onChange={(ms) => update({ ...settings, lastContactWindowMs: ms })}
+                  />
+                </div>
+              )}
             </div>
           </CollapsibleSection>
 

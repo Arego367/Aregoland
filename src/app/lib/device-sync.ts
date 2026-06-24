@@ -22,6 +22,7 @@
 
 import { loadIdentity, getEudiHash, getSigningKey, listLinkedDevices, type UserIdentity } from "@/app/auth/identity";
 import { sendSyncWakeup } from "@/app/lib/signal/push-wakeup";
+import { recordContact } from "@/app/auth/security-lock";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import {
   enqueueDeviceSyncOutbox,
@@ -709,6 +710,9 @@ class DeviceSyncManager {
     ws.onopen = () => {
       this.reconnectAttempts = 0;
       logDiag('sync', 'channel open (join)'); // 564b
+      // 574f Schalter 2: gültiger Kontakt zum Server hergestellt → Stempel frisch
+      // halten (rein lokal, keine Extra-Anfrage — wir sind ohnehin gerade verbunden).
+      recordContact();
       ws.send(JSON.stringify({ type: 'join', roomId: room }));
       // Snapshot anfordern (für Backfill nach Offline-Phase oder Erstgerät-Init)
       const now = Date.now();

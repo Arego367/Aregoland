@@ -1,4 +1,4 @@
-import { WifiOff } from "lucide-react";
+import { WifiOff, ShieldAlert } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SecurityGateReason } from "@/app/hooks/use-security-gate";
 
@@ -22,6 +22,11 @@ const REASONS: Record<SecurityGateReason, { Icon: LucideIcon; title: string; bod
     Icon: WifiOff,
     title: "Keine Internet-Verbindung",
     body: "Verbinde dich mit dem Internet, um Aregoland zu nutzen. Sobald du wieder online bist, öffnet sich die App von selbst.",
+  },
+  "stale-contact": {
+    Icon: ShieldAlert,
+    title: "Zu lange ohne Verbindung",
+    body: "Dein Gerät hatte zu lange keinen Kontakt zu Aregoland. Verbinde dich, um fortzufahren — sobald wieder Kontakt besteht, öffnet sich die App von selbst.",
   },
 };
 

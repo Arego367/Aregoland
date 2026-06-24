@@ -3,6 +3,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
+import { recordContact } from "@/app/auth/security-lock";
 import { loadFsk, applyAccountFsk, relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
@@ -652,6 +653,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         if (msg.type === 'presence_update' && msg.statuses) {
+          // 574f Schalter 2: der Server hat geantwortet → gültiger Kontakt, Stempel
+          // frisch halten (rein lokal, keine Extra-Anfrage).
+          recordContact();
           // 469: Online-Status entfernt — keine Anzeige mehr. Der presence_update
           // dient nur noch dem Schlüssel-Lernen (374) und der Outbox-Zustellung (371c).
           // 374 + 371c + 456: Ein beobachtetes Ziel ist online → ERST den live
