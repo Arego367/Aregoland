@@ -15,6 +15,13 @@ import {
   clearAllDiagnostics,
   type ProbeId,
 } from "@/app/lib/diagnostics";
+import {
+  type SupportMsg,
+  type SupportTicket,
+  getSupportTicket,
+  latestSupportTicket,
+  upsertSupportTicket,
+} from "@/app/lib/supportTickets";
 
 /**
  * 570a — Support-Chat. Aus dem Aregoland-Official-Raum (6.10, SpacesScreen) in die
@@ -35,7 +42,6 @@ const SUPPORT_HINT_DISMISSED_KEY = "aregoland_support_hint_dismissed";
 // zugemuellt wird. Muss mit /support in signaling-server/server.js zusammenpassen.
 const SUPPORT_MAX_FILES = 20;
 const SUPPORT_MAX_FILE_BYTES = 20 * 1024 * 1024;
-const SUPPORT_TICKET_KEY = "aregoland_support_ticket";
 
 const detectSupportPlatform = (): string => {
   const ua = typeof navigator !== "undefined" ? (navigator.userAgent || "") : "";
@@ -62,36 +68,13 @@ const fileToSupportBase64 = (file: File): Promise<string> =>
 
 // 566b: Support-Chat als echtes Hin-und-Her. Das Gerät merkt sich LOKAL, welches
 // Ticket „seins" ist (Ticket-Nummer + Geheimnis/Token) und den Gesprächsverlauf.
-type SupportMsg = { id: string; from: "me" | "team"; text: string; ts: string };
-type SupportTicket = {
-  issueNumber: number;
-  token: string;
-  state: "open" | "closed";
-  messages: SupportMsg[];
-  lastTeamId: number;
-};
-
-const loadSupportTicket = (): SupportTicket | null => {
-  try {
-    const raw = localStorage.getItem(SUPPORT_TICKET_KEY);
-    if (!raw) return null;
-    const t = JSON.parse(raw);
-    if (!t || typeof t.issueNumber !== "number" || typeof t.token !== "string") return null;
-    return {
-      issueNumber: t.issueNumber,
-      token: t.token,
-      state: t.state === "closed" ? "closed" : "open",
-      messages: Array.isArray(t.messages) ? t.messages : [],
-      lastTeamId: typeof t.lastTeamId === "number" ? t.lastTeamId : 0,
-    };
-  } catch {
-    return null;
-  }
-};
+// 570b: Der Verlauf liegt jetzt in der gemeinsamen Anliegen-Liste (supportTickets.ts);
+// dieser Chat arbeitet immer auf genau EINEM aktiven Anliegen daraus.
 
 export default function SupportChatTab({
   onBack,
   identity,
+  initialIssueNumber,
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
@@ -99,6 +82,9 @@ export default function SupportChatTab({
 }: {
   onBack: () => void;
   identity: UserIdentity | null;
+  /** 570b: Aus der Anliegen-Übersicht angetipptes Anliegen. Ohne Angabe (aus dem
+   *  Menü) wird das jüngste Anliegen fortgeführt — wie bisher der Einzel-Verlauf. */
+  initialIssueNumber?: number | null;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -122,15 +108,20 @@ export default function SupportChatTab({
   >(null);
   const supportFileInputRef = useRef<HTMLInputElement>(null);
 
-  const [supportTicket, setSupportTicket] = useState<SupportTicket | null>(() => loadSupportTicket());
-  const persistSupportTicket = useCallback((ticket: SupportTicket | null) => {
-    try {
-      if (ticket) localStorage.setItem(SUPPORT_TICKET_KEY, JSON.stringify(ticket));
-      else localStorage.removeItem(SUPPORT_TICKET_KEY);
-    } catch {
-      /* localStorage nicht verfügbar — Verlauf bleibt nur im Speicher */
-    }
+  const [supportTicket, setSupportTicket] = useState<SupportTicket | null>(() =>
+    initialIssueNumber ? getSupportTicket(initialIssueNumber) : latestSupportTicket(),
+  );
+  // 570b: ein Anliegen anlegen/aktualisieren — schreibt in die gemeinsame Liste
+  // (supportTickets.ts) und setzt es als aktives Anliegen dieses Chats.
+  const persistSupportTicket = useCallback((ticket: SupportTicket) => {
+    upsertSupportTicket(ticket);
     setSupportTicket(ticket);
+  }, []);
+  // 570b: „Neues Anliegen" beendet nur die aktive Ansicht — das bisherige Anliegen
+  // bleibt in der Liste (Hilfe → Meine Anliegen), nichts wird gelöscht.
+  const startNewTicket = useCallback(() => {
+    setSupportTicket(null);
+    setSupportResult(null);
   }, []);
 
   const dismissSupportHint = () => {
@@ -265,7 +256,11 @@ export default function SupportChatTab({
         };
         let persisted = false;
         if (activeTicket) {
-          persistSupportTicket({ ...activeTicket, messages: [...activeTicket.messages, meMsg] });
+          persistSupportTicket({
+            ...activeTicket,
+            messages: [...activeTicket.messages, meMsg],
+            updatedAt: meMsg.ts,
+          });
           persisted = true;
         } else if (Number.isInteger(data.issue_number) && data.issue_number > 0) {
           persistSupportTicket({
@@ -274,6 +269,7 @@ export default function SupportChatTab({
             state: "open",
             messages: [meMsg],
             lastTeamId: 0,
+            updatedAt: meMsg.ts,
           });
           persisted = true;
         } else {
@@ -331,17 +327,17 @@ export default function SupportChatTab({
             }));
           if (newTeam.length === 0 && nextState === prev.state) return prev;
           const maxId = replies.reduce((m, r) => Math.max(m, r.id || 0), prev.lastTeamId);
+          const newestTeamTs = newTeam.reduce((ts, m) => (m.ts > ts ? m.ts : ts), prev.updatedAt);
           const merged: SupportTicket = {
             ...prev,
             state: nextState,
             lastTeamId: maxId,
             messages: [...prev.messages, ...newTeam],
+            updatedAt: newTeam.length ? newestTeamTs : prev.updatedAt,
           };
-          try {
-            localStorage.setItem(SUPPORT_TICKET_KEY, JSON.stringify(merged));
-          } catch {
-            /* localStorage nicht verfügbar */
-          }
+          // 570b: in die gemeinsame Anliegen-Liste zurückschreiben (Übersicht sieht
+          // Status/letzte Antwort), nicht mehr in den Alt-Einzel-Schlüssel.
+          upsertSupportTicket(merged);
           return merged;
         });
       } catch {
@@ -407,10 +403,7 @@ export default function SupportChatTab({
                   {t("spaces.officialSupportTicketLabel", { number: supportTicket.issueNumber })}
                 </span>
                 <button
-                  onClick={() => {
-                    persistSupportTicket(null);
-                    setSupportResult(null);
-                  }}
+                  onClick={startNewTicket}
                   className="text-[11px] text-blue-400 hover:text-blue-300 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1 min-h-[44px]"
                 >
                   {t("spaces.officialSupportNewTicket")}
@@ -448,13 +441,7 @@ export default function SupportChatTab({
           {supportTicket && supportTicket.state === "closed" && (
             <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-3 text-center space-y-2">
               <p className="text-xs text-emerald-200/90 leading-relaxed">{t("spaces.officialSupportClosedNotice")}</p>
-              <Button
-                onClick={() => {
-                  persistSupportTicket(null);
-                  setSupportResult(null);
-                }}
-                className="mx-auto"
-              >
+              <Button onClick={startNewTicket} className="mx-auto">
                 {t("spaces.officialSupportNewTicket")}
               </Button>
             </div>

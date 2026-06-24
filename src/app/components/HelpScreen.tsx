@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity } from "lucide-react";
+import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, Inbox } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import type { UserIdentity } from "@/app/auth/identity";
@@ -10,8 +10,9 @@ const SecurityFaqTab = lazy(() => import("./SecurityFaqTab"));
 const EmergencyContactsTab = lazy(() => import("./EmergencyContactsTab"));
 const DiagnosticsTab = lazy(() => import("./DiagnosticsTab"));
 const SupportChatTab = lazy(() => import("./SupportChatTab"));
+const SupportTicketsTab = lazy(() => import("./SupportTicketsTab"));
 
-type HelpSubmenu = "main" | "support" | "usage" | "securityFaq" | "emergency" | "diagnostics";
+type HelpSubmenu = "main" | "support" | "tickets" | "usage" | "securityFaq" | "emergency" | "diagnostics";
 
 interface HelpScreenProps {
   onBack: () => void;
@@ -25,6 +26,9 @@ interface HelpScreenProps {
 
 export default function HelpScreen({ onBack, identity, initialBedienungFile, onInitialBedienungConsumed, onOpenProfile, onOpenQRCode, onOpenSettings }: HelpScreenProps) {
   const [active, setActive] = useState<HelpSubmenu>(initialBedienungFile ? "usage" : "main");
+  // 570b: Aus der Anliegen-Übersicht angetipptes Anliegen, das der Support-Chat
+  // beim Öffnen anzeigen soll. null = jüngstes Anliegen fortführen (Menü-Klick).
+  const [supportInitialIssue, setSupportInitialIssue] = useState<number | null>(null);
   const { t } = useTranslation();
 
   // Sub f (1070): Deep-Link-Event vom Intrusion-Alert öffnet direkt Notfall-Anlaufstellen
@@ -54,7 +58,26 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
   if (active === "support") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <SupportChatTab onBack={goMain} identity={identity} {...accountSlots} />
+        <SupportChatTab
+          onBack={goMain}
+          identity={identity}
+          initialIssueNumber={supportInitialIssue}
+          {...accountSlots}
+        />
+      </Suspense>
+    );
+  }
+  if (active === "tickets") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <SupportTicketsTab
+          onBack={goMain}
+          onOpenTicket={(issueNumber) => {
+            setSupportInitialIssue(issueNumber);
+            setActive("support");
+          }}
+          {...accountSlots}
+        />
       </Suspense>
     );
   }
@@ -107,7 +130,10 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
         <div className="space-y-4 max-w-lg mx-auto">
           <SettingsCard padding="none">
             <button
-              onClick={() => setActive("support")}
+              onClick={() => {
+                setSupportInitialIssue(null);
+                setActive("support");
+              }}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
               <div className="flex items-center gap-3">
@@ -115,6 +141,22 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
                   <MessageCircle size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.supportChat")}</span>
+              </div>
+              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+            </button>
+
+            {/* 570b: Meine Anliegen — Liste der eigenen Support-Fäden, direkt nach dem
+                Support-Chat. Gebaut allein aus den lokal gemerkten Anliegen-Referenzen
+                (kein Server-Verzeichnis, Anonymität). Antippen öffnet den Faden. */}
+            <button
+              onClick={() => setActive("tickets")}
+              className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+            >
+              <div className="flex items-center gap-3">
+                <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400">
+                  <Inbox size={20} aria-hidden="true" />
+                </div>
+                <span className="font-medium">{t("help.myTickets")}</span>
               </div>
               <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
             </button>
