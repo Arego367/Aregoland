@@ -16,8 +16,8 @@
  *   • LOKAL: alles bleibt im localStorage des Geräts, nichts geht von allein an
  *     einen Server (passt zur Server-speichert-nichts-Regel).
  *   • STANDARDMÄSSIG AUS: erst wenn der Nutzer die Sonde bewusst einschaltet, wird
- *     überhaupt etwas mitgeschrieben. Bei Kind-Konten schaltet der Verwalter
- *     (guardian-settings 'diagnostics' → {@link setProbeEnabled}).
+ *     überhaupt etwas mitgeschrieben. 569a: jeder Nutzer schaltet selbst, auch
+ *     Kind-Konten — die Sonden enthalten keinerlei Info über das Kind.
  *   • MANUELLES TEILEN: der Nutzer liest den Text und kopiert/teilt ihn SELBST.
  *     Kein Auto-Senden, kein Auto-Anhängen.
  *   • KEIN INHALT: nur technische Phasen/Zustände, niemals Gesprächsinhalte;
@@ -57,8 +57,6 @@ interface DiagEntry {
 }
 
 const MAX_ENTRIES = 240;
-/** UI-Event: irgendeine Sonde wurde ein-/ausgeschaltet (hält die Karten live). */
-export const DIAG_PROBE_EVENT = "aregoland-diag-probe-changed";
 
 const storageKey = (id: ProbeId) => `aregoland_diag_${id}`;
 const enabledKey = (id: ProbeId) => `aregoland_diag_${id}_enabled`;
@@ -115,19 +113,13 @@ export function isProbeEnabled(id: ProbeId): boolean {
 
 /**
  * Opt-in-Schalter einer Sonde setzen. Steuert nur, OB aufgezeichnet wird — geteilt
- * wird weiterhin nur manuell. Bei Kind-Konten ruft der Verwalter-Kanal dies auf
- * (guardian-settings 'diagnostics'); das UI-Event hält die Karten live.
+ * wird weiterhin nur manuell. 569a: jeder Nutzer (auch Kind-Konten) schaltet selbst.
  */
 export function setProbeEnabled(id: ProbeId, on: boolean): void {
   try {
     localStorage.setItem(enabledKey(id), on ? "true" : "false");
   } catch {
     /* Speicher gesperrt — Schalter ist best-effort, Default bleibt AUS. */
-  }
-  try {
-    window.dispatchEvent(new CustomEvent(DIAG_PROBE_EVENT, { detail: { id } }));
-  } catch {
-    /* kein window (SSR/Test) — egal */
   }
 }
 

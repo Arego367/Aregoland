@@ -13,8 +13,6 @@ import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk } from "@/app/auth/fsk";
 import { saveGuardianQuietHours, type QuietHoursSettings } from "@/app/lib/quiet-hours";
-import { setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
-import { DIAG_PROBES, setProbeEnabled } from "@/app/lib/diagnostics";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -54,8 +52,8 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "visible_spaces",
   "fsk",
   "room_likes",
-  "call_diagnostics",
-  "diagnostics",
+  // 569a: 'call_diagnostics'/'diagnostics' entfernt — das Kind schaltet die
+  // Diagnose auf seinem eigenen Gerät selbst, der Verwalter steuert sie nicht.
 ];
 
 /**
@@ -134,24 +132,8 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
         return true;
       }
-      case "call_diagnostics": {
-        // 564a: Anruf-Diagnose ist standardmäßig AUS. Bei Kind-Konten schaltet der
-        // Verwalter sie bewusst frei ("true") oder wieder zu. setCallDiagnosticsEnabled
-        // schreibt denselben Schlüssel, den die App liest (isCallDiagnosticsEnabled),
-        // und feuert das UI-Event (CALL_DIAG_ENABLED_EVENT) für die Diagnose-Karte.
-        const enabled = (payload ?? "").trim() === "true";
-        setCallDiagnosticsEnabled(enabled);
-        return true;
-      }
-      case "diagnostics": {
-        // 564b: Die weiteren Diagnose-Sonden (Verbindung, Push, Geräte-Abgleich)
-        // sind standardmäßig AUS. Bei Kind-Konten schaltet der Verwalter sie
-        // bewusst gemeinsam frei ("true") oder wieder zu — ein Schalter für die
-        // ganze Welle. Geteilt wird der Text weiterhin nur manuell am Kind-Gerät.
-        const enabled = (payload ?? "").trim() === "true";
-        for (const probe of DIAG_PROBES) setProbeEnabled(probe, enabled);
-        return true;
-      }
+      // 569a: case "call_diagnostics"/"diagnostics" entfernt — das Kind schaltet
+      // die Diagnose auf seinem eigenen Gerät selbst (kein Verwalter-Zwang).
       default:
         return false;
     }
@@ -205,10 +187,6 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat deine Altersfreigabe (FSK) angepasst.";
     case "room_likes":
       return "Dein Verwalter hat die Gefällt-mir-Knöpfe im Haus angepasst.";
-    case "call_diagnostics":
-      return "Dein Verwalter hat die Anruf-Diagnose angepasst.";
-    case "diagnostics":
-      return "Dein Verwalter hat die Diagnose angepasst.";
     default:
       return "Dein Verwalter hat eine Einstellung geändert.";
   }

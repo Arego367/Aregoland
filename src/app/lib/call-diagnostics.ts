@@ -38,12 +38,10 @@ const STORAGE_KEY = "aregoland_call_diag";
 // Zeilen davor (kein nativer Lösch-Befehl nötig → keine Tauri-Befehl-/ACL-Plumbing).
 const CLEARED_AT_KEY = "aregoland_call_diag_cleared_at";
 // 564a: Opt-in-Schalter. Die Diagnose ist standardmäßig AUS — erst wenn der Nutzer
-// sie bewusst einschaltet (bei Kind-Konten der Verwalter über den Verwalter-Kanal,
-// guardian-settings 'call_diagnostics'), wird überhaupt etwas mitgeschrieben. Aras'
-// Linie für JEDE Diagnose-Sonde: lokal, standardmäßig aus, manuelles Teilen.
+// sie bewusst einschaltet, wird überhaupt etwas mitgeschrieben (569a: jeder Nutzer
+// schaltet selbst, auch Kind-Konten). Aras' Linie für JEDE Diagnose-Sonde: lokal,
+// standardmäßig aus, manuelles Teilen.
 const ENABLED_KEY = "aregoland_call_diag_enabled";
-/** UI-Event: der Opt-in-Schalter hat sich geändert (hält die Karte live). */
-export const CALL_DIAG_ENABLED_EVENT = "aregoland-call-diag-changed";
 const MAX_ENTRIES = 240;
 // Markiert eine aus der nativen Hülle stammende Zeile (vs. Web-Phase).
 const NATIVE_PREFIX = "［nativ］";
@@ -119,9 +117,6 @@ export function setCallDiagnosticsEnabled(on: boolean): void {
   } catch {
     /* Speicher gesperrt — Schalter ist best-effort, Default bleibt AUS. */
   }
-  try {
-    window.dispatchEvent(new Event(CALL_DIAG_ENABLED_EVENT));
-  } catch { /* kein window (SSR/Test) — egal */ }
 }
 
 /** Kürzt eine opake Raum-/Geräte-ID auf einen lesbaren Anfang. */

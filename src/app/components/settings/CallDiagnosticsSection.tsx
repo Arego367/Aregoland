@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Activity, Copy, Share2, Trash2, Info, Check, RefreshCw } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
@@ -6,21 +6,20 @@ import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
-import { isChildAccount } from "@/app/lib/child-lock";
 import {
   getCallDiagnosticsText,
   clearCallDiagnostics,
   callDiagnosticsCount,
   isCallDiagnosticsEnabled,
   setCallDiagnosticsEnabled,
-  CALL_DIAG_ENABLED_EVENT,
 } from "@/app/lib/call-diagnostics";
 
 /**
  * 558k — Anruf-Diagnose-Karte (Struktur A). Zeigt den geräte-lokalen Mitschnitt
  * des letzten Anruf-Ablaufs und lässt ihn teilen/kopieren, damit wir sehen, an
  * welcher Stelle ein Anruf am echten Gerät hängt. Bleibt REIN LOKAL — der Text
- * wird nur auf Knopfdruck vom Nutzer selbst geteilt (eiserne Regel).
+ * wird nur auf Knopfdruck vom Nutzer selbst geteilt (eiserne Regel). 569a: jeder
+ * Nutzer schaltet selbst, auch Kind-Konten (kein Verwalter-Zwang).
  */
 export default function CallDiagnosticsSection({
   isOpen,
@@ -38,18 +37,8 @@ export default function CallDiagnosticsSection({
   const [text, setText] = useState<string>(() => getCallDiagnosticsText());
   const [count, setCount] = useState<number>(() => callDiagnosticsCount());
   const [copied, setCopied] = useState(false);
-  // 564a: Opt-in-Schalter. Standard AUS. Bei Kind-Konten schaltet der Verwalter —
-  // das Kind sieht den Schalter, kann ihn aber nicht selbst umlegen (read-only).
+  // 564a: Opt-in-Schalter. Standard AUS. 569a: jeder schaltet selbst, auch Kind-Konten.
   const [enabled, setEnabled] = useState<boolean>(() => isCallDiagnosticsEnabled());
-  const childManaged = isChildAccount();
-
-  // Schalter live halten — auch wenn der Verwalter ihn aus der Ferne umlegt
-  // (guardian-settings 'call_diagnostics' feuert dasselbe Event).
-  useEffect(() => {
-    const sync = () => setEnabled(isCallDiagnosticsEnabled());
-    window.addEventListener(CALL_DIAG_ENABLED_EVENT, sync);
-    return () => window.removeEventListener(CALL_DIAG_ENABLED_EVENT, sync);
-  }, []);
 
   const toggleEnabled = useCallback((next: boolean) => {
     setCallDiagnosticsEnabled(next);
@@ -109,20 +98,16 @@ export default function CallDiagnosticsSection({
           {t("settings.callDiagnostics.privacyHint")}
         </NoticeBox>
 
-        {/* 564a: Opt-in-Schalter — standardmäßig AUS. Bei Kind-Konten gesperrt
-            (read-only), der Verwalter schaltet über den Verwalter-Kanal. */}
+        {/* 564a: Opt-in-Schalter — standardmäßig AUS. 569a: jeder schaltet selbst. */}
         <SettingRow
           title={t("settings.callDiagnostics.enableTitle")}
           description={
-            childManaged
-              ? t("settings.callDiagnostics.enableChildHint")
-              : enabled
-                ? t("settings.callDiagnostics.enableOn")
-                : t("settings.callDiagnostics.enableOff")
+            enabled
+              ? t("settings.callDiagnostics.enableOn")
+              : t("settings.callDiagnostics.enableOff")
           }
           checked={enabled}
           onChange={toggleEnabled}
-          disabled={childManaged}
         />
 
         {!enabled && (

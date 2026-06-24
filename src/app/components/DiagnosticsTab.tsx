@@ -5,7 +5,6 @@ import AppHeader from "./AppHeader";
 import NoticeBox from "./NoticeBox";
 import CallDiagnosticsSection from "./settings/CallDiagnosticsSection";
 import ProbeSection from "./settings/ProbeSection";
-import { isChildAccount } from "@/app/lib/child-lock";
 import { snapshotPushState } from "@/app/lib/diagnostics";
 
 /**
@@ -14,8 +13,9 @@ import { snapshotPushState } from "@/app/lib/diagnostics";
  * Grundlage plus die neue Welle (Verbindung, Push-Zustellung, Geräte-Abgleich).
  *
  * Jede Sonde folgt streng demselben Modell (Deckblatt 564): lokal, standardmäßig
- * AUS, manuelles Teilen, kein Inhalt, kein Auto-Upload, keine Schnappschüsse. Bei
- * Kind-Konten sind die Schalter gesperrt; der Verwalter schaltet aus der Ferne.
+ * AUS, manuelles Teilen, kein Inhalt, kein Auto-Upload, keine Schnappschüsse. 569a:
+ * Kein Verwalter-Zwang mehr — auch Kind-Konten schalten die Diagnose selbst; sie
+ * enthält keinerlei Info über das Kind, nur technische Geräte-/Verbindungs-Schritte.
  *
  * Struktur A: eine Kartenliste aus CollapsibleSection(variant="card"); je Sonde
  * eine Karte, immer nur eine offen (gemeinsamer Akkordeon-Zustand).
@@ -36,7 +36,6 @@ export default function DiagnosticsTab({
   const { t } = useTranslation();
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => setOpen((cur) => (cur === key ? null : key));
-  const childManaged = isChildAccount();
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -67,7 +66,6 @@ export default function DiagnosticsTab({
             tone="blue"
             isOpen={open === "connection"}
             onToggle={() => toggle("connection")}
-            childManaged={childManaged}
           />
 
           {/* Push-Zustellung — Weck-Ruf, Token-Registrierung, Berechtigung. */}
@@ -77,7 +75,6 @@ export default function DiagnosticsTab({
             tone="violet"
             isOpen={open === "push"}
             onToggle={() => toggle("push")}
-            childManaged={childManaged}
             onEnable={snapshotPushState}
           />
 
@@ -88,7 +85,6 @@ export default function DiagnosticsTab({
             tone="teal"
             isOpen={open === "sync"}
             onToggle={() => toggle("sync")}
-            childManaged={childManaged}
           />
         </div>
       </div>

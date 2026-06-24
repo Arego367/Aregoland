@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Copy, Share2, Trash2, Info, Check, RefreshCw, type LucideIcon } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
@@ -14,15 +14,14 @@ import {
   clearProbe,
   probeCount,
   getProbeText,
-  DIAG_PROBE_EVENT,
 } from "@/app/lib/diagnostics";
 
 /**
  * 564b — Generische Diagnose-Sonden-Karte (Struktur A). Eine Karte je Sonde:
  * Opt-in-Schalter (standardmäßig AUS), geräte-lokaler Mitschnitt, Teilen/Kopieren/
  * Leeren. Bleibt REIN LOKAL — der Text wird nur auf Knopfdruck vom Nutzer selbst
- * geteilt (eiserne Regel). Bei Kind-Konten ist der Schalter gesperrt; der Verwalter
- * schaltet über den Verwalter-Kanal (guardian-settings 'diagnostics').
+ * geteilt (eiserne Regel). 569a: Jeder Nutzer schaltet selbst, auch Kind-Konten —
+ * die Diagnose enthält keinerlei Info über das Kind, nur technische Schritte.
  *
  * Die Texte kommen aus i18n unter `settings.diagnostics.<id>.*` (Titel, Einleitung,
  * Schalter-Texte) und `settings.diagnostics.common.*` (Knöpfe, gemeinsame Hinweise).
@@ -33,7 +32,6 @@ export default function ProbeSection({
   tone,
   isOpen,
   onToggle,
-  childManaged,
   onEnable,
 }: {
   id: ProbeId;
@@ -41,8 +39,6 @@ export default function ProbeSection({
   tone: SectionTileTone;
   isOpen: boolean;
   onToggle: () => void;
-  /** Kind-Konto → Schalter read-only (Verwalter schaltet aus der Ferne). */
-  childManaged: boolean;
   /** Optionaler Einmal-Schnappschuss, der beim EINschalten geschrieben wird. */
   onEnable?: () => void;
 }) {
@@ -58,13 +54,6 @@ export default function ProbeSection({
   const [count, setCount] = useState<number>(() => probeCount(id));
   const [copied, setCopied] = useState(false);
   const [enabled, setEnabled] = useState<boolean>(() => isProbeEnabled(id));
-
-  // Schalter live halten — auch wenn der Verwalter ihn aus der Ferne umlegt.
-  useEffect(() => {
-    const sync = () => setEnabled(isProbeEnabled(id));
-    window.addEventListener(DIAG_PROBE_EVENT, sync);
-    return () => window.removeEventListener(DIAG_PROBE_EVENT, sync);
-  }, [id]);
 
   const refresh = useCallback(() => {
     setText(getProbeText(id, title));
@@ -129,19 +118,16 @@ export default function ProbeSection({
           {t("settings.diagnostics.common.privacyHint")}
         </NoticeBox>
 
-        {/* Opt-in-Schalter — standardmäßig AUS. Bei Kind-Konten gesperrt. */}
+        {/* Opt-in-Schalter — standardmäßig AUS. 569a: jeder schaltet selbst. */}
         <SettingRow
           title={t("settings.diagnostics.common.enableTitle")}
           description={
-            childManaged
-              ? t("settings.diagnostics.common.enableChildHint")
-              : enabled
-                ? t("settings.diagnostics.common.enableOn")
-                : t("settings.diagnostics.common.enableOff")
+            enabled
+              ? t("settings.diagnostics.common.enableOn")
+              : t("settings.diagnostics.common.enableOff")
           }
           checked={enabled}
           onChange={toggleEnabled}
-          disabled={childManaged}
         />
 
         {!enabled && (
