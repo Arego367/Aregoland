@@ -50,6 +50,21 @@ git reset --hard origin/main
 ./restart-frontend.sh   # bzw. ./start.sh bei manual deploy
 ```
 
+> ⚠️ **NIE `git clean -fdx` auf dem Server.** Das `-x` löscht ALLE git-ignorierten
+> Dateien — und genau die sind auf dem Server unersetzlich und liegen NICHT in Forgejo:
+> `.env` (alle Zugangsschlüssel), `secrets/` (inkl. `fcm-service-account.json`),
+> `signaling-server/data/` (laufende Signaling-Daten) sowie `dist/` `dist-dev/` `dist-app/`
+> (die gebauten App-Dateien → ohne sie liefert Nginx 404).
+> Dieser Befehl hat in 568t am 2026-06-24 den kompletten Ausfall (Aufgabe 572) verursacht.
+>
+> Zum Aufräumen entweder **`git clean -fd`** (ohne `-x`, lässt ignorierte Dateien in Ruhe)
+> oder mit ausdrücklichen Ausnahmen:
+> ```bash
+> git clean -fdx -e .env -e secrets -e 'dist*' -e signaling-server/data
+> ```
+> `git reset --hard origin/main` allein ist verlustfrei (setzt nur getrackte Dateien
+> auf den Remote-Stand) — die Gefahr steckt einzig im `-x` von `git clean`.
+
 ### Deploy-Skript auf dem Server (restart-frontend.sh)
 
 Das Skript nutzt `$SCRIPT_DIR` für portable Pfade. Ablauf:
@@ -97,7 +112,8 @@ systemctl list-timers signaling-restart    # Nächste Ausführung
 ```bash
 ssh root@46.225.115.51
 cd /root/Aregoland && git log -1          # Welcher Commit läuft?
-git fetch origin main && git reset --hard origin/main  # Code aktuell?
+git fetch origin main && git reset --hard origin/main  # Code aktuell? (verlustfrei)
+# ⚠️ NIE `git clean -fdx` — das -x löscht .env, secrets/, signaling-server/data, dist*/ (→ 404). Siehe Warnung oben.
 pnpm install && pnpm build                # Neu bauen
 ls -la dist/assets/index-*.js             # dist/ aktuell? (Datum prüfen)
 systemctl status aregoland-vite               # Vite Dev-Server aus?
