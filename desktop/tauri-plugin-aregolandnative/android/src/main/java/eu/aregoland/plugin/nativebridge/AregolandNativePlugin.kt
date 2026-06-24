@@ -703,6 +703,11 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // ensureStarted statt start: laeuft der Dienst schon (eingehender Video-Anruf ueber
         // acceptCall mit Kamera-Typ), NICHT auf nur-Mikrofon herabstufen.
         CallForegroundService.ensureStarted(activity.applicationContext)
+        // 568: native Diagnose — Erfolgssignal: die WebView meldet ihren Anruf-Screen
+        // sichtbar, die „Verbindung wird aufgebaut"-Abdeckung weicht. Fehlt diese Zeile am
+        // Sperrbildschirm, hat die WebView den Anruf zwar bekommen, aber nie aufgebaut/
+        // gerendert (WebRTC hing) — der Kern von „kann nicht annehmen".
+        CallDiagStore.log(activity.applicationContext, "webview:call-screen-visible", "lock=$callOverLockscreen")
         activity.runOnUiThread { if (callOverLockscreen) removeLockCallOverlayView() }
         invoke.resolve()
     }
@@ -717,6 +722,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // freigeben). MUSS hier stehen, weil relockAfterCall fuer Nicht-Sperrbildschirm-
         // Anrufe frueh zurueckkehrt und den Stop sonst nie erreichte.
         CallForegroundService.stop(activity.applicationContext)
+        // 568: native Diagnose — die WebView meldet den Anruf beendet (Auflegen/Fehler).
+        CallDiagStore.log(activity.applicationContext, "webview:call-ended", "lock=$callOverLockscreen")
         activity.runOnUiThread { relockAfterCall() }
         invoke.resolve()
     }
@@ -942,6 +949,16 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * Anruf laeuft ueber dem Sperrbildschirm (acceptFromLock).
      */
     private fun showLockCallOverlay(room: String, callType: String, autoAccept: Boolean) {
+        // 568: native Diagnose — das Anruf-Deckblatt über dem Sperrbildschirm wird
+        // aufgebaut. Erscheint diese Zeile NICHT, blieb der Anruf hinter dem Keyguard
+        // unsichtbar (Wake/ShowWhenLocked-Pfad nie erreicht); erscheint sie, war der
+        // native Sperrbildschirm-Weg aktiv. auto=true → direkt aus der Benachrichtigung
+        // „Annehmen", auto=false → der Nutzer muss am Deckblatt tippen.
+        CallDiagStore.log(
+            activity.applicationContext,
+            "lock:overlay-shown",
+            "room=${CallDiagStore.shortId(room)} type=$callType autoAccept=$autoAccept",
+        )
         val container = rootContainer() ?: return
         if (lockCallOverlay == null) {
             val overlay = buildLockCallOverlay(room, callType)
@@ -1044,7 +1061,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         val cover = buildConnectingCover()
         lockCallOverlay = cover
         container.addView(cover)
-        val timeout = Runnable { relockAfterCall() }
+        val timeout = Runnable {
+            // 568: native Diagnose — die „Verbindung wird aufgebaut"-Abdeckung lief 45s
+            // ab, OHNE dass die WebView je „webview:call-screen-visible" meldete: der Anruf
+            // wurde am Sperrbildschirm angenommen, kam aber nie zustande.
+            CallDiagStore.log(activity.applicationContext, "lock:connect-timeout (45s)", null)
+            relockAfterCall()
+        }
         lockCallTimeout = timeout
         mainHandler.postDelayed(timeout, 45_000L)
     }

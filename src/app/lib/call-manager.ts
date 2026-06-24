@@ -37,6 +37,7 @@
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
+import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -153,6 +154,20 @@ export class CallManager {
     );
   }
 
+  /**
+   * 568 — Echo-Pre-Arm. Schaltet die native Ton-Route der Android-Hülle schon VOR dem
+   * getUserMedia in den Telefonat-Modus (MODE_IN_COMMUNICATION, Ohr-Hörer), damit die
+   * Hardware-Echo-Cancellation den Mikrofon-Aufnahme-Pfad von Anfang an bindet. Vorher
+   * setzte erst CallOverlay den Modus beim Übergang auf 'active' — also NACH der Aufnahme;
+   * der Filter griff zu spät und der Nutzer hörte sich selbst (nur am Handy, das als
+   * einziges nativ umschaltet). CallOverlay verfeinert später auf die echte Hörer/
+   * Lautsprecher-Wahl, cleanup() gibt die Route wieder frei. No-Op auf Web/Desktop
+   * (nativeSetCallAudioMode prüft die Hülle selbst).
+   */
+  private preArmCallAudio(): void {
+    nativeSetCallAudioMode(true, false);
+  }
+
   // ── Ausgehender Anruf ─────────────────────────────────────────────────
 
   /**
@@ -174,6 +189,11 @@ export class CallManager {
     this.setState('ringing');
 
     try {
+      // 568 — Echo-Pre-Arm: native Ton-Route VOR getUserMedia in den Telefonat-Modus
+      // schalten, damit die Hardware-Echo-Cancellation den Mikrofon-Pfad ab der Aufnahme
+      // bindet (s. preArmCallAudio).
+      this.preArmCallAudio();
+
       // 1. Media anfordern
       logCallDiag('getUserMedia anfordern (Anrufer)');
       const { stream, cameraUnavailable } = await this.media.acquire(type);
@@ -336,6 +356,12 @@ export class CallManager {
     this.cameraUnavailable = false;
 
     try {
+      // 568 — Echo-Pre-Arm (Angerufener): native Ton-Route VOR getUserMedia in den
+      // Telefonat-Modus schalten (s. preArmCallAudio). Genau hier saß das gemeldete Echo:
+      // der Angerufene nimmt an, getUserMedia lief aber im Normal-Modus → keine Hardware-
+      // Echo-Cancellation, er hörte sich selbst.
+      this.preArmCallAudio();
+
       // 1. Media anfordern
       logCallDiag('getUserMedia anfordern (Angerufener)');
       const { stream, cameraUnavailable } = await this.media.acquire(this.type);
@@ -721,6 +747,10 @@ export class CallManager {
     this.offerSignal = null;
     this.clearOutgoing();
     this.isCaller = false;
+    // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
+    // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt
+    // (CallOverlay tut dasselbe beim Unmount — idempotent). No-Op auf Web/Desktop.
+    nativeSetCallAudioMode(false, false);
     this.media.cleanup();
     this.pc?.close();
     this.pc = null;
