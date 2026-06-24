@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Lock, Fingerprint, KeyRound, Check, AlertCircle } from "lucide-react";
+import { Lock, Fingerprint, KeyRound, Check, AlertCircle, Timer } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
 import { loadIdentity } from "@/app/auth/identity";
@@ -14,12 +14,18 @@ import {
   isPlatformAuthenticatorAvailable,
   isValidPinFormat,
   PIN_MIN_DIGITS,
+  getAutoLockSettings,
+  setAutoLockSettings,
+  AUTO_LOCK_MIN_IDLE_MS,
+  AUTO_LOCK_MAX_IDLE_MS,
+  type AutoLockSettings,
 } from "@/app/auth/app-lock";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import DurationInput from "../DurationInput";
 
 /**
  * App-Sperre-Einstellungen (Aufgabe 1258 Sub c).
@@ -59,8 +65,16 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
   const [bioError, setBioError] = useState<string | null>(null);
   const [bioBusy, setBioBusy] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [auto, setAuto] = useState<AutoLockSettings>(() => getAutoLockSettings());
 
   const webAuthnSupported = canUseBiometric();
+  // Auto-Sperre wirkt nur, wenn überhaupt ein Faktor (PIN/Biometrie) aktiv ist.
+  const lockConfigured = bioOn || pinOn;
+
+  const updateAuto = (next: AutoLockSettings) => {
+    setAuto(next);
+    setAutoLockSettings(next);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -227,6 +241,58 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
             title="App mit PIN sperren"
             checked={pinOn}
             onChange={() => togglePin()}
+          />
+        </div>
+      </CollapsibleSection>
+
+      {/* Automatische Sperre (574d Schalter 3) */}
+      <CollapsibleSection
+        variant="card"
+        title="Automatische Sperre"
+        leading={<SectionTile icon={Timer} tone="violet" />}
+        isOpen={openSection === "appLockAuto"}
+        onToggle={() => onToggle("appLockAuto")}
+      >
+        <div className="p-3 space-y-3">
+          <p className="text-xs text-fg-muted">
+            Sperrt die App von selbst wieder — nach einer Zeit ohne Nutzung oder
+            sobald du sie in den Hintergrund schiebst. Greift nur, wenn oben
+            Biometrie oder PIN eingeschaltet ist.
+          </p>
+          {!lockConfigured && (
+            <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
+              Schalte zuerst Biometrie oder eine PIN ein — sonst gibt es nichts,
+              wonach automatisch gefragt werden könnte.
+            </NoticeBox>
+          )}
+          <SettingRow
+            title="Nach Inaktivität sperren"
+            description="Nach der eingestellten Zeit ohne Tippen oder Wischen fragt die App erneut."
+            checked={auto.idleEnabled}
+            onChange={(next) => updateAuto({ ...auto, idleEnabled: next })}
+            disabled={!lockConfigured}
+          />
+          {auto.idleEnabled && lockConfigured && (
+            <div className="ps-1">
+              <label className="block text-xs text-fg-muted mb-1" htmlFor="autoLockIdle">
+                Zeit ohne Nutzung
+              </label>
+              <DurationInput
+                id="autoLockIdle"
+                ariaLabel="Zeit ohne Nutzung bis zur Sperre"
+                valueMs={auto.idleMs}
+                minMs={AUTO_LOCK_MIN_IDLE_MS}
+                maxMs={AUTO_LOCK_MAX_IDLE_MS}
+                onChange={(ms) => updateAuto({ ...auto, idleMs: ms })}
+              />
+            </div>
+          )}
+          <SettingRow
+            title="Im Hintergrund sofort sperren"
+            description="Sobald du die App verlässt, ist sie beim Zurückkommen gesperrt."
+            checked={auto.lockOnBackground}
+            onChange={(next) => updateAuto({ ...auto, lockOnBackground: next })}
+            disabled={!lockConfigured}
           />
         </div>
       </CollapsibleSection>

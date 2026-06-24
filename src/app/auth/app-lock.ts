@@ -265,3 +265,58 @@ export async function verifyBiometric(): Promise<boolean> {
 }
 
 export const PIN_MIN_DIGITS = PIN_MIN_LENGTH;
+
+// ── Auto-Sperre (Aufgabe 574d, Schalter 3) ──────────────────────────────────
+//
+// Die Cold-Start-Sperre oben ist nur eine Hürde beim App-Start. Die Auto-Sperre
+// fragt zusätzlich wieder nach — nach einer Zeit ohne Nutzung und/oder beim
+// Wechsel in den Hintergrund. Wirkt nur, wenn überhaupt eine App-Sperre
+// (PIN/Biometrie) aktiv ist (das prüft `useAutoLock` zur Laufzeit). Rein lokal,
+// eigener Speicher-Schlüssel, damit das Sperr-Schema (oben) unberührt bleibt.
+
+const AUTO_LOCK_KEY = "aregoland_app_lock_auto";
+const DEFAULT_IDLE_MS = 5 * 60_000;
+
+/** Kleinstes erlaubtes Inaktivitäts-Fenster (1 Minute). */
+export const AUTO_LOCK_MIN_IDLE_MS = 60_000;
+/** Größtes sinnvolles Inaktivitäts-Fenster (30 Tage) — begrenzt auch korrupte Werte. */
+export const AUTO_LOCK_MAX_IDLE_MS = 30 * 86_400_000;
+
+export interface AutoLockSettings {
+  /** Nach Inaktivität automatisch sperren. */
+  idleEnabled: boolean;
+  /** Inaktivitäts-Fenster in Millisekunden. */
+  idleMs: number;
+  /** Beim Wechsel in den Hintergrund sofort sperren. */
+  lockOnBackground: boolean;
+}
+
+const AUTO_LOCK_DEFAULTS: AutoLockSettings = {
+  idleEnabled: false,
+  idleMs: DEFAULT_IDLE_MS,
+  lockOnBackground: false,
+};
+
+export function getAutoLockSettings(): AutoLockSettings {
+  try {
+    const raw = localStorage.getItem(AUTO_LOCK_KEY);
+    if (!raw) return { ...AUTO_LOCK_DEFAULTS };
+    const parsed = JSON.parse(raw) as Partial<AutoLockSettings>;
+    return {
+      idleEnabled: !!parsed.idleEnabled,
+      idleMs:
+        typeof parsed.idleMs === "number" &&
+        parsed.idleMs >= AUTO_LOCK_MIN_IDLE_MS &&
+        parsed.idleMs <= AUTO_LOCK_MAX_IDLE_MS
+          ? parsed.idleMs
+          : DEFAULT_IDLE_MS,
+      lockOnBackground: !!parsed.lockOnBackground,
+    };
+  } catch {
+    return { ...AUTO_LOCK_DEFAULTS };
+  }
+}
+
+export function setAutoLockSettings(next: AutoLockSettings): void {
+  localStorage.setItem(AUTO_LOCK_KEY, JSON.stringify(next));
+}

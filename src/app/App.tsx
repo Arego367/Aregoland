@@ -125,6 +125,7 @@ import { addGroupInvitePending } from "@/app/lib/group-invite-pending";
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
+import { useAutoLock } from "@/app/hooks/use-auto-lock";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
@@ -1491,6 +1492,10 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
+
+  // 574d Schalter 3: Auto-Sperre nach Inaktivität / im Hintergrund. Greift nur,
+  // wenn eine App-Sperre (PIN/Biometrie) aktiv ist — rein lokal, kein Server.
+  useAutoLock({ locked: appLocked, onLock: () => setAppLocked(true) });
 
   // ── Kalender/Aufgaben-Sync-Outbox (CalendarScreen → P2P) ──────────────────
   useCalendarSyncOutbox({ identity, manager });
