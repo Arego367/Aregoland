@@ -31,7 +31,11 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
-import { isCallDiagnosticsEnabled, getCallDiagnosticsText } from "@/app/lib/call-diagnostics";
+import {
+  isCallDiagnosticsEnabled,
+  getCallDiagnosticsText,
+  clearCallDiagnostics,
+} from "@/app/lib/call-diagnostics";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -160,6 +164,20 @@ export function clearProbe(id: ProbeId): void {
 /** Anzahl gespeicherter Ereignisse (für die UI: „leer" vs. „X Einträge"). */
 export function probeCount(id: ProbeId): number {
   return getBuffer(id).length;
+}
+
+/**
+ * 569b — ALLE Diagnose-Mitschriebe auf einen Schlag leeren: jede Sonde plus die
+ * Anruf-Diagnose. Aufgerufen NUR nach erfolgreichem Senden des Diagnose-Anhangs an
+ * den Support (SpacesScreen) — der Mitschrieb hat dann seinen Zweck erfüllt, passt
+ * zur Datensparsamkeit. Schlägt das Senden fehl, wird das hier NICHT gerufen, damit
+ * der Nutzer erneut senden kann. Das bloße Kopieren/Teilen einer einzelnen Karte
+ * löst dies ebenfalls nicht aus. Der manuelle „Leeren"-Knopf je Karte bleibt davon
+ * unberührt ({@link clearProbe}).
+ */
+export function clearAllDiagnostics(): void {
+  for (const id of DIAG_PROBES) clearProbe(id);
+  clearCallDiagnostics();
 }
 
 function two(n: number): string {

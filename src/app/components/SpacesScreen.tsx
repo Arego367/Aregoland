@@ -60,7 +60,7 @@ import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
-import { buildSupportDiagnostics, SUPPORT_DIAG_MARKER, buildTechInfoBlock, TECH_INFO_MARKER, getTechInfo, type ProbeId } from "@/app/lib/diagnostics";
+import { buildSupportDiagnostics, SUPPORT_DIAG_MARKER, buildTechInfoBlock, TECH_INFO_MARKER, getTechInfo, clearAllDiagnostics, type ProbeId } from "@/app/lib/diagnostics";
 import QRCodeSvg from "react-qr-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -1533,6 +1533,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [supportHintDismissed, setSupportHintDismissed] = useState<boolean>(() => localStorage.getItem(SUPPORT_HINT_DISMISSED_KEY) === '1');
   const [supportResult, setSupportResult] = useState<
     | { kind: 'error'; text: string }
+    | { kind: 'success'; text: string }
     | null
   >(null);
   const supportFileInputRef = useRef<HTMLInputElement>(null);
@@ -1634,6 +1635,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSupportResult(null);
     const text = trimmed || '(nur Screenshot)';
     const filesSnapshot = supportPendingFiles;
+    // 569b: Wurde der Diagnose-Anhang (565b) mitgeschickt? Dann nach BESTÄTIGTEM
+    // Versand alle Sonden-Mitschriebe auf einen Schlag löschen (Datensparsamkeit).
+    // Marker statt eigenes Flag, damit es auch greift, wenn der Block beim Tippen
+    // wieder bearbeitet wurde — entscheidend ist, was wirklich gesendet wird.
+    const sentDiagnostics = text.includes(SUPPORT_DIAG_MARKER);
     // Eingabe NICHT vorab leeren: bei Lese-/Sende-Fehler (429, Netz, Screenshot)
     // bleibt der getippte Text erhalten, sonst muss das Kind alles neu schreiben.
     // Geleert wird erst nach bestätigtem Versand (res.ok).
@@ -1692,8 +1698,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           text: `${trimmed}${shotNote}`.trim() || '📎',
           ts: new Date().toISOString(),
         };
+        let persisted = false;
         if (activeTicket) {
           persistSupportTicket({ ...activeTicket, messages: [...activeTicket.messages, meMsg] });
+          persisted = true;
         } else if (Number.isInteger(data.issue_number) && data.issue_number > 0) {
           persistSupportTicket({
             issueNumber: data.issue_number,
@@ -1702,10 +1710,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             messages: [meMsg],
             lastTeamId: 0,
           });
+          persisted = true;
         } else {
           // Server-Antwort ohne brauchbare Ticket-Nummer: Nachricht ist raus, aber
           // wir können kein Ticket zum Antworten-Abrufen anlegen → Hinweis.
           setSupportResult({ kind: 'error', text: t('spaces.officialSupportErrSend') });
+        }
+        // 569b: Erst NACH bestätigtem, sauberem Versand (Ticket steht) die Mitschriebe
+        // löschen und kurz bestätigen. Beim Ticket-losen Fehlerzweig oben bleibt alles
+        // erhalten, damit der Nutzer erneut senden kann.
+        if (persisted && sentDiagnostics) {
+          clearAllDiagnostics();
+          setSupportResult({ kind: 'success', text: t('spaces.officialSupportDiagCleared') });
         }
       } else if (res.status === 429) {
         setSupportResult({ kind: 'error', text: t('spaces.officialSupportErrRate') });
@@ -5830,6 +5846,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div
                   role="alert"
                   className="bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2.5 text-xs text-red-200/90 leading-relaxed"
+                >
+                  {supportResult.text}
+                </div>
+              )}
+
+              {/* 569b: Bestätigung nach „gesendet und gelöscht" */}
+              {supportResult?.kind === 'success' && (
+                <div
+                  role="status"
+                  className="bg-green-500/10 border border-green-500/30 rounded-xl px-3 py-2.5 text-xs text-green-200/90 leading-relaxed"
                 >
                   {supportResult.text}
                 </div>

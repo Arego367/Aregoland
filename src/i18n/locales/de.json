@@ -2912,6 +2912,7 @@
     "officialSupportAttachDiagTitle": "Eingeschaltete Diagnosen an die Nachricht anhängen (ohne persönliche Kennungen)",
     "officialSupportDiagNone": "Keine Diagnose eingeschaltet. Schalte unter Hilfe → Diagnose die passende Sonde ein, dann kannst du sie hier anhängen.",
     "officialSupportAttachNone": "Nichts zum Anhängen: keine Diagnose eingeschaltet (Hilfe → Diagnose) und „Technische Infos beilegen“ ist aus.",
+    "officialSupportDiagCleared": "Diagnose gesendet und gelöscht. Die Mitschriebe haben ihren Zweck erfüllt und wurden vom Gerät entfernt.",
     "officialSupportTechInfoToggle": "Technische Infos beilegen",
     "officialSupportTechInfoDesc": "Standardmäßig aus. Hilft uns beim Eingrenzen von Fehlern. Keine persönliche Kennung, keine Geräte-Nummer, keine IP-Adresse.",
     "officialSupportTechInfoOs": "Betriebssystem",
