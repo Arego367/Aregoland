@@ -1,13 +1,16 @@
 import { useState } from "react";
 import {
-  Newspaper, Heart, MessageCircle, Globe, ChevronRight,
+  Newspaper, Heart, Globe, ChevronRight,
   Clock, ArrowLeft, Info, Shield, Download,
 } from "lucide-react";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { DownloadPanel } from "./DownloadPanel";
 
-type Tab = "overview" | "news" | "about" | "download" | "support" | "privacy";
+// 570a: Der Support-Chat ist in die App-Hilfe herausgelöst (Hilfe → Support-Chat).
+// Die öffentliche Webseite ist reines Schaufenster (News, Download, Über, World,
+// Datenschutz) und braucht keinen Support-Eintrag.
+type Tab = "overview" | "news" | "about" | "download" | "privacy";
 
 const TILES = [
   {
@@ -33,14 +36,6 @@ const TILES = [
     desc: "Hintergrund & Unterstützung",
   },
   {
-    id: "support" as const,
-    icon: MessageCircle,
-    gradient: "from-blue-600 to-cyan-500",
-    label: "Support",
-    desc: "Kommt irgendwann",
-    activity: "In Planung",
-  },
-  {
     id: "world" as const,
     icon: Globe,
     gradient: "from-cyan-600 to-teal-500",
@@ -64,7 +59,6 @@ const TAB_LABEL: Record<Tab, string> = {
   news: "Neuigkeiten",
   about: "Über",
   download: "Download",
-  support: "Support",
   privacy: "Datenschutz",
 };
 
@@ -121,7 +115,7 @@ export default function PublicOfficialSpace() {
             <div className="space-y-4">
               <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
                 <p className="text-sm text-gray-300 leading-relaxed">
-                  Das offizielle Haus für Neuigkeiten und Support.
+                  Das offizielle Haus für Neuigkeiten rund um Aregoland.
                 </p>
               </div>
               <div className="space-y-2">
@@ -234,22 +228,6 @@ export default function PublicOfficialSpace() {
 
           {/* Download */}
           {activeTab === "download" && <DownloadPanel />}
-
-          {/* Support — Platzhalter */}
-          {activeTab === "support" && (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <div className="w-16 h-16 rounded-full bg-blue-600/20 flex items-center justify-center mb-4">
-                <MessageCircle size={28} className="text-blue-400" aria-hidden="true" />
-              </div>
-              <h2 className="text-lg font-bold mb-2">Support-Chat</h2>
-              <p className="text-sm text-gray-400 leading-relaxed max-w-xs">
-                Kommt irgendwann.
-              </p>
-              <p className="text-xs text-gray-600 mt-3 max-w-xs leading-relaxed">
-                Der Support-Chat ist nur in der App verfügbar — er benötigt eine AL-ID um Spam zu verhindern.
-              </p>
-            </div>
-          )}
 
           {/* Datenschutz */}
           {activeTab === "privacy" && <PrivacyPolicy />}

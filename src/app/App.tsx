@@ -771,11 +771,6 @@ export default function App() {
     setCurrentScreen(screen);
   };
 
-  const openSupport = useCallback(() => {
-    setSpaceDeepLink({ spaceId: '__aregoland_official__', tab: 'support' });
-    setCurrentScreen('spaces');
-  }, []);
-
   const openHelp = () => navigateTo("help");
   const [pendingBedienungFile, setPendingBedienungFile] = useState<string | null>(null);
 
@@ -1695,7 +1690,7 @@ export default function App() {
       {currentScreen === "help" && (
         <HelpScreen
           onBack={() => setCurrentScreen(returnTo)}
-          onOpenSupport={openSupport}
+          identity={identity}
           initialBedienungFile={pendingBedienungFile}
           onInitialBedienungConsumed={() => setPendingBedienungFile(null)}
           onOpenProfile={() => navigateTo("profile")}

@@ -3,17 +3,19 @@ import { useTranslation } from "react-i18next";
 import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
+import type { UserIdentity } from "@/app/auth/identity";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
 const SecurityFaqTab = lazy(() => import("./SecurityFaqTab"));
 const EmergencyContactsTab = lazy(() => import("./EmergencyContactsTab"));
 const DiagnosticsTab = lazy(() => import("./DiagnosticsTab"));
+const SupportChatTab = lazy(() => import("./SupportChatTab"));
 
-type HelpSubmenu = "main" | "usage" | "securityFaq" | "emergency" | "diagnostics";
+type HelpSubmenu = "main" | "support" | "usage" | "securityFaq" | "emergency" | "diagnostics";
 
 interface HelpScreenProps {
   onBack: () => void;
-  onOpenSupport: () => void;
+  identity: UserIdentity | null;
   initialBedienungFile?: string | null;
   onInitialBedienungConsumed?: () => void;
   onOpenProfile: () => void;
@@ -21,7 +23,7 @@ interface HelpScreenProps {
   onOpenSettings: () => void;
 }
 
-export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile, onInitialBedienungConsumed, onOpenProfile, onOpenQRCode, onOpenSettings }: HelpScreenProps) {
+export default function HelpScreen({ onBack, identity, initialBedienungFile, onInitialBedienungConsumed, onOpenProfile, onOpenQRCode, onOpenSettings }: HelpScreenProps) {
   const [active, setActive] = useState<HelpSubmenu>(initialBedienungFile ? "usage" : "main");
   const { t } = useTranslation();
 
@@ -49,6 +51,13 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
     onOpenHelp: goMain,
   };
 
+  if (active === "support") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <SupportChatTab onBack={goMain} identity={identity} {...accountSlots} />
+      </Suspense>
+    );
+  }
   if (active === "usage") {
     return (
       <Suspense fallback={<TabLoading />}>
@@ -98,7 +107,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
         <div className="space-y-4 max-w-lg mx-auto">
           <SettingsCard padding="none">
             <button
-              onClick={onOpenSupport}
+              onClick={() => setActive("support")}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
               <div className="flex items-center gap-3">
