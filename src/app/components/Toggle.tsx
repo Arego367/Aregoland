@@ -71,12 +71,24 @@ export default function Toggle({
   className,
   ...rest
 }: ToggleProps) {
-  const classes = [
-    "relative w-11 h-6 rounded-full transition-colors shrink-0",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-    checked ? TRACK_ON : TRACK_OFF,
-    disabled ? "opacity-50 cursor-not-allowed" : "",
+  // EAA (Aufgabe 574o): Tap-Ziel ≥ 44×44 px. Der Button ist ein transparenter
+  // Trefferbereich (min 44×44), die sichtbare Spur bleibt 44×24 als inneres
+  // `<span>`. `-my-[10px]` zieht die zusätzliche Höhe aus dem Layout-Fluss, damit
+  // der Fußabdruck wie zuvor 24 px hoch bleibt (kein Verschieben bestehender Rows).
+  const wrapperClasses = [
+    "group inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-[10px] shrink-0",
+    "focus:outline-none",
+    disabled ? "cursor-not-allowed" : "",
     className ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const trackClasses = [
+    "relative w-11 h-6 rounded-full transition-colors shrink-0",
+    "group-focus-visible:ring-2 group-focus-visible:ring-accent",
+    checked ? TRACK_ON : TRACK_OFF,
+    disabled ? "opacity-50" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -90,13 +102,14 @@ export default function Toggle({
       onClick={() => {
         if (!disabled) onChange(!checked);
       }}
-      className={classes}
+      className={wrapperClasses}
       {...rest}
     >
-      <span
-        aria-hidden="true"
-        className={`${KNOB} ${checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"}`}
-      />
+      <span aria-hidden="true" className={trackClasses}>
+        <span
+          className={`${KNOB} ${checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"}`}
+        />
+      </span>
     </button>
   );
 }
