@@ -100,6 +100,20 @@ PLAYWRIGHT_TESTS=(
   tests/app-runtime.spec.ts
 )
 
+# ── Signaling-Server-Abhaengigkeiten sicherstellen ──────────────────────────
+# Die echten Zwei-Kontext-/Gruppen-Anruf-Tests (call-2ctx-e2e, group-call-seal)
+# starten den Signaling-Server als Host-Subprozess (node signaling-server/server.js)
+# — der braucht signaling-server/node_modules (ws, better-sqlite3). Diese liegen
+# NICHT in Forgejo (git-ignoriert). Wird der Host-Ordner mal geleert (z.B. ein
+# versehentliches `git clean -fdx`, Anlass 568t/572), schlaegt der Server-Start
+# mit ERR_MODULE_NOT_FOUND ('ws') fehl und das Gate bliebe dauerhaft rot, bis es
+# jemand von Hand bemerkt. Darum hier selbst-heilend nachinstallieren, falls die
+# Abhaengigkeiten fehlen. Vorhanden = Sekundenbruchteil (nur ein Datei-Check).
+if [ ! -d signaling-server/node_modules/ws ]; then
+  echo "→ signaling-server/node_modules fehlt — installiere (npm ci) ..."
+  ( cd signaling-server && npm ci )
+fi
+
 echo
 echo "── Phase 2: Browser-E2E (Playwright) ───────────────────────────────"
 npx playwright test "${PLAYWRIGHT_TESTS[@]}" --reporter=line
