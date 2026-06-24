@@ -128,6 +128,7 @@ import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useAutoLock } from "@/app/hooks/use-auto-lock";
 import { useSecurityGate } from "@/app/hooks/use-security-gate";
+import { useDeviceRevocationWatch } from "@/app/hooks/use-device-revocation-watch";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
@@ -1503,6 +1504,11 @@ export default function App() {
   // getrennt von der PIN/Biometrie-App-Sperre — sie hebt sich von selbst, sobald
   // die Bedingung wieder erfüllt ist (z.B. Internet zurück). Rein lokal.
   const securityGate = useSecurityGate();
+
+  // 574g Schalter 4: Wächter für die Geräte-Selbstlöschung. No-op solange der
+  // Schalter aus ist (Default); armiert holt er an „jetzt online"-Momenten das
+  // signierte Widerruf-Flag und löscht dieses Gerät bei gültigem Signal.
+  useDeviceRevocationWatch();
 
   // ── Kalender/Aufgaben-Sync-Outbox (CalendarScreen → P2P) ──────────────────
   useCalendarSyncOutbox({ identity, manager });

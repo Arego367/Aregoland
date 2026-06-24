@@ -23,7 +23,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Smartphone, Trash2, Crown, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, Cloud, CloudOff, ShieldCheck, AlertTriangle, Upload,
-  Download, RefreshCcw, QrCode, Camera,
+  Download, RefreshCcw, QrCode, Camera, ShieldOff,
 } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import { useTranslation } from "react-i18next";
@@ -47,6 +47,7 @@ import {
   type CloudDeviceMode,
 } from "@/app/auth/identity";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice } from "@/app/lib/device-pairing";
+import { reportDeviceRevoked } from "@/app/auth/device-revocation";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import {
   CLOUD_BACKUP_CATEGORIES,
@@ -131,6 +132,10 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
   // Hauptgerät-/Modus-Wechsel) statt als Trigger-Wrapper, damit die Zeile eine
   // kanonische ActionRow sein kann.
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+  // 574g Schalter 4: „Gerät als verloren melden" — eigene Bestätigung, da
+  // destruktiver als das normale Entfernen (löst die Selbstlöschung aus, sofern
+  // das Ziel-Gerät Schalter 4 eingeschaltet hat).
+  const [reportLostTarget, setReportLostTarget] = useState<string | null>(null);
   // 510q: Akkordeon — genau eine Karte gleichzeitig offen (Geräte-Karten je
   // deviceId, plus die „Zusätzliche Sicherung"-Karte). Referenz: Menschen-Seite.
   const [openSection, setOpenSection] = useState<string | null>(null);
@@ -206,8 +211,42 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
     }
   };
   const removeDevice = async (device: LinkedDevice) => {
+    if (device.deviceId === ownDeviceId) {
+      // Eigenes Gerät entfernen ist kein Verlust-Fall — kein Widerruf-Flag.
+      setBusyId(device.deviceId);
+      try {
+        await unlinkDevice(device.deviceId);
+        await refresh();
+      } catch {
+        setError(t('settings.deviceRemoveFailed'));
+      } finally {
+        setBusyId(null);
+      }
+      return;
+    }
     setBusyId(device.deviceId);
     try {
+      // 574g: Audit-Lücke 574a schließen — das Ablösen hinterlegt VOR dem Unlink
+      // (solange beide noch verknüpft sind) ein signiertes Widerruf-Flag, damit
+      // das entfernte Gerät beim nächsten Kontakt mitbekommt, dass es entkoppelt
+      // wurde, und sich (falls Selbstlöschung dort an ist) selbst löscht.
+      // Best-Effort: schlägt das Flag fehl, wird trotzdem entkoppelt.
+      try { await reportDeviceRevoked(device.deviceId); } catch { /* best-effort */ }
+      await unlinkDevice(device.deviceId);
+      await refresh();
+    } catch {
+      setError(t('settings.deviceRemoveFailed'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+  // 574g: „Als verloren melden" — wie das Entfernen, aber mit klarer Verlust-/
+  // Diebstahl-Rahmung. Hinterlegt das signierte Widerruf-Flag und löst danach das
+  // Gerät ab.
+  const reportLostDevice = async (device: LinkedDevice) => {
+    setBusyId(device.deviceId);
+    try {
+      try { await reportDeviceRevoked(device.deviceId); } catch { /* best-effort */ }
       await unlinkDevice(device.deviceId);
       await refresh();
     } catch {
@@ -449,6 +488,19 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
                             disabled={busy}
                           />
                         )}
+                        {!isOwn && (
+                          <ActionRow
+                            icon={<ShieldOff size={16} aria-hidden="true" />}
+                            iconTone="danger"
+                            title={t('settings.deviceReportLostRow')}
+                            subtitle={t('settings.deviceReportLostSubtitle')}
+                            actionLabel={t('settings.deviceReportLostAction')}
+                            actionVariant="danger"
+                            actionAriaLabel={t('settings.deviceReportLostAria', { device: label })}
+                            onAction={() => setReportLostTarget(device.deviceId)}
+                            disabled={busy}
+                          />
+                        )}
                         <ActionRow
                           icon={<Trash2 size={16} aria-hidden="true" />}
                           iconTone="danger"
@@ -620,6 +672,36 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
                 </Button>
                 <AlertDialogCancel asChild>
                   <Button variant="secondary" disabled={busy} className="flex-1 border border-line">{t('common.cancel')}</Button>
+                </AlertDialogCancel>
+              </div>
+            </>
+          );
+        })()}
+      </CenteredAlertDialog>
+
+      {/* 574g: „Als verloren melden" — eigene, deutlich gerahmte Bestätigung. */}
+      <CenteredAlertDialog
+        open={reportLostTarget !== null}
+        onOpenChange={(next) => { if (next) return; if (busyId === reportLostTarget) return; setReportLostTarget(null); }}
+      >
+        <div className="flex justify-center mb-4">
+          <div className="bg-danger-soft p-4 rounded-2xl"><ShieldOff size={32} className="text-danger" aria-hidden="true" /></div>
+        </div>
+        {(() => {
+          const td = devices.find(d => d.deviceId === reportLostTarget);
+          const busy = busyId === reportLostTarget;
+          const label = td ? deviceLabel(td.deviceId, td.deviceName) : (reportLostTarget ? deviceLabel(reportLostTarget) : '');
+          return (
+            <>
+              <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t('settings.deviceReportLostConfirmTitle')}</AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">{t('settings.deviceReportLostConfirmBody', { device: label })}</AlertDialogDescription>
+              <div className="flex flex-col gap-2">
+                <Button variant="danger" disabled={busy} onClick={() => { if (td) reportLostDevice(td); setReportLostTarget(null); }} block>
+                  {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+                  {t('settings.deviceReportLostConfirmBtn')}
+                </Button>
+                <AlertDialogCancel asChild>
+                  <Button variant="secondary" disabled={busy} className="border border-line" block>{t('common.cancel')}</Button>
                 </AlertDialogCancel>
               </div>
             </>

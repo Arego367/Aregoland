@@ -1295,6 +1295,25 @@ async function initDb() {
     )
   `);
 
+  // Aufgabe 574g (Schalter 4): signiertes Geräte-Widerruf-Flag (Hold-und-Pull).
+  // Ein Konto-Gerät signiert „dieses Gerät ist entkoppelt/verloren" mit seinem
+  // eigenen Geräte-Schlüssel; der Server hinterlegt NUR das Flag + Signatur +
+  // Aussteller-ID (KEIN Inhalt — eiserne Regel; ein signiertes Bann-Flag ist
+  // erlaubt). Das Ziel-Gerät holt es beim nächsten Kontakt und verifiziert die
+  // Signatur SELBST gegen sein lokales, P2P-aufgebautes Konto-Geräte-Roster. Der
+  // Server ist nur blinder Briefkasten — er kann das Flag nicht fälschen, weil das
+  // Ziel die Signatur lokal prüft (ein gehackter/leerer Server erzwingt KEIN Wipe).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS device_revocation (
+      target_device_id TEXT PRIMARY KEY,
+      issuer_device_id TEXT NOT NULL,
+      action           TEXT NOT NULL,
+      issued_at        TEXT NOT NULL,
+      signature        TEXT NOT NULL,
+      created_at       TEXT NOT NULL
+    )
+  `);
+
   // Aufgabe 1138: Lifetime-Counter (KV) — kumulative Zähler, die aus den jetzigen
   // Tabellen nicht rekonstruiert werden können (gelöschte IDs/Räume/Hashes).
   // Wird beim Snapshot ausgewertet, niemals zurückgesetzt.
@@ -13175,6 +13194,99 @@ const server = createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/revoke — signiertes Geräte-Widerruf-Flag hinterlegen ──────
+  // Aufgabe 574g (Schalter 4). Body: { target_device_id, issuer_device_id,
+  // action:'revoke', issued_at, signature, public_key_jwk }. Der Aussteller
+  // signiert `<target>device-revoke<issuer><issued_at>` mit seinem Geräte-
+  // Schlüssel. Der Server verifiziert die Signatur NUR als Spam-Schutz (das echte
+  // Sicherheits-Tor ist die lokale Roster-Prüfung auf dem Ziel-Gerät) und verlangt,
+  // dass Aussteller und Ziel unter DEMSELBEN EUDI-Hash verknüpft sind. Gespeichert
+  // wird nur Flag + Signatur + Aussteller-ID, KEIN Inhalt.
+  if (req.method === 'POST' && req.url === '/identity/revoke') {
+    try {
+      const body = await readBody(req);
+      const { target_device_id, issuer_device_id, action, issued_at, signature, public_key_jwk } = JSON.parse(body);
+      if (!target_device_id || !issuer_device_id || action !== 'revoke' || !issued_at || !signature || !public_key_jwk) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      if (target_device_id === issuer_device_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cannot_revoke_self' }));
+        return;
+      }
+      // Signatur des Ausstellers über die kanonische Zeichenkette prüfen
+      // (Eigentümer-Nachweis, Spam-Schutz). Online-Schlüssel oder mitgelieferter
+      // selbst-zertifizierender Schlüssel — beide Pfade in verifyIdentityOwnership.
+      const dataToVerify = String(target_device_id) + 'device-revoke' + String(issuer_device_id) + String(issued_at);
+      const issuerOk = await verifyIdentityOwnership(issuer_device_id, signature, dataToVerify, public_key_jwk);
+      if (!issuerOk) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Aussteller und Ziel müssen unter demselben EUDI-Hash verknüpft sein —
+      // sonst könnte ein fremdes Konto ein Flag für ein beliebiges Gerät setzen.
+      // (Sekundäres Anti-Spam-Tor; die eigentliche Sicherheit liegt im Ziel-Gerät.)
+      const issuerEudi = findEudiHashForDeviceId(issuer_device_id);
+      const targetEudi = findEudiHashForDeviceId(target_device_id);
+      if (!issuerEudi || !targetEudi || issuerEudi !== targetEudi) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_same_account' }));
+        return;
+      }
+      db.run(
+        `INSERT INTO device_revocation (target_device_id, issuer_device_id, action, issued_at, signature, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(target_device_id) DO UPDATE SET
+           issuer_device_id = excluded.issuer_device_id,
+           action = excluded.action,
+           issued_at = excluded.issued_at,
+           signature = excluded.signature,
+           created_at = excluded.created_at`,
+        [target_device_id, issuer_device_id, 'revoke', String(issued_at), signature, new Date().toISOString()]
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/revocation-check — Widerruf-Flag für ein Gerät abfragen ───
+  // Aufgabe 574g. Body: { device_id }. Liefert das hinterlegte Flag oder null.
+  // Der Aussteller-Pubkey wird BEWUSST NICHT mitgegeben — das Ziel-Gerät
+  // verifiziert die Signatur ausschließlich gegen sein lokales Konto-Geräte-
+  // Roster. So kann auch ein kompromittierter Server kein Wipe erzwingen.
+  if (req.method === 'POST' && req.url === '/identity/revocation-check') {
+    try {
+      const body = await readBody(req);
+      const { device_id } = JSON.parse(body);
+      if (!device_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT issuer_device_id, action, issued_at, signature
+         FROM device_revocation WHERE target_device_id = ? LIMIT 1`,
+        [device_id]
+      );
+      let revocation = null;
+      if (rows.length && rows[0].values.length) {
+        const [issuer_device_id, action, issued_at, signature] = rows[0].values[0];
+        revocation = { target_device_id: device_id, issuer_device_id, action, issued_at, signature };
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ revocation }));
     } catch {
       res.writeHead(400); res.end();
     }

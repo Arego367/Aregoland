@@ -1562,7 +1562,7 @@
     "deviceRemove": "Entfernen",
     "deviceRemoveConfirmTitle": "Gerät entfernen?",
     "deviceRemoveConfirmOwn": "Dieses Gerät wird von deinem Ausweis getrennt. Du kannst dich danach hier nicht mehr automatisch anmelden.",
-    "deviceRemoveConfirmOther": "„{{device}}“ wird von deinem Ausweis getrennt. Bestehende Sitzungen auf jenem Gerät bleiben aktiv, bis es sich wieder anmeldet — dann fliegt es raus.",
+    "deviceRemoveConfirmOther": "„{{device}}“ wird von deinem Konto getrennt. Das Gerät bekommt das Trenn-Signal beim nächsten Verbindungsaufbau — hat es die Selbstlöschung eingeschaltet, löscht es sich dann selbst.",
     "deviceAddTitle": "Gerät per QR hinzufügen",
     "deviceAddHint": "Auf dem neuen Gerät die Aregoland-App öffnen und „Dieses Gerät zu meinem Konto hinzufügen“ wählen — es zeigt dann einen QR-Code. Diesen Code hier scannen, und das neue Gerät wird automatisch verknüpft.",
     "deviceAddScanBtn": "QR-Code des neuen Geräts scannen",
@@ -1589,7 +1589,14 @@
     "deviceRenameAria": "Gerät „{{device}}“ umbenennen",
     "deviceMakeMainAria": "„{{device}}“ als Hauptgerät wählen",
     "deviceMakePrimaryAria": "„{{device}}“ primär machen",
-    "deviceRemoveAria": "Gerät „{{device}}“ entfernen"
+    "deviceRemoveAria": "Gerät „{{device}}“ entfernen",
+    "deviceReportLostRow": "Als verloren melden",
+    "deviceReportLostSubtitle": "Gerät verloren oder gestohlen",
+    "deviceReportLostAction": "Melden",
+    "deviceReportLostAria": "Gerät „{{device}}“ als verloren melden",
+    "deviceReportLostConfirmTitle": "Gerät als verloren melden?",
+    "deviceReportLostConfirmBody": "„{{device}}“ wird sofort von deinem Konto getrennt. Hat dieses Gerät die Selbstlöschung eingeschaltet, löscht es sich beim nächsten Verbindungsaufbau selbst — alle Daten darauf sind dann weg. Das lässt sich nicht rückgängig machen.",
+    "deviceReportLostConfirmBtn": "Als verloren melden"
   },
   "startScreen": {
     "tabTitle": "Startseite",
