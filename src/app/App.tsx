@@ -32,6 +32,7 @@ import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
+import SecurityGateScreen from "@/app/components/SecurityGateScreen";
 import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
@@ -126,6 +127,7 @@ import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useAutoLock } from "@/app/hooks/use-auto-lock";
+import { useSecurityGate } from "@/app/hooks/use-security-gate";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
@@ -1497,6 +1499,11 @@ export default function App() {
   // wenn eine App-Sperre (PIN/Biometrie) aktiv ist — rein lokal, kein Server.
   useAutoLock({ locked: appLocked, onLock: () => setAppLocked(true) });
 
+  // 574e Schalter 1: Sicherheits-Gate gegen Geräteverlust. Reversible Sperre,
+  // getrennt von der PIN/Biometrie-App-Sperre — sie hebt sich von selbst, sobald
+  // die Bedingung wieder erfüllt ist (z.B. Internet zurück). Rein lokal.
+  const securityGate = useSecurityGate();
+
   // ── Kalender/Aufgaben-Sync-Outbox (CalendarScreen → P2P) ──────────────────
   useCalendarSyncOutbox({ identity, manager });
 
@@ -1509,6 +1516,12 @@ export default function App() {
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
     {appLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
+    {/* 574e: Sicherheits-Gate (kein Internet → gesperrt). Liegt unter dem
+        PIN/Biometrie-LockScreen (z-[80] > z-[75]): erst entsperren, dann zeigt
+        sich ggf. das Gate. Hebt sich von selbst, sobald wieder Verbindung. */}
+    {securityGate.gated && securityGate.reason && !appLocked && (
+      <SecurityGateScreen reason={securityGate.reason} />
+    )}
     {showOnboarding && identity && !appLocked && !profilePicker && (
       <OnboardingScreen
         onComplete={() => { setShowOnboarding(false); setFskStatus(loadFsk()); }}

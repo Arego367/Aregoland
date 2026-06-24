@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive } from "lucide-react";
+import { Bell, Shield, ShieldAlert, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -24,6 +24,7 @@ import BackupTab from "./settings/BackupTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
 import WorldSettingsTab from "./settings/WorldSettingsTab";
 import MenschenSettingsTab from "./settings/MenschenSettingsTab";
+import SecuritySettingsTab from "./settings/SecuritySettingsTab";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -39,7 +40,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "family" | "notifications" | "fsk" | "profiles" | "module" | "backup">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "family" | "notifications" | "fsk" | "profiles" | "module" | "backup" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -96,6 +97,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (activeSubmenu === "backup") return <BackupTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
@@ -188,7 +190,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               Backup & Wiederherstellung (Aufgabe 17) liegt hier neben Privacy.
               App-Sperre (514a) ist nach „App-Einstellungen" gewandert — sie wirkt
               auf die ganze App auf diesem Gerät. Gefahrenzone lebt in Datenschutz. */}
-          {groupVisible([t('settings.privacy'), t('settings.backup')]) && (
+          {groupVisible([t('settings.privacy'), t('settings.backup'), 'Sicherheit']) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
             <SettingsCard padding="none">
@@ -197,6 +199,17 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                   onClick={() => setActiveSubmenu("privacy")}
                   icon={<div className={`${moduleColor('money').bgSoft} p-2 rounded-lg ${moduleColor('money').text}`}><Shield size={20} aria-hidden="true" /></div>}
                   label={t('settings.privacy')}
+                />
+              )}
+
+              {/* Sicherheit (574e): nutzer-wählbare Schalter gegen Geräteverlust/
+                  Diebstahl (kein Internet → gesperrt u.a.). */}
+              {rowVisible('Sicherheit') && (
+                <ListRow
+                  onClick={() => setActiveSubmenu("security")}
+                  ariaLabel="Sicherheit"
+                  icon={<div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><ShieldAlert size={20} aria-hidden="true" /></div>}
+                  label="Sicherheit"
                 />
               )}
 
