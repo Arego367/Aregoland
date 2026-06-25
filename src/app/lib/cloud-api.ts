@@ -56,7 +56,8 @@ import {
   StorageAdapterError,
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
-import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
+import { uploadFile, downloadFile, DEFAULT_CHUNK_SIZE } from '@/app/lib/cloud-transfer-engine';
+import { md5Hex, expectedS3ETag } from '@/app/lib/md5';
 import {
   type OffloadFilter,
   normalizeOffloadFilter,
@@ -1646,11 +1647,15 @@ export async function fileExistsInCloud(file: CloudFile, signal?: AbortSignal): 
  * Schiebt bereits (WCv1-)verschlüsselte Bytes einer bestehenden Wolke-Datei zu
  * ihrem Anbieter — für den „erst hochladen"-Zweig des Bereinigen-Loops (577d),
  * wenn die Datei lokal liegt, aber noch nicht in der Wolke. Nutzt den
- * Direkt-Adapter (Gerät→Speicher, kein Server). Schritt E ersetzt das durch den
- * dopplungsfreien Upload (bedingtes Schreiben). Wirft, wenn kein Direkt-Weg da
- * ist (der Aufrufer lässt die Datei dann lokal liegen — nichts geht verloren).
+ * Direkt-Adapter (Gerät→Speicher, kein Server).
+ *
+ * Dopplungsfrei (577e): `conditional` lässt den Object-Storage selbst „schon da?"
+ * entscheiden (HEAD + bedingtes Schreiben) — laden mehrere Geräte denselben Ordner
+ * aus, gewinnt der erste, die anderen überspringen, ohne Koordinations-Server.
+ * Wirft, wenn kein Direkt-Weg da ist (der Aufrufer lässt die Datei dann lokal
+ * liegen — nichts geht verloren).
  */
-export async function pushBytesToCloud(file: CloudFile, bytes: Uint8Array, _signal?: AbortSignal): Promise<void> {
+export async function pushBytesToCloud(file: CloudFile, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
   if (!file.storage_key || !file.storage_provider) throw new Error('offload_no_storage_key');
   const adapter = buildFolderDirectAdapterByProvider(file.folder_id, file.storage_provider);
   if (!adapter) throw new Error('offload_no_direct_adapter');
@@ -1658,7 +1663,47 @@ export async function pushBytesToCloud(file: CloudFile, bytes: Uint8Array, _sign
     contentType: file.mime_type || 'application/octet-stream',
     rateBytesPerSec: getUploadRateLimitBytesPerSec(),
     transferId: file.storage_key,
+    conditional: true,
+    signal,
   });
+}
+
+/**
+ * Fingerabdruck-Prüfung VOR dem lokalen Löschen (577e, eiserne Regel: „Lokal erst
+ * löschen, wenn sicher in der Wolke UND Fingerabdruck geprüft"). Vergleicht den
+ * vom Anbieter gemeldeten Fingerabdruck der Cloud-Datei mit dem erwarteten der
+ * lokalen Bytes — OHNE die Cloud-Bytes zu ziehen (nur HEAD/Metadaten, sonst wäre
+ * es Terabyte-Egress beim Foto-/Video-Auslagern).
+ *
+ * Mechanik je nachdem, was der Anbieter billig liefert:
+ *  - `md5` direkt (Google Drive `md5Checksum`, Nextcloud `OC-Checksum`) → gegen
+ *    MD5 der lokalen Bytes;
+ *  - sonst `etag` (S3/Ceph): Ein-Teil = MD5, Multipart = MD5-zusammengesetzt-`-n`
+ *    → gegen den lokal nachgerechneten S3-ETag (gleiche Teil-Größe wie der Upload).
+ *  - zusätzlich muss die Größe passen.
+ *
+ * KONSERVATIV: fehlt `head`, fehlt der Fingerabdruck oder passt etwas nicht →
+ * `false`. Im Zweifel wird NICHT freigegeben (nichts geht verloren).
+ */
+export async function verifyCloudFingerprint(file: CloudFile, bytes: Uint8Array, signal?: AbortSignal): Promise<boolean> {
+  if (file.external_url) return false;
+  if (!file.storage_key || !file.storage_provider) return false;
+  const adapter = buildFolderDirectAdapterByProvider(file.folder_id, file.storage_provider);
+  if (!adapter || typeof adapter.head !== 'function') return false;
+  let head;
+  try {
+    head = await adapter.head(file.storage_key, signal);
+  } catch {
+    return false;
+  }
+  if (!head) return false; // nicht (mehr) da
+  if (head.size != null && head.size !== bytes.length) return false; // Größe muss stimmen
+  if (head.md5) return head.md5.toLowerCase() === md5Hex(bytes);
+  if (head.etag) {
+    const et = head.etag.replace(/"/g, '').toLowerCase();
+    return et === expectedS3ETag(bytes, DEFAULT_CHUNK_SIZE).toLowerCase();
+  }
+  return false; // kein verlässlicher Fingerabdruck → nicht freigeben
 }
 
 export async function createFileBookmark(

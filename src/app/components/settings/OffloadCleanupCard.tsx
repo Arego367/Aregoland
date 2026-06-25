@@ -158,6 +158,7 @@ export default function OffloadCleanupCard({ t, isOpen, onToggle }: Props): JSX.
             {t("settings.offloadCleanupDone", { count: result.cleanedCount, size: formatBytes(result.cleanedBytes) })}
             {result.uploadedCount > 0 && ` ${t("settings.offloadCleanupUploaded", { count: result.uploadedCount })}`}
             {result.skippedCount > 0 && ` ${t("settings.offloadCleanupSkipped", { count: result.skippedCount })}`}
+            {result.unverifiedCount > 0 && ` ${t("settings.offloadCleanupUnverified", { count: result.unverifiedCount })}`}
           </div>
         )}
 

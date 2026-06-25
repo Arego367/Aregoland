@@ -33,6 +33,16 @@
 import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
 import type { MultipartSession, StorageAdapter } from '@/app/lib/cloud-storage-adapter';
 
+/**
+ * Bedingter Schreibvorgang abgewiesen, weil das Objekt schon existiert (HTTP 412).
+ * Per Enten-Typ geprüft (`status === 412`), damit der Motor NICHT den Adapter zur
+ * Laufzeit importieren muss — der zieht native HTTP/OAuth-Abhängigkeiten nach, die
+ * der reine Transport-Motor nicht braucht. (`StorageAdapterError` trägt `status`.)
+ */
+function isAlreadyExists(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && (e as { status?: number }).status === 412;
+}
+
 /** Standard-Chunk-Größe: 8 MiB (über S3-Mindest-Teilgröße 5 MiB). */
 export const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;
 const PROGRESS_PREFIX = 'aregoland_cloud_transfer_';
@@ -127,6 +137,19 @@ export interface UploadOptions {
   signal?: AbortSignal;
   /** Fortschritts-Rückruf (hochgeladene Bytes, Gesamt-Bytes). */
   onProgress?: (uploaded: number, total: number) => void;
+  /**
+   * Dopplungsfreier Upload (577e): erst beim Anbieter fragen „schon da?" (HEAD),
+   * sonst bedingt schreiben (If-None-Match). Liegt das Objekt schon (oder gewinnt
+   * ein anderes Gerät das Rennen → 412), wird NICHT erneut hochgeladen
+   * (`{ deduped: true }`). Für das Mehr-Geräte-Auslagern desselben Ordners ohne
+   * Koordinations-Server — der Object-Storage entscheidet selbst, erster gewinnt.
+   */
+  conditional?: boolean;
+}
+
+/** Ergebnis eines Uploads. `deduped` = die Bytes lagen schon in der Wolke. */
+export interface UploadResult {
+  deduped: boolean;
 }
 
 export interface DownloadOptions {
@@ -146,13 +169,16 @@ export interface DownloadOptions {
  * Multipart) bzw. als Voll-PUT (sonst). Wirft `AbortError` bei Abbruch und LÄSST
  * den Fortschritt stehen, damit ein erneuter Aufruf fortsetzt. Erst nach
  * erfolgreichem Abschluss wird der Fortschritt gelöscht.
+ *
+ * Mit `opts.conditional` dopplungsfrei (577e): liegt das Objekt schon, wird es
+ * NICHT erneut geschrieben (`{ deduped: true }`).
  */
 export async function uploadFile(
   adapter: StorageAdapter,
   key: string,
   data: Uint8Array | ArrayBuffer,
   opts: UploadOptions = {},
-): Promise<void> {
+): Promise<UploadResult> {
   const body = toBytes(data);
   const size = body.length;
   const chunkSize = Math.max(1, opts.chunkSize ?? DEFAULT_CHUNK_SIZE);
@@ -161,6 +187,18 @@ export async function uploadFile(
   const bucket = opts.tokenBucket ?? createTokenBucket(opts.rateBytesPerSec ?? 0);
   const signal = opts.signal;
   const checkAbort = () => { if (signal?.aborted) throw abortError(); };
+  const cond = opts.conditional ? { ifNoneMatch: true } : undefined;
+
+  // Dopplungs-Vorabfrage (577e): Liegt das Objekt schon beim Anbieter, sparen wir
+  // den ganzen Upload. Das ist der „schon da?"-Pfad ohne Koordinations-Server —
+  // der Storage selbst antwortet. (Das Wett-Rennen zweier gleichzeitiger Geräte
+  // fängt zusätzlich der bedingte Schreibvorgang unten ab.)
+  if (cond && adapter.exists) {
+    checkAbort();
+    try {
+      if (await adapter.exists(key, signal)) { opts.onProgress?.(size, size); return { deduped: true }; }
+    } catch { /* Vorabfrage unsicher → regulär weiter, der bedingte Write entscheidet */ }
+  }
 
   // Voll-PUT-Weg: kleine Dateien ODER Adapter ohne Multipart.
   if (!adapter.capabilities.resumableUpload || size <= chunkSize ||
@@ -168,10 +206,19 @@ export async function uploadFile(
     checkAbort();
     await bucket.take(size);
     checkAbort();
-    await adapter.putWhole(key, body, contentType, signal);
+    try {
+      await adapter.putWhole(key, body, contentType, signal, cond);
+    } catch (e) {
+      if (cond && isAlreadyExists(e)) {
+        clearProgress(transferId);
+        opts.onProgress?.(size, size);
+        return { deduped: true }; // anderes Gerät war zuerst
+      }
+      throw e;
+    }
     clearProgress(transferId);
     opts.onProgress?.(size, size);
-    return;
+    return { deduped: false };
   }
 
   // Multipart-Weg (wiederaufnehmbar).
@@ -218,8 +265,21 @@ export async function uploadFile(
   }
 
   checkAbort();
-  await adapter.completeMultipart(key, session, signal);
+  try {
+    await adapter.completeMultipart(key, session, signal, cond);
+  } catch (e) {
+    if (cond && isAlreadyExists(e)) {
+      // Anderes Gerät hat das Zielobjekt zuerst fertiggestellt — unseren offenen
+      // Multipart-Versuch aufräumen, nichts doppelt ablegen.
+      try { await adapter.abortMultipart?.(key, session); } catch { /* best effort */ }
+      clearProgress(transferId);
+      opts.onProgress?.(size, size);
+      return { deduped: true };
+    }
+    throw e;
+  }
   clearProgress(transferId);
+  return { deduped: false };
 }
 
 /**

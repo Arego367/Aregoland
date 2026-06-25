@@ -1638,6 +1638,8 @@
     "offloadCleanupUploaded_other": "{{count}} davor hochgeladen.",
     "offloadCleanupSkipped_one": "1 noch nicht gesichert — liegt weiter hier.",
     "offloadCleanupSkipped_other": "{{count}} noch nicht gesichert — liegen weiter hier.",
+    "offloadCleanupUnverified_one": "1 Datei: Fingerabdruck in der Wolke stimmte nicht — sicherheitshalber hier behalten.",
+    "offloadCleanupUnverified_other": "{{count}} Dateien: Fingerabdruck in der Wolke stimmte nicht — sicherheitshalber hier behalten.",
     "cloudRestoreEntryTitle": "Aus eigener Cloud zurückholen",
     "cloudRestoreEntryDesc": "Hol deinen gesicherten Stand aus deiner Cloud zurück.",
     "restoreHubCloudMovedHint": "Deinen gesicherten Stand aus der eigenen Cloud holst du in der Wolke unter „Geräte & Sicherung“.",

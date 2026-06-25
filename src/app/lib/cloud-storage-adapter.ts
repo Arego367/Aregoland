@@ -80,6 +80,28 @@ export interface MultipartSession {
 }
 
 /**
+ * Was ein HEAD/Metadaten-Aufruf über ein abgelegtes Objekt verrät — Grundlage der
+ * Fingerabdruck-Prüfung vor dem lokalen Löschen (577e), OHNE die Bytes zu ziehen.
+ *  - `size`   — Objekt-Größe in Byte (Content-Length).
+ *  - `etag`   — S3/WebDAV-ETag (S3: MD5 bzw. MD5-Multipart-Summe). Anführungs-
+ *               zeichen können enthalten sein; der Vergleicher entfernt sie.
+ *  - `md5`    — expliziter MD5-Hex, wenn der Anbieter ihn separat liefert (Google
+ *               Drive `md5Checksum`, Nextcloud `OC-Checksum: MD5:…`).
+ */
+export interface RemoteObjectHead {
+  size?: number;
+  etag?: string;
+  md5?: string;
+}
+
+/** Wirft `412` bei bedingtem Schreiben (If-None-Match), wenn das Objekt schon da
+ *  ist — der Motor wertet das als „schon vorhanden, überspringen" (577e). */
+export interface ConditionalWrite {
+  /** Nur schreiben, wenn das Objekt NICHT existiert (S3 `If-None-Match: *`). */
+  ifNoneMatch?: boolean;
+}
+
+/**
  * Einheitliche Speicher-Schnittstelle, die der Transfer-Motor (Baustein 1,
  * `cloud-transfer-engine.ts`) treibt. Alle Methoden sprechen den Anbieter DIREKT
  * an — kein Server-Proxy.
@@ -88,8 +110,9 @@ export interface StorageAdapter {
   readonly kind: StorageProviderKind;
   readonly capabilities: StorageAdapterCapabilities;
 
-  /** Ganzes Objekt schreiben (kleine Dateien / Provider ohne Multipart). */
-  putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<void>;
+  /** Ganzes Objekt schreiben (kleine Dateien / Provider ohne Multipart). Mit
+   *  `cond.ifNoneMatch` nur, wenn es noch nicht existiert (sonst wirft es `412`). */
+  putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void>;
   /** Voll-Download. */
   getWhole(key: string, signal?: AbortSignal): Promise<Uint8Array>;
   /** Teil-Download der Bytes [start, end] (inklusive, 0-basiert). */
@@ -98,16 +121,24 @@ export interface StorageAdapter {
   delete(key: string, signal?: AbortSignal): Promise<void>;
   /**
    * Liegt das Objekt beim Anbieter? Nur Existenz-Prüfung (kein Byte-Download) —
-   * Grundlage des Auslagern-Bereinigens (577d): „wirklich in der Wolke?". Schritt
-   * E hängt darüber die Fingerabdruck-Prüfung. Optional: Adapter ohne `exists`
-   * gelten als nicht-prüfbar (der Aufrufer bereinigt dann nichts).
+   * Grundlage des Auslagern-Bereinigens (577d): „wirklich in der Wolke?". Optional:
+   * Adapter ohne `exists` gelten als nicht-prüfbar (der Aufrufer bereinigt dann
+   * nichts).
    */
   exists?(key: string, signal?: AbortSignal): Promise<boolean>;
+  /**
+   * Metadaten (Größe + Fingerabdruck) ohne Byte-Download — Grundlage der
+   * Fingerabdruck-Prüfung vor dem lokalen Löschen (577e). `null` = nicht vorhanden.
+   * Adapter ohne `head` gelten als nicht-prüfbar (der Aufrufer löscht dann nichts).
+   */
+  head?(key: string, signal?: AbortSignal): Promise<RemoteObjectHead | null>;
 
   // ── Multipart (nur wenn capabilities.resumableUpload) ───────────────────────
   createMultipart?(key: string, contentType: string, signal?: AbortSignal): Promise<MultipartSession>;
   uploadPart?(key: string, session: MultipartSession, partNumber: number, body: Uint8Array, signal?: AbortSignal): Promise<{ etag: string }>;
-  completeMultipart?(key: string, session: MultipartSession, signal?: AbortSignal): Promise<void>;
+  /** Multipart abschließen. Mit `cond.ifNoneMatch` nur, wenn das Ziel-Objekt noch
+   *  nicht existiert (sonst `412`). */
+  completeMultipart?(key: string, session: MultipartSession, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void>;
   abortMultipart?(key: string, session: MultipartSession, signal?: AbortSignal): Promise<void>;
 }
 
@@ -328,10 +359,14 @@ class S3Adapter implements StorageAdapter {
 
   constructor(private readonly cfg: S3Config) {}
 
-  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<void> {
+  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void> {
     const payloadHash = await sha256Hex(body);
     const signed = await signS3({ cfg: this.cfg, method: 'PUT', objectKey: key, payloadHash, now: new Date() });
-    const res = await httpSend('PUT', signed.url, { ...signed.headers, 'Content-Type': contentType || 'application/octet-stream' }, body, signal);
+    // If-None-Match wird (wie Range) NICHT signiert — S3 wertet es trotzdem aus:
+    // `*` = nur schreiben, wenn der Schlüssel noch frei ist → sonst 412 (577e).
+    const headers: Record<string, string> = { ...signed.headers, 'Content-Type': contentType || 'application/octet-stream' };
+    if (cond?.ifNoneMatch) headers['If-None-Match'] = '*';
+    const res = await httpSend('PUT', signed.url, headers, body, signal);
     if (!res.ok) throw new StorageAdapterError(`s3_put_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
   }
 
@@ -357,11 +392,16 @@ class S3Adapter implements StorageAdapter {
   }
 
   async exists(key: string, signal?: AbortSignal): Promise<boolean> {
+    return (await this.head(key, signal)) !== null;
+  }
+
+  async head(key: string, signal?: AbortSignal): Promise<RemoteObjectHead | null> {
     const signed = await signS3({ cfg: this.cfg, method: 'HEAD', objectKey: key, payloadHash: EMPTY_SHA256, now: new Date() });
     const res = await httpSend('HEAD', signed.url, signed.headers, null, signal);
-    if (res.status === 404) return false;
+    if (res.status === 404) return null;
     if (!res.ok) throw new StorageAdapterError(`s3_head_${res.status}`, res.status);
-    return true;
+    const len = res.headers['content-length'];
+    return { etag: res.headers['etag'], size: len != null ? Number(len) : undefined };
   }
 
   async createMultipart(key: string, contentType: string, signal?: AbortSignal): Promise<MultipartSession> {
@@ -387,7 +427,7 @@ class S3Adapter implements StorageAdapter {
     return { etag };
   }
 
-  async completeMultipart(key: string, session: MultipartSession, signal?: AbortSignal): Promise<void> {
+  async completeMultipart(key: string, session: MultipartSession, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void> {
     const sorted = [...session.parts].sort((a, b) => a.partNumber - b.partNumber);
     const xml =
       '<CompleteMultipartUpload>' +
@@ -399,7 +439,11 @@ class S3Adapter implements StorageAdapter {
       cfg: this.cfg, method: 'POST', objectKey: key,
       query: { uploadId: session.uploadId }, payloadHash, now: new Date(),
     });
-    const res = await httpSend('POST', signed.url, { ...signed.headers, 'Content-Type': 'application/xml' }, bodyBytes, signal);
+    // Bedingter Abschluss: nur als Zielobjekt landen, wenn der Schlüssel frei ist
+    // (S3 seit Ende 2024; Ceph ignoriert es ggf. → harmlos, gleiche Bytes) (577e).
+    const headers: Record<string, string> = { ...signed.headers, 'Content-Type': 'application/xml' };
+    if (cond?.ifNoneMatch) headers['If-None-Match'] = '*';
+    const res = await httpSend('POST', signed.url, headers, bodyBytes, signal);
     if (!res.ok) throw new StorageAdapterError(`s3_complete_multipart_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
     // S3 kann einen 200 mit eingebettetem <Error> liefern — defensiv prüfen.
     const text = await res.text();
@@ -476,13 +520,15 @@ class WebDavAdapter implements StorageAdapter {
     }
   }
 
-  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<void> {
+  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void> {
     this.requireNative();
     await this.ensureParents(key, signal);
-    const res = await httpSend('PUT', this.pathUrl(key), {
+    const headers: Record<string, string> = {
       Authorization: this.authHeader,
       'Content-Type': contentType || 'application/octet-stream',
-    }, body, signal);
+    };
+    if (cond?.ifNoneMatch) headers['If-None-Match'] = '*'; // RFC 7232 — Server, die es können, antworten 412
+    const res = await httpSend('PUT', this.pathUrl(key), headers, body, signal);
     if (!res.ok) throw new StorageAdapterError(`webdav_put_${res.status}`, res.status);
   }
 
@@ -510,11 +556,22 @@ class WebDavAdapter implements StorageAdapter {
   }
 
   async exists(key: string, signal?: AbortSignal): Promise<boolean> {
+    return (await this.head(key, signal)) !== null;
+  }
+
+  async head(key: string, signal?: AbortSignal): Promise<RemoteObjectHead | null> {
     this.requireNative();
     const res = await httpSend('HEAD', this.pathUrl(key), { Authorization: this.authHeader }, null, signal);
-    if (res.status === 404) return false;
+    if (res.status === 404) return null;
     if (!res.ok) throw new StorageAdapterError(`webdav_head_${res.status}`, res.status);
-    return true;
+    const len = res.headers['content-length'];
+    // Nextcloud liefert oft `OC-Checksum: MD5:<hex> SHA1:<hex>` — den MD5-Teil
+    // ziehen wir als verlässlichen Fingerabdruck (sonst nur ETag, server-definiert).
+    let md5: string | undefined;
+    const oc = res.headers['oc-checksum'];
+    const m = oc ? oc.match(/MD5:([0-9a-fA-F]{32})/) : null;
+    if (m) md5 = m[1];
+    return { etag: res.headers['etag'], size: len != null ? Number(len) : undefined, md5 };
   }
 }
 
@@ -553,8 +610,11 @@ class GoogleDriveAdapter implements StorageAdapter {
     return json.files && json.files.length ? json.files[0].id : null;
   }
 
-  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<void> {
+  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void> {
     const existing = await this.findId(key, signal).catch(() => null);
+    // Drive kennt kein If-None-Match — wir setzen die Bedingung selbst durch:
+    // existiert das Objekt schon, melden wir 412 (= „schon da, überspringen", 577e).
+    if (existing && cond?.ifNoneMatch) throw new StorageAdapterError('gdrive_precondition_exists', 412);
     if (existing) {
       const res = await httpSend('PATCH', `${DRIVE_BASE}/upload/drive/v3/files/${existing}?uploadType=media`, {
         Authorization: `Bearer ${await this.token()}`,
@@ -617,6 +677,20 @@ class GoogleDriveAdapter implements StorageAdapter {
 
   async exists(key: string, signal?: AbortSignal): Promise<boolean> {
     return (await this.findId(key, signal)) !== null;
+  }
+
+  async head(key: string, signal?: AbortSignal): Promise<RemoteObjectHead | null> {
+    // Drive liefert den vollen Datei-MD5 als `md5Checksum` (auch bei großen
+    // Dateien) — verlässlicher Fingerabdruck ohne Byte-Download (577e).
+    const q = encodeURIComponent(`appProperties has { key='aregolandStorageKey' and value='${key.replace(/'/g, "\\'")}' } and trashed=false`);
+    const res = await httpSend('GET', `${DRIVE_BASE}/drive/v3/files?q=${q}&fields=files(id,size,md5Checksum)&spaces=drive`, {
+      Authorization: `Bearer ${await this.token()}`,
+    }, null, signal);
+    if (!res.ok) throw new StorageAdapterError(`gdrive_head_${res.status}`, res.status);
+    const json = JSON.parse(await res.text()) as { files?: Array<{ id: string; size?: string; md5Checksum?: string }> };
+    const f = json.files && json.files.length ? json.files[0] : null;
+    if (!f) return null;
+    return { md5: f.md5Checksum, size: f.size != null ? Number(f.size) : undefined };
   }
 }
 

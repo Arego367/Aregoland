@@ -13,8 +13,9 @@
  *  - NIE automatisch von Geräten löschen — `cleanupOffload` läuft nur auf
  *    Knopfdruck.
  *  - Lokal erst freigeben, wenn die Datei sicher in der Wolke liegt
- *    (`fileExistsInCloud`, Existenz-Prüfung; Schritt E hängt die
- *    Fingerabdruck-Prüfung darüber).
+ *    (`fileExistsInCloud`, Existenz-Prüfung) UND ihr Fingerabdruck gegen die
+ *    lokalen Bytes stimmt (`verifyCloudFingerprint`, 577e). Stimmt etwas nicht,
+ *    bleibt die lokale Kopie liegen — nichts geht verloren.
  *  - Freigeben = den lokalen Datei-Cache verwerfen (`dropCachedFile`) und einen
  *    `dropped`-Replica melden. Der Wolke-Eintrag bleibt unangetastet (die Datei
  *    bleibt sichtbar + jederzeit aus der Cloud nachladbar — wie der Abbild-Modus,
@@ -26,6 +27,7 @@ import {
   listOffloadEligibleFiles,
   fileExistsInCloud,
   pushBytesToCloud,
+  verifyCloudFingerprint,
   reportFileReplica,
   type CloudFile,
 } from '@/app/lib/cloud-api';
@@ -53,6 +55,8 @@ export interface OffloadCleanupResult {
   uploadedCount: number;
   /** Konnten nicht hochgeladen/geprüft werden → lokal liegen geblieben (nichts verloren). */
   skippedCount: number;
+  /** Davon: in der Wolke, aber Fingerabdruck stimmte nicht → bewusst NICHT freigegeben (577e). */
+  unverifiedCount: number;
 }
 
 /**
@@ -82,9 +86,14 @@ export async function reconcileOffload(owner: string, signal?: AbortSignal): Pro
 
 /**
  * Der Bereinigen-Loop. Für jede lokal gehaltene, auslagerungs-fähige Datei:
- *  - schon in der Wolke → lokalen Cache freigeben;
- *  - noch nicht → zuerst hochladen, neu prüfen, dann freigeben;
+ *  - noch nicht in der Wolke → zuerst (dopplungsfrei) hochladen;
+ *  - dann den Fingerabdruck der Cloud-Datei gegen die lokalen Bytes prüfen (577e);
+ *  - stimmt er → lokalen Cache freigeben;
  *  - lässt sich nicht hochladen/prüfen → liegen lassen (nichts geht verloren).
+ *
+ * Die lokalen Bytes werden EINMAL geladen — sie dienen sowohl dem Upload als auch
+ * der Fingerabdruck-Prüfung. Geprüft wird über HEAD/Metadaten (kein Byte-Download
+ * aus der Cloud), siehe `verifyCloudFingerprint`.
  */
 export async function cleanupOffload(
   owner: string,
@@ -92,21 +101,26 @@ export async function cleanupOffload(
   signal?: AbortSignal,
 ): Promise<OffloadCleanupResult> {
   const files = listOffloadEligibleFiles(owner);
-  const result: OffloadCleanupResult = { cleanedCount: 0, cleanedBytes: 0, uploadedCount: 0, skippedCount: 0 };
+  const result: OffloadCleanupResult = { cleanedCount: 0, cleanedBytes: 0, uploadedCount: 0, skippedCount: 0, unverifiedCount: 0 };
   let done = 0;
   for (const file of files) {
     if (signal?.aborted) break;
     done++;
     onProgress?.(done, files.length);
     if (!(await hasCachedFile(file.id))) continue; // nichts hier zu bereinigen
+    const bytes = await loadCachedBytes(file.id);
+    if (!bytes) continue; // Cache inzwischen weg → nichts zu tun
     let inCloud = await fileExistsInCloud(file, signal);
     if (!inCloud) {
-      const uploaded = await tryUpload(file, signal);
+      const uploaded = await tryUpload(file, bytes, signal);
       if (!uploaded) { result.skippedCount++; continue; }
       result.uploadedCount++;
       inCloud = await fileExistsInCloud(file, signal); // nach dem Upload neu prüfen
     }
     if (!inCloud) { result.skippedCount++; continue; }
+    // Eiserne Regel: lokal erst löschen, wenn der Fingerabdruck der Cloud-Datei
+    // gegen die lokalen Bytes stimmt — sonst liegen lassen.
+    if (!(await verifyCloudFingerprint(file, bytes, signal))) { result.unverifiedCount++; continue; }
     await freeLocalCopy(owner, file.id);
     result.cleanedCount++;
     result.cleanedBytes += file.size_bytes || 0;
@@ -114,12 +128,20 @@ export async function cleanupOffload(
   return result;
 }
 
-/** Lädt den lokal gecachten (verschlüsselten) Blob zum Anbieter. true = erfolgreich. */
-async function tryUpload(file: CloudFile, signal?: AbortSignal): Promise<boolean> {
+/** Lädt die lokal gecachten (verschlüsselten) Bytes; null, wenn nicht (mehr) da. */
+async function loadCachedBytes(fileId: string): Promise<Uint8Array | null> {
   try {
-    const blob = await getCachedFile(file.id);
-    if (!blob) return false;
-    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const blob = await getCachedFile(fileId);
+    if (!blob) return null;
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+/** Lädt die lokal gecachten (verschlüsselten) Bytes dopplungsfrei zum Anbieter. true = erfolgreich. */
+async function tryUpload(file: CloudFile, bytes: Uint8Array, signal?: AbortSignal): Promise<boolean> {
+  try {
     await pushBytesToCloud(file, bytes, signal);
     return true;
   } catch {
