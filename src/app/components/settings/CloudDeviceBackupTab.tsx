@@ -74,6 +74,7 @@ import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import NestSection from "./NestSection";
+import OffloadCleanupCard from "./OffloadCleanupCard";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -544,6 +545,15 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
               </SettingsCard>
             </div>
           </CollapsibleSection>
+
+          {/* 577d: Auslagern — auf Geräten bereinigen (Wolke, Schicht 2). Zeigt
+              sichtbar den Stand „sicher in der Wolke / bereinigbar" und gibt auf
+              Knopfdruck frei. NIE automatisch, nichts hart gelöscht. */}
+          <OffloadCleanupCard
+            t={t}
+            isOpen={openSection === 'offload-cleanup'}
+            onToggle={() => toggleSection('offload-cleanup')}
+          />
 
         </div>
       </div>

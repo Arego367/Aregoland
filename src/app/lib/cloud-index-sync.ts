@@ -67,6 +67,12 @@ export interface CloudIndexFolderRecord extends CloudIndexBase {
   storageConfig: Record<string, unknown> | null;
   /** Lesezeichen-Modus (Card 10.1 Modell b). */
   bookmarkMode?: boolean;
+  /**
+   * Auslagern-Filter (577d, Card 10.20): welche Datei-Arten dieses Ordners in
+   * die Wolke ausgelagert + bereinigt werden. `{ kinds, extensions }` aus
+   * `cloud-offload.ts`. Fehlt/null → der Ordner lagert nicht aus.
+   */
+  offloadFilter?: { kinds: string[]; extensions: string[] } | null;
   createdAt: number;
 }
 

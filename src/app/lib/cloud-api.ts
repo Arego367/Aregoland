@@ -58,6 +58,12 @@ import {
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
 import {
+  type OffloadFilter,
+  normalizeOffloadFilter,
+  isOffloadFilterEmpty,
+  fileMatchesOffloadFilter,
+} from '@/app/lib/cloud-offload';
+import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
   parseBridgeUrl,
@@ -622,7 +628,15 @@ export async function moveFolder(
   void signingKey;
   // A6b (524cs): index-only — nur das Eltern-Feld patchen, kein Server (PATCH
   // /user-cloud-folder ist gedroppt).
-  patchFolderIndex(folderId, { parentFolderId: newParentFolderId ?? null });
+  // 577d: Der Auslagern-Filter (10.20) lebt nur an Top-Ordnern (wie die
+  // Provider-Kette). Wird ein Ordner unter einen Eltern-Ordner verschoben, ist er
+  // kein Top-Ordner mehr → seinen eigenen Filter droppen, damit kein verwaister,
+  // stiller Eintrag zurückbleibt (der Filter des neuen Top-Vorfahren gilt).
+  const becomesSubfolder = (newParentFolderId ?? null) !== null;
+  patchFolderIndex(folderId, {
+    parentFolderId: newParentFolderId ?? null,
+    ...(becomesSubfolder ? { offloadFilter: null } : {}),
+  });
   const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
   if (!rec) throw new Error('folder_not_found');
   return indexToFolder(rec, owner);
@@ -1541,6 +1555,110 @@ export async function setFolderBookmarkMode(
   const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
   if (!rec) throw new Error('folder_not_found');
   return indexToFolder(rec, owner);
+}
+
+// ── 577d: Auslagern-Filter pro Ordner (Card 10.20) ─────────────────────────────
+
+/** Liest den Auslagern-Filter eines Ordners (null = lagert nicht aus). */
+export function getFolderOffloadFilter(folderId: string): OffloadFilter | null {
+  const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
+  if (!rec || !rec.offloadFilter) return null;
+  const filter = normalizeOffloadFilter(rec.offloadFilter);
+  return isOffloadFilterEmpty(filter) ? null : filter;
+}
+
+/**
+ * Setzt (oder löscht) den Auslagern-Filter eines Ordners. Reine Metadaten —
+ * index-only, P2P-synct über den Geräte-Sync, kein Server. Ein leerer Filter
+ * schaltet das Auslagern für den Ordner ab (Feld auf null).
+ */
+export async function setFolderOffloadFilter(
+  _signingKey: SigningKey,
+  owner: string,
+  folderId: string,
+  filter: OffloadFilter | null,
+): Promise<CloudFolder> {
+  const normalized = filter ? normalizeOffloadFilter(filter) : null;
+  const store = !normalized || isOffloadFilterEmpty(normalized)
+    ? null
+    : { kinds: normalized.kinds, extensions: normalized.extensions };
+  patchFolderIndex(folderId, { offloadFilter: store });
+  const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
+  if (!rec) throw new Error('folder_not_found');
+  return indexToFolder(rec, owner);
+}
+
+/** Top-Ordner mit gesetztem Auslagern-Filter (Filter wird in den Unterbaum vererbt). */
+export function listOffloadFolders(owner: string): CloudFolder[] {
+  return readRecords<CloudIndexFolderRecord>('folder')
+    .filter((r) => !!r.offloadFilter && !isOffloadFilterEmpty(normalizeOffloadFilter(r.offloadFilter)))
+    .map((r) => indexToFolder(r, owner));
+}
+
+/**
+ * Alle auslagerungs-fähigen Dateien: jede nicht-gelöschte, nicht-Lesezeichen-
+ * Datei, deren Top-Ordner einen Auslagern-Filter hat, den sie trifft. Der Filter
+ * sitzt am Top-Ordner und vererbt sich (wie die Provider-Kette) in den Unterbaum.
+ */
+export function listOffloadEligibleFiles(owner: string): CloudFile[] {
+  const filterByTop = new Map<string, OffloadFilter>();
+  for (const f of listOffloadFolders(owner)) {
+    const filter = getFolderOffloadFilter(f.id);
+    if (filter) filterByTop.set(f.id, filter);
+  }
+  if (filterByTop.size === 0) return [];
+  const tagMap = readTagMap();
+  const out: CloudFile[] = [];
+  for (const r of readRecords<CloudIndexFileRecord>('file')) {
+    if (r.deletedAt || r.externalUrl) continue;
+    const top = topFolderIdLocal(r.folderId);
+    const filter = filterByTop.get(top);
+    if (!filter) continue;
+    const file = indexToFile(r, owner, tagMap.get(r.id) ?? []);
+    if (fileMatchesOffloadFilter(file, filter)) out.push(file);
+  }
+  return out;
+}
+
+/**
+ * Liegt die Datei wirklich sicher beim Anbieter? Existenz-Prüfung über den
+ * Direkt-Adapter (HEAD/PROPFIND/Drive-Suche) — KEIN Byte-Download. Grundlage des
+ * Bereinigen-Loops (577d). Schritt E hängt darüber die Fingerabdruck-Prüfung.
+ *
+ * Konservativ: ohne auflösbaren Direkt-Adapter oder ohne `exists`-Fähigkeit gibt
+ * es kein verlässliches „ja" → `false`, damit der Bereinigen-Loop in Zweifel
+ * NICHTS lokal freigibt (eiserne Regel: lokal erst löschen, wenn sicher in der
+ * Wolke).
+ */
+export async function fileExistsInCloud(file: CloudFile, signal?: AbortSignal): Promise<boolean> {
+  if (file.external_url) return false; // Lesezeichen hat keine eigenen Bytes
+  if (!file.storage_key || !file.storage_provider) return false;
+  const adapter = buildFolderDirectAdapterByProvider(file.folder_id, file.storage_provider);
+  if (!adapter || typeof adapter.exists !== 'function') return false;
+  try {
+    return await adapter.exists(file.storage_key, signal);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Schiebt bereits (WCv1-)verschlüsselte Bytes einer bestehenden Wolke-Datei zu
+ * ihrem Anbieter — für den „erst hochladen"-Zweig des Bereinigen-Loops (577d),
+ * wenn die Datei lokal liegt, aber noch nicht in der Wolke. Nutzt den
+ * Direkt-Adapter (Gerät→Speicher, kein Server). Schritt E ersetzt das durch den
+ * dopplungsfreien Upload (bedingtes Schreiben). Wirft, wenn kein Direkt-Weg da
+ * ist (der Aufrufer lässt die Datei dann lokal liegen — nichts geht verloren).
+ */
+export async function pushBytesToCloud(file: CloudFile, bytes: Uint8Array, _signal?: AbortSignal): Promise<void> {
+  if (!file.storage_key || !file.storage_provider) throw new Error('offload_no_storage_key');
+  const adapter = buildFolderDirectAdapterByProvider(file.folder_id, file.storage_provider);
+  if (!adapter) throw new Error('offload_no_direct_adapter');
+  await uploadFile(adapter, file.storage_key, bytes, {
+    contentType: file.mime_type || 'application/octet-stream',
+    rateBytesPerSec: getUploadRateLimitBytesPerSec(),
+    transferId: file.storage_key,
+  });
 }
 
 export async function createFileBookmark(

@@ -28,10 +28,12 @@ import {
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
-  Tag as TagIcon, Search,
+  Tag as TagIcon, Search, PackageOpen,
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
+import FolderOffloadSheet from '@/app/components/FolderOffloadSheet';
+import { type OffloadFilter } from '@/app/lib/cloud-offload';
 import AppHeader from '@/app/components/AppHeader';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
@@ -39,6 +41,7 @@ import {
   getUploadUrl, commitFile, getDownloadDescriptor, deleteFile, uploadBlobWithChain, fetchCloudBlob,
   fetchFolderBlobDirect,
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
+  getFolderOffloadFilter, setFolderOffloadFilter,
   setFolderBookmarkMode, createFileBookmark,
   listFileReplicas, reportFileReplica,
   setUserFileDeletableAfter,
@@ -178,6 +181,13 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [chainAccepted, setChainAccepted] = useState<string[]>([]);
   const [chainBusy, setChainBusy] = useState(false);
   const [chainError, setChainError] = useState<string | null>(null);
+
+  // 577d: Auslagern-Filter-Sheet pro Top-Ordner.
+  const [offloadTarget, setOffloadTarget] = useState<{ id: string; name: string } | null>(null);
+  const [offloadFilter, setOffloadFilter] = useState<OffloadFilter | null>(null);
+  const [offloadHasProvider, setOffloadHasProvider] = useState(false);
+  const [offloadBusy, setOffloadBusy] = useState(false);
+  const [offloadError, setOffloadError] = useState<string | null>(null);
 
   // 1224c: Provider-Wallet (Accounts pro Anbieter) und Lesezeichen-Modus.
   const [walletOpen, setWalletOpen] = useState(false);
@@ -999,6 +1009,37 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   }, [chainTarget, signingKey, owner, t]);
 
+  // 577d: Auslagern-Filter pro Top-Ordner laden & speichern.
+  const openOffloadSheet = useCallback(async (folderId: string, name: string) => {
+    if (!owner) return;
+    setOffloadTarget({ id: folderId, name });
+    setOffloadError(null);
+    setOffloadBusy(true);
+    setOffloadFilter(getFolderOffloadFilter(folderId));
+    try {
+      const resp = await getFolderProviderChain(owner, folderId);
+      setOffloadHasProvider(resp.providers.length > 0);
+    } catch {
+      setOffloadHasProvider(false);
+    } finally {
+      setOffloadBusy(false);
+    }
+  }, [owner]);
+
+  const handleOffloadSave = useCallback(async (filter: OffloadFilter | null) => {
+    if (!offloadTarget || !signingKey || !owner) return;
+    setOffloadBusy(true);
+    setOffloadError(null);
+    try {
+      await setFolderOffloadFilter(signingKey, owner, offloadTarget.id, filter);
+      setOffloadTarget(null);
+    } catch (err) {
+      setOffloadError(err instanceof Error ? err.message : t('cloud.offload.saveFailed'));
+    } finally {
+      setOffloadBusy(false);
+    }
+  }, [offloadTarget, signingKey, owner, t]);
+
   const handleDelete = useCallback(async (entry: ListEntry) => {
     if (!signingKey || !owner) return;
     const label = entry.kind === 'folder'
@@ -1618,6 +1659,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           <span>{t('cloud.providers.menuLabel')}</span>
                         </DropdownMenu.Item>
                       )}
+                      {/* 577d: Auslagern-Filter nur an Top-Ordnern — Unterordner erben. */}
+                      {entry.kind === 'folder' && currentParentId === null && (
+                        <DropdownMenu.Item
+                          onSelect={() => void openOffloadSheet(entry.id, entry.name)}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <PackageOpen size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.offload.menuLabel')}</span>
+                        </DropdownMenu.Item>
+                      )}
                       {/* 1224c: Lesezeichen-Modus nur an Top-Ordnern — Unterordner erben. */}
                       {entry.kind === 'folder' && currentParentId === null && (
                         <DropdownMenu.Item
@@ -1749,6 +1800,18 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           id: a.id, provider: a.provider, label: a.label, last_test_ok: a.last_test_ok,
         }))}
         onManageWallet={() => setWalletOpen(true)}
+      />
+
+      {/* 577d: Auslagern-Filter-Sheet — Datei-Arten pro Top-Ordner. */}
+      <FolderOffloadSheet
+        open={offloadTarget != null}
+        folderName={offloadTarget?.name ?? ''}
+        initialFilter={offloadFilter}
+        hasProvider={offloadHasProvider}
+        busy={offloadBusy}
+        errorMessage={offloadError}
+        onClose={() => setOffloadTarget(null)}
+        onSave={(filter) => void handleOffloadSave(filter)}
       />
 
       {/* 1224c: Provider-Wallet-Sheet — Anbieter-Accounts pro Nutzer verwalten. */}

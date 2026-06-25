@@ -96,6 +96,13 @@ export interface StorageAdapter {
   getRange(key: string, start: number, end: number, signal?: AbortSignal): Promise<Uint8Array>;
   /** Objekt entfernen (idempotent — fehlendes Objekt ist kein Fehler). */
   delete(key: string, signal?: AbortSignal): Promise<void>;
+  /**
+   * Liegt das Objekt beim Anbieter? Nur Existenz-Prüfung (kein Byte-Download) —
+   * Grundlage des Auslagern-Bereinigens (577d): „wirklich in der Wolke?". Schritt
+   * E hängt darüber die Fingerabdruck-Prüfung. Optional: Adapter ohne `exists`
+   * gelten als nicht-prüfbar (der Aufrufer bereinigt dann nichts).
+   */
+  exists?(key: string, signal?: AbortSignal): Promise<boolean>;
 
   // ── Multipart (nur wenn capabilities.resumableUpload) ───────────────────────
   createMultipart?(key: string, contentType: string, signal?: AbortSignal): Promise<MultipartSession>;
@@ -349,6 +356,14 @@ class S3Adapter implements StorageAdapter {
     if (!res.ok && res.status !== 404) throw new StorageAdapterError(`s3_delete_${res.status}`, res.status);
   }
 
+  async exists(key: string, signal?: AbortSignal): Promise<boolean> {
+    const signed = await signS3({ cfg: this.cfg, method: 'HEAD', objectKey: key, payloadHash: EMPTY_SHA256, now: new Date() });
+    const res = await httpSend('HEAD', signed.url, signed.headers, null, signal);
+    if (res.status === 404) return false;
+    if (!res.ok) throw new StorageAdapterError(`s3_head_${res.status}`, res.status);
+    return true;
+  }
+
   async createMultipart(key: string, contentType: string, signal?: AbortSignal): Promise<MultipartSession> {
     const signed = await signS3({ cfg: this.cfg, method: 'POST', objectKey: key, query: { uploads: '' }, payloadHash: EMPTY_SHA256, now: new Date() });
     const res = await httpSend('POST', signed.url, { ...signed.headers, 'Content-Type': contentType || 'application/octet-stream' }, null, signal);
@@ -493,6 +508,14 @@ class WebDavAdapter implements StorageAdapter {
     const res = await httpSend('DELETE', this.pathUrl(key), { Authorization: this.authHeader }, null, signal);
     if (!res.ok && res.status !== 404) throw new StorageAdapterError(`webdav_delete_${res.status}`, res.status);
   }
+
+  async exists(key: string, signal?: AbortSignal): Promise<boolean> {
+    this.requireNative();
+    const res = await httpSend('HEAD', this.pathUrl(key), { Authorization: this.authHeader }, null, signal);
+    if (res.status === 404) return false;
+    if (!res.ok) throw new StorageAdapterError(`webdav_head_${res.status}`, res.status);
+    return true;
+  }
 }
 
 // ── Google-Drive-Adapter (Drive v3 REST, PKCE-Token client-seitig) ──────────────
@@ -590,6 +613,10 @@ class GoogleDriveAdapter implements StorageAdapter {
       Authorization: `Bearer ${await this.token()}`,
     }, null, signal);
     if (!res.ok && res.status !== 404) throw new StorageAdapterError(`gdrive_delete_${res.status}`, res.status);
+  }
+
+  async exists(key: string, signal?: AbortSignal): Promise<boolean> {
+    return (await this.findId(key, signal)) !== null;
   }
 }
 
