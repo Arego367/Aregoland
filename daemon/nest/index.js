@@ -13,8 +13,19 @@
 //      /identity/link als Speicher-Gerät verknüpfen.
 //   4. Speicher-Backend wählen (eigene Platte / S3 als knoten-internes Ziel),
 //      Erreichbarkeit prüfen, Auslastung gegen das Limit überwachen (80–90 %).
-//   5. Bereit für den Byte-Transport (Schritt H) — dort kommen die Nest-Bytes
-//      über den Geräte-Sync herein und werden via nestStorage.accept() abgelegt.
+//   5. Bereit für den Byte-Transport (Schritt H) — die Geräte laden ihre
+//      Nest-Bytes DIREKT auf die eigene erreichbare Adresse dieses Geräts hoch;
+//      eingehende Objekte werden via nestStorage.accept() abgelegt.
+//
+// WEG B (577k, Grundsatz-Entscheidung): Der Byte-Transport läuft rein
+// Gerät-zu-Gerät — NICHT über den Server durchgereicht. Anders als die kleinen
+// Metadaten (Kontakte/Kalender), die heute noch über den Server-Relay laufen
+// (eigener Folge-Schritt zum Umstellen), nimmt dieses immer-an Speicher-Gerät
+// die Bytes über eine EIGENE erreichbare Adresse (eigener HTTP-Endpunkt,
+// KEIN Fremd-Baustein) direkt von den Geräten des Besitzers entgegen. Der
+// Server hilft nur beim Sich-Finden (Adresse bekanntgeben), berührt die Bytes
+// NIE. Die frühere Weg-A-Annahme („Bytes kommen über den Geräte-Sync/Server
+// herein") ist damit hinfällig.
 //
 // Der eigentliche P2P-Byte-Empfang (Geräte-zu-Geräte-Transport für Fotos/Videos/
 // Dokumente) ist Aufgabe 577h und dockt an der unten markierten Stelle an.
@@ -105,15 +116,17 @@ async function main() {
     log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
   }
 
-  // ── Hier dockt der Nest-Byte-Transport an (Aufgabe 577h) ────────────────────
-  // Der P2P-Byte-Empfang öffnet den Geräte-Sync-Kanal (HKDF aus account.eudiHash)
-  // und legt eingehende Nest-Objekte via `nestStorage.accept(key, area, buffer)`
-  // ab. Bis dahin ist das Gerät gekoppelt + speicherbereit, nimmt aber noch keine
-  // Bytes entgegen.
+  // ── Hier dockt der Nest-Byte-Transport an (Aufgabe 577h, Weg B) ─────────────
+  // Der P2P-Byte-Empfang öffnet eine EIGENE erreichbare Adresse (eigener
+  // HTTP-Endpunkt dieses Geräts), zu der die Geräte des Besitzers ihre
+  // verschlüsselten Nest-Objekte DIREKT hochladen (kein Server-Durchreichen,
+  // kein Fremd-Baustein). Eingehende Objekte landen via
+  // `nestStorage.accept(key, area, buffer)`. Bis dahin ist das Gerät gekoppelt
+  // + speicherbereit, nimmt aber noch keine Bytes entgegen.
   log('[nest] Bereit. Wartet auf den Byte-Transport (Aufgabe 577h).');
 
   // Always-on: das Gerät ist ein immer-an Speicher-Gerät. Solange der Byte-
-  // Transport (577h) noch keinen offenen WS-Kanal hält, hält dieser Heartbeat
+  // Transport (577h) noch keinen offenen Endpunkt hält, hält dieser Heartbeat
   // den Prozess am Leben (sonst beendete sich der Daemon nach dem Koppeln, und
   // systemd würde im Restart-Takt neu starten).
   const keepAlive = setInterval(() => {}, 60 * 1000);

@@ -1505,6 +1505,7 @@
     "nestSafetyAlone": "Noch kein zweites Gerät sichert das mit.",
     "nestSafetyNoHolderTitle": "Kein Gerät hält das",
     "nestSafetyNoHolder": "Schalte bei einem anderen Gerät „Alle Geräte“ ein, damit es dort gesichert wird.",
+    "nestByteAreasAppOnly": "Fotos, Videos und Dokumente stellst du in der Aregoland-App ein — im Browser geht das aus Sicherheitsgründen nicht.",
     "nestCloudCardTitle": "Eigene Cloud (Wolke)",
     "nestCloudCardDesc": "Auslagern und zurückholen aus deinem eigenen Speicher.",
     "offloadCardTitle": "Auf Geräten bereinigen",

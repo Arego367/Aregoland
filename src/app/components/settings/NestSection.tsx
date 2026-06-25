@@ -26,8 +26,9 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { loadIdentity, type LinkedDevice } from "@/app/auth/identity";
+import { isTauri } from "@/app/lib/tauri-bridge";
 import {
-  NEST_AREAS, type NestArea, type NestPlacement,
+  NEST_AREAS, isByteArea, type NestArea, type NestPlacement,
 } from "@/app/lib/nest/nest-types";
 import {
   getNestPlacements, setOwnPlacement, NEST_PLACEMENTS_CHANGED_EVENT,
@@ -117,6 +118,15 @@ function computeSafety(
 }
 
 export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDevice[] }) {
+  // Browser-Grenze (577k, Punkt 4): die Byte-Bereiche (Fotos/Videos/Dokumente)
+  // gibt es NUR in der nativen App, NICHT im Browser (Tracker-Risiko bei
+  // Datei-Zugriff im Web). Im Browser werden diese Bereiche gar nicht angeboten;
+  // die Metadaten-Bereiche (Menschen/Alltag) bleiben überall sichtbar.
+  const native = isTauri();
+  const areas = useMemo(
+    () => NEST_AREAS.filter((a) => native || !isByteArea(a)),
+    [native],
+  );
   const ownDeviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
   const [placements, setPlacements] = useState<NestPlacementMap>(() => getNestPlacements());
   const [openArea, setOpenArea] = useState<NestArea | null>(null);
@@ -154,7 +164,7 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
       <p className="text-xs text-fg-muted px-2 pb-1">{t("settings.nestSectionDesc")}</p>
 
       <div className="space-y-4">
-        {NEST_AREAS.map((area) => {
+        {areas.map((area) => {
           const meta = AREA_META[area];
           const name = t(meta.nameKey);
           const own = placementFor(placements, ownDeviceId ?? "", area);
@@ -194,6 +204,12 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
           );
         })}
       </div>
+
+      {!native && (
+        <p className="text-xs text-fg-muted px-2 pt-1">
+          {t("settings.nestByteAreasAppOnly")}
+        </p>
+      )}
     </div>
   );
 }

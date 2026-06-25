@@ -14,9 +14,12 @@ ist das immer erreichbare zweite Gerät.
   **eigenen S3-Bucket** als knoten-internes Ziel).
 - Hält ein selbst gesetztes **Speicher-Limit** ein und **warnt ab 80–90 %**.
 
-> Der eigentliche Byte-Empfang (Fotos/Videos/Dokumente über den P2P-Transport)
-> ist Aufgabe **577h** und dockt an der markierten Stelle in `index.js` an. Bis
-> dahin ist das Gerät gekoppelt und speicherbereit.
+> Der eigentliche Byte-Empfang (Fotos/Videos/Dokumente) ist Aufgabe **577h** und
+> dockt an der markierten Stelle in `index.js` an. **Weg B (577k):** Die Geräte
+> laden ihre Bytes **direkt auf die eigene erreichbare Adresse** dieses Geräts
+> hoch (eigener HTTP-Endpunkt, **kein** Fremd-Baustein, **kein**
+> Server-Durchreichen) — der Server hilft nur beim Sich-Finden, berührt die
+> Bytes NIE. Bis 577h gebaut ist, ist das Gerät gekoppelt und speicherbereit.
 
 ## Einrichten
 
