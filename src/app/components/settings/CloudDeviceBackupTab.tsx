@@ -687,6 +687,28 @@ function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked: () => void }) {
   const [scanActive, setScanActive] = useState(false);
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
+  // Manueller Pfad für Geräte ohne Kamera (Nest-Speicher-Gerät auf einem Server,
+  // Aufgabe 577c): den im Terminal angezeigten Koppel-Code einfügen statt scannen.
+  const [pasteActive, setPasteActive] = useState(false);
+  const [pasteCode, setPasteCode] = useState('');
+
+  const submitPastedCode = useCallback(async () => {
+    setError(null);
+    const target = await parseDeviceAddQrPayload(pasteCode.trim());
+    if (!target) { setError(t('settings.deviceAddPasteInvalid')); return; }
+    setPasteActive(false);
+    setPasteCode('');
+    setState('sending');
+    try {
+      await sendAccountAnchorToNewDevice(target);
+      setState('sent');
+      onLinked();
+    } catch (err) {
+      console.error('Geräte-Anker senden fehlgeschlagen:', err);
+      setState('error');
+      setError(t('settings.deviceAddSendError'));
+    }
+  }, [pasteCode, t, onLinked]);
 
   const stopScanner = useCallback(() => {
     if (scannerRef.current) {
@@ -773,15 +795,40 @@ function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked: () => void }) {
             <X size={18} aria-hidden="true" /> {t('common.cancel')}
           </Button>
         </div>
+      ) : pasteActive ? (
+        <div className="space-y-3">
+          <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddPasteHint')}</p>
+          <textarea
+            value={pasteCode}
+            onChange={(e) => setPasteCode(e.target.value)}
+            placeholder={t('settings.deviceAddPastePlaceholder')}
+            rows={4}
+            aria-label={t('settings.deviceAddPastePlaceholder')}
+            className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm font-mono break-all placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          />
+          <div className="flex gap-2">
+            <Button variant="secondary" block onClick={() => { setPasteActive(false); setPasteCode(''); setError(null); }}>
+              {t('settings.deviceAddPasteCancel')}
+            </Button>
+            <Button block onClick={submitPastedCode} disabled={!pasteCode.trim()}>
+              {t('settings.deviceAddPasteConnect')}
+            </Button>
+          </div>
+        </div>
       ) : state === 'sending' ? (
         <div className="flex items-center justify-center gap-2 py-4 text-fg-muted" role="status">
           <Loader2 size={18} className="animate-spin" aria-hidden="true" />
           <span className="text-sm">{t('settings.deviceAddSending')}</span>
         </div>
       ) : (
-        <Button block onClick={startScanner}>
-          <Camera size={18} aria-hidden="true" /> {t('settings.deviceAddScanBtn')}
-        </Button>
+        <div className="space-y-2">
+          <Button block onClick={startScanner}>
+            <Camera size={18} aria-hidden="true" /> {t('settings.deviceAddScanBtn')}
+          </Button>
+          <Button variant="secondary" block onClick={() => { setPasteActive(true); setError(null); setState('idle'); }}>
+            {t('settings.deviceAddPasteBtn')}
+          </Button>
+        </div>
       )}
     </SettingsCard>
   );

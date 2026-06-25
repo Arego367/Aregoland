@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+// Aregoland-Nest-Gerät — persönliches, immer-an Speicher-Gerät (Aufgabe 577c).
+//
+// Variante A: das Gerät ist „ein weiteres EUDI-Gerät im Speicher-Modus" —
+// es tritt einem persönlichen Konto bei (nicht einem Haus wie der Knoten-Daemon
+// in ../index.js) und hält die Nest-Daten (Schicht 1: rein P2P, kein Server).
+//
+// Lebenszyklus:
+//   1. Konfiguration laden (nest-config.js).
+//   2. Identität (ECDSA-Keypair) laden/erzeugen (../identity.js).
+//   3. Wenn noch nicht gekoppelt: Terminal-Kopplung (account-pairing.js) —
+//      Koppel-Code drucken, auf den verschlüsselten Konto-Anker warten, per
+//      /identity/link als Speicher-Gerät verknüpfen.
+//   4. Speicher-Backend wählen (eigene Platte / S3 als knoten-internes Ziel),
+//      Erreichbarkeit prüfen, Auslastung gegen das Limit überwachen (80–90 %).
+//   5. Bereit für den Byte-Transport (Schritt H) — dort kommen die Nest-Bytes
+//      über den Geräte-Sync herein und werden via nestStorage.accept() abgelegt.
+//
+// Der eigentliche P2P-Byte-Empfang (Geräte-zu-Geräte-Transport für Fotos/Videos/
+// Dokumente) ist Aufgabe 577h und dockt an der unten markierten Stelle an.
+
+import { loadNestConfig } from './nest-config.js';
+import { loadOrCreateIdentity } from '../identity.js';
+import { openNestStore } from './account-store.js';
+import { runNestPairing } from './account-pairing.js';
+import { createFsStorage } from './fs-storage.js';
+import { createS3Storage } from './s3-storage.js';
+import { createNestStorage } from './nest-storage.js';
+import { formatBytes } from './storage-quota.js';
+
+const log = (...args) => console.log(...args);
+
+const QUOTA_MONITOR_INTERVAL_MS = 5 * 60 * 1000; // alle 5 min sichtbar loggen
+
+function buildBackend(cfg) {
+  if (cfg.backend === 's3') {
+    if (!cfg.s3.endpoint || !cfg.s3.bucket || !cfg.s3.accessKey || !cfg.s3.secretKey) {
+      throw new Error('NEST_STORAGE_BACKEND=s3, aber S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY/S3_SECRET_KEY fehlen');
+    }
+    return createS3Storage(cfg.s3, log);
+  }
+  return createFsStorage(cfg.dataDir, log);
+}
+
+/** Loggt die Auslastung sichtbar und warnt ab 80/90/100 %. */
+function reportQuota(nestStorage, cfg) {
+  const q = nestStorage.quotaStatus();
+  if (!q.hasLimit) {
+    log(`[nest] Auslastung: ${formatBytes(q.used)} (kein Limit gesetzt)`);
+    return;
+  }
+  const head = `[nest] Auslastung: ${formatBytes(q.used)} / ${cfg.storageLimitRaw || formatBytes(q.limit)} (${q.percent}%)`;
+  if (q.level === 'full') log(`${head} — VOLL: keine neuen Daten mehr. Limit erhöhen oder auslagern.`);
+  else if (q.level === 'critical') log(`${head} — fast voll (>90%). Limit erhöhen oder in die Wolke auslagern.`);
+  else if (q.level === 'warn') log(`${head} — wird eng (>80%).`);
+  else log(head);
+}
+
+async function main() {
+  const cfg = loadNestConfig();
+  log(`[nest] Start — server=${cfg.serverUrl}, data=${cfg.dataDir}, backend=${cfg.backend}`);
+
+  const identity = await loadOrCreateIdentity(cfg.dataDir);
+  const store = openNestStore(cfg.dataDir);
+
+  let account = store.loadAccount();
+  if (!account) {
+    log('[nest] Noch nicht gekoppelt — Terminal-Kopplung startet …');
+    account = await runNestPairing({ cfg, identity, store, log });
+  } else {
+    log(`[nest] Gekoppelt als ${account.deviceId} (Speicher-Modus, seit ${account.linkedAt}).`);
+  }
+
+  // Pair-Only (Installer): koppeln genügt — den always-on-Lauf übernimmt systemd.
+  if (cfg.pairOnly) {
+    log('[nest] Kopplung steht. Jetzt den Dienst starten: systemctl enable --now aregoland-nest');
+    store.close();
+    process.exit(0);
+  }
+
+  // Backend bauen + prüfen. Ein Fehler hier (z.B. fehlende/falsche S3-Daten,
+  // DNS-Problem im SDK) darf den Dienst NICHT in eine Crash-Restart-Schleife
+  // werfen — gekoppelt + erreichbar bleiben ist wertvoller; der Besitzer
+  // korrigiert die Konfiguration, der Byte-Transport (577h) prüft erneut.
+  let nestStorage = null;
+  let quotaTimer = null;
+  try {
+    const backend = buildBackend(cfg);
+    const ok = await backend.testConnection();
+    if (!ok) {
+      log('[nest] WARNUNG: Speicher-Backend nicht verwendbar — Daten können nicht abgelegt werden. Prüfe die Konfiguration.');
+    }
+    nestStorage = createNestStorage({ backend, store, limitBytes: cfg.storageLimitBytes, log });
+
+    if (cfg.storageLimitBytes != null) {
+      log(`[nest] Speicher-Limit: ${cfg.storageLimitRaw} (${formatBytes(cfg.storageLimitBytes)}).`);
+    } else {
+      log('[nest] Kein Speicher-Limit gesetzt (NEST_STORAGE_LIMIT leer).');
+    }
+    reportQuota(nestStorage, cfg);
+
+    quotaTimer = setInterval(() => reportQuota(nestStorage, cfg), QUOTA_MONITOR_INTERVAL_MS);
+    quotaTimer.unref?.();
+  } catch (err) {
+    log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
+  }
+
+  // ── Hier dockt der Nest-Byte-Transport an (Aufgabe 577h) ────────────────────
+  // Der P2P-Byte-Empfang öffnet den Geräte-Sync-Kanal (HKDF aus account.eudiHash)
+  // und legt eingehende Nest-Objekte via `nestStorage.accept(key, area, buffer)`
+  // ab. Bis dahin ist das Gerät gekoppelt + speicherbereit, nimmt aber noch keine
+  // Bytes entgegen.
+  log('[nest] Bereit. Wartet auf den Byte-Transport (Aufgabe 577h).');
+
+  // Always-on: das Gerät ist ein immer-an Speicher-Gerät. Solange der Byte-
+  // Transport (577h) noch keinen offenen WS-Kanal hält, hält dieser Heartbeat
+  // den Prozess am Leben (sonst beendete sich der Daemon nach dem Koppeln, und
+  // systemd würde im Restart-Takt neu starten).
+  const keepAlive = setInterval(() => {}, 60 * 1000);
+
+  const shutdown = (signal) => {
+    log(`[nest] ${signal} — Shutdown`);
+    if (quotaTimer) clearInterval(quotaTimer);
+    clearInterval(keepAlive);
+    store.close();
+    setTimeout(() => process.exit(0), 150);
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+main().catch((err) => {
+  console.error('[nest] Fataler Fehler:', err);
+  process.exit(1);
+});

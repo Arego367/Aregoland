@@ -1,0 +1,77 @@
+// Lokaler Datei-System-Adapter des Nest-Geräts (Aufgabe 577c).
+//
+// Das persönliche Nest-Gerät speichert die angenommenen Nest-Bytes (Fotos,
+// Videos, Dokumente) standardmäßig auf der EIGENEN Platte — kein fremder Dienst,
+// kein Server (eiserne Regel: alles liegt auf dem eigenen Gerät). Dieser Adapter
+// ist das Byte-Backend „eigene Platte": rohe Bytes rein/raus/weg, an einem
+// Schlüssel. Der Inhalt ist Ende-zu-Ende verschlüsselt, bevor er hier ankommt —
+// der Adapter sieht nur Ciphertext.
+//
+// Schlüssel werden über ihren SHA-256 in eine zweistufige Unterverzeichnis-
+// Struktur (`ab/cd/<key>`) gelegt, damit ein Verzeichnis nicht mit Millionen
+// Dateien überläuft. Reine Node-`fs`-Primitive — kein Fremd-Code.
+
+import {
+  mkdirSync, writeFileSync, readFileSync, existsSync, statSync, rmSync, renameSync,
+} from 'fs';
+import { resolve, dirname, join } from 'path';
+import { createHash, randomBytes } from 'crypto';
+
+function shardPath(root, key) {
+  const h = createHash('sha256').update(String(key)).digest('hex');
+  const safe = h.slice(0, 40); // Dateiname = Hash des Schlüssels (kollisionsfrei, FS-sicher)
+  return join(root, h.slice(0, 2), h.slice(2, 4), safe);
+}
+
+/**
+ * Erzeugt das FS-Byte-Backend unter `<dataDir>/objects`. Liefert die
+ * einheitliche Byte-Backend-Schnittstelle (putBytes/getBytes/…), die auch das
+ * S3-Backend erfüllt — so kann das Nest-Gerät zwischen „eigene Platte" und „S3
+ * als knoten-internes Ziel" wechseln, ohne dass der Aufrufer (Byte-Transport,
+ * Schritt H) das merkt.
+ */
+export function createFsStorage(dataDir, log = () => {}) {
+  const root = resolve(dataDir, 'objects');
+  mkdirSync(root, { recursive: true });
+  return {
+    kind: 'fs',
+    root,
+    /** Bytes atomar ablegen (erst in Temp schreiben, dann umbenennen). */
+    async putBytes(key, buffer) {
+      const path = shardPath(root, key);
+      mkdirSync(dirname(path), { recursive: true });
+      const tmp = `${path}.${randomBytes(6).toString('hex')}.tmp`;
+      writeFileSync(tmp, buffer);
+      renameSync(tmp, path);
+    },
+    async getBytes(key) {
+      const path = shardPath(root, key);
+      if (!existsSync(path)) throw new Error('fs_storage_not_found');
+      return readFileSync(path);
+    },
+    async existsBytes(key) {
+      return existsSync(shardPath(root, key));
+    },
+    async sizeBytes(key) {
+      const path = shardPath(root, key);
+      if (!existsSync(path)) return 0;
+      return statSync(path).size;
+    },
+    async deleteBytes(key) {
+      const path = shardPath(root, key);
+      try { rmSync(path, { force: true }); } catch { /* schon weg */ }
+    },
+    async testConnection() {
+      try {
+        const probe = join(root, '.write-probe');
+        writeFileSync(probe, 'ok');
+        rmSync(probe, { force: true });
+        log(`[nest-storage] eigene Platte verwendbar unter ${root}`);
+        return true;
+      } catch (err) {
+        log(`[nest-storage] eigene Platte NICHT beschreibbar (${root}): ${err.message}`);
+        return false;
+      }
+    },
+  };
+}

@@ -1,0 +1,55 @@
+// Konfiguration des persönlichen Nest-Geräts (Aufgabe 577c).
+//
+// Pflicht ist nur AREGOLAND_SERVER_URL (Server-Adresse für Kopplung + Signaling).
+// Alles andere hat sinnvolle Vorgaben. Das Limit + das Backend tippt der Besitzer
+// beim Setup ein (Installer schreibt sie in die .env / systemd-Umgebung).
+
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { hostname } from 'os';
+import { parseStorageLimit } from './storage-quota.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+function requireEnv(name) {
+  const v = process.env[name];
+  if (!v) throw new Error(`Umgebungs-Variable ${name} ist Pflicht`);
+  return v;
+}
+
+function deriveWsUrl(httpUrl) {
+  if (httpUrl.startsWith('https://')) return 'wss://' + httpUrl.slice('https://'.length);
+  if (httpUrl.startsWith('http://')) return 'ws://' + httpUrl.slice('http://'.length);
+  throw new Error(`AREGOLAND_SERVER_URL muss mit http:// oder https:// anfangen, hat ${httpUrl}`);
+}
+
+export function loadNestConfig() {
+  const serverUrl = requireEnv('AREGOLAND_SERVER_URL').replace(/\/+$/, '');
+  const wsUrl = (process.env.AREGOLAND_WS_URL ?? deriveWsUrl(serverUrl)).replace(/\/+$/, '');
+  const dataDir = resolve(process.env.NEST_DATA_DIR ?? resolve(__dirname, 'data'));
+  const deviceName = String(process.env.NEST_DEVICE_NAME ?? `Nest (${hostname()})`).slice(0, 80);
+  const pairingPollMs = Math.max(1000, Number(process.env.NEST_PAIRING_POLL_MS ?? 2000));
+  // Pair-Only: nur koppeln (falls nötig) und beenden — für den Installer, der
+  // im Vordergrund koppelt und danach den always-on-Dienst (systemd) übernimmt.
+  const pairOnly = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_ONLY ?? '').toLowerCase());
+
+  // Byte-Backend: eigene Platte (fs, Default) oder S3 als knoten-internes Ziel.
+  const backend = (process.env.NEST_STORAGE_BACKEND ?? 'fs').toLowerCase() === 's3' ? 's3' : 'fs';
+  const s3 = {
+    endpoint: process.env.S3_ENDPOINT ?? null,
+    region: process.env.S3_REGION ?? 'eu-central',
+    bucket: process.env.S3_BUCKET ?? null,
+    accessKey: process.env.S3_ACCESS_KEY ?? null,
+    secretKey: process.env.S3_SECRET_KEY ?? null,
+  };
+
+  // Speicher-Limit (vom Besitzer eingetippt, z.B. „500GB", „2 TB"). Leer = kein
+  // Limit. Roh-String für die Anzeige, geparst für die Rechnung.
+  const storageLimitRaw = process.env.NEST_STORAGE_LIMIT ?? '';
+  const storageLimitBytes = parseStorageLimit(storageLimitRaw);
+
+  return {
+    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly,
+    backend, s3, storageLimitRaw, storageLimitBytes,
+  };
+}

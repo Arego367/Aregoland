@@ -1,0 +1,140 @@
+// Lokaler Store des Nest-Geräts (Aufgabe 577c).
+//
+// Hält zweierlei lokal auf der eigenen Platte — NICHTS davon liegt je beim
+// Server (eiserne Regel):
+//  1. account  — die Konto-Bindung dieses Geräts: eudi_hash (Account-Anker),
+//     eigene Aregoland-ID, Geräte-Name, Wolke-Modus ('storage'), gewähltes
+//     Speicher-Backend + Limit. Der eudi_hash ist das Bearer-Geheimnis des
+//     Kontos; er bleibt lokal (Mode 0600 über das Daten-Verzeichnis).
+//  2. objects  — der Index der hier gehaltenen Nest-Objekte (Schlüssel, Bereich,
+//     Größe, Inhalts-Fingerabdruck). Dient der Auslastungs-Rechnung fürs
+//     Speicher-Limit und ist die Grundlage fürs dopplungsfreie Annehmen
+//     (Fingerabdruck; Schritt E). Der Byte-Inhalt liegt im Storage-Backend.
+//
+// Reines Sqlite (better-sqlite3, schon Daemon-Abhängigkeit) — kein neuer Fremd-Code.
+
+import Database from 'better-sqlite3';
+import { mkdirSync, chmodSync } from 'fs';
+import { resolve } from 'path';
+
+export function openNestStore(dataDir) {
+  mkdirSync(dataDir, { recursive: true });
+  const path = resolve(dataDir, 'nest.db');
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  db.pragma('busy_timeout = 5000'); // zwei Prozesse auf nest.db (Pairing + Dienst) nicht hart abwerfen
+  // nest.db enthält den eudi_hash (Bearer-Geheimnis des Kontos) — wie identity.json
+  // nur für den Besitzer lesbar.
+  try { chmodSync(path, 0o600); } catch {}
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS account (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    -- Index der hier gehaltenen Nest-Objekte. Der Byte-Inhalt liegt im
+    -- Storage-Backend (FS oder S3); hier nur Meta für Auslastung + Dedup.
+    CREATE TABLE IF NOT EXISTS objects (
+      key          TEXT PRIMARY KEY,   -- Storage-Schlüssel
+      area         TEXT NOT NULL,      -- 'photos' | 'videos' | 'documents'
+      size_bytes   INTEGER NOT NULL,
+      content_hash TEXT,               -- SHA-256 (hex) — Dopplungs-Schlüssel (Schritt E)
+      stored_at    TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_objects_area ON objects(area);
+    CREATE INDEX IF NOT EXISTS idx_objects_hash ON objects(content_hash);
+  `);
+
+  return {
+    db,
+    path,
+    // ── Konto-Bindung ────────────────────────────────────────────────────────
+    get(key) {
+      return db.prepare(`SELECT value FROM account WHERE key = ?`).get(key)?.value ?? null;
+    },
+    set(key, value) {
+      db.prepare(
+        `INSERT INTO account (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+      ).run(key, value == null ? '' : String(value));
+    },
+    isPaired() {
+      return !!this.get('eudi_hash') && !!this.get('device_id');
+    },
+    loadAccount() {
+      if (!this.isPaired()) return null;
+      return {
+        eudiHash: this.get('eudi_hash'),
+        deviceId: this.get('device_id'),
+        deviceName: this.get('device_name') ?? '',
+        cloudDeviceMode: this.get('cloud_device_mode') ?? 'storage',
+        linkedAt: this.get('linked_at') ?? '',
+      };
+    },
+    saveAccount({ eudiHash, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
+      this.set('eudi_hash', eudiHash);
+      this.set('device_id', deviceId);
+      this.set('device_name', deviceName ?? '');
+      this.set('cloud_device_mode', cloudDeviceMode ?? 'storage');
+      this.set('linked_at', linkedAt ?? new Date().toISOString());
+    },
+
+    // ── Objekt-Index (Auslastung + Dedup) ────────────────────────────────────
+    upsertObject({ key, area, sizeBytes, contentHash }) {
+      db.prepare(
+        `INSERT INTO objects (key, area, size_bytes, content_hash, stored_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           area = excluded.area,
+           size_bytes = excluded.size_bytes,
+           content_hash = excluded.content_hash`
+      ).run(String(key), String(area), Number(sizeBytes) || 0, contentHash ?? null, new Date().toISOString());
+    },
+    deleteObject(key) {
+      db.prepare(`DELETE FROM objects WHERE key = ?`).run(String(key));
+    },
+    hasObject(key) {
+      return !!db.prepare(`SELECT 1 FROM objects WHERE key = ?`).get(String(key));
+    },
+    /** Der Inhalts-Fingerabdruck, unter dem die Bytes dieses Schlüssels liegen. */
+    getObjectHash(key) {
+      return db.prepare(`SELECT content_hash FROM objects WHERE key = ?`).get(String(key))?.content_hash ?? null;
+    },
+    /** Existiert schon ein Objekt mit diesem Inhalts-Fingerabdruck? (Dedup, Schritt E) */
+    hasHash(contentHash) {
+      if (!contentHash) return false;
+      return !!db.prepare(`SELECT 1 FROM objects WHERE content_hash = ?`).get(String(contentHash));
+    },
+    /**
+     * Physische Gesamt-Auslastung in Bytes. Die Bytes sind inhalts-adressiert
+     * (ein Blob je Fingerabdruck), darum zählt jeder distinkte `content_hash` nur
+     * EINMAL — zeigen mehrere Schlüssel auf denselben Inhalt (Dedup), liegt er
+     * physisch nur einmal auf der Platte. Objekte ohne Hash (Altfall) zählen je
+     * Eintrag.
+     */
+    totalUsedBytes() {
+      const distinct = db.prepare(
+        `SELECT COALESCE(SUM(size_bytes), 0) AS s FROM (
+           SELECT MIN(size_bytes) AS size_bytes FROM objects WHERE content_hash IS NOT NULL GROUP BY content_hash
+         )`
+      ).get().s;
+      const noHash = db.prepare(
+        `SELECT COALESCE(SUM(size_bytes), 0) AS s FROM objects WHERE content_hash IS NULL`
+      ).get().s;
+      return distinct + noHash;
+    },
+    /** Auslastung je Bereich (für den Sicher-Status). */
+    usageByArea() {
+      const rows = db.prepare(
+        `SELECT area, COUNT(*) AS count, COALESCE(SUM(size_bytes), 0) AS bytes FROM objects GROUP BY area`
+      ).all();
+      const out = {};
+      for (const r of rows) out[r.area] = { count: r.count, bytes: r.bytes };
+      return out;
+    },
+    close() {
+      try { db.close(); } catch {}
+    },
+  };
+}

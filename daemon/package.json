@@ -5,6 +5,7 @@
   "description": "Headless-Daemon der Aregoland-App (Card 6.73, Haus-Knoten)",
   "scripts": {
     "start": "node index.js",
+    "nest": "node nest/index.js",
     "smoke": "node smoke.mjs",
     "smoke:call": "node handlers-call.smoke.mjs",
     "smoke:livekit": "node livekit-token.smoke.mjs",

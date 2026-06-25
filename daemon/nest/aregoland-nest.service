@@ -1,0 +1,25 @@
+[Unit]
+# Aregoland-Nest-Gerät — persönliches, immer-an Speicher-Gerät (Aufgabe 577c).
+Description=Aregoland Nest (persönliches Speicher-Gerät)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aregoland-nest
+Group=aregoland-nest
+# Vom Installer gesetzt: APPDIR = Pfad zu daemon/, EnvironmentFile = Konfiguration.
+WorkingDirectory=__APPDIR__
+EnvironmentFile=/etc/aregoland-nest.env
+ExecStart=/usr/bin/env node nest/index.js
+Restart=always
+RestartSec=5
+# Härtung: eigene Platte (NEST_DATA_DIR) bleibt schreibbar, sonst minimal.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=__DATADIR__
+
+[Install]
+WantedBy=multi-user.target
