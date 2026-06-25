@@ -82,6 +82,7 @@ export function outboxKey(event: DeviceSyncEvent): string {
     a.fileId ??
     a.filter?.id ?? a.filterId ??
     a.record?.itemId ?? a.itemId ??
+    a.record?.deviceId ?? // 577a: Nest-Wahl dedupliziert pro Gerät
     a.childId ??
     a.profile?.auditId ?? a.entry?.auditId ??
     a.spaceId ??

@@ -71,6 +71,7 @@ import type {
   CloudIndexRecord,
   CloudIndexSnapshotRecords,
 } from "@/app/lib/cloud-index-sync";
+import type { NestDevicePlacement } from "@/app/lib/nest/nest-types";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -250,7 +251,14 @@ export type DeviceSyncEvent =
   // anrufende Gerät), damit sie den Ring SOFORT beenden — statt bis zum 30s-Timeout
   // weiterzuklingeln (Aras: „lege ich aufs Handy auf, klingelt der PC weiter").
   // Best-effort, rein P2P; der Server speichert nichts.
-  | { type: 'call_handled'; callerDeviceId: string; ts: string };
+  | { type: 'call_handled'; callerDeviceId: string; ts: string }
+  // Nest-Bereichs-Wahl (Aufgabe 577a, Schicht 1) — jedes Gerät kündigt seine
+  // eigene Pro-Bereich-Wahl (Alle Geräte / Nur dieses Gerät / Nicht dieses Gerät)
+  // E2E auf dem Geräte-Sync-Kanal an, sodass jedes Gerät die Wahl aller Geräte
+  // kennt und daraus die Nest-Verteilung ableitet (rein P2P, kein Server).
+  // LWW via `record.updatedAt`. Verwaltet von `nest/nest-placement-sync.ts`.
+  | { type: 'nest_placement_announce'; record: NestDevicePlacement; ts: string }
+  | { type: 'nest_placement_snapshot'; records: NestDevicePlacement[]; ts: string };
 
 export interface ContactSyncRecord {
   deviceId: string;
@@ -457,6 +465,14 @@ class DeviceSyncManager {
    * (`captureLocalSnapshots`), ohne deren Snapshot-Bau zu duplizieren.
    */
   private broadcastObservers: Set<(event: DeviceSyncEvent) => void> = new Set();
+  /**
+   * 577a (Nest): zentraler Sende-Filter. Gibt er für einen Event-Typ `true`
+   * zurück, bleibt das Event LOKAL — es wird nicht auf den Kanal gegeben und
+   * nicht in die Outbox gelegt (die Beobachter laufen aber, also wirkt es lokal).
+   * Die Nest-Schicht setzt ihn (`only-this` hält Menschen/Alltag lokal). Per
+   * Injektion gesetzt, um einen Import-Zyklus device-sync ↔ nest zu vermeiden.
+   */
+  private nestEmitGate: ((eventType: string) => boolean) | null = null;
   private readonly onResume = () => {
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
     this.nudge();
@@ -597,6 +613,11 @@ class DeviceSyncManager {
     return () => this.broadcastObservers.delete(observer);
   }
 
+  /** 577a (Nest): den zentralen Sende-Filter setzen (siehe `nestEmitGate`). */
+  setNestEmitGate(gate: (eventType: string) => boolean): void {
+    this.nestEmitGate = gate;
+  }
+
   /**
    * 486a: Ein Event so verarbeiten, als wäre es von einem anderen Gerät
    * eingetroffen — speist es in dieselbe LWW-Merge-Pipeline wie der P2P-Empfang.
@@ -651,6 +672,13 @@ class DeviceSyncManager {
     // der Cloud-Abgleich keine Snapshots ziehen, wenn der P2P-Kanal aus ist.
     for (const obs of this.broadcastObservers) {
       try { obs(event); } catch { /* Beobachter dürfen den Broadcast nie kippen */ }
+    }
+    // 577a (Nest): `only-this` hält Menschen/Alltag lokal — das Event lief eben
+    // durch die Beobachter (wirkt lokal), geht aber nicht auf den Kanal/Outbox.
+    if (this.nestEmitGate) {
+      let suppress = false;
+      try { suppress = this.nestEmitGate(event.type); } catch { suppress = false; }
+      if (suppress) return;
     }
     if (this.stopped) return;
     const id = crypto.randomUUID();
