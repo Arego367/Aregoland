@@ -13,7 +13,6 @@ import { moduleColor } from "@/app/lib/module-colors";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
 import NotificationsTab from "./settings/NotificationsTab";
-import PrivacyTab from "./settings/PrivacyTab";
 import FskTab from "./settings/FskTab";
 import FamilyTab from "./settings/FamilyTab";
 import ProfilesTab from "./settings/ProfilesTab";
@@ -40,7 +39,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "family" | "notifications" | "fsk" | "profiles" | "module" | "backup" | "security">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "family" | "notifications" | "fsk" | "profiles" | "module" | "backup" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -95,7 +94,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   };
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (activeSubmenu === "backup") return <BackupTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
@@ -103,7 +101,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
@@ -187,21 +185,15 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           )}
 
           {/* Gruppe 2: Privatsphaere & Sicherheit
-              Backup & Wiederherstellung (Aufgabe 17) liegt hier neben Privacy.
+              Backup & Wiederherstellung (Aufgabe 17) liegt hier neben Sicherheit.
               App-Sperre (514a) ist nach „App-Einstellungen" gewandert — sie wirkt
-              auf die ganze App auf diesem Gerät. Gefahrenzone lebt in Datenschutz. */}
-          {groupVisible([t('settings.privacy'), t('settings.backup'), 'Sicherheit']) && (
+              auf die ganze App auf diesem Gerät. 576a: der Eintrag „Datenschutz &
+              Sicherheit" (PrivacyTab) ist aufgelöst — „Daten löschen" + Info-Banner
+              leben jetzt in der Wolke, der Kind-Sicher-Reset in Menschen. */}
+          {groupVisible([t('settings.backup'), 'Sicherheit']) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
             <SettingsCard padding="none">
-              {rowVisible(t('settings.privacy')) && (
-                <ListRow
-                  onClick={() => setActiveSubmenu("privacy")}
-                  icon={<div className={`${moduleColor('money').bgSoft} p-2 rounded-lg ${moduleColor('money').text}`}><Shield size={20} aria-hidden="true" /></div>}
-                  label={t('settings.privacy')}
-                />
-              )}
-
               {/* Sicherheit (574e): nutzer-wählbare Schalter gegen Geräteverlust/
                   Diebstahl (kein Internet → gesperrt u.a.). */}
               {rowVisible('Sicherheit') && (

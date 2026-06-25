@@ -13,9 +13,10 @@ import { useTranslation } from "react-i18next";
 import {
   Cloud, Camera, Smartphone, AlertTriangle, Check, History,
   HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
-  Film, FileText, Gauge,
+  Film, FileText, Gauge, Shield,
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
+import DataDeletionSection from "./DataDeletionSection";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import {
   isPhotoBackupAvailable,
@@ -73,9 +74,11 @@ interface Props {
   onOpenSearch: () => void;
   /** Tief-Einstieg: direkt „Geräte & Sicherung" öffnen (Verweis aus Mein Konto → Geräte). */
   initialView?: 'main' | 'devices-backup';
+  /** 576a: Konto-Reset aus der „Daten löschen"-Karte braucht den lokalen Wipe-Trigger (App.tsx). */
+  onResetAccount?: () => void;
 }
 
-export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, initialView }: Props) {
+export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, initialView, onResetAccount }: Props) {
   const { t } = useTranslation();
   const [view, setView] = useState<'main' | 'devices-backup'>(initialView ?? 'main');
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
@@ -87,8 +90,8 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [error, setError] = useState<string | null>(null);
 
   // Struktur A (510p): Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<"photo" | "transfer" | "versions" | "headerActions" | null>(null);
-  const toggleSection = (key: "photo" | "transfer" | "versions" | "headerActions") =>
+  const [openSection, setOpenSection] = useState<"photo" | "transfer" | "versions" | "headerActions" | "deleteData" | null>(null);
+  const toggleSection = (key: "photo" | "transfer" | "versions" | "headerActions" | "deleteData") =>
     setOpenSection((cur) => (cur === key ? null : key));
 
   // 524z Baustein 2: Upload-Drossel. Auswahl als MB/s-String ('0' = unbegrenzt),
@@ -236,6 +239,14 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
+
+          {/* 576a: Info-Banner aus dem aufgelösten Eintrag „Datenschutz &
+              Sicherheit" — passt in die Wolke, weil hier alles rund um die
+              eigenen Daten lebt: alles bleibt lokal, der Server hat keinen
+              Zugriff. */}
+          <NoticeBox tone="info" icon={<Shield size={20} aria-hidden="true" />}>
+            {t('settings.privacyNote')}
+          </NoticeBox>
 
           {/* Geräte & Sicherung (494e) — Geräte-Liste, automatischer Abgleich
               und das optionale Sicherungs-Ziel; eigener Bereich in der Wolke.
@@ -419,6 +430,16 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             module="cloud"
             isOpen={openSection === "headerActions"}
             onToggle={() => toggleSection("headerActions")}
+          />
+
+          {/* 576a: „Daten löschen" aus dem aufgelösten Eintrag „Datenschutz &
+              Sicherheit" — Profildaten löschen / Konto zurücksetzen / lokal
+              löschen, hier in der Wolke (alles rund um Daten). */}
+          <DataDeletionSection
+            t={t}
+            isOpen={openSection === "deleteData"}
+            onToggle={() => toggleSection("deleteData")}
+            onResetAccount={onResetAccount}
           />
         </div>
       </div>

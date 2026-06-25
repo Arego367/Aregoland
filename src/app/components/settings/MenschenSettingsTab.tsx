@@ -3,6 +3,7 @@ import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Lin
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED } from "@/app/lib/child-lock";
+import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import CollapsibleSection from "../CollapsibleSection";
@@ -91,7 +92,7 @@ function loadTabs(): { id: string; label: string }[] {
 // 469: „Online-Status" (Schalter) entfernt — die Funktion gibt es nicht mehr.
 // 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt jetzt in
 // der „discoverability"-Box (gekoppelt mit der Suche-Auffindbarkeit).
-type SectionKey = "menschenTabs" | "menschenSort" | "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
+type SectionKey = "menschenTabs" | "menschenSort" | "childSafeReset" | "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
 
 // Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
 // (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
@@ -457,6 +458,19 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               />
             </div>
           </CollapsibleSection>
+
+          {/* 576a (DSA 6.3.1.18): „Auf sichere Einstellungen zurücksetzen" aus dem
+                aufgelösten Eintrag „Datenschutz & Sicherheit" hierher gezogen — die
+                Werte, die es zurücksetzt (nicht auffindbar, keine Anfragen/Nachrichten
+                von Unbekannten), leben in diesem Tab. Nur für Kind-Konten sichtbar. */}
+          {isChildAccount && (
+            <ChildSafeDefaultsSection
+              t={t}
+              isOpen={openSection === "childSafeReset"}
+              onToggle={() => toggleSection("childSafeReset")}
+              onResult={(msg, isError) => showToast(msg, isError)}
+            />
+          )}
 
           {/* 430: Jede Sektion ist eine aufklappbare Karte (Akkordeon) — nur eine
                 gleichzeitig offen. Inhalte unverändert, nur die frühere h3-Überschrift
