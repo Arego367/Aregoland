@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import DataDeletionSection from "./DataDeletionSection";
+import { downloadGdprExportFull } from "@/app/lib/gdpr-export";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import {
   isPhotoBackupAvailable,
@@ -90,8 +91,8 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [error, setError] = useState<string | null>(null);
 
   // Struktur A (510p): Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<"photo" | "transfer" | "versions" | "headerActions" | "deleteData" | null>(null);
-  const toggleSection = (key: "photo" | "transfer" | "versions" | "headerActions" | "deleteData") =>
+  const [openSection, setOpenSection] = useState<"photo" | "transfer" | "versions" | "headerActions" | "gdpr" | "deleteData" | null>(null);
+  const toggleSection = (key: "photo" | "transfer" | "versions" | "headerActions" | "gdpr" | "deleteData") =>
     setOpenSection((cur) => (cur === key ? null : key));
 
   // 524z Baustein 2: Upload-Drossel. Auswahl als MB/s-String ('0' = unbegrenzt),
@@ -431,6 +432,31 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             isOpen={openSection === "headerActions"}
             onToggle={() => toggleSection("headerActions")}
           />
+
+          {/* 576b: Datenexport (DSGVO) — aus „Backup & Wiederherstellung"
+              hierher in die Wolke umgezogen (alles rund um die eigenen Daten).
+              Offener, maschinenlesbarer JSON-Export nach Art. 20 DSGVO. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.gdprExport')}
+            leading={<SectionTile icon={FileText} tone="blue" />}
+            isOpen={openSection === "gdpr"}
+            onToggle={() => toggleSection("gdpr")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">{t('settings.gdprExportDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<FileText size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.gdprExportBtn')}
+                  actionLabel={t('settings.gdprExportAction')}
+                  actionAriaLabel={t('settings.gdprExportBtn')}
+                  onAction={() => { void downloadGdprExportFull(loadIdentity()); }}
+                />
+              </SettingsCard>
+            </div>
+          </CollapsibleSection>
 
           {/* 576a: „Daten löschen" aus dem aufgelösten Eintrag „Datenschutz &
               Sicherheit" — Profildaten löschen / Konto zurücksetzen / lokal

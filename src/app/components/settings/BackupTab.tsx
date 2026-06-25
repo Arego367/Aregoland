@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Cloud, AlertTriangle, Check, Download, Lock, FileText,
+  Cloud, AlertTriangle, Check, Download, Lock,
   RefreshCw, Loader2, FolderOpen,
   ShieldCheck, Fingerprint, Smartphone, Users,
 } from "lucide-react";
@@ -19,7 +19,6 @@ import {
   getChatBackupOptIn, setChatBackupOptIn,
   type BackupFileInfo,
 } from "@/app/lib/backup";
-import { downloadGdprExportFull } from "@/app/lib/gdpr-export";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -55,11 +54,13 @@ export default function BackupTab({ onBack, onOpenProfile, onOpenQRCode, onOpenS
   return <BackupMain onBack={onBack} onOpenView={setView} t={t} {...subHeaderProps} />;
 }
 
-// 510o: Struktur A — die drei Einstiegspunkte (Sichern, Wiederherstellen,
-// DSGVO-Export) sind jetzt aufklappbare Karten (CollapsibleSection variant=
-// "card") mit kanonischer Icon-Kachel; je Karte EINE ActionRow als Einstieg.
-// Akkordeon: nur eine Karte gleichzeitig offen, wie auf der Menschen-Seite.
-type MainSection = 'save' | 'restore' | 'gdpr';
+// 510o: Struktur A — die Einstiegspunkte (Sichern, Wiederherstellen) sind
+// aufklappbare Karten (CollapsibleSection variant="card") mit kanonischer
+// Icon-Kachel; je Karte EINE ActionRow als Einstieg. Akkordeon: nur eine
+// Karte gleichzeitig offen, wie auf der Menschen-Seite.
+// 576b: Der DSGVO-Export ist in die Wolke (CloudSettingsTab) umgezogen —
+// dort liegt künftig alles rund um die eigenen Daten.
+type MainSection = 'save' | 'restore';
 
 function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
   onBack: () => void;
@@ -129,29 +130,6 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
                   actionLabel={t('settings.backupOpenAction')}
                   actionAriaLabel={t('settings.restoreEntryTitle')}
                   onAction={() => onOpenView('restore')}
-                />
-              </SettingsCard>
-            </div>
-          </CollapsibleSection>
-
-          {/* Deine Daten (DSGVO) — offener, maschinenlesbarer JSON-Export nach Art. 20. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.gdprExport')}
-            leading={<SectionTile icon={FileText} tone="blue" />}
-            isOpen={openSection === 'gdpr'}
-            onToggle={() => toggle('gdpr')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.gdprExportDesc')}</p>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                <ActionRow
-                  icon={<FileText size={16} aria-hidden="true" />}
-                  iconTone="accent"
-                  title={t('settings.gdprExportBtn')}
-                  actionLabel={t('settings.gdprExportAction')}
-                  actionAriaLabel={t('settings.gdprExportBtn')}
-                  onAction={() => { void downloadGdprExportFull(loadIdentity()); }}
                 />
               </SettingsCard>
             </div>
