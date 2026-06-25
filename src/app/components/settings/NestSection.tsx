@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Image as ImageIcon, Video, FileText, Users, CalendarDays,
   Layers, Smartphone, Send, CircleCheck, Clock, TriangleAlert,
+  HardDrive, Plus,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { loadIdentity, type LinkedDevice } from "@/app/auth/identity";
@@ -34,12 +35,15 @@ import {
   getNestPlacements, setOwnPlacement, NEST_PLACEMENTS_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-placement-sync";
 import { placementFor, holderDeviceIds } from "@/app/lib/nest/nest-distribution";
-import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
+import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import RadioCardGroup from "../RadioCardGroup";
 import StatusCard, { type StatusTone } from "../StatusCard";
+import NoticeBox from "../NoticeBox";
+import Button from "../Button";
+import ActionRow from "../ActionRow";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -116,6 +120,126 @@ function computeSafety(
   return othersOnline
     ? { tone: "accent", icon: CircleCheck, title: t("settings.nestSafetyInSync"), line: devicesLine, short: t("settings.nestSafetyInSync") }
     : { tone: "neutral", icon: Clock, title: t("settings.nestSafetyWaiting"), line: devicesLine, short: t("settings.nestSafetyWaiting") };
+}
+
+/**
+ * Prüft + normalisiert eine eingetippte Speicher-Geräte-Adresse. Erlaubt nur
+ * `http`/`https`, trimmt und entfernt den Schräg­strich am Ende (der Transport
+ * hängt `/nest/object` selbst an). Gibt die saubere URL zurück oder `null`,
+ * wenn die Eingabe keine gültige Web-Adresse ist.
+ */
+function normalizeEndpointUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    return u.origin + u.pathname.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Nest-Speicher-Gerät — der Besitzer trägt hier die erreichbare Adresse seines
+ * immer-an Speicher-Geräts ein (der Nest-Daemon druckt sie beim Start). Erst mit
+ * einer eingetragenen Adresse lädt der Byte-Transport (577h) seine Datei-Bytes
+ * DIREKT auf das Speicher-Gerät hoch — kein Server im Pfad. Nur nativ sichtbar
+ * (Byte-Bereiche gibt es nur in der App). API: `getEndpoints`/`setEndpoints`.
+ */
+function NestStorageDevicesCard({ t }: { t: TFn }) {
+  const transport = useMemo(() => getNestByteTransport(), []);
+  const [endpoints, setEndpoints] = useState<NestDeviceEndpoint[]>(() => transport.getEndpoints());
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const persist = useCallback((next: NestDeviceEndpoint[]) => {
+    transport.setEndpoints(next);
+    setEndpoints(next);
+  }, [transport]);
+
+  const add = () => {
+    const url = normalizeEndpointUrl(draft);
+    if (!url) { setError(t("settings.nestStorageInvalid")); return; }
+    if (endpoints.some((e) => e.url === url)) { setError(t("settings.nestStorageDuplicate")); return; }
+    persist([...endpoints, { url }]);
+    setDraft("");
+    setError(null);
+  };
+
+  const remove = (url: string) => persist(endpoints.filter((e) => e.url !== url));
+
+  const subtitle = endpoints.length === 0
+    ? t("settings.nestStorageNone")
+    : t("settings.nestStorageCount", { count: endpoints.length });
+
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.nestStorageCardTitle")}
+      subtitle={subtitle}
+      leading={<SectionTile icon={HardDrive} tone="indigo" />}
+      isOpen={open}
+      onToggle={() => setOpen((o) => !o)}
+    >
+      <div className="p-3 space-y-3">
+        <NoticeBox tone="info">{t("settings.nestStorageHint")}</NoticeBox>
+
+        {endpoints.length > 0 && (
+          <div className="rounded-xl border border-line divide-y divide-line overflow-hidden">
+            {endpoints.map((ep) => (
+              <ActionRow
+                key={ep.url}
+                icon={<HardDrive size={16} aria-hidden="true" />}
+                iconTone="accent"
+                title={ep.url}
+                actionLabel={t("settings.nestStorageRemove")}
+                actionVariant="danger"
+                actionAriaLabel={t("settings.nestStorageRemoveAria", { url: ep.url })}
+                onAction={() => remove(ep.url)}
+              />
+            ))}
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <label htmlFor="nest-storage-url" className="text-xs font-medium text-fg-muted px-1">
+            {t("settings.nestStorageAddLabel")}
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="nest-storage-url"
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={draft}
+              onChange={(e) => { setDraft(e.target.value); if (error) setError(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+              placeholder={t("settings.nestStoragePlaceholder")}
+              aria-label={t("settings.nestStorageAddLabel")}
+              aria-invalid={error ? true : undefined}
+              className="flex-1 min-w-0 bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-accent"
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={add}
+              disabled={!draft.trim()}
+              aria-label={t("settings.nestStorageAdd")}
+              className="shrink-0"
+            >
+              <Plus size={16} aria-hidden="true" />
+              {t("settings.nestStorageAdd")}
+            </Button>
+          </div>
+          {error && <NoticeBox tone="warning">{error}</NoticeBox>}
+        </div>
+      </div>
+    </CollapsibleSection>
+  );
 }
 
 export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDevice[] }) {
@@ -226,6 +350,11 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
           );
         })}
       </div>
+
+      {/* Nest-Speicher-Gerät (577q): die erreichbare Adresse des immer-an
+          Speicher-Geräts eintragen. Nur nativ — der Byte-Transport, der die
+          Adresse nutzt, läuft nur in der App. */}
+      {native && <NestStorageDevicesCard t={t} />}
 
       {!native && (
         <p className="text-xs text-fg-muted px-2 pt-1">
