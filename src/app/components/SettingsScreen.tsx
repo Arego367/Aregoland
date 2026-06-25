@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, ShieldAlert, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive } from "lucide-react";
+import { Bell, Shield, ShieldAlert, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -19,7 +19,6 @@ import ProfilesTab from "./settings/ProfilesTab";
 import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
-import BackupTab from "./settings/BackupTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
 import WorldSettingsTab from "./settings/WorldSettingsTab";
 import MenschenSettingsTab from "./settings/MenschenSettingsTab";
@@ -39,7 +38,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "family" | "notifications" | "fsk" | "profiles" | "module" | "backup" | "security">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "family" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -94,7 +93,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   };
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (activeSubmenu === "backup") return <BackupTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
@@ -185,12 +183,14 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           )}
 
           {/* Gruppe 2: Privatsphaere & Sicherheit
-              Backup & Wiederherstellung (Aufgabe 17) liegt hier neben Sicherheit.
               App-Sperre (514a) ist nach „App-Einstellungen" gewandert — sie wirkt
               auf die ganze App auf diesem Gerät. 576a: der Eintrag „Datenschutz &
               Sicherheit" (PrivacyTab) ist aufgelöst — „Daten löschen" + Info-Banner
-              leben jetzt in der Wolke, der Kind-Sicher-Reset in Menschen. */}
-          {groupVisible([t('settings.backup'), 'Sicherheit']) && (
+              leben jetzt in der Wolke, der Kind-Sicher-Reset in Menschen. 577f: der
+              Eintrag „Backup & Wiederherstellung" ist entfernt — das Nest IST das
+              laufende Backup, Wiederherstellen = neues Gerät anmelden (Onboarding-
+              Konto-Rettung), der DSGVO-Export liegt via 576 in der Wolke. */}
+          {groupVisible(['Sicherheit']) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
             <SettingsCard padding="none">
@@ -202,15 +202,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                   ariaLabel="Sicherheit"
                   icon={<div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><ShieldAlert size={20} aria-hidden="true" /></div>}
                   label="Sicherheit"
-                />
-              )}
-
-              {rowVisible(t('settings.backup')) && (
-                <ListRow
-                  onClick={() => setActiveSubmenu("backup")}
-                  ariaLabel={t('settings.backup')}
-                  icon={<div className="bg-icon-cyan-soft p-2 rounded-lg text-icon-cyan"><HardDrive size={20} aria-hidden="true" /></div>}
-                  label={t('settings.backup')}
                 />
               )}
             </SettingsCard>

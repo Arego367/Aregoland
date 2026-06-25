@@ -15,8 +15,9 @@
  *    Mechaniken (storage-Modus vs. Cloud-Backup) — hier eine Frage.
  *
  * Cloud-Zugang, Sicherungs-Umfang und das Zurückholen aus der eigenen Cloud
- * leben als Unter-Seiten hier (früher in BackupTab). Die reine Ausweis-/Konto-
- * Rettung bleibt unter „Backup & Wiederherstellung".
+ * leben als Unter-Seiten hier (früher in BackupTab, das seit Aufgabe 577f
+ * entfernt ist). Die reine Ausweis-/Konto-Rettung läuft über den Willkommens-
+ * Flow beim Anmelden eines neuen Geräts (`recoverByEudiHash`).
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";

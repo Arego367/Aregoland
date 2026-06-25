@@ -18,7 +18,7 @@
  *
  * EHRLICHE KEHRSEITE: Was hier abgewählt ist, liegt nirgends sonst — bei
  * Geräteverlust ist es weg, es gibt kein Server-Netz als Rückfall. Die UI
- * (`CloudBackupScopeView` in `BackupTab.tsx`) macht das deutlich.
+ * (Sicherungs-Umfang in `CloudDeviceBackupTab.tsx`) macht das deutlich.
  */
 
 /** Logischer Inhalts-Typ. Klartext, kein Geheimnis (steckt im sichtbaren Cloud-Pfad, 486t). */

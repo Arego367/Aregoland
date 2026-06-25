@@ -9,7 +9,7 @@
  * Die App-Sperre ist eine reine Geräte-Hürde (kein Identitäts-Faktor), deshalb
  * genügt als Wiederherstellung ein Eigentümer-Nachweis für das Konto dieses
  * Geräts. Heute ist das der EUDI-Hash (derselbe Nachweis wie bei der Konto-
- * Wiederherstellung in `BackupTab`/`recoverByEudiHash`).
+ * Wiederherstellung im Willkommens-Flow / `recoverByEudiHash`).
  *
  * EUDI-ONLY (bewusste Produktentscheidung, Aufgabe 316o): Der eigene EUDI-
  * Nachweis ist der EINZIGE Weg zurück — bewusst keine Hintertür: kein Dritter,

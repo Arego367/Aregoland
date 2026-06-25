@@ -2,10 +2,11 @@
  * CloudSettingsTab — Sub-Seite „Wolke" in den Einstellungen.
  *
  * Sammelt die Wolke-spezifischen Aspekte: Datenspeicher-Anzeige („wo liegen
- * meine Daten"), Foto-Backup und Versions-Retention. Backup &
- * Wiederherstellung (Backup erstellen, Backup importieren, DSGVO-Export,
- * DSGVO-Re-Import) lebt seit Aufgabe 17 in `BackupTab.tsx` unter
- * Mein Konto → Privatsphäre & Sicherheit.
+ * meine Daten"), Foto-Backup und Versions-Retention. Der DSGVO-Export lebt
+ * seit Aufgabe 576 hier in der Wolke. Der separate Einstellungs-Eintrag
+ * „Backup & Wiederherstellung" ist seit Aufgabe 577f entfernt — das Nest IST
+ * das laufende Backup, Wiederherstellen = neues Gerät anmelden (Konto-Rettung
+ * über den Willkommens-Flow / `recoverByEudiHash`).
  */
 
 import { useState, useEffect, useMemo, useCallback } from "react";
