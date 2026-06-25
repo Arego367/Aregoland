@@ -37,6 +37,7 @@ import { runNestPairing } from './account-pairing.js';
 import { createFsStorage } from './fs-storage.js';
 import { createS3Storage } from './s3-storage.js';
 import { createNestStorage } from './nest-storage.js';
+import { startByteServer } from './byte-server.js';
 import { formatBytes } from './storage-quota.js';
 
 const log = (...args) => console.log(...args);
@@ -116,25 +117,30 @@ async function main() {
     log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
   }
 
-  // ── Hier dockt der Nest-Byte-Transport an (Aufgabe 577h, Weg B) ─────────────
+  // ── Nest-Byte-Transport (Aufgabe 577h, Weg B) ──────────────────────────────
   // Der P2P-Byte-Empfang öffnet eine EIGENE erreichbare Adresse (eigener
   // HTTP-Endpunkt dieses Geräts), zu der die Geräte des Besitzers ihre
   // verschlüsselten Nest-Objekte DIREKT hochladen (kein Server-Durchreichen,
-  // kein Fremd-Baustein). Eingehende Objekte landen via
-  // `nestStorage.accept(key, area, buffer)`. Bis dahin ist das Gerät gekoppelt
-  // + speicherbereit, nimmt aber noch keine Bytes entgegen.
-  log('[nest] Bereit. Wartet auf den Byte-Transport (Aufgabe 577h).');
+  // kein Fremd-Baustein). Eingehende Objekte werden entschlüsselt, der
+  // Fingerabdruck geprüft und via `nestStorage.accept(hash, area, buffer)`
+  // inhalts-adressiert abgelegt. Ohne bereites Speicher-Backend bleibt der
+  // Empfang aus (das Gerät bleibt gekoppelt + erreichbar).
+  const byteServer = startByteServer({ cfg, nestStorage, eudiHash: account.eudiHash, log });
+  if (!byteServer.server) {
+    log('[nest] Bereit (Byte-Empfang aus — Port 0 oder Speicher nicht bereit).');
+  }
 
-  // Always-on: das Gerät ist ein immer-an Speicher-Gerät. Solange der Byte-
-  // Transport (577h) noch keinen offenen Endpunkt hält, hält dieser Heartbeat
-  // den Prozess am Leben (sonst beendete sich der Daemon nach dem Koppeln, und
-  // systemd würde im Restart-Takt neu starten).
+  // Always-on: das Gerät ist ein immer-an Speicher-Gerät. Hält der Byte-Server
+  // keinen offenen Endpunkt (Port 0 / Speicher nicht bereit), hält dieser
+  // Heartbeat den Prozess am Leben (sonst beendete sich der Daemon nach dem
+  // Koppeln, und systemd würde im Restart-Takt neu starten).
   const keepAlive = setInterval(() => {}, 60 * 1000);
 
   const shutdown = (signal) => {
     log(`[nest] ${signal} — Shutdown`);
     if (quotaTimer) clearInterval(quotaTimer);
     clearInterval(keepAlive);
+    byteServer.close();
     store.close();
     setTimeout(() => process.exit(0), 150);
   };

@@ -34,6 +34,7 @@ import {
   getNestPlacements, setOwnPlacement, NEST_PLACEMENTS_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-placement-sync";
 import { placementFor, holderDeviceIds } from "@/app/lib/nest/nest-distribution";
+import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
@@ -66,7 +67,7 @@ function computeSafety(
   placement: NestPlacement,
   holders: string[],
   ownDeviceId: string | null,
-  onlineMap: Map<string, boolean>,
+  isInSync: (id: string) => boolean,
 ): AreaSafety {
   const otherHolders = holders.filter((id) => id !== ownDeviceId);
 
@@ -95,7 +96,7 @@ function computeSafety(
         short: t("settings.nestSafetyNoHolderTitle"),
       };
     }
-    const allOnline = holders.every((id) => onlineMap.get(id));
+    const allOnline = holders.every((id) => isInSync(id));
     return allOnline
       ? { tone: "accent", icon: CircleCheck, title: t("settings.nestSafetyInSync"), line: devicesLine, short: t("settings.nestSafetyInSync") }
       : { tone: "neutral", icon: Clock, title: t("settings.nestSafetyWaiting"), line: devicesLine, short: t("settings.nestSafetyWaiting") };
@@ -111,7 +112,7 @@ function computeSafety(
       short: t("settings.nestSafetyAloneTitle"),
     };
   }
-  const othersOnline = otherHolders.every((id) => onlineMap.get(id));
+  const othersOnline = otherHolders.every((id) => isInSync(id));
   return othersOnline
     ? { tone: "accent", icon: CircleCheck, title: t("settings.nestSafetyInSync"), line: devicesLine, short: t("settings.nestSafetyInSync") }
     : { tone: "neutral", icon: Clock, title: t("settings.nestSafetyWaiting"), line: devicesLine, short: t("settings.nestSafetyWaiting") };
@@ -137,6 +138,17 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
     return () => window.removeEventListener(NEST_PLACEMENTS_CHANGED_EVENT, reload);
   }, [reload]);
 
+  // Echtes Transport-Wissen für den „im Gleichstand"-Status der Byte-Bereiche:
+  // ob ein Halter-Gerät wirklich per Nest-Byte-Mesh erreichbar ist (direkter Kanal
+  // ODER Notweg), nicht nur ob der Server es „online" meldet. Leichter Takt, da die
+  // Mesh-Erreichbarkeit asynchron wechselt (kein Lärm — der Status bleibt klein).
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!native) return;
+    const id = setInterval(() => setTick((n) => n + 1), 4000);
+    return () => clearInterval(id);
+  }, [native]);
+
   // Geräte-Universum = die verknüpften (nicht abgelösten) Geräte + dieses Gerät.
   // Online-Karte für den „im Gleichstand"-Status.
   const deviceIds = useMemo(() => {
@@ -149,6 +161,10 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
     for (const d of devices) m.set(d.deviceId, d.online);
     return m;
   }, [devices]);
+
+  // Halter-Geräte, die GERADE per Nest-Byte-Mesh erreichbar sind (echtes Wissen,
+  // neu berechnet bei jedem Takt). Nur nativ relevant (Byte-Bereiche).
+  const reachableByteHolders = native ? getNestByteTransport().reachableHolders(deviceIds) : [];
 
   const optionLabel = (p: NestPlacement) =>
     p === "all" ? t("settings.nestOptAll") : p === "only-this" ? t("settings.nestOptOnlyThis") : t("settings.nestOptNotThis");
@@ -169,7 +185,13 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
           const name = t(meta.nameKey);
           const own = placementFor(placements, ownDeviceId ?? "", area);
           const holders = holderDeviceIds(placements, area, deviceIds);
-          const safety = computeSafety(t, own, holders, ownDeviceId, onlineMap);
+          // Byte-Bereiche: echte Mesh-Erreichbarkeit aus dem Nest-Byte-Transport.
+          // Metadaten-Bereiche (Menschen/Alltag): der Server-Online-Status genügt.
+          const isInSync = (id: string): boolean =>
+            isByteArea(area) && native
+              ? reachableByteHolders.includes(id)
+              : !!onlineMap.get(id);
+          const safety = computeSafety(t, own, holders, ownDeviceId, isInSync);
           const subtitle = `${optionLabel(own)} · ${safety.short}`;
           const Icon = safety.icon;
           return (

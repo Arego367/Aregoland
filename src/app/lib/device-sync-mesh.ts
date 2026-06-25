@@ -122,9 +122,18 @@ export class DeviceSyncMesh {
   private stopped = true;
   /** Cache: peerId → Paar-Raum-ID (HKDF-frei, reines SHA-256 über das Paar). */
   private roomCache = new Map<string, string>();
+  /**
+   * Paar-Raum-Präfix. Default `dsrtc:` (Geräte-Sync). Eine ZWEITE Mesh-Instanz
+   * auf denselben Geräten (z.B. der Nest-Byte-Transport, 577h) MUSS einen anderen
+   * Präfix nutzen: sonst träfen sich zwei WS desselben Geräts im selben Paar-Raum,
+   * der Server begrenzt ihn auf 2 → der echte Peer würde abgewiesen. Verschiedene
+   * Präfixe = verschiedene Räume = zwei unabhängige Leitungen pro Peer.
+   * Trägt KEINEN Sonder-Präfix → Server-Limit 2 (gleiche 1:1-Mechanik). */
+  private roomPrefix: string;
 
-  constructor(cb: DeviceSyncMeshCallbacks) {
+  constructor(cb: DeviceSyncMeshCallbacks, roomPrefix = "dsrtc:") {
     this.cb = cb;
+    this.roomPrefix = roomPrefix;
   }
 
   start(channelId: string, ownDeviceId: string): void {
@@ -151,6 +160,25 @@ export class DeviceSyncMesh {
     for (const link of this.links.values())
       if (link.state === "connected" || link.state === "relay") n++;
     return n;
+  }
+
+  /** Ist ein bestimmtes Peer-Gerät gerade erreichbar (direkter Kanal ODER Notweg)? */
+  isReachable(peerId: string): boolean {
+    const link = this.links.get(peerId);
+    return !!link && (link.state === "connected" || link.state === "relay");
+  }
+
+  /** Steht ein DIREKTER offener DataChannel zu einem Peer (für Byte-Backpressure)? */
+  hasDirectChannel(peerId: string): boolean {
+    const link = this.links.get(peerId);
+    return !!link?.channel && link.channel.readyState === "open";
+  }
+
+  /** Sendepuffer-Füllstand des direkten Kanals zu einem Peer (0 = kein direkter Kanal). */
+  channelBufferedAmount(peerId: string): number {
+    const link = this.links.get(peerId);
+    const ch = link?.channel;
+    return ch && ch.readyState === "open" ? ch.bufferedAmount : 0;
   }
 
   /**
@@ -735,7 +763,7 @@ export class DeviceSyncMesh {
     const pair = [own, peerId].sort().join("|");
     const material = `${this.channelId}|${pair}`;
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(material));
-    const room = `dsrtc:${base64UrlNoPad(new Uint8Array(digest)).slice(0, 32)}`;
+    const room = `${this.roomPrefix}${base64UrlNoPad(new Uint8Array(digest)).slice(0, 32)}`;
     this.roomCache.set(peerId, room);
     return room;
   }

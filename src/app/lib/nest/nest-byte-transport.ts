@@ -1,0 +1,581 @@
+/**
+ * Nest-Byte-Transport — reiner Gerät-zu-Gerät-Transport großer Datei-Bytes
+ * (Fotos/Videos/Dokumente) für das Nest (Aufgabe 577h, Schicht 1, Weg B).
+ *
+ * OHNE Cloud-Anbieter, echtes Schicht-1-Nest: die Bytes fließen DIREKT zwischen den
+ * eigenen Geräten. Der Server hilft NUR beim Sich-Finden (Paar-Raum-Signaling der
+ * Mesh) und berührt die Bytes NIE — der einzige erlaubte Durchreich-Fall ist der
+ * Live-Notweg (NAT/CGNAT, wie bei Anrufen), den die Mesh selbst handhabt.
+ *
+ * ZWEI Ziel-Arten:
+ *  1. Browser-fähige eigene Geräte (Handy/Laptop) → über eine ZWEITE
+ *     `DeviceSyncMesh`-Instanz (Paar-Raum-Präfix `nbrtc:`, eigenes Krypto-Material),
+ *     getrennt vom Geräte-Sync. Anwendungs-Stückelung mit Backpressure, E2E pro Stück.
+ *  2. Immer-an Nest-Speicher-Gerät (Daemon, 577c, Variante A) → es kann WebRTC von
+ *     sich aus nicht initiieren; die Geräte laden die verschlüsselten Bytes DIREKT
+ *     auf seine EIGENE erreichbare Adresse (HTTP-PUT) hoch. Auth über ein aus dem
+ *     EUDI-Hash abgeleitetes Bearer-Token (nur Konto-Geräte kennen es).
+ *
+ * VERTEILUNG: Pro Datei fragt der Transport `routingPlan(area)` ab:
+ *  - `emit=false` (`only-this`)  → nichts raus, lokal halten.
+ *  - `emit=true`  (`all`)        → an alle Mit-Halter spiegeln, lokal behalten.
+ *  - `drop=true`  (`not-this`)   → an die Halter schieben, NACH bestätigter Übergabe
+ *                                  lokal löschen (sicheres Löschen, Schritt E).
+ *
+ * SICHERES LÖSCHEN: lokal erst löschen, wenn ein Halter den Empfang per Fingerabdruck
+ * BESTÄTIGT hat (`nb_ack` mit ok=true, Hash geprüft) — nie blind.
+ *
+ * BROWSER-GRENZE (577k Punkt 4): die Byte-Bereiche gibt es nur in der nativen App.
+ * Im Browser bleibt der Transport schlafend.
+ */
+
+import { getEudiHash, loadIdentity, listLinkedDevices } from "@/app/auth/identity";
+import { isTauri } from "@/app/lib/tauri-bridge";
+import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
+import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
+import {
+  deriveNestByteMaterial, sha256Hex, encryptString, decryptString,
+  encryptBytes, decryptBytes, bytesToBase64, base64ToBytes,
+  type NestByteMaterial,
+} from "@/app/lib/nest/nest-byte-crypto";
+import {
+  areaForMime, type NestArea, type NestPlacementMap,
+} from "@/app/lib/nest/nest-types";
+import { routingPlan } from "@/app/lib/nest/nest-distribution";
+import { getNestPlacements, getNestKnownDeviceIds } from "@/app/lib/nest/nest-placement-sync";
+import {
+  putNestByteObject, getNestByteObject, hasNestByteObject, deleteNestByteObject,
+  type NestByteObject,
+} from "@/app/lib/nest/nest-byte-store";
+
+const ROOM_PREFIX = "nbrtc:";
+/** Rohe Stückgröße vor Verschlüsselung. Verschlüsselt + base64 bleibt < Mesh-Limit. */
+const CHUNK_RAW_BYTES = 24_000;
+/** Backpressure: über dieser Puffer-Füllung pausieren, bis sie wieder abfließt. */
+const BUFFER_HIGH = 256_000;
+const BUFFER_LOW = 64_000;
+/** Auf eine Offer-Antwort (have/need/skip) so lange warten. */
+const OFFER_REPLY_TIMEOUT_MS = 20_000;
+/** Auf das Schluss-Ack (gespeichert + Hash geprüft) so lange warten. */
+const ACK_TIMEOUT_MS = 60_000;
+const ENDPOINTS_KEY = "aregoland_nest_endpoints";
+const CONFIRMED_KEY = "aregoland_nest_byte_confirmed";
+
+type ByteArea = Extract<NestArea, "photos" | "videos" | "documents">;
+
+/** Konfiguriertes immer-an Nest-Speicher-Gerät (Daemon-Adresse). */
+export interface NestDeviceEndpoint {
+  /** Geräte-ID des Nest-Speicher-Geräts (Konto-Roster), falls bekannt. */
+  deviceId?: string;
+  /** Erreichbare Basis-Adresse, z.B. `https://nest.example.com:8443`. */
+  url: string;
+}
+
+/** Ergebnis einer Verteilung (für Aufrufer/Tests — kein UI-Lärm). */
+export interface NestOfferResult {
+  hash: string;
+  area: ByteArea;
+  /** Anzahl Halter (Geräte + Speicher-Geräte), die den Empfang bestätigt haben. */
+  confirmed: number;
+  /** Lokal gelöscht (nur bei `not-this` nach bestätigter Übergabe). */
+  droppedLocal: boolean;
+  /** Lokal gehalten (`all`/`only-this`). */
+  heldLocal: boolean;
+}
+
+// ── Wire-Format (über die Mesh; alle Inhalte E2E-verschlüsselt) ──────────────
+
+interface OuterFrame {
+  /** `nb` = Nest-Byte-Steuernachricht, `nc` = Nest-Byte-Stück. */
+  t: "nb" | "nc";
+  sender: string;
+  iv: string;
+  ct: string;
+}
+
+type ControlMsg =
+  | { k: "offer"; id: string; hash: string; area: ByteArea; name: string; mime: string; size: number; chunks: number }
+  | { k: "have"; id: string; hash: string }
+  | { k: "need"; id: string }
+  | { k: "skip"; id: string }
+  | { k: "ack"; id: string; hash: string; ok: boolean };
+
+interface ChunkPayload {
+  id: string;
+  idx: number;
+  /** base64 iv + ct des Klartext-Stücks. */
+  iv: string;
+  ct: string;
+}
+
+interface PendingSend {
+  hash: string;
+  area: ByteArea;
+  /** Halter-Peers, die `need` gesagt haben — warten auf Stücke + Ack. */
+  reply: Map<string, (m: "have" | "need" | "skip") => void>;
+  ackResolve: Map<string, (ok: boolean) => void>;
+}
+
+interface IncomingTransfer {
+  offer: Extract<ControlMsg, { k: "offer" }>;
+  area: ByteArea;
+  parts: (Uint8Array | undefined)[];
+  got: number;
+  fromPeer: string;
+  /** Zeit der letzten Aktivität (Offer/Chunk) — für die Verfalls-Eviction. */
+  touched: number;
+}
+
+/** Höchstzahl gleichzeitig offener Empfänge (Speicher-Schutz). */
+const MAX_INCOMING = 16;
+/** Ein angefangener Empfang, der so lange keinen Chunk mehr bekam, verfällt. */
+const INCOMING_STALE_MS = 5 * 60_000;
+
+class NestByteTransport {
+  private mesh: DeviceSyncMesh | null = null;
+  private material: NestByteMaterial | null = null;
+  private ownDeviceId: string | null = null;
+  private stopped = true;
+  private seedTimer: ReturnType<typeof setInterval> | null = null;
+  /** Laufende eigene Sendungen, je Offer-ID. */
+  private pending = new Map<string, PendingSend>();
+  /** Laufende Empfänge, je Offer-ID. */
+  private incoming = new Map<string, IncomingTransfer>();
+
+  // ── Lebenszyklus ────────────────────────────────────────────────────────────
+
+  async start(): Promise<void> {
+    if (!this.stopped) return;
+    // Browser-Grenze (577k Punkt 4): nur in der nativen App.
+    if (!isTauri()) return;
+    const eudi = getEudiHash();
+    const identity = loadIdentity();
+    if (!eudi || !identity) return;
+    this.ownDeviceId = identity.deviceId;
+    this.material = await deriveNestByteMaterial(eudi);
+    this.stopped = false;
+    this.mesh = new DeviceSyncMesh({
+      onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
+      onPeerReachable: () => { /* Byte-Push ist datei-getrieben, nicht peer-getrieben */ },
+    }, ROOM_PREFIX);
+    this.mesh.start(this.material.channelId, this.ownDeviceId);
+    await this.seedPeers();
+    // Neu verknüpfte Geräte regelmäßig nachziehen (wie device-sync.maybeReseed).
+    this.seedTimer = setInterval(() => { void this.seedPeers(); }, 60_000);
+    this.seedTimer.unref?.();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.seedTimer) { clearInterval(this.seedTimer); this.seedTimer = null; }
+    if (this.mesh) { this.mesh.stop(); this.mesh = null; }
+    // Laufende Sendungen sauber abschließen lassen (sonst hinge sendToPeer bis zum
+    // Ack-Timeout): alle offenen Resolver negativ auflösen, dann erst leeren.
+    for (const p of this.pending.values()) {
+      for (const r of p.reply.values()) r("skip");
+      for (const r of p.ackResolve.values()) r(false);
+    }
+    this.pending.clear();
+    this.incoming.clear();
+  }
+
+  /** Tote Paar-Raum-Sockets neu aufbauen (App-Vordergrund / Netz-Wiederkehr). */
+  nudge(): void {
+    this.mesh?.nudgeAll();
+    void this.seedPeers();
+  }
+
+  private async seedPeers(): Promise<void> {
+    if (this.stopped || !this.mesh) return;
+    try {
+      const linked = await listLinkedDevices();
+      const peers = linked.filter((d) => !d.isSeparated).map((d) => d.deviceId);
+      await this.mesh.setPeers(peers);
+    } catch { /* best-effort — ohne Netz greift das nächste Intervall */ }
+  }
+
+  // ── Senden: eine neue/lokale Datei verteilen ─────────────────────────────────
+
+  /**
+   * Eine Datei ins Nest geben: lokal halten/spiegeln/wegschieben gemäß
+   * `routingPlan(area)`. `area` wird aus dem MIME abgeleitet, falls nicht gesetzt.
+   * Reines P2P — wartet NICHT ewig: erreichbare Halter bekommen die Bytes jetzt,
+   * nicht erreichbare beim nächsten Treffen (erneuter Aufruf / Sync).
+   */
+  async offerObject(input: {
+    name: string; mime: string; bytes: Uint8Array; area?: ByteArea;
+  }): Promise<NestOfferResult> {
+    const area = input.area ?? areaForMime(input.mime);
+    const hash = await sha256Hex(input.bytes);
+    const map: NestPlacementMap = getNestPlacements();
+    const known = getNestKnownDeviceIds();
+    const plan = routingPlan(map, area, this.ownDeviceId ?? "", known);
+
+    // Lokal halten (all/only-this) — Inhalt inhalts-adressiert ablegen.
+    if (plan.hold) {
+      await putNestByteObject({
+        hash, area, name: input.name, mime: input.mime,
+        sizeBytes: input.bytes.length, bytes: input.bytes,
+        storedAt: new Date().toISOString(),
+      });
+    }
+
+    // `only-this` (emit=false): nichts raus.
+    if (!plan.emit) {
+      return { hash, area, confirmed: 0, droppedLocal: false, heldLocal: plan.hold };
+    }
+
+    // An die Halter-Ziele verteilen (Mesh-Peers + konfigurierte Speicher-Geräte).
+    const confirmedHolders = await this.distribute(hash, area, input, plan.targets);
+
+    // Sicheres Löschen (not-this): lokal NUR löschen, wenn ein Halter bestätigt hat.
+    let droppedLocal = false;
+    if (plan.drop) {
+      if (confirmedHolders > 0) {
+        await deleteNestByteObject(hash);
+        droppedLocal = true;
+      } else {
+        // Kein Halter erreichbar → lokal behalten und beim nächsten Treffen erneut
+        // anbieten. NIE blind löschen.
+        await putNestByteObject({
+          hash, area, name: input.name, mime: input.mime,
+          sizeBytes: input.bytes.length, bytes: input.bytes,
+          storedAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    if (confirmedHolders > 0) this.recordConfirmed(area, confirmedHolders);
+    return { hash, area, confirmed: confirmedHolders, droppedLocal, heldLocal: plan.hold && !droppedLocal };
+  }
+
+  /** Verteilt eine Datei an die Halter-Geräte (Mesh) UND die Speicher-Geräte (HTTP). */
+  private async distribute(
+    hash: string, area: ByteArea,
+    input: { name: string; mime: string; bytes: Uint8Array },
+    targets: string[],
+  ): Promise<number> {
+    const targetSet = new Set(targets);
+    const jobs: Promise<boolean>[] = [];
+    // 1. Browser-fähige Halter-Geräte über die Mesh.
+    for (const peerId of targets) {
+      if (this.mesh?.isReachable(peerId)) {
+        jobs.push(this.sendToPeer(peerId, hash, area, input));
+      }
+    }
+    // 2. Konfigurierte immer-an Speicher-Geräte über HTTP (eigene Adresse). NUR an
+    //    ein Speicher-Gerät, das laut Verteilung HALTER dieses Bereichs ist (seine
+    //    Geräte-ID ∈ targets) — sonst zählte ein blinder Upload an ein nicht-
+    //    zuständiges Gerät als „Halter bestätigt" und ein `not-this`-Inhalt würde
+    //    fälschlich lokal gelöscht (sicheres Löschen, Schritt E). Endpunkte ohne
+    //    bekannte Geräte-ID werden übersprungen (kein Lösch-Beleg).
+    for (const ep of this.getEndpoints()) {
+      if (ep.deviceId && targetSet.has(ep.deviceId)) {
+        jobs.push(this.uploadToNestDevice(ep, hash, area, input));
+      }
+    }
+    const results = await Promise.allSettled(jobs);
+    return results.filter((r) => r.status === "fulfilled" && r.value).length;
+  }
+
+  /** Eine Datei an EIN Mesh-Peer-Gerät schicken (Offer → Stücke → Ack). */
+  private async sendToPeer(
+    peerId: string, hash: string, area: ByteArea,
+    input: { name: string; mime: string; bytes: Uint8Array },
+  ): Promise<boolean> {
+    if (!this.mesh) return false;
+    const id = crypto.randomUUID();
+    const chunks = Math.max(1, Math.ceil(input.bytes.length / CHUNK_RAW_BYTES));
+    const pending: PendingSend = { hash, area, reply: new Map(), ackResolve: new Map() };
+    this.pending.set(id, pending);
+    try {
+      // Offer senden, auf have/need/skip warten.
+      const replyP = new Promise<"have" | "need" | "skip">((resolve) => {
+        pending.reply.set(peerId, resolve);
+      });
+      await this.sendControl(peerId, {
+        k: "offer", id, hash, area, name: input.name, mime: input.mime,
+        size: input.bytes.length, chunks,
+      });
+      const reply = await withTimeout(replyP, OFFER_REPLY_TIMEOUT_MS, "skip");
+      if (reply === "have") return true;     // Halter hat den Inhalt schon (Dedup).
+      if (reply === "skip") return false;    // Halter hält diesen Bereich nicht.
+
+      // need → Stücke streamen (mit Backpressure), dann auf Ack warten.
+      const ackP = new Promise<boolean>((resolve) => { pending.ackResolve.set(peerId, resolve); });
+      for (let i = 0; i < chunks; i++) {
+        if (this.stopped) return false;
+        await this.waitForDrain(peerId);
+        const slice = input.bytes.subarray(i * CHUNK_RAW_BYTES, (i + 1) * CHUNK_RAW_BYTES);
+        const enc = await encryptBytes(this.material!.key, slice);
+        await this.sendChunk(peerId, { id, idx: i, iv: enc.iv, ct: enc.ct });
+      }
+      return await withTimeout(ackP, ACK_TIMEOUT_MS, false);
+    } catch {
+      return false;
+    } finally {
+      this.pending.delete(id);
+    }
+  }
+
+  private async waitForDrain(peerId: string): Promise<void> {
+    if (!this.mesh?.hasDirectChannel(peerId)) return; // Notweg: WS puffert selbst
+    if (this.mesh.channelBufferedAmount(peerId) <= BUFFER_HIGH) return;
+    await new Promise<void>((resolve) => {
+      const timer = setInterval(() => {
+        if (this.stopped || !this.mesh || !this.mesh.hasDirectChannel(peerId) ||
+            this.mesh.channelBufferedAmount(peerId) <= BUFFER_LOW) {
+          clearInterval(timer);
+          resolve();
+        }
+      }, 50);
+    });
+  }
+
+  // ── HTTP-Upload zum immer-an Nest-Speicher-Gerät (Daemon, Variante A) ─────────
+
+  /**
+   * Lädt die verschlüsselten Bytes DIREKT auf die eigene Adresse des Nest-Geräts
+   * hoch (kein Server im Pfad, kein Fremd-Baustein — reines fetch zu einer
+   * Konto-eigenen Adresse). Auth: Bearer-Token aus dem EUDI-Hash. Der Daemon
+   * entschlüsselt mit demselben Material, prüft den Fingerabdruck und legt die
+   * Bytes via `nestStorage.accept` ab (dopplungsfrei). Body-Layout: iv(12) ||
+   * webcrypto-ciphertext(+tag). Plaintext-Hash + Bereich gehen als Header mit.
+   */
+  private async uploadToNestDevice(
+    ep: NestDeviceEndpoint, hash: string, area: ByteArea,
+    input: { name: string; mime: string; bytes: Uint8Array },
+  ): Promise<boolean> {
+    if (!this.material) return false;
+    try {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipher = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv }, this.material.key, input.bytes as BufferSource,
+      );
+      const body = new Uint8Array(12 + cipher.byteLength);
+      body.set(iv, 0);
+      body.set(new Uint8Array(cipher), 12);
+      const url = ep.url.replace(/\/+$/, "") + "/nest/object";
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${this.material.authToken}`,
+          "Content-Type": "application/octet-stream",
+          "X-Nest-Area": area,
+          "X-Nest-Hash": hash,
+          "X-Nest-Name": encodeURIComponent(input.name),
+          "X-Nest-Mime": input.mime,
+        },
+        body,
+      });
+      if (!res.ok) {
+        logDiag("sync", "nest device upload failed", `status=${res.status}`); // 564b
+        return false;
+      }
+      // Der Daemon bestätigt den Fingerabdruck, den er nach dem Entschlüsseln gebildet hat.
+      const json = await res.json().catch(() => null) as { hash?: string } | null;
+      return !!json && json.hash === hash;
+    } catch {
+      return false;
+    }
+  }
+
+  // ── Empfangen ────────────────────────────────────────────────────────────────
+
+  private async onFrame(raw: string, fromPeer: string): Promise<void> {
+    if (!this.material) return;
+    let outer: OuterFrame;
+    try { outer = JSON.parse(raw); } catch { return; }
+    if (!outer || (outer.t !== "nb" && outer.t !== "nc") || outer.sender === this.ownDeviceId) return;
+    const plain = await decryptString(this.material.key, outer.iv, outer.ct);
+    if (plain === null) return;
+    if (outer.t === "nb") {
+      let msg: ControlMsg;
+      try { msg = JSON.parse(plain); } catch { return; }
+      await this.handleControl(msg, fromPeer);
+    } else {
+      let payload: ChunkPayload;
+      try { payload = JSON.parse(plain); } catch { return; }
+      await this.handleChunk(payload, fromPeer);
+    }
+  }
+
+  private async handleControl(msg: ControlMsg, fromPeer: string): Promise<void> {
+    // Antworten auf MEINE Offer (have/need/skip) + Ack.
+    if (msg.k === "have" || msg.k === "need" || msg.k === "skip") {
+      this.pending.get(msg.id)?.reply.get(fromPeer)?.(msg.k);
+      return;
+    }
+    if (msg.k === "ack") {
+      this.pending.get(msg.id)?.ackResolve.get(fromPeer)?.(msg.ok);
+      return;
+    }
+    // Eingehende Offer eines anderen Geräts.
+    if (msg.k === "offer") {
+      // Halte ICH diesen Bereich? Nur dann annehmen.
+      const map = getNestPlacements();
+      const known = getNestKnownDeviceIds();
+      const plan = routingPlan(map, msg.area, this.ownDeviceId ?? "", known);
+      if (!plan.hold) { await this.sendControl(fromPeer, { k: "skip", id: msg.id }); return; }
+      // Inhalt schon da? → have (Dedup, Schritt E).
+      if (await hasNestByteObject(msg.hash)) {
+        await this.sendControl(fromPeer, { k: "have", id: msg.id, hash: msg.hash });
+        return;
+      }
+      // Sonst: Empfang vorbereiten + need. Vorher abgestandene Empfänge wegräumen
+      // und den Deckel wahren (ein abgebrochener Sender darf nicht ewig RAM halten).
+      this.evictStaleIncoming();
+      this.incoming.set(msg.id, {
+        offer: msg, area: msg.area, parts: new Array(msg.chunks), got: 0, fromPeer,
+        touched: Date.now(),
+      });
+      await this.sendControl(fromPeer, { k: "need", id: msg.id });
+      return;
+    }
+  }
+
+  private async handleChunk(payload: ChunkPayload, fromPeer: string): Promise<void> {
+    if (!this.material) return;
+    const xfer = this.incoming.get(payload.id);
+    if (!xfer || xfer.fromPeer !== fromPeer) return;
+    if (payload.idx < 0 || payload.idx >= xfer.parts.length) return;
+    const bytes = await decryptBytes(this.material.key, payload.iv, payload.ct);
+    if (!bytes) return;
+    xfer.touched = Date.now();
+    if (xfer.parts[payload.idx] === undefined) {
+      xfer.parts[payload.idx] = bytes;
+      xfer.got++;
+    }
+    if (xfer.got !== xfer.parts.length) return;
+    // Vollständig → zusammensetzen, Fingerabdruck prüfen, speichern, ack.
+    this.incoming.delete(payload.id);
+    const full = concatBytes(xfer.parts as Uint8Array[]);
+    const hash = await sha256Hex(full);
+    let ok = hash === xfer.offer.hash;
+    if (ok) {
+      try {
+        await putNestByteObject({
+          hash, area: xfer.area, name: xfer.offer.name, mime: xfer.offer.mime,
+          sizeBytes: full.length, bytes: full, storedAt: new Date().toISOString(),
+        });
+        logDiag("sync", "nest byte received", `area=${xfer.area} from=${diagShortId(fromPeer)}`); // 564b
+      } catch {
+        // Speichern fehlgeschlagen (z.B. IndexedDB-Quota) → NICHT bestätigen, damit
+        // der Sender den Inhalt behält (sicheres Löschen hängt am Ack).
+        ok = false;
+      }
+    }
+    await this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok });
+  }
+
+  /** Abgestandene/überzählige Empfänge wegräumen (Speicher-Schutz, Fund 577h-Audit). */
+  private evictStaleIncoming(): void {
+    const now = Date.now();
+    for (const [id, xfer] of this.incoming) {
+      if (now - xfer.touched > INCOMING_STALE_MS) this.incoming.delete(id);
+    }
+    // Deckel: ältesten (zuerst eingefügten) verwerfen, bis wieder Platz ist.
+    while (this.incoming.size >= MAX_INCOMING) {
+      const oldest = this.incoming.keys().next().value;
+      if (oldest === undefined) break;
+      this.incoming.delete(oldest);
+    }
+  }
+
+  // ── Wire-Helfer ──────────────────────────────────────────────────────────────
+
+  private async sendControl(peerId: string, msg: ControlMsg): Promise<void> {
+    if (!this.mesh || !this.material || !this.ownDeviceId) return;
+    const enc = await encryptString(this.material.key, JSON.stringify(msg));
+    const frame: OuterFrame = { t: "nb", sender: this.ownDeviceId, iv: enc.iv, ct: enc.ct };
+    this.mesh.sendTo(peerId, JSON.stringify(frame));
+  }
+
+  private async sendChunk(peerId: string, payload: ChunkPayload): Promise<void> {
+    if (!this.mesh || !this.material || !this.ownDeviceId) return;
+    const enc = await encryptString(this.material.key, JSON.stringify(payload));
+    const frame: OuterFrame = { t: "nc", sender: this.ownDeviceId, iv: enc.iv, ct: enc.ct };
+    this.mesh.sendTo(peerId, JSON.stringify(frame));
+  }
+
+  // ── Speicher-Geräte-Adressen (lokal, P2P-synchronisierbar) ───────────────────
+
+  getEndpoints(): NestDeviceEndpoint[] {
+    try {
+      const arr = JSON.parse(localStorage.getItem(ENDPOINTS_KEY) ?? "[]");
+      if (Array.isArray(arr)) return arr.filter((e) => e && typeof e.url === "string");
+    } catch { /* leer */ }
+    return [];
+  }
+
+  setEndpoints(endpoints: NestDeviceEndpoint[]): void {
+    try { localStorage.setItem(ENDPOINTS_KEY, JSON.stringify(endpoints)); } catch { /* Quota */ }
+  }
+
+  // ── Sicher-Status (klein, kein Lärm — NICHT pro Datei) ───────────────────────
+
+  /** Welche Halter-Geräte sind GERADE per Byte-Mesh erreichbar (echtes Wissen). */
+  reachableHolders(holderIds: string[]): string[] {
+    if (!this.mesh) return [];
+    return holderIds.filter((id) => id !== this.ownDeviceId && this.mesh!.isReachable(id));
+  }
+
+  /** Anzahl konfigurierter immer-an Speicher-Geräte (die „+ M"-Zahl im Status). */
+  storageDeviceCount(): number {
+    return this.getEndpoints().length;
+  }
+
+  /** Bytes eines gehaltenen Objekts lesen (z.B. zum Anzeigen/Wiederherstellen). */
+  async getBytes(hash: string): Promise<NestByteObject | null> {
+    return getNestByteObject(hash);
+  }
+
+  private recordConfirmed(area: ByteArea, count: number): void {
+    try {
+      const all = JSON.parse(localStorage.getItem(CONFIRMED_KEY) ?? "{}");
+      all[area] = { count, at: new Date().toISOString() };
+      localStorage.setItem(CONFIRMED_KEY, JSON.stringify(all));
+    } catch { /* best-effort */ }
+  }
+}
+
+// ── Hilfsfunktionen ────────────────────────────────────────────────────────────
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const p of parts) total += p.length;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) { out.set(p, off); off += p.length; }
+  return out;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; resolve(fallback); } }, ms);
+    void p.then((v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } }, () => {
+      if (!done) { done = true; clearTimeout(timer); resolve(fallback); }
+    });
+  });
+}
+
+export { bytesToBase64, base64ToBytes };
+
+// ── Singleton ────────────────────────────────────────────────────────────────
+
+let singleton: NestByteTransport | null = null;
+
+export function getNestByteTransport(): NestByteTransport {
+  if (!singleton) singleton = new NestByteTransport();
+  return singleton;
+}
+
+/** Beim App-Start (nach startDeviceSync) aufrufen — nur in der nativen App aktiv. */
+export async function startNestByteTransport(): Promise<void> {
+  await getNestByteTransport().start();
+}
+
+export function stopNestByteTransport(): void {
+  singleton?.stop();
+}

@@ -1,0 +1,123 @@
+/**
+ * Nest-Byte-Transport — Krypto-Material (Aufgabe 577h, Schicht 1).
+ *
+ * Der Byte-Transport (große Datei-Bytes Fotos/Videos/Dokumente, rein P2P) braucht
+ * EIGENES Krypto-Material, getrennt vom Geräte-Sync (`device-sync.ts`):
+ *  - `channelId` — leitet die Paar-Raum-IDs der zweiten Mesh-Instanz ab (eigener
+ *    HKDF-Info, damit die Räume sich NICHT mit den Geräte-Sync-Räumen überlappen).
+ *  - `key` — AES-GCM-256 zum E2E-Verschlüsseln der Byte-Stücke + Steuer-Nachrichten.
+ *  - `authToken` — ein aus dem EUDI-Hash abgeleitetes Bearer-Geheimnis, mit dem ein
+ *    eigenes Gerät sich beim immer-an Nest-Speicher-Gerät (Daemon, 577c) als
+ *    KONTO-Gerät ausweist, ohne den EUDI-Hash selbst preiszugeben. Der Daemon hält
+ *    denselben EUDI-Hash und rechnet denselben Token nach (`daemon/nest/nest-byte-crypto.js`).
+ *
+ * Alles wird via HKDF aus dem EUDI-Hash abgeleitet — kein Server-Schlüsselaustausch,
+ * alle eigenen Geräte landen deterministisch auf demselben Material. Der EUDI-Hash
+ * erscheint nie auf der Wire (eiserne Regel: der Server berührt nichts Lesbares).
+ */
+
+const HKDF_SALT_CHANNEL = "aregoland-nest-byte-channel";
+const HKDF_SALT_KEY = "aregoland-nest-byte-key";
+const HKDF_SALT_AUTH = "aregoland-nest-byte-auth";
+const HKDF_INFO = "v1";
+
+export interface NestByteMaterial {
+  channelId: string;
+  key: CryptoKey;
+  /** base64url — Bearer-Token fürs Nest-Speicher-Gerät (Konto-Nachweis). */
+  authToken: string;
+}
+
+function base64UrlNoPad(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Leitet channelId + AES-GCM-Schlüssel + Daemon-Auth-Token aus dem EUDI-Hash ab. */
+export async function deriveNestByteMaterial(eudiHash: string): Promise<NestByteMaterial> {
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey(
+    "raw", enc.encode(eudiHash), "HKDF", false, ["deriveBits"],
+  );
+  const channelBits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: enc.encode(HKDF_SALT_CHANNEL), info: enc.encode(HKDF_INFO) },
+    baseKey, 256,
+  );
+  const keyBits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: enc.encode(HKDF_SALT_KEY), info: enc.encode(HKDF_INFO) },
+    baseKey, 256,
+  );
+  const authBits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: enc.encode(HKDF_SALT_AUTH), info: enc.encode(HKDF_INFO) },
+    baseKey, 256,
+  );
+  const channelId = base64UrlNoPad(new Uint8Array(channelBits)).slice(0, 32);
+  const key = await crypto.subtle.importKey("raw", keyBits, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  const authToken = base64UrlNoPad(new Uint8Array(authBits));
+  return { channelId, key, authToken };
+}
+
+/** SHA-256-Fingerabdruck (hex) eines Byte-Inhalts — der Dopplungs-/Lösch-Schlüssel. */
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+  const view = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < view.length; i++) hex += view[i].toString(16).padStart(2, "0");
+  return hex;
+}
+
+/** Verschlüsselt einen UTF-8-String (Steuer-Nachricht) → `{ iv, ct }` (base64). */
+export async function encryptString(key: CryptoKey, plaintext: string): Promise<{ iv: string; ct: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv }, key, new TextEncoder().encode(plaintext),
+  );
+  return { iv: bytesToBase64(iv), ct: bytesToBase64(new Uint8Array(cipher)) };
+}
+
+/** Entschlüsselt `{ iv, ct }` → UTF-8-String, oder `null` bei Fehler. */
+export async function decryptString(key: CryptoKey, ivB64: string, ctB64: string): Promise<string | null> {
+  try {
+    const iv = base64ToBytes(ivB64);
+    const ct = base64ToBytes(ctB64);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, ct as BufferSource);
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}
+
+/** Verschlüsselt rohe Bytes (ein Datei-Stück oder eine ganze Datei) → base64-`{ iv, ct }`. */
+export async function encryptBytes(key: CryptoKey, bytes: Uint8Array): Promise<{ iv: string; ct: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes as BufferSource);
+  return { iv: bytesToBase64(iv), ct: bytesToBase64(new Uint8Array(cipher)) };
+}
+
+/** Entschlüsselt base64-`{ iv, ct }` → rohe Bytes, oder `null` bei Fehler. */
+export async function decryptBytes(key: CryptoKey, ivB64: string, ctB64: string): Promise<Uint8Array | null> {
+  try {
+    const iv = base64ToBytes(ivB64);
+    const ct = base64ToBytes(ctB64);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, ct as BufferSource);
+    return new Uint8Array(plain);
+  } catch {
+    return null;
+  }
+}
+
+export { bytesToBase64, base64ToBytes };

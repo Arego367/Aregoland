@@ -48,8 +48,18 @@ export function loadNestConfig() {
   const storageLimitRaw = process.env.NEST_STORAGE_LIMIT ?? '';
   const storageLimitBytes = parseStorageLimit(storageLimitRaw);
 
+  // Byte-Transport (577h, Weg B): der HTTP-Endpunkt, zu dem die eigenen Geräte ihre
+  // verschlüsselten Nest-Bytes DIREKT hochladen. Port vom Besitzer wählbar; 0 = aus
+  // (z.B. solange das Gerät hinter NAT nicht erreichbar ist → dann greift später der
+  // Live-Notweg). Bind-Adresse standardmäßig alle Schnittstellen.
+  const bytePort = Math.max(0, Number(process.env.NEST_BYTE_PORT ?? 8765) | 0);
+  const byteHost = String(process.env.NEST_BYTE_HOST ?? '0.0.0.0');
+  // Höchstgröße eines einzelnen Upload-Objekts (Schutz vor Speicher-Erschöpfung).
+  const byteMaxBytes = Math.max(1, Number(process.env.NEST_BYTE_MAX_BYTES ?? 2 * 1024 * 1024 * 1024));
+
   return {
     serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly,
     backend, s3, storageLimitRaw, storageLimitBytes,
+    bytePort, byteHost, byteMaxBytes,
   };
 }
