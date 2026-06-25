@@ -69,19 +69,15 @@ import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import Toggle from "../Toggle";
 import StatusCard from "../StatusCard";
-import RadioCardGroup from "../RadioCardGroup";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
+import NestSection from "./NestSection";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 type View = 'main' | 'cloud-scope' | 'cloud-restore';
-
-/** Sicherungs-Ziel (Ebene 1) — gemerkte UI-Wahl pro Gerät. */
-type BackupTarget = 'device' | 'cloud' | 'none';
-const TARGET_KEY = (deviceId: string) => `aregoland.cloud.backupTarget.v1.${deviceId}`;
 
 interface Props {
   onBack: () => void;
@@ -140,19 +136,6 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
   // deviceId, plus die „Zusätzliche Sicherung"-Karte). Referenz: Menschen-Seite.
   const [openSection, setOpenSection] = useState<string | null>(null);
   const toggleSection = (key: string) => setOpenSection((cur) => (cur === key ? null : key));
-
-  // Ebene 1: Sicherungs-Ziel. Default: ein eigenes Gerät hält ohnehin alles
-  // (Hauptgerät = Dauer-Sicherung), Cloud nur wenn aktiv eingerichtet.
-  const [target, setTarget] = useState<BackupTarget>(() => {
-    if (!ownDeviceId) return 'none';
-    const stored = localStorage.getItem(TARGET_KEY(ownDeviceId)) as BackupTarget | null;
-    if (stored === 'device' || stored === 'cloud' || stored === 'none') return stored;
-    return isCloudBackupEnabled() ? 'cloud' : 'device';
-  });
-  const changeTarget = (next: BackupTarget) => {
-    setTarget(next);
-    if (ownDeviceId) localStorage.setItem(TARGET_KEY(ownDeviceId), next);
-  };
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -522,63 +505,43 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
 
           <AddDeviceByQrCard t={t} onLinked={refresh} />
 
-          {/* EBENE 1 — optionales Sicherungs-Ziel als Struktur-A-Karte (510q):
-              eine aufklappbare Karte, RadioCardGroup drin, Cloud-Einstiege als
-              kanonische Aktions-Zeilen. */}
+          {/* NEST (577b) — ersetzt die frühere versteckte Box „Zusätzliche
+              Sicherung". Pro Bereich die Drei-Wege-Wahl je Gerät (Alle Geräte /
+              Nur dieses Gerät / Nicht dieses Gerät) plus kleiner Sicher-Status.
+              Reines P2P, kein Server. */}
+          <NestSection t={t} devices={devices} />
+
+          {/* Eigene Cloud (Wolke) — Auslagern/Zurückholen. Bleibt hier
+              erreichbar, bis Schritt D (Wolke) den Bereich neu baut. */}
           <CollapsibleSection
             variant="card"
-            title={t('settings.deviceBackupTargetTitle')}
-            leading={<SectionTile icon={ShieldCheck} tone="blue" />}
-            isOpen={openSection === 'backup-target'}
-            onToggle={() => toggleSection('backup-target')}
+            title={t('settings.nestCloudCardTitle')}
+            subtitle={t('settings.nestCloudCardDesc')}
+            leading={<SectionTile icon={Cloud} tone="cyan" />}
+            isOpen={openSection === 'cloud-entry'}
+            onToggle={() => toggleSection('cloud-entry')}
           >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.deviceBackupTargetDesc')}</p>
-              <RadioCardGroup<BackupTarget>
-                ariaLabel={t('settings.deviceBackupTargetTitle')}
-                value={target}
-                onChange={changeTarget}
-                options={[
-                  { value: 'device', label: t('settings.deviceBackupTargetDevice'), description: t('settings.deviceBackupTargetDeviceDesc'), icon: <HardDrive size={18} aria-hidden="true" /> },
-                  { value: 'cloud', label: t('settings.deviceBackupTargetCloud'), description: t('settings.deviceBackupTargetCloudDesc'), icon: <Cloud size={18} aria-hidden="true" /> },
-                  { value: 'none', label: t('settings.deviceBackupTargetNone'), description: t('settings.deviceBackupTargetNoneDesc'), icon: <CloudOff size={18} aria-hidden="true" /> },
-                ]}
-              />
-
-              {target === 'device' && (
-                <NoticeBox tone="info" icon={<HardDrive size={16} aria-hidden="true" />}>
-                  {t('settings.deviceBackupTargetDeviceHint')}
-                </NoticeBox>
-              )}
-
-              {target === 'cloud' && (
-                <SettingsCard padding="none" className="divide-y divide-line">
-                  <ActionRow
-                    icon={<RefreshCcw size={16} aria-hidden="true" />}
-                    iconTone="accent"
-                    title={t('settings.cloudSyncEntryTitle')}
-                    subtitle={t('settings.cloudSyncEntryDesc')}
-                    actionLabel={t('settings.backupOpenAction')}
-                    actionAriaLabel={t('settings.cloudSyncEntryTitle')}
-                    onAction={() => onOpenView('cloud-scope')}
-                  />
-                  <ActionRow
-                    icon={<Cloud size={16} aria-hidden="true" />}
-                    iconTone="accent"
-                    title={t('settings.cloudRestoreEntryTitle')}
-                    subtitle={t('settings.cloudRestoreEntryDesc')}
-                    actionLabel={t('settings.backupOpenAction')}
-                    actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
-                    onAction={() => onOpenView('cloud-restore')}
-                  />
-                </SettingsCard>
-              )}
-
-              {target === 'none' && (
-                <NoticeBox tone="info" icon={<ShieldCheck size={16} aria-hidden="true" />}>
-                  {t('settings.deviceBackupTargetNoneHint')}
-                </NoticeBox>
-              )}
+            <div className="p-3">
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<RefreshCcw size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.cloudSyncEntryTitle')}
+                  subtitle={t('settings.cloudSyncEntryDesc')}
+                  actionLabel={t('settings.backupOpenAction')}
+                  actionAriaLabel={t('settings.cloudSyncEntryTitle')}
+                  onAction={() => onOpenView('cloud-scope')}
+                />
+                <ActionRow
+                  icon={<Cloud size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.cloudRestoreEntryTitle')}
+                  subtitle={t('settings.cloudRestoreEntryDesc')}
+                  actionLabel={t('settings.backupOpenAction')}
+                  actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
+                  onAction={() => onOpenView('cloud-restore')}
+                />
+              </SettingsCard>
             </div>
           </CollapsibleSection>
 
