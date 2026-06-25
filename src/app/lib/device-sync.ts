@@ -7,10 +7,15 @@
  *    erscheint nicht auf der Wire. Alle eigenen Geräte landen über dieselbe HKDF
  *    auf demselben Channel — kein Server-Schlüsselaustausch nötig.
  *  - Symmetrischer Sync-Key (AES-GCM-256) ebenfalls aus EUDI-Hash via HKDF.
- *  - Server tritt NUR als Relay/Signaling auf — kein Inhalts-Puffer (Aufgabe 370).
- *    Ist beim Senden kein anderes Gerät online, geht das Event verloren; der
- *    Abgleich holt es beim nächsten direkten Treffen über den Schnappschuss nach.
- *    Bewusster Trade-off der harten Regel „Server nie Speicher" (Aregoland.md).
+ *  - Transport (Aufgabe 577l): DIREKT Gerät-zu-Gerät über WebRTC-DataChannels
+ *    (`device-sync-mesh.ts`), pro eigenem Peer-Gerät eine Leitung. Der Server
+ *    hilft NUR beim Sich-Finden (Offer/Answer/ICE über einen Pro-Paar-Raum) und
+ *    berührt die Daten NIE. Einzige Ausnahme: der Live-Notweg — scheitert direktes
+ *    P2P am Netz (NAT/CGNAT) und ist der Peer online, reicht der Server den schon
+ *    verschlüsselten Umschlag GEZIELT live durch (nichts gespeichert). Ist kein
+ *    Gerät online, wartet das Event lokal in der Outbox (device-sync-outbox.ts)
+ *    und der Abgleich holt es beim nächsten Treffen über den Schnappschuss nach.
+ *    Eiserne Regel „Server nie Speicher / nie Durchreichen" (Aregoland.md).
  *  - Snapshot-Anfrage beim Join: ein anderes online-Gerät antwortet mit komplettem
  *    Zustand PLUS Lösch-Notizen (`device-sync-tombstones.ts`), neues Gerät wendet
  *    Last-Write-Wins-Merge an. Die Lösch-Notizen verhindern, dass ein gelöschter
@@ -29,17 +34,12 @@ import {
   removeDeviceSyncOutbox,
   loadDeviceSyncOutbox,
 } from "@/app/lib/device-sync-outbox";
-
-const SIGNALING_URL =
-  (import.meta as any).env?.VITE_SIGNALING_URL ??
-  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
+import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 
 const HKDF_INFO_VERSION = "v1";
 const HKDF_SALT_CHANNEL = "aregoland-device-sync-channel";
 const HKDF_SALT_KEY = "aregoland-device-sync-key";
 
-const RECONNECT_BASE_DELAY = 5_000;
-const RECONNECT_MAX_DELAY = 30_000;
 const SEEN_LIMIT = 500;
 const RECENT_SNAPSHOT_WINDOW_MS = 60_000;
 
@@ -443,20 +443,23 @@ export function isSnapshotEvent(event: DeviceSyncEvent): boolean {
 }
 
 class DeviceSyncManager {
-  private ws: WebSocket | null = null;
+  /** 577l: direkter Gerät-zu-Gerät-Transport (WebRTC-Mesh). Ersetzt den früheren
+   *  Server-WS-Relay als Standard-Pfad. */
+  private mesh: DeviceSyncMesh | null = null;
   private channelId: string | null = null;
   private key: CryptoKey | null = null;
   private eudiHash: string | null = null;
   private ownDeviceId: string | null = null;
   private handlers: Set<EventHandler> = new Set();
   private seen: Set<string> = new Set();
-  private reconnectAttempts = 0;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
-  private lastSnapshotRequestAt = 0;
+  /** 577l: Snapshot-Anfrage pro Peer drosseln (war früher global beim WS-Join). */
+  private snapshotReqAt: Map<string, number> = new Map();
   private identity: UserIdentity | null = null;
   private knownDevices: Set<string> = new Set();
   private lifecycleWired = false;
+  /** 577l: letzter Abruf der Geräte-Liste aus der EUDI-Registry (gedrosselt). */
+  private lastSeedAt = 0;
   /**
    * 486a: Beobachter, die bei JEDEM `broadcast()` synchron (vor dem ersten
    * await) benachrichtigt werden. Der Cloud-Abgleich nutzt das zweifach: (1) als
@@ -503,13 +506,58 @@ class DeviceSyncManager {
     this.channelId = channelId;
     this.key = key;
     this.stopped = false;
+    // 577l: WebRTC-Mesh aufsetzen — direkter Transport zu den eigenen Geräten.
+    this.mesh = new DeviceSyncMesh({
+      onFrame: (raw, fromPeer) => { void this.handleIncomingFrame(raw, fromPeer); },
+      onPeerReachable: (peerId) => this.onPeerReachable(peerId),
+    });
+    this.mesh.start(channelId, this.ownDeviceId);
     this.wireLifecycle();
-    this.connect();
-    // 483g: Ziel-Liste für den Weckruf aus der Geräte-Registry vorbefüllen, dann
-    // App-Start-Weckruf — die anderen verknüpften Geräte online holen, damit sie
-    // sich im Raum treffen und Wartendes (Outbox/Snapshot) nachziehen.
+    // Schon bekannte Geräte sofort anwählen; dann die Liste aus der EUDI-Registry
+    // nachziehen (483g) und alle eigenen Geräte wecken, damit sie sich treffen.
+    this.syncMeshPeers();
     void this.seedKnownDevices().then(() => this.wakeOwnDevices());
     this.wakeOwnDevices();
+  }
+
+  /** 577l: das Mesh auf den aktuellen Stand der bekannten eigenen Geräte bringen. */
+  private syncMeshPeers(): void {
+    if (!this.mesh) return;
+    void this.mesh.setPeers([...this.knownDevices]);
+  }
+
+  /**
+   * 577l: Ein Peer ist frisch erreichbar (direkter Kanal offen ODER Notweg) → ihm
+   * das in der Outbox Wartende nachreichen und einen Snapshot von ihm anfordern
+   * (Backfill nach Offline-Phase / Erstgerät-Init), wie früher beim WS-Join.
+   */
+  private onPeerReachable(peerId: string): void {
+    recordContact(); // 574f Schalter 2: gültiger Server-Kontakt steht (Signaling lief)
+    this.drainOutboxTo(peerId);
+    this.requestSnapshotFrom(peerId);
+  }
+
+  /** 577l: Alle offenen Outbox-Einträge gezielt an einen frisch verbundenen Peer. */
+  private drainOutboxTo(peerId: string): void {
+    if (!this.mesh) return;
+    const items = loadDeviceSyncOutbox();
+    if (!items.length) return;
+    logDiag('sync', 'outbox drain', `${items.length} offen → ${diagShortId(peerId)}`); // 564b
+    for (const item of items) {
+      void this.encodeEnvelope(item.event, item.id).then((raw) => {
+        if (raw) this.mesh?.sendTo(peerId, raw);
+      });
+    }
+  }
+
+  /** 577l: Snapshot von einem Peer anfordern (pro Peer gedrosselt). */
+  private requestSnapshotFrom(peerId: string): void {
+    const now = Date.now();
+    const last = this.snapshotReqAt.get(peerId) ?? 0;
+    if (now - last < RECENT_SNAPSHOT_WINDOW_MS) return;
+    this.snapshotReqAt.set(peerId, now);
+    const req: DeviceSyncEvent = { type: 'request_snapshot', ts: new Date().toISOString() };
+    void this.encodeEnvelope(req, null).then((raw) => { if (raw) this.mesh?.sendTo(peerId, raw); });
   }
 
   /**
@@ -521,22 +569,34 @@ class DeviceSyncManager {
    * bewusst nicht mit. Best-effort; ohne Netz greift weiter das P2P-Lernen.
    */
   private async seedKnownDevices(): Promise<void> {
+    this.lastSeedAt = Date.now();
     try {
       const linked = await listLinkedDevices();
       for (const d of linked) {
         if (d.isSeparated) continue;
         this.rememberDevice(d.deviceId);
       }
+      this.syncMeshPeers();
     } catch { /* best-effort */ }
+  }
+
+  /**
+   * 577l: Die Geräte-Liste aus der EUDI-Registry erneut abrufen (gedrosselt) —
+   * so lernt ein laufendes Gerät ein NEU verknüpftes eigenes Gerät und wählt
+   * dessen Paar-Raum an. Früher übernahm das der gemeinsame device-sync-Raum
+   * (live), den 577l zugunsten der direkten Paar-Räume aufgegeben hat; der
+   * autoritative Stand kommt jetzt aus der Registry. Beim App-Vordergrund/Online/
+   * Weckruf aufgerufen.
+   */
+  private maybeReseed(): void {
+    if (this.stopped) return;
+    if (Date.now() - this.lastSeedAt < 60_000) return;
+    void this.seedKnownDevices();
   }
 
   stop(): void {
     this.stopped = true;
-    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
-    if (this.ws) {
-      try { this.ws.close(); } catch {}
-      this.ws = null;
-    }
+    if (this.mesh) { this.mesh.stop(); this.mesh = null; }
   }
 
   // ── Lifecycle: Reconnect + Weckruf beim Vordergrund/Online (483g) ────────────
@@ -559,12 +619,10 @@ class DeviceSyncManager {
    */
   private nudge(): void {
     if (this.stopped) return;
-    this.reconnectAttempts = 0;
-    const rs = this.ws?.readyState;
-    if (rs === undefined || rs === WebSocket.CLOSING || rs === WebSocket.CLOSED) {
-      if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
-      this.connect();
-    }
+    // 577l: tote/eingefrorene Paar-Raum-Sockets sofort neu aufbauen + Geräte wecken
+    // + (gedrosselt) die Geräte-Liste auffrischen, um neu verknüpfte Geräte zu finden.
+    this.mesh?.nudgeAll();
+    this.maybeReseed();
     this.wakeOwnDevices();
   }
 
@@ -587,6 +645,8 @@ class DeviceSyncManager {
     if (!deviceId || deviceId === this.ownDeviceId || this.knownDevices.has(deviceId)) return;
     this.knownDevices.add(deviceId);
     try { localStorage.setItem(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices])); } catch { /* Quota */ }
+    // 577l: ein neu gelerntes eigenes Gerät sofort ins Mesh aufnehmen (anwählen).
+    this.syncMeshPeers();
   }
 
   /** Stillen Sync-Weckruf an alle bekannten eigenen Geräte (best-effort, gedrosselt). */
@@ -661,9 +721,9 @@ class DeviceSyncManager {
    * 483g: Echte Änderungen (alles außer Snapshots/Anfragen) gehen ZUERST in die
    * persistente Outbox — sie überleben das App-Schließen und bleiben liegen, bis
    * ein anderes Gerät den Empfang quittiert. Zusätzlich ein stiller Weckruf, der
-   * die anderen Geräte online holt. Der Live-Versand ist nur der Schnellpfad: ist
-   * gerade kein Gerät online, hält die Outbox die Änderung und reicht sie beim
-   * nächsten Join (drainOutbox) nach.
+   * die anderen Geräte online holt. 577l: Der Live-Versand läuft DIREKT über die
+   * WebRTC-Mesh (Gerät-zu-Gerät); ist gerade kein Gerät direkt erreichbar, hält
+   * die Outbox die Änderung und reicht sie beim nächsten Treffen (drainOutboxTo) nach.
    */
   async broadcast(event: DeviceSyncEvent): Promise<void> {
     // 486a: Beobachter ZUERST und synchron benachrichtigen (vor jedem await),
@@ -685,126 +745,76 @@ class DeviceSyncManager {
     const ob = enqueueDeviceSyncOutbox(event, id, Date.now());
     logDiag('sync', 'send', `kind=${event.type}${ob ? ' (Outbox)' : ' (flüchtig)'}`); // 564b: nur Ereignis-Art, kein Inhalt
     if (ob) this.wakeOwnDevices();
-    await this.sendEnvelope(event, ob);
+    const raw = await this.encodeEnvelope(event, ob);
+    if (raw && this.mesh) this.mesh.broadcast(raw);
   }
 
-  /** Verschlüsselt + sendet ein Event live, sofern der WS steht. `ob` = Ack-ID
-   *  (persistente Outbox-Änderung) oder null für flüchtige Events. */
-  private async sendEnvelope(event: DeviceSyncEvent, ob: string | null): Promise<void> {
-    if (!this.key || !this.channelId || !this.ownDeviceId) return;
-    if (!this.ws || this.ws.readyState !== 1) return;
+  /**
+   * 577l: Verschlüsselt ein Event und gibt den fertigen Wire-Umschlag als String
+   * zurück (Transport-unabhängig — derselbe String geht über jeden DataChannel und
+   * ggf. den Notweg-Relay). `ob` = Ack-ID (persistente Outbox-Änderung) oder null
+   * für flüchtige Events. Stabile Wire-ID = Ack-ID, damit Resends beim Empfänger
+   * dedupliziert werden; flüchtige Events bekommen eine frische Zufalls-ID.
+   */
+  private async encodeEnvelope(event: DeviceSyncEvent, ob: string | null): Promise<string | null> {
+    if (!this.key || !this.channelId || !this.ownDeviceId) return null;
     const { iv, ciphertext } = await encryptEvent(this.key, event);
-    // Stabile Wire-ID = Ack-ID, damit Resends beim Empfänger dedupliziert werden
-    // (er verarbeitet einmal, quittiert aber jeden Resend). Flüchtige Events
-    // bekommen eine frische Zufalls-ID.
     const id = ob ?? crypto.randomUUID();
-    this.seen.add(id);
+    const envelope: WireEnvelope = { id, sender: this.ownDeviceId, iv, ciphertext };
+    if (ob) envelope.ob = ob;
+    return JSON.stringify(envelope);
+  }
+
+  /** Sendet eine inhaltslose Empfangs-Bestätigung gezielt an den Absender (483g). */
+  private sendAck(ob: string, toPeer: string): void {
+    if (!this.ownDeviceId || !this.mesh) return;
+    const ack: WireAck = { _dsack: ob, sender: this.ownDeviceId };
+    this.mesh.sendTo(toPeer, JSON.stringify(ack));
+  }
+
+  /**
+   * 577l: Einen über die Mesh (direkter DataChannel ODER Live-Notweg) eingetroffenen
+   * Frame verarbeiten. Identische Umschlag-/Ack-/Dedupe-Logik wie früher der
+   * WS-Relay — nur die Leitung darunter ist jetzt direkt Gerät-zu-Gerät.
+   */
+  private async handleIncomingFrame(raw: string, fromPeer: string): Promise<void> {
+    let parsed: any;
+    try { parsed = JSON.parse(raw); } catch { return; }
+    if (!parsed || typeof parsed !== 'object') return;
+    // 483g: Empfangs-Bestätigung eines anderen Geräts → Outbox-Eintrag löschen.
+    if (typeof parsed._dsack === 'string') {
+      const ack = parsed as WireAck;
+      if (ack.sender === this.ownDeviceId) return;
+      this.rememberDevice(ack.sender);
+      logDiag('sync', 'ack received (Outbox-Eintrag quittiert)', `from=${diagShortId(ack.sender)}`); // 564b
+      removeDeviceSyncOutbox(ack._dsack);
+      return;
+    }
+    const env = parsed as WireEnvelope;
+    if (!env.id || !env.iv || !env.ciphertext || !env.sender) return;
+    if (env.sender === this.ownDeviceId) return;
+    // Absender als eigenes Gerät merken (Weckruf-/Mesh-Ziel-Liste).
+    this.rememberDevice(env.sender);
+    if (this.seen.has(env.id)) {
+      // Schon verarbeitet — den Empfang trotzdem quittieren, damit Resends des
+      // Senders aufhören (Resend trägt dieselbe stabile Ack-ID).
+      if (env.ob) this.sendAck(env.ob, fromPeer);
+      return;
+    }
+    if (!this.key) return;
+    const event = await decryptEvent(this.key, env.iv, env.ciphertext);
+    if (!event) return; // nicht entschlüsselbar → NICHT quittieren
+    logDiag('sync', 'received', `kind=${event.type} from=${diagShortId(env.sender)}`); // 564b: nur Ereignis-Art
+    this.seen.add(env.id);
     if (this.seen.size > SEEN_LIMIT) {
       const arr = Array.from(this.seen);
       this.seen = new Set(arr.slice(arr.length - SEEN_LIMIT));
     }
-    const envelope: WireEnvelope = { id, sender: this.ownDeviceId, iv, ciphertext };
-    if (ob) envelope.ob = ob;
-    this.ws.send(JSON.stringify(envelope));
-  }
-
-  /** Sendet eine inhaltslose Empfangs-Bestätigung (483g). */
-  private sendAck(ob: string): void {
-    if (!this.ws || this.ws.readyState !== 1 || !this.ownDeviceId) return;
-    const ack: WireAck = { _dsack: ob, sender: this.ownDeviceId };
-    try { this.ws.send(JSON.stringify(ack)); } catch { /* best-effort */ }
-  }
-
-  /** Reicht alle persistent gepufferten Änderungen beim Join erneut ein (483g). */
-  private drainOutbox(): void {
-    const items = loadDeviceSyncOutbox();
-    if (items.length) logDiag('sync', 'outbox drain', `${items.length} offen`); // 564b
-    for (const item of items) {
-      this.sendEnvelope(item.event, item.id).catch(() => {});
+    // Erst nach erfolgreichem Entschlüsseln quittieren (483g).
+    if (env.ob) this.sendAck(env.ob, fromPeer);
+    for (const h of this.handlers) {
+      try { h(event, env.sender); } catch {}
     }
-  }
-
-  private connect(): void {
-    if (this.stopped || !this.channelId) return;
-    const room = `device-sync:${this.channelId}`;
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(SIGNALING_URL);
-    } catch {
-      this.scheduleReconnect();
-      return;
-    }
-    this.ws = ws;
-    ws.onopen = () => {
-      this.reconnectAttempts = 0;
-      logDiag('sync', 'channel open (join)'); // 564b
-      // 574f Schalter 2: gültiger Kontakt zum Server hergestellt → Stempel frisch
-      // halten (rein lokal, keine Extra-Anfrage — wir sind ohnehin gerade verbunden).
-      recordContact();
-      ws.send(JSON.stringify({ type: 'join', roomId: room }));
-      // Snapshot anfordern (für Backfill nach Offline-Phase oder Erstgerät-Init)
-      const now = Date.now();
-      if (now - this.lastSnapshotRequestAt > RECENT_SNAPSHOT_WINDOW_MS) {
-        this.lastSnapshotRequestAt = now;
-        const req: DeviceSyncEvent = { type: 'request_snapshot', ts: new Date().toISOString() };
-        // Nach kurzer Verzögerung — andere Peers müssen erst joined sein
-        setTimeout(() => { this.sendEnvelope(req, null).catch(() => {}); }, 800);
-      }
-      // 483g: Persistente Outbox nachreichen (überlebt App-Schließen). Kurz nach
-      // dem Snapshot-Request, damit ein frisch beigetretener Peer beides bekommt.
-      setTimeout(() => { this.drainOutbox(); }, 900);
-    };
-    ws.onmessage = async (msg) => {
-      let parsed: any;
-      try { parsed = JSON.parse(typeof msg.data === 'string' ? msg.data : ''); } catch { return; }
-      if (!parsed || typeof parsed !== 'object') return;
-      // Server-System-Frames ignorieren
-      if (parsed.type === 'joined' || parsed.type === 'peer_joined' || parsed.type === 'peer_left') return;
-      // 483g: Empfangs-Bestätigung eines anderen Geräts → Outbox-Eintrag löschen.
-      if (typeof parsed._dsack === 'string') {
-        const ack = parsed as WireAck;
-        if (ack.sender === this.ownDeviceId) return;
-        this.rememberDevice(ack.sender);
-        logDiag('sync', 'ack received (Outbox-Eintrag quittiert)', `from=${diagShortId(ack.sender)}`); // 564b
-        removeDeviceSyncOutbox(ack._dsack);
-        return;
-      }
-      const env = parsed as WireEnvelope;
-      if (!env.id || !env.iv || !env.ciphertext || !env.sender) return;
-      if (env.sender === this.ownDeviceId) return;
-      // Absender als eigenes Gerät merken (Weckruf-Ziel-Liste, rein P2P entdeckt).
-      this.rememberDevice(env.sender);
-      if (this.seen.has(env.id)) {
-        // Schon verarbeitet — den Empfang trotzdem quittieren, damit Resends des
-        // Senders aufhören (Resend trägt dieselbe stabile Ack-ID).
-        if (env.ob) this.sendAck(env.ob);
-        return;
-      }
-      if (!this.key) return;
-      const event = await decryptEvent(this.key, env.iv, env.ciphertext);
-      if (!event) return; // nicht entschlüsselbar → NICHT quittieren
-      logDiag('sync', 'received', `kind=${event.type} from=${diagShortId(env.sender)}`); // 564b: nur Ereignis-Art
-      this.seen.add(env.id);
-      // Erst nach erfolgreichem Entschlüsseln quittieren (483g).
-      if (env.ob) this.sendAck(env.ob);
-      for (const h of this.handlers) {
-        try { h(event, env.sender); } catch {}
-      }
-    };
-    ws.onclose = () => {
-      this.ws = null;
-      if (!this.stopped) this.scheduleReconnect();
-    };
-    ws.onerror = () => {
-      try { ws.close(); } catch {}
-    };
-  }
-
-  private scheduleReconnect(): void {
-    if (this.stopped) return;
-    const delay = Math.min(RECONNECT_BASE_DELAY * Math.pow(2, this.reconnectAttempts), RECONNECT_MAX_DELAY);
-    this.reconnectAttempts++;
-    this.reconnectTimer = setTimeout(() => this.connect(), delay);
   }
 }
 
