@@ -396,6 +396,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       <AnimatePresence>
         {toast && (
           <motion.div
+            role="status"
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
