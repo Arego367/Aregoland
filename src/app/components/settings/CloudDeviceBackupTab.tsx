@@ -57,7 +57,7 @@ import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import NestSection from "./NestSection";
-import UploadRateCard from "./UploadRateCard";
+import TransferRateCard from "./TransferRateCard";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -477,9 +477,10 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               Reines P2P, kein Server. */}
           <NestSection t={t} devices={devices} />
 
-          {/* Upload-Tempo (524z, 578: aus der Wolke-Einstellung hierher verlegt).
-              Drossel für den Sendepfad der Direkt-Übertragung. */}
-          <UploadRateCard
+          {/* Übertragungs-Tempo (524z/579, 578: aus der Wolke-Einstellung hierher
+              verlegt). Drosseln für Sende- UND Empfangspfad der Direkt-Übertragung,
+              je mit Schnell-Auswahl + manuellem MB/s-Feld. */}
+          <TransferRateCard
             t={t}
             isOpen={openSection === 'transfer'}
             onToggle={() => toggleSection('transfer')}

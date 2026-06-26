@@ -21,9 +21,11 @@
  *   • Download: Range-GET in Stücken, wenn der Adapter es kann und die Größe
  *     bekannt ist — sonst Voll-GET.
  *
- * DROSSEL (Baustein 2, 524z): Der Sendepfad zieht jeden Chunk durch den Token-
- * Bucket (`transfer-throttle.ts`), bevor er ans Netz geht. Die Pacing-Granularität
- * ist die Teil-Größe (Multipart) bzw. die ganze Datei (Voll-PUT, dann Vor-Verzug).
+ * DROSSEL (Baustein 2, 524z; Download 579): Sende- UND Empfangspfad ziehen jeden
+ * Chunk durch einen Token-Bucket (`transfer-throttle.ts`). Die Pacing-Granularität
+ * ist die Teil-Größe (Multipart-Upload / Range-Download) bzw. die ganze Datei
+ * (Voll-PUT / Voll-GET, dann Vor-Verzug). Up- und Download haben je eine eigene
+ * Rate (`UploadOptions.rateBytesPerSec` / `DownloadOptions.rateBytesPerSec`).
  *
  * INTEGRITÄT: Pro hochgeladenem Teil ein SHA-256. Bei der Wiederaufnahme wird der
  * neu geschnittene Teil gehasht und gegen den gemerkten Hash geprüft — stimmt er
@@ -160,6 +162,10 @@ export interface DownloadOptions {
   expectedSha256?: string;
   signalCheck?: () => void;
   onProgress?: (downloaded: number, total: number) => void;
+  /** 579 — max. Download-Rate in Bytes/Sekunde (0 = unbegrenzt). Drossel. */
+  rateBytesPerSec?: number;
+  /** Vorgefertigter Token-Bucket (z.B. für Tests / geteilte Drossel). */
+  tokenBucket?: TokenBucket;
 }
 
 // ── Upload ──────────────────────────────────────────────────────────────────────
@@ -314,6 +320,10 @@ export async function downloadFile(
   const chunkSize = Math.max(1, opts.chunkSize ?? DEFAULT_CHUNK_SIZE);
   const signal = opts.signal;
   const checkAbort = () => { if (signal?.aborted) throw abortError(); };
+  // 579 — Empfangs-Drossel: Token-Bucket bremst die heruntergeladenen Bytes ein.
+  // Bei Range-Download (große Dateien) wirkt sie pro Stück echt; beim Voll-GET
+  // bleibt nur Vor-Verzug, da der Anbieter die ganze Datei am Stück liefert.
+  const bucket = opts.tokenBucket ?? createTokenBucket(opts.rateBytesPerSec ?? 0);
   let result: Uint8Array;
 
   if (adapter.capabilities.rangeDownload && opts.size && opts.size > chunkSize) {
@@ -323,6 +333,7 @@ export async function downloadFile(
     for (const chunk of planChunks(total, chunkSize)) {
       checkAbort();
       const part = await adapter.getRange(key, chunk.start, chunk.end, signal);
+      await bucket.take(part.length);
       // Defensiv: nur so viel schreiben, wie noch passt (verhindert RangeError,
       // falls ein Anbieter Range ignoriert und mehr Bytes liefert als erwartet).
       const writeLen = Math.min(part.length, total - offset);
@@ -335,6 +346,7 @@ export async function downloadFile(
   } else {
     checkAbort();
     result = await adapter.getWhole(key, signal);
+    await bucket.take(result.length);
     opts.onProgress?.(result.length, result.length);
   }
 

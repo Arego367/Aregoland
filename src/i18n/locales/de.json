@@ -2584,15 +2584,23 @@
       }
     },
     "transfer": {
-      "cardTitle": "Upload-Tempo",
-      "description": "Begrenze, wie schnell deine Dateien hochgeladen werden. Praktisch, wenn die Wolke sonst die ganze Leitung belegt und z.B. Videoanrufe ruckeln.",
-      "rateLabel": "Maximale Upload-Geschwindigkeit",
+      "cardTitle": "Übertragungs-Tempo",
+      "description": "Begrenze, wie schnell deine Dateien übertragen werden. Praktisch, wenn die Wolke sonst die ganze Leitung belegt und z.B. Videoanrufe ruckeln.",
+      "uploadTitle": "Hochladen",
+      "downloadTitle": "Herunterladen",
+      "uploadLabel": "Maximale Upload-Geschwindigkeit",
+      "downloadLabel": "Maximale Download-Geschwindigkeit",
+      "uploadCustomLabel": "Eigene Upload-Geschwindigkeit in MB/s",
+      "downloadCustomLabel": "Eigene Download-Geschwindigkeit in MB/s",
       "unlimited": "Unbegrenzt",
       "rate1": "1 MB/s",
       "rate5": "5 MB/s",
       "rate10": "10 MB/s",
+      "custom": "Eigene",
+      "customPlaceholder": "z.B. 3",
+      "customUnit": "MB/s",
       "saved": "Gespeichert.",
-      "hint": "Die Grenze gilt für die direkte Übertragung von deinem Gerät zum Speicher — nichts läuft dabei über unseren Server. Beim Herunterladen gibt es keine Grenze."
+      "hint": "Die Grenzen gelten für die direkte Übertragung zwischen deinem Gerät und dem Speicher — nichts läuft dabei über unseren Server."
     },
     "tags": {
       "menu": "Schlagwörter",

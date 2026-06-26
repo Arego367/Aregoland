@@ -12,6 +12,8 @@
 //      werden neu gesendet, Endinhalt stimmt.
 //   7) Drossel: jeder gesendete Chunk geht durch den Token-Bucket (take()).
 //   8) Download per Range reassembliert die Datei; Integritäts-Hash prüft.
+//   9) Download-Drossel (579): jeder empfangene Range-Chunk geht durch take().
+//  10) Download-Drossel beim Voll-GET: take() einmal über die ganze Datei.
 //
 // Lauf:  npx tsx tests/cloud-transfer-engine.smoke.mjs
 
@@ -175,6 +177,31 @@ for (let i = 0; i < data.length; i++) data[i] = (i * 7 + 3) & 0xff;
   let threw = null;
   try { await downloadFile(a, 'k/dl.bin', { size: 14, chunkSize: 4, expectedSha256: 'deadbeef' }); } catch (e) { threw = e; }
   expect('falscher Hash wirft', /integrity_mismatch/.test(threw?.message || ''), true);
+}
+
+// 9) Download-Drossel (579): jeder empfangene Chunk geht durch take().
+{
+  store.clear();
+  const a = new MockAdapter(true);
+  a.objects.set('k/dlthr.bin', data.slice());
+  const takes = [];
+  const bucket = { take: async (n) => { takes.push(n); }, setRate() {}, get rate() { return 0; } };
+  await downloadFile(a, 'k/dlthr.bin', { size: 14, chunkSize: 4, tokenBucket: bucket });
+  expect('Download-Drossel sah alle Chunk-Größen', takes, [4, 4, 4, 2]);
+  expect('Download-Drossel Summe == Dateigröße', takes.reduce((s, n) => s + n, 0), 14);
+}
+
+// 10) Download-Drossel beim Voll-GET (kein Range): take() einmal über die ganze Datei.
+{
+  store.clear();
+  const a = new MockAdapter(true);
+  a.capabilities.rangeDownload = false;
+  a.objects.set('k/dlwhole.bin', data.slice());
+  const takes = [];
+  const bucket = { take: async (n) => { takes.push(n); }, setRate() {}, get rate() { return 0; } };
+  const got = await downloadFile(a, 'k/dlwhole.bin', { size: 14, tokenBucket: bucket });
+  expect('Voll-GET Inhalt == Quelle', bytesEqual([...got], [...data]), true);
+  expect('Voll-GET Drossel: ganze Datei', takes, [14]);
 }
 
 console.log(failed ? '\nFEHLGESCHLAGEN.' : '\nAlle Tests bestanden.');

@@ -40,7 +40,7 @@ import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/s
 // seine Bytes P2P über eine online Brücke zum externen Speicher, statt über den
 // Server-Proxy. NoBridgeOnline = keine Brücke erreichbar (bis A6b Server-Fallback).
 import { relayUploadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
-import { getUploadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
+import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -1232,7 +1232,11 @@ export async function fetchSpaceCloudBlobDirect(
   const adapter = buildSpaceDirectAdapterByProvider(spaceId, folderId, provider);
   if (!adapter) return null;
   try {
-    const bytes = await downloadFile(adapter, storageKey, { size: opts?.size, signal: opts?.signal });
+    const bytes = await downloadFile(adapter, storageKey, {
+      size: opts?.size,
+      signal: opts?.signal,
+      rateBytesPerSec: getDownloadRateLimitBytesPerSec(),
+    });
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
     return new Blob([copy.buffer as ArrayBuffer], { type: mimeType });

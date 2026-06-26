@@ -141,6 +141,11 @@ export interface CloudIndexSettingsRecord extends CloudIndexBase {
    * 0/null = unbegrenzt (Default). Rein client-seitig, kein Server.
    */
   uploadRateLimitBps?: number | null;
+  /**
+   * 579 — max. Download-Rate des Direkt-Transfers in Bytes/Sekunde.
+   * 0/null = unbegrenzt (Default). Rein client-seitig, kein Server.
+   */
+  downloadRateLimitBps?: number | null;
 }
 
 /**

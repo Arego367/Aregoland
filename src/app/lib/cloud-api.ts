@@ -158,6 +158,12 @@ export interface CloudSettings {
    * der Direkt-Übertragung (transfer-throttle.ts).
    */
   upload_rate_limit_bps: number | null;
+  /**
+   * 579 — max. Download-Rate des Direkt-Transfers in Bytes/Sekunde.
+   * 0/null = unbegrenzt. Rein client-seitig (kein Server), wirkt am Empfangspfad
+   * der Direkt-Übertragung (transfer-throttle.ts).
+   */
+  download_rate_limit_bps: number | null;
 }
 
 // ── 489a: Wolke-Statistik (Card 10.19) ──────────────────────────────────────
@@ -1450,7 +1456,11 @@ export async function fetchFolderBlobDirect(
   const adapter = buildFolderDirectAdapterByProvider(folderId, provider);
   if (!adapter) return null;
   try {
-    const bytes = await downloadFile(adapter, storageKey, { size: opts?.size, signal: opts?.signal });
+    const bytes = await downloadFile(adapter, storageKey, {
+      size: opts?.size,
+      signal: opts?.signal,
+      rateBytesPerSec: getDownloadRateLimitBytesPerSec(),
+    });
     // Frische, nicht-geteilte ArrayBuffer-Kopie (Blob akzeptiert keinen
     // Uint8Array<ArrayBufferLike> unter strict lib; eine Kopie ist auf dem
     // Download-Pfad vernachlässigbar).
@@ -1802,11 +1812,12 @@ export async function getCloudSettings(owner: string): Promise<CloudSettings> {
       default_retention_mode: rec.defaultRetentionMode,
       default_retention_value: rec.defaultRetentionValue,
       upload_rate_limit_bps: rec.uploadRateLimitBps ?? null,
+      download_rate_limit_bps: rec.downloadRateLimitBps ?? null,
     };
   }
   // 524a A6a: kein Server-Backfill mehr — ohne lokalen Record gilt der Default
   // „alles behalten". Der Record entsteht beim ersten setCloudSettings.
-  return { default_retention_mode: 'all', default_retention_value: null, upload_rate_limit_bps: null };
+  return { default_retention_mode: 'all', default_retention_value: null, upload_rate_limit_bps: null, download_rate_limit_bps: null };
 }
 
 /**
@@ -1817,6 +1828,17 @@ export async function getCloudSettings(owner: string): Promise<CloudSettings> {
 export function getUploadRateLimitBytesPerSec(): number {
   const rec = readRecord<CloudIndexSettingsRecord>('settings', 'default');
   const bps = rec?.uploadRateLimitBps;
+  return typeof bps === 'number' && Number.isFinite(bps) && bps > 0 ? bps : 0;
+}
+
+/**
+ * 579 — die max. Download-Rate (Bytes/Sekunde) synchron aus dem lokalen
+ * Settings-Index lesen. 0 = unbegrenzt. Speist den Empfangs-Token-Bucket der
+ * Direkt-Übertragung (transfer-throttle.ts). Kein Server, keine Promise-Kette.
+ */
+export function getDownloadRateLimitBytesPerSec(): number {
+  const rec = readRecord<CloudIndexSettingsRecord>('settings', 'default');
+  const bps = rec?.downloadRateLimitBps;
   return typeof bps === 'number' && Number.isFinite(bps) && bps > 0 ? bps : 0;
 }
 
@@ -1858,11 +1880,13 @@ export async function setCloudSettings(
     defaultRetentionMode: mode,
     defaultRetentionValue: value,
     uploadRateLimitBps: prev?.uploadRateLimitBps ?? null,
+    downloadRateLimitBps: prev?.downloadRateLimitBps ?? null,
   }));
   return {
     default_retention_mode: mode,
     default_retention_value: value,
     upload_rate_limit_bps: prev?.uploadRateLimitBps ?? null,
+    download_rate_limit_bps: prev?.downloadRateLimitBps ?? null,
   };
 }
 
@@ -1882,17 +1906,53 @@ export async function setCloudUploadRateLimit(
     : null;
   const mode: RetentionMode = prev?.defaultRetentionMode ?? 'all';
   const value = prev?.defaultRetentionValue ?? null;
+  const downloadBps = prev?.downloadRateLimitBps ?? null;
   saveAndBroadcastRecord('settings', stampUpdatedAt({
     id: 'default',
     updatedAt: '',
     defaultRetentionMode: mode,
     defaultRetentionValue: value,
     uploadRateLimitBps: normalized,
+    downloadRateLimitBps: downloadBps,
   }));
   return {
     default_retention_mode: mode,
     default_retention_value: value,
     upload_rate_limit_bps: normalized,
+    download_rate_limit_bps: downloadBps,
+  };
+}
+
+/**
+ * 579 — die Download-Drossel setzen (Bytes/Sekunde; 0/null = unbegrenzt).
+ * Spiegelt den Singleton-Settings-Record lokal + broadcastet ihn an die eigenen
+ * Geräte (kein Server). Retention und Upload-Drossel bleiben unangetastet.
+ */
+export async function setCloudDownloadRateLimit(
+  _signingKey: SigningKey,
+  _owner: string,
+  bytesPerSec: number | null,
+): Promise<CloudSettings> {
+  const prev = readRecord<CloudIndexSettingsRecord>('settings', 'default');
+  const normalized = typeof bytesPerSec === 'number' && Number.isFinite(bytesPerSec) && bytesPerSec > 0
+    ? Math.floor(bytesPerSec)
+    : null;
+  const mode: RetentionMode = prev?.defaultRetentionMode ?? 'all';
+  const value = prev?.defaultRetentionValue ?? null;
+  const uploadBps = prev?.uploadRateLimitBps ?? null;
+  saveAndBroadcastRecord('settings', stampUpdatedAt({
+    id: 'default',
+    updatedAt: '',
+    defaultRetentionMode: mode,
+    defaultRetentionValue: value,
+    uploadRateLimitBps: uploadBps,
+    downloadRateLimitBps: normalized,
+  }));
+  return {
+    default_retention_mode: mode,
+    default_retention_value: value,
+    upload_rate_limit_bps: uploadBps,
+    download_rate_limit_bps: normalized,
   };
 }
 

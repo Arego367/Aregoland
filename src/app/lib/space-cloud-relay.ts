@@ -42,7 +42,7 @@ import {
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
-import { getUploadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
+import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { readSpaceRecords, type SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
 
@@ -638,7 +638,11 @@ async function bridgeDoDownload(spaceId: string, folderId: string, requester: st
   const ctrl = new AbortController();
   bridgeDownloads.set(requestId, ctrl);
   try {
-    const bytes = await downloadFile(adapter, storageKey, { size, signal: ctrl.signal });
+    const bytes = await downloadFile(adapter, storageKey, {
+      size,
+      signal: ctrl.signal,
+      rateBytesPerSec: getDownloadRateLimitBytesPerSec(),
+    });
     let seq = 0;
     const total = bytes.length;
     for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
