@@ -1,11 +1,12 @@
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck, Home } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
 import SettingsCard from "./SettingsCard";
 import QrCodeTile from "./QrCodeTile";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
-import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
+import { stampAregoCode, parseAregoCode, aregoCodeType } from "@/app/lib/arego-code";
+import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, type DeviceAddQr } from "@/app/lib/device-pairing";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
@@ -36,7 +37,16 @@ interface QRCodeScreenProps {
 }
 
 /**
- * Aregoland erzeugt vier QR-Code-Klassen, die hier eindeutig auseinandergehalten werden müssen:
+ * Aregoland erzeugt mehrere QR-Code-Klassen, die hier eindeutig auseinandergehalten
+ * werden müssen. Dies ist der EINE universelle Scanner (582e): er erkennt jeden
+ * Aregoland-Code am Typ-Kennzeichen (arego-code.ts) und bietet automatisch das
+ * Richtige an — der Nutzer muss vorher nichts wählen.
+ *
+ *  - "device"      Geräte-Koppel-QR — AG1d:<deviceId>:<rohPunkt-b64url> (device-pairing.ts).
+ *                  Ein NEUES Gerät zeigt diesen Code; dieser (bestehende) Scanner koppelt es,
+ *                  indem er den Account-Anker E2E-verschlüsselt zustellt — dieselbe Logik wie
+ *                  der eigene Geräte-Scanner (AddDeviceByQrCard). Selbst-Zertifizierung wird in
+ *                  parseDeviceAddQrPayload geprüft (deshalb async, siehe classifyScanAsync).
  *
  *  - "child-link"  Eltern-Verwalter-QR — nackte AregolandID im Format AC-… (alt 6 Bytes,
  *                  ab 329a 12 Bytes — beide längen-tolerant erkannt).
@@ -60,6 +70,7 @@ interface QRCodeScreenProps {
  *  - "unknown"     Alles andere — kontrollierte Fehlanzeige inkl. Roh-Text.
  */
 type ScanResult =
+  | { type: "device"; target: DeviceAddQr }
   | { type: "contact"; payload: ContactSharePayload }
   | { type: "child-link"; parentId: string }
   | { type: "recovery" }
@@ -83,12 +94,13 @@ function classifyScan(raw: string): ScanResult {
 
   // 0. Einheitliches Typ-Kennzeichen (582c): trägt der Code ein AG1-Präfix, den
   //    Rumpf herausschälen und ab da wie gewohnt klassifizieren. Ein Kontakt-Code
-  //    (AG1c) reist als base64(ContactSharePayload) bzw. 6-Zeichen-Kurzcode im
-  //    Rumpf — beides fängt die Base64-/Kurzcode-Erkennung unten ab. Geräte-Codes
-  //    (AG1d) koppelt der eigene Geräte-Scanner (Einstellungen → Geräte), hier
-  //    landen sie als „unknown" mit freundlicher Fehlanzeige.
+  //    (AG1c) reist als base64(ContactSharePayload) bzw. 6-Zeichen-Kurzcode, ein
+  //    Haus-Code (AG1s) als base64(space-invite-JSON) im Rumpf — beides fangen die
+  //    Base64-/Kurzcode-Tests unten ab. Geräte-Codes (AG1d) brauchen async-Krypto
+  //    (Selbst-Zertifizierung) und werden in classifyScanAsync VOR dieser Funktion
+  //    behandelt — hier können sie nicht mehr ankommen.
   const arego = parseAregoCode(trimmed);
-  if (arego?.type === "contact") trimmed = arego.body.trim();
+  if (arego?.type === "contact" || arego?.type === "space") trimmed = arego.body.trim();
 
   // 1. child-link (nackte AregolandID — Bindestrich schließt Base64 aus)
   const parentId = decodeChildLinkPayload(trimmed);
@@ -114,6 +126,22 @@ function classifyScan(raw: string): ScanResult {
 
   // 4. Alles andere
   return { type: "unknown", raw: trimmed };
+}
+
+/**
+ * Async-Hülle um classifyScan (582e): Geräte-Codes (AG1d) müssen vor der synchronen
+ * Klassifizierung abgefangen werden, weil ihre Selbst-Zertifizierung (deviceId ==
+ * Fingerabdruck des Schlüssels) Krypto braucht und damit async ist. Ein gültiger
+ * Geräte-Code wird hier geprüft; schlägt die Selbst-Zertifizierung fehl, fällt der
+ * Code auf die freundliche „unknown"-Anzeige zurück. Alle anderen Typen laufen
+ * unverändert durch das synchrone classifyScan.
+ */
+async function classifyScanAsync(raw: string): Promise<ScanResult> {
+  if (aregoCodeType(raw.trim()) === "device") {
+    const target = await parseDeviceAddQrPayload(raw.trim());
+    return target ? { type: "device", target } : { type: "unknown", raw: raw.trim() };
+  }
+  return classifyScan(raw);
 }
 
 export default function QRCodeScreen({ onBack, initialMode = "display", onOpenProfile, onOpenSettings, onOpenHelp, onJoinSpace }: QRCodeScreenProps) {
@@ -201,6 +229,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // ── Scan state ──
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scanContainerRef = useRef<HTMLDivElement>(null);
+  // 582e: Generations-Marke — die Geräte-Klassifizierung ist async (Krypto). Wird
+  // währenddessen der Scanner gestoppt (Tab-Wechsel, Back, neuer Scan), darf das
+  // verspätete Ergebnis nicht mehr in den State; jeder Stopp/Neustart erhöht die
+  // Marke und verwirft so hängende Klassifizierungen.
+  const scanGenRef = useRef(0);
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [scanError, setScanError] = useState("");
@@ -208,6 +241,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
   const startScanner = useCallback(async () => {
     if (scannerRef.current || !scanContainerRef.current) return;
+    const gen = ++scanGenRef.current;
     setScanResult(null);
     setScanError("");
     setContactAdded(false);
@@ -231,7 +265,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
             scanner.stop().catch(() => {});
             scannerRef.current = null;
             setScanning(false);
-            setScanResult(classifyScan(decoded));
+            // 582e: async, weil Geräte-Codes Krypto zum Klassifizieren brauchen.
+            // Nur übernehmen, wenn inzwischen nicht gestoppt/neu gestartet wurde.
+            classifyScanAsync(decoded).then((r) => {
+              if (scanGenRef.current === gen) setScanResult(r);
+            });
           },
           () => {}
         ),
@@ -249,6 +287,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   }, [t]);
 
   const stopScanner = useCallback(() => {
+    scanGenRef.current++; // hängende async-Klassifizierung verwerfen (582e)
     scannerRef.current?.stop().catch(() => {});
     scannerRef.current = null;
     setScanning(false);
@@ -282,6 +321,25 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     };
     saveContact(contact);
     setContactAdded(true);
+  };
+
+  // ── Geräte-Kopplung (582e) ── Scannt dieser (bestehende) Scanner den QR eines
+  // neuen Geräts, koppeln wir es direkt hier — dieselbe Logik wie der eigene
+  // Geräte-Scanner (AddDeviceByQrCard): Account-Anker E2E-verschlüsselt zustellen.
+  const [deviceCoupleState, setDeviceCoupleState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+
+  const handleCoupleDevice = async () => {
+    if (scanResult?.type !== "device" || deviceCoupleState === "sending") return;
+    setDeviceCoupleState("sending");
+    setScanError("");
+    try {
+      await sendAccountAnchorToNewDevice(scanResult.target);
+      setDeviceCoupleState("sent");
+    } catch (err) {
+      console.error("Geräte-Kopplung fehlgeschlagen:", err);
+      setDeviceCoupleState("error");
+      setScanError(t('settings.deviceAddSendError'));
+    }
   };
 
   const [childLinking, setChildLinking] = useState(false);
@@ -360,6 +418,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setScanError("");
     setContactAdded(false);
     setChildLinked(false);
+    setDeviceCoupleState("idle");
     startScanner();
   };
 
@@ -520,6 +579,57 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   animate={{ opacity: 1, y: 0 }}
                   className="w-full max-w-sm mt-4 space-y-4"
                 >
+                  {/* Gerät koppeln (582e) — neues Gerät tritt diesem Konto bei */}
+                  {scanResult.type === "device" && deviceCoupleState !== "sent" && (
+                    <SettingsCard padding="lg" className="space-y-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-600 to-teal-400 flex items-center justify-center">
+                          <Smartphone size={26} className="text-white" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-lg">{t('qrScreen.deviceDetected')}</div>
+                          <div className="text-sm text-gray-400">{t('qrScreen.deviceCoupleQuestion')}</div>
+                        </div>
+                      </div>
+                      {deviceCoupleState === "sending" ? (
+                        <div className="flex items-center justify-center gap-2 py-3 text-gray-300" role="status">
+                          <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                          <span className="text-sm">{t('settings.deviceAddSending')}</span>
+                        </div>
+                      ) : (
+                        <div className="flex gap-3">
+                          <Button onClick={handleCoupleDevice} className="flex-1">
+                            <Smartphone size={18} aria-hidden="true" />
+                            {t('qrScreen.deviceCoupleButton')}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={resetScan}
+                            className="border border-gray-700"
+                            aria-label={t('common.cancel')}
+                          >
+                            <X size={18} aria-hidden="true" />
+                          </Button>
+                        </div>
+                      )}
+                      {scanError && <p className="text-red-400 text-sm" role="alert">{scanError}</p>}
+                    </SettingsCard>
+                  )}
+
+                  {/* Gerät gekoppelt — Erfolg */}
+                  {scanResult.type === "device" && deviceCoupleState === "sent" && (
+                    <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
+                        <Check size={28} className="text-green-400" aria-hidden="true" />
+                      </div>
+                      <div className="font-bold text-lg text-green-400">{t('qrScreen.deviceCoupled')}</div>
+                      <div className="text-sm text-gray-400">{t('qrScreen.deviceCoupledDesc')}</div>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
+                        {t('qrScreen.scanAnother')}
+                      </Button>
+                    </div>
+                  )}
+
                   {/* Contact */}
                   {scanResult.type === "contact" && !contactAdded && (
                     <SettingsCard padding="lg" className="space-y-4">
