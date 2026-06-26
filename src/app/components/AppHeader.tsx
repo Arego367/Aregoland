@@ -353,7 +353,7 @@ export default function AppHeader({
               aria-disabled={plus.disabled}
               aria-label={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
               title={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
-              className={`shrink-0 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
+              className={`shrink-0 ${plus.disabled ? "bg-surface-2 text-fg-muted" : ""}`}
             >
               <PlusIconC size={20} aria-hidden="true" />
             </Button>
