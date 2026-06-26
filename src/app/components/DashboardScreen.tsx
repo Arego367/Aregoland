@@ -163,7 +163,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   })
                 : t('dashboard.weatherAriaSetup')
             }
-            className="flex items-center gap-3 px-2 py-1 -ms-2 rounded-2xl text-start hover:bg-white/5 transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 max-w-full min-w-0"
+            className="flex items-center gap-3 px-2 py-1 -ms-2 rounded-2xl text-start hover:bg-white/5 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 max-w-full min-w-0"
           >
             {weatherLoc && weatherSnap ? (
               <>

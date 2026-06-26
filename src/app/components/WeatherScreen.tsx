@@ -1531,7 +1531,7 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
                   role="radio"
                   aria-checked={active}
                   onClick={() => onScenarioChange(s)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium min-h-[28px] focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`px-2 py-1 rounded text-[11px] font-medium min-h-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                     active ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
                   }`}
                 >
