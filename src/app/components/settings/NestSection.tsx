@@ -395,6 +395,13 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
       <p className="text-xs text-fg-muted px-2 pb-1">{t("settings.nestSectionDesc")}</p>
 
       <div className="space-y-4">
+        {/* Nest-Speicher-Gerät (577q, 578: ganz nach oben): die erreichbare
+            Adresse des immer-an Speicher-Geräts eintragen. Sitzt mit in der
+            `space-y-4`-Liste, damit der Abstand zu den Bereichs-Karten gleich
+            ist. Nur nativ — der Byte-Transport, der die Adresse nutzt, läuft
+            nur in der App. */}
+        {native && <NestStorageDevicesCard t={t} />}
+
         {areas.map((area) => {
           const meta = AREA_META[area];
           const name = t(meta.nameKey);
@@ -447,11 +454,6 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
           );
         })}
       </div>
-
-      {/* Nest-Speicher-Gerät (577q): die erreichbare Adresse des immer-an
-          Speicher-Geräts eintragen. Nur nativ — der Byte-Transport, der die
-          Adresse nutzt, läuft nur in der App. */}
-      {native && <NestStorageDevicesCard t={t} />}
 
       {!native && (
         <p className="text-xs text-fg-muted px-2 pt-1">

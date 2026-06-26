@@ -12,27 +12,19 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Cloud, Camera, Smartphone, AlertTriangle, Check, History,
+  Cloud, Smartphone, AlertTriangle, Check, History,
   HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
-  Film, FileText, Gauge, Shield,
+  Film, FileText, Shield,
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import DataDeletionSection from "./DataDeletionSection";
+import AddDeviceByQrCard from "./AddDeviceByQrCard";
+import OffloadCleanupCard from "./OffloadCleanupCard";
+import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
 import { downloadGdprExportFull } from "@/app/lib/gdpr-export";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import {
-  isPhotoBackupAvailable,
-  hasMediaPermissions,
-  requestMediaPermissions,
-  addPermissionResultListener,
-} from "@/app/lib/native/photo-backup-bridge";
-import {
-  isPhotoBackupEnabledPref,
-  setPhotoBackupEnabled,
-  setPhotoBackupEnabledPref,
-} from "@/app/lib/photo-backup-manager";
-import {
-  getCloudSettings, setCloudSettings, setCloudUploadRateLimit, getCloudStats, listFolders,
+  getCloudSettings, setCloudSettings, getCloudStats, listFolders,
   type CloudSettings, type RetentionMode, type CloudStats,
   type CloudStatsCategory, type CloudStatsBucket,
 } from "@/app/lib/cloud-api";
@@ -41,31 +33,14 @@ import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
-import SettingRow from "../SettingRow";
 import RadioCardGroup from "../RadioCardGroup";
-import ChoicePills from "../ChoicePills";
 import NoticeBox from "../NoticeBox";
 import ActionRow from "../ActionRow";
 import HeaderActionsCard from "./HeaderActionsCard";
 
-// 524z Baustein 2: Upload-Drossel-Auswahl. '0' = unbegrenzt, sonst MB/s.
-// Gespeichert wird Bytes/Sekunde auf MiB-Basis (1 MB/s = 1024·1024 B/s),
-// konsistent zur 1024er-Größenanzeige der App.
-type UploadRateChoice = '0' | '1' | '5' | '10';
-const MIB = 1024 * 1024;
+type SettingsView = 'main' | 'devices-backup' | 'cloud-scope' | 'cloud-restore';
 
-function choiceToBps(choice: UploadRateChoice): number | null {
-  const mib = Number.parseInt(choice, 10);
-  return mib > 0 ? mib * MIB : null;
-}
-
-function bpsToChoice(bps: number | null): UploadRateChoice {
-  if (!bps || bps <= 0) return '0';
-  const mib = Math.round(bps / MIB);
-  if (mib <= 1) return '1';
-  if (mib <= 5) return '5';
-  return '10';
-}
+type OpenSection = "versions" | "headerActions" | "cloudOffload" | "offloadCleanup" | "gdpr" | "deleteData";
 
 interface Props {
   onBack: () => void;
@@ -74,7 +49,7 @@ interface Props {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSearch: () => void;
-  /** Tief-Einstieg: direkt „Geräte & Sicherung" öffnen (Verweis aus Mein Konto → Geräte). */
+  /** Tief-Einstieg: direkt „Nest" (Geräte) öffnen (Verweis aus Mein Konto → Geräte). */
   initialView?: 'main' | 'devices-backup';
   /** 576a: Konto-Reset aus der „Daten löschen"-Karte braucht den lokalen Wipe-Trigger (App.tsx). */
   onResetAccount?: () => void;
@@ -82,24 +57,13 @@ interface Props {
 
 export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, initialView, onResetAccount }: Props) {
   const { t } = useTranslation();
-  const [view, setView] = useState<'main' | 'devices-backup'>(initialView ?? 'main');
+  const [view, setView] = useState<SettingsView>(initialView ?? 'main');
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
-  const [enabled, setEnabled] = useState<boolean>(false);
-  const [available, setAvailable] = useState<boolean>(false);
-  const [permitted, setPermitted] = useState<boolean>(false);
-  const [permissionDeniedSeen, setPermissionDeniedSeen] = useState<boolean>(false);
-  const [busy, setBusy] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
 
   // Struktur A (510p): Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<"photo" | "transfer" | "versions" | "headerActions" | "gdpr" | "deleteData" | null>(null);
-  const toggleSection = (key: "photo" | "transfer" | "versions" | "headerActions" | "gdpr" | "deleteData") =>
+  const [openSection, setOpenSection] = useState<OpenSection | null>(null);
+  const toggleSection = (key: OpenSection) =>
     setOpenSection((cur) => (cur === key ? null : key));
-
-  // 524z Baustein 2: Upload-Drossel. Auswahl als MB/s-String ('0' = unbegrenzt),
-  // gespeichert wird Bytes/Sekunde (MiB-Basis, konsistent zur App-Größenanzeige).
-  const [uploadRate, setUploadRate] = useState<UploadRateChoice>('0');
-  const [uploadRateSaved, setUploadRateSaved] = useState(false);
 
   const [retentionMode, setRetentionMode] = useState<RetentionMode>('all');
   const [retentionValue, setRetentionValue] = useState<string>('10');
@@ -109,6 +73,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
   useEffect(() => {
     const id = loadIdentity();
+    setIdentity(id);
     if (!id) return;
     let cancelled = false;
     (async () => {
@@ -117,7 +82,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         if (cancelled) return;
         setRetentionMode(s.default_retention_mode);
         setRetentionValue(String(s.default_retention_value ?? (s.default_retention_mode === 'days' ? 30 : 10)));
-        setUploadRate(bpsToChoice(s.upload_rate_limit_bps));
       } catch (err) {
         if (!cancelled) setRetentionError(err instanceof Error ? err.message : 'load_failed');
       }
@@ -153,78 +117,10 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     }
   }, [retentionMode, retentionValue, t]);
 
-  const handleChangeUploadRate = useCallback(async (next: UploadRateChoice) => {
-    setUploadRate(next);
-    setUploadRateSaved(false);
-    const id = loadIdentity();
-    if (!id) return;
-    const signingKey = getSigningKey(id);
-    if (!signingKey) return;
-    try {
-      await setCloudUploadRateLimit(signingKey, id.deviceId, choiceToBps(next));
-      setUploadRateSaved(true);
-    } catch {
-      // Lokaler Index-Schreibvorgang — Fehler hier nur still; UI bleibt auf der Wahl.
-    }
-  }, []);
-
-  const refreshState = useCallback(() => {
-    const id = loadIdentity();
-    setIdentity(id);
-    setAvailable(isPhotoBackupAvailable());
-    // hasMediaPermissions ist auf Tauri-Android async (497ap) — Ergebnis nachreichen.
-    void hasMediaPermissions().then(setPermitted);
-    if (id) setEnabled(isPhotoBackupEnabledPref(id.deviceId));
-  }, []);
-
-  useEffect(() => {
-    refreshState();
-    const unlisten = addPermissionResultListener((granted) => {
-      setPermitted(granted);
-      if (!granted) setPermissionDeniedSeen(true);
-      const id = loadIdentity();
-      if (granted && id && isPhotoBackupEnabledPref(id.deviceId)) {
-        void setPhotoBackupEnabled(id, true);
-      }
-    });
-    return unlisten;
-  }, [refreshState]);
-
-  const handleToggle = useCallback(async () => {
-    if (!identity) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = !enabled;
-      if (next && available && !permitted) {
-        const id = identity.deviceId;
-        setPhotoBackupEnabledPref(id, true);
-        setEnabled(true);
-        requestMediaPermissions();
-        return;
-      }
-      const result = await setPhotoBackupEnabled(identity, next);
-      if (!result.ok) {
-        setError(result.error || "toggle_failed");
-        setEnabled(isPhotoBackupEnabledPref(identity.deviceId));
-        return;
-      }
-      setEnabled(next);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "toggle_threw");
-    } finally {
-      setBusy(false);
-    }
-  }, [enabled, identity, available, permitted]);
-
-  const handleGrantPermission = useCallback(() => {
-    requestMediaPermissions();
-  }, []);
-
-  const canFlip = available && !!identity && !busy;
-
   const subHeaderProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch };
   if (view === 'devices-backup') return <CloudDeviceBackupTab onBack={() => setView('main')} {...subHeaderProps} />;
+  if (view === 'cloud-scope') return <CloudBackupScopeView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
+  if (view === 'cloud-restore') return <CloudRestoreView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -250,8 +146,8 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             {t('settings.privacyNote')}
           </NoticeBox>
 
-          {/* Geräte & Sicherung (494e) — Geräte-Liste, automatischer Abgleich
-              und das optionale Sicherungs-Ziel; eigener Bereich in der Wolke.
+          {/* Nest (494e, 578 umbenannt) — Geräte-Liste, automatischer Abgleich
+              und die Nest-Bereichs-Verteilung; eigener Bereich in der Wolke.
               510p: Struktur A — kanonische ActionRow statt selbstgebauter
               Klick-Zeile mit Pfeil. */}
           <SettingsCard padding="none">
@@ -266,102 +162,30 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             />
           </SettingsCard>
 
+          {/* Gerät per QR hinzufügen (578: aus der Nest-Seite hierher verschoben). */}
+          <AddDeviceByQrCard t={t} />
+
           <CloudStatsSection t={t} deviceId={identity?.deviceId ?? null} />
 
           <StorageBreakdownSection t={t} />
 
-          {/* 510p: Struktur A — Foto-Backup als aufklappbare Karte (SectionTile
-              Camera/teal). Schalter als SettingRow, Hinweise/Fehler als NoticeBox,
-              der „nur in der App"-Fall als Info-Box in der Karte. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("cloud.photoBackup.cardTitle")}
-            leading={<SectionTile icon={Camera} tone="teal" />}
-            isOpen={openSection === "photo"}
-            onToggle={() => toggleSection("photo")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t("cloud.photoBackup.settingsDescription")}</p>
+          {/* Eigene Cloud (Wolke) (578: aus der Nest-Seite hierher verschoben) —
+              Auslagern/Zurückholen aus dem eigenen Speicher. */}
+          <CloudOffloadEntryCard
+            t={t}
+            isOpen={openSection === "cloudOffload"}
+            onToggle={() => toggleSection("cloudOffload")}
+            onOpenScope={() => setView('cloud-scope')}
+            onOpenRestore={() => setView('cloud-restore')}
+          />
 
-              {available ? (
-                <>
-                  <SettingRow
-                    title={t("cloud.photoBackup.settingsHeading")}
-                    checked={enabled}
-                    onChange={() => void handleToggle()}
-                    disabled={!canFlip}
-                  />
-
-                  {enabled && permitted && (
-                    <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />}>
-                      {t("cloud.photoBackup.folderHint")}
-                    </NoticeBox>
-                  )}
-
-                  {enabled && !permitted && (
-                    <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
-                      <p className="mb-2">{t("cloud.photoBackup.permissionNeeded")}</p>
-                      <Button variant="warn" size="sm" onClick={handleGrantPermission}>
-                        {t("cloud.photoBackup.permissionGrant")}
-                      </Button>
-                      {permissionDeniedSeen && (
-                        <p className="mt-2">{t("cloud.photoBackup.permissionDeniedHint")}</p>
-                      )}
-                    </NoticeBox>
-                  )}
-
-                  {error && (
-                    <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
-                      {error}
-                    </NoticeBox>
-                  )}
-                </>
-              ) : (
-                <NoticeBox tone="info" icon={<Smartphone size={14} aria-hidden="true" />}>
-                  <p className="font-medium">{t("cloud.photoBackup.unavailableTitle")}</p>
-                  <p>{t("cloud.photoBackup.unavailableBody")}</p>
-                </NoticeBox>
-              )}
-            </div>
-          </CollapsibleSection>
-
-          {/* 524z Baustein 2: Struktur A — Upload-Drossel als aufklappbare Karte
-              (SectionTile Gauge/cyan). Auswahl als ChoicePills (kurzes Set),
-              Default „Unbegrenzt". Wirkt am Sendepfad der Direkt-Übertragung. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("cloud.transfer.cardTitle")}
-            leading={<SectionTile icon={Gauge} tone="cyan" />}
-            isOpen={openSection === "transfer"}
-            onToggle={() => toggleSection("transfer")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t("cloud.transfer.description")}</p>
-
-              <ChoicePills<UploadRateChoice>
-                ariaLabel={t("cloud.transfer.rateLabel")}
-                value={uploadRate}
-                onChange={(v) => void handleChangeUploadRate(v)}
-                options={[
-                  { value: "0", label: t("cloud.transfer.unlimited") },
-                  { value: "1", label: t("cloud.transfer.rate1") },
-                  { value: "5", label: t("cloud.transfer.rate5") },
-                  { value: "10", label: t("cloud.transfer.rate10") },
-                ]}
-              />
-
-              {uploadRateSaved && (
-                <span className="text-xs text-accent flex items-center gap-1">
-                  <Check size={14} aria-hidden="true" />
-                  {t("cloud.transfer.saved")}
-                </span>
-              )}
-
-              <NoticeBox tone="info" icon={<Gauge size={14} aria-hidden="true" />}>
-                {t("cloud.transfer.hint")}
-              </NoticeBox>
-            </div>
-          </CollapsibleSection>
+          {/* Auf Geräten bereinigen (577d, 578: aus der Nest-Seite hierher
+              verschoben) — gibt lokal Platz frei, wenn sicher in der Wolke. */}
+          <OffloadCleanupCard
+            t={t}
+            isOpen={openSection === "offloadCleanup"}
+            onToggle={() => toggleSection("offloadCleanup")}
+          />
 
           {/* 510p: Struktur A — Versionen-Standardregel als aufklappbare Karte
               (SectionTile History/blue). Modus als RadioCardGroup; das Zahl-Feld

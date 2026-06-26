@@ -1,0 +1,449 @@
+/**
+ * CloudOffloadViews — „Eigene Cloud (Wolke)": Auslagern/Zurückholen aus dem
+ * eigenen Speicher (Aufgabe 578: aus der Nest-Seite in die Wolke-Einstellung
+ * verschoben).
+ *
+ * Drei Teile, die zusammengehören:
+ *  - `CloudOffloadEntryCard` — die aufklappbare Eintrags-Karte mit zwei Wegen
+ *    (Auslagern-Umfang einstellen / aus der Cloud zurückholen).
+ *  - `CloudBackupScopeView` — Vollbild-Unterseite: Master-Schalter, Cloud-Zugang,
+ *    „Jetzt sichern" und der Sicherungs-Umfang pro Inhalts-Typ.
+ *  - `CloudRestoreView` — Vollbild-Unterseite: nachsehen, was bereitliegt, und
+ *    alles zurückholen.
+ *
+ * Byte-Transfer client-direkt (`cloud-backup-transfer.ts`), Motor in
+ * `cloud-backup-engine.ts`. Der Server sieht in keinem Pfad den Inhalt.
+ */
+
+import { useState, useMemo } from "react";
+import {
+  Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
+  Upload, Download,
+} from "lucide-react";
+import {
+  CLOUD_BACKUP_CATEGORIES,
+  getCloudBackupScope,
+  setCloudBackupCategory,
+  type CloudBackupScope,
+} from "@/app/lib/cloud-backup-scope";
+import {
+  isCloudBackupEnabled, setCloudBackupEnabled,
+  listRestorableCategories, runCloudBackup, runCloudRestore,
+} from "@/app/lib/cloud-backup-engine";
+import { getBackupCloudAccess, setBackupCloudAccess, clearBackupCloudAccess } from "@/app/lib/cloud-access-sync";
+import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/lib/cloud-backup-transfer";
+import { isNativeHttpAvailable } from "@/app/lib/native/http";
+import { isCloudBackupKeyAvailable } from "@/app/lib/cloud-crypto";
+import AppHeader from "../AppHeader";
+import Button from "../Button";
+import SettingsCard from "../SettingsCard";
+import NoticeBox from "../NoticeBox";
+import Toggle from "../Toggle";
+import StatusCard from "../StatusCard";
+import CollapsibleSection from "../CollapsibleSection";
+import SectionTile from "../SectionTile";
+import ActionRow from "../ActionRow";
+import SettingRow from "../SettingRow";
+
+type TFn = (key: string, opts?: Record<string, unknown>) => string;
+
+interface SubHeaderProps {
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
+}
+
+/**
+ * Eintrags-Karte „Eigene Cloud (Wolke)" — Auslagern/Zurückholen. Öffnet die
+ * beiden Vollbild-Unterseiten über die Eltern-Routing-Callbacks.
+ */
+export function CloudOffloadEntryCard({
+  t, isOpen, onToggle, onOpenScope, onOpenRestore,
+}: {
+  t: TFn;
+  isOpen: boolean;
+  onToggle: () => void;
+  onOpenScope: () => void;
+  onOpenRestore: () => void;
+}) {
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t('settings.nestCloudCardTitle')}
+      subtitle={t('settings.nestCloudCardDesc')}
+      leading={<SectionTile icon={Cloud} tone="cyan" />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3">
+        <SettingsCard padding="none" className="divide-y divide-line">
+          <ActionRow
+            icon={<RefreshCcw size={16} aria-hidden="true" />}
+            iconTone="accent"
+            title={t('settings.cloudSyncEntryTitle')}
+            subtitle={t('settings.cloudSyncEntryDesc')}
+            actionLabel={t('settings.backupOpenAction')}
+            actionAriaLabel={t('settings.cloudSyncEntryTitle')}
+            onAction={onOpenScope}
+          />
+          <ActionRow
+            icon={<Cloud size={16} aria-hidden="true" />}
+            iconTone="accent"
+            title={t('settings.cloudRestoreEntryTitle')}
+            subtitle={t('settings.cloudRestoreEntryDesc')}
+            actionLabel={t('settings.backupOpenAction')}
+            actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
+            onAction={onOpenRestore}
+          />
+        </SettingsCard>
+      </div>
+    </CollapsibleSection>
+  );
+}
+
+/** Hetzner-Doku zum Einrichten von CORS am Object-Storage-Bucket. */
+const HETZNER_CORS_DOC_URL = 'https://docs.hetzner.com/storage/object-storage/';
+
+/**
+ * CORS-Anleitung — nur im reinen Web-Build (486v/494b). In der nativen Hülle
+ * (Tauri/Android) läuft der Transfer über den nativen HTTP-Client, also keine
+ * Browser-CORS-Policy → nichts anzeigen.
+ */
+function CorsGuideNotice({ t }: { t: TFn }) {
+  if (isNativeHttpAvailable()) return null;
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'app.aregoland.eu';
+  return (
+    <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>
+      <div className="space-y-1.5">
+        <p className="font-medium">{t('settings.cloudSyncCorsUseApp')}</p>
+        <p>{t('settings.cloudSyncCorsGuide')}</p>
+        <p className="font-mono text-[11px] break-all bg-surface-2 rounded px-2 py-1">{origin}</p>
+        <a
+          href={HETZNER_CORS_DOC_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-block underline text-accent hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+        >
+          {t('settings.cloudSyncCorsLink')}
+        </a>
+      </div>
+    </NoticeBox>
+  );
+}
+
+/**
+ * Cloud-Geräteabgleich — Master-Schalter, Cloud-Zugang, „Jetzt sichern" plus
+ * pro Inhalts-Typ zwei Schalter „Sichern"/„Laden" (nur dieses Gerät). Motor in
+ * `cloud-backup-engine.ts`, Byte-Transfer client-direkt in `cloud-backup-transfer.ts`.
+ */
+function CloudSyncControls({ t }: { t: TFn }) {
+  const [enabled, setEnabled] = useState(() => isCloudBackupEnabled());
+  const [hasAccess, setHasAccess] = useState(() => !!getBackupCloudAccess());
+  const [showAccessForm, setShowAccessForm] = useState(false);
+  const [endpoint, setEndpoint] = useState('');
+  const [region, setRegion] = useState('');
+  const [bucket, setBucket] = useState('');
+  const [accessKey, setAccessKey] = useState('');
+  const [secretKey, setSecretKey] = useState('');
+  const [accessSaved, setAccessSaved] = useState(false);
+  const [backupState, setBackupState] = useState<'idle' | 'running' | 'done' | 'nothing' | 'failed' | 'cors'>('idle');
+  const [backupCount, setBackupCount] = useState(0);
+
+  const keyReady = useMemo(() => isCloudBackupKeyAvailable(), []);
+  const transferReady = hasAccess && isBackupTransferAvailable();
+  const ready = keyReady && transferReady;
+
+  const handleToggle = (next: boolean) => { setEnabled(next); setCloudBackupEnabled(next); };
+  const handleSaveAccess = () => {
+    if (!endpoint.trim() || !bucket.trim() || !accessKey.trim() || !secretKey.trim()) return;
+    setBackupCloudAccess({
+      provider: 'custom-s3',
+      config: {
+        endpoint: endpoint.trim(), region: region.trim() || 'us-east-1',
+        bucket: bucket.trim(), accessKey: accessKey.trim(), secretKey: secretKey.trim(),
+      },
+    });
+    setHasAccess(true);
+    setAccessSaved(true);
+    setShowAccessForm(false);
+    setSecretKey('');
+  };
+  const handleClearAccess = () => { clearBackupCloudAccess(); setHasAccess(false); setAccessSaved(false); };
+  const handleBackupNow = async () => {
+    setBackupState('running');
+    try {
+      const res = await runCloudBackup();
+      if (!res.ran || res.failed.length) {
+        const corsLikely = !isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error));
+        setBackupState(corsLikely ? 'cors' : 'failed');
+        return;
+      }
+      setBackupCount(res.uploaded.length);
+      setBackupState(res.uploaded.length ? 'done' : 'nothing');
+    } catch (err) {
+      setBackupState(!isNativeHttpAvailable() && isBackupTransferNetworkError(err) ? 'cors' : 'failed');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <SettingsCard className="space-y-3">
+        {/* 510q: Struktur A — kanonische Schalter-Zeile statt selbstgebauter
+            Flex-Zeile mit Toggle. */}
+        <SettingRow
+          title={t('settings.cloudSyncMasterTitle')}
+          description={t('settings.cloudSyncMasterDesc')}
+          checked={enabled}
+          onChange={handleToggle}
+          disabled={!ready}
+        />
+        {!ready && (
+          <NoticeBox tone="info" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudSyncNotReady')}</NoticeBox>
+        )}
+      </SettingsCard>
+
+      <SettingsCard className="space-y-3">
+        <div className="flex items-center gap-2">
+          <HardDrive size={16} className="text-icon-blue" aria-hidden="true" />
+          <p className="text-sm font-medium">{t('settings.cloudSyncAccessTitle')}</p>
+        </div>
+        <p className="text-xs text-fg-muted">{t('settings.cloudSyncAccessDesc')}</p>
+        <NoticeBox tone="info">{t(isNativeHttpAvailable() ? 'settings.cloudSyncS3NoteNative' : 'settings.cloudSyncS3Note')}</NoticeBox>
+        <CorsGuideNotice t={t} />
+
+        {hasAccess && !showAccessForm ? (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-sm text-accent">
+              <Check size={16} aria-hidden="true" /> {t('settings.cloudSyncAccessActive')}
+            </div>
+            <Button variant="ghost" block onClick={handleClearAccess}>{t('settings.cloudSyncAccessClear')}</Button>
+          </div>
+        ) : showAccessForm ? (
+          <div className="space-y-2">
+            {([
+              ['cloudSyncFieldEndpoint', endpoint, setEndpoint, 'https://…'],
+              ['cloudSyncFieldRegion', region, setRegion, 'us-east-1'],
+              ['cloudSyncFieldBucket', bucket, setBucket, ''],
+              ['cloudSyncFieldAccessKey', accessKey, setAccessKey, ''],
+            ] as const).map(([k, val, set, ph]) => (
+              <label key={k} className="block space-y-1">
+                <span className="text-xs text-fg-muted">{t(`settings.${k}`)}</span>
+                <input
+                  type="text" value={val} onChange={(e) => set(e.target.value)} placeholder={ph}
+                  className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                />
+              </label>
+            ))}
+            <label className="block space-y-1">
+              <span className="text-xs text-fg-muted">{t('settings.cloudSyncFieldSecretKey')}</span>
+              <input
+                type="password" value={secretKey} onChange={(e) => setSecretKey(e.target.value)}
+                className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              />
+            </label>
+            <Button block onClick={handleSaveAccess} disabled={!endpoint.trim() || !bucket.trim() || !accessKey.trim() || !secretKey.trim()}>
+              {t('settings.cloudSyncSaveAccess')}
+            </Button>
+          </div>
+        ) : (
+          <Button variant="secondary" block onClick={() => setShowAccessForm(true)}>{t('settings.cloudSyncSaveAccess')}</Button>
+        )}
+        {accessSaved && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncAccessSaved')}</p>}
+      </SettingsCard>
+
+      <SettingsCard className="space-y-3">
+        <Button block onClick={handleBackupNow} disabled={!ready || backupState === 'running'}>
+          {backupState === 'running'
+            ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('settings.cloudSyncBackingUp')}</>
+            : <><Upload size={18} aria-hidden="true" /> {t('settings.cloudSyncBackupNow')}</>}
+        </Button>
+        {backupState === 'done' && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncBackupDone', { count: backupCount })}</p>}
+        {backupState === 'nothing' && <p className="text-xs text-fg-muted" role="status">{t('settings.cloudSyncBackupNothing')}</p>}
+        {backupState === 'failed' && <p className="text-xs text-danger" role="alert">{t('settings.cloudSyncBackupFailed')}</p>}
+        {backupState === 'cors' && (
+          <div role="alert" className="space-y-1.5">
+            <p className="text-xs text-danger">{t('settings.cloudSyncBackupCorsFailed')}</p>
+            <CorsGuideNotice t={t} />
+          </div>
+        )}
+      </SettingsCard>
+    </div>
+  );
+}
+
+export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void; t: TFn } & SubHeaderProps) {
+  const [scope, setScope] = useState<CloudBackupScope>(() => getCloudBackupScope());
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      <AppHeader
+        title={t('settings.cloudSyncEntryTitle')}
+        onBack={onBack}
+        onOpenProfile={sub.onOpenProfile}
+        onOpenQRCode={sub.onOpenQRCode}
+        onOpenSettings={sub.onOpenSettings}
+        onOpenHelp={sub.onOpenHelp}
+        search={{ onToggle: sub.onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="space-y-4 max-w-lg mx-auto">
+          <p className="text-sm text-fg-muted">{t('settings.cloudScopeIntro')}</p>
+
+          <CloudSyncControls t={t} />
+
+          <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 pt-2">{t('settings.cloudScopeTitle')}</h3>
+
+          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudScopeLossWarning')}</NoticeBox>
+          <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>{t('settings.cloudScopeAlwaysIdentity')}</NoticeBox>
+
+          <div className="space-y-3">
+            {CLOUD_BACKUP_CATEGORIES.map(cat => {
+              const label = t(`settings.${cat.labelKey}`);
+              const s = scope[cat.id];
+              const setFlag = (patch: { backup?: boolean; load?: boolean }) => setScope(setCloudBackupCategory(cat.id, patch));
+              return (
+                <SettingsCard key={cat.id} className="space-y-3">
+                  <div>
+                    <p className="text-sm font-medium">{label}</p>
+                    <p className="text-xs text-fg-muted mt-0.5">{t(`settings.${cat.descKey}`)}</p>
+                    {cat.sizeHintKey && <p className="text-[11px] text-warning mt-1">{t(`settings.${cat.sizeHintKey}`)}</p>}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex items-center justify-between gap-2 bg-surface-2 rounded-lg px-3 py-2 min-h-[44px]">
+                      <span className="text-xs font-medium">{t('settings.cloudScopeBackup')}</span>
+                      <Toggle checked={s.backup} onChange={(next) => setFlag({ backup: next })} aria-label={t('settings.cloudScopeBackupAria', { category: label })} />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 bg-surface-2 rounded-lg px-3 py-2 min-h-[44px]">
+                      <span className="text-xs font-medium">{t('settings.cloudScopeLoad')}</span>
+                      <Toggle checked={s.load} onChange={(next) => setFlag({ load: next })} aria-label={t('settings.cloudScopeLoadAria', { category: label })} />
+                    </div>
+                  </div>
+                </SettingsCard>
+              );
+            })}
+          </div>
+
+          <NoticeBox tone="info">{t('settings.cloudScopeFootnote')}</NoticeBox>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Inhalts-Typ (content_type aus dem Index) → Anzeige-Label. */
+function restoreCategoryLabel(t: (k: string) => string, contentType: string): string {
+  if (contentType === 'account') return t('settings.cloudScopeAlwaysIdentity');
+  const cat = CLOUD_BACKUP_CATEGORIES.find(c => c.id === contentType);
+  return cat ? t(`settings.${cat.labelKey}`) : contentType;
+}
+
+/**
+ * Aus der eigenen Cloud zurückholen (Aufgabe 486c). Der Konto-Anker + Schlüssel
+ * kommen aus dem Ausweis (EUDI-Wiederherstellung); hier wird nachgesehen, was
+ * bereitliegt, und alles geladen.
+ */
+export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t: TFn } & SubHeaderProps) {
+  const [scanning, setScanning] = useState(false);
+  const [available, setAvailable] = useState<{ contentType: string; updatedAt: string }[] | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState('');
+  const [corsError, setCorsError] = useState(false);
+
+  const handleScan = async () => {
+    setScanning(true);
+    setError('');
+    setCorsError(false);
+    try {
+      const items = await listRestorableCategories();
+      setAvailable(items.map(i => ({ contentType: i.contentType, updatedAt: i.updatedAt })));
+    } catch (err) {
+      if (!isNativeHttpAvailable() && isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+      else setError(t('settings.cloudRestoreFailed'));
+    } finally {
+      setScanning(false);
+    }
+  };
+  const handleRestore = async () => {
+    setRestoring(true);
+    setError('');
+    setCorsError(false);
+    try {
+      const res = await runCloudRestore(undefined, { respectScope: false, force: true });
+      if (!res.ran || (res.restored.length === 0 && res.failed.length > 0)) {
+        if (!isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error))) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+        else setError(t('settings.cloudRestoreFailed'));
+        return;
+      }
+      setDone(true);
+      setTimeout(() => window.location.reload(), 2000);
+    } catch (err) {
+      if (!isNativeHttpAvailable() && isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+      else setError(t('settings.cloudRestoreFailed'));
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      <AppHeader
+        title={t('settings.cloudRestoreEntryTitle')}
+        onBack={onBack}
+        onOpenProfile={sub.onOpenProfile}
+        onOpenQRCode={sub.onOpenQRCode}
+        onOpenSettings={sub.onOpenSettings}
+        onOpenHelp={sub.onOpenHelp}
+        search={{ onToggle: sub.onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="space-y-4 max-w-lg mx-auto">
+          <p className="text-sm text-fg-muted">{t('settings.cloudRestoreIntro')}</p>
+          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudRestoreAnchorWarning')}</NoticeBox>
+
+          {done ? (
+            <StatusCard tone="accent" icon={<Check size={24} aria-hidden="true" />} title={t('settings.cloudRestoreDone')} />
+          ) : (
+            <>
+              {available === null ? (
+                <Button block onClick={handleScan} disabled={scanning}>
+                  {scanning
+                    ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('settings.cloudRestoreScanning')}</>
+                    : <><Cloud size={18} aria-hidden="true" /> {t('settings.cloudRestoreScan')}</>}
+                </Button>
+              ) : available.length === 0 ? (
+                <NoticeBox tone="info">{t('settings.cloudRestoreNothing')}</NoticeBox>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.cloudRestoreAvailable')}</h3>
+                    <SettingsCard padding="none" className="divide-y divide-line">
+                      {available.map(item => (
+                        <div key={item.contentType} className="flex items-center justify-between p-3">
+                          <span className="text-sm">{restoreCategoryLabel(t, item.contentType)}</span>
+                          <span className="text-xs text-fg-muted">{new Date(item.updatedAt).toLocaleDateString('de-DE')}</span>
+                        </div>
+                      ))}
+                    </SettingsCard>
+                  </div>
+                  <Button block onClick={handleRestore} disabled={restoring}>
+                    {restoring
+                      ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('settings.cloudRestoring')}</>
+                      : <><Download size={18} aria-hidden="true" /> {t('settings.cloudRestoreBtn')}</>}
+                  </Button>
+                </>
+              )}
+              {error && (
+                <div role="alert" className="space-y-1.5">
+                  <p className="text-xs text-danger text-center">{error}</p>
+                  {corsError && <CorsGuideNotice t={t} />}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -20,13 +20,11 @@
  * Flow beim Anmelden eines neuen Geräts (`recoverByEudiHash`).
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Smartphone, Trash2, Crown, Edit2, Check, X, Loader2, RefreshCw,
-  Info, Star, HardDrive, Cloud, CloudOff, ShieldCheck, AlertTriangle, Upload,
-  Download, RefreshCcw, QrCode, Camera, ShieldOff,
+  Info, Star, HardDrive, Cloud, CloudOff, RefreshCcw, ShieldOff,
 } from "lucide-react";
-import { Html5Qrcode } from "html5-qrcode";
 import { useTranslation } from "react-i18next";
 import {
   CenteredAlertDialog,
@@ -47,39 +45,21 @@ import {
   type LinkedDevice,
   type CloudDeviceMode,
 } from "@/app/auth/identity";
-import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice } from "@/app/lib/device-pairing";
 import { reportDeviceRevoked } from "@/app/auth/device-revocation";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
-import {
-  CLOUD_BACKUP_CATEGORIES,
-  getCloudBackupScope,
-  setCloudBackupCategory,
-  type CloudBackupScope,
-} from "@/app/lib/cloud-backup-scope";
-import {
-  isCloudBackupEnabled, setCloudBackupEnabled,
-  listRestorableCategories, runCloudBackup, runCloudRestore,
-} from "@/app/lib/cloud-backup-engine";
-import { getBackupCloudAccess, setBackupCloudAccess, clearBackupCloudAccess } from "@/app/lib/cloud-access-sync";
-import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/lib/cloud-backup-transfer";
-import { isNativeHttpAvailable } from "@/app/lib/native/http";
-import { isCloudBackupKeyAvailable } from "@/app/lib/cloud-crypto";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
-import Toggle from "../Toggle";
 import StatusCard from "../StatusCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import NestSection from "./NestSection";
-import OffloadCleanupCard from "./OffloadCleanupCard";
+import UploadRateCard from "./UploadRateCard";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
-
-type View = 'main' | 'cloud-scope' | 'cloud-restore';
 
 interface Props {
   onBack: () => void;
@@ -92,25 +72,11 @@ interface Props {
 
 export default function CloudDeviceBackupTab(props: Props) {
   const { t } = useTranslation();
-  const [view, setView] = useState<View>('main');
-
-  const subHeaderProps = {
-    onOpenProfile: props.onOpenProfile,
-    onOpenQRCode: props.onOpenQRCode,
-    onOpenSettings: props.onOpenSettings,
-    onOpenHelp: props.onOpenHelp,
-    onOpenSearch: props.onOpenSearch,
-  };
-
-  if (view === 'cloud-scope') return <CloudBackupScopeView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
-  if (view === 'cloud-restore') return <CloudRestoreView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
-
-  return <MainView onBack={props.onBack} onOpenView={setView} t={t} {...subHeaderProps} />;
+  return <MainView {...props} t={t} />;
 }
 
-function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
+function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
   onBack: () => void;
-  onOpenView: (v: View) => void;
   t: TFn;
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
 }) {
@@ -505,55 +471,18 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
           )}
           </div>
 
-          <AddDeviceByQrCard t={t} onLinked={refresh} />
-
           {/* NEST (577b) — ersetzt die frühere versteckte Box „Zusätzliche
               Sicherung". Pro Bereich die Drei-Wege-Wahl je Gerät (Alle Geräte /
               Nur dieses Gerät / Nicht dieses Gerät) plus kleiner Sicher-Status.
               Reines P2P, kein Server. */}
           <NestSection t={t} devices={devices} />
 
-          {/* Eigene Cloud (Wolke) — Auslagern/Zurückholen. Bleibt hier
-              erreichbar, bis Schritt D (Wolke) den Bereich neu baut. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.nestCloudCardTitle')}
-            subtitle={t('settings.nestCloudCardDesc')}
-            leading={<SectionTile icon={Cloud} tone="cyan" />}
-            isOpen={openSection === 'cloud-entry'}
-            onToggle={() => toggleSection('cloud-entry')}
-          >
-            <div className="p-3">
-              <SettingsCard padding="none" className="divide-y divide-line">
-                <ActionRow
-                  icon={<RefreshCcw size={16} aria-hidden="true" />}
-                  iconTone="accent"
-                  title={t('settings.cloudSyncEntryTitle')}
-                  subtitle={t('settings.cloudSyncEntryDesc')}
-                  actionLabel={t('settings.backupOpenAction')}
-                  actionAriaLabel={t('settings.cloudSyncEntryTitle')}
-                  onAction={() => onOpenView('cloud-scope')}
-                />
-                <ActionRow
-                  icon={<Cloud size={16} aria-hidden="true" />}
-                  iconTone="accent"
-                  title={t('settings.cloudRestoreEntryTitle')}
-                  subtitle={t('settings.cloudRestoreEntryDesc')}
-                  actionLabel={t('settings.backupOpenAction')}
-                  actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
-                  onAction={() => onOpenView('cloud-restore')}
-                />
-              </SettingsCard>
-            </div>
-          </CollapsibleSection>
-
-          {/* 577d: Auslagern — auf Geräten bereinigen (Wolke, Schicht 2). Zeigt
-              sichtbar den Stand „sicher in der Wolke / bereinigbar" und gibt auf
-              Knopfdruck frei. NIE automatisch, nichts hart gelöscht. */}
-          <OffloadCleanupCard
+          {/* Upload-Tempo (524z, 578: aus der Wolke-Einstellung hierher verlegt).
+              Drossel für den Sendepfad der Direkt-Übertragung. */}
+          <UploadRateCard
             t={t}
-            isOpen={openSection === 'offload-cleanup'}
-            onToggle={() => toggleSection('offload-cleanup')}
+            isOpen={openSection === 'transfer'}
+            onToggle={() => toggleSection('transfer')}
           />
 
         </div>
@@ -682,518 +611,6 @@ function MainView({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpenSe
           );
         })()}
       </CenteredAlertDialog>
-    </div>
-  );
-}
-
-/**
- * „Gerät per QR hinzufügen" (Aufgabe 503e). Dieses (bestehende) Gerät scannt den
- * QR eines NEUEN Geräts (das in seinem Onboarding den QR zeigt), prüft die
- * Selbst-Zertifizierung und stellt den eigenen Account-Anker (eudi_hash) Ende-zu-
- * Ende verschlüsselt per Inbox-Relay zu. Das neue Gerät verknüpft sich dann selbst.
- */
-function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked: () => void }) {
-  const scannerRef = useRef<Html5Qrcode | null>(null);
-  const scanProcessed = useRef(false);
-  const [scanActive, setScanActive] = useState(false);
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
-  const [error, setError] = useState<string | null>(null);
-  // Manueller Pfad für Geräte ohne Kamera (Nest-Speicher-Gerät auf einem Server,
-  // Aufgabe 577c): den im Terminal angezeigten Koppel-Code einfügen statt scannen.
-  const [pasteActive, setPasteActive] = useState(false);
-  const [pasteCode, setPasteCode] = useState('');
-
-  const submitPastedCode = useCallback(async () => {
-    setError(null);
-    const target = await parseDeviceAddQrPayload(pasteCode.trim());
-    if (!target) { setError(t('settings.deviceAddPasteInvalid')); return; }
-    setPasteActive(false);
-    setPasteCode('');
-    setState('sending');
-    try {
-      await sendAccountAnchorToNewDevice(target);
-      setState('sent');
-      onLinked();
-    } catch (err) {
-      console.error('Geräte-Anker senden fehlgeschlagen:', err);
-      setState('error');
-      setError(t('settings.deviceAddSendError'));
-    }
-  }, [pasteCode, t, onLinked]);
-
-  const stopScanner = useCallback(() => {
-    if (scannerRef.current) {
-      scannerRef.current.stop().catch(() => {});
-      scannerRef.current.clear();
-      scannerRef.current = null;
-    }
-    setScanActive(false);
-  }, []);
-
-  useEffect(() => () => stopScanner(), [stopScanner]);
-
-  const startScanner = useCallback(async () => {
-    setError(null);
-    setState('idle');
-    setScanActive(true);
-    scanProcessed.current = false;
-    await new Promise((r) => setTimeout(r, 100));
-    const el = document.getElementById('device-add-scan-region');
-    if (!el) { setError(t('settings.fskParentCameraError')); setScanActive(false); return; }
-    try {
-      const cameras = await Promise.race([
-        Html5Qrcode.getCameras(),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000)),
-      ]);
-      if (!cameras.length) { setError(t('settings.fskParentNoCamera')); setScanActive(false); return; }
-      const scanner = new Html5Qrcode('device-add-scan-region');
-      scannerRef.current = scanner;
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        async (decoded) => {
-          if (scanProcessed.current) return;
-          const target = await parseDeviceAddQrPayload(decoded.trim());
-          if (!target) return; // Kein gültiger Geräte-QR — weiter scannen.
-          scanProcessed.current = true;
-          try { await scanner.stop(); } catch { /* schon gestoppt */ }
-          try { scanner.clear(); } catch { /* schon geleert */ }
-          scannerRef.current = null;
-          setScanActive(false);
-          setState('sending');
-          try {
-            await sendAccountAnchorToNewDevice(target);
-            setState('sent');
-            onLinked();
-          } catch (err) {
-            console.error('Geräte-Anker senden fehlgeschlagen:', err);
-            setState('error');
-            setError(t('settings.deviceAddSendError'));
-            scanProcessed.current = false;
-          }
-        },
-        () => {},
-      );
-    } catch (e) {
-      console.error('Geräte-Scanner-Fehler:', e);
-      setError(t('settings.fskParentCameraError'));
-      setScanActive(false);
-    }
-  }, [t, onLinked]);
-
-  return (
-    <SettingsCard className="space-y-3">
-      <div className="flex items-start gap-3">
-        <div className="p-2 rounded-lg shrink-0 bg-accent-soft text-accent">
-          <QrCode size={20} aria-hidden="true" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-fg">{t('settings.deviceAddTitle')}</p>
-          <p className="text-xs text-fg-muted leading-relaxed mt-0.5">{t('settings.deviceAddHint')}</p>
-        </div>
-      </div>
-
-      {error && <NoticeBox tone="danger" className="text-sm"><p role="alert">{error}</p></NoticeBox>}
-
-      {state === 'sent' ? (
-        <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-          <p role="status">{t('settings.deviceAddSent')}</p>
-        </NoticeBox>
-      ) : scanActive ? (
-        <div className="space-y-3">
-          <div id="device-add-scan-region" className="w-full aspect-square rounded-2xl overflow-hidden bg-black" />
-          <Button variant="secondary" block onClick={stopScanner}>
-            <X size={18} aria-hidden="true" /> {t('common.cancel')}
-          </Button>
-        </div>
-      ) : pasteActive ? (
-        <div className="space-y-3">
-          <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddPasteHint')}</p>
-          <textarea
-            value={pasteCode}
-            onChange={(e) => setPasteCode(e.target.value)}
-            placeholder={t('settings.deviceAddPastePlaceholder')}
-            rows={4}
-            aria-label={t('settings.deviceAddPastePlaceholder')}
-            className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm font-mono break-all placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-          <div className="flex gap-2">
-            <Button variant="secondary" block onClick={() => { setPasteActive(false); setPasteCode(''); setError(null); }}>
-              {t('settings.deviceAddPasteCancel')}
-            </Button>
-            <Button block onClick={submitPastedCode} disabled={!pasteCode.trim()}>
-              {t('settings.deviceAddPasteConnect')}
-            </Button>
-          </div>
-        </div>
-      ) : state === 'sending' ? (
-        <div className="flex items-center justify-center gap-2 py-4 text-fg-muted" role="status">
-          <Loader2 size={18} className="animate-spin" aria-hidden="true" />
-          <span className="text-sm">{t('settings.deviceAddSending')}</span>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <Button block onClick={startScanner}>
-            <Camera size={18} aria-hidden="true" /> {t('settings.deviceAddScanBtn')}
-          </Button>
-          <Button variant="secondary" block onClick={() => { setPasteActive(true); setError(null); setState('idle'); }}>
-            {t('settings.deviceAddPasteBtn')}
-          </Button>
-        </div>
-      )}
-    </SettingsCard>
-  );
-}
-
-/** Hetzner-Doku zum Einrichten von CORS am Object-Storage-Bucket. */
-const HETZNER_CORS_DOC_URL = 'https://docs.hetzner.com/storage/object-storage/';
-
-/**
- * CORS-Anleitung — nur im reinen Web-Build (486v/494b). In der nativen Hülle
- * (Tauri/Android) läuft der Transfer über den nativen HTTP-Client, also keine
- * Browser-CORS-Policy → nichts anzeigen.
- */
-function CorsGuideNotice({ t }: { t: TFn }) {
-  if (isNativeHttpAvailable()) return null;
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'app.aregoland.eu';
-  return (
-    <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>
-      <div className="space-y-1.5">
-        <p className="font-medium">{t('settings.cloudSyncCorsUseApp')}</p>
-        <p>{t('settings.cloudSyncCorsGuide')}</p>
-        <p className="font-mono text-[11px] break-all bg-surface-2 rounded px-2 py-1">{origin}</p>
-        <a
-          href={HETZNER_CORS_DOC_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-block underline text-accent hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-        >
-          {t('settings.cloudSyncCorsLink')}
-        </a>
-      </div>
-    </NoticeBox>
-  );
-}
-
-/**
- * Cloud-Geräteabgleich — Master-Schalter, Cloud-Zugang, „Jetzt sichern" plus
- * pro Inhalts-Typ zwei Schalter „Sichern"/„Laden" (nur dieses Gerät). Motor in
- * `cloud-backup-engine.ts`, Byte-Transfer client-direkt in `cloud-backup-transfer.ts`.
- */
-function CloudSyncControls({ t }: { t: TFn }) {
-  const [enabled, setEnabled] = useState(() => isCloudBackupEnabled());
-  const [hasAccess, setHasAccess] = useState(() => !!getBackupCloudAccess());
-  const [showAccessForm, setShowAccessForm] = useState(false);
-  const [endpoint, setEndpoint] = useState('');
-  const [region, setRegion] = useState('');
-  const [bucket, setBucket] = useState('');
-  const [accessKey, setAccessKey] = useState('');
-  const [secretKey, setSecretKey] = useState('');
-  const [accessSaved, setAccessSaved] = useState(false);
-  const [backupState, setBackupState] = useState<'idle' | 'running' | 'done' | 'nothing' | 'failed' | 'cors'>('idle');
-  const [backupCount, setBackupCount] = useState(0);
-
-  const keyReady = useMemo(() => isCloudBackupKeyAvailable(), []);
-  const transferReady = hasAccess && isBackupTransferAvailable();
-  const ready = keyReady && transferReady;
-
-  const handleToggle = (next: boolean) => { setEnabled(next); setCloudBackupEnabled(next); };
-  const handleSaveAccess = () => {
-    if (!endpoint.trim() || !bucket.trim() || !accessKey.trim() || !secretKey.trim()) return;
-    setBackupCloudAccess({
-      provider: 'custom-s3',
-      config: {
-        endpoint: endpoint.trim(), region: region.trim() || 'us-east-1',
-        bucket: bucket.trim(), accessKey: accessKey.trim(), secretKey: secretKey.trim(),
-      },
-    });
-    setHasAccess(true);
-    setAccessSaved(true);
-    setShowAccessForm(false);
-    setSecretKey('');
-  };
-  const handleClearAccess = () => { clearBackupCloudAccess(); setHasAccess(false); setAccessSaved(false); };
-  const handleBackupNow = async () => {
-    setBackupState('running');
-    try {
-      const res = await runCloudBackup();
-      if (!res.ran || res.failed.length) {
-        const corsLikely = !isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error));
-        setBackupState(corsLikely ? 'cors' : 'failed');
-        return;
-      }
-      setBackupCount(res.uploaded.length);
-      setBackupState(res.uploaded.length ? 'done' : 'nothing');
-    } catch (err) {
-      setBackupState(!isNativeHttpAvailable() && isBackupTransferNetworkError(err) ? 'cors' : 'failed');
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      <SettingsCard className="space-y-3">
-        {/* 510q: Struktur A — kanonische Schalter-Zeile statt selbstgebauter
-            Flex-Zeile mit Toggle. */}
-        <SettingRow
-          title={t('settings.cloudSyncMasterTitle')}
-          description={t('settings.cloudSyncMasterDesc')}
-          checked={enabled}
-          onChange={handleToggle}
-          disabled={!ready}
-        />
-        {!ready && (
-          <NoticeBox tone="info" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudSyncNotReady')}</NoticeBox>
-        )}
-      </SettingsCard>
-
-      <SettingsCard className="space-y-3">
-        <div className="flex items-center gap-2">
-          <HardDrive size={16} className="text-icon-blue" aria-hidden="true" />
-          <p className="text-sm font-medium">{t('settings.cloudSyncAccessTitle')}</p>
-        </div>
-        <p className="text-xs text-fg-muted">{t('settings.cloudSyncAccessDesc')}</p>
-        <NoticeBox tone="info">{t(isNativeHttpAvailable() ? 'settings.cloudSyncS3NoteNative' : 'settings.cloudSyncS3Note')}</NoticeBox>
-        <CorsGuideNotice t={t} />
-
-        {hasAccess && !showAccessForm ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-sm text-accent">
-              <Check size={16} aria-hidden="true" /> {t('settings.cloudSyncAccessActive')}
-            </div>
-            <Button variant="ghost" block onClick={handleClearAccess}>{t('settings.cloudSyncAccessClear')}</Button>
-          </div>
-        ) : showAccessForm ? (
-          <div className="space-y-2">
-            {([
-              ['cloudSyncFieldEndpoint', endpoint, setEndpoint, 'https://…'],
-              ['cloudSyncFieldRegion', region, setRegion, 'us-east-1'],
-              ['cloudSyncFieldBucket', bucket, setBucket, ''],
-              ['cloudSyncFieldAccessKey', accessKey, setAccessKey, ''],
-            ] as const).map(([k, val, set, ph]) => (
-              <label key={k} className="block space-y-1">
-                <span className="text-xs text-fg-muted">{t(`settings.${k}`)}</span>
-                <input
-                  type="text" value={val} onChange={(e) => set(e.target.value)} placeholder={ph}
-                  className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                />
-              </label>
-            ))}
-            <label className="block space-y-1">
-              <span className="text-xs text-fg-muted">{t('settings.cloudSyncFieldSecretKey')}</span>
-              <input
-                type="password" value={secretKey} onChange={(e) => setSecretKey(e.target.value)}
-                className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              />
-            </label>
-            <Button block onClick={handleSaveAccess} disabled={!endpoint.trim() || !bucket.trim() || !accessKey.trim() || !secretKey.trim()}>
-              {t('settings.cloudSyncSaveAccess')}
-            </Button>
-          </div>
-        ) : (
-          <Button variant="secondary" block onClick={() => setShowAccessForm(true)}>{t('settings.cloudSyncSaveAccess')}</Button>
-        )}
-        {accessSaved && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncAccessSaved')}</p>}
-      </SettingsCard>
-
-      <SettingsCard className="space-y-3">
-        <Button block onClick={handleBackupNow} disabled={!ready || backupState === 'running'}>
-          {backupState === 'running'
-            ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('settings.cloudSyncBackingUp')}</>
-            : <><Upload size={18} aria-hidden="true" /> {t('settings.cloudSyncBackupNow')}</>}
-        </Button>
-        {backupState === 'done' && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncBackupDone', { count: backupCount })}</p>}
-        {backupState === 'nothing' && <p className="text-xs text-fg-muted" role="status">{t('settings.cloudSyncBackupNothing')}</p>}
-        {backupState === 'failed' && <p className="text-xs text-danger" role="alert">{t('settings.cloudSyncBackupFailed')}</p>}
-        {backupState === 'cors' && (
-          <div role="alert" className="space-y-1.5">
-            <p className="text-xs text-danger">{t('settings.cloudSyncBackupCorsFailed')}</p>
-            <CorsGuideNotice t={t} />
-          </div>
-        )}
-      </SettingsCard>
-    </div>
-  );
-}
-
-function CloudBackupScopeView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
-  onBack: () => void;
-  t: TFn;
-  onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
-}) {
-  const [scope, setScope] = useState<CloudBackupScope>(() => getCloudBackupScope());
-  return (
-    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-      <AppHeader
-        title={t('settings.cloudSyncEntryTitle')}
-        onBack={onBack}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
-      />
-      <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-4 max-w-lg mx-auto">
-          <p className="text-sm text-fg-muted">{t('settings.cloudScopeIntro')}</p>
-
-          <CloudSyncControls t={t} />
-
-          <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 pt-2">{t('settings.cloudScopeTitle')}</h3>
-
-          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudScopeLossWarning')}</NoticeBox>
-          <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>{t('settings.cloudScopeAlwaysIdentity')}</NoticeBox>
-
-          <div className="space-y-3">
-            {CLOUD_BACKUP_CATEGORIES.map(cat => {
-              const label = t(`settings.${cat.labelKey}`);
-              const s = scope[cat.id];
-              const setFlag = (patch: { backup?: boolean; load?: boolean }) => setScope(setCloudBackupCategory(cat.id, patch));
-              return (
-                <SettingsCard key={cat.id} className="space-y-3">
-                  <div>
-                    <p className="text-sm font-medium">{label}</p>
-                    <p className="text-xs text-fg-muted mt-0.5">{t(`settings.${cat.descKey}`)}</p>
-                    {cat.sizeHintKey && <p className="text-[11px] text-warning mt-1">{t(`settings.${cat.sizeHintKey}`)}</p>}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex items-center justify-between gap-2 bg-surface-2 rounded-lg px-3 py-2 min-h-[44px]">
-                      <span className="text-xs font-medium">{t('settings.cloudScopeBackup')}</span>
-                      <Toggle checked={s.backup} onChange={(next) => setFlag({ backup: next })} aria-label={t('settings.cloudScopeBackupAria', { category: label })} />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 bg-surface-2 rounded-lg px-3 py-2 min-h-[44px]">
-                      <span className="text-xs font-medium">{t('settings.cloudScopeLoad')}</span>
-                      <Toggle checked={s.load} onChange={(next) => setFlag({ load: next })} aria-label={t('settings.cloudScopeLoadAria', { category: label })} />
-                    </div>
-                  </div>
-                </SettingsCard>
-              );
-            })}
-          </div>
-
-          <NoticeBox tone="info">{t('settings.cloudScopeFootnote')}</NoticeBox>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Inhalts-Typ (content_type aus dem Index) → Anzeige-Label. */
-function restoreCategoryLabel(t: (k: string) => string, contentType: string): string {
-  if (contentType === 'account') return t('settings.cloudScopeAlwaysIdentity');
-  const cat = CLOUD_BACKUP_CATEGORIES.find(c => c.id === contentType);
-  return cat ? t(`settings.${cat.labelKey}`) : contentType;
-}
-
-/**
- * Aus der eigenen Cloud zurückholen (Aufgabe 486c). Der Konto-Anker + Schlüssel
- * kommen aus dem Ausweis (EUDI-Wiederherstellung unter „Backup & Wiederherstellung");
- * hier wird nachgesehen, was bereitliegt, und alles geladen.
- */
-function CloudRestoreView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
-  onBack: () => void;
-  t: TFn;
-  onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
-}) {
-  const [scanning, setScanning] = useState(false);
-  const [available, setAvailable] = useState<{ contentType: string; updatedAt: string }[] | null>(null);
-  const [restoring, setRestoring] = useState(false);
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState('');
-  const [corsError, setCorsError] = useState(false);
-
-  const handleScan = async () => {
-    setScanning(true);
-    setError('');
-    setCorsError(false);
-    try {
-      const items = await listRestorableCategories();
-      setAvailable(items.map(i => ({ contentType: i.contentType, updatedAt: i.updatedAt })));
-    } catch (err) {
-      if (!isNativeHttpAvailable() && isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
-      else setError(t('settings.cloudRestoreFailed'));
-    } finally {
-      setScanning(false);
-    }
-  };
-  const handleRestore = async () => {
-    setRestoring(true);
-    setError('');
-    setCorsError(false);
-    try {
-      const res = await runCloudRestore(undefined, { respectScope: false, force: true });
-      if (!res.ran || (res.restored.length === 0 && res.failed.length > 0)) {
-        if (!isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error))) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
-        else setError(t('settings.cloudRestoreFailed'));
-        return;
-      }
-      setDone(true);
-      setTimeout(() => window.location.reload(), 2000);
-    } catch (err) {
-      if (!isNativeHttpAvailable() && isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
-      else setError(t('settings.cloudRestoreFailed'));
-    } finally {
-      setRestoring(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-      <AppHeader
-        title={t('settings.cloudRestoreEntryTitle')}
-        onBack={onBack}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
-      />
-      <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-4 max-w-lg mx-auto">
-          <p className="text-sm text-fg-muted">{t('settings.cloudRestoreIntro')}</p>
-          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudRestoreAnchorWarning')}</NoticeBox>
-
-          {done ? (
-            <StatusCard tone="accent" icon={<Check size={24} aria-hidden="true" />} title={t('settings.cloudRestoreDone')} />
-          ) : (
-            <>
-              {available === null ? (
-                <Button block onClick={handleScan} disabled={scanning}>
-                  {scanning
-                    ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('settings.cloudRestoreScanning')}</>
-                    : <><Cloud size={18} aria-hidden="true" /> {t('settings.cloudRestoreScan')}</>}
-                </Button>
-              ) : available.length === 0 ? (
-                <NoticeBox tone="info">{t('settings.cloudRestoreNothing')}</NoticeBox>
-              ) : (
-                <>
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.cloudRestoreAvailable')}</h3>
-                    <SettingsCard padding="none" className="divide-y divide-line">
-                      {available.map(item => (
-                        <div key={item.contentType} className="flex items-center justify-between p-3">
-                          <span className="text-sm">{restoreCategoryLabel(t, item.contentType)}</span>
-                          <span className="text-xs text-fg-muted">{new Date(item.updatedAt).toLocaleDateString('de-DE')}</span>
-                        </div>
-                      ))}
-                    </SettingsCard>
-                  </div>
-                  <Button block onClick={handleRestore} disabled={restoring}>
-                    {restoring
-                      ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('settings.cloudRestoring')}</>
-                      : <><Download size={18} aria-hidden="true" /> {t('settings.cloudRestoreBtn')}</>}
-                  </Button>
-                </>
-              )}
-              {error && (
-                <div role="alert" className="space-y-1.5">
-                  <p className="text-xs text-danger text-center">{error}</p>
-                  {corsError && <CorsGuideNotice t={t} />}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
     </div>
   );
 }
