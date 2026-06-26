@@ -161,5 +161,38 @@ export async function encryptAccountAnchorForTest(recipientDeviceId, recipientPu
 }
 
 export const DEVICE_ADD_ANCHOR_TYPE = 'device_add_anchor';
-export const DEVICE_ADD_QR_KIND = 'aregoland-device-add';
-export const DEVICE_ADD_QR_VERSION = 1;
+
+// ── Kompakter Geräte-Koppel-Code (Aufgabe 580) ───────────────────────────────
+// Spiegelt src/app/lib/device-pairing.ts: statt des verbose JWK-JSON steht im
+// Code nur `ADP1:<deviceId>:<rohPunkt-base64url>` — der öffentliche EC-Punkt als
+// 65 rohe Bytes (0x04|X|Y). Die App parst beide Formate; das Nest-Gerät BAUT nur
+// noch das kompakte. Die `deviceId` (hier AC-Format) reist mit, weil sie zugleich
+// Inbox-Routing-Schlüssel und HKDF-Domäne der Anker-Verschlüsselung ist.
+export const DEVICE_ADD_CODE_SCHEME = 'ADP1';
+
+/** ECDSA-P-256-Public-JWK → roher unkomprimierter EC-Punkt (65 Byte: 0x04|X|Y). */
+function rawPointFromJwk(jwk) {
+  const x = b64ToBytes32(jwk?.x);
+  const y = b64ToBytes32(jwk?.y);
+  const raw = new Uint8Array(65);
+  raw[0] = 0x04;
+  raw.set(x, 1);
+  raw.set(y, 33);
+  return raw;
+}
+
+/** base64url/base64-Koordinate → genau 32 Byte (P-256-Koordinate ist fest 32 Byte). */
+function b64ToBytes32(s) {
+  const buf = Buffer.from(String(s ?? ''), 'base64url'); // base64url toleriert auch base64
+  if (buf.length === 32) return new Uint8Array(buf);
+  const out = new Uint8Array(32);
+  if (buf.length > 32) out.set(buf.subarray(buf.length - 32));
+  else out.set(buf, 32 - buf.length);
+  return out;
+}
+
+/** Baut den kompakten Geräte-Koppel-Code `ADP1:<deviceId>:<rohPunkt-base64url>`. */
+export function buildDeviceAddCode(deviceId, publicKeyJwk) {
+  const raw = rawPointFromJwk(publicKeyJwk);
+  return `${DEVICE_ADD_CODE_SCHEME}:${deviceId}:${Buffer.from(raw).toString('base64url')}`;
+}

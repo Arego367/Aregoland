@@ -7,7 +7,8 @@
 //
 //  1. Das Nest-Gerät erzeugt seine Identität und druckt einen KOPPEL-CODE in die
 //     Konsole — NUR seine öffentliche Identität (Aregoland-ID + Public-Key, kein
-//     Geheimnis), exakt das Format des Geräte-QR (`aregoland-device-add`).
+//     Geheimnis), exakt das kompakte Format des Geräte-QR (580:
+//     `ADP1:<deviceId>:<rohPunkt-base64url>`, gebaut via buildDeviceAddCode).
 //  2. Der Besitzer fügt den Code in der App ein (Wolke → Geräte & Sicherung →
 //     „Gerät hinzufügen" → „Code einfügen"). Die App verschlüsselt ihren Konto-
 //     Anker (eudi_hash) Ende-zu-Ende gegen den Public-Key des Nest-Geräts und
@@ -27,9 +28,8 @@ import { importPrivateKey, signWithKey } from '../identity.js';
 import {
   deriveDeviceIdFromJwk,
   decryptAccountAnchor,
+  buildDeviceAddCode,
   DEVICE_ADD_ANCHOR_TYPE,
-  DEVICE_ADD_QR_KIND,
-  DEVICE_ADD_QR_VERSION,
 } from './account-crypto.js';
 
 /** Druckt den Koppel-Code + die Anleitung in die Konsole. */
@@ -156,12 +156,7 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, de
 export async function runNestPairing({ cfg, identity, store, log }) {
   const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
 
-  const code = JSON.stringify({
-    v: DEVICE_ADD_QR_VERSION,
-    kind: DEVICE_ADD_QR_KIND,
-    deviceId,
-    publicKeyJwk: identity.publicKeyJwk,
-  });
+  const code = buildDeviceAddCode(deviceId, identity.publicKeyJwk);
   printPairingCode(deviceId, code, log);
 
   const eudiHash = await waitForAnchor({

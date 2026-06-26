@@ -5,9 +5,22 @@
  * (eudi_hash) abzutippen. Richtung: das neue Gerät ZEIGT den QR, das bestehende
  * Gerät SCANNT.
  *
+ * 580 — schlanker QR: Der QR trug früher den vollen `publicKeyJwk` als JSON
+ * (~250 Byte → QR-Version 10, 57×57 Module, oft nicht scanbar). Jetzt steht im
+ * QR nur ein kompakter String `ADP1:<deviceId>:<rohPunkt-base64url>`: der
+ * öffentliche EC-Punkt als 65 rohe Bytes statt als verbose JWK-JSON. Das halbiert
+ * die Datenmenge (~117 Byte → QR-Version 6, 41×41 Module). Die Sicherheit bleibt
+ * exakt gleich: derselbe öffentliche Schlüssel reist mit, die Selbst-Zertifizierung
+ * (deviceId == Fingerabdruck des Schlüssels) wird unverändert geprüft. Die
+ * `deviceId`-Zeichenkette MUSS mitreisen (nicht aus dem Schlüssel abgeleitet
+ * werden): sie ist sowohl der Inbox-Routing-Schlüssel als auch die HKDF-Domäne der
+ * Anker-Verschlüsselung, und App-Geräte (blankes Hex) und Nest-Geräte (AC-Format)
+ * nutzen unterschiedliche Schreibweisen desselben Fingerabdrucks. Das alte
+ * JSON-Format wird beim Parsen weiter akzeptiert (Übergang).
+ *
  * Ablauf:
  *  1. Neues Gerät (Onboarding): zeigt einen QR mit NUR seiner öffentlichen
- *     Identität (deviceId + publicKeyJwk, kein Geheimnis) und lauscht auf der
+ *     Identität (deviceId + publicKey, kein Geheimnis) und lauscht auf der
  *     eigenen Inbox (`inbox:<deviceId>`) auf den Anker.
  *  2. Bestehendes Gerät (Einstellungen → Geräte): scannt den QR, prüft per
  *     Selbst-Zertifizierung (deviceId == Fingerabdruck des publicKey), ver-
@@ -30,8 +43,11 @@ import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 
-const QR_KIND = "aregoland-device-add";
-const QR_VERSION = 1;
+/** Schema-Präfix des kompakten Geräte-Koppel-Codes (580): `ADP1:<id>:<key>`.
+ *  ADP = Aregoland Device Pairing, 1 = Format-Version. */
+const QR_COMPACT_SCHEME = "ADP1";
+/** Alt-Format (JSON) — nur noch beim Parsen für den Übergang akzeptiert. */
+const QR_KIND_LEGACY = "aregoland-device-add";
 const ANCHOR_VERSION = 1;
 
 /** Inbox-Relay-Nachrichtentyp für den verschlüsselten Account-Anker. */
@@ -69,35 +85,119 @@ function deviceIdSelfCertifies(derivedFullId: string, claimedId: string): boolea
   return derived === claimed;
 }
 
+/** base64url (ohne Padding) ↔ rohe Bytes — kein `+`/`/`/`=`, damit der Code als
+ *  eine Zeile sauber in QR (Byte-Modus) UND in das Einfüge-Feld passt. */
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(b64url: string): Uint8Array {
+  const pad = (4 - (b64url.length % 4)) % 4;
+  const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(pad);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Auf genau 32 Byte bringen (P-256-Koordinate ist fest 32 Byte; defensiv gegen
+ *  führend-gekürzte oder über-lange Eingaben). */
+function to32(b: Uint8Array): Uint8Array {
+  if (b.length === 32) return b;
+  if (b.length > 32) return b.slice(b.length - 32);
+  const out = new Uint8Array(32);
+  out.set(b, 32 - b.length);
+  return out;
+}
+
+/** ECDSA-P-256-Public-JWK → roher unkomprimierter EC-Punkt (65 Byte: 0x04|X|Y). */
+function rawPointFromJwk(jwk: JsonWebKey): Uint8Array {
+  const x = to32(base64UrlToBytes(String(jwk.x ?? "")));
+  const y = to32(base64UrlToBytes(String(jwk.y ?? "")));
+  const raw = new Uint8Array(65);
+  raw[0] = 0x04;
+  raw.set(x, 1);
+  raw.set(y, 33);
+  return raw;
+}
+
+/** Roher EC-Punkt (65 Byte) → Public-JWK. null, wenn die Länge/Form nicht stimmt. */
+function jwkFromRawPoint(raw: Uint8Array): JsonWebKey | null {
+  if (raw.length !== 65 || raw[0] !== 0x04) return null;
+  return {
+    kty: "EC",
+    crv: "P-256",
+    x: bytesToBase64Url(raw.slice(1, 33)),
+    y: bytesToBase64Url(raw.slice(33, 65)),
+    ext: true,
+    key_ops: ["verify"],
+  };
+}
+
 /**
- * Neues Gerät: QR-Payload mit NUR der öffentlichen Identität. Kein Geheimnis —
- * der Private-Key bleibt auf dem Gerät, der Anker wird gegen den Public-Key
- * verschlüsselt zugestellt.
+ * Neues Gerät: kompakter QR-/Koppel-Code mit NUR der öffentlichen Identität.
+ * Kein Geheimnis — der Private-Key bleibt auf dem Gerät, der Anker wird gegen den
+ * Public-Key verschlüsselt zugestellt. Format: `ADP1:<deviceId>:<rohPunkt-b64url>`
+ * (580 — schlank statt JWK-JSON, siehe Datei-Kopf).
  */
 export function buildDeviceAddQrPayload(identity: UserIdentity): string {
-  return JSON.stringify({
-    v: QR_VERSION,
-    kind: QR_KIND,
-    deviceId: identity.deviceId,
-    publicKeyJwk: identity.publicKeyJwk,
-  });
+  const raw = rawPointFromJwk(identity.publicKeyJwk);
+  return `${QR_COMPACT_SCHEME}:${identity.deviceId}:${bytesToBase64Url(raw)}`;
 }
 
 /**
  * Bestehendes Gerät: scannt den QR, parst ihn und prüft die Selbst-Zertifizierung
- * (deviceId == Fingerabdruck des publicKey). Gibt die geprüfte öffentliche
- * Identität zurück oder null bei ungültigem/fremdem Code.
+ * (deviceId == Fingerabdruck des publicKey). Akzeptiert das neue kompakte Format
+ * (`ADP1:…`) und — für den Übergang — das alte JSON-Format. Gibt die geprüfte
+ * öffentliche Identität zurück oder null bei ungültigem/fremdem Code.
  */
 export async function parseDeviceAddQrPayload(scanned: string): Promise<DeviceAddQr | null> {
+  const trimmed = scanned.trim();
+  if (trimmed.startsWith(`${QR_COMPACT_SCHEME}:`)) {
+    return parseCompactDeviceAddCode(trimmed);
+  }
+  return parseLegacyJsonDeviceAddCode(trimmed);
+}
+
+/** Neues Format `ADP1:<deviceId>:<rohPunkt-b64url>`. Rekonstruiert den Public-Key
+ *  aus dem rohen EC-Punkt und prüft die Selbst-Zertifizierung. */
+async function parseCompactDeviceAddCode(s: string): Promise<DeviceAddQr | null> {
+  const parts = s.split(":");
+  if (parts.length !== 3) return null;
+  const [, deviceId, keyB64] = parts;
+  if (!deviceId || !keyB64) return null;
+  let publicKeyJwk: JsonWebKey | null;
+  try {
+    publicKeyJwk = jwkFromRawPoint(base64UrlToBytes(keyB64));
+  } catch {
+    return null;
+  }
+  if (!publicKeyJwk) return null;
+  let derived: string;
+  try {
+    // importKey (in deriveDeviceIdFromJwk) validiert zugleich, dass der Punkt
+    // wirklich auf der P-256-Kurve liegt — ein gefälschter Punkt wirft hier.
+    derived = await deriveDeviceIdFromJwk(publicKeyJwk);
+  } catch {
+    return null;
+  }
+  if (!deviceIdSelfCertifies(derived, deviceId)) return null;
+  return { deviceId, publicKeyJwk };
+}
+
+/** Altes Format: JSON `{kind:"aregoland-device-add", deviceId, publicKeyJwk}`. */
+async function parseLegacyJsonDeviceAddCode(s: string): Promise<DeviceAddQr | null> {
   let obj: unknown;
   try {
-    obj = JSON.parse(scanned.trim());
+    obj = JSON.parse(s);
   } catch {
     return null;
   }
   if (!obj || typeof obj !== "object") return null;
   const rec = obj as Record<string, unknown>;
-  if (rec.kind !== QR_KIND) return null;
+  if (rec.kind !== QR_KIND_LEGACY) return null;
   const deviceId = typeof rec.deviceId === "string" ? rec.deviceId : null;
   const publicKeyJwk =
     rec.publicKeyJwk && typeof rec.publicKeyJwk === "object"
