@@ -181,10 +181,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
   const generate = useCallback(() => {
     if (!identity) return;
-    const p = createSharePayload(identity, 10 * 60 * 1000);
+    const p = createSharePayload(identity, 5 * 60 * 1000); // 5 Min (Aras 582n)
     setPayload(p);
     setEncoded(encodePayload(p));
-    setTimeLeft(600);
+    setTimeLeft(300);
   }, [identity]);
 
   useEffect(() => { generate(); }, [generate]);

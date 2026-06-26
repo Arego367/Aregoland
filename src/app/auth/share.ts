@@ -87,7 +87,7 @@ function randomHex(bytes: number): string {
 /** Erstellt ein frisches Share-Payload für den eigenen Kontakt */
 export function createSharePayload(
   identity: UserIdentity,
-  ttlMs = 10 * 60 * 1000
+  ttlMs = 5 * 60 * 1000
 ): ContactSharePayload {
   const alId = loadAlId();
   // 454k: eigenes signiertes Signal-Bundle beilegen (synchroner localStorage-

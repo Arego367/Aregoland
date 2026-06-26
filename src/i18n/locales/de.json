@@ -2181,7 +2181,7 @@
     "codeExpired": "Code abgelaufen",
     "recreate": "Neu erstellen",
     "scanHint": "Andere können diesen Code scannen, um dich als Kontakt hinzuzufügen.",
-    "autoRenew": "Dieser Code läuft nach 10 Minuten ab. Danach erstellst du mit „Neu erstellen“ einfach einen neuen.",
+    "autoRenew": "Dieser Code läuft nach 5 Minuten ab. Danach erstellst du mit „Neu erstellen“ einfach einen neuen.",
     "saveAsImage": "Als Bild speichern",
     "myCodeQrAlt": "Mein QR-Code zum Teilen — andere scannen ihn, um mich als Kontakt hinzuzufügen.",
     "cameraRequired": "Kamerazugriff erforderlich, um QR-Codes zu scannen.",
