@@ -114,14 +114,14 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     };
   }, []);
 
-  const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: LucideIcon; color: string; disabled?: boolean; comingSoonToastKey?: string }> = {
-    menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg },
-    calendar:  { label: t('dashboard.calendar'),     icon: Calendar,       color: MODULE_COLORS.calendar.bg },
-    community: { label: t('dashboard.spacesLabel'),  icon: LayoutGrid,     color: MODULE_COLORS.community.bg },
-    world:     { label: t('dashboard.world'),        icon: Globe,          color: MODULE_COLORS.world.bg },
-    discover:  { label: t('dashboard.discover'),     icon: HeartHandshake, color: MODULE_COLORS.discover.bg },
-    money:     { label: t('dashboard.pay'),          icon: Euro,           color: MODULE_COLORS.money.bg },
-    cloud:     { label: t('dashboard.cloud'),        icon: Cloud,          color: MODULE_COLORS.cloud.bg },
+  const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: LucideIcon; color: string; ring: string; disabled?: boolean; comingSoonToastKey?: string }> = {
+    menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg,  ring: MODULE_COLORS.menschen.ring },
+    calendar:  { label: t('dashboard.calendar'),     icon: Calendar,       color: MODULE_COLORS.calendar.bg,  ring: MODULE_COLORS.calendar.ring },
+    community: { label: t('dashboard.spacesLabel'),  icon: LayoutGrid,     color: MODULE_COLORS.community.bg, ring: MODULE_COLORS.community.ring },
+    world:     { label: t('dashboard.world'),        icon: Globe,          color: MODULE_COLORS.world.bg,     ring: MODULE_COLORS.world.ring },
+    discover:  { label: t('dashboard.discover'),     icon: HeartHandshake, color: MODULE_COLORS.discover.bg,  ring: MODULE_COLORS.discover.ring },
+    money:     { label: t('dashboard.pay'),          icon: Euro,           color: MODULE_COLORS.money.bg,     ring: MODULE_COLORS.money.ring },
+    cloud:     { label: t('dashboard.cloud'),        icon: Cloud,          color: MODULE_COLORS.cloud.bg,     ring: MODULE_COLORS.cloud.ring },
   };
 
   // 438: Stunden-Vorschau für den Kopf. Nur wenn ein Snapshot da ist und der
@@ -257,7 +257,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   }
                   onNavigate(tile.id as any);
                 }}
-                className={`flex flex-col items-center justify-center p-6 rounded-3xl bg-gray-800 border transition-colors shadow-lg group aspect-[4/5] relative overflow-hidden ${tile.disabled ? "opacity-50 cursor-default border-gray-700" : "border-gray-700 hover:bg-gray-750"}`}
+                className={`flex flex-col items-center justify-center p-6 rounded-3xl bg-gray-800 border transition-colors shadow-lg group aspect-[4/5] relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${tile.ring} focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${tile.disabled ? "opacity-50 cursor-default border-gray-700" : "border-gray-700 hover:bg-gray-750"}`}
               >
                 {/* Background Glow */}
                 <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity duration-500 bg-gradient-to-br from-white to-transparent`} />
