@@ -695,14 +695,14 @@ function MenschenMenu({
           <DropdownMenu.Item
             onSelect={() => { if (!addContactDisabled) onAddContact(); }}
             disabled={addContactDisabled}
-            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
           >
             <UserPlus size={18} aria-hidden="true" />
             <span className="font-medium flex-1">{addContactLabel}</span>
           </DropdownMenu.Item>
           <DropdownMenu.Item
             onSelect={onToggleSearch}
-            className={`group flex items-center gap-3 px-3 py-2.5 text-sm rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${searchActive ? "text-blue-300" : "text-gray-200"}`}
+            className={`group flex items-center gap-3 px-3 py-2.5 text-sm rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${searchActive ? "text-blue-300" : "text-gray-200"}`}
           >
             <Search size={18} aria-hidden="true" />
             <span className="font-medium flex-1">{searchLabel}</span>
@@ -714,7 +714,7 @@ function MenschenMenu({
               <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
               <DropdownMenu.Item
                 onSelect={onNewGroup}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <UsersRound size={16} />
                 <span className="font-medium">{t("menschen.menu.newGroup")}</span>

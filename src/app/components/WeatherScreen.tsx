@@ -368,21 +368,21 @@ export default function WeatherScreen({
             >
               <DropdownMenu.Item
                 onClick={() => openSearch('home')}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors"
               >
                 <Home size={18} />
                 <span className="font-medium">{t('weather.chooseHome')}</span>
               </DropdownMenu.Item>
               <DropdownMenu.Item
                 onClick={() => openSearch('manual')}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors"
               >
                 <MapPin size={18} />
                 <span className="font-medium">{t('weather.addByCity')}</span>
               </DropdownMenu.Item>
               <DropdownMenu.Item
                 onClick={() => void addLocationByGps()}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors"
               >
                 <Locate size={18} />
                 <span className="font-medium">{t('weather.useGps')}</span>

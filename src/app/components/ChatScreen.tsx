@@ -1525,15 +1525,15 @@ export default function ChatScreen({
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content className="min-w-[200px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 data-[side=bottom]:animate-slideUpAndFade z-50 me-2" sideOffset={5} align="end">
-                <DropdownMenu.Item onSelect={() => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Search size={16} className="text-gray-400" /><span>Suchen</span></DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => setShowMediaGallery(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><FolderOpen size={16} className="text-gray-400" /><span>Medien und Dokumente</span></DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => setShowBgPicker((v) => !v)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Palette size={16} className="text-gray-400" /><span>Hintergrund ändern</span></DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => { const next = !muted; setMuted(next); setChatMuted(chatId, next); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer">{muted ? <Bell size={16} className="text-gray-400" /> : <BellOff size={16} className="text-gray-400" />}<span>{muted ? 'Stummschaltung aufheben' : 'Stummschalten'}</span></DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Search size={16} className="text-gray-400" /><span>Suchen</span></DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => setShowMediaGallery(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><FolderOpen size={16} className="text-gray-400" /><span>Medien und Dokumente</span></DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => setShowBgPicker((v) => !v)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Palette size={16} className="text-gray-400" /><span>Hintergrund ändern</span></DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => { const next = !muted; setMuted(next); setChatMuted(chatId, next); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer">{muted ? <Bell size={16} className="text-gray-400" /> : <BellOff size={16} className="text-gray-400" />}<span>{muted ? 'Stummschaltung aufheben' : 'Stummschalten'}</span></DropdownMenu.Item>
                 <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
-                <DropdownMenu.Item onSelect={() => openReportContact()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-amber-400 rounded-lg hover:bg-amber-500/10 outline-none cursor-pointer"><Flag size={16} /><span>{isGroup ? t('chat.report.reportGroup') : t('chat.report.reportContact')}</span></DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => setIsClearDialogOpen(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Chatverlauf löschen</span></DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => openReportContact()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-amber-400 rounded-lg hover:bg-amber-500/10 data-[highlighted]:bg-amber-500/10 outline-none cursor-pointer"><Flag size={16} /><span>{isGroup ? t('chat.report.reportGroup') : t('chat.report.reportContact')}</span></DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => setIsClearDialogOpen(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Chatverlauf löschen</span></DropdownMenu.Item>
                 {!isGroup && !isBlocked(chatId) && (
-                  <DropdownMenu.Item onSelect={() => { blockContact(chatId); onBack(); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-orange-400 rounded-lg hover:bg-orange-500/10 outline-none cursor-pointer"><Ban size={16} /><span>Blockieren</span></DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => { blockContact(chatId); onBack(); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-orange-400 rounded-lg hover:bg-orange-500/10 data-[highlighted]:bg-orange-500/10 outline-none cursor-pointer"><Ban size={16} /><span>Blockieren</span></DropdownMenu.Item>
                 )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -1845,23 +1845,23 @@ export default function ChatScreen({
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
                 <ContextMenu.Content className="min-w-[180px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 z-50 animate-in fade-in zoom-in-95 duration-200">
-                  <ContextMenu.Item onSelect={() => handleReply(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Reply size={16} /><span>Antworten</span></ContextMenu.Item>
+                  <ContextMenu.Item onSelect={() => handleReply(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Reply size={16} /><span>Antworten</span></ContextMenu.Item>
                   {msg.sender === "me" && (
-                    <ContextMenu.Item onSelect={() => handleEdit(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Pencil size={16} /><span>Bearbeiten</span></ContextMenu.Item>
+                    <ContextMenu.Item onSelect={() => handleEdit(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Pencil size={16} /><span>Bearbeiten</span></ContextMenu.Item>
                   )}
                   {/* 555b: fremde Nachricht melden — eigene Nachrichten meldet man nicht. */}
                   {msg.sender !== "me" && (
-                    <ContextMenu.Item onSelect={() => openReportMessage(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-amber-400 rounded-lg hover:bg-amber-500/10 outline-none cursor-pointer"><Flag size={16} /><span>{t('chat.report.reportMessage')}</span></ContextMenu.Item>
+                    <ContextMenu.Item onSelect={() => openReportMessage(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-amber-400 rounded-lg hover:bg-amber-500/10 data-[highlighted]:bg-amber-500/10 outline-none cursor-pointer"><Flag size={16} /><span>{t('chat.report.reportMessage')}</span></ContextMenu.Item>
                   )}
                   <ContextMenu.Sub>
-                    <ContextMenu.SubTrigger className="flex items-center justify-between gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer data-[state=open]:bg-red-500/10">
+                    <ContextMenu.SubTrigger className="flex items-center justify-between gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer data-[state=open]:bg-red-500/10">
                       <div className="flex items-center gap-2"><Trash2 size={16} /><span>Löschen</span></div>
                       <span className="ms-auto text-xs opacity-50">▶</span>
                     </ContextMenu.SubTrigger>
                     <ContextMenu.Portal>
                       <ContextMenu.SubContent className="min-w-[160px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 animate-in fade-in zoom-in-95 duration-200 ms-1" sideOffset={2} alignOffset={-5}>
-                        <ContextMenu.Item onSelect={() => handleDeleteMessage(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer"><span>Für mich löschen</span></ContextMenu.Item>
-                        <ContextMenu.Item onSelect={() => handleDeleteForBoth(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer"><span>Für beide löschen</span></ContextMenu.Item>
+                        <ContextMenu.Item onSelect={() => handleDeleteMessage(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><span>Für mich löschen</span></ContextMenu.Item>
+                        <ContextMenu.Item onSelect={() => handleDeleteForBoth(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><span>Für beide löschen</span></ContextMenu.Item>
                       </ContextMenu.SubContent>
                     </ContextMenu.Portal>
                   </ContextMenu.Sub>
@@ -2220,9 +2220,9 @@ function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; on
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="min-w-[160px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 mb-2 ms-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">
-          <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-purple-500/20 text-purple-400 rounded-lg"><ImageIcon size={18}/></div>Fotos & Videos</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => onCamera?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg"><Camera size={18}/></div>Kamera</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg"><FileText size={18}/></div>Dokument</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-purple-500/20 text-purple-400 rounded-lg"><ImageIcon size={18}/></div>Fotos & Videos</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => onCamera?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg"><Camera size={18}/></div>Kamera</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg"><FileText size={18}/></div>Dokument</DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

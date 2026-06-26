@@ -418,7 +418,7 @@ export default function AppHeader({
 
               <DropdownMenu.Item
                 onClick={onOpenProfile}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer transition-colors"
               >
                 <User size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.profile")}</span>
@@ -426,7 +426,7 @@ export default function AppHeader({
 
               <DropdownMenu.Item
                 onClick={onOpenQRCode}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer transition-colors"
               >
                 <QrCode size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.qrCode")}</span>
@@ -434,7 +434,7 @@ export default function AppHeader({
 
               <DropdownMenu.Item
                 onClick={onOpenSettings}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg outline-none cursor-pointer transition-colors"
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer transition-colors"
               >
                 <Settings size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.settings")}</span>
@@ -443,7 +443,7 @@ export default function AppHeader({
               {onOpenHelp && (
                 <DropdownMenu.Item
                   onClick={onOpenHelp}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg outline-none cursor-pointer transition-colors"
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer transition-colors"
                 >
                   <HelpCircle size={18} aria-hidden="true" />
                   <span className="font-medium">{t("common.help")}</span>
