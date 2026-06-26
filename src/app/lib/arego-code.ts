@@ -1,0 +1,75 @@
+/**
+ * Einheitliches QR-System (Aufgabe 582a) — Typ-Kennzeichen-Codec
+ *
+ * Das Fundament aller Aregoland-QR-Codes: JEDER erzeugte Code trägt ein internes,
+ * für den Nutzer unsichtbares Typ-Kennzeichen (Kontakt / Gerät / Haus / erweiterbar).
+ * Darauf setzen die Zugangspunkte (Erzeugung, Schritt c) und der eine universelle
+ * Scanner (Schritt b) auf: der Scanner liest das Kennzeichen und bietet automatisch
+ * das Richtige an („Kontakt — hinzufügen?" / „Gerät — koppeln?" / „Haus — beitreten?"),
+ * der Nutzer muss vorher nichts wählen.
+ *
+ * Wire-Format: `AG1<t>:<body>` — `AG1` = Schema + Format-Version 1, `<t>` = EIN
+ * Typ-Zeichen (c/d/s), dann `:` und der typ-eigene Rumpf. Nur 5 Zeichen Overhead —
+ * bewusst schlank (582a/580: Codes nicht überladen, sonst werden sie dicht und
+ * schlecht scanbar). Der Rumpf bleibt das, was der jeweilige Typ ohnehin trägt:
+ *
+ *  - contact  base64(ContactSharePayload) (share.ts) — der eigene Kontakt-Code zum
+ *             Teilen. (Der getippte 6-Zeichen-Kurzcode bleibt unmarkiert/bar — er
+ *             muss von Hand eingebbar sein; nur seine QR-Darstellung wird gestempelt.)
+ *  - device   `<deviceId>:<rohPunkt-b64url>` (device-pairing.ts) — Geräte-Kopplung.
+ *  - space    Haus-Einladungs-Code/-Payload — Beitritt (vorbereitet, Schritt c).
+ *
+ * Neue Typen reihen sich ein, indem sie HIER ein Zeichen bekommen — kein Insel-QR
+ * mit eigenem Präfix mehr. Legacy-Codes (alte Präfixe wie `ADP1:`, bares base64,
+ * barer Kurzcode, `AC-…`) tragen KEIN Kennzeichen; deren Erkennung bleibt die
+ * tolerante Fallback-Klassifizierung des Scanners (Schritt b), dieser Codec stempelt
+ * nur das Neue.
+ */
+
+/** Die bekannten Aregoland-Code-Typen. Erweiterbar — neuer Typ bekommt ein Zeichen. */
+export type AregoCodeType = "contact" | "device" | "space";
+
+/** Schema + Format-Version. Bei einem inkompatiblen Wire-Bruch auf `AG2` heben. */
+const SCHEME = "AG1";
+
+/** Typ → EIN Zeichen (schlank). */
+const TYPE_CHAR: Record<AregoCodeType, string> = {
+  contact: "c",
+  device: "d",
+  space: "s",
+};
+
+/** Zeichen → Typ (Umkehrung von TYPE_CHAR). */
+const CHAR_TYPE: Record<string, AregoCodeType> = {
+  c: "contact",
+  d: "device",
+  s: "space",
+};
+
+/**
+ * Stempelt einen Rumpf mit dem Typ-Kennzeichen: `AG1<t>:<body>`.
+ * Der Aufrufer übergibt nur seinen typ-eigenen Rumpf (siehe Datei-Kopf).
+ */
+export function stampAregoCode(type: AregoCodeType, body: string): string {
+  return `${SCHEME}${TYPE_CHAR[type]}:${body}`;
+}
+
+/**
+ * Liest einen gestempelten Code: gibt Typ + Rumpf zurück oder null, wenn der String
+ * kein Aregoland-Typ-Kennzeichen trägt (dann ist es ein Legacy-/Fremd-Code, den der
+ * Scanner über seine tolerante Klassifizierung behandelt).
+ */
+export function parseAregoCode(raw: string): { type: AregoCodeType; body: string } | null {
+  const s = raw.trim();
+  // `AG1` + Typ-Zeichen + `:` = SCHEME.length + 2 Zeichen Kopf.
+  if (!s.startsWith(SCHEME)) return null;
+  if (s[SCHEME.length + 1] !== ":") return null;
+  const type = CHAR_TYPE[s[SCHEME.length]];
+  if (!type) return null;
+  return { type, body: s.slice(SCHEME.length + 2) };
+}
+
+/** Schneller Peek: nur den Typ eines gestempelten Codes (oder null). */
+export function aregoCodeType(raw: string): AregoCodeType | null {
+  return parseAregoCode(raw)?.type ?? null;
+}
