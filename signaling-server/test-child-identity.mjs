@@ -231,3 +231,21 @@ export async function signIdentityLink(identity, eudiHash, extra = {}) {
     ...extra,
   };
 }
+
+// Aufgabe 583h: Spiegelbild von signIdentityUnlink im Client
+// (src/app/auth/identity.ts): der Caller signiert das destruktive Entlinken über
+// `<device_id>identity_unlink<hash><target><ts>`. Ziel + Hash sind mitsigniert.
+export async function signIdentityUnlink(callerIdentity, eudiHash, targetDeviceId, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = callerIdentity.id + 'identity_unlink' + eudiHash + targetDeviceId + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, callerIdentity.priv, new TextEncoder().encode(data));
+  return {
+    eudi_hash: eudiHash,
+    device_id: callerIdentity.id,
+    target_device_id: targetDeviceId,
+    public_key_jwk: callerIdentity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}

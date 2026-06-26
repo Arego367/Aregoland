@@ -161,7 +161,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     if (!deleteTarget || !eudi || !ownIdentity) return;
     setBusy(true);
     try {
-      await deleteProfile(deleteTarget.id, eudi, ownIdentity.deviceId);
+      await deleteProfile(deleteTarget.id, eudi, ownIdentity);
       setDeleteTarget(null);
       refresh();
     } catch (e: any) {

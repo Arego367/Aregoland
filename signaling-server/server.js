@@ -13130,11 +13130,11 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/unlink — Gerät vom EUDI-Hash entfernen ─────────────────
-  // Body: { eudi_hash, device_id (Caller, EUDI-Bestätigung), target_device_id }
+  // Body: { eudi_hash, device_id (Caller), target_device_id, signature, timestamp, public_key_jwk? }
   if (req.method === 'POST' && req.url === '/identity/unlink') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, target_device_id } = JSON.parse(body);
+      const { eudi_hash, device_id, target_device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!eudi_hash || !device_id || !target_device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash, device_id und target_device_id erforderlich' }));
@@ -13144,6 +13144,41 @@ const server = createServer(async (req, res) => {
       if (!isLinkedUnderEudi(normalized, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      // Aufgabe 583h: Entlinken ist destruktiv (Gerät verliert seinen Konto-
+      // Zugang) und braucht denselben Eigentümer-Nachweis wie /identity/link
+      // (anhängen) und /identity/revoke (widerrufen). Die reine isLinkedUnderEudi-
+      // Prüfung genügt NICHT: /eudi/recover liefert ohne jede Auth alle device_ids
+      // eines Hashes — wer den Hash kennt, könnte sonst eine fremde verknüpfte ID
+      // als `device_id` einsetzen und ein beliebiges Gerät aus dem Konto werfen,
+      // ohne den privaten Schlüssel zu besitzen. Der Caller signiert daher
+      // `<device_id>identity_unlink<hash><target><ts>` (Ziel + Hash mitsigniert,
+      // damit die Signatur nicht auf ein anderes Ziel/Konto umgebogen werden kann).
+      // Geprüft gegen den live bewiesenen Schlüssel ODER den mitgelieferten
+      // selbst-zertifizierenden Public-Key (Pfade ohne offene WS-Verbindung).
+      if (!signature || !timestamp) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
+        return;
+      }
+      const unlinkTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(unlinkTsAge) || unlinkTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const unlinkKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (unlinkKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: unlinkKeyErr, message: suppliedKeyAnchorMessage(unlinkKeyErr) }));
+        return;
+      }
+      const unlinkDataToVerify = device_id + 'identity_unlink' + normalized + target_device_id + timestamp;
+      const unlinkValid = await verifyIdentityOwnership(device_id, signature, unlinkDataToVerify, public_key_jwk);
+      if (!unlinkValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Entlinken nicht vom Geräte-Inhaber autorisiert' }));
         return;
       }
       // War das Ziel primär? → ggf. anderen non-separated als primär promoten

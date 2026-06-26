@@ -205,6 +205,28 @@ export async function signIdentityLink(
 }
 
 /**
+ * Aufgabe 583h: Signiert eine POST /identity/unlink-Anfrage als Inhaber des
+ * Caller-Geräts. Entlinken ist destruktiv — der Server verlangt denselben
+ * Eigentümer-Nachweis wie beim Anhängen, sonst könnte jeder, der einen EUDI-Hash
+ * kennt (via /eudi/recover ohne Auth), ein beliebiges fremdes Gerät aus dem Konto
+ * werfen. Ziel + Hash stecken mit in den signierten Daten, damit die Signatur nicht
+ * auf ein anderes Ziel/Konto umgebogen werden kann. Wirft, wenn das Signieren
+ * fehlschlägt (z.B. WebAuthn-Touch abgebrochen).
+ */
+export async function signIdentityUnlink(
+  identity: UserIdentity,
+  eudiHash: string,
+  targetDeviceId: string,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(
+    getSigningKey(identity),
+    identity.deviceId + 'identity_unlink' + eudiHash + targetDeviceId + timestamp,
+  );
+  return { signature, timestamp };
+}
+
+/**
  * Auto-Detect: Soll auf diesem Gerät der Android-Keystore-Pfad genutzt werden?
  * Auf der Android-Hülle ist Hardware-Pfad immer Default (kein opt-in nötig);
  * im Browser/PWA bleibt es Software, WebAuthn ist dort opt-in (Sub a).
@@ -907,13 +929,18 @@ export async function replaceDeviceOnEudi(
 ): Promise<UserIdentity> {
   const identity = await addThisDeviceToEudi(hash, existing, deviceName, opts);
   try {
+    const normalized = hash.trim();
+    const { signature, timestamp } = await signIdentityUnlink(identity, normalized, targetDeviceIdToUnlink);
     await fetch('/identity/unlink', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        eudi_hash: hash.trim(),
+        eudi_hash: normalized,
         device_id: identity.deviceId,
         target_device_id: targetDeviceIdToUnlink,
+        signature,
+        timestamp,
+        public_key_jwk: identity.publicKeyJwk,
       }),
     });
   } catch {
@@ -962,6 +989,7 @@ export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice
   const eudi = getEudiHash();
   const identity = loadIdentity();
   if (!eudi || !identity) return [];
+  const { signature, timestamp } = await signIdentityUnlink(identity, eudi, targetDeviceId);
   const resp = await fetch('/identity/unlink', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -969,6 +997,9 @@ export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice
       eudi_hash: eudi,
       device_id: identity.deviceId,
       target_device_id: targetDeviceId,
+      signature,
+      timestamp,
+      public_key_jwk: identity.publicKeyJwk,
     }),
   });
   if (!resp.ok) throw new Error('unlink_failed');

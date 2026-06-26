@@ -19,6 +19,7 @@
  */
 
 import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK } from "@/app/auth/crypto";
+import { signIdentityUnlink, type UserIdentity } from "@/app/auth/identity";
 
 const PROFILES_KEY = "aregoland_profiles";
 const ACTIVE_PROFILE_KEY = "aregoland_active_profile_id";
@@ -260,7 +261,7 @@ export function renameProfile(profileId: string, newName: string): void {
 export async function deleteProfile(
   profileId: string,
   eudiHash: string,
-  callerDeviceId: string,
+  callerIdentity: UserIdentity,
 ): Promise<void> {
   const profiles = listProfiles();
   const target = profiles.find(p => p.id === profileId);
@@ -269,16 +270,27 @@ export async function deleteProfile(
     throw new Error("cannot_delete_active_profile");
   }
 
-  // Server-Eintrag entfernen
-  await fetch("/identity/unlink", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      eudi_hash: eudiHash,
-      device_id: callerDeviceId,
-      target_device_id: target.deviceId,
-    }),
-  }).catch(() => {});
+  // Server-Eintrag entfernen — Aufgabe 583h: das Entlinken ist signatur-pflichtig
+  // (Eigentümer-Nachweis des Callers), sonst könnte jeder mit dem EUDI-Hash ein
+  // fremdes Gerät entfernen.
+  try {
+    const { signature, timestamp } = await signIdentityUnlink(callerIdentity, eudiHash, target.deviceId);
+    await fetch("/identity/unlink", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        eudi_hash: eudiHash,
+        device_id: callerIdentity.deviceId,
+        target_device_id: target.deviceId,
+        signature,
+        timestamp,
+        public_key_jwk: callerIdentity.publicKeyJwk,
+      }),
+    });
+  } catch {
+    // Server-Unlink schlug fehl — lokaler Snapshot wird trotzdem entfernt
+    // (kann später über die Geräte-Liste nachgeholt werden).
+  }
 
   // Lokalen Snapshot löschen
   const prefix = profileSnapshotPrefix(profileId);
