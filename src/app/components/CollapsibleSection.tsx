@@ -44,7 +44,7 @@ const CONTAINER: Record<SectionVariant, string> = {
 };
 
 const HEADER: Record<SectionVariant, string> = {
-  slim: "w-full flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2 transition-colors text-start min-h-[44px]",
+  slim: "w-full flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent transition-colors text-start min-h-[44px]",
   card: "w-full flex items-center gap-3 p-3 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent transition-colors text-start min-h-[44px]",
 };
 
