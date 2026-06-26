@@ -462,6 +462,7 @@
       "addContact": "+ Kontakt"
     },
     "shortCode": "Kurzcode",
+    "myCodeQrAlt": "Mein QR-Code zum Teilen — andere scannen ihn, um mich als Kontakt hinzuzufügen.",
     "shortCodeDesc": "per Telefon durchsagen",
     "regenerate": "Neu generieren",
     "regenerateCodes": "Neue Codes generieren",
@@ -2180,6 +2181,7 @@
     "scanHint": "Andere können diesen Code scannen, um dich als Kontakt hinzuzufügen.",
     "autoRenew": "Dieser Code erneuert sich automatisch zu deiner Sicherheit.",
     "saveAsImage": "Als Bild speichern",
+    "myCodeQrAlt": "Mein QR-Code zum Teilen — andere scannen ihn, um mich als Kontakt hinzuzufügen.",
     "cameraRequired": "Kamerazugriff erforderlich, um QR-Codes zu scannen.",
     "allowAccess": "Zugriff erlauben",
     "pointCamera": "Richte die Kamera auf einen QR-Code",

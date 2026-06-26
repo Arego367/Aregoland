@@ -42,9 +42,13 @@ import { type UserIdentity, loadIdentity, getEudiHash } from "@/app/auth/identit
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 
-/** Schema-Präfix des kompakten Geräte-Koppel-Codes (580): `ADP1:<id>:<key>`.
- *  ADP = Aregoland Device Pairing, 1 = Format-Version. */
+/** Legacy-Präfix des kompakten Geräte-Koppel-Codes (580): `ADP1:<id>:<key>`.
+ *  Seit 582c trägt der erzeugte Code stattdessen das einheitliche Typ-Kennzeichen
+ *  `AG1d:` (arego-code.ts, stampAregoCode("device", …)) — derselbe Rumpf
+ *  `<deviceId>:<rohPunkt-b64url>`, nur das Insel-Präfix `ADP1` ist weg. Das alte
+ *  `ADP1:`-Format wird beim Parsen weiter akzeptiert (Übergang). */
 const QR_COMPACT_SCHEME = "ADP1";
 /** Alt-Format (JSON) — nur noch beim Parsen für den Übergang akzeptiert. */
 const QR_KIND_LEGACY = "aregoland-device-add";
@@ -139,34 +143,41 @@ function jwkFromRawPoint(raw: Uint8Array): JsonWebKey | null {
 /**
  * Neues Gerät: kompakter QR-/Koppel-Code mit NUR der öffentlichen Identität.
  * Kein Geheimnis — der Private-Key bleibt auf dem Gerät, der Anker wird gegen den
- * Public-Key verschlüsselt zugestellt. Format: `ADP1:<deviceId>:<rohPunkt-b64url>`
- * (580 — schlank statt JWK-JSON, siehe Datei-Kopf).
+ * Public-Key verschlüsselt zugestellt. Format: `AG1d:<deviceId>:<rohPunkt-b64url>`
+ * (582c — einheitliches Typ-Kennzeichen statt Insel-Präfix; 580 — schlank statt
+ * JWK-JSON, siehe Datei-Kopf). Der Rumpf bleibt `<deviceId>:<rohPunkt-b64url>`.
  */
 export function buildDeviceAddQrPayload(identity: UserIdentity): string {
   const raw = rawPointFromJwk(identity.publicKeyJwk);
-  return `${QR_COMPACT_SCHEME}:${identity.deviceId}:${bytesToBase64Url(raw)}`;
+  return stampAregoCode("device", `${identity.deviceId}:${bytesToBase64Url(raw)}`);
 }
 
 /**
  * Bestehendes Gerät: scannt den QR, parst ihn und prüft die Selbst-Zertifizierung
- * (deviceId == Fingerabdruck des publicKey). Akzeptiert das neue kompakte Format
- * (`ADP1:…`) und — für den Übergang — das alte JSON-Format. Gibt die geprüfte
- * öffentliche Identität zurück oder null bei ungültigem/fremdem Code.
+ * (deviceId == Fingerabdruck des publicKey). Akzeptiert das einheitliche Format
+ * (`AG1d:…`, 582c), das alte kompakte (`ADP1:…`, 580) und — ganz alt — das
+ * JSON-Format. Gibt die geprüfte öffentliche Identität zurück oder null bei
+ * ungültigem/fremdem Code.
  */
 export async function parseDeviceAddQrPayload(scanned: string): Promise<DeviceAddQr | null> {
   const trimmed = scanned.trim();
+  // 582c: einheitliches Typ-Kennzeichen — Rumpf ist `<deviceId>:<rohPunkt-b64url>`.
+  const arego = parseAregoCode(trimmed);
+  if (arego?.type === "device") return parseCompactDeviceAddBody(arego.body);
+  // Legacy 580: `ADP1:<deviceId>:<rohPunkt-b64url>` — Präfix abschneiden, dann gleicher Rumpf.
   if (trimmed.startsWith(`${QR_COMPACT_SCHEME}:`)) {
-    return parseCompactDeviceAddCode(trimmed);
+    return parseCompactDeviceAddBody(trimmed.slice(QR_COMPACT_SCHEME.length + 1));
   }
   return parseLegacyJsonDeviceAddCode(trimmed);
 }
 
-/** Neues Format `ADP1:<deviceId>:<rohPunkt-b64url>`. Rekonstruiert den Public-Key
- *  aus dem rohen EC-Punkt und prüft die Selbst-Zertifizierung. */
-async function parseCompactDeviceAddCode(s: string): Promise<DeviceAddQr | null> {
-  const parts = s.split(":");
-  if (parts.length !== 3) return null;
-  const [, deviceId, keyB64] = parts;
+/** Kompakter Rumpf `<deviceId>:<rohPunkt-b64url>` (ohne Typ-/Schema-Präfix).
+ *  Rekonstruiert den Public-Key aus dem rohen EC-Punkt und prüft die
+ *  Selbst-Zertifizierung. Geteilt von `AG1d:` (582c) und `ADP1:` (580). */
+async function parseCompactDeviceAddBody(body: string): Promise<DeviceAddQr | null> {
+  const parts = body.split(":");
+  if (parts.length !== 2) return null;
+  const [deviceId, keyB64] = parts;
   if (!deviceId || !keyB64) return null;
   let publicKeyJwk: JsonWebKey | null;
   try {

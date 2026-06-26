@@ -7,8 +7,8 @@
 //
 //  1. Das Nest-Gerät erzeugt seine Identität und druckt einen KOPPEL-CODE in die
 //     Konsole — NUR seine öffentliche Identität (Aregoland-ID + Public-Key, kein
-//     Geheimnis), exakt das kompakte Format des Geräte-QR (580:
-//     `ADP1:<deviceId>:<rohPunkt-base64url>`, gebaut via buildDeviceAddCode).
+//     Geheimnis), exakt das kompakte Format des Geräte-QR (580 kompakt; 582c
+//     einheitliches Kennzeichen `AG1d:<deviceId>:<rohPunkt-base64url>`, gebaut via buildDeviceAddCode).
 //  2. Der Besitzer fügt den Code in der App ein (Wolke → Geräte & Sicherung →
 //     „Gerät hinzufügen" → „Code einfügen"). Die App verschlüsselt ihren Konto-
 //     Anker (eudi_hash) Ende-zu-Ende gegen den Public-Key des Nest-Geräts und

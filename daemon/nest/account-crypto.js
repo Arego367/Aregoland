@@ -162,13 +162,17 @@ export async function encryptAccountAnchorForTest(recipientDeviceId, recipientPu
 
 export const DEVICE_ADD_ANCHOR_TYPE = 'device_add_anchor';
 
-// ── Kompakter Geräte-Koppel-Code (Aufgabe 580) ───────────────────────────────
+// ── Kompakter Geräte-Koppel-Code (Aufgabe 580 / einheitliches Kennzeichen 582c) ─
 // Spiegelt src/app/lib/device-pairing.ts: statt des verbose JWK-JSON steht im
-// Code nur `ADP1:<deviceId>:<rohPunkt-base64url>` — der öffentliche EC-Punkt als
-// 65 rohe Bytes (0x04|X|Y). Die App parst beide Formate; das Nest-Gerät BAUT nur
-// noch das kompakte. Die `deviceId` (hier AC-Format) reist mit, weil sie zugleich
-// Inbox-Routing-Schlüssel und HKDF-Domäne der Anker-Verschlüsselung ist.
-export const DEVICE_ADD_CODE_SCHEME = 'ADP1';
+// Code nur `<scheme>:<deviceId>:<rohPunkt-base64url>` — der öffentliche EC-Punkt
+// als 65 rohe Bytes (0x04|X|Y). 582c: das Schema ist jetzt das einheitliche
+// Typ-Kennzeichen `AG1d` (Gerät) statt des früheren Insel-Präfixes `ADP1` —
+// derselbe Rumpf, nur das Präfix vereinheitlicht (arego-code.ts, AG1<t>:<body>).
+// Die App parst beide (`AG1d` und Legacy `ADP1`) plus das alte JSON; das
+// Nest-Gerät BAUT nur noch das kompakte. Die `deviceId` (hier AC-Format) reist
+// mit, weil sie zugleich Inbox-Routing-Schlüssel und HKDF-Domäne der
+// Anker-Verschlüsselung ist.
+export const DEVICE_ADD_CODE_SCHEME = 'AG1d';
 
 /** ECDSA-P-256-Public-JWK → roher unkomprimierter EC-Punkt (65 Byte: 0x04|X|Y). */
 function rawPointFromJwk(jwk) {
@@ -191,7 +195,8 @@ function b64ToBytes32(s) {
   return out;
 }
 
-/** Baut den kompakten Geräte-Koppel-Code `ADP1:<deviceId>:<rohPunkt-base64url>`. */
+/** Baut den kompakten Geräte-Koppel-Code `AG1d:<deviceId>:<rohPunkt-base64url>`
+ *  (582c — einheitliches Typ-Kennzeichen; vorher `ADP1:`). */
 export function buildDeviceAddCode(deviceId, publicKeyJwk) {
   const raw = rawPointFromJwk(publicKeyJwk);
   return `${DEVICE_ADD_CODE_SCHEME}:${deviceId}:${Buffer.from(raw).toString('base64url')}`;

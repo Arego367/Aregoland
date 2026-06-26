@@ -3,7 +3,9 @@ import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
 import SettingsCard from "./SettingsCard";
-import QRCode from "react-qr-code";
+import QrCodeTile from "./QrCodeTile";
+import { downloadQrTilePng } from "@/app/lib/qr-image";
+import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
@@ -77,7 +79,16 @@ function tryDecodeBase64Json(raw: string): Record<string, unknown> | null {
 }
 
 function classifyScan(raw: string): ScanResult {
-  const trimmed = raw.trim();
+  let trimmed = raw.trim();
+
+  // 0. Einheitliches Typ-Kennzeichen (582c): trägt der Code ein AG1-Präfix, den
+  //    Rumpf herausschälen und ab da wie gewohnt klassifizieren. Ein Kontakt-Code
+  //    (AG1c) reist als base64(ContactSharePayload) bzw. 6-Zeichen-Kurzcode im
+  //    Rumpf — beides fängt die Base64-/Kurzcode-Erkennung unten ab. Geräte-Codes
+  //    (AG1d) koppelt der eigene Geräte-Scanner (Einstellungen → Geräte), hier
+  //    landen sie als „unknown" mit freundlicher Fehlanzeige.
+  const arego = parseAregoCode(trimmed);
+  if (arego?.type === "contact") trimmed = arego.body.trim();
 
   // 1. child-link (nackte AregolandID — Bindestrich schließt Base64 aus)
   const parentId = decodeChildLinkPayload(trimmed);
@@ -182,27 +193,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   };
 
   const handleDownload = () => {
-    if (isExpired || !qrRef.current) return;
-    const svg = qrRef.current.querySelector("svg");
-    if (!svg) return;
-    const svgData = new XMLSerializer().serializeToString(svg);
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    const img = new Image();
-    img.onload = () => {
-      canvas.width = img.width + 48;
-      canvas.height = img.height + 48;
-      if (ctx) {
-        ctx.fillStyle = "white";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 24, 24);
-        const a = document.createElement("a");
-        a.download = `Aregoland-QR-${displayId || "code"}.png`;
-        a.href = canvas.toDataURL("image/png");
-        a.click();
-      }
-    };
-    img.src = "data:image/svg+xml;base64," + btoa(svgData);
+    if (isExpired) return;
+    // 582c: gemeinsame Download-Mechanik (qr-image.ts) statt eigener SVG→PNG-Code.
+    downloadQrTilePng(qrRef.current, `Aregoland-QR-${displayId || "code"}.png`);
   };
 
   // ── Scan state ──
@@ -427,18 +420,19 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
               {isExpired ? t('qrScreen.expired') : t('qrScreen.validFor', { time: formatTime(timeLeft) })}
             </div>
 
-            {/* QR Code */}
+            {/* QR Code — gemeinsamer Baustein (582c), Wert mit Kontakt-Kennzeichen gestempelt */}
             <div className="relative group">
-              <div
-                ref={qrRef}
-                className={`bg-white p-6 rounded-3xl shadow-2xl shadow-blue-500/10 mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center transition-all duration-500 ${isExpired ? "blur-md grayscale opacity-50" : ""}`}
-              >
-                {encoded ? (
-                  <QRCode value={encoded} size={256} style={{ height: "100%", width: "100%" }} viewBox="0 0 256 256" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-gray-400">...</div>
-                )}
-              </div>
+              {encoded ? (
+                <QrCodeTile
+                  ref={qrRef}
+                  value={stampAregoCode("contact", encoded)}
+                  ariaLabel={t('qrScreen.myCodeQrAlt')}
+                  dimmed={isExpired}
+                  className="mb-6"
+                />
+              ) : (
+                <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-gray-400">...</div>
+              )}
 
               {isExpired && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center z-10">

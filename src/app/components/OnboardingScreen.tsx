@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ShieldCheck, Users, Camera, X, ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
-import QRCode from "react-qr-code";
+import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
   getEudiHash,
@@ -488,17 +488,19 @@ export default function OnboardingScreen({ onComplete }: Props) {
               ) : (
                 <div className="space-y-4">
                   <div className="flex justify-center">
-                    <div
-                      className="bg-white p-5 rounded-3xl shadow-xl w-full max-w-[260px] aspect-square flex items-center justify-center"
-                      role="img"
-                      aria-label={t("onboarding.deviceQrAlt")}
-                    >
-                      {deviceQr ? (
-                        <QRCode value={deviceQr} size={220} style={{ height: "100%", width: "100%" }} viewBox="0 0 220 220" />
-                      ) : (
+                    {/* 582c: gemeinsamer Baustein; deviceQr trägt schon das
+                        Geräte-Kennzeichen (AG1d, buildDeviceAddQrPayload). */}
+                    {deviceQr ? (
+                      <QrCodeTile
+                        value={deviceQr}
+                        ariaLabel={t("onboarding.deviceQrAlt")}
+                        maxWidthClass="max-w-[260px]"
+                      />
+                    ) : (
+                      <div className="bg-white p-6 rounded-3xl shadow-xl w-full max-w-[260px] aspect-square flex items-center justify-center">
                         <Loader2 size={24} className="animate-spin text-gray-400" aria-hidden="true" />
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                   <NoticeBox tone="info">
                     <p>{t("onboarding.deviceWaiting")}</p>

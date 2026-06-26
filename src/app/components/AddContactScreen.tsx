@@ -6,7 +6,8 @@ import {
   ShieldCheck, AlertCircle, Loader2, Clock, CheckCircle2, Camera,
   Search, ArrowDownAZ, ArrowDownZA,
 } from 'lucide-react';
-import QRCode from 'react-qr-code';
+import QrCodeTile from './QrCodeTile';
+import { stampAregoCode, parseAregoCode } from '@/app/lib/arego-code';
 import AppHeader from './AppHeader';
 import CollapsibleSection from './CollapsibleSection';
 import { Html5Qrcode } from 'html5-qrcode';
@@ -232,15 +233,21 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
           dadurch groß + zuverlässig scannbar. Der Code dient nur dem Verbinden. */}
       <div className="flex flex-col items-center">
         <div className="relative">
-          <div className={`bg-white p-4 rounded-2xl shadow-xl transition-all ${codeExpired ? 'grayscale opacity-40 blur-sm' : ''}`}>
-            {code ? (
-              <QRCode value={code} size={200} bgColor="#fff" fgColor="#111827" />
-            ) : (
-              <div className="w-[200px] h-[200px] flex items-center justify-center">
-                <Loader2 size={32} className="text-gray-400 animate-spin" />
-              </div>
-            )}
-          </div>
+          {/* 582c: gemeinsamer Baustein; Wert trägt das Kontakt-Kennzeichen (der
+              getippte 6-Zeichen-Kurzcode bleibt bar, nur seine QR-Darstellung wird
+              gestempelt). */}
+          {code ? (
+            <QrCodeTile
+              value={stampAregoCode('contact', code)}
+              ariaLabel={t('addContact.myCodeQrAlt')}
+              dimmed={codeExpired}
+              maxWidthClass="max-w-[240px]"
+            />
+          ) : (
+            <div className="bg-white p-6 rounded-3xl shadow-xl w-full max-w-[240px] aspect-square flex items-center justify-center">
+              <Loader2 size={32} className="text-gray-400 animate-spin" />
+            </div>
+          )}
           {codeExpired && (
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <Button onClick={generate} size="sm" className="shadow-lg">
@@ -678,8 +685,12 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 220, height: 220 } },
         (decodedText) => {
-          const raw = decodedText.trim();
           stopScanner();
+          // 582c: trägt der Code das einheitliche Kontakt-Kennzeichen (AG1c), den
+          // Rumpf herausschälen; sonst den Roh-String wie gehabt (Legacy-QR ohne
+          // Kennzeichen).
+          const arego = parseAregoCode(decodedText.trim());
+          const raw = (arego?.type === 'contact' ? arego.body : decodedText).trim();
           // 554/554a: Der QR trägt den 6-Zeichen-Kurzcode → über den Server
           // einlösen (holt Pubkey + Name-Blob). Ein ganz alter QR mit vollem
           // Payload bleibt als Rückfall scannbar (decodePayload).
