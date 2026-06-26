@@ -18,6 +18,7 @@ import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import {
   buildDeviceAddQrPayload,
   decodeReceivedAccountAnchor,
+  sendAccountAnchorAck,
   DEVICE_ADD_ANCHOR_EVENT,
 } from "@/app/lib/device-pairing";
 import Button from "./Button";
@@ -210,8 +211,9 @@ export default function OnboardingScreen({ onComplete }: Props) {
     if (mode !== "device") return;
     const handler = (e: Event) => {
       if (deviceProcessed.current) return;
-      const detail = (e as CustomEvent).detail as { sealed?: string } | undefined;
+      const detail = (e as CustomEvent).detail as { sealed?: string; from?: string | null } | undefined;
       const sealed = detail?.sealed;
+      const from = detail?.from;
       if (typeof sealed !== "string" || !sealed) return;
       deviceProcessed.current = true;
       void (async () => {
@@ -222,6 +224,9 @@ export default function OnboardingScreen({ onComplete }: Props) {
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
+          // 582i: dem scannenden Gerät bestätigen, dass der Anker ankam und die
+          // Kopplung hier vollzogen ist — erst dann zeigt es echten Erfolg.
+          if (typeof from === "string" && from) sendAccountAnchorAck(from);
           onComplete();
         } catch (err) {
           console.error("Gerät-Pairing fehlgeschlagen:", err);

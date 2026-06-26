@@ -30,6 +30,7 @@ import {
   decryptAccountAnchor,
   buildDeviceAddCode,
   DEVICE_ADD_ANCHOR_TYPE,
+  DEVICE_ADD_ACK_TYPE,
 } from './account-crypto.js';
 
 /** Druckt den Koppel-Code + die Anleitung in die Konsole. */
@@ -84,7 +85,7 @@ function waitForAnchor({ wsUrl, deviceId, privateKeyJwk, reconnectMs, log }) {
           settled = true;
           try { ws.close(); } catch {}
           log(`[nest-pairing] Konto-Anker empfangen (von ${String(msg.from ?? '?').slice(0, 18)}…)`);
-          resolve(eudiHash);
+          resolve({ eudiHash, from: typeof msg.from === 'string' ? msg.from : null });
         } catch (err) {
           // Fremder/kaputter Anker — ignorieren, weiter warten.
           log(`[nest-pairing] Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
@@ -150,6 +151,36 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, de
 }
 
 /**
+ * 582i: Schickt die Empfangs-Bestätigung an die Inbox des scannenden Geräts —
+ * reiner Live-Relay (kein Puffer). Best-effort: kurz verbinden, joinen, senden,
+ * schließen. Scheitert das (Netz), bleibt es bei „Noch nicht bestätigt" in der
+ * App — die Kopplung selbst steht trotzdem.
+ */
+function sendAnchorAck({ wsUrl, scannerId, deviceId, log }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; try { ws.close(); } catch {} resolve(); };
+    let ws;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(finish, 4000);
+    ws.on('open', () => {
+      try {
+        ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${scannerId}` }));
+        ws.send(JSON.stringify({ type: DEVICE_ADD_ACK_TYPE, from: deviceId }));
+        log('[nest-pairing] Empfangs-Bestätigung an die App gesendet.');
+      } catch {}
+      setTimeout(() => { clearTimeout(timer); finish(); }, 800);
+    });
+    ws.on('error', () => { clearTimeout(timer); finish(); });
+  });
+}
+
+/**
  * Führt die komplette Terminal-Kopplung aus und persistiert die Konto-Bindung im
  * Nest-Store. Gibt das Konto-Snapshot zurück.
  */
@@ -159,7 +190,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   const code = buildDeviceAddCode(deviceId, identity.publicKeyJwk);
   printPairingCode(deviceId, code, log);
 
-  const eudiHash = await waitForAnchor({
+  const { eudiHash, from } = await waitForAnchor({
     wsUrl: cfg.wsUrl,
     deviceId,
     privateKeyJwk: identity.privateKeyJwk,
@@ -175,6 +206,13 @@ export async function runNestPairing({ cfg, identity, store, log }) {
     deviceName: cfg.deviceName,
     log,
   });
+
+  // 582i: dem scannenden Gerät bestätigen, dass der Anker ankam und die Kopplung
+  // vollzogen ist — sonst zeigt es nach 20 s „Noch nicht bestätigt", obwohl es
+  // geklappt hat. Reiner Live-Relay an dessen Inbox (Server speichert nichts).
+  if (from) {
+    await sendAnchorAck({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, log });
+  }
 
   const account = {
     eudiHash,

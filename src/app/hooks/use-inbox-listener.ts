@@ -628,6 +628,17 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 582i: Empfangs-Bestätigung vom neuen Gerät — der Anker kam an und die
+        // Kopplung ist dort vollzogen. Reines Durchreichen per CustomEvent an das
+        // scannende Gerät (QRCodeScreen / AddDeviceByQrCard), das damit echten
+        // Erfolg statt nur „abgeschickt" anzeigt.
+        if (msg.type === 'device_add_anchor_ack') {
+          window.dispatchEvent(new CustomEvent('aregoland-device-add-anchor-ack', {
+            detail: { from: typeof msg.from === 'string' ? msg.from : null },
+          }));
+          return;
+        }
+
         // 1175c: Sender-Key-Share von einem anderen Raum-Mitglied empfangen.
         // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
         // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.

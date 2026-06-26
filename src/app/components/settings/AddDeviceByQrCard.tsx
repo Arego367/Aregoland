@@ -11,7 +11,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Check, X, Loader2, QrCode, Camera } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
-import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice } from "@/app/lib/device-pairing";
+import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
@@ -22,12 +22,33 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scanProcessed = useRef(false);
   const [scanActive, setScanActive] = useState(false);
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'unconfirmed' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
   // Manueller Pfad für Geräte ohne Kamera (Nest-Speicher-Gerät auf einem Server,
   // Aufgabe 577c): den im Terminal angezeigten Koppel-Code einfügen statt scannen.
   const [pasteActive, setPasteActive] = useState(false);
   const [pasteCode, setPasteCode] = useState('');
+
+  // 582i: Anker zustellen UND auf die Empfangs-Bestätigung des neuen Geräts warten,
+  // bevor wir Erfolg melden. Der Relay selbst ist best-effort (kein Zustell-Beleg) —
+  // ohne Bestätigung würde „verbunden" auch erscheinen, wenn das neue Gerät offline
+  // war. Listener VOR dem Senden registrieren (kein Race).
+  const deliverAnchor = useCallback(async (target: DeviceAddQr) => {
+    setState('sending');
+    try {
+      const ackPromise = waitForAccountAnchorAck(target.deviceId);
+      await sendAccountAnchorToNewDevice(target);
+      const confirmed = await ackPromise;
+      setState(confirmed ? 'sent' : 'unconfirmed');
+      if (confirmed) onLinked?.();
+      return confirmed;
+    } catch (err) {
+      console.error('Geräte-Anker senden fehlgeschlagen:', err);
+      setState('error');
+      setError(t('settings.deviceAddSendError'));
+      return false;
+    }
+  }, [t, onLinked]);
 
   const submitPastedCode = useCallback(async () => {
     setError(null);
@@ -35,17 +56,8 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
     if (!target) { setError(t('settings.deviceAddPasteInvalid')); return; }
     setPasteActive(false);
     setPasteCode('');
-    setState('sending');
-    try {
-      await sendAccountAnchorToNewDevice(target);
-      setState('sent');
-      onLinked?.();
-    } catch (err) {
-      console.error('Geräte-Anker senden fehlgeschlagen:', err);
-      setState('error');
-      setError(t('settings.deviceAddSendError'));
-    }
-  }, [pasteCode, t, onLinked]);
+    await deliverAnchor(target);
+  }, [pasteCode, t, deliverAnchor]);
 
   const stopScanner = useCallback(() => {
     if (scannerRef.current) {
@@ -86,17 +98,9 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
           try { scanner.clear(); } catch { /* schon geleert */ }
           scannerRef.current = null;
           setScanActive(false);
-          setState('sending');
-          try {
-            await sendAccountAnchorToNewDevice(target);
-            setState('sent');
-            onLinked?.();
-          } catch (err) {
-            console.error('Geräte-Anker senden fehlgeschlagen:', err);
-            setState('error');
-            setError(t('settings.deviceAddSendError'));
-            scanProcessed.current = false;
-          }
+          const ok = await deliverAnchor(target);
+          // Ohne Erfolg (Fehler ODER unbestätigt) wieder scannbar machen.
+          if (!ok) scanProcessed.current = false;
         },
         () => {},
       );
@@ -105,7 +109,7 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
       setError(t('settings.fskParentCameraError'));
       setScanActive(false);
     }
-  }, [t, onLinked]);
+  }, [t, deliverAnchor]);
 
   return (
     <SettingsCard className="space-y-3">
@@ -124,6 +128,15 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
       {state === 'sent' ? (
         <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
           <p role="status">{t('settings.deviceAddSent')}</p>
+        </NoticeBox>
+      ) : state === 'unconfirmed' ? (
+        // 582i: Anker abgeschickt, aber das neue Gerät hat sich nicht gemeldet —
+        // vermutlich offline. KEIN falscher Erfolg, Hinweis statt Häkchen.
+        <NoticeBox tone="warning" className="space-y-3">
+          <p role="status">{t('settings.deviceAddUnconfirmed')}</p>
+          <Button variant="secondary" block onClick={() => { setState('idle'); setError(null); }}>
+            {t('settings.deviceAddRetry')}
+          </Button>
         </NoticeBox>
       ) : scanActive ? (
         <div className="space-y-3">

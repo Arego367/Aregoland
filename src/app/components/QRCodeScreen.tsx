@@ -6,7 +6,7 @@ import SettingsCard from "./SettingsCard";
 import QrCodeTile from "./QrCodeTile";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
 import { stampAregoCode, parseAregoCode, aregoCodeType } from "@/app/lib/arego-code";
-import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, type DeviceAddQr } from "@/app/lib/device-pairing";
+import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
@@ -326,15 +326,21 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // ── Geräte-Kopplung (582e) ── Scannt dieser (bestehende) Scanner den QR eines
   // neuen Geräts, koppeln wir es direkt hier — dieselbe Logik wie der eigene
   // Geräte-Scanner (AddDeviceByQrCard): Account-Anker E2E-verschlüsselt zustellen.
-  const [deviceCoupleState, setDeviceCoupleState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [deviceCoupleState, setDeviceCoupleState] = useState<"idle" | "sending" | "sent" | "unconfirmed" | "error">("idle");
 
   const handleCoupleDevice = async () => {
     if (scanResult?.type !== "device" || deviceCoupleState === "sending") return;
     setDeviceCoupleState("sending");
     setScanError("");
     try {
+      // 582i: Erst auf die Empfangs-Bestätigung des neuen Geräts warten, BEVOR wir
+      // Erfolg zeigen. Der Anker-Relay selbst ist best-effort (kein Zustell-Beleg);
+      // ohne diese Bestätigung würde „gekoppelt" auch erscheinen, wenn das neue
+      // Gerät offline war. Listener VOR dem Senden registrieren (kein Race).
+      const ackPromise = waitForAccountAnchorAck(scanResult.target.deviceId);
       await sendAccountAnchorToNewDevice(scanResult.target);
-      setDeviceCoupleState("sent");
+      const confirmed = await ackPromise;
+      setDeviceCoupleState(confirmed ? "sent" : "unconfirmed");
     } catch (err) {
       console.error("Geräte-Kopplung fehlgeschlagen:", err);
       setDeviceCoupleState("error");
@@ -580,7 +586,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   className="w-full max-w-sm mt-4 space-y-4"
                 >
                   {/* Gerät koppeln (582e) — neues Gerät tritt diesem Konto bei */}
-                  {scanResult.type === "device" && deviceCoupleState !== "sent" && (
+                  {scanResult.type === "device" && deviceCoupleState !== "sent" && deviceCoupleState !== "unconfirmed" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
                         <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-600 to-teal-400 flex items-center justify-center">
@@ -624,6 +630,21 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       </div>
                       <div className="font-bold text-lg text-green-400">{t('qrScreen.deviceCoupled')}</div>
                       <div className="text-sm text-gray-400">{t('qrScreen.deviceCoupledDesc')}</div>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
+                        {t('qrScreen.scanAnother')}
+                      </Button>
+                    </div>
+                  )}
+
+                  {/* 582i: Anker abgeschickt, aber das neue Gerät hat sich nicht
+                      gemeldet — vermutlich offline. KEIN falscher Erfolg. */}
+                  {scanResult.type === "device" && deviceCoupleState === "unconfirmed" && (
+                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-amber-500/20 flex items-center justify-center mx-auto">
+                        <Smartphone size={28} className="text-amber-400" aria-hidden="true" />
+                      </div>
+                      <div className="font-bold text-lg text-amber-400" role="status">{t('qrScreen.deviceCoupleUnconfirmed')}</div>
+                      <div className="text-sm text-gray-400">{t('qrScreen.deviceCoupleUnconfirmedDesc')}</div>
                       <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
                         {t('qrScreen.scanAnother')}
                       </Button>

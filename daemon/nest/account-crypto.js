@@ -161,6 +161,9 @@ export async function encryptAccountAnchorForTest(recipientDeviceId, recipientPu
 }
 
 export const DEVICE_ADD_ANCHOR_TYPE = 'device_add_anchor';
+// 582i: Empfangs-Bestätigung des neuen Geräts an das scannende Gerät — spiegelt
+// DEVICE_ADD_ACK_TYPE in src/app/lib/device-pairing.ts.
+export const DEVICE_ADD_ACK_TYPE = 'device_add_anchor_ack';
 
 // ── Kompakter Geräte-Koppel-Code (Aufgabe 580 / einheitliches Kennzeichen 582c) ─
 // Spiegelt src/app/lib/device-pairing.ts: statt des verbose JWK-JSON steht im

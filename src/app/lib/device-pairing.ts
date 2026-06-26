@@ -59,6 +59,13 @@ export const DEVICE_ADD_ANCHOR_TYPE = "device_add_anchor";
 /** CustomEvent, das der Inbox-Listener beim Empfang feuert (Onboarding hört zu). */
 export const DEVICE_ADD_ANCHOR_EVENT = "aregoland-device-add-anchor";
 
+/** Inbox-Relay-Nachrichtentyp für die Empfangs-Bestätigung des neuen Geräts an
+ *  das scannende Gerät (582i — „Anker ist angekommen und Kopplung vollzogen"). */
+export const DEVICE_ADD_ACK_TYPE = "device_add_anchor_ack";
+/** CustomEvent, das der Inbox-Listener beim Empfang der Bestätigung feuert (das
+ *  scannende Gerät hört zu, um echten Erfolg statt nur „abgeschickt" zu zeigen). */
+export const DEVICE_ADD_ACK_EVENT = "aregoland-device-add-anchor-ack";
+
 /** Öffentliche Identität, die im QR des neuen Geräts steckt. */
 export interface DeviceAddQr {
   deviceId: string;
@@ -242,6 +249,59 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
     type: DEVICE_ADD_ANCHOR_TYPE,
     sealed,
     from: self.deviceId,
+  });
+}
+
+/**
+ * Neues Gerät: bestätigt dem scannenden Gerät, dass der Account-Anker ankam UND
+ * die Kopplung lokal vollzogen ist (582i). Reiner Live-Relay an dessen Inbox —
+ * der Server puffert nichts, sieht nur die Geräte-IDs (kein Inhalt). `scannerId`
+ * ist das `from` aus der Anker-Nachricht (die ID des scannenden Geräts).
+ *
+ * Hintergrund: Der Anker-Versand selbst ist best-effort (kein Zustell-Beleg). Ohne
+ * diese Rückmeldung würde das scannende Gerät „Gerät gekoppelt" zeigen, obwohl das
+ * neue Gerät offline war und nichts empfangen hat. Erst diese Bestätigung belegt
+ * den echten Empfang.
+ */
+export function sendAccountAnchorAck(scannerId: string): void {
+  const self = loadIdentity();
+  if (!self || !scannerId) return;
+  relayToInbox(scannerId, {
+    type: DEVICE_ADD_ACK_TYPE,
+    from: self.deviceId,
+  });
+}
+
+/**
+ * Scannendes Gerät: wartet auf die Empfangs-Bestätigung des erwarteten Zielgeräts
+ * (582i). Der Inbox-Listener reicht eingehende Bestätigungen als
+ * `DEVICE_ADD_ACK_EVENT` weiter. Liefert `true`, wenn die Bestätigung des
+ * erwarteten Geräts innerhalb von `timeoutMs` eintrifft, sonst `false` (das Ziel
+ * war vermutlich offline — der Live-Relay puffert nicht, also kam nichts an).
+ */
+export function waitForAccountAnchorAck(
+  targetDeviceId: string,
+  timeoutMs = 20000,
+): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  const expected = deviceIdHex(targetDeviceId);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener(DEVICE_ADD_ACK_EVENT, handler);
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const handler = (e: Event) => {
+      const from = (e as CustomEvent).detail?.from;
+      if (typeof from === "string" && expected && deviceIdHex(from) === expected) {
+        finish(true);
+      }
+    };
+    window.addEventListener(DEVICE_ADD_ACK_EVENT, handler);
+    const timer = setTimeout(() => finish(false), timeoutMs);
   });
 }
 
