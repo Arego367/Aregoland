@@ -38,13 +38,16 @@ import { broadcastCloudFileAdded } from '@/app/lib/cloud-file-sync';
 import { saveFolderModeOverride } from '@/app/lib/cloud-folder-mode';
 import {
   addPhotoBatchListener,
-  enablePhotoBackup as bridgeEnable,
-  disablePhotoBackup as bridgeDisable,
   hasMediaPermissions,
   isPhotoBackupAvailable,
   readMediaItemBytes,
   type PhotoBackupItem,
 } from '@/app/lib/native/photo-backup-bridge';
+// 577s: Der MediaStore-Observer wird mit der Nest-Auto-Aufnahme geteilt — darum
+// über den Zähl-Koordinator ein-/ausschalten, nicht mehr direkt.
+import { acquireMediaObserver, releaseMediaObserver } from '@/app/lib/native/media-observer-coordinator';
+
+const PHOTO_BACKUP_OBSERVER_OWNER = 'cloud-backup';
 
 export const AUFNAHMEN_FOLDER_NAME = 'Aufnahmen';
 
@@ -274,12 +277,11 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
   // async (497ap) — darum in einer eigenen async-Sequenz, ohne die synchrone
   // Cleanup-Rückgabe von initPhotoBackupManager zu blockieren.
   if (isPhotoBackupEnabledPref(identity.deviceId)) {
-    void (async () => {
-      if (await hasMediaPermissions()) await bridgeEnable(false);
-      // Hat Pref aber keine Permission: der Settings-Toggle ist sichtbar und
-      // erklärt das. Beim nächsten Settings-Besuch oder Permission-Result-Event
-      // wird automatisch erneut versucht.
-    })();
+    // acquireMediaObserver prüft die Berechtigung selbst und schaltet den
+    // (geteilten) Observer nur bei erteilter Berechtigung ein. Hat Pref aber
+    // keine Permission: der Settings-Toggle ist sichtbar und erklärt das; beim
+    // nächsten Settings-Besuch oder Permission-Result-Event wird erneut versucht.
+    void acquireMediaObserver(PHOTO_BACKUP_OBSERVER_OWNER);
   }
 
   const unlisten = addPhotoBatchListener((batch) => {
@@ -301,7 +303,9 @@ export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boo
   setPhotoBackupEnabledPref(identity.deviceId, enabled);
   if (!isPhotoBackupAvailable()) return { ok: true };
   if (!enabled) {
-    return await bridgeDisable();
+    // Nur freigeben — der Observer läuft weiter, wenn die Nest-Auto-Aufnahme
+    // ihn noch belegt (geteilter Observer, 577s).
+    return await releaseMediaObserver(PHOTO_BACKUP_OBSERVER_OWNER);
   }
   if (!(await hasMediaPermissions())) {
     return { ok: false, error: 'no_media_permission' };
@@ -311,7 +315,7 @@ export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boo
   try { await ensureAufnahmenFolder(identity); } catch (err) {
     console.warn('[photo-backup] ensureAufnahmenFolder failed', err);
   }
-  return await bridgeEnable(false);
+  return await acquireMediaObserver(PHOTO_BACKUP_OBSERVER_OWNER);
 }
 
 /** Für Tests/Diagnose: aktuelle Queue-Länge (in Erinnerung + Retry-Persist). */

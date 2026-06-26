@@ -19,7 +19,8 @@
  * `StatusCard`.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent } from "react";
 import {
   Image as ImageIcon, Video, FileText, Users, CalendarDays,
   Layers, Smartphone, Send, CircleCheck, Clock, TriangleAlert,
@@ -31,6 +32,9 @@ import { isTauri } from "@/app/lib/tauri-bridge";
 import {
   NEST_AREAS, isByteArea, type NestArea, type NestPlacement,
 } from "@/app/lib/nest/nest-types";
+import {
+  isNestAutoCapture, setNestAutoCapture, type NestCaptureArea,
+} from "@/app/lib/nest/nest-capture-settings";
 import {
   getNestPlacements, setOwnPlacement, NEST_PLACEMENTS_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-placement-sync";
@@ -44,6 +48,7 @@ import StatusCard, { type StatusTone } from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import Button from "../Button";
 import ActionRow from "../ActionRow";
+import SettingRow from "../SettingRow";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -242,6 +247,92 @@ function NestStorageDevicesCard({ t }: { t: TFn }) {
   );
 }
 
+/** Datei-Auswahl-Filter je Byte-Bereich für den bewussten Weg „In mein Nest legen". */
+const CAPTURE_ACCEPT: Record<NestCaptureArea, string> = {
+  photos: "image/*",
+  videos: "video/*",
+  documents: "*/*",
+};
+
+/**
+ * Auto-Aufnahme-Schalter + bewusster Weg „In mein Nest legen" für einen
+ * Byte-Bereich (577s). Der Schalter (an = neue Sachen wandern von selbst rein)
+ * sitzt direkt unter der Drei-Wege-Wahl; darunter der bewusste Weg, mit dem der
+ * Nutzer jederzeit selbst Dateien hineinlegt (vor allem bei AUS). Beides nur
+ * nativ — die Byte-Bereiche gibt es nur in der App.
+ */
+function NestCaptureControls({
+  t, area, areaName, ownDeviceId,
+}: { t: TFn; area: NestCaptureArea; areaName: string; ownDeviceId: string | null }) {
+  const [auto, setAuto] = useState<boolean>(
+    () => (ownDeviceId ? isNestAutoCapture(ownDeviceId, area) : false),
+  );
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const toggle = (next: boolean) => {
+    if (!ownDeviceId) return;
+    setNestAutoCapture(ownDeviceId, area, next);
+    setAuto(next);
+  };
+
+  const onPick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = ""; // gleiche Datei erneut wählbar
+    if (!files.length) return;
+    setBusy(true);
+    try {
+      const transport = getNestByteTransport();
+      for (const file of files) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        // `area` ist explizit gesetzt — der MIME dient nur als Metadatum;
+        // fehlt er, neutral „octet-stream".
+        await transport.offerObject({
+          name: file.name,
+          mime: file.type || "application/octet-stream",
+          bytes,
+          area,
+        });
+      }
+    } catch (err) {
+      console.warn("[nest] manual offerObject failed", err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <SettingRow
+        title={t("settings.nestAutoCaptureTitle")}
+        description={t(`settings.nestAutoCaptureDesc_${area}`)}
+        checked={auto}
+        onChange={toggle}
+      />
+      <div className="rounded-xl border border-line overflow-hidden">
+        <ActionRow
+          title={t("settings.nestManualTitle")}
+          subtitle={t(`settings.nestManualHint_${area}`)}
+          actionLabel={busy ? t("settings.nestManualBusy") : t("settings.nestManualButton")}
+          actionAriaLabel={t("settings.nestManualButtonAria", { area: areaName })}
+          onAction={() => inputRef.current?.click()}
+          disabled={busy}
+        />
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={CAPTURE_ACCEPT[area]}
+        multiple
+        className="hidden"
+        onChange={onPick}
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+    </div>
+  );
+}
+
 export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDevice[] }) {
   // Browser-Grenze (577k, Punkt 4): die Byte-Bereiche (Fotos/Videos/Dokumente)
   // gibt es NUR in der nativen App, NICHT im Browser (Tracker-Risiko bei
@@ -345,6 +436,12 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
                     { value: "not-this", label: t("settings.nestOptNotThis"), description: t("settings.nestOptNotThisDesc"), icon: <Send size={18} aria-hidden="true" /> },
                   ]}
                 />
+                {/* Auto-Aufnahme-Schalter + bewusster Weg „In mein Nest legen"
+                    (577s) — nur für die Byte-Bereiche (Fotos/Videos/Dokumente),
+                    die es ohnehin nur nativ gibt. */}
+                {native && isByteArea(area) && (
+                  <NestCaptureControls t={t} area={area} areaName={name} ownDeviceId={ownDeviceId} />
+                )}
               </div>
             </CollapsibleSection>
           );

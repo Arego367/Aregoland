@@ -103,6 +103,7 @@ import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
 import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
+import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
 import { flushNativeColdStartCalls, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import {
@@ -714,6 +715,15 @@ export default function App() {
   useEffect(() => {
     if (!identity) return;
     const cleanup = initPhotoBackupManager(identity);
+    return () => cleanup();
+  }, [identity?.deviceId]);
+
+  // 577s: Nest-Auto-Aufnahme binden (No-Op im Browser). Steht ein Byte-Bereich
+  // (Fotos/Videos) auf „automatisch ins Nest aufnehmen", schiebt der Manager neue
+  // Galerie-Aufnahmen über denselben MediaStore-Observer direkt P2P ins Nest.
+  useEffect(() => {
+    if (!identity) return;
+    const cleanup = initNestCaptureManager(identity.deviceId);
     return () => cleanup();
   }, [identity?.deviceId]);
 
