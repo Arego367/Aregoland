@@ -85,6 +85,7 @@ export {
   hasGroupForSpace,
   getLocalEpoch,
   getLocalKeyPackage,
+  MLS_GROUPS_CHANGED_EVENT,
   type BootstrapResult,
 } from './group-manager';
 

@@ -38,6 +38,23 @@ function groupIdBytes(spaceId: string): Uint8Array {
   return new TextEncoder().encode(`aregoland-space:${spaceId}`);
 }
 
+/** 596: Signalisiert, dass ein NEUER lokaler MLS-Group-State entstanden ist
+ *  (Bootstrap oder Join). Der Commit-Empfänger-Hook (use-mls-commit-receiver)
+ *  hört darauf und schaltet sofort den `space-mls:`-Subscriber für den frischen
+ *  Raum auf — sonst klaffte zwischen Join und dem nächsten Reeval-Tick ein
+ *  Fenster, in dem ein Folge-Commit verpasst würde. Best-effort: ohne window
+ *  (Worker/SSR) fällt der Hook auf seinen periodischen Tick zurück. */
+export const MLS_GROUPS_CHANGED_EVENT = 'aregoland-mls-groups-changed';
+function notifyGroupsChanged(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(MLS_GROUPS_CHANGED_EVENT));
+    }
+  } catch {
+    /* kein window — Hook nutzt den 30s-Tick */
+  }
+}
+
 async function persistState(args: {
   spaceId: string;
   registrationId: number;
@@ -171,6 +188,7 @@ export async function bootstrapGroup(args: {
   // 381: Falls das Bootstrap-KP aus dem Handshake-Pool stammte, ist seine private
   // Hälfte nun verbraucht — Pool nachfüllen (idempotent, no-op wenn schon voll).
   void replenishHandshakeKeyPackages(args.myDeviceId).catch(() => { /* best effort */ });
+  notifyGroupsChanged();
   return { state, encodedKeyPackage: args.encodedKeyPackage };
 }
 
@@ -222,6 +240,7 @@ export async function joinFromWelcome(args: {
   // 381: Der Beitritt hat eine private Hälfte verbraucht — Handshake-Pool
   // nachfüllen, damit dieses Gerät noch weiteren MLS-Gruppen beitreten kann.
   void replenishHandshakeKeyPackages(args.myDeviceId).catch(() => { /* best effort */ });
+  notifyGroupsChanged();
   return { state, encodedKeyPackage: args.ownKeyPackage };
 }
 

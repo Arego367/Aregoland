@@ -136,6 +136,7 @@ import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
+import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
@@ -319,6 +320,12 @@ export default function App() {
   // sobald es sich ändert.
   useProfileBroadcast(manager, identity?.deviceId);
   useDeviceRosterBroadcast(manager, identity?.deviceId);
+
+  // 596: MLS-Commit-Empfang. Hält pro lokal gehaltenem MLS-Group-State einen
+  // Dauer-Subscriber auf `space-mls:<spaceId>` offen und wendet fremde Commits
+  // (Add/Remove) via applyIncomingCommit an, damit alle Mitglieder eines
+  // MLS-Großraums auf die neue Epoch mitziehen — nicht nur der Gründer.
+  useMlsCommitReceiver(identity);
 
   // ── Verbindungen starten wenn Identität da ────────────────────────────────
   useEffect(() => {
