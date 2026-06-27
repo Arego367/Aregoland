@@ -33,8 +33,14 @@ export interface ChildNotifSettings {
   calls: boolean;
   sounds: boolean;
 }
+// 585w: Verwalter-Ansicht (FamilyTab) zeigt diesen Default, solange der Verwalter
+// noch keine Benachrichtigungs-Einstellung ans Kind gesendet hat. push=false
+// spiegelt den echten Kind-Default (defaultPushEnabled() in notif-settings.ts ->
+// !isChildAccount() = false fürs Kind, EU-Leitlinie C/2025/5519 6.3.1.8 / DSA
+// Art. 28: Kinder-Push default AUS). Auf dem Verwalter-Gerät selbst greift
+// defaultPushEnabled() nicht (der Verwalter ist kein Kind-Konto), darum hier fest.
 export const DEFAULT_CHILD_NOTIF: ChildNotifSettings = {
-  push: true,
+  push: false,
   messages: true,
   calls: true,
   sounds: true,
