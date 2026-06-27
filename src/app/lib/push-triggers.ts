@@ -12,6 +12,7 @@
  */
 
 import { isChildAccount } from "@/app/lib/child-lock";
+import { defaultPushEnabled } from "@/app/lib/notif-settings";
 
 export type PushTriggerKey =
   | "task_member_done"
@@ -90,12 +91,12 @@ interface MasterPushSettings {
 }
 
 function readMasterPush(): MasterPushSettings {
-  if (typeof localStorage === "undefined") return { push: true, sounds: true };
+  if (typeof localStorage === "undefined") return { push: defaultPushEnabled(), sounds: true };
   try {
     const s = JSON.parse(localStorage.getItem(NOTIF_KEY) ?? "{}") as Partial<MasterPushSettings>;
-    return { push: s.push ?? true, sounds: s.sounds ?? true };
+    return { push: s.push ?? defaultPushEnabled(), sounds: s.sounds ?? true };
   } catch {
-    return { push: true, sounds: true };
+    return { push: defaultPushEnabled(), sounds: true };
   }
 }
 

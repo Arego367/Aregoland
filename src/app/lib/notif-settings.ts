@@ -17,6 +17,7 @@
  */
 
 import { nativeSetNotifPrefs } from "@/app/lib/native/bridge";
+import { isChildAccount } from "@/app/lib/child-lock";
 
 export interface NotifSettings {
   /** Master: ohne Push gar keine Benachrichtigungen (auch nicht nativ). */
@@ -38,12 +39,32 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
   sounds: true,
 };
 
+/**
+ * Kontoabhängiger Master-Push-Default (EU-Leitlinie C/2025/5519, 6.3.1.8 — DSA
+ * Art. 28): Erwachsene starten mit Push AN, Kind-Konten mit Push AUS. Minderjährige
+ * bekommen Benachrichtigungen erst, wenn der Verwalter sie bewusst einschaltet.
+ *
+ * EINZIGE Default-Quelle für den `push`-Wert eines noch unkonfigurierten Kontos —
+ * alle Push-Reader (readMasterPush in push-triggers.ts, isMasterPushOn in
+ * web-push.ts + reminder-sync.ts, onNotifChanged in use-push-routing.ts,
+ * readNotifSettings in app-helpers.ts) leiten ihren Default hierüber ab, statt
+ * eigenständig `?? true` zu schreiben. Ein gespeicherter Wert überschreibt den
+ * Default (der Verwalter/das Kind hat den Schalter dann bewusst gesetzt).
+ */
+export function defaultPushEnabled(): boolean {
+  return !isChildAccount();
+}
+
 export function loadNotifSettings(): NotifSettings {
-  if (typeof localStorage === "undefined") return { ...NOTIF_SETTINGS_DEFAULTS };
+  if (typeof localStorage === "undefined") return { ...NOTIF_SETTINGS_DEFAULTS, push: defaultPushEnabled() };
   try {
-    return { ...NOTIF_SETTINGS_DEFAULTS, ...JSON.parse(localStorage.getItem(NOTIF_SETTINGS_KEY) ?? "{}") };
+    return {
+      ...NOTIF_SETTINGS_DEFAULTS,
+      push: defaultPushEnabled(),
+      ...JSON.parse(localStorage.getItem(NOTIF_SETTINGS_KEY) ?? "{}"),
+    };
   } catch {
-    return { ...NOTIF_SETTINGS_DEFAULTS };
+    return { ...NOTIF_SETTINGS_DEFAULTS, push: defaultPushEnabled() };
   }
 }
 

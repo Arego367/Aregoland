@@ -17,6 +17,7 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { defaultPushEnabled } from '@/app/lib/notif-settings';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
@@ -46,9 +47,9 @@ interface StoredReminder {
 /** Master-Push-Schalter aus den Benachrichtigungs-Einstellungen (Default an). */
 function isMasterPushOn(): boolean {
   try {
-    return JSON.parse(localStorage.getItem(NOTIF_KEY) ?? '{}').push ?? true;
+    return JSON.parse(localStorage.getItem(NOTIF_KEY) ?? '{}').push ?? defaultPushEnabled();
   } catch {
-    return true;
+    return defaultPushEnabled();
   }
 }
 

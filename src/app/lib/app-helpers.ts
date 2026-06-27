@@ -13,18 +13,19 @@ import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import i18n from "@/i18n/i18n";
+import { defaultPushEnabled } from "@/app/lib/notif-settings";
 
 export function readNotifSettings() {
   try {
     return {
-      push: true,
+      push: defaultPushEnabled(),
       messages: true,
       calls: true,
       sounds: true,
       ...JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}'),
     };
   } catch {
-    return { push: true, messages: true, calls: true, sounds: true };
+    return { push: defaultPushEnabled(), messages: true, calls: true, sounds: true };
   }
 }
 

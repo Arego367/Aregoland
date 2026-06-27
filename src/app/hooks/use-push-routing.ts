@@ -5,7 +5,7 @@ import { syncWeatherWidgetOnce } from "@/app/lib/weather";
 import { ensureWebPushSubscription, disableWebPushSubscription } from "@/app/lib/web-push";
 import { syncReminderSchedule } from "@/app/lib/reminder-sync";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
-import { syncNotifSettingsToBackground } from "@/app/lib/notif-settings";
+import { syncNotifSettingsToBackground, defaultPushEnabled } from "@/app/lib/notif-settings";
 
 /**
  * Native shell push integration:
@@ -76,8 +76,8 @@ export function usePushRouting(opts: {
     };
 
     const onNotifChanged = () => {
-      let masterOn = true;
-      try { masterOn = (JSON.parse(localStorage.getItem("aregoland_notifications") ?? "{}").push ?? true); } catch { /* default an */ }
+      let masterOn = defaultPushEnabled();
+      try { masterOn = (JSON.parse(localStorage.getItem("aregoland_notifications") ?? "{}").push ?? defaultPushEnabled()); } catch { /* kontoabhängiger Default */ }
       if (masterOn) void ensureWebPushSubscription(deviceId, signingKey);
       else void disableWebPushSubscription(deviceId, signingKey);
       scheduleSync(); // Toggle wirkt auf den Server-Schedule (aus → leerer Satz)

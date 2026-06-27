@@ -13,6 +13,7 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { defaultPushEnabled } from '@/app/lib/notif-settings';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
@@ -34,9 +35,9 @@ export function isWebPushSupported(): boolean {
 function isMasterPushOn(): boolean {
   try {
     const s = JSON.parse(localStorage.getItem(NOTIF_KEY) ?? '{}');
-    return s.push ?? true;
+    return s.push ?? defaultPushEnabled();
   } catch {
-    return true;
+    return defaultPushEnabled();
   }
 }
 

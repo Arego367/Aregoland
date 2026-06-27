@@ -93,7 +93,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   };
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;

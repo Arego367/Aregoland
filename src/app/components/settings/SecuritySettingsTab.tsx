@@ -29,6 +29,7 @@ import {
  * selbst (`SecurityGateScreen`).
  */
 interface SecuritySettingsTabProps {
+  t: (key: string, opts?: Record<string, unknown>) => string;
   onBack: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
@@ -38,6 +39,7 @@ interface SecuritySettingsTabProps {
 }
 
 export default function SecuritySettingsTab({
+  t,
   onBack,
   onOpenProfile,
   onOpenQRCode,
@@ -64,55 +66,47 @@ export default function SecuritySettingsTab({
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
-        title="Sicherheit"
+        title={t('settings.securityLockTitle')}
         onBack={onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: "Einstellungen durchsuchen" }}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
 
           <NoticeBox tone="info" icon={<ShieldAlert size={16} aria-hidden="true" />}>
-            Zusätzliche Schlösser für den Fall, dass dein Gerät verloren geht oder
-            gestohlen wird. Alle freiwillig — schalte ein, was du willst. Nichts
-            davon verlässt dein Gerät.
+            {t('settings.securityLockIntro')}
           </NoticeBox>
 
           {hardwareBacked ? (
             <NoticeBox tone="accent" icon={<Smartphone size={16} aria-hidden="true" />}>
-              Auf diesem Handy ist dein Schlüssel im Sicherheits-Chip verwahrt —
-              ohne Entsperren des Geräts ist er nicht nutzbar. Echter Schutz.
+              {t('settings.securityLockHardwareBacked')}
             </NoticeBox>
           ) : (
             <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
-              Auf Computer und im Browser liegt dein Schlüssel als Software vor —
-              diese Schalter schützen hier nur gegen Gelegenheits-Diebe, nicht
-              gegen einen technisch versierten Angreifer. Echten Hardware-Schutz
-              gibt es nur in der Handy-App.
+              {t('settings.securityLockSoftwareOnly')}
             </NoticeBox>
           )}
 
           {/* Schalter 1 — kein Internet → App gesperrt. */}
           <CollapsibleSection
             variant="card"
-            title="Kein Internet → App gesperrt"
+            title={t('settings.securityLockOfflineTitle')}
             leading={<SectionTile icon={WifiOff} tone="cyan" />}
             isOpen={openSection === "offline"}
             onToggle={() => toggleSection("offline")}
           >
             <div className="p-3 space-y-3">
               <p className="text-xs text-fg-muted">
-                Solange dein Gerät keine Verbindung zu Aregoland hat, bleibt die App
-                gesperrt. Sobald du wieder online bist, öffnet sie sich von selbst —
-                du musst nichts eingeben.
+                {t('settings.securityLockOfflineDesc')}
               </p>
               <SettingRow
-                title="Bei fehlendem Internet sperren"
-                description="Geprüft wird die echte Erreichbarkeit unseres Servers, nicht nur ob WLAN verbunden ist."
+                title={t('settings.securityLockOfflineRow')}
+                description={t('settings.securityLockOfflineRowDesc')}
                 checked={settings.offlineLockEnabled}
                 onChange={(next) => update({ ...settings, offlineLockEnabled: next })}
               />
@@ -122,32 +116,29 @@ export default function SecuritySettingsTab({
           {/* Schalter 2 — letzter Kontakt zu lange her → App gesperrt. */}
           <CollapsibleSection
             variant="card"
-            title="Lange ohne Verbindung → App gesperrt"
+            title={t('settings.securityLockLastContactTitle')}
             leading={<SectionTile icon={Clock} tone="amber" />}
             isOpen={openSection === "lastContact"}
             onToggle={() => toggleSection("lastContact")}
           >
             <div className="p-3 space-y-3">
               <p className="text-xs text-fg-muted">
-                Hatte dein Gerät länger als die eingestellte Zeit keinen Kontakt zu
-                Aregoland, sperrt sich die App. Das schützt, falls dein Gerät
-                verloren geht und einfach offline weiterläuft. Sobald wieder Kontakt
-                besteht, öffnet sie sich von selbst — du musst nichts eingeben.
+                {t('settings.securityLockLastContactDesc')}
               </p>
               <SettingRow
-                title="Nach langer Verbindungspause sperren"
-                description="Gezählt wird der letzte gültige Kontakt zum Server — ganz ohne zusätzliche Abfrage, nur lokal."
+                title={t('settings.securityLockLastContactRow')}
+                description={t('settings.securityLockLastContactRowDesc')}
                 checked={settings.lastContactLockEnabled}
                 onChange={(next) => update({ ...settings, lastContactLockEnabled: next })}
               />
               {settings.lastContactLockEnabled && (
                 <div className="ps-1">
                   <label className="block text-xs text-fg-muted mb-1" htmlFor="securityLastContact">
-                    Erlaubte Zeit ohne Verbindung
+                    {t('settings.securityLockLastContactWindowLabel')}
                   </label>
                   <DurationInput
                     id="securityLastContact"
-                    ariaLabel="Erlaubte Zeit ohne Verbindung bis zur Sperre"
+                    ariaLabel={t('settings.securityLockLastContactWindowAria')}
                     valueMs={settings.lastContactWindowMs}
                     onChange={(ms) => update({ ...settings, lastContactWindowMs: ms })}
                   />
@@ -159,34 +150,27 @@ export default function SecuritySettingsTab({
           {/* Schalter 4 — Selbstlöschung bei Verlust (signiertes Entkopplungs-Signal). */}
           <CollapsibleSection
             variant="card"
-            title="Bei Verlust selbst löschen"
+            title={t('settings.securityLockSelfDestructTitle')}
             leading={<SectionTile icon={Trash2} tone="pink" />}
             isOpen={openSection === "selfDestruct"}
             onToggle={() => toggleSection("selfDestruct")}
           >
             <div className="p-3 space-y-3">
               <p className="text-xs text-fg-muted">
-                Geht dieses Gerät verloren oder wird gestohlen, kannst du es von
-                einem deiner anderen Geräte aus als verloren melden oder ablösen.
-                Mit diesem Schalter löscht sich dieses Gerät dann beim nächsten
-                Verbindungsaufbau selbst — alle Konto-Daten sind weg.
+                {t('settings.securityLockSelfDestructDesc')}
               </p>
               <SettingRow
-                title="Selbstlöschung erlauben"
-                description="Nur auf ein echtes, signiertes Lösch-Signal von einem deiner anderen Geräte. Ein ausgefallener oder fremder Server kann das NICHT auslösen."
+                title={t('settings.securityLockSelfDestructRow')}
+                description={t('settings.securityLockSelfDestructRowDesc')}
                 checked={settings.selfDestructEnabled}
                 onChange={(next) => update({ ...settings, selfDestructEnabled: next })}
               />
               <NoticeBox tone="info" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                Das Melden „Gerät verloren" machst du in der Wolke unter „Geräte &
-                Sicherung". Diese Selbstlöschung greift nur, wenn du sie hier auf
-                dem betroffenen Gerät vorher eingeschaltet hast.
+                {t('settings.securityLockSelfDestructNotice')}
               </NoticeBox>
               {settings.selfDestructEnabled && (
                 <NoticeBox tone="warning" icon={<ShieldAlert size={16} aria-hidden="true" />}>
-                  Achtung: Wird dieses Gerät von einem anderen Gerät abgelöst oder
-                  als verloren gemeldet, löscht es sich endgültig. Das lässt sich
-                  danach nicht rückgängig machen.
+                  {t('settings.securityLockSelfDestructWarning')}
                 </NoticeBox>
               )}
             </div>
