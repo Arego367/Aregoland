@@ -71,6 +71,23 @@ export interface NestDeviceEndpoint {
   url: string;
 }
 
+/** Einstellungs-Stand eines Nest-Speicher-Geräts (588b, GET/PUT /nest/settings). */
+export interface NestSettings {
+  ok: boolean;
+  /** Geräte-ID des Nests (zum Verknüpfen mit dem Konto-Roster). */
+  deviceId: string | null;
+  /** Geräte-Name (Default „Nest (<hostname>)", bis in der App gesetzt). */
+  deviceName: string;
+  /** Roh eingetipptes Speicher-Limit (z.B. „500 GB"); leer = kein Limit. */
+  storageLimitRaw: string;
+  /** Eingetipptes Limit in Bytes oder null (= freier Platz der Platte). */
+  limitBytes: number | null;
+  /** Physische Auslastung (Bytes). */
+  usedBytes: number;
+  /** Freier Platz der Platte (Bytes) oder null. */
+  diskFreeBytes: number | null;
+}
+
 /** Ergebnis einer Verteilung (für Aufrufer/Tests — kein UI-Lärm). */
 export interface NestOfferResult {
   hash: string;
@@ -510,6 +527,82 @@ class NestByteTransport {
 
   setEndpoints(endpoints: NestDeviceEndpoint[]): void {
     try { localStorage.setItem(ENDPOINTS_KEY, JSON.stringify(endpoints)); } catch { /* Quota */ }
+  }
+
+  /** Bindet die Geräte-ID an eine Endpunkt-Adresse (nach GET /nest/settings).
+   *  Erst mit bekannter Geräte-ID lädt der Byte-Transport an dieses Speicher-Gerät
+   *  (distribute prüft `ep.deviceId ∈ targets`). Persistiert nur bei Änderung. */
+  private bindEndpointDeviceId(url: string, deviceId: string): void {
+    const list = this.getEndpoints();
+    let changed = false;
+    const next = list.map((e) => {
+      if (e.url === url && e.deviceId !== deviceId) { changed = true; return { ...e, deviceId }; }
+      return e;
+    });
+    if (changed) this.setEndpoints(next);
+  }
+
+  // ── App-Einstellungen des Nests (588b) ───────────────────────────────────────
+  // Geräte-Name + Speicher-Limit werden in der App gesetzt und über DENSELBEN
+  // gekoppelten Kanal (Bearer-Token aus dem EUDI-Hash, verschlüsselter Body) ans
+  // Nest geschickt — kein Server im Pfad. Material wird bei Bedarf abgeleitet,
+  // damit die Einstellungs-UI auch ohne laufenden Byte-Transport funktioniert.
+
+  private async ensureMaterial(): Promise<NestByteMaterial | null> {
+    if (this.material) return this.material;
+    const eudi = getEudiHash();
+    if (!eudi) return null;
+    this.material = await deriveNestByteMaterial(eudi);
+    return this.material;
+  }
+
+  /** Liest den aktuellen Einstellungs-Stand eines Nest-Speicher-Geräts
+   *  (GET /nest/settings). null, wenn nicht erreichbar/kein Konto. Bindet
+   *  nebenbei die Geräte-ID an die Adresse (für den Byte-Transport). */
+  async fetchNestSettings(url: string): Promise<NestSettings | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const res = await fetch(url.replace(/\/+$/, "") + "/nest/settings", {
+        headers: { "Authorization": `Bearer ${mat.authToken}` },
+      });
+      if (!res.ok) return null;
+      const s = await res.json() as NestSettings;
+      if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
+      return s;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Setzt Geräte-Name und/oder Speicher-Limit eines Nest-Speicher-Geräts
+   *  (PUT /nest/settings, verschlüsselter Body). Gibt den neuen Stand zurück
+   *  oder null bei Fehler/Nicht-erreichbar. */
+  async pushNestSettings(
+    url: string, patch: { deviceName?: string; storageLimitRaw?: string },
+  ): Promise<NestSettings | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipher = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv }, mat.key, new TextEncoder().encode(JSON.stringify(patch)) as BufferSource,
+      );
+      const body = new Uint8Array(12 + cipher.byteLength);
+      body.set(iv, 0);
+      body.set(new Uint8Array(cipher), 12);
+      const res = await fetch(url.replace(/\/+$/, "") + "/nest/settings", {
+        method: "PUT",
+        headers: { "Authorization": `Bearer ${mat.authToken}`, "Content-Type": "application/octet-stream" },
+        body,
+      });
+      if (!res.ok) return null;
+      const s = await res.json() as NestSettings;
+      if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
+      return s;
+    } catch {
+      return null;
+    }
   }
 
   // ── Sicher-Status (klein, kein Lärm — NICHT pro Datei) ───────────────────────

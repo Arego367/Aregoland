@@ -37,7 +37,7 @@ import { runNestPairing } from './account-pairing.js';
 import { createFsStorage } from './fs-storage.js';
 import { createNestStorage } from './nest-storage.js';
 import { startByteServer } from './byte-server.js';
-import { formatBytes } from './storage-quota.js';
+import { formatBytes, parseStorageLimit } from './storage-quota.js';
 import { deriveDeviceIdFromJwk, buildDeviceAddCode } from './account-crypto.js';
 
 const log = (...args) => console.log(...args);
@@ -60,13 +60,21 @@ async function buildBackend(cfg) {
 }
 
 /** Loggt die Auslastung sichtbar und warnt ab 80/90/100 %. */
-function reportQuota(nestStorage, cfg) {
-  const q = nestStorage.quotaStatus();
+async function reportQuota(nestStorage, cfg) {
+  // Ohne eingetipptes Limit ist die Decke der freie Platz der Platte (588b) —
+  // den freien Platz ermitteln, damit der Default-Weg auch ohne Limit warnt.
+  let diskFree = null;
+  try { diskFree = await nestStorage.diskFreeBytes(); } catch { /* egal */ }
+  const q = nestStorage.quotaStatus(diskFree);
   if (!q.hasLimit) {
-    log(`[nest] Auslastung: ${formatBytes(q.used)} (kein Limit gesetzt)`);
+    const frei = diskFree != null ? `, ${formatBytes(diskFree)} frei` : '';
+    log(`[nest] Auslastung: ${formatBytes(q.used)} (kein Limit — nutzt den freien Platz der Platte${frei})`);
     return;
   }
-  const head = `[nest] Auslastung: ${formatBytes(q.used)} / ${cfg.storageLimitRaw || formatBytes(q.limit)} (${q.percent}%)`;
+  const ceiling = nestStorage.limitBytes != null
+    ? (cfg.storageLimitRaw || formatBytes(q.limit))
+    : `${formatBytes(q.limit)} (Platte)`;
+  const head = `[nest] Auslastung: ${formatBytes(q.used)} / ${ceiling} (${q.percent}%)`;
   if (q.level === 'full') log(`${head} — VOLL: keine neuen Daten mehr. Limit erhöhen oder auslagern.`);
   else if (q.level === 'critical') log(`${head} — fast voll (>90%). Limit erhöhen oder in die Wolke auslagern.`);
   else if (q.level === 'warn') log(`${head} — wird eng (>80%).`);
@@ -99,6 +107,24 @@ async function main() {
     log(`[nest] Gekoppelt als ${account.deviceId} (Speicher-Modus, seit ${account.linkedAt}).`);
   }
 
+  // App-Einstellungen (588b): Name + Speicher-Limit kommen aus der App über den
+  // gekoppelten Kanal und liegen persistent im Store — NICHT mehr beim Install.
+  // Beim Start die gespeicherten Werte über die Config-Defaults legen (eine
+  // ausdrücklich gesetzte Umgebungs-Variable hat weiter Vorrang, falls jemand
+  // doch von Hand konfiguriert). Ohne gesetzten Wert bleibt es beim Default:
+  // freier Platz der Platte / Name „Nest (<hostname>)".
+  if (!process.env.NEST_STORAGE_LIMIT) {
+    const storedLimitRaw = store.get('storage_limit_raw');
+    if (storedLimitRaw) {
+      cfg.storageLimitRaw = storedLimitRaw;
+      cfg.storageLimitBytes = parseStorageLimit(storedLimitRaw);
+    }
+  }
+  if (!process.env.NEST_DEVICE_NAME) {
+    const storedName = store.get('device_name');
+    if (storedName) cfg.deviceName = storedName;
+  }
+
   // Pair-Only (Installer): koppeln genügt — den always-on-Lauf übernimmt systemd.
   if (cfg.pairOnly) {
     log('[nest] Kopplung steht. Jetzt den Dienst starten: systemctl enable --now aregoland-nest');
@@ -123,9 +149,9 @@ async function main() {
     if (cfg.storageLimitBytes != null) {
       log(`[nest] Speicher-Limit: ${cfg.storageLimitRaw} (${formatBytes(cfg.storageLimitBytes)}).`);
     } else {
-      log('[nest] Kein Speicher-Limit gesetzt (NEST_STORAGE_LIMIT leer).');
+      log('[nest] Kein Speicher-Limit gesetzt — nutzt den freien Platz der Platte (in der App einstellbar).');
     }
-    reportQuota(nestStorage, cfg);
+    await reportQuota(nestStorage, cfg);
 
     quotaTimer = setInterval(() => reportQuota(nestStorage, cfg), QUOTA_MONITOR_INTERVAL_MS);
     quotaTimer.unref?.();
@@ -141,7 +167,7 @@ async function main() {
   // Fingerabdruck geprüft und via `nestStorage.accept(hash, area, buffer)`
   // inhalts-adressiert abgelegt. Ohne bereites Speicher-Backend bleibt der
   // Empfang aus (das Gerät bleibt gekoppelt + erreichbar).
-  const byteServer = startByteServer({ cfg, nestStorage, eudiHash: account.eudiHash, log });
+  const byteServer = startByteServer({ cfg, nestStorage, eudiHash: account.eudiHash, store, account, log });
   if (!byteServer.server) {
     log('[nest] Bereit (Byte-Empfang aus — Port 0 oder Speicher nicht bereit).');
   }

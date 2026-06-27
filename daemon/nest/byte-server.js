@@ -27,8 +27,11 @@
 import { createServer } from 'http';
 import { createHash } from 'crypto';
 import { deriveNestByteMaterial, tokenMatches, decryptUploadBody } from './nest-byte-crypto.js';
+import { parseStorageLimit } from './storage-quota.js';
 
 const AREAS = new Set(['photos', 'videos', 'documents']);
+/** Höchstgröße eines Einstellungs-Body (verschlüsseltes kleines JSON). */
+const SETTINGS_MAX_BYTES = 64 * 1024;
 
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
@@ -56,10 +59,17 @@ function sendJson(res, status, obj) {
 
 /**
  * Startet den Byte-Empfangs-Server. `nestStorage` ist die Speicher-Schicht
- * (nest-storage.js), `eudiHash` der Konto-Anker dieses Geräts. Gibt einen
- * `{ server, close() }`-Handle zurück. Bei bytePort=0 läuft nichts (aus).
+ * (nest-storage.js), `eudiHash` der Konto-Anker dieses Geräts, `store` der
+ * lokale Konto-Store (Name + Limit persistieren), `account` die Konto-Bindung
+ * (Geräte-ID + Default-Name). Gibt einen `{ server, close() }`-Handle zurück.
+ * Bei bytePort=0 läuft nichts (aus).
+ *
+ * Neben dem Byte-Empfang (`PUT /nest/object`) bietet der Server die
+ * App-Einstellungen des Nests (588b): `GET/PUT /nest/settings` setzen Geräte-Name
+ * und Speicher-Limit aus der App über DENSELBEN gekoppelten Kanal (Bearer-Token
+ * aus dem EUDI-Hash, verschlüsselter Body) — nicht mehr beim Install.
  */
-export function startByteServer({ cfg, nestStorage, eudiHash, log = () => {} }) {
+export function startByteServer({ cfg, nestStorage, eudiHash, store, account, log = () => {} }) {
   if (!cfg.bytePort) {
     log('[nest-byte] HTTP-Endpunkt aus (NEST_BYTE_PORT=0).');
     return { server: null, close() {} };
@@ -71,24 +81,79 @@ export function startByteServer({ cfg, nestStorage, eudiHash, log = () => {} }) 
 
   const { key, authToken } = deriveNestByteMaterial(eudiHash);
 
+  /** Aktueller Einstellungs-Stand für die App (GET + Antwort auf PUT). */
+  async function settingsState() {
+    let diskFreeBytes = null;
+    try { diskFreeBytes = await nestStorage.diskFreeBytes(); } catch { /* egal */ }
+    return {
+      ok: true,
+      deviceId: account?.deviceId ?? null,
+      deviceName: (store?.get('device_name') || account?.deviceName || '').toString(),
+      storageLimitRaw: (store?.get('storage_limit_raw') || '').toString(),
+      limitBytes: nestStorage.limitBytes,
+      usedBytes: nestStorage.usage(),
+      diskFreeBytes,
+    };
+  }
+
   const server = createServer(async (req, res) => {
     try {
       if (req.method === 'GET' && req.url === '/nest/health') {
         sendJson(res, 200, { ok: true });
         return;
       }
+
+      // Auth: Bearer-Token aus dem EUDI-Hash (nur Konto-Geräte) — für alle
+      // Routen außer dem reinen Health-Probe.
+      const auth = req.headers['authorization'] || '';
+      const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+      const authed = tokenMatches(authToken, given);
+
+      // ── App-Einstellungen (588b): Name + Speicher-Limit über den Kanal ──────
+      if (req.url === '/nest/settings') {
+        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (req.method === 'GET') {
+          sendJson(res, 200, await settingsState());
+          return;
+        }
+        if (req.method === 'PUT') {
+          let body;
+          try { body = await readBody(req, SETTINGS_MAX_BYTES); }
+          catch { sendJson(res, 413, { ok: false, error: 'too_large' }); return; }
+          const plain = decryptUploadBody(key, body);
+          if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+          let patch;
+          try { patch = JSON.parse(plain.toString('utf8')); } catch { patch = null; }
+          if (!patch || typeof patch !== 'object') { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+
+          // Geräte-Name (optional): leeren String erlaubt (= zurück zum Default).
+          if (typeof patch.deviceName === 'string' && store) {
+            const name = patch.deviceName.slice(0, 80);
+            store.set('device_name', name);
+            log(`[nest-byte] Geräte-Name aus der App gesetzt: „${name || '(leer → Default)'}".`);
+          }
+          // Speicher-Limit (optional): roher String, leer = kein Limit (freie Platte).
+          if (typeof patch.storageLimitRaw === 'string') {
+            const raw = patch.storageLimitRaw.trim().slice(0, 32);
+            const bytes = parseStorageLimit(raw);
+            if (store) store.set('storage_limit_raw', raw);
+            nestStorage.setLimit(bytes);
+            log(bytes == null
+              ? '[nest-byte] Speicher-Limit aus der App entfernt — nutzt jetzt den freien Platz der Platte.'
+              : `[nest-byte] Speicher-Limit aus der App gesetzt: ${raw}.`);
+          }
+          sendJson(res, 200, await settingsState());
+          return;
+        }
+        sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+        return;
+      }
+
       if (req.method !== 'PUT' || req.url !== '/nest/object') {
         sendJson(res, 404, { ok: false, error: 'not_found' });
         return;
       }
-
-      // Auth: Bearer-Token aus dem EUDI-Hash (nur Konto-Geräte).
-      const auth = req.headers['authorization'] || '';
-      const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-      if (!tokenMatches(authToken, given)) {
-        sendJson(res, 401, { ok: false, error: 'unauthorized' });
-        return;
-      }
+      if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
 
       const area = String(req.headers['x-nest-area'] || '');
       const declaredHash = String(req.headers['x-nest-hash'] || '');
@@ -137,8 +202,8 @@ export function startByteServer({ cfg, nestStorage, eudiHash, log = () => {} }) 
     log(`[nest-byte] HTTP-Server-Fehler: ${err.message}`);
   });
   server.listen(cfg.bytePort, cfg.byteHost, () => {
-    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT /nest/object).`);
-    log('[nest-byte] Diese Adresse trägt der Besitzer in seinen Geräten als Nest-Speicher-Gerät ein.');
+    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT /nest/object, GET/PUT /nest/settings).`);
+    log('[nest-byte] Diese Adresse trägt der Besitzer in der App als Nest-Speicher-Gerät ein — dort stellt er auch Name + Limit ein.');
   });
 
   return {

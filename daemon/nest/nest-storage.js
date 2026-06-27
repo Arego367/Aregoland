@@ -25,6 +25,11 @@
 import { createHash } from 'crypto';
 import { evaluateQuota, quotaAccepts } from './storage-quota.js';
 
+// Sicherheits-Reserve, die der Default-Weg (kein eingetipptes Limit → freier
+// Platz der Platte) frei lässt, damit die Platte nie ganz vollläuft (System
+// braucht Luft, andere Prozesse schreiben mit). 588b.
+const DISK_SAFETY_MARGIN_BYTES = 1024 * 1024 * 1024; // 1 GiB
+
 export function createNestStorage({ backend, store, limitBytes = null, log = () => {} }) {
   // accept() ist check-then-act mit einem await dazwischen (Backend-Write). Damit
   // parallele Aufrufe (Schritt H, Byte-Transport) das Limit nicht gemeinsam
@@ -36,9 +41,24 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
     return run;
   };
 
+  // Das Limit ist zur Laufzeit änderbar (App → gekoppelter Kanal → setLimit, 588b).
+  // null = kein eingetipptes Limit → es gilt der freie Platz der Platte als Decke.
+  let activeLimit = limitBytes;
+  /** Freier Platz der Platte (Bytes) oder null (Backend ohne Platten-Begriff, z.B. S3). */
+  const diskFree = async () => {
+    if (typeof backend.freeBytes !== 'function') return null;
+    try { return await backend.freeBytes(); } catch { return null; }
+  };
+
   return {
     backend,
-    limitBytes,
+    /** Aktuelles eingetipptes Limit (Bytes) oder null (= freier Platz der Platte). */
+    get limitBytes() { return activeLimit; },
+    /** Limit zur Laufzeit setzen (App-Einstellung, 588b). null = kein Limit (freie Platte). */
+    setLimit(bytes) {
+      activeLimit = (bytes == null || !Number.isFinite(Number(bytes)) || Number(bytes) <= 0)
+        ? null : Math.round(Number(bytes));
+    },
 
     /**
      * Nimmt Bytes für einen Bereich an. Ergebnis:
@@ -59,8 +79,18 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
         }
 
         // Neuer Inhalt: Limit prüfen, BEVOR geschrieben wird.
-        if (!quotaAccepts(store.totalUsedBytes(), limitBytes, size)) {
+        // (1) Eingetipptes Limit (falls gesetzt).
+        if (!quotaAccepts(store.totalUsedBytes(), activeLimit, size)) {
           log(`[nest-storage] Limit erreicht — Objekt ${key} (${size} B) abgelehnt`);
+          return { ok: false, key, hash, size, reason: 'quota_exceeded' };
+        }
+        // (2) Freier Platz der Platte — IMMER (auch mit eingetipptem Limit, falls
+        //     dieses größer als die Platte ist) und vor allem als Default-Decke
+        //     ohne eingetipptes Limit (588b: „nutzt den freien Platz der Platte").
+        //     Eine Reserve bleibt frei, damit die Platte nie ganz vollläuft.
+        const free = await diskFree();
+        if (free != null && size > free - DISK_SAFETY_MARGIN_BYTES) {
+          log(`[nest-storage] Platte fast voll (${free} B frei) — Objekt ${key} (${size} B) abgelehnt`);
           return { ok: false, key, hash, size, reason: 'quota_exceeded' };
         }
 
@@ -97,9 +127,27 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
       return store.totalUsedBytes();
     },
 
-    /** Physische Auslastung gegen das Limit + Warn-Stufe (none/ok/warn/critical/full). */
-    quotaStatus() {
-      return evaluateQuota(store.totalUsedBytes(), limitBytes);
+    /**
+     * Physische Auslastung gegen die wirksame Decke + Warn-Stufe
+     * (none/ok/warn/critical/full). Ohne eingetipptes Limit ist die Decke der
+     * freie Platz der Platte (used + frei − Reserve) — so warnt der Default-Weg
+     * auch ohne gesetztes Limit, bevor die Platte voll ist (588b). `freeBytes`
+     * (die Platte) wird übergeben, weil das Ermitteln asynchron ist; null = kein
+     * Platten-Begriff (S3) → reine Limit-Bewertung wie bisher.
+     */
+    quotaStatus(freeBytes = null) {
+      if (activeLimit == null) {
+        if (freeBytes == null) return evaluateQuota(store.totalUsedBytes(), null);
+        const used = store.totalUsedBytes();
+        const diskCeiling = Math.max(used, used + Number(freeBytes) - DISK_SAFETY_MARGIN_BYTES);
+        return evaluateQuota(used, diskCeiling);
+      }
+      return evaluateQuota(store.totalUsedBytes(), activeLimit);
+    },
+
+    /** Freier Platz der Platte (Bytes) oder null — für Anzeige/Default-Decke. */
+    diskFreeBytes() {
+      return diskFree();
     },
 
     usageByArea() {

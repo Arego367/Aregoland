@@ -14,6 +14,7 @@
 import {
   mkdirSync, writeFileSync, readFileSync, existsSync, statSync, rmSync, renameSync,
 } from 'fs';
+import { statfs } from 'fs/promises';
 import { resolve, dirname, join } from 'path';
 import { createHash, randomBytes } from 'crypto';
 
@@ -60,6 +61,21 @@ export function createFsStorage(dataDir, log = () => {}) {
     async deleteBytes(key) {
       const path = shardPath(root, key);
       try { rmSync(path, { force: true }); } catch { /* schon weg */ }
+    },
+    /**
+     * Freier Platz auf der Platte, auf der das Daten-Verzeichnis liegt (Bytes).
+     * Grundlage für den Default „kein Limit = nutzt den freien Platz der Platte"
+     * (588b): ohne eingetipptes Limit nimmt das Nest so viel, wie die Platte noch
+     * frei hat. `bavail` = für nicht-privilegierte Prozesse verfügbare Blöcke
+     * (nicht `bfree`, das die root-Reserve mitzählt). `null`, wenn nicht ermittelbar.
+     */
+    async freeBytes() {
+      try {
+        const s = await statfs(root);
+        return Number(s.bavail) * Number(s.bsize);
+      } catch {
+        return null;
+      }
     },
     async testConnection() {
       try {

@@ -24,10 +24,10 @@ import type { ChangeEvent } from "react";
 import {
   Image as ImageIcon, Video, FileText, Users, CalendarDays,
   Layers, Smartphone, Send, CircleCheck, Clock, TriangleAlert,
-  HardDrive, Plus,
+  HardDrive, Plus, Loader2, Check, Trash2, Save,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { loadIdentity, type LinkedDevice } from "@/app/auth/identity";
+import { loadIdentity, setLinkedDeviceName, type LinkedDevice } from "@/app/auth/identity";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import {
   NEST_AREAS, isByteArea, type NestArea, type NestPlacement,
@@ -39,7 +39,7 @@ import {
   getNestPlacements, setOwnPlacement, NEST_PLACEMENTS_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-placement-sync";
 import { placementFor, holderDeviceIds } from "@/app/lib/nest/nest-distribution";
-import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
+import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings } from "@/app/lib/nest/nest-byte-transport";
 import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
@@ -145,70 +145,238 @@ function normalizeEndpointUrl(raw: string): string | null {
   }
 }
 
+/** Menschen-lesbare Byte-Größe (GB/TB, eine Nachkommastelle) — spiegelt die
+ *  Daemon-Formel (storage-quota.js), reine Anzeige. */
+function formatBytes(bytes: number | null | undefined): string {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return "0 B";
+  if (n >= 1000 ** 4) return `${(n / 1000 ** 4).toFixed(1)} TB`;
+  if (n >= 1000 ** 3) return `${(n / 1000 ** 3).toFixed(1)} GB`;
+  if (n >= 1000 ** 2) return `${(n / 1000 ** 2).toFixed(1)} MB`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)} KB`;
+  return `${Math.round(n)} B`;
+}
+
 /**
- * Nest-Speicher-Gerät — der Besitzer trägt hier die erreichbare Adresse seines
- * immer-an Speicher-Geräts ein (der Nest-Daemon druckt sie beim Start). Erst mit
- * einer eingetragenen Adresse lädt der Byte-Transport (577h) seine Datei-Bytes
- * DIREKT auf das Speicher-Gerät hoch — kein Server im Pfad. Nur nativ sichtbar
- * (Byte-Bereiche gibt es nur in der App). API: `getEndpoints`/`setEndpoints`.
+ * Einstellungs-Karte EINES Nest-Speicher-Geräts (588b). Aufgeklappt: aktueller
+ * Stand (erreichbar? Auslastung, freier Platz), Geräte-Name und Speicher-Limit
+ * zum Setzen — beides geht über den gekoppelten Kanal (PUT /nest/settings) ans
+ * Nest, der Name zusätzlich in den Konto-Roster (`setLinkedDeviceName`), damit
+ * er auch oben in der Geräte-Liste erscheint. Leeres Limit = freier Platz der
+ * Platte (Default). Plus „Adresse entfernen".
  */
-function NestStorageDevicesCard({ t }: { t: TFn }) {
+function NestStorageDeviceCard({
+  t, endpoint, isOpen, onToggle, onRemove,
+}: {
+  t: TFn; endpoint: NestDeviceEndpoint; isOpen: boolean;
+  onToggle: () => void; onRemove: () => void;
+}) {
   const transport = useMemo(() => getNestByteTransport(), []);
-  const [endpoints, setEndpoints] = useState<NestDeviceEndpoint[]>(() => transport.getEndpoints());
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [settings, setSettings] = useState<NestSettings | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const loadedRef = useRef(false);
+  const [name, setName] = useState("");
+  const [limit, setLimit] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const persist = useCallback((next: NestDeviceEndpoint[]) => {
-    transport.setEndpoints(next);
-    setEndpoints(next);
-  }, [transport]);
+  // Bei jedem Aufklappen den Stand vom Gerät holen (GET /nest/settings) — so
+  // zeigt ein zwischenzeitlich wieder erreichbares Gerät auch „erreichbar".
+  // Die Felder nur beim ersten Laden vorbelegen, damit eine laufende Eingabe
+  // nicht überschrieben wird.
+  useEffect(() => {
+    if (!isOpen) return;
+    let alive = true;
+    setLoading(true);
+    transport.fetchNestSettings(endpoint.url).then((s) => {
+      if (!alive) return;
+      setLoading(false);
+      const first = !loadedRef.current;
+      loadedRef.current = true;
+      setLoaded(true);
+      if (s) {
+        setSettings(s);
+        if (first) { setName(s.deviceName); setLimit(s.storageLimitRaw); }
+      } else {
+        setSettings(null);
+      }
+    });
+    return () => { alive = false; };
+  }, [isOpen, transport, endpoint.url]);
 
-  const add = () => {
-    const url = normalizeEndpointUrl(draft);
-    if (!url) { setError(t("settings.nestStorageInvalid")); return; }
-    if (endpoints.some((e) => e.url === url)) { setError(t("settings.nestStorageDuplicate")); return; }
-    persist([...endpoints, { url }]);
-    setDraft("");
+  const reachable = !!settings;
+  const title = settings?.deviceName?.trim() || endpoint.url;
+  const subtitle = !loaded
+    ? endpoint.url
+    : reachable
+      ? t("settings.nestSettingsReachable")
+      : t("settings.nestSettingsUnreachable");
+
+  const save = async () => {
+    setSaving(true);
+    setSaved(false);
     setError(null);
+    const cleanName = name.trim().slice(0, 80);
+    const cleanLimit = limit.trim().slice(0, 32);
+    const res = await transport.pushNestSettings(endpoint.url, {
+      deviceName: cleanName,
+      storageLimitRaw: cleanLimit,
+    });
+    if (!res) {
+      setSaving(false);
+      setError(t("settings.nestSettingsSaveFailed"));
+      return;
+    }
+    setSettings(res);
+    setName(res.deviceName);
+    setLimit(res.storageLimitRaw);
+    // Den wirksamen Namen (Default, falls leer) auch in den Konto-Roster, damit
+    // er oben in der Geräte-Liste erscheint und beide Stellen übereinstimmen.
+    const targetId = res.deviceId || endpoint.deviceId;
+    if (targetId) {
+      try { await setLinkedDeviceName(targetId, res.deviceName); } catch { /* best-effort */ }
+    }
+    setSaving(false);
+    setSaved(true);
   };
 
-  const remove = (url: string) => persist(endpoints.filter((e) => e.url !== url));
-
-  const subtitle = endpoints.length === 0
-    ? t("settings.nestStorageNone")
-    : t("settings.nestStorageCount", { count: endpoints.length });
+  // Auslastungs-Zeile: mit Limit „X von Y", ohne Limit „X — Z frei (freier Platz)".
+  const usageLine = (() => {
+    if (!settings) return "";
+    const used = formatBytes(settings.usedBytes);
+    if (settings.limitBytes != null) {
+      return t("settings.nestSettingsUsageLimit", { used, limit: settings.storageLimitRaw || formatBytes(settings.limitBytes) });
+    }
+    return settings.diskFreeBytes != null
+      ? t("settings.nestSettingsUsageFree", { used, free: formatBytes(settings.diskFreeBytes) })
+      : t("settings.nestSettingsUsageNoLimit", { used });
+  })();
 
   return (
     <CollapsibleSection
       variant="card"
-      title={t("settings.nestStorageCardTitle")}
+      title={title}
       subtitle={subtitle}
       leading={<SectionTile icon={HardDrive} tone="indigo" />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3 space-y-3">
+        {loading ? (
+          <div className="flex items-center gap-2 text-sm text-fg-muted px-1 py-2">
+            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            {t("settings.nestSettingsChecking")}
+          </div>
+        ) : (
+          <StatusCard
+            tone={reachable ? "accent" : "warning"}
+            icon={reachable ? <CircleCheck size={20} aria-hidden="true" /> : <TriangleAlert size={20} aria-hidden="true" />}
+            title={reachable ? t("settings.nestSettingsReachable") : t("settings.nestSettingsUnreachable")}
+            description={reachable ? usageLine : t("settings.nestSettingsUnreachableHint")}
+          />
+        )}
+
+        {/* Geräte-Name */}
+        <div className="space-y-1.5">
+          <label htmlFor={`nest-name-${endpoint.url}`} className="text-xs font-medium text-fg-muted px-1">
+            {t("settings.nestSettingsNameLabel")}
+          </label>
+          <input
+            id={`nest-name-${endpoint.url}`}
+            type="text"
+            value={name}
+            maxLength={80}
+            onChange={(e) => { setName(e.target.value); setSaved(false); }}
+            placeholder={t("settings.nestSettingsNamePlaceholder")}
+            aria-label={t("settings.nestSettingsNameLabel")}
+            className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-accent"
+          />
+        </div>
+
+        {/* Speicher-Limit */}
+        <div className="space-y-1.5">
+          <label htmlFor={`nest-limit-${endpoint.url}`} className="text-xs font-medium text-fg-muted px-1">
+            {t("settings.nestSettingsLimitLabel")}
+          </label>
+          <input
+            id={`nest-limit-${endpoint.url}`}
+            type="text"
+            inputMode="text"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={limit}
+            maxLength={32}
+            onChange={(e) => { setLimit(e.target.value); setSaved(false); }}
+            placeholder={t("settings.nestSettingsLimitPlaceholder")}
+            aria-label={t("settings.nestSettingsLimitLabel")}
+            aria-describedby={`nest-limit-hint-${endpoint.url}`}
+            className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-accent"
+          />
+          <p id={`nest-limit-hint-${endpoint.url}`} className="text-xs text-fg-muted px-1">
+            {t("settings.nestSettingsLimitHint")}
+          </p>
+        </div>
+
+        {error && <NoticeBox tone="warning">{error}</NoticeBox>}
+
+        <div className="flex items-center gap-2">
+          <Button variant="primary" size="sm" onClick={save} disabled={saving} className="shrink-0">
+            {saving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : saved ? <Check size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
+            {saved ? t("settings.nestSettingsSaved") : t("common.save")}
+          </Button>
+        </div>
+
+        <SettingsCardDivider />
+
+        <ActionRow
+          icon={<Trash2 size={16} aria-hidden="true" />}
+          iconTone="danger"
+          title={endpoint.url}
+          actionLabel={t("settings.nestStorageRemove")}
+          actionVariant="danger"
+          actionAriaLabel={t("settings.nestStorageRemoveAria", { url: endpoint.url })}
+          onAction={onRemove}
+        />
+      </div>
+    </CollapsibleSection>
+  );
+}
+
+/** Schmale Trennlinie zwischen Einstellungen und der „Entfernen"-Aktion. */
+function SettingsCardDivider() {
+  return <div className="border-t border-line -mx-3" />;
+}
+
+/** Karte zum Hinzufügen einer neuen Nest-Speicher-Adresse. */
+function NestStorageAddCard({ t, onAdd, existing }: {
+  t: TFn; onAdd: (url: string) => string | null; existing: number;
+}) {
+  const [open, setOpen] = useState(existing === 0);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const add = () => {
+    const err = onAdd(draft);
+    if (err) { setError(err); return; }
+    setDraft("");
+    setError(null);
+  };
+
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.nestStorageAddCardTitle")}
+      subtitle={existing === 0 ? t("settings.nestStorageNone") : t("settings.nestStorageAddCardSubtitle")}
+      leading={<SectionTile icon={Plus} tone="indigo" />}
       isOpen={open}
       onToggle={() => setOpen((o) => !o)}
     >
       <div className="p-3 space-y-3">
         <NoticeBox tone="info">{t("settings.nestStorageHint")}</NoticeBox>
-
-        {endpoints.length > 0 && (
-          <div className="rounded-xl border border-line divide-y divide-line overflow-hidden">
-            {endpoints.map((ep) => (
-              <ActionRow
-                key={ep.url}
-                icon={<HardDrive size={16} aria-hidden="true" />}
-                iconTone="accent"
-                title={ep.url}
-                actionLabel={t("settings.nestStorageRemove")}
-                actionVariant="danger"
-                actionAriaLabel={t("settings.nestStorageRemoveAria", { url: ep.url })}
-                onAction={() => remove(ep.url)}
-              />
-            ))}
-          </div>
-        )}
-
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <label htmlFor="nest-storage-url" className="text-xs font-medium text-fg-muted px-1">
             {t("settings.nestStorageAddLabel")}
           </label>
@@ -244,6 +412,55 @@ function NestStorageDevicesCard({ t }: { t: TFn }) {
         </div>
       </div>
     </CollapsibleSection>
+  );
+}
+
+/**
+ * Nest-Speicher-Geräte — der Besitzer trägt hier die erreichbare Adresse seines
+ * immer-an Speicher-Geräts ein (der Nest-Daemon druckt sie beim Start) und stellt
+ * pro Gerät Name + Speicher-Limit ein. Erst mit eingetragener Adresse lädt der
+ * Byte-Transport (577h) seine Datei-Bytes DIREKT dorthin — kein Server im Pfad.
+ * Nur nativ sichtbar (Byte-Bereiche gibt es nur in der App). 588b: jede Adresse
+ * ist eine eigene Karte mit Einstellungen (GET/PUT /nest/settings).
+ */
+function NestStorageDevicesCard({ t }: { t: TFn }) {
+  const transport = useMemo(() => getNestByteTransport(), []);
+  const [endpoints, setEndpoints] = useState<NestDeviceEndpoint[]>(() => transport.getEndpoints());
+  const [openUrl, setOpenUrl] = useState<string | null>(null);
+
+  const persist = useCallback((next: NestDeviceEndpoint[]) => {
+    transport.setEndpoints(next);
+    setEndpoints(next);
+  }, [transport]);
+
+  const addEndpoint = (raw: string): string | null => {
+    const url = normalizeEndpointUrl(raw);
+    if (!url) return t("settings.nestStorageInvalid");
+    if (endpoints.some((e) => e.url === url)) return t("settings.nestStorageDuplicate");
+    persist([...endpoints, { url }]);
+    setOpenUrl(url);
+    return null;
+  };
+
+  const remove = (url: string) => {
+    persist(endpoints.filter((e) => e.url !== url));
+    if (openUrl === url) setOpenUrl(null);
+  };
+
+  return (
+    <>
+      {endpoints.map((ep) => (
+        <NestStorageDeviceCard
+          key={ep.url}
+          t={t}
+          endpoint={ep}
+          isOpen={openUrl === ep.url}
+          onToggle={() => setOpenUrl((cur) => (cur === ep.url ? null : ep.url))}
+          onRemove={() => remove(ep.url)}
+        />
+      ))}
+      <NestStorageAddCard t={t} onAdd={addEndpoint} existing={endpoints.length} />
+    </>
   );
 }
 
