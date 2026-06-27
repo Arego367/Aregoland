@@ -27,6 +27,7 @@ import {
 import {
   bootstrapGroup,
   commitAddMembers,
+  commitRemoveMembers,
   hasGroupForSpace,
   listGroupMemberIdentities,
 } from './group-manager';
@@ -59,15 +60,28 @@ const SIGNALING_BASE_URL =
  *  Liefert die deduplizierte, flache Liste ALLER Geräte-deviceIds. Bei
  *  Server-Fehler Fallback auf die Eingabe-IDs (jede zählt als Single-Device). */
 export async function resolveAccountDevices(deviceIds: string[]): Promise<string[]> {
+  return (await resolveAccountDevicesResult(deviceIds)).devices;
+}
+
+/** Wie `resolveAccountDevices`, meldet aber zusätzlich, OB die Server-Auflösung
+ *  sicher gelang (`resolved`). Wichtig für den Remove-Pfad: bei Server-Fehler
+ *  fällt die Auflösung auf die reinen Eingabe-IDs zurück (jede zählt als
+ *  Single-Device) — dann fehlen die Geschwister-Geräte echter Mitglieder im
+ *  Soll-Satz, und ein naiver „Leaf nicht im Soll = entfernen"-Vergleich würde
+ *  legitime Zweitgeräte rauswerfen. Der Aufrufer entfernt darum NUR, wenn
+ *  `resolved === true`. */
+async function resolveAccountDevicesResult(
+  deviceIds: string[],
+): Promise<{ devices: string[]; resolved: boolean }> {
   const unique = Array.from(new Set(deviceIds.filter(Boolean)));
-  if (unique.length === 0) return [];
+  if (unique.length === 0) return { devices: [], resolved: true };
   try {
     const res = await fetch(`${SIGNALING_BASE_URL}/mls/account-devices`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_ids: unique }),
     });
-    if (!res.ok) return unique;
+    if (!res.ok) return { devices: unique, resolved: false };
     const json = await res.json();
     const accounts = (json?.accounts ?? {}) as Record<string, unknown>;
     const out = new Set<string>();
@@ -75,9 +89,9 @@ export async function resolveAccountDevices(deviceIds: string[]): Promise<string
       const devices = Array.isArray(accounts[id]) ? (accounts[id] as unknown[]) : [id];
       for (const d of devices) if (typeof d === 'string' && d) out.add(d);
     }
-    return out.size ? Array.from(out) : unique;
+    return { devices: out.size ? Array.from(out) : unique, resolved: true };
   } catch {
-    return unique;
+    return { devices: unique, resolved: false };
   }
 }
 
@@ -243,11 +257,44 @@ async function commitAddsAndFanout(args: {
   return { newEpoch };
 }
 
+/** Entfernt ausgetretene Geräte aus der Gruppe (586be — Forward Secrecy beim
+ *  Mitglied-Entfernen): EIN Remove-Commit über alle übergebenen Geräte und
+ *  broadcastet ihn an die verbleibenden Mitglieder. Anders als beim Add gibt
+ *  es kein Welcome. Liefert `null`, wenn keines der Geräte (mehr) ein Leaf ist
+ *  (nichts zu tun). */
+async function commitRemovesAndBroadcast(args: {
+  myDeviceId: string;
+  registrationId: number;
+  spaceId: string;
+  removeDeviceIds: string[];
+}): Promise<{ newEpoch: number; removedCount: number } | null> {
+  const result = await commitRemoveMembers({
+    spaceId: args.spaceId,
+    registrationId: args.registrationId,
+    removeDeviceIds: args.removeDeviceIds,
+  });
+  if (!result) return null;
+
+  await publishMlsBroadcast({
+    spaceId: args.spaceId,
+    message: encodeBroadcastMessage({
+      kind: 'commit',
+      mlsMessageBytes: result.commitBytes,
+      epoch: result.newEpoch,
+      senderRegistrationId: args.registrationId,
+      senderDeviceId: args.myDeviceId,
+    }),
+  });
+
+  return { newEpoch: result.newEpoch, removedCount: result.removedCount };
+}
+
 /** Ergebnis eines Mitgliedschafts-Abgleichs (Aufgabe 340c). */
 export interface MlsReconcileResult {
   triggered: boolean;
   reason: string;
   addedDevices?: number;
+  removedDevices?: number;
   newEpoch?: number;
 }
 
@@ -261,12 +308,18 @@ export interface MlsReconcileResult {
  *
  *    Soll-Geräte = resolveAccountDevices(alle Mitglieder)   (Konto→Geräte, 340a)
  *    Ist-Geräte  = aktuelle Group-Leaves
- *    fehlend     = Soll − Ist − ich selbst
+ *    fehlend     = Soll − Ist − ich selbst    → Add
+ *    ausgetreten = Ist − Soll − ich selbst    → Remove (586be)
  *
  *  Für jedes fehlende Gerät mit veröffentlichtem KeyPackage wird via Fanout
- *  (Schritt A: commitAddMembers + Welcome + Commit-Broadcast) nachgezogen. Wer
- *  noch kein KeyPackage hat, kommt im nächsten Tick. Voraussetzung: dieses
- *  Gerät hält bereits den lokalen Group-State (`hasGroupForSpace`). */
+ *  (commitAddMembers + Welcome + Commit-Broadcast) nachgezogen. Wer noch kein
+ *  KeyPackage hat, kommt im nächsten Tick. 586be: ausgetretene Geräte (Leaf
+ *  nicht mehr im Soll) werden per Remove-Commit aus dem Tree geworfen
+ *  (Epoch-Rotation → Forward Secrecy); Reihenfolge erst Remove, dann Add. Das
+ *  Entfernen läuft NUR bei sicher gelungener Konto→Geräte-Auflösung
+ *  (`resolution.resolved`), sonst würde ein Server-Fehler legitime Zweitgeräte
+ *  fälschlich rauswerfen. Voraussetzung: dieses Gerät hält bereits den lokalen
+ *  Group-State (`hasGroupForSpace`). */
 export async function reconcileMlsMembership(args: {
   myDeviceId: string;
   registrationId: number;
@@ -277,11 +330,38 @@ export async function reconcileMlsMembership(args: {
     return { triggered: false, reason: 'no_local_group' };
   }
 
-  const allRegistrationIds = await resolveAccountDevices(args.memberDeviceIds);
-  const currentLeaves = new Set(await listGroupMemberIdentities(args.spaceId, args.registrationId));
-  const missing = allRegistrationIds.filter(id => id !== args.myDeviceId && !currentLeaves.has(id));
-  if (missing.length === 0) {
+  const resolution = await resolveAccountDevicesResult(args.memberDeviceIds);
+  const sollSet = new Set(resolution.devices);
+  const currentLeaves = await listGroupMemberIdentities(args.spaceId, args.registrationId);
+  const currentSet = new Set(currentLeaves);
+  const missing = resolution.devices.filter(id => id !== args.myDeviceId && !currentSet.has(id));
+  // 586be — ausgetretene Geräte: Leaves, die NICHT (mehr) im Soll-Satz stehen.
+  // Nur wenn die Konto→Geräte-Auflösung sicher gelang (sonst würde ein
+  // transienter Server-Fehler legitime Zweitgeräte fälschlich rauswerfen, da
+  // der Fallback-Soll nur die Eingabe-IDs ohne Geschwister-Geräte enthält).
+  const stale = resolution.resolved
+    ? currentLeaves.filter(id => id !== args.myDeviceId && !sollSet.has(id))
+    : [];
+
+  if (missing.length === 0 && stale.length === 0) {
     return { triggered: false, reason: 'already_consistent' };
+  }
+
+  // Erst entfernen (Forward Secrecy hat Vorrang — der Ausgetretene soll so früh
+  // wie möglich aus dem Schlüssel-Pfad fallen), dann die fehlenden adden.
+  let removedDevices = 0;
+  let lastEpoch: number | undefined;
+  if (stale.length > 0) {
+    const removed = await commitRemovesAndBroadcast({
+      myDeviceId: args.myDeviceId,
+      registrationId: args.registrationId,
+      spaceId: args.spaceId,
+      removeDeviceIds: stale,
+    });
+    if (removed) {
+      removedDevices = removed.removedCount;
+      lastEpoch = removed.newEpoch;
+    }
   }
 
   const adds: Array<{ deviceId: string; encodedPublic: string }> = [];
@@ -293,18 +373,30 @@ export async function reconcileMlsMembership(args: {
       /* Gerät hat kein Bundle — überspringen, kommt im nächsten Tick */
     }
   }
-  if (adds.length === 0) {
-    return { triggered: false, reason: 'no_keypackages' };
+  let addedDevices = 0;
+  if (adds.length > 0) {
+    const { newEpoch } = await commitAddsAndFanout({
+      myDeviceId: args.myDeviceId,
+      registrationId: args.registrationId,
+      spaceId: args.spaceId,
+      adds,
+    });
+    addedDevices = adds.length;
+    lastEpoch = newEpoch;
   }
 
-  const { newEpoch } = await commitAddsAndFanout({
-    myDeviceId: args.myDeviceId,
-    registrationId: args.registrationId,
-    spaceId: args.spaceId,
-    adds,
-  });
-
-  return { triggered: true, reason: 'devices_added', addedDevices: adds.length, newEpoch };
+  if (addedDevices === 0 && removedDevices === 0) {
+    return { triggered: false, reason: 'no_keypackages' };
+  }
+  return {
+    triggered: true,
+    reason: removedDevices > 0 && addedDevices > 0
+      ? 'devices_added_and_removed'
+      : removedDevices > 0 ? 'devices_removed' : 'devices_added',
+    addedDevices,
+    removedDevices,
+    newEpoch: lastEpoch,
+  };
 }
 
 export type { GeneratedKeyPackage };
@@ -352,6 +444,8 @@ export async function runMlsBootstrapForSpace(args: {
  * Abgleich keinen identityKey/signingKey — er committet nur Adds auf dem schon
  * vorhandenen lokalen Group-State, er publiziert keine eigenen KeyPackages.
  */
+const reconcileInFlight = new Set<string>();
+
 export async function reconcileMlsMembershipForSpace(args: {
   space: SpaceLike & { id: string; founderId?: string; members: { deviceId: string }[] };
   identity: UserIdentity;
@@ -359,12 +453,25 @@ export async function reconcileMlsMembershipForSpace(args: {
   if (!args.identity.isMainDevice) return { triggered: false, reason: 'not_main_device' };
   if (args.space.founderId !== args.identity.deviceId) return { triggered: false, reason: 'not_founder' };
   if (args.space.encryptionProtocol !== 'mls') return { triggered: false, reason: 'not_mls' };
-  const signal = await import('@/app/lib/signal');
-  const { registrationId } = await signal.initializeSignal();
-  return reconcileMlsMembership({
-    myDeviceId: args.identity.deviceId,
-    registrationId: registrationId,
-    spaceId: args.space.id,
-    memberDeviceIds: args.space.members.map(m => m.deviceId),
-  });
+  // 586be: Coalescing. Der 3-Min-Tick, der Spaces-Änderungs-Effekt UND der
+  // unmittelbare Trigger aus handleRemoveMember können denselben Raum quasi
+  // gleichzeitig abgleichen. Ohne Sperre lüden zwei Läufe denselben Group-State,
+  // committeten beide darauf und der zweite Commit bräche auf der nächsten
+  // Epoch-Grenze (Out-of-Order). Ein Set in-flight-er spaceIds serialisiert das.
+  if (reconcileInFlight.has(args.space.id)) {
+    return { triggered: false, reason: 'in_flight' };
+  }
+  reconcileInFlight.add(args.space.id);
+  try {
+    const signal = await import('@/app/lib/signal');
+    const { registrationId } = await signal.initializeSignal();
+    return await reconcileMlsMembership({
+      myDeviceId: args.identity.deviceId,
+      registrationId: registrationId,
+      spaceId: args.space.id,
+      memberDeviceIds: args.space.members.map(m => m.deviceId),
+    });
+  } finally {
+    reconcileInFlight.delete(args.space.id);
+  }
 }

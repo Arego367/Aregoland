@@ -280,6 +280,78 @@ export async function commitAddMembers(args: {
   };
 }
 
+/** Entfernt eine Liste von Mitglieder-Geräten (deviceIds) aus der Gruppe in
+ *  EINEM Commit (RFC 9420 Remove-Proposal). Liefert die Commit-Bytes (für die
+ *  verbleibenden Mitglieder) und die neue Epoch. Der Remove-Commit erzwingt
+ *  laut RFC einen frischen UpdatePath: das Schlüssel-Material des betroffenen
+ *  Tree-Pfads wird neu gewürfelt, sodass das entfernte Gerät die Secrets der
+ *  neuen Epoch NICHT ableiten kann (Forward Secrecy — ab dieser Epoch kann es
+ *  keine neuen Raum-Nachrichten mehr entschlüsseln, auch wenn es weiter
+ *  Ciphertext über den Relay empfängt). Anders als beim Add entsteht kein
+ *  Welcome.
+ *
+ *  Geräte, die (mehr) kein Leaf im aktuellen Tree sind, werden still
+ *  übersprungen. Liefert `null`, wenn am Ende keine Remove-Proposal übrig
+ *  bleibt (nichts zu entfernen) oder dieses Gerät keinen lokalen State hat. */
+export async function commitRemoveMembers(args: {
+  spaceId: string;
+  registrationId: number;
+  removeDeviceIds: string[];
+}): Promise<{ commitBytes: Uint8Array; newEpoch: number; removedCount: number } | null> {
+  const removeSet = new Set(args.removeDeviceIds.filter(Boolean));
+  if (removeSet.size === 0) return null;
+  const { mls, impl } = await ciphersuite();
+  const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
+  if (!loaded) return null;
+  let state = loaded.state;
+
+  // deviceId → leafIndex: der RatchetTree ist ein flaches Knoten-Array; Leaves
+  // sitzen an GERADEN Knoten-Indizes, der Leaf-Index ist Array-Index / 2
+  // (treemath.nodeToLeafIndex — von ts-mls nicht öffentlich exportiert, daher
+  // hier direkt). Identity-Bytes des `basic`-Credentials sind die deviceId
+  // (siehe listGroupMemberIdentities / key-package.generateKeyPackageBatch).
+  const tree = state.ratchetTree;
+  if (!Array.isArray(tree)) return null;
+  const dec = new TextDecoder();
+  const removeLeafIndices: number[] = [];
+  for (let i = 0; i < tree.length; i++) {
+    const node = tree[i];
+    if (!node || typeof node !== 'object' || !('leaf' in (node as object))) continue;
+    const cred = (node as { leaf?: { credential?: { credentialType?: string; identity?: Uint8Array } } }).leaf?.credential;
+    if (cred?.credentialType !== 'basic' || !cred.identity) continue;
+    let id: string;
+    try { id = dec.decode(cred.identity); } catch { continue; }
+    if (removeSet.has(id)) removeLeafIndices.push(i >> 1);
+  }
+  if (removeLeafIndices.length === 0) return null;
+
+  const proposals = removeLeafIndices.map(idx => ({
+    proposalType: 'remove',
+    remove: { removed: idx },
+  }));
+  // ratchetTreeExtension: true hält den Tree-Transport konsistent zum Add-Pfad
+  // (ein verbleibendes Gerät, das den Commit verpasst, kann später über den
+  // Tree resynchronisieren). createCommit erzeugt für Remove zwingend einen
+  // UpdatePath → neue Epoch-Secrets ohne das entfernte Leaf.
+  const result = await mls.createCommit(
+    { state, cipherSuite: impl },
+    { extraProposals: proposals as never, ratchetTreeExtension: true },
+  );
+  state = result.newState;
+  const commitBytes = mls.encodeMlsMessage(result.commit);
+  await persistState({
+    spaceId: args.spaceId,
+    registrationId: args.registrationId,
+    state,
+    encodedKeyPackage: loaded.encodedKeyPackage,
+  });
+  return {
+    commitBytes: commitBytes instanceof Uint8Array ? commitBytes : Uint8Array.from(commitBytes as ArrayLike<number>),
+    newEpoch: Number(state.groupContext.epoch),
+    removedCount: removeLeafIndices.length,
+  };
+}
+
 /** Verarbeitet einen empfangenen Commit (eigene Echos werden vor Aufruf
  *  ausgefiltert — wir tracken sie über `senderRegistrationId !== eigenes`). */
 export async function applyIncomingCommit(args: {

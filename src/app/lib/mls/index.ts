@@ -78,6 +78,7 @@ export {
   bootstrapGroup,
   joinFromWelcome,
   commitAddMembers,
+  commitRemoveMembers,
   applyIncomingCommit,
   encryptApplicationMessage,
   decryptApplicationMessage,

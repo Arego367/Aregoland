@@ -2733,6 +2733,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         isMainDevice: true,
         rotate: true,
       }).catch(err => console.warn("[sender-keys] rotate after remove failed", err));
+      // 586be: In MLS-Räumen (>= Schwelle) reicht der Sender-Key-Rotate nicht —
+      // dort verschlüsselt MLS, nicht Sender Keys. Damit das ausgetretene Gerät
+      // ab sofort keine neuen Raum-Nachrichten mehr entschlüsseln kann (Forward
+      // Secrecy), muss ein MLS-Remove-Commit raus. reconcileMlsMembershipForSpace
+      // gleicht den Soll (aktuelle Mitglieder) gegen die Tree-Leaves ab und
+      // entfernt das ausgetretene Leaf via Remove-Commit (Epoch-Rotation). Der
+      // Aufruf self-gated: für Sender-Key-Räume ein No-Op (not_mls). Der
+      // 3-Min-Tick + Spaces-Effekt sind der Sicherungs-Nachzug.
+      if (getActiveEncryptionMode(updated) === 'mls') {
+        reconcileMlsMembershipForSpace({ space: updated, identity }).catch(err =>
+          console.warn("[mls/586be] remove-reconcile after member removal failed", err),
+        );
+      }
     }
     onShowToast?.(t('spaces.changeSaved'), "info");
   };
