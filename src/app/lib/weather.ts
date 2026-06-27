@@ -145,6 +145,12 @@ export interface WeatherSnapshot {
   hourly: WeatherHourly;
   daily: WeatherDaily;
   timezone: string;
+  /**
+   * UTC-Offset des Standorts in Sekunden (aus `utc_offset_seconds` der API).
+   * Nötig, weil timezone=auto die Stunden-Zeitstempel als Orts-Lokalzeit OHNE
+   * Offset-Suffix liefert — siehe upcomingHours.
+   */
+  utcOffsetSeconds: number;
 }
 
 // ── Air-Quality + Pollen (Aufgabe 1314) ────────────────────────────────────
@@ -434,10 +440,19 @@ export interface UpcomingHour {
 export function upcomingHours(snap: WeatherSnapshot, count: number): UpcomingHour[] {
   if (count <= 0) return [];
   const now = Date.now();
+  // timezone=auto liefert die Stunden-Zeitstempel als Orts-Lokalzeit OHNE
+  // Offset-Suffix. `new Date(iso)` würde sie als Browser-Lokalzeit lesen — der
+  // Vergleich gegen Date.now() (UTC) verschöbe den Filter um die Zeitzonen-
+  // Differenz und übersprünge die falschen Stunden (gleicher Fix wie bei
+  // Air-Quality/Marine, Audit 586s). Den API-Offset abziehen ergibt den echten
+  // UTC-Zeitpunkt. Alt-Cache ohne Feld → Offset 0 (selbstkorrigierend beim
+  // nächsten Forecast).
+  const utcOffsetSeconds =
+    typeof snap.utcOffsetSeconds === 'number' ? snap.utcOffsetSeconds : 0;
   const out: UpcomingHour[] = [];
   for (let i = 0; i < snap.hourly.time.length && out.length < count; i++) {
     const iso = snap.hourly.time[i];
-    const tMs = new Date(iso).getTime();
+    const tMs = Date.parse(iso + 'Z') - utcOffsetSeconds * 1000;
     if (Number.isNaN(tMs) || tMs <= now) continue;
     out.push({
       iso,
@@ -657,6 +672,8 @@ export async function fetchForecast(
   return {
     fetchedAt: Date.now(),
     timezone: data.timezone ?? 'UTC',
+    utcOffsetSeconds:
+      typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0,
     current: {
       temperature: data.current?.temperature_2m ?? 0,
       windSpeed: data.current?.wind_speed_10m ?? 0,

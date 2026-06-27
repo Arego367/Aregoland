@@ -17,13 +17,16 @@ import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { loadIdentity } from "@/app/auth/identity";
 import AppHeader from "./AppHeader";
 
-/** Nur die Stunde aus einem ISO-Zeitstempel für die kompakte Kopf-Vorschau. */
+/**
+ * Nur die Stunde aus einem ISO-Zeitstempel für die kompakte Kopf-Vorschau.
+ * Die Open-Meteo-Zeitstempel (timezone=auto) tragen die Stunde bereits als
+ * Orts-Lokalzeit OHNE Offset-Suffix (z.B. "2026-06-27T14:00"). Direkt aus dem
+ * String ziehen statt über `new Date(iso)` — letzteres läse die Stunde als
+ * Geräte-Lokalzeit und verschöbe sie bei abweichender Zeitzone (Audit 586s).
+ */
 function formatHeaderHour(iso: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit" });
-  } catch {
-    return iso;
-  }
+  const m = /T(\d{2})/.exec(iso);
+  return m ? `${m[1]} Uhr` : iso;
 }
 
 interface DashboardScreenProps {
