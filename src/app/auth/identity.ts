@@ -487,7 +487,7 @@ export function saveAlId(alId: unknown): void {
 export function isChildAccount(): boolean {
   try {
     const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    return id.is_child === true;
+    return id.is_child === true || id.accountType === 'child';
   } catch { return false; }
 }
 
