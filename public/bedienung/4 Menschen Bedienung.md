@@ -128,6 +128,17 @@ Wenn du gar keine Fremden in deiner Liste haben willst, kannst du das komplett a
 
 Deine Blocklist findest du übrigens unten in derselben Datenschutz-Seite unter „Blockierte Personen" — pro Eintrag gibt es einen Knopf zum Entsperren.
 
+### Jemanden melden
+
+Wenn dir jemand etwas Verbotenes oder Verletzendes schickt — oder sich ein Kontakt danebenbenimmt — kannst du das dem Aregoland-Team melden:
+
+* **Eine Person oder Gruppe melden** — Chat öffnen → Menü oben rechts → **„Kontakt melden"** (bei einer Gruppe **„Gruppe melden"**)
+* **Eine einzelne Nachricht melden** — die Nachricht lang drücken (bzw. Rechtsklick) → **„Nachricht melden"**
+
+Die Meldung geht direkt an den **Aregoland-Support**, der sich darum kümmert — es bleibt **kein Verlauf am Server** liegen.
+
+Unterschied zum Blockieren: **Blockieren** stoppt die Person nur für dich. **Melden** sagt zusätzlich dem Aregoland-Team Bescheid, damit es eingreifen kann — gut bei ernsten Sachen. Du kannst beides zusammen tun.
+
 ### Wenn du ein Kind-Konto bist
 
 Bei Kind-Konten (egal welche FSK-Stufe es selbst über die EUDI-Verifizierung gesetzt hat) ist der Schutz fest eingebaut und nicht abschaltbar:

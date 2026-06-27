@@ -87,6 +87,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
           <SettingsCard key={i} padding="none">
             <button
               onClick={() => setOpenIdx(openIdx === i ? null : i)}
+              aria-expanded={openIdx === i}
               className="w-full text-start p-4 flex items-start gap-3"
             >
               <Shield size={18} className="text-yellow-400 mt-0.5 shrink-0" aria-hidden="true" />

@@ -195,9 +195,18 @@ In Einstellungen → PRIVATSPHÄRE & SICHERHEIT → **Datenschutz & Sicherheit**
 
 ### Hilfe
 
-Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat vier Knöpfe: **Support-Chat**, **Bedienung**, **Sicherheit**, **Notfall**.
+Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-Chat**, **Meine Anliegen**, **Diagnose**, **Bedienung**, **Sicherheit**, **Notfall**.
 
-**Support-Chat** — eine Nachricht ans Aregoland-Team. Sie wird als **Forgejo-Issue** im öffentlichen Repo `Aregoland/aregoland` angelegt (eigene Infrastruktur, kein GitHub/Microsoft). **Anonym:** deine AL-ID wird nie ins Issue geschrieben, nur App-Version + Plattform + Sprache stehen im Footer. Du kannst bis zu 5 Screenshots anhängen (max. 5 MB pro Bild). Schreibst du innerhalb von 15 Minuten erneut, hängt es als Kommentar ans selbe Issue. **Achtung:** Issues sind weltweit öffentlich lesbar — keine Passwörter, keine echten Personendaten, keine sensiblen Screenshots.
+**Support-Chat** — eine Nachricht ans Aregoland-Team. Sie wird als **Forgejo-Issue** in einem **privaten** Repo (`Aregoland/aregoland-support`) angelegt, das nur das Team sieht — nicht öffentlich (eigene Infrastruktur, kein GitHub/Microsoft). **Anonym:** deine AL-ID wird nie ins Issue geschrieben; im Footer steht nur deine Sprache. Du kannst bis zu 5 Screenshots anhängen (max. 5 MB pro Bild). **Das Team kann dir direkt antworten** — die Antwort erscheint im selben Chat (deine Nachrichten rechts, Team-Antworten links mit „Aregoland-Team"). Folge-Nachrichten gehören zum selben Anliegen; mit **„Neues Anliegen"** startest du einen frischen Faden. Die Zuordnung läuft anonym über eine Anliegen-Nummer und ein kleines Geheimnis auf deinem Gerät — keine Kennung. **Technische Infos beilegen** (Schalter, standardmäßig AUS): schaltest du ihn an, kommen zusätzlich Betriebssystem + Version, Geräte-Typ, App-Version und Plattform mit — darunter steht sichtbar, was genau. Ohne den Schalter geht nichts davon mit. **Hinweis:** Auch wenn nur das Team mitliest — schick keine Passwörter mit.
+
+**Meine Anliegen** — eine Liste deiner Support-Anliegen mit Stand (**Wartet**, **Antwort vom Team** oder **Abgeschlossen**) und der letzten Antwort; Antippen öffnet den Faden. Die Liste liegt **nur auf deinem Gerät** — der Server weiß nicht, welche Anliegen dir gehören (anonym). Der Mülleimer entfernt ein Anliegen **nur lokal** aus deiner Liste.
+
+**Diagnose** — eine technische Mitschrift auf deinem Gerät, die hilft, wenn etwas klemmt (Anruf kommt nicht an, keine Benachrichtigung, zweites Gerät hängt hinterher). Vier Sonden zum Einschalten: **Anruf**, **Verbindung**, **Push-Zustellung** und **Geräte-Abgleich**.
+* **Standardmäßig AUS:** Es wird erst mitgeschrieben, nachdem du eine Sonde bewusst einschaltest (Schalter oben in der jeweiligen Karte). Davor liegt nichts vor.
+* **So teilst du:** Du klappst die Karte auf, liest den Text und tippst auf **Teilen** oder **Kopieren** — die App schickt nichts von allein. Jede Weitergabe ist deine eigene Geste. **Leeren** wirft die Mitschrift wieder weg.
+* **Kein Inhalt, kein Bild:** Mitgeschrieben werden nur technische Schritte (z.B. „Verbindung steht", „Weck-Ruf angekommen") — nie Gesprächsinhalte. Die App macht **niemals** selbst ein Bild vom Bildschirm.
+* **Alles bleibt auf dem Gerät** — nichts geht automatisch an einen Server.
+* **Bei Kind-Konten:** das Kind schaltet die Diagnose auf seinem eigenen Gerät selbst ein/aus — keinen Verwalter-Schalter, weil die Diagnose nichts über das Kind verrät (nur technische Geräte-/Verbindungs-Schritte) und das Kind das Gerät in der Hand hat, wenn etwas klemmt.
 
 **Bedienung** — öffnet diese Bedienungsanleitung direkt in der App.
 
@@ -220,7 +229,7 @@ Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat vier Knöpfe: **Support-Ch
 * **Briefkasten-Prinzip:** missbraucht jemand Aregoland für eine Straftat, gibt Aregoland auf rechtlich gültige Anfrage nur den EUDI-Hash heraus; die reale Identität löst allein die staatliche EUDI-Authority auf (auf richterliche Anordnung). Aregoland ist „Briefkasten", nicht „Ermittler".
 * **Kind-Konten sind immer nicht auffindbar** — vom Server erzwungen, egal was der Schalter sagt.
 * **Lokal löschen ≠ Konto zurücksetzen:** Lokal löschen ist harmlos (Konto bleibt), Konto zurücksetzen ist endgültig.
-* **Support-Chat ist öffentlich:** anonym (kein AL-ID-Bezug), aber weltweit lesbar — nichts Sensibles reinschreiben. Für Sensibles `support@aregoland.de`.
+* **Support-Chat ist privat:** anonym (kein AL-ID-Bezug) und nur für das Aregoland-Team sichtbar, nicht öffentlich. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
 * **Notfall-Anlaufstelle nicht von Eltern kontrollierbar** — bewusst, weil Missbrauch überwiegend aus dem nahen Umfeld kommt.
 
 ## Häufige Fragen
