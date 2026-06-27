@@ -490,6 +490,18 @@ export async function createResyncGroupInfo(args: {
  *  würfelt den neuen Pfad-Schlüssel selbst und nutzt vom übergebenen Private nur
  *  den signaturePrivateKey zum Signieren.
  *
+ *  596d — Self-Removal im Resync-Pfad: Wurde DIESES Gerät während einer
+ *  Epoch-Lücke per Remove-Commit entfernt (offline über den eigenen Remove
+ *  hinaus, sodass die Lücke statt in den 596c-Live-Pfad in diesen Resync läuft),
+ *  fehlt sein Leaf im angebotenen RatchetTree. joinGroupExternal(resync) erkennt
+ *  das NICHT — es findet kein altes Leaf am signaturePublicKey (formerLeafIndex
+ *  unbekannt) und fügt per External-Init ein FRISCHES Leaf ein: das entfernte
+ *  Gerät träte unbemerkt wieder bei und broadcastete diesen Commit — das bräche
+ *  die Forward Secrecy aus 586be (das Remove soll endgültig sein). Darum prüfen
+ *  wir VOR dem Rejoin, ob das eigene Leaf noch im Tree steht. Fehlt es → man
+ *  wurde entfernt → `{ selfRemoved: true }` statt Rejoin (der Hook räumt dann
+ *  Record + Subscriber ab, genau wie im Live-Pfad 596c).
+ *
  *  Liefert `null`, wenn kein lokaler State existiert, das GroupInfo nicht weiter
  *  ist als der eigene Stand (nichts nachzuholen), oder die Wire-Form nicht passt. */
 export async function resyncFromGroupInfo(args: {
@@ -497,7 +509,7 @@ export async function resyncFromGroupInfo(args: {
   registrationId: number;
   /** Wire-Form `mls_group_info` (Base64) aus createResyncGroupInfo. */
   groupInfo: string;
-}): Promise<{ commitBytes: Uint8Array; newEpoch: number } | null> {
+}): Promise<{ commitBytes: Uint8Array; newEpoch: number } | { selfRemoved: true } | null> {
   const { mls, impl } = await ciphersuite();
   const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) return null;
@@ -517,6 +529,27 @@ export async function resyncFromGroupInfo(args: {
   const decodedKp = mls.decodeMlsMessage(base64ToBytes(loaded.encodedKeyPackage), 0);
   const kpMsg = Array.isArray(decodedKp) ? decodedKp[0] : decodedKp;
   if (!kpMsg || kpMsg.wireformat !== 'mls_key_package') return null;
+
+  // 596d — Self-Removal-Gate VOR joinGroupExternal. Der angebotene öffentliche
+  // RatchetTree steckt als `ratchet_tree`-Extension im GroupInfo (createResync-
+  // GroupInfo committet mit Tree). ratchetTreeFromExtension dekodiert ihn genau
+  // wie ts-mls intern; das eigene Leaf erkennen wir am stabilen
+  // signaturePublicKey (compareKeyPackageToLeafNode — dieselbe Gleichheit, die
+  // joinGroupExternal für formerLeafIndex nutzt). Fehlt es, wurde dieses Gerät
+  // entfernt: KEIN Rejoin, stattdessen Self-Removal melden. Ist der Tree (wider
+  // Erwarten) nicht eingebettet, fällt der alte Pfad durch — joinGroupExternal
+  // würfe dann selbst auf den fehlenden Tree.
+  const { ratchetTreeFromExtension } = await import('ts-mls/groupInfo.js');
+  const offeredTree = ratchetTreeFromExtension(groupInfo);
+  if (offeredTree) {
+    const ownLeafPresent = offeredTree.some(
+      (node) =>
+        !!node &&
+        node.nodeType === 'leaf' &&
+        mls.defaultKeyPackageEqualityConfig.compareKeyPackageToLeafNode(kpMsg.keyPackage, node.leaf),
+    );
+    if (!ownLeafPresent) return { selfRemoved: true };
+  }
 
   const privateKeys = {
     signaturePrivateKey: loaded.state.signaturePrivateKey,

@@ -262,6 +262,16 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
           registrationId: entry.registrationId,
           groupInfo: msg.msg,
         });
+        // 596d — Wurde dieses Gerät während der Epoch-Lücke entfernt, fehlt sein
+        // Leaf im angebotenen Tree. resyncFromGroupInfo meldet das (statt per
+        // External-Commit unbemerkt wieder beizutreten und so die Forward Secrecy
+        // aus 586be zu brechen). Gleicher Teardown wie im Live-Pfad 596c: lokalen
+        // Record löschen + Subscriber abbauen.
+        if (res && "selfRemoved" in res) {
+          entry.resyncPending = false;
+          await handleSelfRemoval(entry);
+          return;
+        }
         if (res) {
           // External-Commit an die Mitglieder broadcasten, damit alle die neue
           // Epoch übernehmen.
