@@ -1,0 +1,84 @@
+/**
+ * 590b — Cloud-Dienst-Log auf dem Verwalter-Gerät (FSK-Treppe, FSK 0/6/12).
+ *
+ * Aras-Entscheidung 590a: Ein Kind darf die Cloud-Sicherung voll nutzen (kein
+ * Kind-Gate). Bindet ein Kind unter FSK 16 aber eine EIGENE externe Cloud an
+ * (Google Drive, NextCloud, eigenes S3/WebDAV), bekommt der Verwalter eine reine
+ * Info darüber — er greift nicht ein, sieht es aber. Das Kind-Gerät meldet es über
+ * die Bridge (parent-inbox.ts → notifyGuardiansIfChildCloudService), der Server
+ * fächert es an alle Verwalter-Geräte auf, und das Verwalter-Gerät legt es hier ab.
+ * FamilyTab rendert die Liste; ein Toast + eine Benachrichtigung weisen live darauf
+ * hin.
+ *
+ * Rein informativ: keine Aktion durch den Verwalter, nur Sichtbarkeit. Der
+ * Verwalter kann Einträge ausblenden. FIFO-Cap, damit der Speicher nicht
+ * unbegrenzt wächst. Bei FSK 16/18 kommt hier nie etwas an (das Kind-Gerät meldet
+ * dann nicht — Aras-Regel aus 590a: die sind alt genug, das geht den Verwalter
+ * nichts an).
+ */
+
+const LOG_KEY = "aregoland_child_cloud_log";
+const MAX_ENTRIES = 30;
+
+export interface ChildCloudNotice {
+  /** Eindeutige ID des Hinweises. */
+  id: string;
+  /** Aregoland-ID des Kindes, das den Dienst hinzugefügt hat. */
+  childId: string;
+  /** Anbieter-Kennung (z.B. 'google-drive', 'nextcloud', 'custom-s3', 'webdav'). */
+  provider: string;
+  /** Anzeige-Name des hinzugefügten Kontos (kann leer sein → Fallback in der Anzeige). */
+  label: string;
+  /** Zeitpunkt auf dem Verwalter-Gerät (Unix-ms). */
+  noticedAt: number;
+}
+
+export function loadChildCloudLog(): ChildCloudNotice[] {
+  try {
+    const raw = localStorage.getItem(LOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLog(list: ChildCloudNotice[]): void {
+  localStorage.setItem(LOG_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent("aregoland-child-cloud-log-updated"));
+}
+
+/**
+ * Legt einen Cloud-Dienst-Hinweis ab. Pro (Kind, Anbieter) gewinnt der jüngste
+ * Hinweis — fügt das Kind denselben Anbieter erneut hinzu, ersetzt das den
+ * Vor-Eintrag (es bleibt eine Zeile je Anbieter sichtbar). Älteste Einträge fallen
+ * bei Überlauf weg (FIFO-Cap).
+ */
+export function addChildCloudNotice(
+  notice: Omit<ChildCloudNotice, "id" | "noticedAt"> & { id?: string; noticedAt?: number },
+): ChildCloudNotice {
+  const list = loadChildCloudLog().filter(
+    (n) => !(n.childId === notice.childId && n.provider === notice.provider),
+  );
+  const entry: ChildCloudNotice = {
+    id: notice.id ?? `cloud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    noticedAt: notice.noticedAt ?? Date.now(),
+    childId: notice.childId,
+    provider: notice.provider,
+    label: notice.label,
+  };
+  list.push(entry);
+  // Bei Überlauf die ältesten Einträge abschneiden.
+  while (list.length > MAX_ENTRIES) list.shift();
+  saveLog(list);
+  return entry;
+}
+
+export function removeChildCloudNotice(id: string): void {
+  saveLog(loadChildCloudLog().filter((n) => n.id !== id));
+}
+
+export function clearChildCloudLog(): void {
+  saveLog([]);
+}

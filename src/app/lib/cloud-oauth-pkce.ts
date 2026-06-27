@@ -44,6 +44,7 @@ import {
   type CloudIndexProviderAccountRecord,
 } from '@/app/lib/cloud-index-sync';
 import type { CloudProviderAccount } from '@/app/lib/cloud-provider-api';
+import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
 
 // ── Konfiguration (öffentliche, nicht-geheime Werte aus der Konsole) ─────────
 //
@@ -298,6 +299,9 @@ export function saveLocalPkceAccount(args: {
     config: config as unknown as Record<string, unknown>,
   });
   saveAndBroadcastRecord('providerAccountRef', record, 'add');
+  // 590b: Bindet ein Kind unter FSK 16 eine eigene Google-Drive-Cloud an, bekommt
+  // der Verwalter eine reine Info darüber (gegated; bei Erwachsenen/FSK 16+ no-op).
+  notifyGuardiansIfChildCloudService('google-drive', args.label || 'Google Drive');
   return record;
 }
 

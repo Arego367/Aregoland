@@ -15643,6 +15643,33 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── Kind (FSK 0/6/12) bindet eine eigene externe Cloud an (590b) ─────────
+    // Aras-Entscheidung 590a: KEIN Kind-Gate — das Kind darf die Cloud-Sicherung
+    // voll nutzen. Bindet ein Kind unter FSK 16 aber eine EIGENE externe Cloud an
+    // (Google Drive, NextCloud, eigenes S3/WebDAV), bekommt der Verwalter eine
+    // reine Info darüber. Wir fächern den Hinweis via pushToGuardianDevices an
+    // ALLE Verwalter-Geräte auf (online WS + Offline-Inbox). child_id stammt aus
+    // der authentifizierten Sitzung — keine Signatur (kein Passkey-Touch) nötig.
+    // Rein informativ; löst keine Aktion aus. Bei FSK 16/18 sendet das Kind-Gerät
+    // diese Nachricht bewusst nicht (still).
+    if (msg.type === 'child_cloud_service_added') {
+      const session = wsSessions.get(ws);
+      if (!session?.is_child || !session.guardians?.length) return;
+      const provider = String(msg.provider ?? '').slice(0, 32);
+      if (!provider) return;
+      const notify = JSON.stringify({
+        type: 'child_cloud_service_added',
+        child_id: session.device_id,
+        provider,
+        label: String(msg.label ?? '').slice(0, 80),
+        noticed_at: Date.now(),
+      });
+      for (const parentId of session.guardians) {
+        pushToGuardianDevices(parentId, notify);
+      }
+      return;
+    }
+
     // ── FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q) ───────────
     // Aras-Entscheidung 154q (ersetzt den harten Block aus 154o): Ein Kind unter
     // FSK 12 darf den Abo-Knopf drücken — daraus wird eine ANFRAGE an die

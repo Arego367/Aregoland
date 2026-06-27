@@ -12,6 +12,7 @@ import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
+import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { readNotifSettings } from "@/app/lib/app-helpers";
 import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -131,6 +132,7 @@ export interface ChildActionHandlers {
   handleStrangerRequest: (msg: any) => void;
   handleChildRequestDecision: (msg: any) => void;
   handleChildCalendarSubscription: (msg: any) => void;
+  handleChildCloudService: (msg: any) => void;
   handleChildCalendarSubscriptionRequest: (msg: any) => void;
   handleChildCalendarSubApproved: (msg: any) => Promise<void>;
 }
@@ -863,6 +865,38 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
+  // Verwalter: Kind (FSK 0/6/12) hat eine eigene externe Cloud angebunden (590b).
+  // Aras-Entscheidung 590a: kein Kind-Gate auf der Cloud-Sicherung, aber der
+  // Verwalter wird über eine selbst angebundene externe Cloud informiert. Wir
+  // legen den Hinweis ins Cloud-Dienst-Log (FamilyTab) und weisen per Toast +
+  // Benachrichtigung darauf hin.
+  //
+  // Echtheit: wie bei child_calendar_subscription authentifiziert der Inbox-Relay
+  // den Absender nicht. Wir akzeptieren nur Hinweise für EIGENE verknüpfte Kinder
+  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
+  // einen ausblendbaren Log-Eintrag und löst keinerlei Änderung aus.
+  const handleChildCloudService: ChildActionHandlers['handleChildCloudService'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    if (!childId || !isMyChild(childId)) return;
+    const provider = typeof msg.provider === 'string' ? msg.provider : '';
+    if (!provider) return;
+    const label = typeof msg.label === 'string' && msg.label ? msg.label : '';
+    addChildCloudNotice({ childId, provider, label });
+
+    const childName = getChildDisplayName(childId);
+    const text = `${childName} hat einen Cloud-Speicher-Dienst hinzugefügt.`;
+    showFlashToast(text, 'blue', { wide: true, durationMs: 5000 });
+    if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+      try {
+        new Notification('Cloud-Dienst deines Kindes', {
+          body: text,
+          icon: '/favicon.ico',
+          tag: `aregoland-child-cloud-${childId}-${provider}`,
+        });
+      } catch { /* Notification nicht verfügbar — Toast genügt */ }
+    }
+  };
+
   // Verwalter: FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q —
   // Aras-Entscheidung, ersetzt den harten Block aus 154o). Die Anfrage landet in
   // der Verwalter-Inbox (FamilyTab); der Verwalter genehmigt oder verwirft sie.
@@ -974,6 +1008,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleStrangerRequest,
     handleChildRequestDecision,
     handleChildCalendarSubscription,
+    handleChildCloudService,
     handleChildCalendarSubscriptionRequest,
     handleChildCalendarSubApproved,
   };

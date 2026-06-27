@@ -58,6 +58,7 @@ import {
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile, DEFAULT_CHUNK_SIZE } from '@/app/lib/cloud-transfer-engine';
 import { md5Hex, expectedS3ETag } from '@/app/lib/md5';
+import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
 import {
   type OffloadFilter,
   normalizeOffloadFilter,
@@ -1033,6 +1034,15 @@ export async function setFolderProviderChain(
 ): Promise<FolderProviderChainResponse> {
   void signingKey;
   void owner;
+  // 590b: Anbieter, die VOR diesem Schreibvorgang schon in der Kette dieses
+  // Ordners standen — damit wir den Verwalter-Hinweis nur bei einem ECHT neu
+  // hinzugekommenen Anbieter feuern (nicht bei jedem Umsortieren/Editieren).
+  const chainPrefix = `${folderId}:`;
+  const providersBefore = new Set(
+    readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')
+      .filter((r) => r.id.startsWith(chainPrefix))
+      .map((r) => r.provider),
+  );
   // A6b (524cs): die Provider-Kette wird rein client-seitig geschrieben — KEIN
   // Server-Posting mehr (der frühere PUT /user-cloud-folder/:id/providers ist
   // gedroppt, die Geheimnisse kennt der Server nicht mehr). Positionen aus dem
@@ -1080,6 +1090,15 @@ export async function setFolderProviderChain(
     if (chainProviderAt.get(r.id) === r.provider) secretKeep.add(r.id);
   }
   pruneFolderProviderSecrets(folderId, secretKeep);
+  // 590b: Bindet ein Kind unter FSK 16 hier eine eigene externe Cloud direkt an
+  // einen Ordner (zweiter Anbinde-Pfad neben dem Wallet, deckt custom-s3/webdav/
+  // google-drive inline), bekommt der Verwalter eine reine Info darüber — aber nur
+  // für einen Anbieter, der vorher nicht in der Kette stand (kein Hinweis beim
+  // bloßen Umsortieren/Editieren). Gegated; bei Erwachsenen/FSK 16+ no-op. Der
+  // Dedup im Verwalter-Log fängt Doppel-Meldungen über mehrere Ordner ab.
+  for (const provider of new Set(result.providers.map((p) => p.provider))) {
+    if (!providersBefore.has(provider)) notifyGuardiansIfChildCloudService(provider, provider);
+  }
   return result;
 }
 

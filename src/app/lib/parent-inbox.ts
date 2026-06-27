@@ -26,7 +26,7 @@
  * beim Kind durch — der Bridge-Weg stellt nur die Sichtbarkeit beim Verwalter her.
  */
 
-import { markVerwalterApproved } from "@/app/lib/child-lock";
+import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 
 const INBOX_KEY = "aregoland_parent_inbox";
 
@@ -227,6 +227,47 @@ export function notifyGuardiansOfChildCalendarSubscription(d: {
     }));
   } catch {
     /* WS-Versand fehlgeschlagen — Hinweis verfällt; das Abo steht lokal bereits */
+  }
+}
+
+/**
+ * 590b — Ein Kind hat eine eigene externe Cloud (Google Drive, NextCloud,
+ * eigenes S3/WebDAV) angebunden. Wie notifyGuardiansOfChildCalendarSubscription
+ * (154l) meldet das Kind-Gerät den reinen Hinweis über die bereits
+ * authentifizierte Inbox-WebSocket an den Server, der ihn via
+ * pushToGuardianDevices an alle Verwalter-Geräte (online WS + Offline-Inbox)
+ * auffächert, wo er als Log-Eintrag (ohne Aktion) landet.
+ *
+ * Gegated über notifyGuardiansIfChildCloudService — wird NUR bei FSK 0/6/12
+ * gerufen, nie bei FSK 16+ (Aras-Regel aus 590a). Touch-frei: child_id liest der
+ * Server aus der Sitzung, keine ECDSA-Signatur (kein Passkey-Touch) pro Hinweis.
+ * Best-effort — ist die WS gerade zu, verfällt der Hinweis (der Dienst steht
+ * lokal beim Kind bereits).
+ */
+function notifyGuardiansOfChildCloudService(d: { provider: string; label: string }): void {
+  try {
+    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({
+      type: "child_cloud_service_added",
+      provider: d.provider,
+      label: d.label,
+    }));
+  } catch {
+    /* WS-Versand fehlgeschlagen — Hinweis verfällt; der Dienst steht lokal bereits */
+  }
+}
+
+/**
+ * 590b — Gegatete Auslöse-Stelle, von den Cloud-Anbindungs-Pfaden gerufen
+ * (createWalletAccount, saveLocalPkceAccount). Meldet den Verwaltern nur dann,
+ * wenn das aktuelle Konto ein Kind unter FSK 16 ist (FSK 0/6/12). Erwachsene und
+ * FSK-16/18-Kinder lösen bewusst KEINEN Hinweis aus (Aras 590a). Reine
+ * Sichtbarkeit, kein Gate — der Dienst wird in jedem Fall angebunden.
+ */
+export function notifyGuardiansIfChildCloudService(provider: string, label: string): void {
+  if (isChildAccount() && loadFskLevel() < 16) {
+    notifyGuardiansOfChildCloudService({ provider, label });
   }
 }
 

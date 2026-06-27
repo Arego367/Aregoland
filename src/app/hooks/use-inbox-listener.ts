@@ -1048,6 +1048,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Verwalter: Kind (FSK 0/6/12) hat eine eigene externe Cloud angebunden
+        // (590b). Rein informativ — landet im Cloud-Dienst-Log.
+        if (msg.type === 'child_cloud_service_added' && typeof msg.child_id === 'string') {
+          child.handleChildCloudService(msg);
+          return;
+        }
+
         // Verwalter: FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q).
         // Landet in der Verwalter-Inbox (nur für eigene verknüpfte Kinder).
         if (msg.type === 'child_calendar_subscription_request' && typeof msg.child_id === 'string') {

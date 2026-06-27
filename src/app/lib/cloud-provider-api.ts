@@ -38,6 +38,7 @@ import {
   stripProviderSecretFields,
 } from '@/app/lib/cloud-folder-secret-sync';
 import { resolveStorageAdapter } from '@/app/lib/cloud-storage-adapter';
+import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
 
 export type CloudProviderId =
   | 'google-drive' | 'nextcloud'
@@ -223,6 +224,9 @@ function createWalletAccount(
   // beides nur zwischen den eigenen Geräten, nie zum Server.
   saveAndBroadcastRecord('providerAccountRef', rec, 'add');
   setWalletAccountSecret(id, provider, fullConfig);
+  // 590b: Bindet ein Kind unter FSK 16 eine eigene externe Cloud an, bekommt der
+  // Verwalter eine reine Info darüber (gegated; bei Erwachsenen/FSK 16+ no-op).
+  notifyGuardiansIfChildCloudService(provider, label || provider);
   return toAccount(rec, [], 0);
 }
 

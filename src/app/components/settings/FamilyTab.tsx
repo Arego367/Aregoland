@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
@@ -28,6 +28,11 @@ import {
   removeChildCalendarNotice,
   type ChildCalendarNotice,
 } from "@/app/lib/child-calendar-log";
+import {
+  loadChildCloudLog,
+  removeChildCloudNotice,
+  type ChildCloudNotice,
+} from "@/app/lib/child-cloud-log";
 import QRCode from "qrcode";
 import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
@@ -276,6 +281,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     refresh();
     window.addEventListener("aregoland-child-calendar-log-updated", refresh);
     return () => window.removeEventListener("aregoland-child-calendar-log-updated", refresh);
+  }, [isChildAccount]);
+
+  // 590b (FSK-Treppe): Externe Cloud-Dienste, die ein Kind (FSK 0/6/12) selbst
+  // angebunden hat. Rein informativ — der Verwalter greift nicht ein, sieht es aber.
+  const [cloudLog, setCloudLog] = useState<ChildCloudNotice[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setCloudLog(loadChildCloudLog());
+    refresh();
+    window.addEventListener("aregoland-child-cloud-log-updated", refresh);
+    return () => window.removeEventListener("aregoland-child-cloud-log-updated", refresh);
   }, [isChildAccount]);
   // 368l: Detail-Map (Server-Audit-ID → Kontakt-/Raum-Name) laden und bei jeder
   // lokalen/geräte-synchronen Änderung auffrischen. Nur Verwalter-Seite — der
@@ -1955,6 +1971,44 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.childCalendarLogHint')}</p>
+            </div>
+          )}
+
+          {!isChildAccount && cloudLog.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Cloud size={14} className="text-icon-pink" aria-hidden="true" />
+                {t('settings.childCloudLogTitle')}
+                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{cloudLog.length}</span>
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {cloudLog.map((n) => {
+                  const childName = childIdToName.get(n.childId) ?? n.childId;
+                  const serviceLabel = n.label || t('settings.childCloudLogServiceFallback');
+                  return (
+                    <div key={n.id} className="p-4 flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                        <Cloud size={18} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-sm text-fg truncate">{serviceLabel}</div>
+                        <div className="text-xs mt-1 text-accent">
+                          {t('settings.childCloudLogAdded', { child: childName })}
+                        </div>
+                        <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.noticedAt) })}</div>
+                      </div>
+                      <button
+                        onClick={() => removeChildCloudNotice(n.id)}
+                        aria-label={t('settings.childCloudLogDismiss')}
+                        className="shrink-0 w-11 h-11 -me-2 -mt-1 flex items-center justify-center text-fg-muted hover:text-fg rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
+                      >
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </SettingsCard>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.childCloudLogHint')}</p>
             </div>
           )}
 
