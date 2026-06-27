@@ -46,7 +46,19 @@ FORGEJO_ENV="${SECRETS}/forgejo.env"
 KEYSTORE_ENV="${SECRETS}/keystore.env"
 
 TAG="${1:-}"
-[[ -n "${TAG}" ]] || { echo "[android-tauri] FEHLER: Tag-Argument fehlt (z.B. android-tauri-v0.4.3)" >&2; exit 1; }
+[[ -n "${TAG}" ]] || { echo "[android-tauri] FEHLER: Tag-Argument fehlt (z.B. android-tauri-v0.0.5)" >&2; exit 1; }
+
+# Arbeitsbaum nach dem Build sauber lassen (Aufgabe 594h / Nebenbefund 594c):
+# Das Skript schreibt versionName/versionCode ephemer in tauri.conf.json bzw.
+# tauri.android.conf.json. Ohne Aufräumen blieb die Datei auf dem Server mit der
+# Build-Version stehen (Audit 594b sah dort 0.4.11, obwohl Git 0.0.3 hatte). Der
+# EXIT-Trap stellt den committeten Stand wieder her — egal ob Erfolg oder Abbruch.
+cleanup_worktree() {
+  git -C "${REPO_ROOT}" restore \
+    desktop/src-tauri/tauri.conf.json \
+    desktop/src-tauri/tauri.android.conf.json 2>/dev/null || true
+}
+trap cleanup_worktree EXIT
 
 # versionCode: ohne Env-Override gilt der committete Wert aus
 # tauri.android.conf.json (Single Source of Truth, pro Release dort +1). Früher
@@ -69,6 +81,17 @@ fi
 
 log()  { printf "[android-tauri] %s\n" "$*"; }
 fail() { printf "[android-tauri] FEHLER: %s\n" "$*" >&2; exit 1; }
+
+# Schema-Guard (Aufgabe 594h): Seit dem Schema-Wechsel (538/550) gilt
+# ausschließlich android-tauri-v0.0.<n>. Ein Tag, der wie eine Versions-Marke
+# aussieht (android-tauri-v<ziffer>…), aber NICHT dem 0.0.x-Schema folgt, wird
+# hart abgelehnt — so kann ein versehentliches Zurückfallen auf das alte
+# 0.4.x-Schema (Aufgabe 594) keinen Build mit falscher Store-Version mehr
+# erzeugen. Ein Nicht-Versions-Ref (z.B. Branch 'main' bei workflow_dispatch)
+# bleibt erlaubt; dann gilt der committete `version`-Wert.
+if [[ "${TAG}" =~ ^android-tauri-v[0-9] && ! "${TAG}" =~ ^android-tauri-v0\.0\.[0-9]+$ ]]; then
+  fail "Tag '${TAG}' verletzt das Versions-Schema android-tauri-v0.0.<n>. Releases NICHT von Hand taggen — desktop/android-next-release.sh vergibt die nächste Nummer automatisch."
+fi
 
 # Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden (wie release.sh).
 urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
