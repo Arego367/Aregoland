@@ -16,6 +16,7 @@
  */
 
 import { useState, useMemo } from "react";
+import i18n from "@/i18n/i18n";
 import {
   Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
   Upload, Download,
@@ -422,7 +423,7 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
                       {available.map(item => (
                         <div key={item.contentType} className="flex items-center justify-between p-3">
                           <span className="text-sm">{restoreCategoryLabel(t, item.contentType)}</span>
-                          <span className="text-xs text-fg-muted">{new Date(item.updatedAt).toLocaleDateString('de-DE')}</span>
+                          <span className="text-xs text-fg-muted">{new Date(item.updatedAt).toLocaleDateString(i18n.language)}</span>
                         </div>
                       ))}
                     </SettingsCard>

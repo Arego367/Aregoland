@@ -137,27 +137,16 @@ export async function decryptBackupBlob(blob: Blob): Promise<ArrayBuffer> {
 }
 
 /**
- * 486a: Datei-/Ordner-Namen im Backup-Bereich mit dem geräte-übergreifenden
- * Backup-Schlüssel verschlüsseln (Präfix `enc:bk1:`). Anders als `enc:wn1:`
- * (Per-Gerät) kann JEDES eigene Gerät diese Namen lesen — so sieht der Nutzer
- * auf allen Geräten dieselbe sichtbare Ordner-/Datei-Struktur, während der
- * Anbieter weiterhin nur Ciphertext sieht.
+ * 486a: Datei-/Ordner-Namen im Backup-Bereich wurden früher mit dem
+ * geräte-übergreifenden Backup-Schlüssel verschlüsselt (Präfix `enc:bk1:`).
+ * Seit der Umstellung auf sichtbare Klartext-Pfade (2.6.10) werden KEINE
+ * neuen `enc:bk1:`-Namen mehr erzeugt — die Encrypt-Seite (`encryptBackupName`)
+ * ist entfernt (585y, toter Export). `isBackupName`/`decryptBackupName` bleiben
+ * rein lesend für die Rückwärtskompatibilität mit alten `enc:bk1:`-Pfaden:
+ * jedes eigene Gerät kann sie entschlüsseln, der Anbieter sieht nur Ciphertext.
  */
 export function isBackupName(stored: string): boolean {
   return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_BK1);
-}
-
-export async function encryptBackupName(name: string): Promise<string> {
-  const key = await loadBackupKey();
-  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const ctBuf = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv }, key, new TextEncoder().encode(name) as BufferSource,
-  );
-  const ct = new Uint8Array(ctBuf);
-  const out = new Uint8Array(IV_BYTES + ct.length);
-  out.set(iv, 0);
-  out.set(ct, IV_BYTES);
-  return NAME_PREFIX_BK1 + b64Encode(out);
 }
 
 async function decryptBackupName(stored: string): Promise<string> {

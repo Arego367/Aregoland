@@ -26,6 +26,7 @@ import {
   Info, Star, HardDrive, Cloud, CloudOff, RefreshCcw, ShieldOff,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import i18n from "@/i18n/i18n";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -252,7 +253,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       if (diff < 60_000) return t('settings.deviceSeenJustNow');
       if (diff < 3_600_000) return t('settings.deviceSeenMinutes', { count: Math.round(diff / 60_000) });
       if (diff < 86_400_000) return t('settings.deviceSeenHours', { count: Math.round(diff / 3_600_000) });
-      return d.toLocaleDateString("de-DE");
+      return d.toLocaleDateString(i18n.language);
     } catch { return iso; }
   };
   const idSuffix = (id: string): string => (id.length <= 8 ? id : id.slice(-8));
