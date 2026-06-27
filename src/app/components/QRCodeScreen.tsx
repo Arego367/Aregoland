@@ -207,16 +207,20 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
   const handleShare = async () => {
     if (isExpired || !encoded) return;
+    const shareUrl = `https://aregoland.de/?qr=${encodeURIComponent(encoded)}`;
     if (navigator.share) {
       try {
         await navigator.share({
           title: "Aregoland",
           text: t('qrScreen.shareText', { name: displayName }),
-          url: `https://aregoland.de/?qr=${encodeURIComponent(encoded)}`,
+          url: shareUrl,
         });
       } catch { /* user cancelled */ }
     } else {
-      await navigator.clipboard.writeText(encoded);
+      // 585g: Fallback ohne Web Share API (Desktop) kopiert denselben teilbaren
+      // Link, nicht den rohen Base64-Payload — sonst landet unlesbares Kauderwelsch
+      // in der Zwischenablage.
+      await navigator.clipboard.writeText(shareUrl);
     }
   };
 
