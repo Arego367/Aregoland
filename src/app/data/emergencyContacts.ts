@@ -21,7 +21,14 @@ export interface EmergencyCategory {
   contacts: EmergencyContact[];
 }
 
-export const emergencyCategories: EmergencyCategory[] = [
+// Per-country emergency hotline data. Today only "DE" is populated — during the
+// closed test phase the app shows German hotlines for everyone. To add a country
+// later (e.g. "FR"), add a new ISO-3166 alpha-2 key with that country's
+// categories; no UI change is needed (getEmergencyCategories resolves the list
+// and falls back to DE). Per-language variants of the names/descriptions can
+// likewise be layered on later without touching the UI or the callers.
+export const emergencyContactsByCountry: Record<string, EmergencyCategory[]> = {
+  DE: [
   {
     id: "akut",
     title: "Akuter Notfall",
@@ -206,4 +213,22 @@ export const emergencyCategories: EmergencyCategory[] = [
       },
     ],
   },
-];
+  ],
+};
+
+// ISO-3166 alpha-2 code of the country whose hotlines are shown when no
+// country-specific data exists. During the test phase this is the only one.
+export const DEFAULT_EMERGENCY_COUNTRY = "DE";
+
+/**
+ * Returns the emergency hotline categories for the given country, falling back
+ * to Germany. Country selection is hard-wired to DE today; at Live-Gang the
+ * caller will pass the user's locale/region without any change to this function
+ * or to the UI that consumes it.
+ */
+export function getEmergencyCategories(country?: string): EmergencyCategory[] {
+  if (country && emergencyContactsByCountry[country]) {
+    return emergencyContactsByCountry[country];
+  }
+  return emergencyContactsByCountry[DEFAULT_EMERGENCY_COUNTRY];
+}

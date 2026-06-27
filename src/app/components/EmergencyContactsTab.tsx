@@ -1,6 +1,6 @@
 import { Phone, Globe, MessageSquare, Mail, Clock } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { emergencyCategories, type EmergencyContact } from "@/app/data/emergencyContacts";
+import { getEmergencyCategories, type EmergencyContact } from "@/app/data/emergencyContacts";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 
@@ -31,10 +31,11 @@ export default function EmergencyContactsTab({ onBack, onOpenProfile, onOpenQRCo
       <div className="flex-1 overflow-y-auto p-4 pb-20">
         <div className="max-w-lg mx-auto space-y-6">
           <p className="text-sm text-gray-400">
-            Externe Hilfe-Hotlines, sortiert nach Themen. Telefonnummer tippen ruft direkt an.
+            {t("help.emergencyIntro")}
           </p>
 
-          {emergencyCategories.map((cat) => (
+          {/* Country is fixed to DE today; at Live-Gang pass the user's region here. */}
+          {getEmergencyCategories().map((cat) => (
             <section key={cat.id} className="space-y-3">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 px-1">
                 {cat.title}
@@ -53,6 +54,7 @@ export default function EmergencyContactsTab({ onBack, onOpenProfile, onOpenQRCo
 }
 
 function ContactCard({ contact }: { contact: EmergencyContact }) {
+  const { t } = useTranslation();
   const hasAlt = contact.altPhones && contact.altPhones.length > 0;
   const hasLink = Boolean(contact.websiteUrl || contact.chatUrl || contact.mailUrl);
 
@@ -72,7 +74,8 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
       {contact.phone && (
         <a
           href={telHref(contact.phone)}
-          className="flex items-center justify-center gap-2 w-full bg-red-500/90 hover:bg-red-500 active:bg-red-600 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
+          aria-label={t("help.emergencyCallAria", { name: contact.name, number: contact.phone })}
+          className="flex items-center justify-center gap-2 w-full bg-red-500/90 hover:bg-red-500 active:bg-red-600 text-white font-semibold py-3 px-4 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           <Phone size={18} className="shrink-0" aria-hidden="true" />
           <span>{contact.phone}</span>
@@ -85,7 +88,8 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
             <a
               key={p}
               href={telHref(p)}
-              className="flex items-center gap-1.5 bg-gray-700/60 hover:bg-gray-700 active:bg-gray-600 text-gray-100 text-sm py-2 px-3 rounded-lg transition-colors"
+              aria-label={t("help.emergencyCallAria", { name: contact.name, number: p })}
+              className="flex items-center gap-1.5 bg-gray-700/60 hover:bg-gray-700 active:bg-gray-600 text-gray-100 text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <Phone size={14} className="shrink-0" aria-hidden="true" />
               <span>{p}</span>
@@ -101,10 +105,11 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               href={contact.chatUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-sm py-2 px-3 rounded-lg transition-colors"
+              aria-label={t("help.emergencyChatAria", { name: contact.name })}
+              className="flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <MessageSquare size={14} className="shrink-0" aria-hidden="true" />
-              <span>Chat</span>
+              <span>{t("help.emergencyLinkChat")}</span>
             </a>
           )}
           {contact.websiteUrl && (
@@ -112,19 +117,21 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               href={contact.websiteUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-sm py-2 px-3 rounded-lg transition-colors"
+              aria-label={t("help.emergencyWebsiteAria", { name: contact.name })}
+              className="flex items-center gap-1.5 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <Globe size={14} className="shrink-0" aria-hidden="true" />
-              <span>Website</span>
+              <span>{t("help.emergencyLinkWebsite")}</span>
             </a>
           )}
           {contact.mailUrl && (
             <a
               href={contact.mailUrl.startsWith("mailto:") ? contact.mailUrl : `mailto:${contact.mailUrl}`}
-              className="flex items-center gap-1.5 bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 text-sm py-2 px-3 rounded-lg transition-colors"
+              aria-label={t("help.emergencyMailAria", { name: contact.name })}
+              className="flex items-center gap-1.5 bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <Mail size={14} className="shrink-0" aria-hidden="true" />
-              <span>E-Mail</span>
+              <span>{t("help.emergencyLinkMail")}</span>
             </a>
           )}
         </div>
