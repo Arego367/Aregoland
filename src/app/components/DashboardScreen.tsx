@@ -270,9 +270,14 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 <div className={`relative p-5 rounded-2xl mb-4 ${tile.color} shadow-lg shadow-black/20 text-white`}>
                   <tile.icon size={32} aria-hidden="true" />
                   {tile.id === 'menschen' && chatUnreadCount > 0 && (
-                    <span className="absolute -top-2 -end-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
-                      {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
-                    </span>
+                    <>
+                      <span aria-hidden="true" className="absolute -top-2 -end-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
+                        {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                      </span>
+                      {/* 586p: Ungelesen-Zahl als Text für Screenreader — der rote Badge
+                          ist rein visuell (aria-hidden), sonst bliebe die Zahl stumm. */}
+                      <span className="sr-only">{t('dashboard.unreadAria', { count: chatUnreadCount })}</span>
+                    </>
                   )}
                 </div>
                 <span className="text-lg font-bold text-gray-100">{tile.label}</span>

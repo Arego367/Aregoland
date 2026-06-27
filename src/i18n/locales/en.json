@@ -125,7 +125,8 @@
     "calls": "Calls",
     "callsDesc": "",
     "menschen": "People",
-    "menschenDesc": ""
+    "menschenDesc": "",
+    "unreadAria": "{{count}} unread messages"
   },
   "chatList": {
     "title": "Messages",

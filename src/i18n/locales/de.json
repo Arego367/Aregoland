@@ -174,7 +174,8 @@
     "weatherTeaserTitle": "Wetter",
     "weatherTeaserHint": "Standort wählen",
     "weatherAriaSetup": "Wetter öffnen — Standort wählen",
-    "weatherAriaWithData": "Wetter in {{city}} öffnen, aktuell {{temp}} Grad"
+    "weatherAriaWithData": "Wetter in {{city}} öffnen, aktuell {{temp}} Grad",
+    "unreadAria": "{{count}} ungelesene Nachrichten"
   },
   "money": {
     "title": "Geld",
