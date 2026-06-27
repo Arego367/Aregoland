@@ -11392,6 +11392,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_id, parent_id, signature, timestamp erforderlich' }));
         return;
       }
+      // 586k: Selbst-Verknüpfung ablehnen. Der Client (FamilyTab/OnboardingScreen,
+      // parentId === childId) verhindert das schon, aber die Signatur über child_id
+      // ist für child_id === parent_id selbst-signierbar — ein direkter API-Aufruf
+      // könnte ein Gerät sonst zu seinem eigenen Verwalter machen (is_child:true,
+      // self-parenting). Server spiegelt die Client-Invariante (defense in depth).
+      if (child_id === parent_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'self_link', message: 'Ein Gerät kann nicht sein eigener Verwalter sein' }));
+        return;
+      }
       // Kryptografischer Nachweis, dass das KIND die Verknüpfung autorisiert hat
       // (es hat den QR des Verwalters gescannt und signiert mit seinem privaten
       // Schlüssel). Ohne diesen Nachweis könnte jeder, der eine fremde
