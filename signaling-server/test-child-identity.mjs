@@ -232,6 +232,57 @@ export async function signIdentityLink(identity, eudiHash, extra = {}) {
   };
 }
 
+// Aufgabe 593a: Spiegelbild von signIdentitySeparate im Client. Der Caller
+// signiert `<device_id>identity_separate<hash><target><ts>` (target = neue bzw.
+// zu markierende Geräte-ID).
+export async function signIdentitySeparate(callerIdentity, eudiHash, action, target, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = callerIdentity.id + 'identity_separate' + eudiHash + (target || '') + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, callerIdentity.priv, new TextEncoder().encode(data));
+  const body = {
+    eudi_hash: eudiHash,
+    device_id: callerIdentity.id,
+    action,
+    public_key_jwk: callerIdentity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+  if (action === 'create') body.new_device_id = target;
+  else if (action === 'mark') body.target_device_id = target;
+  return body;
+}
+
+// Aufgabe 593a: Spiegelbild von signDeviceConfirm im Client. Das Gerät weist sich
+// per EUDI aus — Signatur über `<id>device_confirm<hash><ts>`.
+export async function signDeviceConfirm(identity, eudiHash, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'device_confirm' + eudiHash + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    device_id: identity.id,
+    eudi_hash: eudiHash,
+    public_key_jwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}
+
+// Aufgabe 593a/1137a: Spiegelbild von deleteAccountOnServer im Client. Signatur
+// über `<id>delete-account<ts>` (ISO-Zeitstempel).
+export async function signAccountDelete(identity, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'delete-account' + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    device_id: identity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}
+
 // Aufgabe 583h: Spiegelbild von signIdentityUnlink im Client
 // (src/app/auth/identity.ts): der Caller signiert das destruktive Entlinken über
 // `<device_id>identity_unlink<hash><target><ts>`. Ziel + Hash sind mitsigniert.

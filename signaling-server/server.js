@@ -1086,6 +1086,23 @@ async function initDb() {
   // NULL = ungesetzt — Client-Resolver behandelt das wie 'mirror' für Nicht-
   // Hauptgeräte und 'storage' für das Hauptgerät.
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN cloud_device_mode TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 593a: Geräte-Vertrauensmodell. eudi_verified=1 = das Gerät hat sich
+  // einmal per EUDI ausgewiesen (Testphase: eigenen EUDI-Hash eingekoppelt; später
+  // Live-Wallet-Challenge) und darf kritische Aktionen ausführen. =0 = neu
+  // hinzugefügtes Gerät, kritische Aktionen gesperrt. Das Gründungs-/Primärgerät
+  // ist von Haus aus bestätigt (siehe /identity/link), neu angehängte Geräte nicht.
+  let eudiVerifiedColumnAdded = false;
+  try {
+    db.run(`ALTER TABLE eudi_identity_link ADD COLUMN eudi_verified INTEGER NOT NULL DEFAULT 0`);
+    eudiVerifiedColumnAdded = true;
+  } catch {}
+  if (eudiVerifiedColumnAdded) {
+    // Einmaliger Backfill (läuft nur beim ersten Start nach dem Deploy, da der
+    // ALTER danach wirft): Bestands-Geräte gab es vor dem Vertrauensmodell — sie
+    // werden als bestätigt geführt, sonst sperrte das Update alle aktiven Tester
+    // aus kritischen Aktionen aus. Neu angehängte Geräte starten danach mit 0.
+    try { db.run(`UPDATE eudi_identity_link SET eudi_verified = 1`); } catch {}
+  }
   db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(device_id)`);
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
@@ -5116,7 +5133,7 @@ function listLinkedIdentities(eudiHash) {
     `SELECT eil.device_id, eil.is_primary, eil.is_separated, eil.device_name,
             eil.created_at, eil.last_seen_at, eil.attestation, eil.key_material,
             eil.attestation_verified, eil.hardware_security_level,
-            eil.cloud_device_mode,
+            eil.cloud_device_mode, eil.eudi_verified,
             CASE WHEN amd.device_id IS NULL THEN 0 ELSE 1 END AS is_main_device
      FROM eudi_identity_link eil
      LEFT JOIN aregoland_main_device amd ON amd.device_id = eil.device_id
@@ -5125,7 +5142,7 @@ function listLinkedIdentities(eudiHash) {
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, isMainDevice]) => {
+  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, eudiVerified, isMainDevice]) => {
     const isMain = !!isMainDevice;
     // Aufgabe 1226a: Default-Resolver — Hauptgerät='storage', Rest='mirror', explizit
     // gesetzter Wert hat Vorrang. Kein NULL nach außen, der Client hat es einfacher.
@@ -5153,6 +5170,9 @@ function listLinkedIdentities(eudiHash) {
       is_main_device: isMain,
       // Aufgabe 1226a: Wolke-Speicher-Modus pro Gerät (Card 10.12).
       cloud_device_mode: mode,
+      // Aufgabe 593a: Geräte-Vertrauensmodell — EUDI-bestätigt? Steuert die
+      // Freigabe kritischer Aktionen (UI-Gate + server-seitige Durchsetzung).
+      eudi_verified: eudiVerified === 1,
     };
   });
 }
@@ -5273,6 +5293,26 @@ function isLinkedUnderEudi(eudiHash, deviceId) {
     [eudiHash, deviceId]
   );
   return rows.length > 0 && rows[0].values.length > 0;
+}
+
+/**
+ * Aufgabe 593a: Geräte-Vertrauensmodell. Liefert true, wenn das Gerät kritische
+ * Aktionen ausführen darf — also EUDI-bestätigt ist (eudi_verified=1) ODER gar
+ * nicht in eudi_identity_link steht (Single-Device-Konto vor dem ersten
+ * /identity/link — dort gibt es kein „neu hinzugefügtes" Gerät zu schützen).
+ * Caller-Gate für die kritischen Endpunkte (Konto löschen, Gerät entfernen,
+ * Profil abspalten, Verwalter-Beziehung ändern). Server-seitige Durchsetzung —
+ * ein kompromittiertes, unbestätigtes Gerät darf die UI-Sperre nicht umgehen.
+ */
+function isDeviceEudiVerified(deviceId) {
+  if (!db || !deviceId) return false;
+  const rows = db.exec(
+    `SELECT eudi_verified FROM eudi_identity_link WHERE device_id = ? LIMIT 1`,
+    [deviceId]
+  );
+  if (rows.length && rows[0].values.length) return rows[0].values[0][0] === 1;
+  // Kein Multi-Device-Eintrag → kein neu angehängtes Gerät → bestätigt.
+  return true;
 }
 
 function touchIdentityLastSeen(eudiHash, deviceId) {
@@ -11498,6 +11538,10 @@ const server = createServer(async (req, res) => {
         guardian_settings_allowed: guardian_settings_allowed === null ? true : !!guardian_settings_allowed,
         calls_enabled: !!calls_enabled,
         max_call_participants: max_call_participants ?? 2,
+        // Aufgabe 593a: Geräte-Vertrauensmodell — ist DIESES Gerät EUDI-bestätigt?
+        // Unsensibel (nur der eigene Vertrauensstatus), daher in der Basis-Antwort.
+        // Der Client spiegelt das lokal und gated kritische Aktionen entsprechend.
+        eudi_verified: isDeviceEudiVerified(deviceId),
       };
 
       if (isOwner) {
@@ -11712,6 +11756,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // Aufgabe 593a: Verwalter-Beziehung ändern ist eine kritische Aktion — das
+      // ausführende Verwalter-Gerät muss EUDI-bestätigt sein.
+      if (!isDeviceEudiVerified(guardian_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
+        return;
+      }
       const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -11843,6 +11894,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // Aufgabe 593a: Kind-Einstellungen ändern ist eine Verwalter-Aktion — das
+      // ausführende Gerät muss EUDI-bestätigt sein.
+      if (!isDeviceEudiVerified(guardian_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
+        return;
+      }
       // Verwalter-Berechtigung prüfen
       const rows = db.exec(
         `SELECT guardian_1, guardian_2, fsk_stufe, guardian_settings_allowed FROM user_auth WHERE device_id = ?`,
@@ -11968,6 +12026,13 @@ const server = createServer(async (req, res) => {
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Aufgabe 593a: Kontakt-Freigabe ist eine Verwalter-Aktion — das ausführende
+      // Gerät muss EUDI-bestätigt sein.
+      if (!isDeviceEudiVerified(parent_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
       // Verwalter-Berechtigung prüfen — parent_id muss guardian_1 oder guardian_2 des Kindes sein
@@ -12933,11 +12998,15 @@ const server = createServer(async (req, res) => {
         const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
         // Aufgabe 1138: neuer EUDI-Hash → Lifetime-Counter +1 (nur beim ersten Auftauchen).
         if (isPrimary === 1) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
+        // Aufgabe 593a: das Gründungs-/Primärgerät, das den EUDI-Hash hier selbst
+        // (signiert) setzt, gilt als EUDI-bestätigt; ein per /eudi/register
+        // nachgemeldetes Sekundärgerät startet unbestätigt.
+        const eudiVerified = isPrimary === 1 ? 1 : 0;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
-           VALUES (?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?, ?)`,
-          [normalized, device_id, isPrimary, now, now, keyMaterialValue, attestationVerified, securityLevelValue]
+             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified)
+           VALUES (?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+          [normalized, device_id, isPrimary, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified]
         );
       } else if (hasAttestationInput) {
         // Existierende Zeile updaten falls jetzt erstmals Material/Prüf-Ergebnis/Level vorliegt.
@@ -13327,11 +13396,17 @@ const server = createServer(async (req, res) => {
         // Aufgabe 1138: neuer EUDI-Hash (kein bisheriges Primary) → Lifetime-Counter +1.
         if (isPrimary === 1) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
+        // Aufgabe 593a: Das erste/primäre Gerät unter einem EUDI-Hash ist das
+        // Gründungsgerät — es hat den Konto-Anker selbst gesetzt und gilt als
+        // EUDI-bestätigt. Jedes WEITERE (neu angehängte) Gerät startet
+        // unbestätigt und muss sich erst per EUDI ausweisen (/identity/confirm-device),
+        // bevor es kritische Aktionen ausführen darf.
+        const eudiVerified = isPrimary === 1 ? 1 : 0;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
-           VALUES (?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?)`,
-          [normalized, id, isPrimary, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue]
+             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified)
+           VALUES (?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+          [normalized, id, isPrimary, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
         const userExists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
@@ -13413,6 +13488,14 @@ const server = createServer(async (req, res) => {
       if (!unlinkValid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Entlinken nicht vom Geräte-Inhaber autorisiert' }));
+        return;
+      }
+      // Aufgabe 593a: kritische Aktion — andere Geräte aus dem Konto werfen darf
+      // nur ein EUDI-bestätigtes Gerät (Caller). Sonst könnte ein neu angehängtes,
+      // unbestätigtes Gerät die anderen (bestätigten) Geräte aussperren.
+      if (!isDeviceEudiVerified(device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
       // War das Ziel primär? → ggf. anderen non-separated als primär promoten
@@ -13720,7 +13803,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/separate') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, action, target_device_id, new_device_id, device_name } =
+      const { eudi_hash, device_id, action, target_device_id, new_device_id, device_name, signature, timestamp, public_key_jwk } =
         JSON.parse(body);
       if (!eudi_hash || !device_id || !action) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -13731,6 +13814,47 @@ const server = createServer(async (req, res) => {
       if (!isLinkedUnderEudi(normalized, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      // Aufgabe 593a (+ 2.7-Befund 585af Punkt 2): Abspalten/Markieren ist eine
+      // kontrollierende Konto-Aktion und verlangt jetzt — wie /identity/link und
+      // /identity/unlink — einen Eigentümer-Nachweis des Caller-Geräts. Bisher
+      // genügte das reine isLinkedUnderEudi (der EUDI-Hash ist via /eudi/recover
+      // ohne Auth abrufbar): wer den Hash kannte, konnte ohne den privaten Schlüssel
+      // ein Profil abspalten. Der Caller signiert
+      // `<device_id>identity_separate<hash><target><ts>` (target = neue bzw. zu
+      // markierende ID, mitsigniert gegen Umbiegen). Geprüft gegen den live
+      // bewiesenen ODER den mitgelieferten selbst-zertifizierenden Public-Key.
+      if (!signature || !timestamp) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
+        return;
+      }
+      const sepTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(sepTsAge) || sepTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const sepTarget = action === 'create' ? (new_device_id || '') : (target_device_id || '');
+      const sepKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (sepKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: sepKeyErr, message: suppliedKeyAnchorMessage(sepKeyErr) }));
+        return;
+      }
+      const sepDataToVerify = device_id + 'identity_separate' + normalized + sepTarget + timestamp;
+      const sepValid = await verifyIdentityOwnership(device_id, signature, sepDataToVerify, public_key_jwk);
+      if (!sepValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Abspalten nicht vom Geräte-Inhaber autorisiert' }));
+        return;
+      }
+      // Aufgabe 593a: kritische Aktion — nur ein EUDI-bestätigtes Gerät darf ein
+      // zweites Profil abspalten.
+      if (!isDeviceEudiVerified(device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
       const now = new Date().toISOString();
@@ -13792,10 +13916,14 @@ const server = createServer(async (req, res) => {
           res.writeHead(409); res.end(JSON.stringify({ error: 'device_id_already_used' })); return;
         }
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
+        // Aufgabe 593a: Das abgespaltene Profil ist eine eigenständige Identität,
+        // die ein bereits EUDI-bestätigtes Gerät auf derselben Hardware erzeugt —
+        // es startet daher bestätigt (eudi_verified=1), sonst sperrte es sich
+        // sofort aus der eigenen Verwaltung aus.
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at)
-           VALUES (?, ?, 0, 1, ?, ?, ?)`,
+             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, eudi_verified)
+           VALUES (?, ?, 0, 1, ?, ?, ?, 1)`,
           [normalized, newId, name, now, now]
         );
       } else {
@@ -13803,6 +13931,66 @@ const server = createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/confirm-device — Gerät per EUDI bestätigen (Aufgabe 593a) ─
+  // Hebt eudi_verified eines (neu hinzugefügten) Geräts auf 1 und gibt damit die
+  // kritischen Aktionen frei. Body: { device_id, eudi_hash, signature, timestamp,
+  // public_key_jwk? }.
+  //
+  // Bestätigungs-Nachweis: In der TESTPHASE genügt das Einkoppeln des eigenen
+  // EUDI-Hash (Aras 585ai–585ao) — der Server prüft, dass das Gerät tatsächlich
+  // unter genau diesem Hash verknüpft ist (isLinkedUnderEudi) UND den privaten
+  // Geräte-Schlüssel besitzt (Signatur über `<id>device_confirm<hash><ts>`). Beim
+  // Live-Gang ersetzt eine echte EUDI-Wallet-Challenge diesen Hash-Abgleich; die
+  // Endpunkt-Form und das eudi_verified-Tor bleiben gleich.
+  if (req.method === 'POST' && req.url === '/identity/confirm-device') {
+    try {
+      const body = await readBody(req);
+      const { device_id, eudi_hash, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !eudi_hash || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id, eudi_hash, signature, timestamp erforderlich' }));
+        return;
+      }
+      const normalized = eudi_hash.trim();
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Der eingekoppelte Hash MUSS der echte Konto-Anker dieses Geräts sein —
+      // sonst ist es kein gültiger EUDI-Nachweis (Testphase-Ersatz für die Wallet).
+      if (!isLinkedUnderEudi(normalized, device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi', message: 'EUDI-Hash gehört nicht zu diesem Gerät' }));
+        return;
+      }
+      const keyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (keyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }));
+        return;
+      }
+      const dataToVerify = device_id + 'device_confirm' + normalized + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Bestätigung nicht vom Geräte-Inhaber autorisiert' }));
+        return;
+      }
+      db.run(
+        `UPDATE eudi_identity_link SET eudi_verified = 1, last_seen_at = ?
+         WHERE eudi_hash = ? AND device_id = ?`,
+        [new Date().toISOString(), normalized, device_id]
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, eudi_verified: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -13835,6 +14023,14 @@ const server = createServer(async (req, res) => {
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Aufgabe 593a: kritische Aktion — nur ein EUDI-bestätigtes Gerät darf das
+      // Konto löschen. Ein neu hinzugefügtes, unbestätigtes Gerät wird abgewiesen,
+      // selbst wenn es die UI-Sperre umgeht.
+      if (!isDeviceEudiVerified(device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
       const result = await deleteAccountForUser(device_id, { reason: 'manual' });

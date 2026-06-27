@@ -19,7 +19,7 @@
  */
 
 import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK } from "@/app/auth/crypto";
-import { signIdentityUnlink, type UserIdentity } from "@/app/auth/identity";
+import { signIdentityUnlink, signIdentitySeparate, type UserIdentity } from "@/app/auth/identity";
 
 const PROFILES_KEY = "aregoland_profiles";
 const ACTIVE_PROFILE_KEY = "aregoland_active_profile_id";
@@ -187,7 +187,7 @@ export function switchProfile(targetId: string): void {
 export async function createSeparatedProfile(
   internalName: string,
   eudiHash: string,
-  callerDeviceId: string,
+  callerIdentity: UserIdentity,
   deviceName?: string,
 ): Promise<ProfileMeta> {
   const trimmed = internalName.trim() || "Neues Profil";
@@ -195,16 +195,23 @@ export async function createSeparatedProfile(
   const newDeviceId = await deriveDeviceId(keyPair.publicKey);
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
 
-  // Server-Eintrag anlegen — vor lokalen Änderungen, falls Server das ablehnt
+  // Server-Eintrag anlegen — vor lokalen Änderungen, falls Server das ablehnt.
+  // Aufgabe 593a: Abspalten ist signatur-pflichtig (Eigentümer-Nachweis des
+  // Callers, mitsigniert: neue Geräte-ID als Ziel) und nur für ein EUDI-bestätigtes
+  // Gerät erlaubt — der Server weist sonst ab (device_not_verified).
+  const { signature, timestamp } = await signIdentitySeparate(callerIdentity, eudiHash, newDeviceId);
   const resp = await fetch("/identity/separate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       eudi_hash: eudiHash,
-      device_id: callerDeviceId,
+      device_id: callerIdentity.deviceId,
       action: "create",
       new_device_id: newDeviceId,
       device_name: deviceName ?? trimmed,
+      signature,
+      timestamp,
+      public_key_jwk: callerIdentity.publicKeyJwk,
     }),
   });
   if (!resp.ok) throw new Error("server_separate_failed");

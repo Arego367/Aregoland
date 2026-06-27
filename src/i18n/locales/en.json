@@ -1,4 +1,15 @@
 {
+  "deviceTrust": {
+    "bannerTitle": "This device isn't confirmed yet",
+    "bannerBody": "You can chat, call and post as usual. Critical actions (delete account, remove devices, split off a profile, guardian relationships, money) only become available once you've confirmed this device via EUDI.",
+    "confirmBtn": "Confirm device",
+    "dialogTitle": "Confirm device via EUDI",
+    "dialogBody": "Paste in your own EUDI hash to confirm this device. It must match your account exactly.",
+    "hashPlaceholder": "Paste EUDI hash",
+    "errMismatch": "The EUDI hash you entered doesn't match this account.",
+    "errGeneric": "Confirmation failed. Please try again later.",
+    "actionLockedHint": "Available only after device confirmation"
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",

@@ -39,6 +39,7 @@ import {
 } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
+import { setDeviceTrust } from "@/app/auth/device-trust";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
@@ -658,6 +659,9 @@ export default function App() {
           if (data) {
             // Aufgabe 359: öffentliche AL-ID aus der /whoami-Antwort lokal spiegeln.
             saveAlId(data.al_id);
+            // Aufgabe 593a: Geräte-Vertrauensstatus aus der Server-Wahrheit
+            // spiegeln (treibt das UI-Gate für kritische Aktionen).
+            if (typeof data.eudi_verified === 'boolean') setDeviceTrust(data.eudi_verified);
             const serverFsk: FskLevel = [0, 6, 12, 16, 18].includes(data.fsk_stufe) ? data.fsk_stufe : 0;
             const localVerified = fsk?.verified ?? false;
             const updatedFsk: FskStatus = {

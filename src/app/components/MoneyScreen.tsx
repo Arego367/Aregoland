@@ -23,6 +23,7 @@ import QRCode from "react-qr-code";
 import { Euro, Copy, Check, Server } from "lucide-react";
 import AppHeader from "./AppHeader";
 import NoticeBox from "./NoticeBox";
+import DeviceConfirmBanner from "./settings/DeviceConfirmBanner";
 import { moduleColor } from "@/app/lib/module-colors";
 import { loadAlId } from "@/app/auth/identity";
 
@@ -154,6 +155,11 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       <div className="flex-1 overflow-y-auto p-4 pb-24">
         <div className="max-w-md mx-auto space-y-5">
+
+          {/* 593a: Geld-Funktionen sind kritische Aktionen — auf unbestätigtem
+              Gerät Hinweis + Weg zur Bestätigung (echte Zahlungs-Endpunkte folgen
+              später hinter demselben Vertrauens-Tor). */}
+          <DeviceConfirmBanner />
 
           {/* Mock-Hinweis ganz oben — unmissverständlich. */}
           <NoticeBox tone="warning">

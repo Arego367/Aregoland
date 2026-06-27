@@ -26,6 +26,8 @@ import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import ActionRow from "../ActionRow";
+import DeviceConfirmBanner from "./DeviceConfirmBanner";
+import { useDeviceTrust } from "@/app/auth/device-trust";
 
 interface Props {
   t: (key: string, opts?: Record<string, unknown>) => string;
@@ -65,6 +67,7 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
       >
         <div className="p-3 space-y-3">
           <p className="text-xs text-fg-muted">{t('settings.deleteDataDesc')}</p>
+          <DeviceConfirmBanner />
           <SettingsCard padding="none" className="divide-y divide-line">
             <ActionRow
               icon={<Users size={16} aria-hidden="true" />}
@@ -99,6 +102,8 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
   const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'deleting' | 'failed'>('idle');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [online, setOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
+  // 593a: Konto löschen ist eine kritische Aktion — nur auf EUDI-bestätigtem Gerät.
+  const trusted = useDeviceTrust();
   useEffect(() => {
     const set = () => setOnline(navigator.onLine);
     window.addEventListener('online', set);
@@ -133,9 +138,9 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
         actionLabel={t('settings.resetAccountBtn')}
         actionAriaLabel={t('settings.resetAccount')}
         actionVariant="danger"
-        disabled={!online}
-        disabledHint={t('settings.resetOfflineHint')}
-        onAction={() => { if (online) setStep('confirm1'); }}
+        disabled={!online || !trusted}
+        disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : t('settings.resetOfflineHint')}
+        onAction={() => { if (online && trusted) setStep('confirm1'); }}
       />
 
       <CenteredAlertDialog open={open} onOpenChange={setOpen}>

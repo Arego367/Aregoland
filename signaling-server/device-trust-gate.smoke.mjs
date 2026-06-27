@@ -1,0 +1,154 @@
+// Sicherheits-Regression Aufgabe 593a — Geräte-Vertrauensmodell.
+//
+// Ein neu hinzugefügtes (nicht primäres) Gerät startet EUDI-unbestätigt
+// (eudi_verified=0). Kritische Server-Endpunkte MÜSSEN den Bestätigungs-Status
+// des aufrufenden Geräts prüfen und unbestätigte Geräte abweisen — sonst umgeht
+// ein kompromittiertes Gerät die UI-Sperre. Bestätigt wird per
+// /identity/confirm-device (Testphase: eigenen EUDI-Hash einkoppeln + Signatur).
+//
+// Aufbau: Gründer A registriert den EUDI-Hash (primär → bestätigt). Gerät B wird
+// verknüpft (sekundär → unbestätigt).
+// Geprüft:
+//   1. B (unbestätigt) → /identity/unlink auf A korrekt signiert → 403 device_not_verified.
+//   2. B (unbestätigt) → /account/delete korrekt signiert → 403 device_not_verified.
+//   3. B (unbestätigt) → /identity/separate create korrekt signiert → 403 device_not_verified.
+//   4. /identity/separate OHNE Signatur → 401 auth_required (2.7-Befund 585af-2).
+//   5. /identity/confirm-device mit falschem Hash → 403 caller_not_linked_under_eudi.
+//   6. B bestätigt sich (richtiger Hash + Signatur) → 200, eudi_verified=true.
+//   7. B (jetzt bestätigt) → /identity/separate create → 200.
+//   8. A (primär, bestätigt) → /identity/unlink auf B → 200.
+//
+// Lauf: node signaling-server/device-trust-gate.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import {
+  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityUnlink,
+  signIdentitySeparate, signDeviceConfirm, signAccountDelete,
+} from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-device-trust-gate-smoke.db';
+const TEST_PORT = '33912';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const HASH = 'eudi-hash-593a-trust-gate';
+  const WRONG_HASH = 'eudi-hash-593a-wrong';
+
+  // Gründer A → primär → eudi_verified=1.
+  const A = await makeIdentity();
+  assertEq((await post('/eudi/register', await signEudiRegister(A, HASH))).status, 200, 'setup: A registriert');
+  // Damit A unter dem Hash als verknüpftes (primäres) Gerät steht: A verknüpft sich.
+  assertEq((await post('/identity/link', await signIdentityLink(A, HASH, { device_name: 'Gerät A' }))).status, 200, 'setup: A verknüpft (primär)');
+
+  // Gerät B → sekundär → eudi_verified=0 (unbestätigt).
+  const B = await makeIdentity();
+  assertEq((await post('/identity/link', await signIdentityLink(B, HASH, { device_name: 'Gerät B' }))).status, 200, 'setup: B verknüpft (sekundär)');
+
+  // /account/delete verlangt den LIVE im WS bewiesenen Schlüssel (verifyEcdsaSignature,
+  // kein supplied-key-Pfad) — wie in Produktion (App hält den WS offen). A + B online.
+  const wsA = await online(TEST_PORT, A);
+  const wsB = await online(TEST_PORT, B);
+
+  // Server-Wahrheit: A bestätigt, B unbestätigt.
+  const list0 = await post('/identity/list', { eudi_hash: HASH });
+  const verifiedMap = Object.fromEntries((list0.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]));
+  assertEq(verifiedMap[A.id], true, 'setup: A eudi_verified=true');
+  assertEq(verifiedMap[B.id], false, 'setup: B eudi_verified=false');
+
+  console.log('--- 1) unbestätigtes B kann andere Geräte NICHT entfernen ---');
+  const r1 = await post('/identity/unlink', await signIdentityUnlink(B, HASH, A.id));
+  assertEq(r1.status, 403, '1 unlink durch B Status');
+  assertEq(r1.json?.error, 'device_not_verified', '1 unlink durch B Fehler');
+
+  console.log('--- 2) unbestätigtes B kann das Konto NICHT löschen ---');
+  const r2 = await post('/account/delete', await signAccountDelete(B));
+  assertEq(r2.status, 403, '2 delete durch B Status');
+  assertEq(r2.json?.error, 'device_not_verified', '2 delete durch B Fehler');
+
+  console.log('--- 3) unbestätigtes B kann KEIN Profil abspalten ---');
+  const newProfile = await makeIdentity();
+  const r3 = await post('/identity/separate', await signIdentitySeparate(B, HASH, 'create', newProfile.id, { device_name: 'Splitter' }));
+  assertEq(r3.status, 403, '3 separate durch B Status');
+  assertEq(r3.json?.error, 'device_not_verified', '3 separate durch B Fehler');
+
+  console.log('--- 4) separate OHNE Signatur abgewiesen (2.7-Befund) ---');
+  const r4 = await post('/identity/separate', { eudi_hash: HASH, device_id: A.id, action: 'create', new_device_id: newProfile.id });
+  assertEq(r4.status, 401, '4 separate ohne Signatur Status');
+  assertEq(r4.json?.error, 'auth_required', '4 separate ohne Signatur Fehler');
+
+  console.log('--- 5) confirm mit falschem Hash abgewiesen ---');
+  const r5 = await post('/identity/confirm-device', await signDeviceConfirm(B, WRONG_HASH));
+  assertEq(r5.status, 403, '5 confirm falscher Hash Status');
+  assertEq(r5.json?.error, 'caller_not_linked_under_eudi', '5 confirm falscher Hash Fehler');
+
+  console.log('--- 6) B bestätigt sich per EUDI ---');
+  const r6 = await post('/identity/confirm-device', await signDeviceConfirm(B, HASH));
+  assertEq(r6.status, 200, '6 confirm Status');
+  assertEq(r6.json?.eudi_verified, true, '6 confirm eudi_verified');
+  const list1 = await post('/identity/list', { eudi_hash: HASH });
+  const vm1 = Object.fromEntries((list1.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]));
+  assertEq(vm1[B.id], true, '6 B jetzt eudi_verified=true');
+
+  console.log('--- 7) bestätigtes B darf jetzt abspalten ---');
+  const r7 = await post('/identity/separate', await signIdentitySeparate(B, HASH, 'create', newProfile.id, { device_name: 'Splitter' }));
+  assertEq(r7.status, 200, '7 separate durch bestätigtes B Status');
+  assertEq(r7.json?.ok, true, '7 separate ok');
+
+  console.log('--- 8) bestätigtes A darf B entfernen ---');
+  const r8 = await post('/identity/unlink', await signIdentityUnlink(A, HASH, B.id));
+  assertEq(r8.status, 200, '8 unlink durch A Status');
+  const idsAfter = (r8.json?.linked_identities || []).map(d => d.device_id);
+  assertEq(idsAfter.includes(B.id), false, '8 B entfernt');
+
+  try { wsA.close(); wsB.close(); } catch { /* egal */ }
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  child.kill('SIGKILL');
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

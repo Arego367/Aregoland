@@ -21,7 +21,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, signEudiRegister, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signEudiRegister, signIdentityLink, signIdentitySeparate } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-separated-cluster-control-smoke.db';
@@ -76,12 +76,10 @@ try {
   const rLink = await post('/identity/link', await signIdentityLink(B, HASH, { device_name: 'Gerät B' }));
   assertEq(rLink.status, 200, 'setup: B verknüpft');
 
-  // Abgespaltenes Profil S anlegen (Aufrufer A, non-separated → erlaubt).
+  // Abgespaltenes Profil S anlegen (Aufrufer A, non-separated + EUDI-bestätigt → erlaubt).
+  // 593a: /identity/separate ist jetzt signatur-pflichtig (Eigentümer-Nachweis).
   const S = await makeIdentity();
-  const rSep = await post('/identity/separate', {
-    eudi_hash: HASH, device_id: A.id, action: 'create',
-    new_device_id: S.id, device_name: 'Abgespalten S',
-  });
+  const rSep = await post('/identity/separate', await signIdentitySeparate(A, HASH, 'create', S.id, { device_name: 'Abgespalten S' }));
   assertEq(rSep.status, 200, 'setup: abgespaltenes Profil S angelegt');
 
   console.log('--- abgespaltenes Profil S als Aufrufer abgewiesen ---');

@@ -227,6 +227,46 @@ export async function signIdentityUnlink(
 }
 
 /**
+ * Aufgabe 593a (+ 2.7-Befund): Signiert eine POST /identity/separate-Anfrage als
+ * Inhaber des Caller-Geräts. Abspalten/Markieren ist eine kontrollierende Konto-
+ * Aktion — der Server verlangt jetzt denselben Eigentümer-Nachweis wie beim
+ * Anhängen/Entlinken. `target` ist die neue (action='create') bzw. zu markierende
+ * (action='mark') Geräte-ID; sie steckt mitsigniert in den Daten, damit die
+ * Signatur nicht auf ein anderes Ziel umgebogen werden kann.
+ */
+export async function signIdentitySeparate(
+  identity: UserIdentity,
+  eudiHash: string,
+  target: string,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(
+    getSigningKey(identity),
+    identity.deviceId + 'identity_separate' + eudiHash + target + timestamp,
+  );
+  return { signature, timestamp };
+}
+
+/**
+ * Aufgabe 593a: Signiert eine POST /identity/confirm-device-Anfrage. Der Server
+ * gibt die kritischen Aktionen eines neu hinzugefügten Geräts erst frei, wenn es
+ * sich per EUDI ausweist. In der Testphase ist der Nachweis das Einkoppeln des
+ * eigenen EUDI-Hash (Server prüft Zugehörigkeit) plus diese Signatur über
+ * `<id>device_confirm<hash><ts>` als Besitz-Nachweis des Geräte-Schlüssels.
+ */
+export async function signDeviceConfirm(
+  identity: UserIdentity,
+  eudiHash: string,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(
+    getSigningKey(identity),
+    identity.deviceId + 'device_confirm' + eudiHash + timestamp,
+  );
+  return { signature, timestamp };
+}
+
+/**
  * Auto-Detect: Soll auf diesem Gerät der Android-Keystore-Pfad genutzt werden?
  * Auf der Android-Hülle ist Hardware-Pfad immer Default (kein opt-in nötig);
  * im Browser/PWA bleibt es Software, WebAuthn ist dort opt-in (Sub a).
@@ -669,6 +709,8 @@ export interface LinkedDevice {
   isMainDevice?: boolean;
   /** Aufgabe 1226a: Wolke-Speicher-Modus pro Gerät (Card 10.12). */
   cloudDeviceMode?: CloudDeviceMode;
+  /** Aufgabe 593a: Geräte-Vertrauensmodell — EUDI-bestätigt? Steuert kritische Aktionen. */
+  eudiVerified?: boolean;
 }
 
 interface ServerLinkedRow {
@@ -685,6 +727,7 @@ interface ServerLinkedRow {
   hardware_security_level?: string | null;
   is_main_device?: boolean;
   cloud_device_mode?: string | null;
+  eudi_verified?: boolean;
 }
 
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
@@ -705,6 +748,7 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
     cloudDeviceMode: r.cloud_device_mode === 'storage' || r.cloud_device_mode === 'mirror'
       ? r.cloud_device_mode
       : undefined,
+    eudiVerified: r.eudi_verified === undefined ? undefined : !!r.eudi_verified,
   }));
 }
 
@@ -934,6 +978,24 @@ export async function addThisDeviceToEudi(
     throw new Error('identity_link_failed');
   }
   applyRecoverState(normalized, existing, identity);
+  // Aufgabe 593a: Vertrauensstatus aus der Server-Wahrheit spiegeln. Das erste
+  // (primäre) Gerät unter einem Hash gilt als bestätigt, jedes weitere neu
+  // angehängte Gerät startet unbestätigt → kritische Aktionen sofort gesperrt,
+  // bis der Nutzer es per EUDI bestätigt. Fällt der eigene Eintrag mal weg, bleibt
+  // der lokale Default (bestätigt) und der nächste /whoami korrigiert.
+  try {
+    const data = await resp.clone().json();
+    const own = mapLinked(data.linked_identities).find(d => d.deviceId === identity.deviceId);
+    if (own && own.eudiVerified !== undefined) {
+      // Direkt in den Trust-Cache schreiben (Schlüssel/Event aus device-trust.ts);
+      // kein Import von dort, um einen Modul-Zyklus identity↔device-trust zu vermeiden.
+      const next = own.eudiVerified ? 'true' : 'false';
+      if (localStorage.getItem('aregoland_device_trusted') !== next) {
+        localStorage.setItem('aregoland_device_trusted', next);
+        window.dispatchEvent(new Event('aregoland-device-trust-changed'));
+      }
+    }
+  } catch { /* Antwort nicht lesbar — Default bleibt, /whoami korrigiert */ }
   return identity;
 }
 

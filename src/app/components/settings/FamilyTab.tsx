@@ -46,6 +46,8 @@ import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import ChoicePills from "../ChoicePills";
+import DeviceConfirmBanner from "./DeviceConfirmBanner";
+import { useDeviceTrust } from "@/app/auth/device-trust";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -180,6 +182,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // Aufgabe 79: Live-Refresh, wenn ein anderes Gerät desselben Verwalters ein
   // Kind verknüpft/umbenennt (Server-Push `child_linked`/`child_profile_updated`).
   const [familyRefreshBump, setFamilyRefreshBump] = useState(0);
+  // 593a: Verwalter-Beziehung ändern (Kind verknüpfen/lösen, Kind-Einstellungen)
+  // ist eine kritische Aktion — nur auf einem EUDI-bestätigten Gerät; der Server
+  // setzt es zusätzlich durch.
+  const trusted = useDeviceTrust();
   const [showAddChild, setShowAddChild] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [selectedChild, setSelectedChild] = useState<string | null>(null);
@@ -1200,6 +1206,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
+            <DeviceConfirmBanner />
             <StatusCard
               tone="accent"
               icon={<Shield size={20} aria-hidden="true" />}
@@ -1762,7 +1769,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           </DialogDescription>
           <div className="flex gap-2 justify-end">
             <Button variant="secondary" onClick={() => setShowUnlinkConfirm(false)} disabled={unlinking}>Abbrechen</Button>
-            <Button variant="danger" onClick={() => void handleUnlinkChild()} disabled={unlinking}>{unlinking ? '...' : 'Verknüpfung lösen'}</Button>
+            <Button variant="danger" onClick={() => void handleUnlinkChild()} disabled={unlinking || !trusted} title={!trusted ? t('deviceTrust.actionLockedHint') : undefined}>{unlinking ? '...' : 'Verknüpfung lösen'}</Button>
           </div>
         </CenteredDialog>
 
@@ -1800,6 +1807,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
+
+          {!isChildAccount && <DeviceConfirmBanner />}
 
           {!isChildAccount && (
             <NoticeBox tone="accent" icon={<Shield size={22} aria-hidden="true" />}>
@@ -2141,9 +2150,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   setTimeout(() => el.remove(), 3000);
                   return;
                 }
+                // 593a: Kind verknüpfen ist eine kritische Aktion — Gerät erst bestätigen.
+                if (!trusted) {
+                  const el = document.createElement('div');
+                  el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-warning text-warning-fg px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+                  el.textContent = t('deviceTrust.actionLockedHint');
+                  document.body.appendChild(el);
+                  setTimeout(() => el.remove(), 3000);
+                  return;
+                }
                 handleGenerateQR();
               }}
-              className={`w-full font-semibold py-3.5 rounded-2xl transition-all flex items-center justify-center gap-3 active:scale-98 ${isFsk18 ? 'bg-accent text-accent-fg hover:brightness-110 shadow-lg' : 'bg-surface-2 text-fg-muted border border-line cursor-not-allowed'}`}
+              aria-disabled={!isFsk18 || !trusted}
+              className={`w-full font-semibold py-3.5 rounded-2xl transition-all flex items-center justify-center gap-3 active:scale-98 ${isFsk18 && trusted ? 'bg-accent text-accent-fg hover:brightness-110 shadow-lg' : 'bg-surface-2 text-fg-muted border border-line cursor-not-allowed'}`}
             >
               <QrCode size={20} /> {t('settings.addChild')}
             </button>

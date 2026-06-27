@@ -53,6 +53,8 @@ import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import StatusCard from "../StatusCard";
+import DeviceConfirmBanner from "./DeviceConfirmBanner";
+import { useDeviceTrust } from "@/app/auth/device-trust";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
@@ -84,6 +86,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const ownIdentity = useMemo(() => loadIdentity(), []);
   const ownDeviceId = ownIdentity?.deviceId ?? null;
   const eudi = getEudiHash();
+  // 593a: Geräte entfernen ist eine kritische Aktion — nur auf EUDI-bestätigtem Gerät.
+  const trusted = useDeviceTrust();
 
   const [devices, setDevices] = useState<LinkedDevice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -309,6 +313,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-6">
 
+          {/* 593a: Auf unbestätigtem Gerät — Hinweis + Weg zur Bestätigung. */}
+          <DeviceConfirmBanner />
+
           {/* EBENE 0 — automatischer P2P-Abgleich, immer an, kein Schalter. */}
           <StatusCard
             tone="accent"
@@ -450,7 +457,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                             actionVariant="danger"
                             actionAriaLabel={t('settings.deviceReportLostAria', { device: label })}
                             onAction={() => setReportLostTarget(device.deviceId)}
-                            disabled={busy}
+                            disabled={busy || !trusted}
+                            disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
                           />
                         )}
                         <ActionRow
@@ -461,7 +469,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           actionVariant="danger"
                           actionAriaLabel={t('settings.deviceRemoveAria', { device: label })}
                           onAction={() => setRemoveTarget(device.deviceId)}
-                          disabled={busy}
+                          disabled={busy || !trusted}
+                          disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
                         />
                       </SettingsCard>
                     </div>

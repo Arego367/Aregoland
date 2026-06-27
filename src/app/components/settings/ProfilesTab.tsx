@@ -44,6 +44,8 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
 import StatusCard, { type StatusTone } from "../StatusCard";
+import DeviceConfirmBanner from "./DeviceConfirmBanner";
+import { useDeviceTrust } from "@/app/auth/device-trust";
 
 interface ProfilesTabProps {
   onBack: () => void;
@@ -84,7 +86,11 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   // generell, nicht nur für Kind-Konten. Darunter ist der „Neues Profil"-Knopf
   // gesperrt; bestehende Profile bleiben verwalt-/wechselbar.
   const fsk = loadFsk();
-  const canCreateProfile = !!(fsk?.verified && fsk.level >= 18);
+  // 593a: Abspalten ist eine kritische Aktion — nur auf einem EUDI-bestätigten
+  // Gerät erlaubt (Server setzt es zusätzlich durch).
+  const trusted = useDeviceTrust();
+  const fskOk = !!(fsk?.verified && fsk.level >= 18);
+  const canCreateProfile = fskOk && trusted;
 
   const refresh = useCallback(() => {
     setProfiles(listProfiles());
@@ -114,7 +120,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     setBusy(true);
     setError(null);
     try {
-      await createSeparatedProfile(newName, eudi, ownIdentity.deviceId);
+      await createSeparatedProfile(newName, eudi, ownIdentity);
       window.location.reload();
     } catch {
       setError(t('settings.profilesErrCreate'));
@@ -367,6 +373,8 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
 
+          <DeviceConfirmBanner />
+
           <NoticeBox tone="accent" icon={<Users size={20} aria-hidden="true" />}>
             <p className="text-sm font-medium text-fg">{t('settings.profilesIntroTitle')}</p>
             <p className="mt-1 leading-relaxed">
@@ -466,7 +474,8 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                           actionLabel={t('settings.profilesDeleteBtn')}
                           actionAriaLabel={t('settings.profilesDeleteAria', { name: p.name })}
                           actionVariant="danger"
-                          disabled={busy}
+                          disabled={busy || !trusted}
+                          disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
                           onAction={() => setDeleteTarget(p)}
                         />
                       )}
@@ -488,11 +497,11 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                 subtitle={t('settings.profilesActionCreateSub')}
                 actionLabel={t('settings.profilesCreateBtn')}
                 disabled={!canCreateProfile}
-                disabledHint={!canCreateProfile ? t('settings.profilesCreateFsk18Hint') : undefined}
+                disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : !fskOk ? t('settings.profilesCreateFsk18Hint') : undefined}
                 onAction={() => { setNewName(""); setCreateOpen(true); }}
               />
             </SettingsCard>
-            {!canCreateProfile && (
+            {!fskOk && (
               <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
                 {t('settings.profilesCreateFsk18Hint')}
               </NoticeBox>

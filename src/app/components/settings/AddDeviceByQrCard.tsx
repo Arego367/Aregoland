@@ -15,10 +15,15 @@ import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAn
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import DeviceConfirmBanner from "./DeviceConfirmBanner";
+import { useDeviceTrust } from "@/app/auth/device-trust";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: () => void }) {
+  // 593a: Weitere Geräte hinzufügen ist eine kritische Aktion — ein unbestätigtes
+  // Gerät darf seinen Konto-Anker nicht an ein neues Gerät weitergeben.
+  const trusted = useDeviceTrust();
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scanProcessed = useRef(false);
   const [scanActive, setScanActive] = useState(false);
@@ -170,6 +175,8 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
           <Loader2 size={18} className="animate-spin" aria-hidden="true" />
           <span className="text-sm">{t('settings.deviceAddSending')}</span>
         </div>
+      ) : !trusted ? (
+        <DeviceConfirmBanner />
       ) : (
         <div className="space-y-2">
           <Button block onClick={startScanner}>

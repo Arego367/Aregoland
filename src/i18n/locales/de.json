@@ -1,4 +1,15 @@
 {
+  "deviceTrust": {
+    "bannerTitle": "Dieses Gerät ist noch nicht bestätigt",
+    "bannerBody": "Du kannst normal chatten, anrufen und posten. Wichtige Aktionen (Konto löschen, Geräte entfernen, Profil abspalten, Verwalter-Beziehungen, Geld) sind erst möglich, wenn du dieses Gerät einmal per EUDI bestätigt hast.",
+    "confirmBtn": "Gerät bestätigen",
+    "dialogTitle": "Gerät per EUDI bestätigen",
+    "dialogBody": "Koppel deinen eigenen EUDI-Hash ein, um dieses Gerät zu bestätigen. Er muss genau zu deinem Konto passen.",
+    "hashPlaceholder": "EUDI-Hash einfügen",
+    "errMismatch": "Der eingegebene EUDI-Hash passt nicht zu diesem Konto.",
+    "errGeneric": "Bestätigung fehlgeschlagen. Bitte später erneut versuchen.",
+    "actionLockedHint": "Erst nach Geräte-Bestätigung möglich"
+  },
   "common": {
     "save": "Speichern",
     "cancel": "Abbrechen",
