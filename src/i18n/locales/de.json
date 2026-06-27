@@ -847,6 +847,7 @@
     "profilesDeleteAria": "„{{name}}\" löschen",
     "profilesActionCreate": "Neues Profil erstellen",
     "profilesActionCreateSub": "Eigener Schlüssel, eigene AL-ID",
+    "profilesCreateFsk18Hint": "Abgespaltene Profile kannst du erst ab 18 Jahren erstellen.",
     "profilesErrSwitch": "Profil-Wechsel fehlgeschlagen.",
     "profilesErrEudiNeeded": "EUDI-Hash und aktive Identität erforderlich.",
     "profilesErrCreate": "Profil-Erstellung fehlgeschlagen.",

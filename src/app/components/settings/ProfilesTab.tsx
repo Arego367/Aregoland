@@ -35,6 +35,7 @@ import {
   type ProfileMeta,
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { loadFsk } from "@/app/auth/fsk";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -79,6 +80,11 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
 
   const eudi = getEudiHash();
   const ownIdentity = loadIdentity();
+  // 585aj (Aras): Ein abgespaltenes Profil darf nur ab FSK 18 angelegt werden —
+  // generell, nicht nur für Kind-Konten. Darunter ist der „Neues Profil"-Knopf
+  // gesperrt; bestehende Profile bleiben verwalt-/wechselbar.
+  const fsk = loadFsk();
+  const canCreateProfile = !!(fsk?.verified && fsk.level >= 18);
 
   const refresh = useCallback(() => {
     setProfiles(listProfiles());
@@ -100,6 +106,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   };
 
   const handleCreate = async () => {
+    if (!canCreateProfile) return; // 585aj: nur ab FSK 18
     if (!eudi || !ownIdentity) {
       setError(t('settings.profilesErrEudiNeeded'));
       return;
@@ -470,17 +477,27 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
             })}
           </div>
 
-          {/* Neues Profil — kanonische ActionRow am Listenende. */}
-          <SettingsCard padding="none">
-            <ActionRow
-              icon={<Plus size={16} aria-hidden="true" />}
-              iconTone="accent"
-              title={t('settings.profilesActionCreate')}
-              subtitle={t('settings.profilesActionCreateSub')}
-              actionLabel={t('settings.profilesCreateBtn')}
-              onAction={() => { setNewName(""); setCreateOpen(true); }}
-            />
-          </SettingsCard>
+          {/* Neues Profil — kanonische ActionRow am Listenende. Ab FSK 18 (585aj):
+              darunter gesperrt + sichtbarer Hinweis. */}
+          <div className="space-y-2">
+            <SettingsCard padding="none">
+              <ActionRow
+                icon={<Plus size={16} aria-hidden="true" />}
+                iconTone="accent"
+                title={t('settings.profilesActionCreate')}
+                subtitle={t('settings.profilesActionCreateSub')}
+                actionLabel={t('settings.profilesCreateBtn')}
+                disabled={!canCreateProfile}
+                disabledHint={!canCreateProfile ? t('settings.profilesCreateFsk18Hint') : undefined}
+                onAction={() => { setNewName(""); setCreateOpen(true); }}
+              />
+            </SettingsCard>
+            {!canCreateProfile && (
+              <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
+                {t('settings.profilesCreateFsk18Hint')}
+              </NoticeBox>
+            )}
+          </div>
 
         </div>
       </div>
