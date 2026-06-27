@@ -80,6 +80,8 @@ export {
   commitAddMembers,
   commitRemoveMembers,
   applyIncomingCommit,
+  createResyncGroupInfo,
+  resyncFromGroupInfo,
   encryptApplicationMessage,
   decryptApplicationMessage,
   hasGroupForSpace,

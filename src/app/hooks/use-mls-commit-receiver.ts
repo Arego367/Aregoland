@@ -2,7 +2,12 @@ import { useEffect, useRef } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import {
   subscribeMlsBroadcast,
+  publishMlsBroadcast,
+  encodeBroadcastMessage,
   applyIncomingCommit,
+  getLocalEpoch,
+  createResyncGroupInfo,
+  resyncFromGroupInfo,
   listMlsGroupRecords,
   MLS_GROUPS_CHANGED_EVENT,
   type MlsBroadcastMessage,
@@ -18,6 +23,26 @@ import {
 // Nachrichten nicht mehr entschlüsseln (Block B aus 586bj). Dieser Hook schließt
 // den Kreis: pro lokal gehaltenem MLS-Group-State ein Dauer-Subscriber, der
 // fremde Commits anwendet.
+//
+// 596b — Epoch-Reconciliation: Live-Anwenden allein reicht nicht. Fällt ein
+// Gerät aus dem Epoch-Takt (WS-Down über den 3-s-Reconnect hinaus, Join-Fenster
+// vor dem ersten Subscriber, paralleler Multi-Writer-Commit), verpasst es einen
+// Commit — und holt ihn NIE nach, weil der Server nichts speichert (eiserne
+// Regel). applyIncomingCommit bräche danach dauerhaft auf der Epoch-Grenze. Der
+// Empfänger erkennt die Lücke an `msg.epoch` (> lokale Epoch + 1) und fragt per
+// `resync-request` die Raum-Mitglieder; ein weiter-fortgeschrittenes Mitglied
+// antwortet mit `resync-tree` (aktuelles GroupInfo + öffentlicher RatchetTree).
+// Damit schließt das Gerät über einen External-Commit (joinGroupExternal resync,
+// RFC 9420 §12.4.3.2) wieder auf und broadcastet diesen Commit, sodass die
+// gesamte Gruppe auf die neue Epoch nachzieht. Reiner P2P-Live-Austausch über
+// denselben WS-Raum — kein Server-Speicher.
+//
+// Konvergenz, nicht Sofort-Garantie: Broadcast-MLS hat genau EINEN Epoch-Strang;
+// committen mehrere Geräte gleichzeitig (auch resyncende), gewinnt einer, die
+// übrigen sehen ihren Commit als Lücke und holen in der nächsten Runde nach. Die
+// Drosseln (Request/Antwort) dämpfen den Verkehr, der Zustand konvergiert über
+// wenige Runden — eine sofortige Ein-Schritt-Garantie gibt es bei konkurrierenden
+// Schreibern prinzipiell nicht.
 //
 // Warum hier (App.tsx-Init-Kette) und nicht in SpacesScreen: SpacesScreen ist nur
 // gemountet, solange das Haus-Modul offen ist (`currentScreen === "spaces"`). Ein
@@ -39,6 +64,14 @@ const REEVAL_INTERVAL_MS = 30_000;
 /** Wartezeit vor dem Reconnect nach einem WS-Abbruch. */
 const RECONNECT_DELAY_MS = 3_000;
 
+/** 596b — Drosselung: nicht für jeden Lücken-Commit erneut einen Resync anfragen.
+ *  Ein offener Request gilt so lange als „in Bearbeitung". */
+const RESYNC_REQUEST_DEBOUNCE_MS = 10_000;
+
+/** 596b — Drosselung der Antwort-Seite: mehrere Anfragen kurz hintereinander
+ *  (z.B. eine Welle wieder-verbindender Geräte) lösen nur eine Tree-Antwort aus. */
+const RESYNC_RESPOND_DEBOUNCE_MS = 5_000;
+
 interface SpaceMlsEntry {
   spaceId: string;
   registrationId: number;
@@ -50,6 +83,22 @@ interface SpaceMlsEntry {
    *  laufen und der zweite Commit bräche auf der Epoch-Grenze. */
   queue: Promise<void>;
   reconnectTimer: number | null;
+  /** 596b — reine Drossel: Zeitpunkt der zuletzt GESENDETEN Resync-Anfrage
+   *  (0 = nie). Verhindert Request-Spam, sagt NICHTS über offene Antworten. */
+  resyncRequestedAt: number;
+  /** 596b — wir hängen zurück und warten auf eine `resync-tree`-Antwort. Bleibt
+   *  `true`, bis wir aufgeschlossen sind ODER feststellen, dass wir gar nicht
+   *  (mehr) zurückhängen — bewusst getrennt von der Debounce-Zeit, damit eine
+   *  fehlgeschlagene Antwort die nächste nicht aussperrt. */
+  resyncPending: boolean;
+  /** 596b — verhindert parallele External-Commit-Aufschaltung bei mehreren
+   *  eintreffenden `resync-tree`-Antworten. */
+  resyncInFlight: boolean;
+  /** 596b — Antwort-Drossel PRO Anfrager-deviceId: Zeitpunkt der letzten an
+   *  dieses Gerät gesendeten `resync-tree`. So bekommt bei einer Reconnect-Welle
+   *  jeder Anfrager seine Antwort, statt dass eine Entry-weite Drossel alle bis
+   *  auf einen aussperrt. Alte Einträge werden beim Zugriff gepruned. */
+  respondedAt: Map<string, number>;
 }
 
 export function useMlsCommitReceiver(identity: UserIdentity | null) {
@@ -76,17 +125,44 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       entry.sub = null;
     };
 
-    const handleMessage = (entry: SpaceMlsEntry, msg: MlsBroadcastMessage) => {
-      // Application-Messages laufen über den space-chat-Pfad (msg.mls), nicht
-      // hier — der space-mls-Raum trägt in der Praxis nur Commits.
-      if (msg.kind !== "commit") return;
-      // Echo-Filter: eigene veröffentlichte Commits nicht auf sich selbst
-      // anwenden. publishMlsBroadcast öffnet eine eigene WS-Verbindung; der Relay
-      // spiegelt die Nachricht an alle Raum-Sockets inkl. dieses Dauer-Subscribers
-      // zurück, darum ist der Filter zwingend.
-      if (msg.senderDeviceId === myDeviceId) return;
-      entry.queue = entry.queue.then(async () => {
-        if (entry.closed) return;
+    // 596b — fordert einen Tree-Resync an, wenn ein Commit verpasst wurde.
+    // Gedrosselt: ein offener Request (resyncRequestedAt gesetzt, innerhalb der
+    // Debounce-Fenster) feuert nicht erneut.
+    const requestResync = async (entry: SpaceMlsEntry, localEpoch: number) => {
+      const now = Date.now();
+      // Pending markieren wir IMMER (wir hängen zurück) — die Debounce-Zeit
+      // drosselt nur das erneute SENDEN, nicht den Pending-Zustand.
+      entry.resyncPending = true;
+      if (entry.resyncRequestedAt !== 0 && now - entry.resyncRequestedAt < RESYNC_REQUEST_DEBOUNCE_MS) {
+        return;
+      }
+      entry.resyncRequestedAt = now;
+      const message: MlsBroadcastMessage = {
+        algo: "mls-rfc9420-v1",
+        kind: "resync-request",
+        msg: "",
+        // Eigene (zurückliegende) Epoch — nur weiter-fortgeschrittene Mitglieder
+        // antworten.
+        epoch: localEpoch,
+        senderRegistrationId: entry.registrationId,
+        senderDeviceId: myDeviceId,
+      };
+      try {
+        await publishMlsBroadcast({ spaceId: entry.spaceId, message });
+      } catch (err) {
+        // WS gerade weg — der nächste Lücken-Commit löst den Request erneut aus.
+        console.warn("[mls/596b] resync-request fehlgeschlagen", entry.spaceId, err);
+      }
+    };
+
+    // 596b — Commit anwenden ODER bei erkannter Epoch-Lücke einen Resync anstoßen.
+    const applyOrResync = async (entry: SpaceMlsEntry, msg: MlsBroadcastMessage) => {
+      const localEpoch = await getLocalEpoch(entry.spaceId, entry.registrationId);
+      if (localEpoch === null) return; // kein lokaler State (mehr)
+      // msg.epoch ist die Epoch NACH dem Commit; ein in-Reihe-Commit hebt uns
+      // genau um eins. Schon Gesehenes/Stale (≤ lokal) ignorieren.
+      if (msg.epoch <= localEpoch) return;
+      if (msg.epoch === localEpoch + 1) {
         try {
           await applyIncomingCommit({
             spaceId: entry.spaceId,
@@ -94,12 +170,128 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
             encodedMessage: msg.msg,
           });
         } catch (err) {
-          // Out-of-Order (verpasster Vor-Commit) oder defekter Commit: hier nur
-          // protokollieren. Der Epoch-Reconciliation-beim-Reconnect-Pfad (596b,
-          // Tree-Resync) holt einen verpassten Commit nach.
-          console.warn("[mls/596] applyIncomingCommit fehlgeschlagen", entry.spaceId, err);
+          // In-Reihe und doch nicht anwendbar = tieferer Desync — Tree-Resync
+          // ist auch hier die Rettung.
+          console.warn("[mls/596b] applyIncomingCommit fehlgeschlagen — fordere Resync", entry.spaceId, err);
+          await requestResync(entry, localEpoch);
         }
+        return;
+      }
+      // msg.epoch > localEpoch + 1 → mindestens ein Commit verpasst.
+      await requestResync(entry, localEpoch);
+    };
+
+    // 596b — Antwort-Seite: ein hinterherhängendes Mitglied fragt nach dem Tree.
+    const respondToResyncRequest = async (entry: SpaceMlsEntry, msg: MlsBroadcastMessage) => {
+      const localEpoch = await getLocalEpoch(entry.spaceId, entry.registrationId);
+      if (localEpoch === null) return;
+      // Nur antworten, wenn wir TATSÄCHLICH weiter sind als der Anfrager — sonst
+      // können wir nichts beitragen (und wären selbst im Rückstand).
+      if (localEpoch <= msg.epoch) return;
+      // Drossel PRO Anfrager: dasselbe Gerät nicht öfter als alle paar Sekunden
+      // bedienen (doppelte/wiederholte Requests), aber verschiedene Anfrager
+      // einer Reconnect-Welle jeweils sofort. Alte Einträge dabei aufräumen.
+      const now = Date.now();
+      const requester = msg.senderDeviceId;
+      for (const [dev, ts] of entry.respondedAt) {
+        if (now - ts >= RESYNC_RESPOND_DEBOUNCE_MS) entry.respondedAt.delete(dev);
+      }
+      const last = entry.respondedAt.get(requester);
+      if (last !== undefined && now - last < RESYNC_RESPOND_DEBOUNCE_MS) return;
+      entry.respondedAt.set(requester, now);
+      const gi = await createResyncGroupInfo({
+        spaceId: entry.spaceId,
+        registrationId: entry.registrationId,
       });
+      if (!gi) return;
+      const message: MlsBroadcastMessage = {
+        algo: "mls-rfc9420-v1",
+        kind: "resync-tree",
+        msg: gi.groupInfo, // GroupInfo bereits Base64 (mls_group_info-Envelope)
+        epoch: gi.epoch,
+        senderRegistrationId: entry.registrationId,
+        senderDeviceId: myDeviceId,
+        targetDeviceId: msg.senderDeviceId,
+      };
+      try {
+        await publishMlsBroadcast({ spaceId: entry.spaceId, message });
+      } catch (err) {
+        console.warn("[mls/596b] resync-tree fehlgeschlagen", entry.spaceId, err);
+      }
+    };
+
+    // 596b — Anfrager-Seite: GroupInfo eingetroffen → External-Commit aufschalten.
+    const applyResyncTree = async (entry: SpaceMlsEntry, msg: MlsBroadcastMessage) => {
+      // Nur verarbeiten, wenn wir selbst zurückhängen (kein Resync auf gut Glück)
+      // und nicht schon eine Antwort verarbeiten.
+      if (!entry.resyncPending || entry.resyncInFlight) return;
+      entry.resyncInFlight = true;
+      try {
+        const res = await resyncFromGroupInfo({
+          spaceId: entry.spaceId,
+          registrationId: entry.registrationId,
+          groupInfo: msg.msg,
+        });
+        if (res) {
+          // External-Commit an die Mitglieder broadcasten, damit alle die neue
+          // Epoch übernehmen.
+          await publishMlsBroadcast({
+            spaceId: entry.spaceId,
+            message: encodeBroadcastMessage({
+              kind: "commit",
+              mlsMessageBytes: res.commitBytes,
+              epoch: res.newEpoch,
+              senderRegistrationId: entry.registrationId,
+              senderDeviceId: myDeviceId,
+            }),
+          });
+          entry.resyncPending = false; // aufgeschlossen
+          return;
+        }
+        // resyncFromGroupInfo lieferte null. Häufigster Grund: das GroupInfo ist
+        // NICHT weiter als unser Stand — wir haben zwischenzeitlich aufgeholt
+        // (anderer External-Commit, nachgelieferter In-Reihe-Commit). Sind wir
+        // mindestens so weit wie das angebotene GroupInfo, hängen wir nicht (mehr)
+        // zurück → Pending löschen. Andernfalls (kaputte Wire-Form, echte Lücke
+        // besteht weiter) bleibt Pending; eine andere Antwort darf es neu versuchen.
+        const epochNow = await getLocalEpoch(entry.spaceId, entry.registrationId);
+        if (epochNow === null || epochNow >= msg.epoch) entry.resyncPending = false;
+      } catch (err) {
+        // Transienter/echter Fehler — Pending bleibt, der nächste Antwortende
+        // (oder der nächste Lücken-Commit nach Debounce) versucht es erneut.
+        console.warn("[mls/596b] resyncFromGroupInfo fehlgeschlagen", entry.spaceId, err);
+      } finally {
+        entry.resyncInFlight = false;
+      }
+    };
+
+    const handleMessage = (entry: SpaceMlsEntry, msg: MlsBroadcastMessage) => {
+      // Application-Messages laufen über den space-chat-Pfad (msg.mls), nicht
+      // hier — der space-mls-Raum trägt Commits und 596b-Resync-Verkehr.
+      // Echo-Filter: eigene veröffentlichte Nachrichten nicht auf sich selbst
+      // anwenden. publishMlsBroadcast öffnet eine eigene WS-Verbindung; der Relay
+      // spiegelt sie an alle Raum-Sockets inkl. dieses Dauer-Subscribers zurück,
+      // darum ist der Filter zwingend. Alle Pfade laufen durch entry.queue, damit
+      // Group-State-Mutationen eines Raums streng nacheinander passieren.
+      if (msg.senderDeviceId === myDeviceId) return;
+      if (msg.kind === "commit") {
+        entry.queue = entry.queue.then(async () => {
+          if (entry.closed) return;
+          await applyOrResync(entry, msg);
+        });
+      } else if (msg.kind === "resync-request") {
+        entry.queue = entry.queue.then(async () => {
+          if (entry.closed) return;
+          await respondToResyncRequest(entry, msg);
+        });
+      } else if (msg.kind === "resync-tree") {
+        // Nur der adressierte Anfrager verarbeitet die Tree-Antwort.
+        if (msg.targetDeviceId !== myDeviceId) return;
+        entry.queue = entry.queue.then(async () => {
+          if (entry.closed) return;
+          await applyResyncTree(entry, msg);
+        });
+      }
     };
 
     const connect = (entry: SpaceMlsEntry) => {
@@ -153,6 +345,10 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
             closed: false,
             queue: Promise.resolve(),
             reconnectTimer: null,
+            resyncRequestedAt: 0,
+            resyncPending: false,
+            resyncInFlight: false,
+            respondedAt: new Map(),
           };
           subs.set(spaceId, entry);
           connect(entry);

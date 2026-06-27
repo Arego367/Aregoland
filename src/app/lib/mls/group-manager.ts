@@ -407,6 +407,109 @@ export async function applyIncomingCommit(args: {
   return { epoch: Number(newState.groupContext.epoch) };
 }
 
+/** 596b — Antwort-Seite des Epoch-Resyncs: erzeugt aus dem EIGENEN aktuellen
+ *  Group-State ein GroupInfo-Paket, das ein hinterherhängendes Mitglied zum
+ *  Aufschließen braucht. Enthält den ÖFFENTLICHEN RatchetTree (ratchet_tree-
+ *  Extension) und den `external_pub`-Schlüssel für den External-Commit — NICHT
+ *  den privaten State (kein signaturePrivateKey, kein keySchedule, kein
+ *  secretTree). createGroupInfoWithExternalPubAndRatchetTree leitet external_pub
+ *  aus dem externalSecret der aktuellen Epoch ab; nur ein Mitglied dieser Epoch
+ *  kann das. Liefert `null`, wenn dieses Gerät keinen lokalen State hält. */
+export async function createResyncGroupInfo(args: {
+  spaceId: string;
+  registrationId: number;
+}): Promise<{ groupInfo: string; epoch: number } | null> {
+  const { mls, impl } = await ciphersuite();
+  const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
+  if (!loaded) return null;
+  const gi = await mls.createGroupInfoWithExternalPubAndRatchetTree(loaded.state, [], impl);
+  const encoded = mls.encodeMlsMessage({
+    groupInfo: gi,
+    wireformat: 'mls_group_info',
+    version: 'mls10',
+  });
+  const bytes = encoded instanceof Uint8Array ? encoded : Uint8Array.from(encoded as ArrayLike<number>);
+  return { groupInfo: bytesToBase64(bytes), epoch: Number(loaded.state.groupContext.epoch) };
+}
+
+/** 596b — Anfrager-Seite des Epoch-Resyncs: schließt mit einem fremden
+ *  GroupInfo (öffentlicher RatchetTree + external_pub) wieder auf, nachdem ein
+ *  Commit verpasst wurde. Über `joinGroupExternal(resync: true)` (RFC 9420
+ *  §12.4.3.2): die Lib findet das EIGENE alte Leaf am stabilen
+ *  signaturePublicKey, entfernt es und fügt ein frisches per External-Init-
+ *  Commit hinzu. Das eigene Leaf wandert dabei auf einen neuen Schlüssel-Pfad —
+ *  der gelieferte Commit muss an die Raum-Mitglieder broadcastet werden, damit
+ *  alle die neue Epoch übernehmen.
+ *
+ *  Der signaturePrivateKey kommt aus dem geladenen State (er rotiert nie — es ist
+ *  die dauerhafte MLS-Geräte-Identität, identisch zu dem im alten Leaf
+ *  hinterlegten Public). Die init/hpke-Privathälften des ursprünglichen
+ *  KeyPackage sind beim Bootstrap/Join längst verbraucht (takePrivatePackage),
+ *  werden für den External-Commit aber auch nicht gebraucht: joinGroupExternal
+ *  würfelt den neuen Pfad-Schlüssel selbst und nutzt vom übergebenen Private nur
+ *  den signaturePrivateKey zum Signieren.
+ *
+ *  Liefert `null`, wenn kein lokaler State existiert, das GroupInfo nicht weiter
+ *  ist als der eigene Stand (nichts nachzuholen), oder die Wire-Form nicht passt. */
+export async function resyncFromGroupInfo(args: {
+  spaceId: string;
+  registrationId: number;
+  /** Wire-Form `mls_group_info` (Base64) aus createResyncGroupInfo. */
+  groupInfo: string;
+}): Promise<{ commitBytes: Uint8Array; newEpoch: number } | null> {
+  const { mls, impl } = await ciphersuite();
+  const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
+  if (!loaded) return null;
+
+  const decodedGi = mls.decodeMlsMessage(base64ToBytes(args.groupInfo), 0);
+  const giMsg = Array.isArray(decodedGi) ? decodedGi[0] : decodedGi;
+  if (!giMsg || giMsg.wireformat !== 'mls_group_info') return null;
+  const groupInfo = giMsg.groupInfo;
+
+  // Nur aufschließen, wenn das GroupInfo tatsächlich VOR uns liegt — sonst wäre
+  // der teure External-Commit (rotiert das eigene Leaf, bewegt die ganze Gruppe
+  // eine Epoch weiter) unnötig und würde im Zweifel sogar zurückfallen.
+  if (Number(groupInfo.groupContext.epoch) <= Number(loaded.state.groupContext.epoch)) return null;
+
+  // Das ursprüngliche öffentliche KeyPackage — sein Leaf steht (am stabilen
+  // signaturePublicKey) noch im Tree und wird von resync gefunden + ersetzt.
+  const decodedKp = mls.decodeMlsMessage(base64ToBytes(loaded.encodedKeyPackage), 0);
+  const kpMsg = Array.isArray(decodedKp) ? decodedKp[0] : decodedKp;
+  if (!kpMsg || kpMsg.wireformat !== 'mls_key_package') return null;
+
+  const privateKeys = {
+    signaturePrivateKey: loaded.state.signaturePrivateKey,
+    // Von joinGroupExternal im resync-Pfad nicht gelesen (s. Doc oben).
+    initPrivateKey: new Uint8Array(0),
+    hpkePrivateKey: new Uint8Array(0),
+  };
+
+  const { publicMessage, newState } = await mls.joinGroupExternal(
+    groupInfo,
+    kpMsg.keyPackage,
+    privateKeys as never,
+    true,
+    impl,
+  );
+
+  await persistState({
+    spaceId: args.spaceId,
+    registrationId: args.registrationId,
+    state: newState,
+    encodedKeyPackage: loaded.encodedKeyPackage,
+  });
+
+  const encoded = mls.encodeMlsMessage({
+    publicMessage,
+    wireformat: 'mls_public_message',
+    version: 'mls10',
+  });
+  return {
+    commitBytes: encoded instanceof Uint8Array ? encoded : Uint8Array.from(encoded as ArrayLike<number>),
+    newEpoch: Number(newState.groupContext.epoch),
+  };
+}
+
 /** Verschlüsselt einen Klartext als MLS-Application-Message. */
 export async function encryptApplicationMessage(args: {
   spaceId: string;

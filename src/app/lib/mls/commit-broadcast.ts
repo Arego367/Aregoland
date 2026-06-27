@@ -18,7 +18,16 @@ const SIGNALING_BASE_URL =
   (import.meta as unknown as { env?: { VITE_SIGNALING_URL?: string } }).env?.VITE_SIGNALING_URL ??
   `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws-signal`;
 
-export type MlsBroadcastKind = 'commit' | 'application';
+// 596b: Neben Commit/Application zwei Epoch-Reconciliation-Marker. Fällt ein
+// Gerät aus dem Epoch-Takt (WS-Down über den 3-s-Reconnect hinaus, Join-Fenster
+// vor dem ersten Subscriber, paralleler Multi-Writer-Commit), kann es einen
+// Commit verpassen — und holt ihn NIE nach, weil der Server nichts speichert
+// (eiserne Regel). `resync-request` ruft die Raum-Mitglieder, `resync-tree`
+// liefert die Antwort: das aktuelle GroupInfo mit öffentlichem RatchetTree, mit
+// dem das hinterherhängende Gerät per External-Commit (RFC 9420 §12.4.3.2,
+// `joinGroupExternal` resync) wieder aufschließt. Reiner P2P-Live-Austausch über
+// denselben WS-Raum — kein Server-Speicher, kein Briefkasten.
+export type MlsBroadcastKind = 'commit' | 'application' | 'resync-request' | 'resync-tree';
 
 export interface MlsBroadcastMessage {
   /** Wire-Marker; Foundation 1215 hat 'mls-rfc9420-v1'. */
@@ -26,17 +35,28 @@ export interface MlsBroadcastMessage {
   kind: MlsBroadcastKind;
   /** MLSMessage-Wire-Form (Base64): bei `commit` ein `mls_public_message`-
    *  oder `mls_private_message`-Envelope, bei `application` ein
-   *  `mls_private_message`-Envelope. */
+   *  `mls_private_message`-Envelope, bei `resync-tree` ein `mls_group_info`-
+   *  Envelope (öffentlicher RatchetTree + external_pub). Bei `resync-request`
+   *  leer (''). */
   msg: string;
   /** Group-Epoch zum Zeitpunkt des Erzeugens — Empfänger nutzt ihn zur
-   *  Out-of-Order-Erkennung. */
+   *  Out-of-Order-Erkennung. Bei `resync-request` die aktuelle (zurückliegende)
+   *  Epoch des Anfragers, damit nur tatsächlich weiter-fortgeschrittene
+   *  Mitglieder antworten. */
   epoch: number;
   /** Aregoland-Geräte-Kennung des Senders (libsignal-`registrationId`). */
   senderRegistrationId: number;
   /** Aregoland-ID des Senders. Wird nicht von MLS gebraucht, hilft aber
    *  beim UI-Routing (Eigenes-Echo ignorieren). */
   senderDeviceId: string;
+  /** Nur bei `resync-tree`: deviceId des Anfragers, an den die Tree-Antwort
+   *  gerichtet ist. Andere Mitglieder ignorieren sie (kein blindes Mit-Resync). */
+  targetDeviceId?: string;
 }
+
+const BROADCAST_KINDS: ReadonlySet<string> = new Set<MlsBroadcastKind>([
+  'commit', 'application', 'resync-request', 'resync-tree',
+]);
 
 function roomId(spaceId: string): string {
   return `space-mls:${spaceId}`;
@@ -71,7 +91,7 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
   ws.onmessage = (event) => {
     try {
       const data = JSON.parse(String(event.data));
-      if (data?.algo === 'mls-rfc9420-v1' && (data.kind === 'commit' || data.kind === 'application')) {
+      if (data?.algo === 'mls-rfc9420-v1' && typeof data.kind === 'string' && BROADCAST_KINDS.has(data.kind)) {
         opts.onMessage(data as MlsBroadcastMessage);
       }
     } catch {
@@ -116,10 +136,13 @@ export async function publishMlsBroadcast(args: {
  *  in die Broadcast-Wire-Form. */
 export function encodeBroadcastMessage(args: {
   kind: MlsBroadcastKind;
+  /** Leer lassen (`new Uint8Array(0)`) bei `resync-request` — keine Nutzlast. */
   mlsMessageBytes: Uint8Array;
   epoch: number;
   senderRegistrationId: number;
   senderDeviceId: string;
+  /** Nur `resync-tree`: Anfrager-deviceId, an den die Tree-Antwort geht. */
+  targetDeviceId?: string;
 }): MlsBroadcastMessage {
   return {
     algo: 'mls-rfc9420-v1',
@@ -128,5 +151,6 @@ export function encodeBroadcastMessage(args: {
     epoch: args.epoch,
     senderRegistrationId: args.senderRegistrationId,
     senderDeviceId: args.senderDeviceId,
+    ...(args.targetDeviceId ? { targetDeviceId: args.targetDeviceId } : {}),
   };
 }
