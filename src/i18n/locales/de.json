@@ -2184,6 +2184,7 @@
     "autoRenew": "Dieser Code läuft nach 5 Minuten ab. Danach erstellst du mit „Neu erstellen“ einfach einen neuen.",
     "saveAsImage": "Als Bild speichern",
     "myCodeQrAlt": "Mein QR-Code zum Teilen — andere scannen ihn, um mich als Kontakt hinzuzufügen.",
+    "shareText": "{{name}} auf Aregoland hinzufügen",
     "cameraRequired": "Kamerazugriff erforderlich, um QR-Codes zu scannen.",
     "allowAccess": "Zugriff erlauben",
     "pointCamera": "Richte die Kamera auf einen QR-Code",

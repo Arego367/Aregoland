@@ -211,7 +211,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       try {
         await navigator.share({
           title: "Aregoland",
-          text: `${displayName} auf Aregoland hinzufuegen`,
+          text: t('qrScreen.shareText', { name: displayName }),
           url: `https://aregoland.de/?qr=${encodeURIComponent(encoded)}`,
         });
       } catch { /* user cancelled */ }
@@ -473,16 +473,22 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
             animate={{ opacity: 1, x: 0 }}
             className="w-full max-w-sm flex flex-col items-center"
           >
-            {/* Timer Badge */}
-            <div className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-mono font-medium mb-6 transition-colors ${
+            {/* Timer Badge — role="timer" hält die Sekunden-Updates aus der
+                Vorlese-Warteschlange (Default aria-live="off"), sonst läge ein
+                Screenreader im Sekundentakt. Den Ablauf kündigt die sr-only
+                Status-Region darunter einmalig an. */}
+            <div role="timer" className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-mono font-medium mb-6 transition-colors ${
               isExpired
                 ? "bg-red-500/10 text-red-400 border border-red-500/20"
                 : timeLeft < 60
                   ? "bg-orange-500/10 text-orange-400 border border-orange-500/20 animate-pulse"
                   : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
             }`}>
-              <Clock size={14} />
+              <Clock size={14} aria-hidden="true" />
               {isExpired ? t('qrScreen.expired') : t('qrScreen.validFor', { time: formatTime(timeLeft) })}
+            </div>
+            <div role="status" aria-live="polite" className="sr-only">
+              {isExpired ? t('qrScreen.codeExpired') : ""}
             </div>
 
             {/* QR Code — gemeinsamer Baustein (582c), Wert mit Kontakt-Kennzeichen gestempelt */}
@@ -563,7 +569,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   className="w-full max-w-[320px] aspect-square rounded-3xl overflow-hidden border border-gray-700 mt-4 bg-black"
                 />
                 {scanError && (
-                  <p className="text-red-400 text-sm mt-4 text-center">{scanError}</p>
+                  <p className="text-red-400 text-sm mt-4 text-center" role="alert">{scanError}</p>
                 )}
                 {!scanning && !scanError && (
                   <Button onClick={startScanner} size="lg" className="mt-4">
@@ -624,7 +630,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
                   {/* Gerät gekoppelt — Erfolg */}
                   {scanResult.type === "device" && deviceCoupleState === "sent" && (
-                    <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
+                    <div role="status" className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
                       <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
                         <Check size={28} className="text-green-400" aria-hidden="true" />
                       </div>
@@ -692,13 +698,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
-                      {scanError && <p className="text-red-400 text-sm">{scanError}</p>}
+                      {scanError && <p className="text-red-400 text-sm" role="alert">{scanError}</p>}
                     </SettingsCard>
                   )}
 
                   {/* Contact added success */}
                   {scanResult.type === "contact" && contactAdded && (
-                    <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
+                    <div role="status" className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
                       <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
                         <UserPlus size={28} className="text-green-400" />
                       </div>
@@ -743,13 +749,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
-                      {scanError && <p className="text-red-400 text-sm">{scanError}</p>}
+                      {scanError && <p className="text-red-400 text-sm" role="alert">{scanError}</p>}
                     </div>
                   )}
 
                   {/* Child link — Erfolg */}
                   {scanResult.type === "child-link" && childLinked && (
-                    <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
+                    <div role="status" className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
                       <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
                         <Baby size={28} className="text-green-400" />
                       </div>
