@@ -1269,7 +1269,11 @@ export default function CalendarScreen({
 
   // Schedule reminders via Service Worker on load (events + birthdays + time blocks)
   useEffect(() => {
-    if (typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission();
+    // 586at: Kein ungefragter Permission-Dialog für Kind-Konten beim App-Start.
+    // Kind-Push-Default ist AUS (DSA Art. 28); für Kinder kommt die Erlaubnis erst
+    // kontextbezogen über den Schalter in den Benachrichtigungs-Einstellungen
+    // (NotificationsTab), nicht ungefragt hier beim Laden. Erwachsene unverändert.
+    if (!isChild && typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission();
     events.forEach(scheduleSWReminder);
     birthdays.forEach((bd) => { scheduleBirthdayReminder(bd).catch(() => {}); });
     timeBlocks.forEach((tb) => { scheduleBlockReminder(tb).catch(() => {}); });

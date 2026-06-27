@@ -390,8 +390,13 @@ export default function App() {
       .then(({ replenishHandshakeKeyPackages }) => replenishHandshakeKeyPackages(identity.deviceId))
       .catch((err) => console.warn('[App] MLS-Handshake-Pool konnte nicht gefüllt werden:', err));
 
-    // Notification-Permission anfordern
-    if ('Notification' in window && Notification.permission === 'default') {
+    // Notification-Permission anfordern — NICHT für Kind-Konten (586at):
+    // Kind-Push-Default ist AUS (DSA Art. 28, notif-settings.ts isMasterPushOn =
+    // !isChildAccount()), darum darf ein gelocktes Kind nicht ungefragt den
+    // System-Dialog beim App-Start sehen. Für Kinder kommt die Erlaubnis erst
+    // kontextbezogen über den Schalter in den Benachrichtigungs-Einstellungen
+    // (NotificationsTab) — also nach Verwalter-/Nutzer-Aktion, nicht beim Start.
+    if ('Notification' in window && Notification.permission === 'default' && !isChildAccount()) {
       Notification.requestPermission();
     }
   }, [identity?.deviceId, manager]);
