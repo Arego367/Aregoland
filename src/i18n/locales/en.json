@@ -1482,6 +1482,62 @@
     "noCallsTitle": "No calls yet",
     "noCallsDesc": "Calls will appear here once you've made or received a call."
   },
+  "help": {
+    "securityFaq": "Security",
+    "securityFaqIntro": "Honest answers to common security questions — including the limits.",
+    "securityFaqBlock1": "Encryption & local security",
+    "securityFaqBlock2": "Account deletion & privacy",
+    "securityFaqItems": [
+      {
+        "q": "Can Aregoland read my chats?",
+        "a": "No. Messages are transmitted directly between devices via WebRTC and end-to-end encrypted with AES-256-GCM. The server only sees signaling data (SDP/ICE) — never message content. There is no server-side message storage."
+      },
+      {
+        "q": "What happens to my messages when I delete them?",
+        "a": "When you delete \"for both\", an encrypted delete signal is sent to the recipient's device. The message is removed from local storage there. If the recipient is offline, the signal only arrives once both devices are online at the same time. Until then, the message stays on the recipient's device."
+      },
+      {
+        "q": "What if my phone gets stolen?",
+        "a": "Your messages live in the browser's local storage (localStorage). Anyone with physical access to your unlocked device can read them. Aregoland cannot prevent this — it's a limit of every client-side app. Protect your device with a strong lock code."
+      },
+      {
+        "q": "Does Aregoland protect against Pegasus or state surveillance?",
+        "a": "No, honestly not reliably. Pegasus and similar spyware operate at the operating-system level and can read screen content before encryption takes effect. No app can fully protect against that. Our E2E encryption protects against eavesdropping in transit — not against compromised devices."
+      },
+      {
+        "q": "Are offline messages cached anywhere?",
+        "a": "Messages that can't be delivered immediately end up in a local queue on your device. They're sent as soon as the P2P connection is back up. There is currently no server-side store-and-forward — if both devices aren't online at the same time, the message waits locally."
+      },
+      {
+        "q": "How secure is the encryption?",
+        "a": "Each session generates new ECDH keys (P-256). An AES-256-GCM session key is derived from them. Every message gets its own random IV. This provides forward secrecy per session — a compromised key doesn't affect past sessions."
+      },
+      {
+        "q": "What happens to my data when I reset my account?",
+        "a": "Everything that identifies you on the server is deleted: your Aregoland profile entry, your push tokens, your directory entry, your cloud backup on Hetzner. Spaces you founded are dissolved — spaces where you were only a member remain (you're just removed). Locally, the entire app storage is wiped. All that's left for 30 days is your old AL-ID as a „tombstone\" (without data), so that offline devices coming online later recognize „account no longer exists\" and clean themselves up automatically. After 30 days that's gone too."
+      },
+      {
+        "q": "What is kept, what is gone for good?",
+        "a": "Gone for good: AL-ID, your profile, cloud backup, push tokens, key material, directory entry, founded spaces, EUDI-to-AL-ID link. Kept: messages you sent in the past stay on the recipients' devices — Aregoland cannot recall them. Anyone who saved you as a contact sees your old profile data until they delete it themselves. Spaces where you were only a member continue to exist without you. Your EUDI hash stays yours — you can create a new Aregoland account with the same EUDI wallet at any time (new ID, no link to the old one)."
+      },
+      {
+        "q": "How long is server data retained?",
+        "a": "Aregoland's principle is „as little as possible, as briefly as possible\". Categories: Aregoland profile → until deletion. Profile cache (directory search) → 3 days. Push tokens → 90 days after last heartbeat. Space membership → 30 days after the space's last activity heartbeat. Invitations (QR codes) → 3 days. Guardian audit log → 90 days (GDPR Art. 15). Cloud backup → until you replace it or delete the account. „Tombstone\" of deleted IDs → 30 days. Offline messages → not stored server-side at all (no store-and-forward; they wait locally with the sender). Nginx access logs → 28 days (operational diagnostics, no user profiles). No analytics, no tracking pixel."
+      },
+      {
+        "q": "What happens if I lose my device without EUDI?",
+        "a": "Without an EUDI wallet, your AL-ID is tied to that one device only. If the device is gone and you have no local backup, the ID is gone — no one (not even the Aregoland team) can restore it, because the private key only existed on the lost device. You also can't „report it as stolen\", because that would require a second anchor. Auto-cleanup after 90 days removes the account automatically. For immediate deletion: send an email to support@aregoland.de. Lesson: with an EUDI wallet you always have a second recovery anchor — security against device loss, not surveillance."
+      },
+      {
+        "q": "How does automatic deletion on inactivity work?",
+        "a": "After prolonged inactivity, Aregoland shuts down quietly — without warning by push or email. Two fixed deadlines: day 14 without an app start (heartbeat) → subscription auto-renewal is switched off. The account stays; you can come back, only the subscription is cancelled. Day 90 without a heartbeat → full deletion like a manual „reset account\". With several devices under the same EUDI wallet, the most active device counts: as long as any device is reachable, no timer runs. Reasoning: the server forgets quietly — no notification servers, no email reminders, no tracking of who forgets what and when."
+      },
+      {
+        "q": "What happens to my subscription when the account is deleted?",
+        "a": "On a manual account reset, the subscription is cancelled immediately — auto-renewal off, no new billing attempt. An already running, paid subscription period stays open (you paid, you had the service), but won't be renewed after it ends. On auto-cleanup after day 14, only auto-renewal is switched off — the paid period stays open in case you come back within the next 76 days. After day 90 the account is completely gone, and so is the subscription — no outstanding amounts. Aregoland currently has no Google Play Billing integration — subscriptions run via our own server. Once Google Play Billing is live, the cancellation is additionally reported to the Google API."
+      }
+    ]
+  },
   "menschen": {
     "title": "People",
     "empty": "No activity yet",
