@@ -12,7 +12,7 @@
 // * Group-ID = UTF-8-Bytes von `aregoland-space:<spaceId>`.
 // * Default-Ciphersuite (Foundation 1215): X25519+AES-128-GCM+SHA-256+Ed25519.
 
-import type { ClientState } from 'ts-mls';
+import type { ClientState, IncomingMessageCallback } from 'ts-mls';
 import {
   loadMlsGroupRecord,
   saveMlsGroupRecord,
@@ -372,32 +372,73 @@ export async function commitRemoveMembers(args: {
 }
 
 /** Verarbeitet einen empfangenen Commit (eigene Echos werden vor Aufruf
- *  ausgefiltert — wir tracken sie über `senderRegistrationId !== eigenes`). */
+ *  ausgefiltert — wir tracken sie über `senderRegistrationId !== eigenes`).
+ *
+ *  596c — Self-Removal-Erkennung: Wird DIESES Gerät per Remove-Commit aus der
+ *  Gruppe geworfen (586be Forward-Secrecy-Pfad), kann es die neue Epoch nicht
+ *  ableiten — ts-mls würfe im Tree-Update („No overlap between provided private
+ *  keys and update path"). Blind in diesen Throw zu laufen wäre falsch: der
+ *  Empfänger-Hook deutete ihn als Epoch-Lücke und liefe in eine endlose
+ *  596b-Resync-Schleife (die das eigene Leaf via External-Commit sogar wieder
+ *  einfügen würde). Darum prüfen wir die ENTschlüsselten Proposals über den
+ *  processPrivateMessage-Callback — er feuert NACH dem Decrypt, aber VOR dem
+ *  werfenden Tree-Update. Trifft ein Remove-Proposal genau das eigene Leaf
+ *  (`state.privatePath.leafIndex`), brechen wir über „reject" sauber ab (kein
+ *  Throw, die tote Epoch wird ohnehin nicht angewandt) und melden
+ *  `{ selfRemoved: true }`. Removes ANDERER Mitglieder laufen normal durch. */
 export async function applyIncomingCommit(args: {
   spaceId: string;
   registrationId: number;
   /** Wire-Form (Base64) der MLSMessage. */
   encodedMessage: string;
-}): Promise<{ epoch: number } | null> {
+}): Promise<{ epoch: number } | { selfRemoved: true } | null> {
   const { mls, impl } = await ciphersuite();
   const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) return null;
   const decoded = mls.decodeMlsMessage(base64ToBytes(args.encodedMessage), 0);
   const m = Array.isArray(decoded) ? decoded[0] : decoded;
   if (!m) return null;
+
+  // 596c — eigenes Leaf im aktuellen Tree; der Callback setzt `selfRemoved`,
+  // sobald ein Remove-Proposal genau dieses Leaf trifft. NaN-Guard: fehlt der
+  // Leaf-Index (sollte nie sein), greift die Erkennung nicht und der alte
+  // Throw-/Resync-Pfad bleibt als Fallback.
+  const myLeafIndex = Number(loaded.state.privatePath.leafIndex);
+  let selfRemoved = false;
+  const onIncoming: IncomingMessageCallback = (incoming) => {
+    if (incoming.kind === 'commit' && Number.isFinite(myLeafIndex)) {
+      for (const { proposal } of incoming.proposals) {
+        if (proposal.proposalType === 'remove' && Number(proposal.remove.removed) === myLeafIndex) {
+          selfRemoved = true;
+          return 'reject';
+        }
+      }
+    }
+    return 'accept';
+  };
+
   let result;
   if (m.wireformat === 'mls_private_message') {
-    result = await mls.processPrivateMessage(loaded.state, m.privateMessage, mls.emptyPskIndex, impl);
+    result = await mls.processPrivateMessage(loaded.state, m.privateMessage, mls.emptyPskIndex, impl, onIncoming);
   } else if (m.wireformat === 'mls_public_message') {
-    result = await mls.processPublicMessage(loaded.state, m.publicMessage, mls.emptyPskIndex, impl);
+    result = await mls.processPublicMessage(loaded.state, m.publicMessage, mls.emptyPskIndex, impl, onIncoming);
   } else {
     return null;
   }
+  if (selfRemoved) return { selfRemoved: true };
   if ('kind' in (result as object) && (result as { kind: string }).kind === 'applicationMessage') {
     // Application-Message statt Commit — handled von decryptApplicationMessage.
     return null;
   }
   const newState = (result as { newState: ClientState }).newState;
+  // 596c — Belt-and-Suspenders: Sollte der Callback ein Self-Remove einmal NICHT
+  // gefasst haben, ts-mls aber den Commit dennoch angewandt haben, trägt der
+  // resultierende State `groupActiveState.kind === 'removedFromGroup'` (ts-mls'
+  // autoritatives Self-Removal-Signal). Dann den toten State NICHT persistieren,
+  // sondern als Self-Removal melden → Hook räumt ab.
+  if ((newState.groupActiveState as { kind?: string } | undefined)?.kind === 'removedFromGroup') {
+    return { selfRemoved: true };
+  }
   await persistState({
     spaceId: args.spaceId,
     registrationId: args.registrationId,

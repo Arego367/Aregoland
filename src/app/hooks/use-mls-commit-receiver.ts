@@ -9,6 +9,7 @@ import {
   createResyncGroupInfo,
   resyncFromGroupInfo,
   listMlsGroupRecords,
+  deleteMlsGroupRecord,
   MLS_GROUPS_CHANGED_EVENT,
   type MlsBroadcastMessage,
   type MlsBroadcastSubscription,
@@ -36,6 +37,11 @@ import {
 // RFC 9420 §12.4.3.2) wieder auf und broadcastet diesen Commit, sodass die
 // gesamte Gruppe auf die neue Epoch nachzieht. Reiner P2P-Live-Austausch über
 // denselben WS-Raum — kein Server-Speicher.
+//
+// 596c — Self-Removal-Teardown: Wird DIESES Gerät per Remove-Commit aus einer
+// Gruppe geworfen, meldet applyIncomingCommit `{ selfRemoved: true }`. Der Hook
+// löscht dann den lokalen Group-Record (deleteMlsGroupRecord) und baut den
+// space-mls-Subscriber ab — sonst hinge ein toter Subscriber endlos am Raum.
 //
 // Konvergenz, nicht Sofort-Garantie: Broadcast-MLS hat genau EINEN Epoch-Strang;
 // committen mehrere Geräte gleichzeitig (auch resyncende), gewinnt einer, die
@@ -125,6 +131,25 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       entry.sub = null;
     };
 
+    // 596c — Dieses Gerät wurde per Remove-Commit aus der Gruppe geworfen
+    // (586be Forward-Secrecy-Pfad). Der lokale Group-State ist damit tot: die
+    // neue Epoch ist ohne das eigene Leaf nicht ableitbar, jeder Folge-Commit
+    // schlüge fehl. Lokalen Record löschen und den space-mls-Subscriber sofort
+    // abbauen — sonst hinge ein toter Subscriber endlos am Raum und
+    // protokollierte für jeden weiteren Commit einen Fehler. Klar abgegrenzt
+    // vom freiwilligen Verlassen (das räumt den Record über einen eigenen Pfad
+    // ab und durchläuft applyIncomingCommit nie): hier feuert es ausschließlich,
+    // wenn ein eingehender Commit GENAU das eigene Leaf entfernt.
+    const handleSelfRemoval = async (entry: SpaceMlsEntry) => {
+      try {
+        await deleteMlsGroupRecord(entry.spaceId, entry.registrationId);
+      } catch (err) {
+        console.warn("[mls/596c] deleteMlsGroupRecord fehlgeschlagen", entry.spaceId, err);
+      }
+      teardown(entry);
+      subs.delete(entry.spaceId);
+    };
+
     // 596b — fordert einen Tree-Resync an, wenn ein Commit verpasst wurde.
     // Gedrosselt: ein offener Request (resyncRequestedAt gesetzt, innerhalb der
     // Debounce-Fenster) feuert nicht erneut.
@@ -164,11 +189,16 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       if (msg.epoch <= localEpoch) return;
       if (msg.epoch === localEpoch + 1) {
         try {
-          await applyIncomingCommit({
+          const res = await applyIncomingCommit({
             spaceId: entry.spaceId,
             registrationId: entry.registrationId,
             encodedMessage: msg.msg,
           });
+          // 596c — der Commit hat das eigene Leaf entfernt: lokalen State +
+          // Subscriber abbauen statt die (tote) Epoch fortzuschreiben.
+          if (res && "selfRemoved" in res) {
+            await handleSelfRemoval(entry);
+          }
         } catch (err) {
           // In-Reihe und doch nicht anwendbar = tieferer Desync — Tree-Resync
           // ist auch hier die Rettung.
