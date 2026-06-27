@@ -32,6 +32,11 @@ export function loadNestConfig() {
   // Pair-Only: nur koppeln (falls nötig) und beenden — für den Installer, der
   // im Vordergrund koppelt und danach den always-on-Dienst (systemd) übernimmt.
   const pairOnly = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_ONLY ?? '').toLowerCase());
+  // Print-Code-Only: Identität laden/erzeugen, NUR den Koppel-Code (eine Zeile)
+  // drucken und beenden — der Ein-Befehl-Installer holt sich so den Code, bevor
+  // er den always-on-Dienst (systemd) startet, der die eigentliche Kopplung
+  // durchführt. Kein Store-Zugriff, kein Netz.
+  const printCodeOnly = ['1', 'true', 'yes'].includes(String(process.env.NEST_PRINT_CODE ?? '').toLowerCase());
 
   // Byte-Backend: eigene Platte (fs, Default) oder S3 als knoten-internes Ziel.
   const backend = (process.env.NEST_STORAGE_BACKEND ?? 'fs').toLowerCase() === 's3' ? 's3' : 'fs';
@@ -58,7 +63,7 @@ export function loadNestConfig() {
   const byteMaxBytes = Math.max(1, Number(process.env.NEST_BYTE_MAX_BYTES ?? 2 * 1024 * 1024 * 1024));
 
   return {
-    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly,
+    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly,
     backend, s3, storageLimitRaw, storageLimitBytes,
     bytePort, byteHost, byteMaxBytes,
   };

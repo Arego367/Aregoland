@@ -53,26 +53,18 @@ pct create "$CTID" "local:vztmpl/$TEMPLATE" \
 pct start "$CTID"
 sleep 5
 
-echo "Installiere Node + Nest im Container …"
+# Ein-Befehl-Installer IM Container ausführen — er bringt Node selbst mit, lädt
+# das fertige Nest-Bundle öffentlich (kein Repo-Kopieren) und druckt am Ende den
+# Koppel-Code. Nur curl/ca-certificates müssen vorher da sein.
+echo "Richte das Nest im Container ein (Ein-Befehl-Installer) …"
 pct exec "$CTID" -- bash -lc '
   set -e
   apt-get update -qq
-  apt-get install -y -qq curl ca-certificates git build-essential python3 >/dev/null
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1
-  apt-get install -y -qq nodejs >/dev/null
-  node -v
+  apt-get install -y -qq curl ca-certificates >/dev/null
+  curl -fsSL https://aregoland.eu/nest/install | bash
 '
 
-# daemon/-Verzeichnis in den Container kopieren.
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APPDIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-echo "Kopiere App nach /opt/aregoland/daemon im Container …"
-pct exec "$CTID" -- mkdir -p /opt/aregoland/daemon
-tar -C "$APPDIR" --exclude node_modules --exclude data -cf - . | pct exec "$CTID" -- tar -C /opt/aregoland/daemon -xf -
-
 echo ""
-echo "== Letzter Schritt: Kopplung im Container =="
-echo "Jetzt im Container den Installer ausführen (er druckt den Koppel-Code):"
-echo "  pct exec $CTID -- bash /opt/aregoland/daemon/nest/install.sh"
-echo ""
-echo "Oder direkt in den Container: pct enter $CTID"
+echo "Fertig. Der Koppel-Code steht oben in der Ausgabe."
+echo "Erneut anzeigen / Status:  pct exec $CTID -- journalctl -u aregoland-nest -n 30"
+echo "In den Container:          pct enter $CTID"

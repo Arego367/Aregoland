@@ -35,20 +35,25 @@ import { loadOrCreateIdentity } from '../identity.js';
 import { openNestStore } from './account-store.js';
 import { runNestPairing } from './account-pairing.js';
 import { createFsStorage } from './fs-storage.js';
-import { createS3Storage } from './s3-storage.js';
 import { createNestStorage } from './nest-storage.js';
 import { startByteServer } from './byte-server.js';
 import { formatBytes } from './storage-quota.js';
+import { deriveDeviceIdFromJwk, buildDeviceAddCode } from './account-crypto.js';
 
 const log = (...args) => console.log(...args);
 
 const QUOTA_MONITOR_INTERVAL_MS = 5 * 60 * 1000; // alle 5 min sichtbar loggen
 
-function buildBackend(cfg) {
+async function buildBackend(cfg) {
   if (cfg.backend === 's3') {
     if (!cfg.s3.endpoint || !cfg.s3.bucket || !cfg.s3.accessKey || !cfg.s3.secretKey) {
       throw new Error('NEST_STORAGE_BACKEND=s3, aber S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY/S3_SECRET_KEY fehlen');
     }
+    // S3 ist KEIN Teil des Standard-Installs (eigene Platte ist Default) — das
+    // @aws-sdk-Paket fehlt in der schlanken Nest-Installation. Erst hier dynamisch
+    // laden, damit der fs-Standardweg ohne diese Abhängigkeit läuft; fehlt sie,
+    // gibt es eine klare Meldung statt eines Start-Absturzes.
+    const { createS3Storage } = await import('./s3-storage.js');
     return createS3Storage(cfg.s3, log);
   }
   return createFsStorage(cfg.dataDir, log);
@@ -70,6 +75,17 @@ function reportQuota(nestStorage, cfg) {
 
 async function main() {
   const cfg = loadNestConfig();
+
+  // Print-Code-Only (Ein-Befehl-Installer): Identität laden/erzeugen, NUR den
+  // Koppel-Code (eine Zeile) auf stdout ausgeben und beenden. Der Installer holt
+  // sich so den Code; die eigentliche Kopplung macht danach der systemd-Dienst.
+  if (cfg.printCodeOnly) {
+    const identity = await loadOrCreateIdentity(cfg.dataDir);
+    const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
+    process.stdout.write(buildDeviceAddCode(deviceId, identity.publicKeyJwk) + '\n');
+    return;
+  }
+
   log(`[nest] Start — server=${cfg.serverUrl}, data=${cfg.dataDir}, backend=${cfg.backend}`);
 
   const identity = await loadOrCreateIdentity(cfg.dataDir);
@@ -97,7 +113,7 @@ async function main() {
   let nestStorage = null;
   let quotaTimer = null;
   try {
-    const backend = buildBackend(cfg);
+    const backend = await buildBackend(cfg);
     const ok = await backend.testConnection();
     if (!ok) {
       log('[nest] WARNUNG: Speicher-Backend nicht verwendbar — Daten können nicht abgelegt werden. Prüfe die Konfiguration.');
