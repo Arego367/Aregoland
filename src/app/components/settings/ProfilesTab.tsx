@@ -95,13 +95,13 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       // dass ein sauberer Reload weniger Bug-Fläche bietet als ein In-App-Re-Init.
       window.location.reload();
     } catch {
-      setError("Profil-Wechsel fehlgeschlagen.");
+      setError(t('settings.profilesErrSwitch'));
     }
   };
 
   const handleCreate = async () => {
     if (!eudi || !ownIdentity) {
-      setError("EUDI-Hash und aktive Identität erforderlich.");
+      setError(t('settings.profilesErrEudiNeeded'));
       return;
     }
     setBusy(true);
@@ -110,7 +110,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       await createSeparatedProfile(newName, eudi, ownIdentity.deviceId);
       window.location.reload();
     } catch {
-      setError("Profil-Erstellung fehlgeschlagen.");
+      setError(t('settings.profilesErrCreate'));
       setBusy(false);
     }
   };
@@ -143,11 +143,11 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   const handleConfirmUnhide = () => {
     if (!unhideTarget) return;
     if (!eudi) {
-      setUnhideError("Kein EUDI-Hash auf diesem Gerät hinterlegt.");
+      setUnhideError(t('settings.profilesErrNoEudi'));
       return;
     }
     if (unhideEudiInput.trim() !== eudi) {
-      setUnhideError("EUDI-Hash stimmt nicht überein.");
+      setUnhideError(t('settings.profilesErrEudiMismatch'));
       return;
     }
     setProfileHidden(unhideTarget.id, false);
@@ -166,9 +166,9 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       refresh();
     } catch (e: any) {
       if (e?.message === "cannot_delete_active_profile") {
-        setError("Aktives Profil kann nicht gelöscht werden — vorher wechseln.");
+        setError(t('settings.profilesErrActiveDelete'));
       } else {
-        setError("Profil-Löschung fehlgeschlagen.");
+        setError(t('settings.profilesErrDelete'));
       }
     } finally {
       setBusy(false);
@@ -179,7 +179,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader
-          title="Profile"
+          title={t('settings.profilesTitle')}
           onBack={onBack}
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
@@ -191,10 +191,10 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
           <div className="max-w-lg mx-auto space-y-4">
             <NoticeBox tone="warning" icon={<Info size={20} aria-hidden="true" />}>
               <p>
-                Mehrere Profile brauchen eine EUDI-Wallet-Verifikation. Bitte erst die Identität in der FSK-Sektion bestätigen.
+                {t('settings.profilesEudiRequired')}
               </p>
               <Button variant="warn" onClick={onNavigateFsk} block className="mt-3">
-                Zur FSK-Sektion
+                {t('settings.profilesGoToFsk')}
               </Button>
             </NoticeBox>
           </div>
@@ -206,7 +206,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
-        title="Profile"
+        title={t('settings.profilesTitle')}
         onBack={onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -223,22 +223,22 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       >
         {renameTarget && (
           <>
-            <DialogTitle className="text-lg font-bold text-fg mb-3">Profil umbenennen</DialogTitle>
+            <DialogTitle className="text-lg font-bold text-fg mb-3">{t('settings.profilesRenameTitle')}</DialogTitle>
             <input
               type="text"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
               maxLength={80}
               autoFocus
-              aria-label="Profilname"
+              aria-label={t('settings.profilesNameAria')}
               className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-4"
             />
             <div className="flex gap-2">
               <Button onClick={commitRename} disabled={!renameValue.trim()} block className="flex-1">
-                Speichern
+                {t('settings.profilesSave')}
               </Button>
               <Button variant="secondary" onClick={() => setRenameTarget(null)} block className="flex-1 border border-line">
-                Abbrechen
+                {t('settings.profilesCancel')}
               </Button>
             </div>
           </>
@@ -251,24 +251,24 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         onClose={() => { if (!busy) { setCreateOpen(false); setNewName(""); } }}
         size="md"
       >
-        <DialogTitle className="text-lg font-bold text-fg mb-3">Neues Profil erstellen</DialogTitle>
+        <DialogTitle className="text-lg font-bold text-fg mb-3">{t('settings.profilesCreateTitle')}</DialogTitle>
         <input
           type="text"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
-          placeholder="Profilname (intern, z.B. Arbeit)"
+          placeholder={t('settings.profilesNamePlaceholder')}
           maxLength={80}
           autoFocus
-          aria-label="Profilname"
+          aria-label={t('settings.profilesNameAria')}
           className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-3"
         />
         <p className="text-xs text-fg-muted leading-relaxed mb-4">
-          Aregoland erzeugt einen eigenen Schlüssel und eine eigene AL-ID. Nach außen wirkt es wie ein eigenes Konto. Nach Erstellung lädt die App neu.
+          {t('settings.profilesCreateHint')}
         </p>
         <div className="flex gap-2">
           <Button onClick={handleCreate} disabled={busy || !newName.trim()} block className="flex-1">
             {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-            Erstellen
+            {t('settings.profilesCreateBtn')}
           </Button>
           <Button
             variant="secondary"
@@ -277,7 +277,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
             block
             className="flex-1 border border-line"
           >
-            Abbrechen
+            {t('settings.profilesCancel')}
           </Button>
         </div>
       </CenteredDialog>
@@ -287,20 +287,20 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         {deleteTarget && (
           <>
             <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
-              Profil „{deleteTarget.name}" löschen?
+              {t('settings.profilesDeleteTitle', { name: deleteTarget.name })}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
-              Das Profil wird vom Server entfernt und alle lokalen Daten dazu gelöscht. Externe Kontakte verlieren ihre Verbindung zu dieser Identität — unwiderruflich.
+              {t('settings.profilesDeleteDesc')}
             </AlertDialogDescription>
             <div className="flex gap-2">
               <AlertDialogAction asChild>
                 <Button variant="danger" onClick={handleDelete} className="flex-1">
-                  Löschen
+                  {t('settings.profilesDeleteBtn')}
                 </Button>
               </AlertDialogAction>
               <AlertDialogCancel asChild>
                 <Button variant="secondary" className="flex-1 border border-line">
-                  Abbrechen
+                  {t('settings.profilesCancel')}
                 </Button>
               </AlertDialogCancel>
             </div>
@@ -318,18 +318,18 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
           <>
             <div className="flex items-center gap-3 mb-3">
               <SectionTile icon={ShieldCheck} tone="violet" />
-              <DialogTitle className="text-lg font-bold text-fg">Verstecktes Profil reaktivieren</DialogTitle>
+              <DialogTitle className="text-lg font-bold text-fg">{t('settings.profilesUnhideTitle')}</DialogTitle>
             </div>
             <p className="text-sm text-fg-muted mb-4 leading-relaxed">
-              Zur Reaktivierung von „{unhideTarget.name}" bitte den EUDI-Hash dieses Geräts eingeben. Aregoland prüft lokal — der Hash wird nirgends gesendet.
+              {t('settings.profilesUnhideDesc', { name: unhideTarget.name })}
             </p>
             <input
               type="text"
               value={unhideEudiInput}
               onChange={(e) => { setUnhideEudiInput(e.target.value); setUnhideError(null); }}
-              placeholder="EUDI-Hash"
+              placeholder={t('settings.profilesEudiPlaceholder')}
               autoFocus
-              aria-label="EUDI-Hash"
+              aria-label={t('settings.profilesEudiPlaceholder')}
               className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-3"
             />
             {unhideError && (
@@ -342,7 +342,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                 block
                 className="flex-1"
               >
-                <Eye size={14} aria-hidden="true" /> Sichtbar machen
+                <Eye size={14} aria-hidden="true" /> {t('settings.profilesUnhideBtn')}
               </Button>
               <Button
                 variant="secondary"
@@ -350,7 +350,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                 block
                 className="flex-1 border border-line"
               >
-                Abbrechen
+                {t('settings.profilesCancel')}
               </Button>
             </div>
           </>
@@ -361,9 +361,9 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         <div className="max-w-lg mx-auto space-y-4">
 
           <NoticeBox tone="accent" icon={<Users size={20} aria-hidden="true" />}>
-            <p className="text-sm font-medium text-fg">Mehrere Profile</p>
+            <p className="text-sm font-medium text-fg">{t('settings.profilesIntroTitle')}</p>
             <p className="mt-1 leading-relaxed">
-              Trenne Privates und Arbeit oder erstelle ein zusätzliches Konto. Nach außen wirkt jedes Profil wie eine eigenständige Identität — niemand sieht den Zusammenhang. Wechsel zwischen Profilen lädt die App neu.
+              {t('settings.profilesIntroBody')}
             </p>
           </NoticeBox>
 
@@ -389,12 +389,12 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
               // Status-Karte: ein klarer Zustand pro Profil.
               const status: { tone: StatusTone; icon: React.ReactNode; title: string; description: string } =
                 isActive
-                  ? { tone: "accent", icon: <CheckCircle2 size={18} aria-hidden="true" />, title: "Aktiv", description: "Dieses Profil ist gerade geöffnet." }
+                  ? { tone: "accent", icon: <CheckCircle2 size={18} aria-hidden="true" />, title: t('settings.profilesStatusActiveTitle'), description: t('settings.profilesStatusActiveDesc') }
                   : p.isHidden
-                  ? { tone: "neutral", icon: <EyeOff size={18} aria-hidden="true" />, title: "Versteckt", description: "Im Geheim-Modus ausgeblendet. Zum Reaktivieren ist der EUDI-Hash nötig." }
+                  ? { tone: "neutral", icon: <EyeOff size={18} aria-hidden="true" />, title: t('settings.profilesStatusHiddenTitle'), description: t('settings.profilesStatusHiddenDesc') }
                   : p.isSeparated
-                  ? { tone: "neutral", icon: <GitBranch size={18} aria-hidden="true" />, title: "Abgespalten", description: "Eigenständige Identität — nach außen ein eigenes Konto." }
-                  : { tone: "neutral", icon: <Users size={18} aria-hidden="true" />, title: "Hauptprofil", description: "Dein ursprüngliches Konto." };
+                  ? { tone: "neutral", icon: <GitBranch size={18} aria-hidden="true" />, title: t('settings.profilesStatusSeparatedTitle'), description: t('settings.profilesStatusSeparatedDesc') }
+                  : { tone: "neutral", icon: <Users size={18} aria-hidden="true" />, title: t('settings.profilesStatusMainTitle'), description: t('settings.profilesStatusMainDesc') };
 
               return (
                 <CollapsibleSection
@@ -421,20 +421,20 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                     <SettingsCard padding="none" className="divide-y divide-line">
                       <ActionRow
                         icon={<Edit2 size={16} aria-hidden="true" />}
-                        title="Umbenennen"
-                        subtitle="Interner Name, nur für dich"
-                        actionLabel="Ändern"
-                        actionAriaLabel={`„${p.name}" umbenennen`}
+                        title={t('settings.profilesActionRename')}
+                        subtitle={t('settings.profilesActionRenameSub')}
+                        actionLabel={t('settings.profilesActionChange')}
+                        actionAriaLabel={t('settings.profilesRenameAria', { name: p.name })}
                         onAction={() => openRename(p)}
                       />
                       {!isActive && (
                         <ActionRow
                           icon={<ArrowRightLeft size={16} aria-hidden="true" />}
                           iconTone="accent"
-                          title="Zu diesem Profil wechseln"
-                          subtitle="Lädt die App neu"
-                          actionLabel="Wechseln"
-                          actionAriaLabel={`Zu „${p.name}" wechseln`}
+                          title={t('settings.profilesActionSwitch')}
+                          subtitle={t('settings.profilesActionSwitchSub')}
+                          actionLabel={t('settings.profilesSwitchLabel')}
+                          actionAriaLabel={t('settings.profilesSwitchAria', { name: p.name })}
                           disabled={busy}
                           onAction={() => handleSwitch(p)}
                         />
@@ -442,10 +442,10 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                       {p.isSeparated && (
                         <ActionRow
                           icon={p.isHidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
-                          title={p.isHidden ? "Sichtbar machen" : "Verstecken"}
-                          subtitle={p.isHidden ? "Im UI wieder zeigen" : "Geheim-Modus — aus der Liste ausblenden"}
-                          actionLabel={p.isHidden ? "Sichtbar" : "Verstecken"}
-                          actionAriaLabel={p.isHidden ? `„${p.name}" sichtbar machen` : `„${p.name}" verstecken`}
+                          title={p.isHidden ? t('settings.profilesUnhideBtn') : t('settings.profilesActionHide')}
+                          subtitle={p.isHidden ? t('settings.profilesActionUnhideSub') : t('settings.profilesActionHideSub')}
+                          actionLabel={p.isHidden ? t('settings.profilesUnhideShort') : t('settings.profilesHideShort')}
+                          actionAriaLabel={p.isHidden ? t('settings.profilesUnhideAria', { name: p.name }) : t('settings.profilesHideAria', { name: p.name })}
                           disabled={busy}
                           onAction={() => handleToggleHidden(p)}
                         />
@@ -454,10 +454,10 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                         <ActionRow
                           icon={<Trash2 size={16} aria-hidden="true" />}
                           iconTone="danger"
-                          title="Profil löschen"
-                          subtitle="Vom Server entfernen, unwiderruflich"
-                          actionLabel="Löschen"
-                          actionAriaLabel={`„${p.name}" löschen`}
+                          title={t('settings.profilesActionDelete')}
+                          subtitle={t('settings.profilesActionDeleteSub')}
+                          actionLabel={t('settings.profilesDeleteBtn')}
+                          actionAriaLabel={t('settings.profilesDeleteAria', { name: p.name })}
                           actionVariant="danger"
                           disabled={busy}
                           onAction={() => setDeleteTarget(p)}
@@ -475,9 +475,9 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
             <ActionRow
               icon={<Plus size={16} aria-hidden="true" />}
               iconTone="accent"
-              title="Neues Profil erstellen"
-              subtitle="Eigener Schlüssel, eigene AL-ID"
-              actionLabel="Erstellen"
+              title={t('settings.profilesActionCreate')}
+              subtitle={t('settings.profilesActionCreateSub')}
+              actionLabel={t('settings.profilesCreateBtn')}
               onAction={() => { setNewName(""); setCreateOpen(true); }}
             />
           </SettingsCard>
