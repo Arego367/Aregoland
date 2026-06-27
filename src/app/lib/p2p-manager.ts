@@ -35,6 +35,7 @@ import type {
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
+import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { loadIdentity } from '@/app/auth/identity';
 import { resolveCallSecurity } from '@/app/lib/call-security';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
@@ -2250,6 +2251,11 @@ export class P2PManager {
       // `unknown_policy === 'block'` — von Sendern ausserhalb der Kontaktliste
       // werden hier sofort verworfen. Kein Decrypt, kein UI-Eintrag, kein
       // Sound. Sender-ID aus der sortierten Pair-Room-ID `id1:id2` ableiten.
+      // 301-Gruppen-Ausnahme: ist der unbekannte Sender Mitglied einer
+      // gemeinsamen Chat-Gruppe, wird er NICHT früh verworfen — stattdessen
+      // setzt `dropUnknownNonGroup` ein Flag, das nach dem Decrypt nur seine
+      // Nicht-Gruppen-Pakete fallenlässt (Gruppen-Pakete kommen durch).
+      let dropUnknownNonGroup = false;
       try {
         const me = loadIdentity();
         if (me?.deviceId && c.roomId.includes(':')) {
@@ -2257,13 +2263,21 @@ export class P2PManager {
           const peerId = parts.find((p) => p !== me.deviceId);
           if (peerId) {
             if (isBlocked(peerId)) return;
-            if (shouldDropFromUnknown(peerId)) return;
+            if (shouldDropFromUnknown(peerId)) {
+              if (isMemberOfAnyGroup(peerId)) dropUnknownNonGroup = true;
+              else return;
+            }
           }
         }
       } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
 
       try {
         const { text, innerMsg: msg } = await this.decryptForConn(c, data);
+
+        // 301-Gruppen-Ausnahme: unbekannter Gruppen-Mitglied-Sender bei
+        // `unknown_policy === 'block'` → nur seine Gruppen-Pakete durchlassen,
+        // alle 1:1-Pakete still verwerfen.
+        if (dropUnknownNonGroup && !isGroupTraffic(text)) return;
 
         if (msg.t === 'id') {
           await this.processIdFrame(c, text);

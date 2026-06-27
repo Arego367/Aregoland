@@ -130,6 +130,45 @@ export function isGroupOwner(groupId: string, deviceId: string): boolean {
   return loadGroupMembers(groupId).some((m) => m.deviceId === deviceId && m.role === "owner");
 }
 
+/**
+ * 301-Gruppen-Ausnahme (4.12): true, wenn `deviceId` Mitglied IRGENDEINER
+ * lokalen Chat-Gruppe ist. Scannt alle Mitglieder-Listen in
+ * `aregoland_group_members`. Basis dafür, dass bei `unknown_policy === "block"`
+ * die Gruppen-Pakete eines Mit-Mitglieds durchkommen, obwohl er kein direkter
+ * Einzelkontakt ist (man teilt ja dieselbe Gruppe).
+ */
+export function isMemberOfAnyGroup(deviceId: string): boolean {
+  if (!deviceId) return false;
+  const all = readAllMembers();
+  for (const members of Object.values(all)) {
+    if (members.some((m) => m.deviceId === deviceId)) return true;
+  }
+  return false;
+}
+
+const GROUP_TRAFFIC_TYPES = new Set([
+  "group_msg",
+  "group_file_start",
+  "group_file_chunk",
+  "group_event",
+]);
+
+/**
+ * 301-Gruppen-Ausnahme (4.12): Post-Decrypt-Filter. Erkennt anhand des inneren
+ * `_t`-Typs, ob ein entschlüsseltes P2P-Paket ein Gruppen-Paket ist
+ * (`group_msg`, `group_file_start`, `group_file_chunk`, `group_event`). Wird
+ * im P2P-Receiver genutzt, um bei einem unbekannten Gruppen-Mitglied-Sender
+ * nur dessen Gruppen-Pakete durchzulassen und seine 1:1-Pakete zu verwerfen.
+ */
+export function isGroupTraffic(text: string): boolean {
+  try {
+    const parsed = JSON.parse(text) as { _t?: unknown };
+    return typeof parsed?._t === "string" && GROUP_TRAFFIC_TYPES.has(parsed._t);
+  } catch {
+    return false;
+  }
+}
+
 // ── Meta (Name, Avatar) ─────────────────────────────────────────────────────
 
 function readAllMeta(): Record<string, GroupMeta> {
