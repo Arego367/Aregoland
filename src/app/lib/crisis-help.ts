@@ -73,7 +73,7 @@ export function isCrisisQuery(raw: string | null | undefined): boolean {
 /**
  * Öffnet von überall aus den Notfall-Tab mit den Hilfsangeboten. App.tsx hört
  * auf dieses Ereignis, wechselt auf den Hilfe-Screen und schaltet dort den
- * Notfall-Tab frei (gleiche Mechanik wie IntrusionAlertBanner/AccountLocked).
+ * Notfall-Tab frei (gleiche Mechanik wie AccountLockedModal).
  */
 export function openEmergencyHelp(): void {
   window.dispatchEvent(new CustomEvent("aregoland-open-emergency-help"));

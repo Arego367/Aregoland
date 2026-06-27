@@ -25,12 +25,11 @@ import ChatScreen from "@/app/components/ChatScreen";
 import CloudScreen from "@/app/components/CloudScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
-import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
-import AccountLockedModal, { isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
+import AccountLockedModal, { isSelfLocked } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
 import SecurityGateScreen from "@/app/components/SecurityGateScreen";
 import OnboardingScreen from "@/app/components/OnboardingScreen";
@@ -444,7 +443,7 @@ export default function App() {
   // 555e (DSA 552j): Aus jedem Suchfeld kann CrisisHelpCard per
   // `aregoland-open-emergency-help` den Notfall-Tab anfordern. Hier auf den
   // Hilfe-Screen wechseln und dort den Notfall-Tab freischalten (gleiche
-  // Mechanik wie IntrusionAlertBanner/AccountLockedModal weiter unten).
+  // Mechanik wie AccountLockedModal weiter unten).
   useEffect(() => {
     const open = () => {
       navigateTo("help");
@@ -1570,14 +1569,6 @@ export default function App() {
           }}
         />
       )}
-      {/* Sub f (1070): Übernahme-Versuch-Banner + Selbst-Lock-Modal */}
-      <IntrusionAlertBanner
-        onSelfLock={() => { setSelfLock(); setAccountLocked(true); }}
-        onOpenEmergencyContacts={() => {
-          navigateTo("help");
-          setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
-        }}
-      />
       {/* 1261b/38: Versions-Drift — stilles Auto-Update im Hintergrund (startSilentAutoUpdate in main.tsx), Hard-Block nach Frist. */}
       {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android-Shell). */}
       <NativeUpdateBanner />

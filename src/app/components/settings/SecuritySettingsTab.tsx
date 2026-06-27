@@ -1,11 +1,21 @@
 import { useState } from "react";
-import { ShieldAlert, WifiOff, Smartphone, AlertCircle, Clock, Trash2 } from "lucide-react";
+import { ShieldAlert, WifiOff, Smartphone, AlertCircle, Clock, Trash2, Lock } from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import DurationInput from "../DurationInput";
+import SettingsCard from "../SettingsCard";
+import ActionRow from "../ActionRow";
+import Button from "../Button";
+import {
+  CenteredAlertDialog,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+} from "@/app/components/ui/AppDialog";
+import { setSelfLock } from "../AccountLockedModal";
 import { hasTauriAndroidShell } from "@/app/lib/native/bridge";
 import {
   getSecurityLockSettings,
@@ -56,6 +66,16 @@ export default function SecuritySettingsTab({
   const update = (next: SecurityLockSettings) => {
     setSettings(next);
     setSecurityLockSettings(next);
+  };
+
+  // Manueller Selbst-Lock (585ah): sperrt diese Identität sofort auf diesem
+  // Gerät. Reaktivierung nur über lokale EUDI-Hash-Eingabe (AccountLockedModal).
+  // Nach dem Setzen des Flags lädt die App neu — der Boot liest `isSelfLocked()`
+  // und blendet das Sperr-Modal über alles.
+  const [lockConfirmOpen, setLockConfirmOpen] = useState(false);
+  const confirmSelfLock = () => {
+    setSelfLock();
+    window.location.reload();
   };
 
   // Plattform-Ehrlichkeit: nur auf der Android-Hülle liegt der private Schlüssel
@@ -176,8 +196,62 @@ export default function SecuritySettingsTab({
             </div>
           </CollapsibleSection>
 
+          {/* Manueller Notknopf — dieses Gerät jetzt sperren (585ah). */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.selfLockTitle')}
+            leading={<SectionTile icon={Lock} tone="indigo" />}
+            isOpen={openSection === "selfLock"}
+            onToggle={() => toggleSection("selfLock")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {t('settings.selfLockDesc')}
+              </p>
+              <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                {t('settings.selfLockNotice')}
+              </NoticeBox>
+              <SettingsCard padding="none">
+                <ActionRow
+                  icon={<Lock size={16} aria-hidden="true" />}
+                  iconTone="danger"
+                  title={t('settings.selfLockRow')}
+                  subtitle={t('settings.selfLockRowDesc')}
+                  actionLabel={t('settings.selfLockBtn')}
+                  actionAriaLabel={t('settings.selfLockBtn')}
+                  actionVariant="danger"
+                  onAction={() => setLockConfirmOpen(true)}
+                />
+              </SettingsCard>
+            </div>
+          </CollapsibleSection>
+
         </div>
       </div>
+
+      <CenteredAlertDialog open={lockConfirmOpen} onOpenChange={setLockConfirmOpen}>
+        <div className="flex justify-center mb-4">
+          <div className="bg-danger-soft p-4 rounded-2xl">
+            <Lock size={32} className="text-danger" />
+          </div>
+        </div>
+        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
+          {t('settings.selfLockConfirmTitle')}
+        </AlertDialogTitle>
+        <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
+          {t('settings.selfLockConfirmDesc')}
+        </AlertDialogDescription>
+        <div className="flex flex-col gap-2">
+          <Button variant="danger" onClick={confirmSelfLock} block>
+            {t('settings.selfLockConfirmBtn')}
+          </Button>
+          <AlertDialogCancel asChild>
+            <Button variant="secondary" block>
+              {t('common.cancel')}
+            </Button>
+          </AlertDialogCancel>
+        </div>
+      </CenteredAlertDialog>
     </div>
   );
 }

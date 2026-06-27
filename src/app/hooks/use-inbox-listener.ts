@@ -649,21 +649,6 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Sub f (Aufgabe 1070): Intrusion-Alert vom Server. Wird live an alle online
-        // verknüpften Geräte des Eigentümers gepusht und nicht persistiert.
-        if (msg.type === 'intrusion_alert') {
-          window.dispatchEvent(new CustomEvent('aregoland-intrusion-alert', {
-            detail: {
-              targetDeviceId: msg.target_device_id ?? null,
-              timestamp: msg.timestamp ?? new Date().toISOString(),
-              reason: msg.reason ?? 'unknown',
-              ip: msg.source?.ip ?? null,
-              userAgent: msg.source?.user_agent ?? null,
-            },
-          }));
-          return;
-        }
-
         if (msg.type === 'presence_update' && msg.statuses) {
           // 574f Schalter 2: der Server hat geantwortet → gültiger Kontakt, Stempel
           // frisch halten (rein lokal, keine Extra-Anfrage).

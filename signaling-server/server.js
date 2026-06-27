@@ -5167,50 +5167,6 @@ function propagateGuardianToNewDevice(eudiHash, newDeviceId) {
   }
 }
 
-/**
- * Sub f (Aufgabe 1070): Intrusion-Alert.
- * Pusht einen Live-Event an alle gerade-online verknüpften Geräte des Eigentümers,
- * der ein bedrohtes (oder bereits abgewiesenes) Anmelde-Versuch meldet.
- *
- * Privacy: KEINE Persistenz. Nur live-Broadcast. Nach Auslieferung verfällt der
- * Event-Eintrag im Speicher (es gibt keinen Speicher — der Funktionsaufruf endet).
- *
- * @param {string} eudiHash — EUDI-Hash des Eigentümers (zur Empfänger-Auswahl)
- * @param {string} targetDeviceId — die Aregoland-ID, gegen die der Versuch lief
- * @param {object} sourceInfo — { ip, userAgent? } vom Versuchs-Socket
- * @param {string} reason — Detail (z.B. 'public_key_mismatch')
- */
-function pushIntrusionAlert(eudiHash, targetDeviceId, sourceInfo, reason) {
-  if (!eudiHash) return;
-  const linked = db.exec(
-    `SELECT device_id FROM eudi_identity_link
-     WHERE eudi_hash = ? AND is_separated = 0`,
-    [eudiHash]
-  );
-  if (!linked.length || !linked[0].values.length) return;
-  const event = {
-    type: 'intrusion_alert',
-    target_device_id: targetDeviceId,
-    timestamp: new Date().toISOString(),
-    reason,
-    source: {
-      ip: sourceInfo?.ip ?? null,
-      user_agent: sourceInfo?.userAgent ?? null,
-    },
-  };
-  const payload = JSON.stringify(event);
-  for (const row of linked[0].values) {
-    const id = row[0];
-    if (id === targetDeviceId) continue; // den Versuch nicht an ihn selbst zurückspiegeln
-    const sockets = onlineUsers.get(id);
-    if (!sockets) continue;
-    for (const ws of sockets) {
-      if (ws.readyState === 1) {
-        try { ws.send(payload); } catch {}
-      }
-    }
-  }
-}
 
 /**
  * Aufgabe 1175b: aktuelles Hauptgerät unter einem EUDI-Hash finden.
