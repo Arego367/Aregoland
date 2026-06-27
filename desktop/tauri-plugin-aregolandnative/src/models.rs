@@ -28,13 +28,15 @@ pub struct ShellInfo {
 /// gefüllt (AndroidKeyStore, ECDSA P-256), auf Desktop nie erzeugt.
 ///
 /// `public_key_jwk` bleibt ein roher JSON-Wert ({ kty,crv,x,y }) — das Frontend
-/// reicht ihn unverändert an die Aregoland-ID-Ableitung weiter. `attestation`
-/// fehlt (None), wenn der Hersteller keine Attestation-Chain liefert.
+/// reicht ihn unverändert an die Aregoland-ID-Ableitung weiter. `attestation_chain`
+/// ist die VOLLE X.509-Kette (Leaf → … → Google-Root), jedes Zertifikat als
+/// base64url-DER — der Server prüft sie gegen den Google-Root (589e). Fehlt (None),
+/// wenn der Hersteller keine Attestation-Chain liefert.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HardwareKeyResult {
     pub public_key_jwk: serde_json::Value,
-    pub attestation: Option<String>,
+    pub attestation_chain: Option<Vec<String>>,
     pub security_level: String,
 }
 

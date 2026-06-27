@@ -38,6 +38,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import org.json.JSONArray
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
 import java.util.concurrent.atomic.AtomicBoolean
@@ -481,7 +482,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             val ret = JSObject()
             ret.put("publicKeyJwk", result.publicKeyJwk)
             ret.put("securityLevel", result.securityLevel)
-            if (result.attestation != null) ret.put("attestation", result.attestation)
+            // 589e: volle Cert-Kette als JSON-Array (Leaf → … → Google-Root).
+            if (result.attestationChain != null) ret.put("attestationChain", JSONArray(result.attestationChain))
             invoke.resolve(ret)
         } catch (t: Throwable) {
             Log.w(TAG, "generateHardwareKey failed", t)

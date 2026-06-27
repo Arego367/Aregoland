@@ -94,7 +94,7 @@ import {
   getUploadUrl,
   deleteFile,
 } from './storage.js';
-import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual } from 'crypto';
+import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 
 const PORT = process.env.PORT || 3001;
@@ -4835,6 +4835,243 @@ function base64UrlToBuffer(b64url) {
   return new Uint8Array(Buffer.from(padded, 'base64'));
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Android-Key-Attestation: Voll-Chain-Verifikation (Aufgabe 589e)
+// ─────────────────────────────────────────────────────────────────────────────
+// Eigenbau-Prüfer (keine Fremd-Lib): nur Node-Standardbibliothek
+// (node:crypto X509Certificate) + selbstgeschriebener ASN.1/DER-Auslesecode.
+// Beweist, dass ein registrierter öffentlicher Schlüssel in echter,
+// Google-zertifizierter Sicherheits-Hardware (StrongBox/TEE) liegt:
+//   1) Zertifikatskette validiert lückenlos bis zu einem GEPINNTEN Google-Root.
+//   2) Kein Zertifikat der Kette steht auf Googles Sperrliste.
+//   3) Die Attestation-Erweiterung (OID 1.3.6.1.4.1.11129.2.1.17) trägt unsere
+//      frisch ausgegebene, einmal verwendbare Challenge (Replay-Schutz).
+//   4) Das Sicherheits-Level ist mindestens TEE — Software-/Emulator-Schlüssel
+//      (Level 0, mit Googles Test-Schlüssel signiert) werden abgelehnt.
+//   5) Der attestierte Schlüssel ist exakt der registrierte public_key_jwk.
+// Inhaltsfrei (eiserne Regel): die Challenge ist eine reine Zufalls-Nonce im RAM,
+// der rohe Attestation-Blob wird NICHT gespeichert — nur das Prüf-Ergebnis bleibt.
+
+// Gepinnte Google-Hardware-Attestation-Roots als SPKI-SHA-256 (öffentliche Daten,
+// von https://android.googleapis.com/attestation/root). Pinning per Public-Key-
+// Fingerabdruck (nicht per Cert-Bytes) ist rotations-robust: reicht Google ein
+// neues Root-Cert mit gleichem Schlüssel nach, bleibt der Pin gültig.
+const GOOGLE_ATTESTATION_ROOT_SPKI_SHA256 = new Set([
+  'feb2ea7551ee316ed4bb443c8293b884dbfdea40b603ee3e4f4a897e4580fbae', // RSA-4096 Root (Cert-Serial f92009e853b6b045)
+  '3ee44512a1af2beb39c889490c60ea3f82e43f5d5a5532f5ab9419f676cd07ec', // EC P-384 "Key Attestation CA1"
+]);
+const ANDROID_ATTESTATION_EXT_OID = '1.3.6.1.4.1.11129.2.1.17';
+
+// Minimaler DER-Parser (Eigenbau). Liest ein TLV (Tag/Länge/Inhalt) ab `offset`.
+function derReadTLV(buf, offset) {
+  if (offset >= buf.length) throw new Error('der_eof');
+  let p = offset;
+  const tag = buf[p++];
+  let len = buf[p++];
+  if (len === undefined) throw new Error('der_eof_len');
+  if (len & 0x80) {
+    const n = len & 0x7f;
+    if (n === 0 || n > 4) throw new Error('der_bad_len');
+    len = 0;
+    for (let i = 0; i < n; i++) len = (len << 8) | buf[p++];
+  }
+  const contentStart = p;
+  const contentEnd = p + len;
+  if (contentEnd > buf.length) throw new Error('der_len_overflow');
+  return { tag, contentStart, contentEnd, end: contentEnd };
+}
+// Kinder eines konstruierten TLV (SEQUENCE/SET/[n]) als TLV-Liste.
+function derChildren(buf, tlv) {
+  const out = [];
+  let p = tlv.contentStart;
+  while (p < tlv.contentEnd) { const c = derReadTLV(buf, p); out.push(c); p = c.end; }
+  return out;
+}
+// OID-Inhalt → punktierte Dezimal-Notation.
+function derDecodeOID(buf, tlv) {
+  const b = buf.subarray(tlv.contentStart, tlv.contentEnd);
+  if (!b.length) return '';
+  const parts = [Math.floor(b[0] / 40), b[0] % 40];
+  let val = 0;
+  for (let i = 1; i < b.length; i++) {
+    val = (val << 7) | (b[i] & 0x7f);
+    if (!(b[i] & 0x80)) { parts.push(val); val = 0; }
+  }
+  return parts.join('.');
+}
+// Liest die Android-Attestation-Erweiterung aus dem Leaf-Cert (DER).
+// Liefert { challenge, attestationSecurityLevel, keymasterSecurityLevel }.
+// KeyDescription ::= SEQUENCE { attestationVersion INT, attestationSecurityLevel
+//   ENUMERATED, keymasterVersion INT, keymasterSecurityLevel ENUMERATED,
+//   attestationChallenge OCTET_STRING, … } — SecurityLevel: 0=Software,
+//   1=TrustedEnvironment, 2=StrongBox.
+function parseAndroidAttestationExtension(certDer) {
+  const buf = Buffer.isBuffer(certDer) ? certDer : Buffer.from(certDer);
+  const cert = derReadTLV(buf, 0);                  // Certificate SEQUENCE
+  const tbs = derChildren(buf, cert)[0];            // tbsCertificate SEQUENCE
+  // [3] EXPLICIT extensions — Kontext-Tag 0xA3 (konstruiert).
+  const extsHolder = derChildren(buf, tbs).find((c) => c.tag === 0xa3);
+  if (!extsHolder) throw new Error('no_extensions');
+  const extSeq = derChildren(buf, extsHolder)[0];   // Extensions ::= SEQUENCE OF
+  for (const ext of derChildren(buf, extSeq)) {
+    const fields = derChildren(buf, ext);
+    if (fields.length < 2) continue; // Extension ::= SEQUENCE { extnID, [critical], extnValue }
+    if (derDecodeOID(buf, fields[0]) !== ANDROID_ATTESTATION_EXT_OID) continue;
+    const extnValue = fields[fields.length - 1];     // OCTET STRING, Inhalt = KeyDescription-DER
+    if (extnValue.tag !== 0x04) throw new Error('attestation_ext_not_octetstring');
+    const kd = derReadTLV(buf, extnValue.contentStart);
+    const kdc = derChildren(buf, kd);
+    if (kdc.length < 5) throw new Error('attestation_ext_truncated');
+    // Feld-Tags hart prüfen (Defense-in-Depth): attestationSecurityLevel/keymaster-
+    // SecurityLevel = ENUMERATED (0x0A), attestationChallenge = OCTET STRING (0x04).
+    if (kdc[1].tag !== 0x0a || kdc[3].tag !== 0x0a || kdc[4].tag !== 0x04) {
+      throw new Error('attestation_ext_bad_fields');
+    }
+    if (kdc[1].contentEnd - kdc[1].contentStart !== 1 ||
+        kdc[3].contentEnd - kdc[3].contentStart !== 1) {
+      throw new Error('attestation_ext_bad_level');
+    }
+    const attLevel = buf[kdc[1].contentStart];
+    const kmLevel = buf[kdc[3].contentStart];
+    const challenge = Uint8Array.prototype.slice.call(
+      buf.subarray(kdc[4].contentStart, kdc[4].contentEnd));
+    return { challenge, attestationSecurityLevel: attLevel, keymasterSecurityLevel: kmLevel };
+  }
+  throw new Error('attestation_ext_not_found');
+}
+
+// Googles Sperrliste (öffentlich) — gecacht, Best-Effort. Ein Google-Ausfall
+// blockiert keine echten Geräte (die Sperrprüfung wird dann übersprungen, die
+// kryptografische Kettenprüfung bleibt).
+let _attRevocationCache = { serials: null, fetchedAt: 0 };
+const ATT_REVOCATION_TTL_MS = 12 * 60 * 60 * 1000;
+async function getAttestationRevocations() {
+  const now = Date.now();
+  if (_attRevocationCache.serials && (now - _attRevocationCache.fetchedAt) < ATT_REVOCATION_TTL_MS) {
+    return _attRevocationCache.serials;
+  }
+  try {
+    const resp = await fetch('https://android.googleapis.com/attestation/status', {
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) throw new Error('status_' + resp.status);
+    const data = await resp.json();
+    const set = new Set();
+    for (const [serial, info] of Object.entries(data.entries || {})) {
+      const st = info && info.status;
+      if (st === 'REVOKED' || st === 'SUSPENDED') {
+        set.add(String(serial).replace(/^0+/, '').toLowerCase());
+      }
+    }
+    _attRevocationCache = { serials: set, fetchedAt: now };
+    return set;
+  } catch (e) {
+    console.warn('[attestation] Sperrliste nicht abrufbar:', e.message);
+    return _attRevocationCache.serials; // Stale-Cache oder null
+  }
+}
+
+// Voll-Chain-Verifikation einer Android-Key-Attestation. `chainB64Array` ist die
+// Cert-Kette (Leaf → … → Root) als base64url-DER-Strings, `expectedJwk` der zu
+// registrierende EC-P-256-Public-Key. Liefert { ok, securityLevel, challenge }.
+async function verifyAndroidAttestationChain(chainB64Array, expectedJwk) {
+  if (!Array.isArray(chainB64Array) || chainB64Array.length < 2) {
+    return { ok: false, reason: 'chain_too_short' };
+  }
+  if (chainB64Array.length > 8) return { ok: false, reason: 'chain_too_long' };
+  let certs;
+  try {
+    certs = chainB64Array.map((b64) => new X509Certificate(Buffer.from(base64UrlToBuffer(b64))));
+  } catch {
+    return { ok: false, reason: 'cert_parse_failed' };
+  }
+  const now = Date.now();
+  // 1) Lückenlose Signatur-Kette + Gültigkeitszeitraum jedes Zertifikats.
+  for (let i = 0; i < certs.length; i++) {
+    const c = certs[i];
+    const from = Date.parse(c.validFrom), to = Date.parse(c.validTo);
+    if (Number.isFinite(from) && now < from) return { ok: false, reason: 'cert_not_yet_valid' };
+    if (Number.isFinite(to) && now > to) return { ok: false, reason: 'cert_expired' };
+    const issuer = certs[i + 1];
+    if (issuer && !c.verify(issuer.publicKey)) return { ok: false, reason: 'chain_signature_invalid' };
+  }
+  // 2) Root gepinnt (self-signed + bekannter Google-Public-Key).
+  const root = certs[certs.length - 1];
+  if (!root.verify(root.publicKey)) return { ok: false, reason: 'root_not_self_signed' };
+  const rootSpki = nodeCreateHash('sha256')
+    .update(root.publicKey.export({ type: 'spki', format: 'der' })).digest('hex');
+  if (!GOOGLE_ATTESTATION_ROOT_SPKI_SHA256.has(rootSpki)) return { ok: false, reason: 'untrusted_root' };
+  // 3) Sperrliste (Best-Effort).
+  const revoked = await getAttestationRevocations();
+  if (revoked) {
+    for (const c of certs) {
+      const serial = String(c.serialNumber).replace(/^0+/, '').toLowerCase();
+      if (revoked.has(serial)) return { ok: false, reason: 'cert_revoked' };
+    }
+  }
+  // 4) Attestierter Schlüssel == registrierter Schlüssel.
+  const leaf = certs[0];
+  if (expectedJwk) {
+    let leafJwk = null;
+    try { leafJwk = leaf.publicKey.export({ format: 'jwk' }); } catch {}
+    if (!leafJwk || leafJwk.kty !== 'EC' || leafJwk.crv !== expectedJwk.crv ||
+        leafJwk.x !== expectedJwk.x || leafJwk.y !== expectedJwk.y) {
+      return { ok: false, reason: 'key_mismatch' };
+    }
+  }
+  // 5) Attestation-Erweiterung: Sicherheits-Level + Challenge.
+  let ext;
+  try { ext = parseAndroidAttestationExtension(leaf.raw); }
+  catch { return { ok: false, reason: 'attestation_ext_parse_failed' }; }
+  if (ext.attestationSecurityLevel < 1) return { ok: false, reason: 'software_attestation' };
+  const securityLevel = ext.attestationSecurityLevel >= 2 ? 'strongbox' : 'tee';
+  const challenge = Buffer.from(ext.challenge).toString('base64url');
+  return { ok: true, securityLevel, challenge };
+}
+
+// Kurzlebige, einmal verwendbare Attestation-Challenges — nur RAM (eiserne Regel,
+// inhaltsfrei). Single-use + kurze TTL = Replay-Schutz für den Erst-Echtheits-
+// Nachweis bei der Geräte-Registrierung.
+const attestationChallenges = new Map(); // nonceB64url → expiresMs
+const ATTESTATION_CHALLENGE_TTL_MS = 10 * 60 * 1000;
+function issueAttestationChallenge() {
+  const nonce = nodeRandomBytes(32).toString('base64url');
+  attestationChallenges.set(nonce, Date.now() + ATTESTATION_CHALLENGE_TTL_MS);
+  return nonce;
+}
+function consumeAttestationChallenge(nonce) {
+  if (typeof nonce !== 'string' || !nonce) return false;
+  const exp = attestationChallenges.get(nonce);
+  if (exp === undefined) return false;
+  attestationChallenges.delete(nonce); // single-use
+  return exp > Date.now();
+}
+// Abgelaufene Nonces periodisch wegräumen (Map klein halten).
+setInterval(() => {
+  const now = Date.now();
+  for (const [n, exp] of attestationChallenges) if (exp <= now) attestationChallenges.delete(n);
+}, 5 * 60 * 1000).unref();
+
+// Verifiziert einen Android-Attestation-Beleg für die Registrierung und liefert
+// { verified, securityLevel } — verbraucht dabei die Challenge (Replay-Schutz).
+// `chain` ist das vom Client gelieferte `attestation_chain` (Array base64url-DER).
+async function verifyAndroidAttestationForRegistration(chain, expectedJwk) {
+  if (!Array.isArray(chain) || !chain.length) return { verified: 0, securityLevel: null };
+  let result;
+  try { result = await verifyAndroidAttestationChain(chain, expectedJwk); }
+  catch (e) { console.warn('[attestation] Verifikation fehlgeschlagen:', e.message); return { verified: 0, securityLevel: null }; }
+  if (!result.ok) {
+    console.warn('[attestation] abgelehnt:', result.reason);
+    return { verified: 0, securityLevel: null };
+  }
+  // Challenge muss eine von uns ausgegebene, noch gültige, ungenutzte Nonce sein.
+  if (!consumeAttestationChallenge(result.challenge)) {
+    console.warn('[attestation] abgelehnt: unbekannte/abgelaufene/wiederverwendete Challenge');
+    return { verified: 0, securityLevel: null };
+  }
+  return { verified: 1, securityLevel: result.securityLevel };
+}
+
 function buffersEqual(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -4902,8 +5139,9 @@ function listLinkedIdentities(eudiHash) {
       device_name: name,
       created_at: created,
       last_seen_at: lastSeen,
-      // Sub e Phase 1: Hardware-Attestation. NULL = software-key, sonst = hardware-bound.
-      has_attestation: !!attestation,
+      // Sub e Phase 1: Hardware-Attestation vorhanden? 589e: der rohe Blob wird nicht
+      // mehr gespeichert — aus key_material ableiten (hardware-* = hardware-bound).
+      has_attestation: typeof keyMaterial === 'string' && keyMaterial.startsWith('hardware'),
       // Sub e Phase 2 (1074a): vom Client gemeldetes Schlüssel-Backend.
       key_material: typeof keyMaterial === 'string' && keyMaterial.length > 0 ? keyMaterial : null,
       // Sub e Phase 2 (1074a): Format-only-Validierung der Attestation erfolgreich.
@@ -12567,14 +12805,27 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /attestation/challenge — kurzlebige Nonce für Android-Key-Attestation
+  // (Aufgabe 589e). Inhaltsfrei: gibt nur eine Zufalls-Nonce aus (nur RAM, TTL
+  // 10 Min, einmal verwendbar). Der Client backt sie bei der Schlüssel-Erzeugung
+  // in die AndroidKeyStore-Attestation ein; /eudi/register bzw. /identity/link
+  // verbrauchen sie bei der Voll-Chain-Verifikation (Replay-Schutz). Kein Auth
+  // nötig — die Nonce ist wertlos ohne echte Hardware, die sie signiert einbettet.
+  if (req.method === 'POST' && req.url === '/attestation/challenge') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ challenge: issueAttestationChallenge() }));
+    return;
+  }
+
   // ── POST /eudi/register — EUDI-Hash mit Arego-ID verknüpfen (ARE-305) ──────
   // Sub e Phase 2 (1074a): optional `attestation` + `key_material` für die
   // erste Geräte-Verknüpfung (sonst kennt der Server bei WebAuthn-Registrierungen
-  // bis zum nächsten /identity/link kein Hardware-Material).
+  // bis zum nächsten /identity/link kein Hardware-Material). 589e: Android schickt
+  // `attestation_chain` (Voll-Chain) und wird kryptografisch verifiziert.
   if (req.method === 'POST' && req.url === '/eudi/register') {
     try {
       const body = await readBody(req);
-      const { device_id, eudi_hash, attestation, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const { device_id, eudi_hash, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!device_id || !eudi_hash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'device_id und eudi_hash erforderlich' }));
@@ -12646,15 +12897,29 @@ const server = createServer(async (req, res) => {
       } else {
         db.run(`UPDATE user_auth SET eudi_hash = ? WHERE device_id = ?`, [normalized, device_id]);
       }
-      // Spiegeln in eudi_identity_link — Erst-Registrierung ist primär, nicht abgespalten
-      const attestationValue = typeof attestation === 'string' && attestation.length > 0
-        ? attestation.slice(0, 4096) : null;
+      // Spiegeln in eudi_identity_link — Erst-Registrierung ist primär, nicht abgespalten.
+      // Eiserne Regel (589e): den rohen Attestation-Blob NICHT mehr speichern — nur
+      // das Prüf-Ergebnis (attestation_verified + hardware_security_level) bleibt.
       const keyMaterialValue = ['software', 'hardware-webauthn', 'hardware-android'].includes(key_material)
         ? key_material : null;
-      const securityLevelValue = normalizeHardwareSecurityLevel(hardware_security_level);
-      const attestationVerified = attestationValue && keyMaterialValue
-        ? validateAttestationFormat(keyMaterialValue, attestationValue) ? 1 : 0
-        : 0;
+      let attestationVerified = 0;
+      let securityLevelValue = normalizeHardwareSecurityLevel(hardware_security_level);
+      if (keyMaterialValue === 'hardware-android' && Array.isArray(attestation_chain) && attestation_chain.length) {
+        // 589e: Voll-Chain-Verifikation gegen Google-Root + Challenge + Mindest-Level.
+        // Gate: public_key_jwk muss device_id verankern (Fingerabdruck) — sonst könnte
+        // eine fremde (echte) Attestation an eine fremde device_id gehängt werden.
+        // Der Verifier prüft zusätzlich, dass der attestierte Schlüssel == public_key_jwk.
+        const anchorErr = public_key_jwk ? await suppliedKeyAnchorError(device_id, public_key_jwk) : 'no_key';
+        if (!anchorErr) {
+          const v = await verifyAndroidAttestationForRegistration(attestation_chain, public_key_jwk);
+          attestationVerified = v.verified;
+          if (v.verified && v.securityLevel) securityLevelValue = v.securityLevel; // verifiziertes Level hat Vorrang
+        }
+      } else if (typeof attestation === 'string' && attestation.length > 0 && keyMaterialValue) {
+        // WebAuthn: weiterhin nur Format-Plausibilität (Voll-Verifikation = eigenes Thema).
+        attestationVerified = validateAttestationFormat(keyMaterialValue, attestation) ? 1 : 0;
+      }
+      const hasAttestationInput = attestationVerified === 1 || keyMaterialValue || securityLevelValue;
       const linkExists = db.exec(
         `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, device_id]
@@ -12671,20 +12936,21 @@ const server = createServer(async (req, res) => {
         db.run(
           `INSERT INTO eudi_identity_link
              (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
-           VALUES (?, ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?)`,
-          [normalized, device_id, isPrimary, now, now, attestationValue, keyMaterialValue, attestationVerified, securityLevelValue]
+           VALUES (?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?, ?)`,
+          [normalized, device_id, isPrimary, now, now, keyMaterialValue, attestationVerified, securityLevelValue]
         );
-      } else if (attestationValue || keyMaterialValue || securityLevelValue) {
-        // Existierende Zeile updaten falls jetzt erstmals Attestation/Material/Level vorliegt
+      } else if (hasAttestationInput) {
+        // Existierende Zeile updaten falls jetzt erstmals Material/Prüf-Ergebnis/Level vorliegt.
+        // attestation_verified nur auf 1 hochziehen (eine spätere unverifizierte Meldung
+        // soll ein bereits verifiziertes Gerät nicht zurückstufen).
         db.run(
           `UPDATE eudi_identity_link SET
-             attestation = COALESCE(?, attestation),
              key_material = COALESCE(?, key_material),
-             attestation_verified = CASE WHEN ? IS NOT NULL THEN ? ELSE attestation_verified END,
+             attestation_verified = CASE WHEN ? = 1 THEN 1 ELSE attestation_verified END,
              hardware_security_level = COALESCE(?, hardware_security_level),
              last_seen_at = ?
            WHERE eudi_hash = ? AND device_id = ?`,
-          [attestationValue, keyMaterialValue, attestationValue, attestationVerified, securityLevelValue, now, normalized, device_id]
+          [keyMaterialValue, attestationVerified, securityLevelValue, now, normalized, device_id]
         );
       } else {
         touchIdentityLastSeen(normalized, device_id);
@@ -12943,7 +13209,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, device_name, attestation, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!eudi_hash || !device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash und device_id erforderlich' }));
@@ -12954,16 +13220,25 @@ const server = createServer(async (req, res) => {
       if (!id) {
         res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_device_id' })); return;
       }
-      const attestationValue = typeof attestation === 'string' && attestation.length > 0
-        ? attestation.slice(0, 4096)
-        : null;
+      // Eiserne Regel (589e): rohen Attestation-Blob NICHT speichern — nur das
+      // Prüf-Ergebnis. Android = Voll-Chain-Verifikation, WebAuthn = Format-Plausibilität.
       const keyMaterialValue = ['software', 'hardware-webauthn', 'hardware-android'].includes(key_material)
         ? key_material : null;
-      const securityLevelValue = normalizeHardwareSecurityLevel(hardware_security_level);
-      // Format-only-Validierung (Sub e Phase 2 / 1074a). Voll-Chain-Verifikation ist Sub-c.
-      const attestationVerified = attestationValue && keyMaterialValue
-        ? validateAttestationFormat(keyMaterialValue, attestationValue) ? 1 : 0
-        : 0;
+      let attestationVerified = 0;
+      let securityLevelValue = normalizeHardwareSecurityLevel(hardware_security_level);
+      if (keyMaterialValue === 'hardware-android' && Array.isArray(attestation_chain) && attestation_chain.length) {
+        // 589e: Voll-Chain-Verifikation. Gate: public_key_jwk muss device_id verankern
+        // (sonst ließe sich eine fremde echte Attestation an eine fremde ID hängen).
+        const anchorErr = public_key_jwk ? await suppliedKeyAnchorError(id, public_key_jwk) : 'no_key';
+        if (!anchorErr) {
+          const v = await verifyAndroidAttestationForRegistration(attestation_chain, public_key_jwk);
+          attestationVerified = v.verified;
+          if (v.verified && v.securityLevel) securityLevelValue = v.securityLevel; // verifiziertes Level hat Vorrang
+        }
+      } else if (typeof attestation === 'string' && attestation.length > 0 && keyMaterialValue) {
+        attestationVerified = validateAttestationFormat(keyMaterialValue, attestation) ? 1 : 0;
+      }
+      const hasHardwareInput = attestationVerified === 1 || keyMaterialValue || securityLevelValue;
       // Prüfen ob diese Aregoland-ID schon unter einem anderen EUDI verknüpft ist
       const conflict = db.exec(
         `SELECT eudi_hash FROM eudi_identity_link WHERE device_id = ? AND eudi_hash != ?`,
@@ -12983,24 +13258,17 @@ const server = createServer(async (req, res) => {
       const now = new Date().toISOString();
 
       if (existing.length && existing[0].values.length) {
-        if (attestationValue !== null) {
+        if (hasHardwareInput || typeof device_name === 'string') {
+          // attestation = NULL: räumt zugleich evtl. vor 589e gespeicherte Alt-Blobs weg.
+          // attestation_verified nur auf 1 hochziehen, nie zurückstufen.
           db.run(
             `UPDATE eudi_identity_link SET device_name = COALESCE(?, device_name),
-                                          attestation = ?, last_seen_at = ?,
+                                          attestation = NULL, last_seen_at = ?,
                                           key_material = COALESCE(?, key_material),
-                                          attestation_verified = ?,
+                                          attestation_verified = CASE WHEN ? = 1 THEN 1 ELSE attestation_verified END,
                                           hardware_security_level = COALESCE(?, hardware_security_level)
              WHERE eudi_hash = ? AND device_id = ?`,
-            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, attestationValue, now, keyMaterialValue, attestationVerified, securityLevelValue, normalized, id]
-          );
-        } else if (typeof device_name === 'string' || keyMaterialValue || securityLevelValue) {
-          db.run(
-            `UPDATE eudi_identity_link SET device_name = COALESCE(?, device_name),
-                                          last_seen_at = ?,
-                                          key_material = COALESCE(?, key_material),
-                                          hardware_security_level = COALESCE(?, hardware_security_level)
-             WHERE eudi_hash = ? AND device_id = ?`,
-            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, now, keyMaterialValue, securityLevelValue, normalized, id]
+            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, now, keyMaterialValue, attestationVerified, securityLevelValue, normalized, id]
           );
         } else {
           touchIdentityLastSeen(normalized, id);
@@ -13062,8 +13330,8 @@ const server = createServer(async (req, res) => {
         db.run(
           `INSERT INTO eudi_identity_link
              (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
-           VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
-          [normalized, id, isPrimary, name, now, now, attestationValue, keyMaterialValue, attestationVerified, securityLevelValue]
+           VALUES (?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?)`,
+          [normalized, id, isPrimary, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
         const userExists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);

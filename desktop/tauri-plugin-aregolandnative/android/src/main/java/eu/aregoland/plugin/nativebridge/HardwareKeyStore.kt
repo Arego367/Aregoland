@@ -41,11 +41,15 @@ object HardwareKeyStore {
     private const val TAG = "AregoHardwareKey"
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
 
-    /** Public-Key (JWK) + Security-Level + optionale Attestation eines neuen Schlüssels. */
+    /**
+     * Public-Key (JWK) + Security-Level + optionale Attestation eines neuen Schlüssels.
+     * `attestationChain` ist die VOLLE X.509-Kette (Leaf → … → Google-Root), jedes
+     * Zertifikat base64url-DER — der Server prüft sie gegen den Google-Root (589e).
+     */
     data class GeneratedKey(
         val publicKeyJwk: JSONObject,
         val securityLevel: String,
-        val attestation: String?,
+        val attestationChain: List<String>?,
     )
 
     /** Prüft, ob unter dem Alias bereits ein Hardware-Schlüssel angelegt ist. */
@@ -83,16 +87,19 @@ object HardwareKeyStore {
         val pub = kp.public as ECPublicKey
         val publicKeyJwk = ecPublicKeyToJwk(pub)
 
-        val attestation = try {
+        // 589e: die GANZE Kette senden (Leaf → … → Root), nicht nur das Blatt — sonst
+        // ist die Voll-Chain-Verifikation gegen den Google-Root serverseitig unmöglich.
+        val attestationChain = try {
             val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-            val chain = ks.getCertificateChain(alias)
-            val leaf = chain?.firstOrNull() as? X509Certificate
-            leaf?.encoded?.let { base64UrlEncode(it) }
+            val chain = ks.getCertificateChain(alias)?.toList().orEmpty()
+            if (chain.isNotEmpty() && chain.all { it is X509Certificate }) {
+                chain.map { base64UrlEncode((it as X509Certificate).encoded) }
+            } else null
         } catch (t: Throwable) {
             Log.w(TAG, "attestation chain extract failed", t); null
         }
 
-        return GeneratedKey(publicKeyJwk, securityLevel, attestation)
+        return GeneratedKey(publicKeyJwk, securityLevel, attestationChain)
     }
 
     /**

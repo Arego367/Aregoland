@@ -389,7 +389,11 @@ async function createIdentityAndroidKeystore(displayName: string): Promise<UserI
     keyType: 'android-keystore',
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
-  if (cred.attestation) localStorage.setItem(PENDING_ATTESTATION_KEY, cred.attestation);
+  // 589e: die volle Cert-Kette als JSON puffern — wird beim ersten /eudi/register
+  // als `attestation_chain` nachgereicht und dort voll verifiziert.
+  if (cred.attestationChain && cred.attestationChain.length) {
+    localStorage.setItem(PENDING_ATTESTATION_KEY, JSON.stringify(cred.attestationChain));
+  }
   initFsk();
   return identity;
 }
@@ -574,10 +578,24 @@ export async function registerEudiHash(hash: string): Promise<void> {
     try {
       // Sub e Phase 2: Attestation einmalig nachreichen, wenn die Identität
       // einen Hardware-Schlüssel besitzt (WebAuthn 1074a oder Android-Keystore 1074b).
-      const pendingAttestation =
+      // 589e: Android puffert die volle Cert-Kette als JSON → als `attestation_chain`
+      // senden; WebAuthn puffert das attestationObject (String) → als `attestation`.
+      const pendingRaw =
         (identity.keyType === 'webauthn' || identity.keyType === 'android-keystore')
           ? consumePendingAttestation()
           : null;
+      let pendingAttestation: string | null = null;
+      let pendingAttestationChain: string[] | null = null;
+      if (pendingRaw) {
+        if (identity.keyType === 'android-keystore') {
+          try {
+            const parsed = JSON.parse(pendingRaw);
+            if (Array.isArray(parsed) && parsed.length) pendingAttestationChain = parsed;
+          } catch { /* defektes Puffer-JSON → ohne Attestation weiter */ }
+        } else {
+          pendingAttestation = pendingRaw;
+        }
+      }
       // Aufgabe 289: Eigentümer-Nachweis mitschicken. public_key_jwk deckt den
       // Erst-Eintrag ab, wo die ID noch nicht im Verzeichnis steht.
       const { signature, timestamp } = await signEudiRegistration(identity, normalized);
@@ -595,6 +613,7 @@ export async function registerEudiHash(hash: string): Promise<void> {
             ? { hardware_security_level: identity.hardwareSecurityLevel }
             : {}),
           ...(pendingAttestation ? { attestation: pendingAttestation } : {}),
+          ...(pendingAttestationChain ? { attestation_chain: pendingAttestationChain } : {}),
         }),
       });
       // Aufgabe 316d: Server-Antwort prüfen, statt jede Antwort als Erfolg zu
@@ -832,6 +851,7 @@ export async function addThisDeviceToEudi(
 
   let identity: UserIdentity;
   let attestation: string | null = null;
+  let attestationChain: string[] | null = null;
 
   if (shouldUseAndroidKeystore()) {
     const cred = await createAndroidKeystoreCredential();
@@ -846,7 +866,7 @@ export async function addThisDeviceToEudi(
       keyMaterial: 'hardware-android',
       keyType: 'android-keystore',
     };
-    attestation = cred.attestation;
+    attestationChain = cred.attestationChain;
   } else if (opts.hardware) {
     if (!isWebAuthnAvailable()) throw new Error('webauthn_unavailable');
     const cred = await createWebAuthnCredential({
@@ -898,6 +918,7 @@ export async function addThisDeviceToEudi(
         ? { hardware_security_level: identity.hardwareSecurityLevel }
         : {}),
       ...(attestation ? { attestation } : {}),
+      ...(attestationChain ? { attestation_chain: attestationChain } : {}),
     }),
   });
   if (!resp.ok) {

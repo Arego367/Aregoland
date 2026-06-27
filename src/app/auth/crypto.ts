@@ -442,8 +442,32 @@ export function isAndroidKeystoreAvailable(): boolean {
 export interface AndroidKeystoreCredential {
   keystoreAlias: string;
   publicKeyJwk: JsonWebKey;
-  attestation: string | null;
+  /** Volle X.509-Attestation-Kette (Leaf → … → Google-Root), base64url-DER. */
+  attestationChain: string[] | null;
   securityLevel: HardwareSecurityLevel;
+}
+
+/**
+ * Holt eine kurzlebige, einmal verwendbare Challenge-Nonce vom Server (589e).
+ * Sie wird bei der Schlüssel-Erzeugung in die Attestation eingebacken; der Server
+ * verbraucht sie bei der Voll-Chain-Verifikation → Replay-Schutz. Fällt der Server
+ * aus, wird auf eine lokale Zufalls-Challenge zurückgegriffen: der Schlüssel
+ * entsteht trotzdem (das Gerät bleibt nutzbar), die Attestation gilt dann aber
+ * serverseitig als nicht verifiziert (unbekannte Challenge).
+ */
+async function fetchAttestationChallenge(): Promise<Uint8Array> {
+  try {
+    const resp = await fetch('/attestation/challenge', { method: 'POST' });
+    if (resp.ok) {
+      const data = await resp.json();
+      if (typeof data?.challenge === 'string' && data.challenge.length > 0) {
+        return base64UrlToBuffer(data.challenge);
+      }
+    }
+  } catch {
+    // Netzfehler → lokale Fallback-Challenge unten.
+  }
+  return crypto.getRandomValues(new Uint8Array(32));
 }
 
 /**
@@ -451,18 +475,19 @@ export interface AndroidKeystoreCredential {
  * verlässt die sichere Hardware niemals; der Caller bekommt den Public-Key als
  * JWK (für die Aregoland-ID-Ableitung) plus den Alias zurück.
  *
- * Der `attestationChallenge` ist heute Client-seitig zufällig — Sub-c führt
- * eine Server-Challenge ein, sobald die Voll-Chain-Verifikation kommt.
+ * 589e: Vor der Schlüssel-Erzeugung wird eine Server-Challenge geholt und in die
+ * Attestation eingebacken; zurück kommt die VOLLE Cert-Kette für die
+ * serverseitige Voll-Chain-Verifikation gegen den Google-Root.
  */
 export async function createAndroidKeystoreCredential(): Promise<AndroidKeystoreCredential> {
   if (!isAndroidKeystoreAvailable()) throw new Error("android_keystore_unavailable");
   const alias = `aregoland-identity-${randomHex(16)}`;
-  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const challenge = await fetchAttestationChallenge();
   const result = await nativeGenerateHardwareKey(alias, challenge);
   return {
     keystoreAlias: alias,
     publicKeyJwk: result.publicKeyJwk,
-    attestation: result.attestation,
+    attestationChain: result.attestationChain,
     securityLevel: result.securityLevel,
   };
 }

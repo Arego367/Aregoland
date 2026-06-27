@@ -62,8 +62,12 @@ export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN'
 
 export interface NativeHardwareKeyResult {
   publicKeyJwk: JsonWebKey;
-  /** Base64URL des Leaf-Cert-DER (Android-Key-Attestation), falls vorhanden. */
-  attestation: string | null;
+  /**
+   * Volle X.509-Attestation-Kette (Leaf → … → Google-Root), jedes Zertifikat als
+   * base64url-DER. Der Server verifiziert sie gegen den Google-Root (589e). Null,
+   * wenn der Hersteller keine Attestation liefert.
+   */
+  attestationChain: string[] | null;
   securityLevel: HardwareSecurityLevel;
 }
 
@@ -513,12 +517,12 @@ export async function nativeGenerateHardwareKey(
     // Plugin wirft (invoke rejected) bei Keystore-Fehler — direkt durchreichen.
     const r = await invokeNativePlugin<{
       publicKeyJwk: JsonWebKey;
-      attestation?: string | null;
+      attestationChain?: string[] | null;
       securityLevel?: string;
     }>('generate_hardware_key', { alias, attestationChallengeB64: challengeB64 });
     return {
       publicKeyJwk: r.publicKeyJwk,
-      attestation: typeof r.attestation === 'string' ? r.attestation : null,
+      attestationChain: Array.isArray(r.attestationChain) ? r.attestationChain : null,
       securityLevel: normalizeSecurityLevel(r.securityLevel),
     };
   }
