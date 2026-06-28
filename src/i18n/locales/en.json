@@ -1191,6 +1191,7 @@
     "themeShareTabShare": "Share",
     "themeShareTabReceive": "Apply",
     "themeShareQrHint": "Others scan this image to take on your look.",
+    "themeShareQrAlt": "QR code to share your look",
     "themeShareCode": "Code",
     "themeShareCodeHint": "You can type or paste this code — it works even without internet.",
     "themeShareCopyCode": "Copy code",

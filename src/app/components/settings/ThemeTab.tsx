@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle } from "lucide-react";
-import QRCode from "react-qr-code";
 import { Html5Qrcode } from "html5-qrcode";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -13,6 +12,7 @@ import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import ThemeSharePreview from "../ThemeSharePreview";
+import QrCodeTile from "../QrCodeTile";
 import {
   loadTheme,
   saveTheme,
@@ -256,11 +256,12 @@ function ThemeShareSection({
 
         {tab === "share" ? (
           <div className="space-y-3">
-            {/* QR-Bild des Teilen-Links */}
+            {/* QR-Bild des Teilen-Links — einheitliche Schablone (599l): QrCodeTile.
+                Aregoland-eigener Code, daher gleicher Look wie alle QR; KEIN
+                Typ-Stempel (Theme-Teilen hat seinen eigenen Übernehmen-Reiter,
+                der universelle Scanner liest ihn nicht). */}
             <div className="flex flex-col items-center gap-2">
-              <div className="bg-white p-4 rounded-2xl" aria-hidden="true">
-                <QRCode value={url} size={170} bgColor="#fff" fgColor="#111827" />
-              </div>
+              <QrCodeTile value={url} ariaLabel={t("settings.themeShareQrAlt")} maxWidthClass="max-w-[200px]" />
               <p className="text-xs text-fg-muted text-center">{t("settings.themeShareQrHint")}</p>
             </div>
 
