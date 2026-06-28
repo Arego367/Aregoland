@@ -74,8 +74,10 @@ Erst bei passendem Code A verknüpft sich der Knoten. Die App verschlüsselt den
 Konto-Anker (eudi_hash) **zusammen mit Code A** Ende-zu-Ende gegen den Public-Key
 des Knotens und stellt ihn über den reinen Inbox-Relay zu — **der Server sieht nur
 Ciphertext und speichert nichts**. Der Knoten entschlüsselt, prüft den am Terminal
-getippten Code A, verknüpft sich per `/identity/link` (selbst signiert) und setzt
-seinen Wolke-Modus auf `storage`.
+getippten Code A und verknüpft sich per EINEM `/identity/link` (selbst signiert,
+`role:'storage'`) als reines Speicher-Gerät — der Server setzt `cloud_device_mode`
+gleich im selben Aufruf auf `storage`, macht den Knoten nie zum Konto-Anker und
+lehnt ab, falls das Konto noch kein primäres Personen-Gerät hat (611d).
 
 > Terminal verloren / Kopplung abgebrochen? Erneut koppeln:  `sudo aregoland-nest-pair`
 

@@ -19,7 +19,8 @@
 //     sieht nur Ciphertext, puffert nichts.
 //  5. Der Knoten entschlüsselt den Anker, kennt damit den erwarteten Code A und
 //     VERLANGT ihn am Terminal. Nur bei Übereinstimmung verknüpft er sich per
-//     /identity/link (selbst signiert) als Speicher-Gerät (cloud_device_mode='storage').
+//     EINEM /identity/link (selbst signiert, role:'storage') als Speicher-Gerät —
+//     der Server setzt cloud_device_mode='storage' im selben Aufruf (611d).
 //
 // Sicherheit = gegenseitiger Kurzcode + enges Zeitfenster (SAS-Prinzip): Code S
 // reist Terminal→App (Mensch tippt ihn ein), Code A reist App→Terminal (Mensch
@@ -208,14 +209,23 @@ async function postJson(serverUrl, path, body) {
 }
 
 /**
- * Verknüpft dieses Gerät unter dem eudi_hash (/identity/link, selbst signiert)
- * und setzt seinen Wolke-Modus auf 'storage' (/identity/cloud-device-mode).
+ * Verknüpft dieses Gerät unter dem eudi_hash als reines Speicher-Gerät: EIN
+ * selbst signierter /identity/link-Aufruf mit role:'storage'. Der Server setzt
+ * damit is_primary=0, eudi_verified=0, KEINE Personen-AL-ID und
+ * cloud_device_mode='storage' im selben Aufruf und lehnt ab, falls das Konto noch
+ * kein primäres Personen-Gerät hat (611d — ein Nest bootstrappt nie ein Konto).
  */
 async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, deviceName, log }) {
   const privateKey = await importPrivateKey(identity.privateKeyJwk);
   const timestamp = new Date().toISOString();
   const signature = await signWithKey(privateKey, `${deviceId}identity_link${eudiHash}${timestamp}`);
 
+  // 611d: role:'storage' — der Knoten verknüpft sich als reines Speicher-Gerät.
+  // Der Server setzt damit im SELBEN Aufruf is_primary=0, keine Personen-AL-ID,
+  // kein eudi_verified und cloud_device_mode='storage' und lehnt ab, falls das
+  // Konto noch kein primäres Personen-Gerät hat (ein Nest bootstrappt nie ein
+  // Konto). Vorher kam der Speicher-Modus erst in einem zweiten Aufruf danach,
+  // sodass das Nest fälschlich zum Konto-Anker wurde (611a/611c).
   const link = await postJson(serverUrl, '/identity/link', {
     eudi_hash: eudiHash,
     device_id: deviceId,
@@ -224,24 +234,13 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, de
     public_key_jwk: identity.publicKeyJwk,
     signature,
     timestamp,
+    role: 'storage',
   });
   if (!link.ok) {
     throw new Error(`identity/link fehlgeschlagen (HTTP ${link.status}): ${link.json?.error ?? link.text}`);
   }
-  log(`[nest-pairing] Knoten verknüpft (${deviceId}).`);
-
-  // Speicher-Modus setzen — Mitgliedschaft unter dem EUDI reicht als Auth.
-  const mode = await postJson(serverUrl, '/identity/cloud-device-mode', {
-    eudi_hash: eudiHash,
-    device_id: deviceId,
-    target_device_id: deviceId,
-    mode: 'storage',
-  });
-  if (!mode.ok) {
-    log(`[nest-pairing] Hinweis: Speicher-Modus konnte nicht automatisch gesetzt werden (HTTP ${mode.status}) — in der App „Dauer-Sicherung" wählen.`);
-  } else {
-    log('[nest-pairing] Speicher-Modus aktiv.');
-  }
+  log(`[nest-pairing] Knoten als Speicher-Gerät verknüpft (${deviceId}).`);
+  log('[nest-pairing] Speicher-Modus aktiv (im Verknüpfungs-Aufruf gesetzt).');
 }
 
 /**

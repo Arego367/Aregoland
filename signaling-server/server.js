@@ -1086,6 +1086,13 @@ async function initDb() {
   // NULL = ungesetzt — Client-Resolver behandelt das wie 'mirror' für Nicht-
   // Hauptgeräte und 'storage' für das Hauptgerät.
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN cloud_device_mode TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 611d: Ein reines Speicher-Gerät (Nest) ist als solches markiert und
+  // darf NIE Konto-Anker (is_primary=1) werden — auch nicht durch Auto-Promote
+  // nach Unlink/Separate oder durch /identity/set-primary. cloud_device_mode taugt
+  // NICHT als Nest-Marker: auch ein Personen-Hauptgerät (oder ein per „Dauer-
+  // Sicherung" gesetztes Personen-Gerät) hat cloud_device_mode='storage'. Darum ein
+  // eigenes, eindeutiges Flag: 1 = Nest (gesetzt bei role:'storage' im Link).
+  try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN is_storage_device INTEGER NOT NULL DEFAULT 0`); } catch {}
   // Aufgabe 593a: Geräte-Vertrauensmodell. eudi_verified=1 = das Gerät hat sich
   // einmal per EUDI ausgewiesen (Testphase: eigenen EUDI-Hash eingekoppelt; später
   // Live-Wallet-Challenge) und darf kritische Aktionen ausführen. =0 = neu
@@ -13316,7 +13323,11 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role } = JSON.parse(body);
+      // 611d: role:'storage' kennzeichnet ein reines Speicher-Gerät (Nest) schon
+      // im /identity/link selbst — siehe Insert-Pfad unten. Jeder andere/fehlende
+      // Wert = normales Personen-Gerät (unverändertes Verhalten).
+      const isStorageRole = role === 'storage';
       if (!eudi_hash || !device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash und device_id erforderlich' }));
@@ -13430,7 +13441,23 @@ const server = createServer(async (req, res) => {
            WHERE eudi_hash = ? AND is_primary = 1 AND is_separated = 0 LIMIT 1`,
           [normalized]
         );
-        const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
+        const hasPrimaryPerson = !!(existingPrimary.length && existingPrimary[0].values.length);
+        // 611d: Ein Speicher-Gerät (Nest) hängt als reines Speicher-Gerät UNTER dem
+        // Konto eines Nutzers (Doku 10.13) — es darf NIE Konto-Anker werden und NIE
+        // ein Konto bootstrappen. Darum:
+        //  (a) Ein Nest darf sich nur an einen Hash hängen, der SCHON ein primäres
+        //      Personen-Gerät hat. Gibt es keins → ablehnen. (Genau hier lag die
+        //      Wurzel aus 611a/611c: das Nest war das erste Gerät unter einem noch
+        //      anker-losen Hash und wurde so zum Primär-Konto, an das später das
+        //      Windows-Gerät koppelte.)
+        if (isStorageRole && !hasPrimaryPerson) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'storage_requires_primary_person', message: 'Ein Speicher-Gerät kann sich nur an ein Konto mit primärem Personen-Gerät hängen' }));
+          return;
+        }
+        //  (b) Ein Nest wird NIE primär: is_primary hart 0. Personen-Geräte behalten
+        //      die alte „erstes nicht-abgespaltenes Gerät → primär"-Regel.
+        const isPrimary = isStorageRole ? 0 : (!hasPrimaryPerson ? 1 : 0);
         // Aufgabe 1138: neuer EUDI-Hash (kein bisheriges Primary) → Lifetime-Counter +1.
         if (isPrimary === 1) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
@@ -13438,13 +13465,19 @@ const server = createServer(async (req, res) => {
         // Gründungsgerät — es hat den Konto-Anker selbst gesetzt und gilt als
         // EUDI-bestätigt. Jedes WEITERE (neu angehängte) Gerät startet
         // unbestätigt und muss sich erst per EUDI ausweisen (/identity/confirm-device),
-        // bevor es kritische Aktionen ausführen darf.
+        // bevor es kritische Aktionen ausführen darf. Ein Nest ist nie primär →
+        // nie eudi_verified (es weist sich nie als Person aus).
         const eudiVerified = isPrimary === 1 ? 1 : 0;
+        // 611d: Speicher-Modus gleich im selben Aufruf festschreiben — nicht erst in
+        // einem zweiten /identity/cloud-device-mode-Call DANACH. Genau dieses
+        // Zeitfenster ließ den Server das Nest im Primär-Entscheid für ein Personen-
+        // Gerät halten (611c).
+        const cloudMode = isStorageRole ? 'storage' : null;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified)
-           VALUES (?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?, ?)`,
-          [normalized, id, isPrimary, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified]
+             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device)
+           VALUES (?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
+          [normalized, id, isPrimary, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified, cloudMode, isStorageRole ? 1 : 0]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
         const userExists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
@@ -13474,7 +13507,9 @@ const server = createServer(async (req, res) => {
       // AL-ID-Zeile anlegen bzw. auf die Konto-AL-ID des älteren Geschwister-Geräts
       // umbinden — ohne auf den nächsten /whoami zu warten. assignAlIdIfAbsent
       // erledigt Rebind und Anlage in einem (siehe dort, Rebind-Zweig).
-      const linkedAlId = assignAlIdIfAbsent(id, 'person');
+      // 611d: Ein Speicher-Gerät (Nest) meldet sich NIE als Person — keine Personen-
+      // AL-ID, kein Erben/Heilen der Konto-AL-ID. Nur Personen-Geräte laufen hier durch.
+      const linkedAlId = isStorageRole ? null : assignAlIdIfAbsent(id, 'person');
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: linkedAlId, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
@@ -13567,9 +13602,12 @@ const server = createServer(async (req, res) => {
         db.run(`DELETE FROM aregoland_main_device WHERE device_id = ?`, [target_device_id]);
       } catch {}
       if (wasPrimary && !wasSeparated) {
+        // 611d: Speicher-Geräte (Nest) sind als Auto-Promote-Kandidat ausgeschlossen
+        // — ein Nest wird NIE Konto-Anker. Bleibt nur noch ein Nest übrig, bleibt
+        // das Konto ohne Primär (gültiger Zustand, s.o.) statt das Nest zu befördern.
         const candidates = db.exec(
           `SELECT device_id FROM eudi_identity_link
-           WHERE eudi_hash = ? AND is_separated = 0
+           WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
            ORDER BY last_seen_at DESC, created_at ASC LIMIT 1`,
           [normalized]
         );
@@ -13708,7 +13746,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const targetRow = db.exec(
-        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
+        `SELECT is_separated, is_storage_device FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, target_device_id]
       );
       if (!targetRow.length || !targetRow[0].values.length) {
@@ -13719,6 +13757,13 @@ const server = createServer(async (req, res) => {
       if (targetRow[0].values[0][0]) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'cannot_set_separated_as_primary' }));
+        return;
+      }
+      // 611d: Ein Speicher-Gerät (Nest) darf nie Konto-Anker werden — auch nicht
+      // explizit. Es ist kein Personen-Gerät.
+      if (targetRow[0].values[0][1]) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cannot_set_storage_as_primary' }));
         return;
       }
       // Alle non-separated auf 0, Ziel auf 1
@@ -13923,9 +13968,10 @@ const server = createServer(async (req, res) => {
           [now, normalized, target_device_id]
         );
         if (wasPrimary) {
+          // 611d: Nest nie als Auto-Promote-Kandidat (siehe /identity/unlink).
           const candidates = db.exec(
             `SELECT device_id FROM eudi_identity_link
-             WHERE eudi_hash = ? AND is_separated = 0
+             WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
              ORDER BY last_seen_at DESC, created_at ASC LIMIT 1`,
             [normalized]
           );
