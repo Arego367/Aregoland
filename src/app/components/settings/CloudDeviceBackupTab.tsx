@@ -23,7 +23,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Smartphone, Trash2, Crown, Edit2, Check, X, Loader2, RefreshCw,
-  Info, Star, HardDrive, Cloud, CloudOff, RefreshCcw, ShieldOff,
+  Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n/i18n";
@@ -274,7 +274,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const header = (
     <AppHeader
       title={t('settings.cloudDevicesTitle')}
-      titleIcon={<Cloud size={20} className="text-icon-teal" aria-hidden="true" />}
+      titleIcon={<MonitorSmartphone size={20} className="text-icon-teal" aria-hidden="true" />}
       onBack={onBack}
       onOpenProfile={onOpenProfile}
       onOpenQRCode={onOpenQRCode}

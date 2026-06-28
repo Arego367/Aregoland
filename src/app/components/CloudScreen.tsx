@@ -28,7 +28,7 @@ import {
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
-  Tag as TagIcon, Search, PackageOpen, Server,
+  Tag as TagIcon, Search, PackageOpen, Server, MonitorSmartphone,
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
@@ -1493,14 +1493,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <p className="text-gray-400 max-w-xs text-sm leading-relaxed">{t('cloud.emptyHint')}</p>
             {currentParentId === null && (
               <div className="flex flex-wrap items-center justify-center gap-2">
-                {/* 598k: Auch im leeren Zustand erreichbar — die Nest-Verwaltung. */}
+                {/* 607n: Auch im leeren Zustand erreichbar — die Geräte-Übersicht
+                    (früher als „Nest" geframt). Geräte sind vom Nest entkoppelt:
+                    immer da, auch ohne Nest. */}
                 <button
                   type="button"
                   onClick={() => setNestView('home')}
                   aria-label={t('cloud.nest.openAria')}
                   className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
                 >
-                  <Server size={16} aria-hidden="true" />
+                  <MonitorSmartphone size={16} aria-hidden="true" />
                   <span>{t('cloud.nest.title')}</span>
                 </button>
                 <button
@@ -1591,8 +1593,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             onKeyDown={handleListKeyDown}
             className="space-y-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
           >
-            {/* 598k: Top-Level Nest-Eintrag. Nur auf der Wolke-Wurzel sichtbar;
-                öffnet die Nest-Verwaltung (früher unter Einstellungen). */}
+            {/* 607n: Top-Level Geräte-Eintrag (früher als „Nest" geframt). Nur
+                auf der Wolke-Wurzel sichtbar; öffnet die Geräte-Übersicht
+                („Geräte & Sicherung"). Die Geräte-Liste ist vom Nest entkoppelt:
+                immer erreichbar, auch ohne Nest. Das Nest sitzt als eigene
+                Sektion („Dein Nest") auf demselben Screen darunter. */}
             {currentParentId === null && (
               <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-gray-800/60">
                 <button
@@ -1601,7 +1606,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   aria-label={t('cloud.nest.openAria')}
                   className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
                 >
-                  <Server size={22} className="text-teal-400 shrink-0" aria-hidden="true" />
+                  <MonitorSmartphone size={22} className="text-teal-400 shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-white">{t('cloud.nest.title')}</div>
                     <div className="truncate text-xs text-gray-400">{t('cloud.nest.rootSubtitle')}</div>

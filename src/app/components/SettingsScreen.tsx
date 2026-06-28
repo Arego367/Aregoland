@@ -185,13 +185,16 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {/* 607d: Wieder-Einstieg in die Geräteverwaltung. Führt in die
                   Wolke → „Geräte & Sicherung" (CloudDeviceBackupTab) — derselbe
                   eine Screen, keine zweite Liste. In 505a war der Direkt-Eintrag
-                  gelöscht worden. Nur rendern, wenn der Deep-Link verdrahtet ist. */}
+                  gelöscht worden. Nur rendern, wenn der Deep-Link verdrahtet ist.
+                  607n: kein Untertitel — Struktur A nutzt das ListRow-sublabel nur
+                  für Warn-/Status-Hinweise (wie FSK „nicht verifiziert"), nicht für
+                  statische Beschreibungen; Schwester-Zeilen (Profile, Sicherheit)
+                  tragen ebenfalls keinen. */}
               {onOpenDevices && rowVisible(t('settings.devicesEntry')) && (
                 <ListRow
                   onClick={onOpenDevices}
                   icon={<div className={`${moduleColor('cloud').bgSoft} p-2 rounded-lg ${moduleColor('cloud').text}`}><MonitorSmartphone size={20} aria-hidden="true" /></div>}
                   label={t('settings.devicesEntry')}
-                  sublabel={t('settings.devicesEntryDesc')}
                 />
               )}
 

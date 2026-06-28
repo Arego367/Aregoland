@@ -1530,7 +1530,7 @@
     "menschenTabActivate": "Reiter „{{name}}“ aktivieren",
     "menschenSort": "Sortieren",
     "menschenSortDesc": "Wie der aktive Reiter „{{name}}“ sortiert wird.",
-    "cloudDevicesTitle": "Nest",
+    "cloudDevicesTitle": "Geräte",
     "cloudDevicesEntryDesc": "Deine Geräte, der automatische Abgleich und wer welche Sachen behält.",
     "deviceBackupAutoSyncTitle": "Automatischer Abgleich",
     "deviceBackupAutoSyncDesc": "Deine Geräte gleichen sich von selbst ab — ohne Einrichtung. Solange ein Gerät da ist, ist alles sicher.",
@@ -2581,9 +2581,9 @@
     "newEntry": "Neu",
     "newFolder": "Neuer Ordner",
     "nest": {
-      "title": "Nest",
-      "openAria": "Nest öffnen",
-      "rootSubtitle": "Deine Geräte, Abgleich und Sicherung",
+      "title": "Geräte",
+      "openAria": "Geräte öffnen",
+      "rootSubtitle": "Verbundene Geräte, Abgleich & Sicherung",
       "addEntry": "Nest hinzufügen"
     },
     "newFolderDesc": "Lege einen neuen Ordner in der Wolke an.",

@@ -1404,7 +1404,7 @@
     "menschenTabActivate": "Activate tab „{{name}}“",
     "menschenSort": "Sort",
     "menschenSortDesc": "How the active tab „{{name}}“ is sorted.",
-    "cloudDevicesTitle": "Nest",
+    "cloudDevicesTitle": "Devices",
     "cloudDevicesEntryDesc": "Your devices, the automatic sync and who keeps which things.",
     "deviceBackupAutoSyncTitle": "Automatic sync",
     "deviceBackupAutoSyncDesc": "Your devices sync by themselves — no setup. As long as one device is there, everything is safe.",
@@ -2220,9 +2220,9 @@
     "newEntry": "New",
     "newFolder": "New folder",
     "nest": {
-      "title": "Nest",
-      "openAria": "Open nest",
-      "rootSubtitle": "Your devices, sync and backup",
+      "title": "Devices",
+      "openAria": "Open devices",
+      "rootSubtitle": "Linked devices, sync & backup",
       "addEntry": "Add a nest"
     },
     "newFolderDesc": "Create a new folder in your cloud.",
