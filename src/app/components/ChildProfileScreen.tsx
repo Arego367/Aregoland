@@ -2,10 +2,10 @@ import { useState } from "react";
 import { Shield, QrCode, X } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
-import QRCode from "qrcode";
 import { loadIdentity, createChildLinkPayload } from "@/app/auth/identity";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
+import QrCodeTile from "./QrCodeTile";
 
 interface ChildProfileScreenProps {
   onBack: () => void;
@@ -17,21 +17,20 @@ interface ChildProfileScreenProps {
 
 export default function ChildProfileScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: ChildProfileScreenProps) {
   const { t } = useTranslation();
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [childLinkCode, setChildLinkCode] = useState<string | null>(null);
 
-  const handleGenerateQR = async () => {
+  const handleGenerateQR = () => {
     const identity = loadIdentity();
     if (!identity) return;
-    const payload = createChildLinkPayload(identity);
-    const url = await QRCode.toDataURL(payload, { width: 280, margin: 2, color: { dark: '#ffffff', light: '#00000000' } });
-    setQrDataUrl(url);
+    // 599i: einheitliche QR-Schablone — gestempelter Kind-Code (AG1k) in QrCodeTile.
+    setChildLinkCode(createChildLinkPayload(identity));
   };
 
   return (
     <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
       <AppHeader
         title={t('childProfile.title')}
-        onBack={() => { setQrDataUrl(null); onBack(); }}
+        onBack={() => { setChildLinkCode(null); onBack(); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -49,7 +48,7 @@ export default function ChildProfileScreen({ onBack, onOpenProfile, onOpenQRCode
           </div>
 
           <AnimatePresence mode="wait">
-            {!qrDataUrl ? (
+            {!childLinkCode ? (
               <motion.div key="btn" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <button
                   onClick={handleGenerateQR}
@@ -64,17 +63,15 @@ export default function ChildProfileScreen({ onBack, onOpenProfile, onOpenQRCode
                 <SettingsCard padding="lg" className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
-                  <button onClick={() => setQrDataUrl(null)} className="p-1 text-gray-500 hover:text-white" aria-label={t('common.close')}>
+                  <button onClick={() => setChildLinkCode(null)} className="p-1 text-gray-500 hover:text-white" aria-label={t('common.close')}>
                     <X size={20} aria-hidden="true" />
                   </button>
                 </div>
 
                 <div className="flex flex-col items-center space-y-3">
-                  <div className="bg-gray-900 p-4 rounded-2xl">
-                    <img src={qrDataUrl} alt="Child Link QR" className="w-56 h-56" />
-                  </div>
+                  <QrCodeTile value={childLinkCode} ariaLabel={t('settings.addChild')} maxWidthClass="max-w-[240px]" />
                   <div className="flex items-center gap-2 text-xs text-gray-400">
-                    <QrCode size={14} />
+                    <QrCode size={14} aria-hidden="true" />
                     <span>{t('settings.qrTTL')}</span>
                   </div>
                 </div>

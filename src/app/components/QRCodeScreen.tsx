@@ -52,10 +52,9 @@ interface QRCodeScreenProps {
  *                  der eigene Geräte-Scanner (AddDeviceByQrCard). Selbst-Zertifizierung wird in
  *                  parseDeviceAddQrPayload geprüft (deshalb async, siehe classifyScanAsync).
  *
- *  - "child-link"  Eltern-Verwalter-QR — nackte AregolandID im Format AC-… (alt 6 Bytes,
- *                  ab 329a 12 Bytes — beide längen-tolerant erkannt).
- *                  Erkannt über decodeChildLinkPayload (Präfix + Mindestlänge). Der Bindestrich
- *                  schließt eine Kollision mit Base64 aus, deshalb steht dieser Test ganz vorne.
+ *  - "child-link"  Eltern-Verwalter-QR — Eltern-Geräte-ID, ab 599i mit Typ-Kennzeichen
+ *                  AG1k:<deviceId> (Bestands-Codes bar). Erkannt über decodeChildLinkPayload,
+ *                  das den Stempel selbst abträgt und die ID-Form (Hex 12/24 bzw. AC-…) prüft.
  *
  *  - "recovery"    Wiederherstellungs-QR — Base64(JSON) mit privateKeyJwk. Wird hier NICHT
  *                  importiert (Recovery läuft in Mein Konto → Privatsphäre & Sicherheit →
@@ -96,17 +95,27 @@ function tryDecodeBase64Json(raw: string): Record<string, unknown> | null {
 function classifyScan(raw: string): ScanResult {
   let trimmed = raw.trim();
 
-  // 0. Einheitliches Typ-Kennzeichen (582c): trägt der Code ein AG1-Präfix, den
-  //    Rumpf herausschälen und ab da wie gewohnt klassifizieren. Ein Kontakt-Code
-  //    (AG1c) reist als base64(ContactSharePayload) bzw. 6-Zeichen-Kurzcode, ein
-  //    Haus-Code (AG1s) als base64(space-invite-JSON) im Rumpf — beides fangen die
-  //    Base64-/Kurzcode-Tests unten ab. Geräte-Codes (AG1d) brauchen async-Krypto
-  //    (Selbst-Zertifizierung) und werden in classifyScanAsync VOR dieser Funktion
-  //    behandelt — hier können sie nicht mehr ankommen.
+  // 0. Einheitliches Typ-Kennzeichen (582c/599i): trägt der Code ein AG1-Präfix,
+  //    typgerecht behandeln. Haus-Codes (AG1s) und Kind-Codes (AG1k) werden hier
+  //    direkt erkannt (siehe unten); ein Kontakt-Code (AG1c) reist als
+  //    base64(ContactSharePayload) bzw. 6-Zeichen-Kurzcode im Rumpf — der wird
+  //    abgeschält und von den Base64-/Kurzcode-Tests unten gefangen. Geräte-Codes
+  //    (AG1d) brauchen async-Krypto (Selbst-Zertifizierung) und werden in
+  //    classifyScanAsync VOR dieser Funktion behandelt — hier nicht mehr ankommen.
   const arego = parseAregoCode(trimmed);
-  if (arego?.type === "contact" || arego?.type === "space") trimmed = arego.body.trim();
+  if (arego?.type === "space") {
+    // 599i: Haus-Einladung (AG1s). Der Rumpf ist der Kurzcode (neu) oder ein
+    // base64-Payload (alt) — beide löst SpacesScreen über joinFromCode
+    // (Kurzcode-Lookup → Base64-Fallback). Hier nur erkennen + ggf. Haus-Namen ziehen.
+    const body = arego.body.trim();
+    const obj = tryDecodeBase64Json(body);
+    const spaceName = obj && obj.type === "space-invite" && typeof obj.spaceName === "string" ? obj.spaceName : "";
+    return { type: "space-invite", raw: body, spaceName };
+  }
+  if (arego?.type === "contact") trimmed = arego.body.trim();
+  // Kind-Codes (AG1k) trägt decodeChildLinkPayload selbst ab (siehe unten).
 
-  // 1. child-link (nackte AregolandID — Bindestrich schließt Base64 aus)
+  // 1. child-link (nackte AregolandID oder gestempelt AG1k — Bindestrich schließt Base64 aus)
   const parentId = decodeChildLinkPayload(trimmed);
   if (parentId) return { type: "child-link", parentId };
 

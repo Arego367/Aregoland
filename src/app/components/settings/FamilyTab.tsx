@@ -33,9 +33,9 @@ import {
   removeChildCloudNotice,
   type ChildCloudNotice,
 } from "@/app/lib/child-cloud-log";
-import QRCode from "qrcode";
 import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
+import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import Toggle from "../Toggle";
@@ -187,7 +187,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // setzt es zusätzlich durch.
   const trusted = useDeviceTrust();
   const [showAddChild, setShowAddChild] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [childLinkCode, setChildLinkCode] = useState<string | null>(null);
   const [selectedChild, setSelectedChild] = useState<string | null>(null);
   const [childFirstName, setChildFirstName] = useState("");
   const [childLastName, setChildLastName] = useState("");
@@ -570,11 +570,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     return () => window.removeEventListener('aregoland-child-profile-updated', handler);
   }, [selectedChild]);
 
-  const handleGenerateQR = async () => {
+  const handleGenerateQR = () => {
     if (!identity) return;
-    const payload = createChildLinkPayload(identity);
-    const url = await QRCode.toDataURL(payload, { width: 280, margin: 2, color: { dark: '#ffffff', light: '#00000000' } });
-    setQrDataUrl(url);
+    // 599i: einheitliche QR-Schablone — gestempelter Kind-Code (AG1k) in QrCodeTile.
+    setChildLinkCode(createChildLinkPayload(identity));
     setShowAddChild(true);
   };
 
@@ -1798,7 +1797,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.familyChildren')}
-        onBack={() => { onBack(); setShowAddChild(false); setQrDataUrl(null); }}
+        onBack={() => { onBack(); setShowAddChild(false); setChildLinkCode(null); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -2171,15 +2170,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <SettingsCard padding="lg" className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
-                <button onClick={() => { setShowAddChild(false); setQrDataUrl(null); }} aria-label="Schließen" className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><X size={20} aria-hidden="true" /></button>
+                <button onClick={() => { setShowAddChild(false); setChildLinkCode(null); }} aria-label="Schließen" className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><X size={20} aria-hidden="true" /></button>
               </div>
               <NoticeBox tone="accent" icon={<Shield size={16} aria-hidden="true" />}>
                 {t('settings.addChildFskHint')}
               </NoticeBox>
-              {qrDataUrl && (
+              {childLinkCode && (
                 <div className="flex flex-col items-center space-y-3">
-                  <div className="bg-surface-2 p-4 rounded-2xl"><img src={qrDataUrl} alt="Child Link QR" className="w-56 h-56" /></div>
-                  <div className="flex items-center gap-2 text-xs text-fg-muted"><QrCode size={14} /><span>{t('settings.addChildScanInstruction')}</span></div>
+                  <QrCodeTile value={childLinkCode} ariaLabel={t('settings.addChild')} maxWidthClass="max-w-[240px]" />
+                  <div className="flex items-center gap-2 text-xs text-fg-muted"><QrCode size={14} aria-hidden="true" /><span>{t('settings.addChildScanInstruction')}</span></div>
                 </div>
               )}
               </SettingsCard>

@@ -59,7 +59,8 @@ import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
-import QRCodeSvg from "react-qr-code";
+import QrCodeTile from "./QrCodeTile";
+import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
@@ -1810,7 +1811,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Payload. Genutzt vom Code-Eingabefeld, vom Kamera-Scanner UND von einer
   // Einladung, die von außen reinkommt (Web-Link / allgemeiner QR-Scanner),
   // damit der Beitritt überall identisch (und identisch kindgeschützt) läuft.
-  const joinFromCode = useCallback(async (code: string): Promise<boolean> => {
+  const joinFromCode = useCallback(async (rawCode: string): Promise<boolean> => {
+    // 599i: gestempelten Haus-Code (`AG1s:…`) abtragen — der Rumpf ist der Kurzcode
+    // (neu) oder ein base64-Payload (alt). Bestands-/getippte Codes sind bar.
+    const stamped = parseAregoCode(rawCode.trim());
+    const code = stamped?.type === "space" ? stamped.body : rawCode;
     if (!code.trim()) return false;
     // Harte Mauer (441i): ein unbestätigtes Konto tritt keinem Haus bei. Meldung
     // setzen und als „erledigt" (true) zurückgeben, damit der Aufrufer nicht die
@@ -9704,12 +9709,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <p className="text-[10px] text-yellow-400/70 px-1">{t('spaces.ttlMaxForRole')}</p>
                               )}
 
-                              {/* QR-Code */}
+                              {/* QR-Code — einheitliche Schablone (599i): QrCodeTile,
+                                  Wert mit Typ-Kennzeichen AG1s gestempelt, damit der
+                                  eine universelle Scanner die Haus-Einladung erkennt.
+                                  inviteEncoded selbst bleibt bar (Teilen-Link/Kurzcode). */}
                               {inviteEncoded && (
                                 <div className="flex flex-col items-center">
-                                  <div className="bg-white p-4 rounded-2xl shadow-xl">
-                                    <QRCodeSvg value={inviteEncoded} size={180} bgColor="#fff" fgColor="#111827" />
-                                  </div>
+                                  <QrCodeTile value={stampAregoCode("space", inviteEncoded)} ariaLabel={t('spaces.qrInviteAria')} maxWidthClass="max-w-[220px]" />
                                   <div className="mt-2 flex items-center gap-1.5 text-xs text-gray-400">
                                     <Clock size={12}  aria-hidden="true" />
                                     <span>{t('spaces.inviteValidFor', { time: getInviteTtlLabel() })}</span>

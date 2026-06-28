@@ -13,6 +13,7 @@ import {
 } from "./crypto";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
+import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 
 /**
  * Sicherheitslevel des Hardware-Schlüssels (Aufgabe 1074b). Lowercased Variante
@@ -573,14 +574,21 @@ export function removeVerwalter(parentId: string): void {
   } catch {}
 }
 
-/** Erstellt QR-Payload fuer Kind-Verknuepfung — enthaelt NUR die Eltern-Arego-ID */
+/**
+ * Erstellt QR-Payload fuer Kind-Verknuepfung — die Eltern-Geräte-ID, getragen vom
+ * einheitlichen Typ-Kennzeichen (599i: `AG1k:<deviceId>`). So erkennt der eine
+ * universelle Scanner den Code am Stempel; der Rumpf bleibt die nackte ID.
+ */
 export function createChildLinkPayload(parentIdentity: UserIdentity): string {
-  return parentIdentity.deviceId;
+  return stampAregoCode("child", parentIdentity.deviceId);
 }
 
 /** Dekodiert QR-Payload — gibt Eltern-Geräte-ID zurueck oder null */
 export function decodeChildLinkPayload(scanned: string): string | null {
-  const id = scanned.trim();
+  const raw = scanned.trim();
+  // 599i: gestempelten Kind-Code (`AG1k:…`) abtragen; Bestands-Codes sind bar.
+  const stamped = parseAregoCode(raw);
+  const id = stamped?.type === "child" ? stamped.body.trim() : raw;
   // Geräte-ID-Format: neues reines Hex (12/24 Zeichen) oder Bestands-`AC-…`.
   // `isDeviceId` deckt beide Breiten/Formate ab (Aufgabe 376).
   return isDeviceId(id) ? id : null;

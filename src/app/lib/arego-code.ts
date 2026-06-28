@@ -17,7 +17,8 @@
  *             Teilen. (Der getippte 6-Zeichen-Kurzcode bleibt unmarkiert/bar — er
  *             muss von Hand eingebbar sein; nur seine QR-Darstellung wird gestempelt.)
  *  - device   `<deviceId>:<rohPunkt-b64url>` (device-pairing.ts) — Geräte-Kopplung.
- *  - space    Haus-Einladungs-Code/-Payload — Beitritt (vorbereitet, Schritt c).
+ *  - space    Haus-Einladungs-Kurzcode (oder alt: base64-Payload) — Beitritt (599i).
+ *  - child    nackte Eltern-Geräte-ID — Kind-Verknüpfung (599i).
  *
  * Neue Typen reihen sich ein, indem sie HIER ein Zeichen bekommen — kein Insel-QR
  * mit eigenem Präfix mehr. Legacy-Codes (alte Präfixe wie `ADP1:`, bares base64,
@@ -27,7 +28,7 @@
  */
 
 /** Die bekannten Aregoland-Code-Typen. Erweiterbar — neuer Typ bekommt ein Zeichen. */
-export type AregoCodeType = "contact" | "device" | "space";
+export type AregoCodeType = "contact" | "device" | "space" | "child";
 
 /** Schema + Format-Version. Bei einem inkompatiblen Wire-Bruch auf `AG2` heben. */
 const SCHEME = "AG1";
@@ -37,6 +38,8 @@ const TYPE_CHAR: Record<AregoCodeType, string> = {
   contact: "c",
   device: "d",
   space: "s",
+  // 599i: Kind-Verknüpfung (Eltern-Code, den ein Kind scannt). `k` = Kind.
+  child: "k",
 };
 
 /** Zeichen → Typ (Umkehrung von TYPE_CHAR). */
@@ -44,6 +47,7 @@ const CHAR_TYPE: Record<string, AregoCodeType> = {
   c: "contact",
   d: "device",
   s: "space",
+  k: "child",
 };
 
 /**

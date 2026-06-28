@@ -3478,6 +3478,7 @@
     "inviteAs": "Einladen als",
     "inviteTtl": "Gültigkeit",
     "inviteValidFor": "Gültig für {{time}}",
+    "qrInviteAria": "QR-Code der Haus-Einladung",
     "inviteShareText": "Tritt {{name}} auf Aregoland bei!",
     "joinPreview": "Beitritts-Hinweis",
     "joinAs": "Beitritt als: {{role}}",

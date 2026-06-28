@@ -2621,6 +2621,7 @@
     "inviteAs": "Invite as",
     "inviteTtl": "Validity",
     "inviteValidFor": "Valid for {{time}}",
+    "qrInviteAria": "Space invite QR code",
     "inviteShareText": "Join {{name}} on Aregoland!",
     "joinPreview": "Join notice",
     "joinAs": "Joining as: {{role}}",
