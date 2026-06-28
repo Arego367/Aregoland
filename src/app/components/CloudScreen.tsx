@@ -78,7 +78,7 @@ import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
 import {
-  CloudFirstSetupWizard, isFirstSetupDone, markFirstSetupDone,
+  CloudFirstSetupWizard, markFirstSetupDone,
 } from '@/app/components/CloudFirstSetupWizard';
 // 598k: Das Nest lebt jetzt in der Wolke, nicht mehr unter Einstellungen — die
 // Kopplung („Nest hinzufügen") steckt im „+"-Menü, die Nest-Verwaltung (Geräte,
@@ -208,13 +208,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [bookmarkName, setBookmarkName] = useState('');
   const [bookmarkUrl, setBookmarkUrl] = useState('');
 
-  // 1227e: Erst-Setup-Wizard — beim ersten Öffnen der Wolke wählt der Nutzer
-  // einen Pfad (PC/Mac, OneDrive, Google Drive, Eigener Server). Wizard läuft
-  // genau einmal pro Aregoland-Account, Flag in localStorage.
+  // 1227e/603a: Speicher-Wahl-Wizard — der Nutzer wählt einen Pfad (PC/Mac,
+  // Google Drive, Eigener Server). Seit 603a kein Auto-Aufploppen mehr; der
+  // Nutzer öffnet ihn selbst über das Wolke-Menü.
   const [wizardOpen, setWizardOpen] = useState(false);
-  // Stellt sicher, dass die Wizard-Auto-Öffnung nur einmal pro Mount läuft —
-  // sonst flackert der Dialog beim Folder-Reload.
-  const wizardAutoOpenChecked = useRef(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -446,19 +443,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     };
   }, [reload]);
 
-  // 1227e: Wizard-Auto-Öffnung bei erstem Öffnen der Wolke. Läuft genau einmal
-  // pro Mount; Flag in localStorage verhindert Dauer-Trigger. Wenn der Nutzer
-  // gerade aus einem OAuth-Callback zurück-redirected ist (`?cloud_oauth=…` in
-  // der URL), läuft der Wizard nicht — der Callback-Handler im Wallet-Sheet
-  // legt das Konto an und der Flag wurde schon vor dem Redirect gesetzt.
-  useEffect(() => {
-    if (!owner) return;
-    if (wizardAutoOpenChecked.current) return;
-    wizardAutoOpenChecked.current = true;
-    const hasOAuthCallback = new URLSearchParams(window.location.search).has('cloud_oauth');
-    if (hasOAuthCallback) return;
-    if (!isFirstSetupDone(owner)) setWizardOpen(true);
-  }, [owner]);
+  // 603a: Kein Auto-Aufploppen des Speicher-Wahl-Dialogs mehr beim ersten
+  // Öffnen der Wolke (Aras' Wunsch — kein erzwungenes Onboarding-Popup). Die
+  // Wolke startet mit dem Default-Speicher; den Wizard „Wo soll deine Wolke
+  // leben?" öffnet der Nutzer selbst über das Wolke-Menü (siehe `actions`),
+  // wenn er den Speicher-Pfad ändern will.
 
   // 1224c: Wallet-Accounts initial laden, damit der Provider-Chain-Sheet bei
   // Account-basierten Providern direkt den Picker zeigen kann.
@@ -1294,6 +1283,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 ],
               }]
             : []),
+          // 603a: Speicher-Wahl-Wizard manuell öffnen — ersetzt das frühere
+          // erzwungene Auto-Aufploppen beim ersten Wolke-Besuch.
+          {
+            id: "storagePath",
+            label: t('cloud.firstSetup.menuEntry'),
+            icon: Cloud,
+            disabled: !owner,
+            onClick: () => setWizardOpen(true),
+          },
           {
             id: "wallet",
             label: t('cloud.providers.walletOpenAria'),

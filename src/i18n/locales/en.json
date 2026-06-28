@@ -2338,6 +2338,7 @@
     },
     "firstSetup": {
       "title": "Where should your Cloud live?",
+      "menuEntry": "Choose storage path",
       "intro": "Aregoland doesn't sell storage itself. Choose once where your files should physically live. You can change this any time later and even mix different providers per folder.",
       "optionsAria": "Storage paths",
       "pcChoice": "On your PC",

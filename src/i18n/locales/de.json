@@ -2680,6 +2680,7 @@
     },
     "firstSetup": {
       "title": "Wo soll deine Wolke leben?",
+      "menuEntry": "Speicher-Pfad wählen",
       "intro": "Aregoland verkauft selbst keinen Speicher. Wähle einmalig, wo deine Dateien physisch liegen sollen. Du kannst die Wahl später jederzeit ändern und pro Ordner unterschiedliche Anbieter mischen.",
       "optionsAria": "Speicher-Pfade",
       "pcChoice": "Auf deinem PC",
