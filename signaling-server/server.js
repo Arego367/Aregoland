@@ -748,6 +748,23 @@ async function initDb() {
       next_seq  INTEGER NOT NULL
     )
   `);
+  // 607s: Konto-AL-ID-Anker. Die AL-ID ist kontoweit (genau EINE pro eudi_hash),
+  // nicht pro Gerät — und muss den Wegfall ALLER App-Geräte überleben (z.B. nur
+  // noch ein Nest übrig). Ein dediziertes Anker-Verzeichnis hält die Konto-AL-ID
+  // unabhängig von den Geräte-Zeilen in al_id_registry: bleibt nur ein Nest übrig
+  // und koppelt später ein neues App-Gerät daneben, erbt es dieselbe AL-ID statt
+  // eine frische zu ziehen. Vorher lief das nur über Geschwister-Lookup
+  // (376a/607c) — der griff ins Leere, sobald kein App-Geschwister mit AL-ID mehr
+  // existierte (Wurzel des AL-ID-Wildwuchses, 611b). Die AL-ID-Zuordnung ist die
+  // gewollte Server-Ausnahme (kein Inhalt) — der Anker hält nur eudi_hash → AL-ID.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS al_id_account_anchor (
+      eudi_hash  TEXT PRIMARY KEY,
+      al_id      TEXT NOT NULL,
+      seq        INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
   // 358n: Pairing-Codes (Mein Code → + Kontakt) dauerhaft ablegen. Vorher lebten
   // sie nur in der In-Memory-Map `codes`; jeder Server-Neustart/Deploy wischte
   // alle offenen Codes → der Empfänger sah „Code nicht gefunden". Jetzt überlebt
@@ -1194,6 +1211,34 @@ async function initDb() {
             [canonAlId, canonSeq, id]
           );
         }
+      }
+    }
+  } catch {}
+
+  // 607s: Konto-AL-ID-Anker für alle Bestands-Konten festschreiben (idempotent).
+  // Nach dem 376a-Backfill trägt jedes nicht-abgespaltene App-Gerät die kanonische
+  // (älteste) AL-ID seines Kontos. Diese je eudi_hash als Anker sichern, damit sie
+  // den Wegfall aller App-Geräte überlebt (nur Nest übrig) und das nächste daneben
+  // gekoppelte App-Gerät sie erbt. Speicher-Geräte (Nest, is_storage_device=1)
+  // fallen durch den JOIN raus. Vorhandene Anker bleiben unberührt (DO NOTHING).
+  try {
+    const accounts = db.exec(
+      `SELECT eil.eudi_hash, reg.al_id, reg.seq
+         FROM eudi_identity_link eil
+         JOIN al_id_registry reg ON reg.device_id = eil.device_id AND reg.kind = 'person'
+        WHERE eil.is_separated = 0 AND eil.is_storage_device = 0
+        ORDER BY reg.seq ASC`
+    );
+    if (accounts.length && accounts[0].values.length) {
+      const seen = new Set();
+      for (const [eudiHash, alId, seq] of accounts[0].values) {
+        if (seen.has(eudiHash)) continue; // erste Zeile je Hash = kleinste seq (ORDER BY)
+        seen.add(eudiHash);
+        db.run(
+          `INSERT INTO al_id_account_anchor (eudi_hash, al_id, seq, created_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(eudi_hash) DO NOTHING`,
+          [eudiHash, alId, seq, new Date().toISOString()]
+        );
       }
     }
   } catch {}
@@ -4220,80 +4265,115 @@ function encodeCrockfordBase32(seq) {
 //
 // Atomar via BEGIN IMMEDIATE, damit zwei parallele Prozesse (WAL, siehe db.js)
 // nicht dieselbe Sequenz ziehen. kind='space' -> Präfix "AL-H-", sonst "AL-".
+
+// 607s: Ermittelt die kontoweite AL-ID (eine pro eudi_hash) aus dem Anker-
+// Verzeichnis (al_id_account_anchor) und legt sie beim ersten Mal fest. Liefert
+// { alId, seq } oder null. Steht ein Anker, gewinnt er immer — er überlebt den
+// Wegfall aller App-Geräte (nur Nest übrig). Fehlt er, wird er EINMALIG gesetzt:
+// kanonisch = älteste (kleinste seq) Personen-AL-ID der nicht-abgespaltenen,
+// nicht-Speicher-Geräte dieses Kontos; gibt es noch keine (erstes Gerät mitten im
+// Link), wird eine frische Sequenz gezogen. Annahme: der Aufrufer hält bereits
+// eine Transaktion offen (assignAlIdIfAbsent: BEGIN IMMEDIATE).
+function resolveAccountAlId(eudiHash) {
+  if (!eudiHash) return null;
+  const anchor = db.exec(`SELECT al_id, seq FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
+  if (anchor.length && anchor[0].values.length) {
+    return { alId: anchor[0].values[0][0], seq: anchor[0].values[0][1] };
+  }
+  // Noch kein Anker → kanonische AL-ID des Kontos bestimmen. Speicher-Geräte (Nest)
+  // haben keine Personen-Zeile in al_id_registry und fallen durch den JOIN raus;
+  // is_storage_device=0 schließt sie zusätzlich explizit aus.
+  const canon = db.exec(
+    `SELECT reg.al_id, reg.seq FROM al_id_registry reg
+       JOIN eudi_identity_link eil ON eil.device_id = reg.device_id
+      WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND eil.is_storage_device = 0
+        AND reg.kind = 'person'
+      ORDER BY reg.seq ASC LIMIT 1`,
+    [eudiHash]
+  );
+  let alId, seq;
+  if (canon.length && canon[0].values.length) {
+    alId = canon[0].values[0][0];
+    seq = canon[0].values[0][1];
+  } else {
+    const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = 'person'`);
+    seq = (counterRows.length && counterRows[0].values.length) ? counterRows[0].values[0][0] : AL_ID_SEQ_START;
+    alId = 'AL-' + encodeCrockfordBase32(seq);
+    db.run(
+      `INSERT INTO al_id_counters (kind, next_seq) VALUES ('person', ?)
+       ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
+      [seq + 1]
+    );
+  }
+  db.run(
+    `INSERT INTO al_id_account_anchor (eudi_hash, al_id, seq, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(eudi_hash) DO NOTHING`,
+    [eudiHash, alId, seq, new Date().toISOString()]
+  );
+  // Falls parallel ein Anker entstand, gewinnt dessen Wert (re-read).
+  const after = db.exec(`SELECT al_id, seq FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
+  if (after.length && after[0].values.length) {
+    return { alId: after[0].values[0][0], seq: after[0].values[0][1] };
+  }
+  return { alId, seq };
+}
+
 function assignAlIdIfAbsent(deviceId, kind = 'person') {
   if (!deviceId) return null;
   const normKind = kind === 'space' ? 'space' : 'person';
+  // 611d/607s: Ein Speicher-Gerät (Nest) bekommt NIE eine Personen-AL-ID — auch
+  // nicht über den Konto-Anker. /identity/link überspringt diesen Aufruf für ein
+  // Nest bereits; dieser Guard schützt zusätzlich alle übrigen Aufruf-Pfade
+  // (WS-Auth, /whoami), die ohne Storage-Kontext laufen.
+  if (normKind === 'person' && isStorageDeviceId(deviceId)) return null;
   let assigned = null;
   db.run('BEGIN IMMEDIATE');
   try {
     const existing = db.exec(`SELECT al_id, seq FROM al_id_registry WHERE device_id = ?`, [deviceId]);
     if (existing.length && existing[0].values.length) {
       assigned = existing[0].values[0][0];
-      const curSeq = existing[0].values[0][1];
-      // 607c — Rebind/Heilung statt reinem first-wins. Bei der Geräte-Kopplung
+      // 607c/607s — Rebind/Heilung statt reinem first-wins. Bei der Geräte-Kopplung
       // vergibt der WS-Handshake (user_auth) eine AL-ID, BEVOR /identity/link das
       // Gerät ans Konto hängt (376q). Das Gerät schnappt sich so eine EIGENE,
-      // frische AL-ID und gilt faktisch als neues Konto. Sobald ein nicht-
-      // abgespaltenes Geschwister-Gerät desselben EUDI-Profils eine ÄLTERE
-      // (kleinere seq) AL-ID trägt, ist DAS die Konto-AL-ID — diese Zeile darauf
-      // umbinden. So heilen auch bereits falsch verbundene Bestands-Geräte beim
-      // nächsten /whoami. first-wins gilt nur noch, solange kein älteres
-      // Geschwister existiert; abgespaltene Profile (is_separated=1) fallen durch
+      // frische AL-ID und gilt faktisch als neues Konto. Sobald es nachweislich an
+      // einem Konto (eudi_hash) hängt, auf die kontoweite Anker-AL-ID umbinden
+      // (607s). So heilen auch bereits falsch verbundene Bestands-Geräte beim
+      // nächsten /whoami. Der Anker ist fix gesetzt → es gibt genau EIN Ziel, kein
+      // Hin-und-Her. Abgespaltene Profile (is_separated=1) fallen durch
       // findEudiHashForDeviceId raus und behalten ihre eigene AL-ID.
       if (normKind === 'person') {
         const eudiHash = findEudiHashForDeviceId(deviceId);
         if (eudiHash) {
-          const sib = db.exec(
-            `SELECT reg.al_id, reg.seq FROM al_id_registry reg
-               JOIN eudi_identity_link eil ON eil.device_id = reg.device_id
-              WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND reg.kind = 'person'
-                AND reg.device_id != ?
-              ORDER BY reg.seq ASC LIMIT 1`,
-            [eudiHash, deviceId]
-          );
-          if (sib.length && sib[0].values.length) {
-            const sibAlId = sib[0].values[0][0];
-            const sibSeq = sib[0].values[0][1];
-            // Nur auf ein ÄLTERES Geschwister umbinden — so gewinnt deterministisch
-            // immer die ursprüngliche Konto-AL-ID (kleinste seq), nie eine später
-            // vergebene; konvergiert ohne Hin-und-Her.
-            if (sibAlId !== assigned && sibSeq < curSeq) {
-              db.run(
-                `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE device_id = ?`,
-                [sibAlId, sibSeq, deviceId]
-              );
-              assigned = sibAlId;
-            }
+          const anchor = resolveAccountAlId(eudiHash);
+          if (anchor && anchor.alId !== assigned) {
+            db.run(
+              `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE device_id = ?`,
+              [anchor.alId, anchor.seq, deviceId]
+            );
+            assigned = anchor.alId;
           }
         }
       }
     } else {
-      // 376a: Erst prüfen, ob das Profil (nicht-abgespaltene Geräte desselben
-      // EUDI-Hashes) bereits eine al_id trägt — dann diese teilen.
-      let sibAlId = null;
-      let sibSeq = null;
+      // 376a/607s: Hängt das Gerät an einem Konto (eudi_hash), erbt es die
+      // kontoweite Anker-AL-ID (al_id_account_anchor) — eine pro Konto, fix,
+      // überlebt den Wegfall aller App-Geräte (nur Nest übrig). Abgespaltene
+      // Profile + Häuser haben keinen Anker und ziehen je eine eigene.
+      let acctAlId = null;
+      let acctSeq = null;
       if (normKind === 'person') {
         const eudiHash = findEudiHashForDeviceId(deviceId);
         if (eudiHash) {
-          const sib = db.exec(
-            `SELECT reg.al_id, reg.seq FROM al_id_registry reg
-               JOIN eudi_identity_link eil ON eil.device_id = reg.device_id
-              WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND reg.kind = 'person'
-              ORDER BY reg.seq ASC LIMIT 1`,
-            [eudiHash]
-          );
-          if (sib.length && sib[0].values.length) {
-            sibAlId = sib[0].values[0][0];
-            sibSeq = sib[0].values[0][1];
-          }
+          const anchor = resolveAccountAlId(eudiHash);
+          if (anchor) { acctAlId = anchor.alId; acctSeq = anchor.seq; }
         }
       }
-      if (sibAlId !== null) {
+      if (acctAlId !== null) {
         db.run(
           `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
-          [deviceId, sibAlId, normKind, sibSeq, new Date().toISOString()]
+          [deviceId, acctAlId, normKind, acctSeq, new Date().toISOString()]
         );
-        assigned = sibAlId;
+        assigned = acctAlId;
       } else {
         const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = ?`, [normKind]);
         const seq = (counterRows.length && counterRows[0].values.length)
@@ -5230,6 +5310,20 @@ function findEudiHashForDeviceId(deviceId) {
   );
   if (rows.length && rows[0].values.length) return rows[0].values[0][0];
   return null;
+}
+
+// 611d/607s: Ist dieses Gerät ein reines Speicher-Gerät (Nest)? Ein Nest meldet
+// sich NIE als Person — es bekommt keine Personen-AL-ID, weder neu gezogen noch
+// vom Konto-Anker geerbt. Der Storage-Marker wird an /identity/link gesetzt
+// (role:'storage'); diese Prüfung sichert ALLE anderen Pfade zu assignAlIdIfAbsent
+// (z.B. WS-Auth/whoami) gegen ein versehentliches Erben der Konto-AL-ID ab.
+function isStorageDeviceId(deviceId) {
+  if (!db || !deviceId) return false;
+  const rows = db.exec(
+    `SELECT 1 FROM eudi_identity_link WHERE device_id = ? AND is_storage_device = 1 LIMIT 1`,
+    [deviceId]
+  );
+  return !!(rows.length && rows[0].values.length);
 }
 
 /**
