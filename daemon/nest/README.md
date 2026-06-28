@@ -19,6 +19,18 @@ Auf einem frischen Linux-Server, als root:
 curl -fsSL https://aregoland.eu/nest/install | sudo bash
 ```
 
+**Falls `curl: command not found`** (sehr schlankes System ohne curl) — entweder
+`wget` nehmen …
+
+```bash
+wget -qO- https://aregoland.eu/nest/install | sudo bash
+```
+
+… oder curl einmalig nachinstallieren und den Befehl oben erneut laufen lassen
+(Debian/Ubuntu: `apt update && apt install -y curl`, Fedora/RHEL:
+`dnf install -y curl`, Arch: `pacman -Sy --noconfirm curl`). Den Download-Schritt
+kann das Install-Skript nicht selbst übernehmen — es muss erst geladen sein.
+
 Der Installer
 
 - bringt Node mit (falls nötig) und lädt das **fertige Nest-Programm** als
