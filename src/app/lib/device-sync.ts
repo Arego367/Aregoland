@@ -42,6 +42,27 @@ const HKDF_SALT_KEY = "aregoland-device-sync-key";
 
 const SEEN_LIMIT = 500;
 const RECENT_SNAPSHOT_WINDOW_MS = 60_000;
+// 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt — hält das Mesh wach, lernt
+// neu verknüpfte Geräte und holt den Erst-Schnappschuss nach, AUCH ohne ein
+// Lifecycle-Ereignis (Vordergrund/Online/Weckruf). Bewusst gemächlich (Akku/Netz).
+const PERIODIC_HEAL_MS = 30_000;
+// 607g (Befund 2): Marker „dieses Gerät hat seit dem Koppeln noch KEINEN
+// Schnappschuss bekommen". Gesetzt vom Pairing-Flow (Tür C) VOR dem Reload,
+// gelöscht beim ersten empfangenen Schnappschuss. Treibt das Erst-Abgleich-
+// Nachfordern (nicht nur EIN Versuch direkt nach dem Reload).
+const NEEDS_INITIAL_SNAPSHOT_KEY = "aregoland_device_sync_needs_initial";
+// 607g (Befund 1, eudi_hash-Race): kurzes Sicherheitsnetz, falls die Boot-Kette
+// minimal vor dem Pairing-Reload-Write des Ankers läuft — nur im Kopplungsfall.
+const START_RETRY_MS = 2_000;
+const START_RETRY_MAX = 12;
+// 607g (Befund 2): Obergrenze fürs drossel-freie Erst-Schnappschuss-Nachfordern in
+// EINER Treffen-Phase. Da jeder Domänen-Handler auf `request_snapshot` IMMER mit
+// einem `*_snapshot` antwortet (auch leer), klärt sich der Marker normal schon in
+// Runde 1-2. Greift die Grenze, ist der Peer zwar „erreichbar", schluckt die
+// Antwort aber dauerhaft (kaputter Kanal) — dann lohnt weiteres Hämmern im 30-s-
+// Takt nicht. Der Zähler wird bei JEDEM frischen Treffen (`onPeerReachable`)
+// zurückgesetzt, sodass ein späteres Geschwister-Gerät wieder volle Versuche hat.
+const INITIAL_SNAPSHOT_MAX_ASKS = 40;
 
 // ── Event-Typen ──────────────────────────────────────────────────────────────
 
@@ -460,6 +481,15 @@ class DeviceSyncManager {
   private lifecycleWired = false;
   /** 577l: letzter Abruf der Geräte-Liste aus der EUDI-Registry (gedrosselt). */
   private lastSeedAt = 0;
+  /** 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt (Mesh wach + Erst-Abgleich). */
+  private healTimer: ReturnType<typeof setInterval> | null = null;
+  /** 607g (Befund 2): true, bis dieses frisch gekoppelte Gerät den Erst-Schnappschuss hat. */
+  private needsInitialSnapshot = false;
+  /** 607g (Befund 1): Sicherheitsnetz-Retry für start(), falls der Anker noch nicht da war. */
+  private startRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private startRetryCount = 0;
+  /** 607g (Befund 2): drossel-freie Erst-Schnappschuss-Anfragen seit dem letzten frischen Treffen. */
+  private initialSnapshotAsks = 0;
   /**
    * 486a: Beobachter, die bei JEDEM `broadcast()` synchron (vor dem ersten
    * await) benachrichtigt werden. Der Cloud-Abgleich nutzt das zweifach: (1) als
@@ -496,11 +526,23 @@ class DeviceSyncManager {
     if (!this.stopped) return;
     const eudi = getEudiHash();
     const identity = loadIdentity();
-    if (!eudi || !identity) return;
+    if (!eudi || !identity) {
+      // 607g (Befund 1, eudi_hash-Race): Der Konto-Anker ist evtl. noch nicht
+      // persistiert (Boot-Kette minimal vor dem Pairing-Reload-Write). NICHT
+      // dauerhaft aufgeben — im Kopplungsfall (Marker gesetzt) kurz nachfassen,
+      // sobald Anker + Identität da sind. Normale unverifizierte Einzelkonten
+      // (kein Marker) haben berechtigt keinen Anker → kein Polling.
+      this.armStartRetry();
+      return;
+    }
+    this.clearStartRetry();
 
     this.eudiHash = eudi;
     this.identity = identity;
     this.ownDeviceId = identity.deviceId;
+    // 607g (Befund 2): Erst-Abgleich-Marker aus dem Pairing-Flow übernehmen.
+    try { this.needsInitialSnapshot = localStorage.getItem(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; }
+    catch { this.needsInitialSnapshot = false; }
     this.loadKnownDevices();
     const { channelId, key } = await deriveSyncMaterial(eudi);
     this.channelId = channelId;
@@ -513,6 +555,10 @@ class DeviceSyncManager {
     });
     this.mesh.start(channelId, this.ownDeviceId);
     this.wireLifecycle();
+    // 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt — hält das Mesh wach und
+    // holt den Erst-Schnappschuss nach, auch ohne Vordergrund/Online-Ereignis.
+    if (this.healTimer) clearInterval(this.healTimer);
+    this.healTimer = setInterval(() => this.periodicHeal(), PERIODIC_HEAL_MS);
     // Schon bekannte Geräte sofort anwählen; dann die Liste aus der EUDI-Registry
     // nachziehen (483g) und alle eigenen Geräte wecken, damit sie sich treffen.
     this.syncMeshPeers();
@@ -535,6 +581,12 @@ class DeviceSyncManager {
     recordContact(); // 574f Schalter 2: gültiger Server-Kontakt steht (Signaling lief)
     this.drainOutboxTo(peerId);
     this.requestSnapshotFrom(peerId);
+    // 607g (Befund 2): Ein frisches Treffen ist eine neue Chance auf den Erst-
+    // Schnappschuss — Versuchs-Budget zurücksetzen und sofort (drossel-frei) fragen.
+    if (this.needsInitialSnapshot) {
+      this.initialSnapshotAsks = 0;
+      this.requestInitialSnapshot();
+    }
   }
 
   /** 577l: Alle offenen Outbox-Einträge gezielt an einen frisch verbundenen Peer. */
@@ -558,6 +610,76 @@ class DeviceSyncManager {
     this.snapshotReqAt.set(peerId, now);
     const req: DeviceSyncEvent = { type: 'request_snapshot', ts: new Date().toISOString() };
     void this.encodeEnvelope(req, null).then((raw) => { if (raw) this.mesh?.sendTo(peerId, raw); });
+  }
+
+  /**
+   * 607g (Befund 2+3): Zeitgesteuerter Selbst-Heil-Takt (PERIODIC_HEAL_MS). Hält
+   * das Mesh ohne Lifecycle-Ereignis am Leben (tote Paar-Raum-Sockets neu
+   * aufbauen, neu verknüpfte Geräte aus der Registry lernen) und holt den Erst-
+   * Schnappschuss nach, solange dieses frisch gekoppelte Gerät noch keinen hat.
+   * Frugal: ein Weckruf geht nur raus, wenn es etwas zu holen/zu liefern gibt.
+   */
+  private periodicHeal(): void {
+    if (this.stopped) return;
+    this.maybeReseed();        // neu verknüpfte Geräte lernen (intern 60 s gedrosselt)
+    this.mesh?.nudgeAll();     // tote/eingefrorene Paar-Raum-Sockets neu aufbauen
+    const havePending = loadDeviceSyncOutbox().length > 0;
+    if (this.needsInitialSnapshot || havePending) this.wakeOwnDevices();
+    if (this.needsInitialSnapshot) this.requestInitialSnapshot();
+  }
+
+  /**
+   * 607g (Befund 2): Bei JEDEM gerade erreichbaren Peer (direkt ODER Notweg) einen
+   * Schnappschuss anfordern — drossel-frei, weil dieses Gerät noch GAR keine Daten
+   * hat. Wird so lange wiederholt (heal-Takt), bis ein Schnappschuss ankommt und
+   * den Marker löscht. Ist niemand erreichbar, passiert nichts — der nächste Takt
+   * versucht es erneut (Eiserne Regel: liegt lokal, gleicht ab, sobald beide online).
+   */
+  private requestInitialSnapshot(): void {
+    if (this.stopped || !this.mesh || !this.needsInitialSnapshot) return;
+    if (this.initialSnapshotAsks >= INITIAL_SNAPSHOT_MAX_ASKS) return; // Peer „erreichbar", antwortet aber nie
+    const reachable = this.mesh.reachablePeerIds();
+    if (!reachable.length) return; // niemand da → Budget unangetastet, nächster Takt erneut
+    this.initialSnapshotAsks++;
+    const req: DeviceSyncEvent = { type: 'request_snapshot', ts: new Date().toISOString() };
+    void this.encodeEnvelope(req, null).then((raw) => {
+      if (!raw) return;
+      for (const peerId of reachable) this.mesh?.sendTo(peerId, raw);
+    });
+  }
+
+  /**
+   * 607g (Befund 2): Ein Schnappschuss ist eingetroffen → der Erst-Abgleich ist
+   * erledigt, den Nachhol-Marker löschen (kein weiteres Nachfordern nötig).
+   */
+  private markInitialSnapshotReceived(): void {
+    if (!this.needsInitialSnapshot) return;
+    this.needsInitialSnapshot = false;
+    try { localStorage.removeItem(NEEDS_INITIAL_SNAPSHOT_KEY); } catch { /* ignore */ }
+    logDiag('sync', 'initial snapshot received (Erstabgleich erledigt)'); // 564b
+  }
+
+  /**
+   * 607g (Befund 1, eudi_hash-Race): start() erneut versuchen, falls der Konto-
+   * Anker beim Boot-Versuch noch nicht persistiert war. NUR im Kopplungsfall
+   * (Erst-Abgleich-Marker gesetzt) und bounded — danach übernehmen die Lifecycle-
+   * Ereignisse (nudge) das Nachstarten.
+   */
+  private armStartRetry(): void {
+    let isPairing = false;
+    try { isPairing = localStorage.getItem(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; } catch { isPairing = false; }
+    if (!isPairing) return;
+    if (this.startRetryTimer || this.startRetryCount >= START_RETRY_MAX) return;
+    this.startRetryCount++;
+    this.startRetryTimer = setTimeout(() => {
+      this.startRetryTimer = null;
+      if (this.stopped) void this.start();
+    }, START_RETRY_MS);
+  }
+
+  private clearStartRetry(): void {
+    if (this.startRetryTimer) { clearTimeout(this.startRetryTimer); this.startRetryTimer = null; }
+    this.startRetryCount = 0;
   }
 
   /**
@@ -596,6 +718,8 @@ class DeviceSyncManager {
 
   stop(): void {
     this.stopped = true;
+    this.clearStartRetry();
+    if (this.healTimer) { clearInterval(this.healTimer); this.healTimer = null; }
     if (this.mesh) { this.mesh.stop(); this.mesh = null; }
   }
 
@@ -618,7 +742,13 @@ class DeviceSyncManager {
    * sich beide im Raum treffen. Outbox/Snapshot ziehen dann das Wartende nach.
    */
   private nudge(): void {
-    if (this.stopped) return;
+    if (this.stopped) {
+      // 607g (Befund 1): Der Anker kam evtl. erst nach dem Boot-Versuch (Selbst-
+      // Verifikation ohne Reload / verspätet persistierter Anker) — beim nächsten
+      // Lifecycle-Ereignis nachstarten, sobald Anker + Identität da sind.
+      if (getEudiHash() && loadIdentity()) void this.start();
+      return;
+    }
     // 577l: tote/eingefrorene Paar-Raum-Sockets sofort neu aufbauen + Geräte wecken
     // + (gedrosselt) die Geräte-Liste auffrischen, um neu verknüpfte Geräte zu finden.
     this.mesh?.nudgeAll();
@@ -686,6 +816,9 @@ class DeviceSyncManager {
    * der Domänen-Handler wird wiederverwendet, nichts dupliziert.
    */
   injectEvent(event: DeviceSyncEvent, fromDeviceId = "cloud"): void {
+    // 607g (Befund 2): Holt der Cloud-Abgleich den Zustand zurück, ist der Erst-
+    // Abgleich ebenfalls erledigt — Marker löschen, kein P2P-Nachfordern mehr nötig.
+    if (isSnapshotEvent(event)) this.markInitialSnapshotReceived();
     for (const h of this.handlers) {
       try { h(event, fromDeviceId); } catch { /* ein Handler darf die anderen nicht kippen */ }
     }
@@ -805,6 +938,8 @@ class DeviceSyncManager {
     const event = await decryptEvent(this.key, env.iv, env.ciphertext);
     if (!event) return; // nicht entschlüsselbar → NICHT quittieren
     logDiag('sync', 'received', `kind=${event.type} from=${diagShortId(env.sender)}`); // 564b: nur Ereignis-Art
+    // 607g (Befund 2): Erst-Abgleich erledigt, sobald irgendein Schnappschuss kam.
+    if (isSnapshotEvent(event)) this.markInitialSnapshotReceived();
     this.seen.add(env.id);
     if (this.seen.size > SEEN_LIMIT) {
       const arr = Array.from(this.seen);
@@ -830,6 +965,16 @@ export function getDeviceSync(): DeviceSyncManager {
 /** Wird beim App-Start aufgerufen, sobald eine Identität + EUDI-Hash existieren. */
 export async function startDeviceSync(): Promise<void> {
   await getDeviceSync().start();
+}
+
+/**
+ * 607g (Befund 2): Vom Pairing-Flow (Tür C) VOR dem Reload aufgerufen — markiert,
+ * dass dieses frisch gekoppelte Gerät beim nächsten Treffen mit einem Geschwister-
+ * Gerät einen Erst-Schnappschuss anfordern und so lange erneut anfordern soll, bis
+ * er ankommt (nicht nur EIN Versuch). Der Marker überlebt den Reload (localStorage).
+ */
+export function markDeviceNeedsInitialSnapshot(): void {
+  try { localStorage.setItem(NEEDS_INITIAL_SNAPSHOT_KEY, "1"); } catch { /* Quota */ }
 }
 
 export function stopDeviceSync(): void {

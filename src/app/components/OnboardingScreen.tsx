@@ -21,6 +21,7 @@ import {
   sendAccountAnchorAck,
   DEVICE_ADD_ANCHOR_EVENT,
 } from "@/app/lib/device-pairing";
+import { markDeviceNeedsInitialSnapshot } from "@/app/lib/device-sync";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import PrivacyPolicy from "./PrivacyPolicy";
@@ -230,6 +231,11 @@ export default function OnboardingScreen({ onComplete }: Props) {
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
+          // 607g (Befund 2): Dieses Gerät ist frisch verknüpft und hat noch keine
+          // Daten. Marker setzen (überlebt den Reload), damit der Geräte-Sync nach
+          // dem Boot so lange einen Erst-Schnappschuss anfordert, bis er ankommt —
+          // nicht nur EIN Versuch direkt nach dem Reload.
+          markDeviceNeedsInitialSnapshot();
           // 602: Dieses Gerät trägt jetzt eine NEUE Identität UND den Konto-Anker
           // (eudi_hash). Die beim App-Start einmalig hochgefahrene Boot-Kette lief
           // aber noch mit dem leeren Einzelkonto (ohne eudi_hash) — der P2P-Geräte-

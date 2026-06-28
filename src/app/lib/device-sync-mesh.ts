@@ -162,6 +162,14 @@ export class DeviceSyncMesh {
     return n;
   }
 
+  /** IDs aller gerade erreichbaren Peers (direkter Kanal ODER Notweg) — 607g. */
+  reachablePeerIds(): string[] {
+    const ids: string[] = [];
+    for (const [peerId, link] of this.links)
+      if (link.state === "connected" || link.state === "relay") ids.push(peerId);
+    return ids;
+  }
+
   /** Ist ein bestimmtes Peer-Gerät gerade erreichbar (direkter Kanal ODER Notweg)? */
   isReachable(peerId: string): boolean {
     const link = this.links.get(peerId);
