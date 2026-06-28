@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId, saveAlId } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { createSharePayload, encodePayload, decodePayload, registerShortCode, type ContactSharePayload } from "@/app/auth/share";
+import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, type ContactSharePayload } from "@/app/auth/share";
 import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { setContactStatus } from "@/app/lib/chats";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
@@ -141,11 +141,26 @@ function classifyScan(raw: string): ScanResult {
  * unverändert durch das synchrone classifyScan.
  */
 async function classifyScanAsync(raw: string): Promise<ScanResult> {
-  if (aregoCodeType(raw.trim()) === "device") {
-    const target = await parseDeviceAddQrPayload(raw.trim());
-    return target ? { type: "device", target } : { type: "unknown", raw: raw.trim() };
+  const trimmed = raw.trim();
+  if (aregoCodeType(trimmed) === "device") {
+    const target = await parseDeviceAddQrPayload(trimmed);
+    return target ? { type: "device", target } : { type: "unknown", raw: trimmed };
   }
-  return classifyScan(raw);
+  // 599f: Der Kontakt-QR trägt nur den 6-Zeichen-Kurzcode (winzige Datenmenge →
+  // großer, zuverlässig scannbarer Code). Stempel abziehen; ist der Rumpf ein
+  // Kurzcode, über den Server einlösen — derselbe Weg wie ein von Hand getippter
+  // Code (redeemShortCode holt Pubkey+Name und verbraucht den Code einmalig). Alte
+  // QR-Codes/Teilen-Links mit vollem base64-Payload laufen weiter durch classifyScan.
+  const arego = parseAregoCode(trimmed);
+  const body = (arego?.type === "contact" ? arego.body : trimmed).trim();
+  if (isShortCode(body)) {
+    try {
+      const payload = await redeemShortCode(body);
+      if (payload) return { type: "contact", payload };
+    } catch { /* Server nicht erreichbar → kontrollierte Fehlanzeige */ }
+    return { type: "unknown", raw: trimmed };
+  }
+  return classifyScan(trimmed);
 }
 
 export default function QRCodeScreen({ onBack, initialMode = "display", onOpenProfile, onOpenSettings, onOpenHelp, onJoinSpace }: QRCodeScreenProps) {
@@ -177,12 +192,20 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // Der Scan-Tab bleibt für alle Stufen offen.
   const myCodeBlocked = (loadFsk()?.level ?? 0) < 12;
 
-  // 599d: „Mein Code" gestaffelt in zwei aufklappbaren Boxen (Look wie
-  // „Kontakt hinzufügen") — der volle QR zum direkten Scannen (ohne Server) und
-  // der 6-Zeichen-Kurzcode zum Durchsagen am Telefon. Immer nur eine Box offen.
+  // 599d/599f: „Mein Code" gestaffelt in zwei aufklappbaren Boxen (Look wie
+  // „Kontakt hinzufügen") — beide tragen DENSELBEN 6-Zeichen-Kurzcode, nur in zwei
+  // Darstellungen (Aras' Modell „dasselbe, zwei Wege"): oben als QR zum Scannen,
+  // unten als Klartext zum Durchsagen am Telefon. Der QR trägt bewusst NUR den
+  // kurzen Code (nicht das volle Kontakt-Payload) — winzige Datenmenge, dadurch
+  // groß und zuverlässig scannbar (599f behebt den unscannbar dichten Voll-QR).
+  // Immer nur eine Box offen.
   const [openBox, setOpenBox] = useState<"qr" | "shortcode" | null>("qr");
 
-  // ── QR-Code (voller Kontakt-Payload, direkt/ohne Server) ──
+  // ── Volles Kontakt-Payload (599f: nur noch für den Teilen-Link `?qr=…`) ──
+  // Der per Messenger geteilte Link trägt das selbst-enthaltende Voll-Payload
+  // (kein Scan nötig → keine Dichte-Grenze). Der QR im Bild dagegen trägt nur den
+  // kurzen Code (siehe unten), damit er scannbar bleibt. qrRef zeigt auf die
+  // Kurzcode-Kachel (für den Download als PNG).
   const [payload, setPayload] = useState<ContactSharePayload | null>(null);
   const [encoded, setEncoded] = useState("");
   const [timeLeft, setTimeLeft] = useState(0);
@@ -258,6 +281,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
   const shortCodeExpired = shortCodeMs <= 0 && shortCode !== "";
 
+  // 599f: Bei Ablauf beides frisch ziehen — den Kurzcode (QR + Durchsage) und das
+  // volle Teilen-Payload hinter dem Teilen-Knopf, damit sie im Gleichschritt bleiben.
+  const regenerate = useCallback(() => {
+    generate();
+    generateShortCode();
+  }, [generate, generateShortCode]);
+
   const displayName = useMemo(() => {
     try {
       const p = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
@@ -285,7 +315,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   };
 
   const handleDownload = () => {
-    if (isExpired) return;
+    if (shortCodeExpired) return;
     // 582c: gemeinsame Download-Mechanik (qr-image.ts) statt eigener SVG→PNG-Code.
     downloadQrTilePng(qrRef.current, `Aregoland-QR-${displayId || "code"}.png`);
   };
@@ -562,43 +592,55 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
               onToggle={() => setOpenBox(b => (b === "qr" ? null : "qr"))}
             >
               <div className="p-4 flex flex-col items-center">
-                {/* Timer Badge — role="timer" hält die Sekunden-Updates aus der
-                    Vorlese-Warteschlange (Default aria-live="off"), sonst läge ein
-                    Screenreader im Sekundentakt. Den Ablauf kündigt die sr-only
-                    Status-Region darunter einmalig an. */}
+                {/* Timer Badge — bindet an die Kurzcode-Frist, weil der QR seit 599f
+                    NUR den 6-Zeichen-Kurzcode trägt. role="timer" hält die Sekunden-
+                    Updates aus der Vorlese-Warteschlange (Default aria-live="off"),
+                    sonst läge ein Screenreader im Sekundentakt. Den Ablauf kündigt die
+                    sr-only Status-Region darunter einmalig an. */}
                 <div role="timer" className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-mono font-medium mb-6 transition-colors ${
-                  isExpired
+                  shortCodeExpired
                     ? "bg-red-500/10 text-red-400 border border-red-500/20"
-                    : timeLeft < 60
+                    : shortCodeMs < 60_000
                       ? "bg-orange-500/10 text-orange-400 border border-orange-500/20 animate-pulse"
                       : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
                 }`}>
                   <Clock size={14} aria-hidden="true" />
-                  {isExpired ? t('qrScreen.expired') : t('qrScreen.validFor', { time: formatTime(timeLeft) })}
+                  {shortCodeExpired ? t('qrScreen.expired') : t('qrScreen.validFor', { time: formatTime(Math.ceil(shortCodeMs / 1000)) })}
                 </div>
                 <div role="status" aria-live="polite" className="sr-only">
-                  {isExpired ? t('qrScreen.codeExpired') : ""}
+                  {shortCodeExpired ? t('qrScreen.codeExpired') : ""}
                 </div>
 
-                {/* QR Code — gemeinsamer Baustein (582c), Wert mit Kontakt-Kennzeichen gestempelt */}
+                {/* QR Code (599f) — trägt NUR den gestempelten 6-Zeichen-Kurzcode
+                    (AG1c:<code>, winzige Datenmenge → großer, zuverlässig scannbarer
+                    Code). Scannen löst ihn wie einen getippten Kurzcode über den Server
+                    ein. Gemeinsamer Baustein (582c, QrCodeTile). */}
                 <div className="relative group">
-                  {encoded ? (
+                  {shortCodeLoading ? (
+                    <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center">
+                      <Loader2 size={32} className="text-gray-400 animate-spin" aria-hidden="true" />
+                    </div>
+                  ) : shortCodeError ? (
+                    <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-red-500 text-sm text-center px-4" role="alert">
+                      {shortCodeError}
+                    </div>
+                  ) : shortCode ? (
                     <QrCodeTile
                       ref={qrRef}
-                      value={stampAregoCode("contact", encoded)}
+                      value={stampAregoCode("contact", shortCode)}
                       ariaLabel={t('qrScreen.myCodeQrAlt')}
-                      dimmed={isExpired}
+                      dimmed={shortCodeExpired}
                       className="mb-6"
                     />
                   ) : (
                     <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-gray-400">...</div>
                   )}
 
-                  {isExpired && (
+                  {shortCodeExpired && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
                       <div className="bg-gray-900/90 backdrop-blur-sm p-4 rounded-2xl border border-gray-700 shadow-xl flex flex-col items-center gap-3">
                         <span className="text-gray-300 font-medium">{t('qrScreen.codeExpired')}</span>
-                        <Button onClick={generate} size="sm" className="font-bold">
+                        <Button onClick={regenerate} size="sm" className="font-bold">
                           <RotateCcw size={16} aria-hidden="true" />
                           {t('qrScreen.recreate')}
                         </Button>
@@ -622,7 +664,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 <div className="flex gap-3 w-full">
                   <Button
                     onClick={handleShare}
-                    disabled={isExpired}
+                    disabled={shortCodeExpired}
                     className="flex-1 py-3.5 shadow-lg shadow-blue-600/20 active:scale-95"
                   >
                     <Share2 size={20} aria-hidden="true" />
@@ -631,7 +673,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   <Button
                     variant="secondary"
                     onClick={handleDownload}
-                    disabled={isExpired}
+                    disabled={shortCodeExpired}
                     className="py-3.5 border border-gray-700 active:scale-95"
                     title={t('qrScreen.saveAsImage')}
                     aria-label={t('qrScreen.saveAsImage')}
