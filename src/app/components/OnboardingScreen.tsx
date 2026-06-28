@@ -98,8 +98,12 @@ export default function OnboardingScreen({ onComplete }: Props) {
       let hash = getEudiHash();
       if (!hash) {
         hash = generateEudiHashCandidate();
-        await registerEudiHash(hash);
       }
+      // 611j: Server-Anker (registerEudiHash) immer anbieten — auch wenn der
+      // Hash lokal schon liegt. Sonst bleibt ein Gerät, dessen Anker-
+      // Registrierung mal abbrach, ohne Konto-Anker, während "Bestätigen"
+      // trotzdem grün meldet. Idempotent: ist der Anker da, passiert nichts.
+      await registerEudiHash(hash);
       const { serverOk } = await upgradeFskViaEudi(identity, eudiLevel, hash);
       if (serverOk) {
         onComplete();

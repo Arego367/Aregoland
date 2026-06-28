@@ -181,6 +181,13 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                       const level = (fskSelectedLevel ?? fsk?.level ?? 6) as 6 | 12 | 16 | 18;
                       setVerifying(true);
                       setVerifyResult(null);
+                      // 611j: Liegt der EUDI-Hash lokal, aber kam die Server-
+                      // Registrierung (Konto-Anker) nie an, heilt das spätere
+                      // FSK-Upgrade den Anker NICHT — "Bestätigen" zeigt grün,
+                      // ohne dass ein Anker existiert (stille Falle). Darum den
+                      // Hash hier vor dem Upgrade einmal anbieten. Idempotent:
+                      // ist der Anker schon da, ändert sich nichts.
+                      await registerEudiHash(hash);
                       // Gemeinsame Kern-Aktion (441h): signiert den Eigentümer-
                       // Nachweis (`<id>eudi_upgrade<level><ts>`, Aufgabe 284), meldet
                       // die Stufe an /fsk/eudi-upgrade und schreibt den verifizierten
