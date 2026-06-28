@@ -19,31 +19,39 @@ Auf einem frischen Linux-Server, als root:
 curl -fsSL https://aregoland.eu/nest/install | sudo bash
 ```
 
-Das war alles. Der Installer
+Der Installer
 
 - bringt Node mit (falls nötig) und lädt das **fertige Nest-Programm** als
   öffentliches Bundle (kein Quellcode-Klonen, kein Forgejo-Login),
 - holt die zwei Laufzeit-Bibliotheken (`ws`, `better-sqlite3`),
-- richtet den `systemd`-Dienst ein und startet ihn,
-- zeigt am Ende **nur den Koppel-Code** (eine Zeile).
+- richtet den `systemd`-Dienst ein,
+- **koppelt interaktiv mit gegenseitigem Beweis** (siehe unten) und startet den Dienst.
 
-**Keine einzige Frage.** Alle Vorgaben sind fest: Server = der eine Aregoland-
+**Keine technische Frage.** Alle Vorgaben sind fest: Server = der eine Aregoland-
 Server, Speicher = lokale Platte automatisch, kein Limit/Pfad/Backend beim
 Install. Speicher-Limit und Geräte-Name stellt man **später in der App** ein
 (Wolke → Geräte & Sicherung beim Nest-Gerät). Default bis dahin: freie Platte,
 Name „Nest (\<hostname\>)".
 
-## Kopplung (in der App)
+## Kopplung — gegenseitiger Beweis (Code S ↔ Code A, 598b)
 
-Der Installer druckt am Ende einen **Koppel-Code** (eine Zeile). In der App:
+Damit sich kein Mitleser dazwischenschiebt, gibt es einen Code in **jede**
+Richtung. Am Ende des Installs (oder jederzeit per `sudo aregoland-nest-pair`):
 
-> **Wolke → Geräte & Sicherung → „Gerät hinzufügen" → „Code einfügen"**
+1. Das Terminal zeigt **Code S** (eine Zeile). In der App:
+   > **Wolke → Geräte & Sicherung → „Nest hinzufügen"** → Code S einfügen.
+2. Die App zeigt **„Ein Nest will sich verbinden"** mit den Infos des Knotens
+   (Name/Host/System/Zeit) → **Annehmen / Ablehnen**.
+3. Bei Annehmen zeigt die App **Code A**. Den tippt man **im Terminal** ein.
 
-Den Code einfügen und verbinden. Die App verschlüsselt den Konto-Anker Ende-zu-
-Ende gegen den Public-Key des Geräts und stellt ihn über den reinen Inbox-Relay
-zu — **der Server sieht nur Ciphertext und speichert nichts**. Das Gerät
-(läuft schon als Dienst) entschlüsselt den Anker, verknüpft sich per
-`/identity/link` (selbst signiert) und setzt seinen Wolke-Modus auf `storage`.
+Erst bei passendem Code A verknüpft sich der Knoten. Die App verschlüsselt den
+Konto-Anker (eudi_hash) **zusammen mit Code A** Ende-zu-Ende gegen den Public-Key
+des Knotens und stellt ihn über den reinen Inbox-Relay zu — **der Server sieht nur
+Ciphertext und speichert nichts**. Der Knoten entschlüsselt, prüft den am Terminal
+getippten Code A, verknüpft sich per `/identity/link` (selbst signiert) und setzt
+seinen Wolke-Modus auf `storage`.
+
+> Terminal verloren / Kopplung abgebrochen? Erneut koppeln:  `sudo aregoland-nest-pair`
 
 - **EUDI-Slot:** In der Testphase ist das Alter Selbstauskunft; der echte
   EUDI-Bind kommt später. Die Verknüpfung selbst ist schon der EUDI-Anker-Pfad.

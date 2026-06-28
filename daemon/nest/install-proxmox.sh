@@ -54,8 +54,10 @@ pct start "$CTID"
 sleep 5
 
 # Ein-Befehl-Installer IM Container ausführen — er bringt Node selbst mit, lädt
-# das fertige Nest-Bundle öffentlich (kein Repo-Kopieren) und druckt am Ende den
-# Koppel-Code. Nur curl/ca-certificates müssen vorher da sein.
+# das fertige Nest-Bundle öffentlich (kein Repo-Kopieren) und richtet den Dienst
+# ein. Die gegenseitige Kopplung (Code S ↔ Code A) braucht ein echtes Terminal;
+# `pct exec` hat keins, darum koppelt man danach in `pct enter`. Nur
+# curl/ca-certificates müssen vorher da sein.
 echo "Richte das Nest im Container ein (Ein-Befehl-Installer) …"
 pct exec "$CTID" -- bash -lc '
   set -e
@@ -65,6 +67,8 @@ pct exec "$CTID" -- bash -lc '
 '
 
 echo ""
-echo "Fertig. Der Koppel-Code steht oben in der Ausgabe."
-echo "Erneut anzeigen / Status:  pct exec $CTID -- journalctl -u aregoland-nest -n 30"
-echo "In den Container:          pct enter $CTID"
+echo "Fertig — der Knoten läuft. Jetzt KOPPELN (gegenseitiger Beweis):"
+echo "  1.  pct enter $CTID"
+echo "  2.  sudo aregoland-nest-pair"
+echo "      → zeigt Code S (in der App einfügen), fragt dann Code A (aus der App)."
+echo "Status:  pct exec $CTID -- journalctl -u aregoland-nest -n 30"

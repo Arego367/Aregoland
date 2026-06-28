@@ -1,64 +1,84 @@
-// Terminal-Kopplung des persönlichen Nest-Geräts (Aufgabe 577c).
+// Gegenseitige Terminal-Kopplung des Nest-Knotens (Aufgabe 598b).
 //
-// Das Nest-Gerät tritt einem bestehenden Konto bei wie jedes neue Gerät
-// (src/app/lib/device-pairing.ts), nur OHNE Bildschirm/Kamera — die Kopplung
-// läuft über das Terminal des Besitzers (SSH; nur wer Zugriff auf den Server
-// hat, kann koppeln). Ablauf:
+// Der Knoten tritt einem bestehenden Konto bei — OHNE Bildschirm/Kamera, über das
+// Terminal des Besitzers (nur wer Zugriff auf den Server hat, kann koppeln). Anders
+// als die frühere Ein-Weg-Kopplung (577c) gibt es jetzt einen Code in JEDE Richtung,
+// damit kein Mitleser sich dazwischenschiebt:
 //
-//  1. Das Nest-Gerät erzeugt seine Identität und druckt einen KOPPEL-CODE in die
-//     Konsole — NUR seine öffentliche Identität (Aregoland-ID + Public-Key, kein
-//     Geheimnis), exakt das kompakte Format des Geräte-QR (580 kompakt; 582c
-//     einheitliches Kennzeichen `AG1d:<deviceId>:<rohPunkt-base64url>`, gebaut via buildDeviceAddCode).
-//  2. Der Besitzer fügt den Code in der App ein (Wolke → Geräte & Sicherung →
-//     „Gerät hinzufügen" → „Code einfügen"). Die App verschlüsselt ihren Konto-
-//     Anker (eudi_hash) Ende-zu-Ende gegen den Public-Key des Nest-Geräts und
-//     stellt ihn per Inbox-Relay zu (Server sieht nur Ciphertext, puffert nichts).
-//  3. Das Nest-Gerät lauscht auf `inbox:<seine-id>`, entschlüsselt den Anker mit
-//     seinem Private-Key und verknüpft sich per /identity/link (selbst signiert)
-//     als Speicher-Gerät (cloud_device_mode='storage').
+//  1. Der Knoten erzeugt seine Identität und druckt CODE S in die Konsole — seine
+//     öffentliche Identität (Aregoland-ID + Public-Key) plus ein Info-Block
+//     (Name/Host/OS/Zeit) für den Annehmen-Dialog der App. Kein Geheimnis.
+//  2. Der Besitzer fügt Code S in der App ein (Wolke → „Nest hinzufügen").
+//  3. Die App zeigt „Ein Nest will sich verbinden" mit den Infos → Annehmen/Ablehnen.
+//  4. Bei Annehmen erzeugt die App CODE A (kurzer Bestätigungs-Code), zeigt ihn an
+//     UND schickt ihn — zusammen mit dem Konto-Anker (eudi_hash) — Ende-zu-Ende
+//     verschlüsselt gegen den Public-Key des Knotens per Inbox-Relay zu. Der Server
+//     sieht nur Ciphertext, puffert nichts.
+//  5. Der Knoten entschlüsselt den Anker, kennt damit den erwarteten Code A und
+//     VERLANGT ihn am Terminal. Nur bei Übereinstimmung verknüpft er sich per
+//     /identity/link (selbst signiert) als Speicher-Gerät (cloud_device_mode='storage').
 //
-// EUDI-Slot: In der Testphase ist das Alter Selbstauskunft — ein echter EUDI-
-// Bind kommt später (~2027). Die Verknüpfung selbst ist schon der EUDI-Anker-
-// Pfad (eudi_hash), nur die Alters-Verbürgung fehlt noch. Kein FSK-/Verwalter-
-// Gate: jeder darf so ein Gerät einrichten; bei Kindern koppelt der Verwalter
-// (der Server propagiert Verwalter + FSK automatisch beim Link, 503b).
+// Damit ist der Loop beidseitig vom selben Menschen bestätigt: Code S reist
+// Terminal→App (Mensch tippt ihn ein), Code A reist App→Terminal (Mensch tippt ihn
+// zurück). Wer nur Code S abgreift, kann den Knoten nicht kapern — er bräuchte
+// zusätzlich den Terminal-Zugang UND den entschlüsselbaren Anker.
+//
+// EUDI-Slot: In der Testphase ist das Alter Selbstauskunft — ein echter EUDI-Bind
+// kommt später (~2027). Die Verknüpfung selbst ist schon der EUDI-Anker-Pfad.
 
+import { createInterface } from 'readline';
+import { openSync, createReadStream } from 'fs';
+import { hostname, type as osType, release as osRelease } from 'os';
 import { WebSocket } from 'ws';
 import { importPrivateKey, signWithKey } from '../identity.js';
 import {
   deriveDeviceIdFromJwk,
-  decryptAccountAnchor,
-  buildDeviceAddCode,
-  DEVICE_ADD_ANCHOR_TYPE,
-  DEVICE_ADD_ACK_TYPE,
+  decryptNestPairAnchor,
+  buildNestPairCode,
+  NEST_PAIR_ANCHOR_TYPE,
+  NEST_PAIR_ACK_TYPE,
 } from './account-crypto.js';
 
-/** Druckt den Koppel-Code + die Anleitung in die Konsole. */
+/** Sammelt den öffentlichen Info-Block für den Annehmen-Dialog (wer/was/wo/wann).
+ *  Alles öffentlich, kein Geheimnis. `ts` = wann der Code erzeugt wurde. */
+function collectNodeInfo(cfg) {
+  return {
+    name: cfg.deviceName,                 // wer  — Geräte-Name (Nest (<host>))
+    kind: 'nest-storage',                 // was  — Speicher-Knoten
+    host: hostname(),                     // wo   — Server-Name
+    os: `${osType()} ${osRelease()}`.trim(),
+    ts: new Date().toISOString(),         // wann — Erzeugungs-Zeit
+  };
+}
+
+/** Druckt Code S + die Anleitung in die Konsole. */
 function printPairingCode(deviceId, code, log) {
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
-  log('  Nest-Gerät koppeln — Code in der Aregoland-App einfügen:');
+  log('  Nest-Knoten koppeln — Schritt 1 von 2');
   log('');
-  log('    Wolke → Geräte & Sicherung → „Gerät hinzufügen" → „Code einfügen"');
+  log('  Füge diesen Code in der App ein:');
+  log('    Wolke → Geräte & Sicherung → „Nest hinzufügen" → Code einfügen');
   log('');
-  log(`  Aregoland-ID dieses Geräts: ${deviceId}`);
+  log(`  Aregoland-ID dieses Knotens: ${deviceId}`);
   log('');
-  log('  Koppel-Code (eine Zeile, komplett kopieren):');
+  log('  Code S (eine Zeile, komplett kopieren):');
   log('');
   log(`  ${code}`);
   log('');
-  log('  Danach verbindet sich das Gerät von selbst. (Strg+C bricht ab.)');
+  log('  Danach zeigt die App „Ein Nest will sich verbinden" → Annehmen.');
+  log('  (Strg+C bricht ab.)');
   log('═══════════════════════════════════════════════════════════════════════');
   log('');
 }
 
 /**
- * Wartet auf den verschlüsselten Konto-Anker in der eigenen Inbox und gibt den
- * eudi_hash zurück. Bleibt verbunden, bis der Anker kommt (reconnect bei
- * Verbindungs-Abbruch) — der Besitzer hat Zeit.
+ * Wartet auf den verschlüsselten Nest-Kopplungs-Anker in der eigenen Inbox und
+ * gibt eudi_hash + erwarteten Code A zurück. Bleibt verbunden, bis der Anker kommt
+ * (reconnect bei Abbruch) — der Besitzer hat Zeit.
  */
 function waitForAnchor({ wsUrl, deviceId, privateKeyJwk, reconnectMs, log }) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     let settled = false;
     let ws = null;
 
@@ -73,19 +93,18 @@ function waitForAnchor({ wsUrl, deviceId, privateKeyJwk, reconnectMs, log }) {
       }
       ws.on('open', () => {
         try { ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${deviceId}` })); } catch {}
-        log('[nest-pairing] Warte auf Kopplung in der App …');
+        log('[nest-pairing] Warte auf das Annehmen in der App …');
       });
       ws.on('message', async (raw) => {
         if (settled) return;
         let msg;
         try { msg = JSON.parse(raw.toString()); } catch { return; }
-        if (msg.type !== DEVICE_ADD_ANCHOR_TYPE || typeof msg.sealed !== 'string') return;
+        if (msg.type !== NEST_PAIR_ANCHOR_TYPE || typeof msg.sealed !== 'string') return;
         try {
-          const eudiHash = await decryptAccountAnchor(privateKeyJwk, deviceId, msg.sealed);
+          const { eudiHash, codeA, scannerName } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
           settled = true;
           try { ws.close(); } catch {}
-          log(`[nest-pairing] Konto-Anker empfangen (von ${String(msg.from ?? '?').slice(0, 18)}…)`);
-          resolve({ eudiHash, from: typeof msg.from === 'string' ? msg.from : null });
+          resolve({ eudiHash, codeA, scannerName, from: typeof msg.from === 'string' ? msg.from : null });
         } catch (err) {
           // Fremder/kaputter Anker — ignorieren, weiter warten.
           log(`[nest-pairing] Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
@@ -96,6 +115,54 @@ function waitForAnchor({ wsUrl, deviceId, privateKeyJwk, reconnectMs, log }) {
     };
     connect();
   });
+}
+
+/** Öffnet eine interaktive Eingabe-Quelle: bevorzugt das echte Terminal (/dev/tty),
+ *  damit die Code-A-Abfrage auch dann funktioniert, wenn der Installer per
+ *  `curl … | bash` läuft (dann ist stdin die Pipe, nicht die Tastatur). Gibt null
+ *  zurück, wenn kein Terminal verfügbar ist (z.B. systemd-Dienst). */
+function openTtyInput(log) {
+  if (process.stdin.isTTY) return { input: process.stdin, close: () => {} };
+  try {
+    const fd = openSync('/dev/tty', 'r');
+    const stream = createReadStream(null, { fd });
+    return { input: stream, close: () => { try { stream.close(); } catch {} } };
+  } catch {
+    log('[nest-pairing] Kein interaktives Terminal — Code A kann nicht abgefragt werden.');
+    return null;
+  }
+}
+
+/** Fragt Code A am Terminal ab und prüft ihn gegen den erwarteten Wert. Erlaubt
+ *  ein paar Fehlversuche (Vertipper) und bricht sonst sauber ab. Vergleich
+ *  unabhängig von Groß-/Kleinschreibung und Leerzeichen. */
+async function confirmCodeA({ expected, scannerName, log }) {
+  const tty = openTtyInput(log);
+  if (!tty) return false;
+  const rl = createInterface({ input: tty.input, output: process.stdout, terminal: false });
+  const ask = (q) => new Promise((res) => rl.question(q, res));
+  const norm = (s) => String(s ?? '').trim().toUpperCase().replace(/\s+/g, '');
+
+  log('');
+  log('═══════════════════════════════════════════════════════════════════════');
+  log('  Nest-Knoten koppeln — Schritt 2 von 2');
+  if (scannerName) log(`  Anfrage von: ${scannerName}`);
+  log('  Die App zeigt jetzt einen Bestätigungs-Code (Code A).');
+  log('═══════════════════════════════════════════════════════════════════════');
+
+  let ok = false;
+  try {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const typed = await ask('  Code A aus der App hier eingeben: ');
+      if (norm(typed) === norm(expected)) { ok = true; break; }
+      log(`  Code stimmt nicht. Bitte erneut (Versuch ${attempt}/5).`);
+    }
+  } finally {
+    rl.close();
+    tty.close();
+  }
+  if (!ok) log('[nest-pairing] Kein gültiger Code A — Kopplung abgebrochen.');
+  return ok;
 }
 
 /** POST-Helfer mit JSON-Body. */
@@ -132,7 +199,7 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, de
   if (!link.ok) {
     throw new Error(`identity/link fehlgeschlagen (HTTP ${link.status}): ${link.json?.error ?? link.text}`);
   }
-  log(`[nest-pairing] Gerät verknüpft (${deviceId}).`);
+  log(`[nest-pairing] Knoten verknüpft (${deviceId}).`);
 
   // Speicher-Modus setzen — Mitgliedschaft unter dem EUDI reicht als Auth.
   const mode = await postJson(serverUrl, '/identity/cloud-device-mode', {
@@ -142,21 +209,19 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, de
     mode: 'storage',
   });
   if (!mode.ok) {
-    // Nicht fatal — die Verknüpfung steht; der Modus kann auch in der App gesetzt
-    // werden. Sichtbar melden statt still schlucken.
-    log(`[nest-pairing] Hinweis: Speicher-Modus konnte nicht automatisch gesetzt werden (HTTP ${mode.status}) — in der App „Speicher-Gerät" wählen.`);
+    log(`[nest-pairing] Hinweis: Speicher-Modus konnte nicht automatisch gesetzt werden (HTTP ${mode.status}) — in der App „Dauer-Sicherung" wählen.`);
   } else {
     log('[nest-pairing] Speicher-Modus aktiv.');
   }
 }
 
 /**
- * 582i: Schickt die Empfangs-Bestätigung an die Inbox des scannenden Geräts —
- * reiner Live-Relay (kein Puffer). Best-effort: kurz verbinden, joinen, senden,
- * schließen. Scheitert das (Netz), bleibt es bei „Noch nicht bestätigt" in der
- * App — die Kopplung selbst steht trotzdem.
+ * Schickt die Erfolgs-Bestätigung an die Inbox des koppelnden App-Geräts — reiner
+ * Live-Relay (kein Puffer). Best-effort: kurz verbinden, joinen, senden, schließen.
+ * Scheitert das, steht die Kopplung trotzdem; die App zeigt dann „noch nicht
+ * bestätigt", obwohl sie geklappt hat.
  */
-function sendAnchorAck({ wsUrl, scannerId, deviceId, log }) {
+function sendPairAck({ wsUrl, scannerId, deviceId, log }) {
   return new Promise((resolve) => {
     let done = false;
     const finish = () => { if (done) return; done = true; try { ws.close(); } catch {} resolve(); };
@@ -171,8 +236,8 @@ function sendAnchorAck({ wsUrl, scannerId, deviceId, log }) {
     ws.on('open', () => {
       try {
         ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${scannerId}` }));
-        ws.send(JSON.stringify({ type: DEVICE_ADD_ACK_TYPE, from: deviceId }));
-        log('[nest-pairing] Empfangs-Bestätigung an die App gesendet.');
+        ws.send(JSON.stringify({ type: NEST_PAIR_ACK_TYPE, from: deviceId, ok: true }));
+        log('[nest-pairing] Erfolgs-Bestätigung an die App gesendet.');
       } catch {}
       setTimeout(() => { clearTimeout(timer); finish(); }, 800);
     });
@@ -181,22 +246,27 @@ function sendAnchorAck({ wsUrl, scannerId, deviceId, log }) {
 }
 
 /**
- * Führt die komplette Terminal-Kopplung aus und persistiert die Konto-Bindung im
- * Nest-Store. Gibt das Konto-Snapshot zurück.
+ * Führt die komplette gegenseitige Terminal-Kopplung aus und persistiert die
+ * Konto-Bindung im Nest-Store. Gibt das Konto-Snapshot zurück, oder null, wenn die
+ * Bestätigung (Code A) fehlschlug/abgebrochen wurde.
  */
 export async function runNestPairing({ cfg, identity, store, log }) {
   const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
 
-  const code = buildDeviceAddCode(deviceId, identity.publicKeyJwk);
+  const code = buildNestPairCode(deviceId, identity.publicKeyJwk, collectNodeInfo(cfg));
   printPairingCode(deviceId, code, log);
 
-  const { eudiHash, from } = await waitForAnchor({
+  const { eudiHash, codeA, scannerName, from } = await waitForAnchor({
     wsUrl: cfg.wsUrl,
     deviceId,
     privateKeyJwk: identity.privateKeyJwk,
     reconnectMs: cfg.pairingPollMs,
     log,
   });
+
+  // Gegenseitiger Beweis: Code A am Terminal verlangen, BEVOR verknüpft wird.
+  const confirmed = await confirmCodeA({ expected: codeA, scannerName, log });
+  if (!confirmed) return null;
 
   await linkAsStorageDevice({
     serverUrl: cfg.serverUrl,
@@ -207,11 +277,10 @@ export async function runNestPairing({ cfg, identity, store, log }) {
     log,
   });
 
-  // 582i: dem scannenden Gerät bestätigen, dass der Anker ankam und die Kopplung
-  // vollzogen ist — sonst zeigt es nach 20 s „Noch nicht bestätigt", obwohl es
-  // geklappt hat. Reiner Live-Relay an dessen Inbox (Server speichert nichts).
+  // Der App bestätigen, dass die Kopplung vollzogen ist (sonst „noch nicht
+  // bestätigt"). Reiner Live-Relay an deren Inbox (Server speichert nichts).
   if (from) {
-    await sendAnchorAck({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, log });
+    await sendPairAck({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, log });
   }
 
   const account = {
@@ -222,6 +291,6 @@ export async function runNestPairing({ cfg, identity, store, log }) {
     linkedAt: new Date().toISOString(),
   };
   store.saveAccount(account);
-  log(`[nest-pairing] Kopplung abgeschlossen — dieses Gerät ist jetzt ein Speicher-Gerät des Kontos.`);
+  log('[nest-pairing] Kopplung abgeschlossen — dieser Knoten ist jetzt ein Speicher-Gerät des Kontos.');
   return account;
 }

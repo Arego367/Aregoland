@@ -204,3 +204,87 @@ export function buildDeviceAddCode(deviceId, publicKeyJwk) {
   const raw = rawPointFromJwk(publicKeyJwk);
   return `${DEVICE_ADD_CODE_SCHEME}:${deviceId}:${Buffer.from(raw).toString('base64url')}`;
 }
+
+// ── Gegenseitige Nest-Kopplung (Aufgabe 598b) ────────────────────────────────
+// Der Knoten-Installer koppelt mit GEGENSEITIGEM Beweis: ein Code in jede
+// Richtung, damit kein Mitleser sich dazwischenschiebt.
+//  - Code S (Server→App): `AG1n:<deviceId>:<rohPunkt-b64url>:<info-b64url>` — wie
+//    der Geräte-Code, ABER mit angehängtem Info-Block (Name/Host/OS/Zeit), damit
+//    die App im „Ein Nest will sich verbinden"-Dialog wer/was/wo/wann zeigen kann.
+//    Eigenes Typ-Zeichen `n`, damit der Geräte-Pfad (`AG1d`) nicht angetriggert
+//    wird — der Nest-Code wird nie als QR gescannt, nur im Terminal angezeigt und
+//    in die App eingefügt.
+//  - Code A (App→Server): ein kurzer Bestätigungs-Code, den die App nach dem
+//    Annehmen erzeugt, anzeigt UND verschlüsselt im Anker mitschickt. Der Knoten
+//    verlangt ihn am Terminal und verknüpft nur bei Übereinstimmung.
+export const NEST_PAIR_CODE_SCHEME = 'AG1n';
+// Inbox-Relay-Nachrichtentyp für den verschlüsselten Nest-Kopplungs-Anker
+// (eudi_hash + code_a) — getrennt vom Geräte-Anker (device_add_anchor), weil hier
+// der gegenseitige Code dranhängt (Anker-Version 2).
+export const NEST_PAIR_ANCHOR_TYPE = 'nest_pair_anchor';
+// Empfangs-/Erfolgs-Bestätigung des Knotens an das koppelnde App-Gerät.
+export const NEST_PAIR_ACK_TYPE = 'nest_pair_anchor_ack';
+const NEST_ANCHOR_VERSION = 2;
+
+/** Baut Code S inkl. Info-Block für den Annehmen-Dialog der App.
+ *  `info` ist ein schlankes Objekt `{ name, host, os, ts }` (alles öffentlich,
+ *  kein Geheimnis) — base64url-kodiert, damit es eine Doppelpunkt-freie Zeile bleibt. */
+export function buildNestPairCode(deviceId, publicKeyJwk, info) {
+  const raw = rawPointFromJwk(publicKeyJwk);
+  const body = `${deviceId}:${Buffer.from(raw).toString('base64url')}`;
+  const infoB64 = Buffer.from(JSON.stringify(info ?? {}), 'utf8').toString('base64url');
+  return `${NEST_PAIR_CODE_SCHEME}:${body}:${infoB64}`;
+}
+
+/**
+ * Entschlüsselt den Nest-Kopplungs-Anker (Version 2): gibt eudi_hash UND den
+ * erwarteten Bestätigungs-Code (code_a) zurück, plus optional den Namen des
+ * koppelnden Geräts. Wirft bei kaputtem/fremdem Anker.
+ */
+export async function decryptNestPairAnchor(myPrivateKeyJwk, myDeviceId, sealed) {
+  if (typeof sealed !== 'string' || !sealed.startsWith(NAME_PREFIX_PW1)) {
+    throw new Error('account_crypto_bad_anchor');
+  }
+  const buf = b64ToBytes(sealed.slice(NAME_PREFIX_PW1.length));
+  const plainBytes = await decryptPwcv1(myPrivateKeyJwk, myDeviceId, buf);
+  let obj;
+  try {
+    obj = JSON.parse(new TextDecoder().decode(plainBytes));
+  } catch {
+    throw new Error('account_crypto_bad_anchor');
+  }
+  if (
+    !obj || obj.v !== NEST_ANCHOR_VERSION ||
+    typeof obj.eudi_hash !== 'string' || !obj.eudi_hash ||
+    typeof obj.code_a !== 'string' || !obj.code_a
+  ) {
+    throw new Error('account_crypto_bad_anchor');
+  }
+  return {
+    eudiHash: obj.eudi_hash,
+    codeA: String(obj.code_a),
+    scannerName: typeof obj.name === 'string' ? obj.name : null,
+  };
+}
+
+// ── Test-Helfer: Nest-Anker-Sender (spiegelt sendNestPairAnchor der App) ───────
+// NUR für den Round-Trip-Test (Node). Der Knoten entschlüsselt nur.
+export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientPublicKeyJwk, eudiHash, codeA, name) {
+  const { kty, crv, x, y } = recipientPublicKeyJwk ?? {};
+  if (kty !== 'EC' || crv !== 'P-256' || !x || !y) throw new Error('account_crypto_recipient_key_not_p256');
+  const recipientPub = await subtle.importKey('jwk', { kty, crv, x, y, ext: true }, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const ephemeral = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const sharedBits = await subtle.deriveBits({ name: 'ECDH', public: recipientPub }, ephemeral.privateKey, 256);
+  const aesKey = await deriveAesKey(sharedBits, recipientDeviceId);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(PWC_IV_BYTES));
+  const plaintext = new TextEncoder().encode(JSON.stringify({ v: NEST_ANCHOR_VERSION, eudi_hash: eudiHash, code_a: codeA, name: name ?? null }));
+  const ciphertext = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext));
+  const ephemeralPubRaw = new Uint8Array(await subtle.exportKey('raw', ephemeral.publicKey));
+  const out = new Uint8Array(PWC_HEADER_LEN + ciphertext.length);
+  let offset = 0;
+  out.set(PWC_MAGIC, offset); offset += PWC_MAGIC.length;
+  out.set(ephemeralPubRaw, offset); offset += PWC_EPHEMERAL_PK_BYTES;
+  out.set(iv, offset); offset += PWC_IV_BYTES;
+  out.set(ciphertext, offset);
+  return NAME_PREFIX_PW1 + Buffer.from(out).toString('base64');
+}

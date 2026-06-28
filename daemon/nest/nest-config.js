@@ -37,6 +37,11 @@ export function loadNestConfig() {
   // er den always-on-Dienst (systemd) startet, der die eigentliche Kopplung
   // durchführt. Kein Store-Zugriff, kein Netz.
   const printCodeOnly = ['1', 'true', 'yes'].includes(String(process.env.NEST_PRINT_CODE ?? '').toLowerCase());
+  // Pair-Interactive (598b): die gegenseitige Terminal-Kopplung im Vordergrund
+  // durchführen (Code S drucken, Anker abwarten, Code A am Terminal verlangen) und
+  // dann beenden — der Installer ruft das interaktiv auf, der always-on-Dienst
+  // (systemd) startet danach den schon gekoppelten Knoten.
+  const pairInteractive = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_INTERACTIVE ?? '').toLowerCase());
 
   // Byte-Backend: eigene Platte (fs, Default) oder S3 als knoten-internes Ziel.
   const backend = (process.env.NEST_STORAGE_BACKEND ?? 'fs').toLowerCase() === 's3' ? 's3' : 'fs';
@@ -63,7 +68,7 @@ export function loadNestConfig() {
   const byteMaxBytes = Math.max(1, Number(process.env.NEST_BYTE_MAX_BYTES ?? 2 * 1024 * 1024 * 1024));
 
   return {
-    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly,
+    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly, pairInteractive,
     backend, s3, storageLimitRaw, storageLimitBytes,
     bytePort, byteHost, byteMaxBytes,
   };

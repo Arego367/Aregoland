@@ -639,6 +639,17 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 598b: Erfolgs-Bestätigung des Nest-Knotens — er hat Code A geprüft und
+        // sich verknüpft. Reines Durchreichen per CustomEvent an die „Nest
+        // hinzufügen"-Karte (AddNestCard), die damit echten Erfolg statt nur
+        // „abgeschickt" anzeigt.
+        if (msg.type === 'nest_pair_anchor_ack') {
+          window.dispatchEvent(new CustomEvent('aregoland-nest-pair-ack', {
+            detail: { from: typeof msg.from === 'string' ? msg.from : null },
+          }));
+          return;
+        }
+
         // 1175c: Sender-Key-Share von einem anderen Raum-Mitglied empfangen.
         // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
         // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.

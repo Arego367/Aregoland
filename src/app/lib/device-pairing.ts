@@ -77,7 +77,7 @@ export interface DeviceAddQr {
  * und Gruppen-Bindestriche). Spiegelt die Server-Logik (`deviceIdHex`), damit die
  * Selbst-Zertifizierung clientseitig dieselbe Gleichheit prüft.
  */
-function deviceIdHex(id: string): string | null {
+export function deviceIdHex(id: string): string | null {
   if (typeof id !== "string") return null;
   const hex = id.replace(/^AC-/i, "").replace(/-/g, "").toLowerCase();
   return hex.length > 0 && /^[0-9a-f]+$/.test(hex) ? hex : null;
@@ -88,7 +88,7 @@ function deviceIdHex(id: string): string | null {
  * (24 Hex, exakte Gleichheit) — spiegelt `deviceIdSelfCertifies` des Servers.
  * Damit kann kein fremder Schlüssel zu einer behaupteten ID untergeschoben werden.
  */
-function deviceIdSelfCertifies(derivedFullId: string, claimedId: string): boolean {
+export function deviceIdSelfCertifies(derivedFullId: string, claimedId: string): boolean {
   const derived = deviceIdHex(derivedFullId);
   const claimed = deviceIdHex(claimedId);
   if (!derived || !claimed) return false;
@@ -98,13 +98,13 @@ function deviceIdSelfCertifies(derivedFullId: string, claimedId: string): boolea
 
 /** base64url (ohne Padding) ↔ rohe Bytes — kein `+`/`/`/`=`, damit der Code als
  *  eine Zeile sauber in QR (Byte-Modus) UND in das Einfüge-Feld passt. */
-function bytesToBase64Url(bytes: Uint8Array): string {
+export function bytesToBase64Url(bytes: Uint8Array): string {
   let bin = "";
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-function base64UrlToBytes(b64url: string): Uint8Array {
+export function base64UrlToBytes(b64url: string): Uint8Array {
   const pad = (4 - (b64url.length % 4)) % 4;
   const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(pad);
   const bin = atob(b64);
@@ -135,7 +135,7 @@ function rawPointFromJwk(jwk: JsonWebKey): Uint8Array {
 }
 
 /** Roher EC-Punkt (65 Byte) → Public-JWK. null, wenn die Länge/Form nicht stimmt. */
-function jwkFromRawPoint(raw: Uint8Array): JsonWebKey | null {
+export function jwkFromRawPoint(raw: Uint8Array): JsonWebKey | null {
   if (raw.length !== 65 || raw[0] !== 0x04) return null;
   return {
     kty: "EC",

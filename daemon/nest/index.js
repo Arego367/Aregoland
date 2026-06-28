@@ -94,6 +94,24 @@ async function main() {
     return;
   }
 
+  // Pair-Interactive (598b): die gegenseitige Kopplung im Vordergrund durchführen
+  // (Installer ruft das interaktiv auf). Code S drucken, Anker abwarten, Code A am
+  // Terminal verlangen, als Speicher-Gerät verknüpfen — dann beenden. Der always-on-
+  // Dienst (systemd) startet danach den bereits gekoppelten Knoten.
+  if (cfg.pairInteractive) {
+    const identity = await loadOrCreateIdentity(cfg.dataDir);
+    const store = openNestStore(cfg.dataDir);
+    if (store.loadAccount()) {
+      log('[nest] Schon gekoppelt — nichts zu tun.');
+      store.close();
+      return;
+    }
+    const account = await runNestPairing({ cfg, identity, store, log });
+    store.close();
+    if (!account) process.exitCode = 1; // Code A fehlgeschlagen/abgebrochen
+    return;
+  }
+
   log(`[nest] Start — server=${cfg.serverUrl}, data=${cfg.dataDir}, backend=${cfg.backend}`);
 
   const identity = await loadOrCreateIdentity(cfg.dataDir);
@@ -101,11 +119,17 @@ async function main() {
 
   let account = store.loadAccount();
   if (!account) {
-    log('[nest] Noch nicht gekoppelt — Terminal-Kopplung startet …');
-    account = await runNestPairing({ cfg, identity, store, log });
-  } else {
-    log(`[nest] Gekoppelt als ${account.deviceId} (Speicher-Modus, seit ${account.linkedAt}).`);
+    // Der Dienst koppelt NICHT selbst — die gegenseitige Kopplung braucht das
+    // Terminal (Code A). Nicht crashen (sonst Restart-Schleife): Hinweis loggen und
+    // im Leerlauf bleiben, bis im Terminal gekoppelt wurde.
+    log('[nest] Noch nicht gekoppelt. Im Terminal koppeln:  aregoland-nest-pair');
+    const idle = setInterval(() => {}, 60 * 1000);
+    const stopIdle = (signal) => { log(`[nest] ${signal} — Shutdown`); clearInterval(idle); store.close(); setTimeout(() => process.exit(0), 100); };
+    process.on('SIGINT', () => stopIdle('SIGINT'));
+    process.on('SIGTERM', () => stopIdle('SIGTERM'));
+    return;
   }
+  log(`[nest] Gekoppelt als ${account.deviceId} (Speicher-Modus, seit ${account.linkedAt}).`);
 
   // App-Einstellungen (588b): Name + Speicher-Limit kommen aus der App über den
   // gekoppelten Kanal und liegen persistent im Store — NICHT mehr beim Install.

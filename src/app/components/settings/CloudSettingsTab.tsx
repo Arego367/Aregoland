@@ -19,6 +19,7 @@ import {
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import DataDeletionSection from "./DataDeletionSection";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
+import AddNestCard from "./AddNestCard";
 import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
 import { downloadGdprExportFull } from "@/app/lib/gdpr-export";
@@ -164,6 +165,10 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
           {/* Gerät per QR hinzufügen (578: aus der Nest-Seite hierher verschoben). */}
           <AddDeviceByQrCard t={t} />
+
+          {/* Nest (eigener Server-Knoten) hinzufügen — gegenseitiger Beweis
+              Code S ↔ Code A (598b). */}
+          <AddNestCard t={t} />
 
           <CloudStatsSection t={t} deviceId={identity?.deviceId ?? null} />
 

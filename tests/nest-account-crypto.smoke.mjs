@@ -8,6 +8,10 @@ import {
   deriveDeviceIdFromJwk,
   decryptAccountAnchor,
   encryptAccountAnchorForTest,
+  buildNestPairCode,
+  decryptNestPairAnchor,
+  encryptNestPairAnchorForTest,
+  NEST_PAIR_CODE_SCHEME,
 } from '../daemon/nest/account-crypto.js';
 
 const subtle = globalThis.crypto.subtle;
@@ -49,6 +53,28 @@ async function main() {
     'fremde Empfänger-ID darf nicht entschlüsseln'
   );
   console.log('  ok  Falsche Empfänger-ID wird abgewiesen');
+
+  // (4) Gegenseitige Kopplung (598b): Code S Format + Anker-v2-Round-Trip mit code_a.
+  const info = { name: 'Nest (test)', kind: 'nest-storage', host: 'test', os: 'Linux 6', ts: new Date().toISOString() };
+  const codeS = buildNestPairCode(deviceId, pub, info);
+  assert.ok(codeS.startsWith(`${NEST_PAIR_CODE_SCHEME}:${deviceId}:`), 'Code S trägt AG1n + deviceId');
+  assert.strictEqual(codeS.split(':').length, 4, 'Code S = AG1n:<id>:<key>:<info>');
+  console.log('  ok  Code S Format:', codeS.slice(0, 24) + '…');
+
+  const codeA = 'K7P2QX';
+  const sealed2 = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon');
+  const rec2 = await decryptNestPairAnchor(privateKeyJwk, deviceId, sealed2);
+  assert.strictEqual(rec2.eudiHash, eudiHash, 'eudi_hash (v2) wiederhergestellt');
+  assert.strictEqual(rec2.codeA, codeA, 'code_a wiederhergestellt');
+  assert.strictEqual(rec2.scannerName, 'Telefon', 'scannerName wiederhergestellt');
+  console.log('  ok  Nest-Anker-Round-Trip (v2): eudi_hash + code_a wiederhergestellt');
+
+  // (5) v1-Anker (ohne code_a) darf NICHT als Nest-Anker durchgehen.
+  await assert.rejects(
+    () => decryptNestPairAnchor(privateKeyJwk, deviceId, sealed),
+    'v1-Anker ohne code_a wird abgewiesen'
+  );
+  console.log('  ok  v1-Anker (ohne code_a) wird als Nest-Anker abgewiesen');
 
   console.log('nest-account-crypto: alle Checks ok');
 }

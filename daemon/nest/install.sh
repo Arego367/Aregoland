@@ -2,20 +2,26 @@
 # Aregoland-Nest-Gerät — Ein-Befehl-Installer (Aufgabe 588a).
 #
 # Richtet auf einem frischen Linux-Server das persönliche Nest-Speicher-Gerät
-# komplett ein — OHNE Quellcode zu klonen, OHNE Forgejo-Login, OHNE eine einzige
-# interaktive Frage. Das fertige Nest-Programm wird als öffentliches Bundle
-# geladen (kein privates Repo).
+# komplett ein — OHNE Quellcode zu klonen, OHNE Forgejo-Login. Das fertige
+# Nest-Programm wird als öffentliches Bundle geladen (kein privates Repo).
 #
-#   curl -fsSL https://aregoland.eu/nest/install | bash
+#   curl -fsSL https://aregoland.eu/nest/install | sudo bash
 #
-# Alle Vorgaben sind fest eingebacken statt abgefragt:
+# Alle technischen Vorgaben sind fest eingebacken statt abgefragt:
 #   * Server-Adresse: der eine Aregoland-Server (app.aregoland.eu).
 #   * Speicher: die lokale Platte (automatisch). Kein Limit/Pfad/Backend beim
 #     Install — Speicher-Limit und Geräte-Name stellt man später in der App ein
 #     (Wolke → Geräte & Sicherung). S3 ist NICHT mehr Teil des Standard-Wegs.
 #
-# Am Ende zeigt der Installer NUR den Koppel-Code (eine Zeile) — den fügt man in
-# der App ein (Wolke → Geräte & Sicherung → „Gerät hinzufügen" → „Code einfügen").
+# Am Ende KOPPELT der Installer interaktiv mit gegenseitigem Beweis (598b):
+#   1. Er zeigt CODE S (eine Zeile) — den fügt man in der App ein
+#      (Wolke → Geräte & Sicherung → „Nest hinzufügen").
+#   2. Die App zeigt „Ein Nest will sich verbinden" → Annehmen → zeigt CODE A.
+#   3. Code A tippt man hier im Terminal ein. Erst dann gehört der Knoten zum Konto.
+# Danach läuft der Knoten als Dauer-Dienst (systemd) von selbst weiter.
+#
+# Geht das Terminal verloren oder bricht die Kopplung ab: später erneut koppeln mit
+#   sudo aregoland-nest-pair
 #
 # Eigenbau: reine Shell + systemd + Node — kein Fremd-Installer. Node ist die
 # Laufzeit-Plattform (keine Wahl-Abhängigkeit); die zwei Laufzeit-Bibliotheken
@@ -147,26 +153,52 @@ chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
 chmod 600 "$ENV_FILE"
 chown "$NEST_USER":"$NEST_USER" "$ENV_FILE"
 
-# ── 7. systemd-Dienst installieren ───────────────────────────────────────────
+# ── 7. systemd-Dienst installieren (noch NICHT starten) ──────────────────────
 sed -e "s#__APPDIR__#$APPDIR#g" -e "s#__DATADIR__#$DATADIR#g" \
   "$APPDIR/nest/aregoland-nest.service" > "/etc/systemd/system/$SERVICE_NAME.service"
 systemctl daemon-reload
 
-# ── 8. Identität erzeugen + Koppel-Code ermitteln (ohne zu warten) ───────────
-# Der Dienst übernimmt danach die eigentliche Kopplung (lauscht auf den in der
-# App eingefügten Anker). Code als root erzeugen, dann DATADIR wieder dem Dienst-
-# Nutzer übergeben.
+# ── 8. Helfer-Befehl zum (erneuten) Koppeln installieren ─────────────────────
+# Falls das Terminal beim Install verloren geht oder die Kopplung abbricht, kann
+# der Besitzer jederzeit `sudo aregoland-nest-pair` aus einem echten Terminal
+# aufrufen — derselbe gegenseitige Ablauf (Code S → App, Code A → Terminal).
+cat > /usr/local/bin/aregoland-nest-pair <<PAIR
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ \$EUID -ne 0 ]]; then echo "Bitte als root:  sudo aregoland-nest-pair" >&2; exit 1; fi
+systemctl stop "$SERVICE_NAME" 2>/dev/null || true
 set -a; . "$ENV_FILE"; set +a
-PAIR_CODE="$( NEST_PRINT_CODE=1 node "$APPDIR/nest/index.js" )"
+NEST_PAIR_INTERACTIVE=1 node "$APPDIR/nest/index.js"
+chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
+systemctl start "$SERVICE_NAME"
+PAIR
+chmod 755 /usr/local/bin/aregoland-nest-pair
+
+# ── 9. Gegenseitige Kopplung im Vordergrund (Code S → App, Code A → Terminal) ─
+# Als root koppeln (Identität + nest.db entstehen als root), danach DATADIR wieder
+# dem Dienst-Nutzer übergeben. Bei `curl … | bash` ist stdin die Pipe — der Knoten
+# liest Code A selbst von /dev/tty (account-pairing.js). Ohne echtes Terminal
+# (headless) wird die Kopplung übersprungen; sie holt man dann mit aregoland-nest-pair nach.
+set -a; . "$ENV_FILE"; set +a
+PAIRED=0
+if [[ -e /dev/tty ]]; then
+  if NEST_PAIR_INTERACTIVE=1 node "$APPDIR/nest/index.js" </dev/tty; then
+    PAIRED=1
+  else
+    say "Kopplung nicht abgeschlossen — später erneut:  sudo aregoland-nest-pair"
+  fi
+else
+  say "Kein interaktives Terminal erkannt — Kopplung danach nachholen:  sudo aregoland-nest-pair"
+fi
 chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
 
-# ── 9. Dienst starten (er führt die Kopplung durch, sobald der Code in der App ist) ─
+# ── 10. Dauer-Dienst starten (kommt nach Neustart von selbst wieder) ─────────
 systemctl enable --now "$SERVICE_NAME" >/dev/null 2>&1
 
-# ── 10. Ergebnis: NUR der Koppel-Code (eine Zeile) ───────────────────────────
 say ""
-say "Fertig. In der App einfügen: Wolke → Geräte & Sicherung → „Gerät hinzufügen\" → „Code einfügen\""
-say "Koppel-Code:"
-echo "$PAIR_CODE"
-say ""
+if [[ "$PAIRED" -eq 1 ]]; then
+  say "Fertig — der Knoten gehört jetzt zum Konto und läuft als Dauer-Dienst."
+else
+  say "Knoten installiert und läuft. Zum Koppeln im Terminal:  sudo aregoland-nest-pair"
+fi
 say "Status:  systemctl status $SERVICE_NAME      Logs:  journalctl -u $SERVICE_NAME -f"
