@@ -1,39 +1,40 @@
 /**
- * Gegenseitige Nest-Knoten-Kopplung (Aufgabe 598b) — App-Seite.
+ * Gegenseitige Nest-Knoten-Kopplung (Aufgabe 598b, Kurzcodes 598h) — App-Seite.
  *
  * Ein Aregoland-Knoten (Server-Speicher-Gerät, `daemon/nest/`) wird mit GEGEN-
- * SEITIGEM Beweis an dieses Konto gebunden: ein Code in jede Richtung, damit kein
- * Mitleser sich dazwischenschiebt.
+ * SEITIGEM Beweis an dieses Konto gebunden: ein KURZER (6-Zeichen), tippbarer Code
+ * in jede Richtung — kein langes Key-Material, kein Copy-Paste.
  *
- *  - Code S (Server→App): `AG1n:<deviceId>:<rohPunkt-b64url>:<info-b64url>` — der
- *    Knoten zeigt ihn im Terminal, der Nutzer fügt ihn in der App ein. Der
- *    Info-Block (Name/Host/System/Zeit) speist den „Ein Nest will sich
- *    verbinden"-Dialog (wer/was/wo/wann).
+ *  - Code S (Server→App): 6 tippbare Zeichen. Der Knoten hinterlegt seine
+ *    öffentliche Identität (deviceId + Public-Key) plus den mit Code S
+ *    verschlüsselten Info-Block (Name/Host/System/Zeit) als EINMAL-Rendezvous auf
+ *    dem Signaling-Server (`/code`, 5 Min, single-use — exakt der Kontakt-Kurzcode-
+ *    Weg, nur für den Nest-Typ). Der Nutzer tippt Code S ein → die App löst ihn ein
+ *    (`redeemNestPairCode`), holt Public-Key + Infos für den „Ein Nest will sich
+ *    verbinden"-Dialog (wer/was/wo/wann — KEINE technische ID).
  *  - Code A (App→Server): die App erzeugt ihn nach dem Annehmen, ZEIGT ihn an UND
  *    schickt ihn — zusammen mit dem Konto-Anker (eudi_hash) — Ende-zu-Ende
  *    verschlüsselt gegen den Public-Key des Knotens per Inbox-Relay zu. Der Knoten
  *    verlangt Code A am Terminal und verknüpft nur bei Übereinstimmung.
  *
- * EISERNE REGELN wie beim Geräte-Pairing: (1) Server speichert nichts — der Anker
- * reist nur verschlüsselt über den reinen Inbox-Relay. (2) Eigenbau — kein neuer
- * Fremd-Code: Krypto über den vorhandenen PWCv1-Pfad (cross-owner-crypto), Codecs
- * aus device-pairing.ts wiederverwendet.
+ * EISERNE REGELN wie beim Geräte-Pairing: (1) Server speichert nichts — Code S ist
+ * ein Einmal-Rendezvous (5 Min, beim Einlösen gelöscht), der Anker reist nur
+ * verschlüsselt über den reinen Inbox-Relay. (2) Eigenbau — kein neuer Fremd-Code:
+ * Krypto über den vorhandenen PWCv1-Pfad (cross-owner-crypto) + den Kurzcode-Seal
+ * (short-code-crypto), wie beim Kontakt-Kurzcode.
  */
 
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import {
-  base64UrlToBytes,
-  jwkFromRawPoint,
-  deviceIdSelfCertifies,
-  deviceIdHex,
-} from "@/app/lib/device-pairing";
+import { decryptStringWithCode } from "@/app/lib/short-code-crypto";
+import { deviceIdSelfCertifies, deviceIdHex } from "@/app/lib/device-pairing";
 
-/** Typ-Präfix von Code S — eigenes Zeichen `n`, damit der Geräte-Pfad (`AG1d`)
- *  nicht angetriggert wird. Der Nest-Code wird nie gescannt, nur eingefügt. */
-const NEST_PAIR_CODE_PREFIX = "AG1n:";
+/** Versions-Kennung des Rendezvous-Payloads — spiegelt account-crypto.js
+ *  (NEST_RENDEZVOUS_VERSION). Eigener Wert, damit er nicht mit dem Kontakt-Payload
+ *  (`v:1`) kollidiert, obwohl beide den /code-Namensraum teilen. */
+const NEST_RENDEZVOUS_VERSION = "nest1";
 /** Anker-Version mit code_a (gegenseitiger Beweis). */
 const NEST_ANCHOR_VERSION = 2;
 
@@ -60,41 +61,70 @@ export interface NestPairInfo {
   ts?: string;
 }
 
-/**
- * Parst Code S und prüft die Selbst-Zertifizierung (deviceId == Fingerabdruck des
- * publicKey). Gibt die geprüfte Identität + Infos zurück oder null bei
- * ungültigem/fremdem Code.
- */
-export async function parseNestPairCode(scanned: string): Promise<NestPairInfo | null> {
-  const s = scanned.trim();
-  if (!s.startsWith(NEST_PAIR_CODE_PREFIX)) return null;
-  const parts = s.slice(NEST_PAIR_CODE_PREFIX.length).split(":");
-  if (parts.length < 2) return null;
-  const [deviceId, keyB64, infoB64] = parts;
-  if (!deviceId || !keyB64) return null;
+/** Form-Test für Code S (6 Zeichen aus dem Terminal-Alphabet, ohne 0/O/1/I). */
+export function isNestShortCode(raw: string): boolean {
+  return /^[A-Z2-9]{6}$/.test(raw.trim().toUpperCase().replace(/\s/g, ""));
+}
 
-  let publicKeyJwk: JsonWebKey | null;
+/**
+ * Löst Code S beim Signaling-Server ein (`GET /code/:code`, single-use): holt die
+ * öffentliche Identität (deviceId + Public-Key) aus dem server-sichtbaren Payload,
+ * prüft die Selbst-Zertifizierung (deviceId == Fingerabdruck des publicKey) und
+ * entschlüsselt den Info-Block mit Code S. Gibt die geprüfte Identität + Infos
+ * zurück oder null bei unbekanntem/abgelaufenem/fremdem Code.
+ */
+export async function redeemNestPairCode(code: string): Promise<NestPairInfo | null> {
+  const normalized = code.trim().toUpperCase().replace(/\s/g, "");
+  if (!isNestShortCode(normalized)) return null;
+
+  let res: Response;
   try {
-    publicKeyJwk = jwkFromRawPoint(base64UrlToBytes(keyB64));
+    res = await fetch(`/code/${normalized}`);
   } catch {
     return null;
   }
-  if (!publicKeyJwk) return null;
+  if (res.status === 404) return null;
+  if (!res.ok) return null;
+
+  let payload: unknown;
+  let sealed: unknown;
+  try {
+    ({ payload, sealed } = await res.json());
+  } catch {
+    return null;
+  }
+
+  // Server-sichtbaren Payload (base64-JSON) dekodieren: nur deviceId + Public-Key.
+  let obj: { v?: unknown; deviceId?: unknown; publicKeyJwk?: unknown };
+  try {
+    const bin = atob(String(payload).trim());
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    obj = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+  if (obj?.v !== NEST_RENDEZVOUS_VERSION || typeof obj.deviceId !== "string" || !obj.publicKeyJwk) {
+    return null; // fremder/falscher Code (z.B. ein Kontakt-Kurzcode) — nicht für den Nest-Pfad
+  }
+  const deviceId = obj.deviceId;
+  const publicKeyJwk = obj.publicKeyJwk as JsonWebKey;
 
   let derived: string;
   try {
     // importKey (in deriveDeviceIdFromJwk) validiert zugleich, dass der Punkt auf
-    // der P-256-Kurve liegt — ein gefälschter Punkt wirft hier.
+    // der P-256-Kurve liegt — ein gefälschter Schlüssel wirft hier.
     derived = await deriveDeviceIdFromJwk(publicKeyJwk);
   } catch {
     return null;
   }
   if (!deviceIdSelfCertifies(derived, deviceId)) return null;
 
+  // Info-Block (Name/Host/System/Zeit) aus dem mit Code S abgeleiteten Schlüssel
+  // entsiegeln — der Server sah ihn nie im Klartext.
   let info: Record<string, unknown> = {};
-  if (infoB64) {
+  if (typeof sealed === "string" && sealed) {
     try {
-      info = JSON.parse(new TextDecoder().decode(base64UrlToBytes(infoB64))) as Record<string, unknown>;
+      info = JSON.parse(await decryptStringWithCode(normalized, sealed)) as Record<string, unknown>;
     } catch {
       info = {};
     }

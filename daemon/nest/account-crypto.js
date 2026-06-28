@@ -205,19 +205,29 @@ export function buildDeviceAddCode(deviceId, publicKeyJwk) {
   return `${DEVICE_ADD_CODE_SCHEME}:${deviceId}:${Buffer.from(raw).toString('base64url')}`;
 }
 
-// ── Gegenseitige Nest-Kopplung (Aufgabe 598b) ────────────────────────────────
-// Der Knoten-Installer koppelt mit GEGENSEITIGEM Beweis: ein Code in jede
-// Richtung, damit kein Mitleser sich dazwischenschiebt.
-//  - Code S (Server→App): `AG1n:<deviceId>:<rohPunkt-b64url>:<info-b64url>` — wie
-//    der Geräte-Code, ABER mit angehängtem Info-Block (Name/Host/OS/Zeit), damit
-//    die App im „Ein Nest will sich verbinden"-Dialog wer/was/wo/wann zeigen kann.
-//    Eigenes Typ-Zeichen `n`, damit der Geräte-Pfad (`AG1d`) nicht angetriggert
-//    wird — der Nest-Code wird nie als QR gescannt, nur im Terminal angezeigt und
-//    in die App eingefügt.
-//  - Code A (App→Server): ein kurzer Bestätigungs-Code, den die App nach dem
+// ── Gegenseitige Nest-Kopplung (Aufgabe 598b, Kurzcodes 598h) ─────────────────
+// Der Knoten-Installer koppelt mit GEGENSEITIGEM Beweis: ein KURZER (6-Zeichen)
+// Code in jede Richtung, damit kein Mitleser sich dazwischenschiebt UND beide
+// Codes am Terminal/Handy tippbar bleiben (kein Copy-Paste, keine Aregoland-
+// Installation auf dem Server-PC).
+//
+//  - Code S (Server→App): 6 tippbare Zeichen. Der Knoten hinterlegt seine
+//    öffentliche Identität (deviceId + Public-Key) UND einen mit Code S
+//    verschlüsselten Info-Block (Name/Host/OS/Zeit) als EINMAL-Rendezvous auf dem
+//    Signaling-Server (`/code`, 5 Min, single-use) — exakt wie der Kontakt-
+//    Kurzcode (share.ts), nur für den Nest-Typ. Der Server sieht nur Public-Key +
+//    Ciphertext, speichert nichts dauerhaft. Der Nutzer tippt Code S in der App
+//    ein → die App löst ihn ein, holt Public-Key + Infos.
+//  - Code A (App→Server): ein 6-Zeichen-Bestätigungs-Code, den die App nach dem
 //    Annehmen erzeugt, anzeigt UND verschlüsselt im Anker mitschickt. Der Knoten
 //    verlangt ihn am Terminal und verknüpft nur bei Übereinstimmung.
-export const NEST_PAIR_CODE_SCHEME = 'AG1n';
+//
+// Sicherheit = gegenseitiger Kurzcode + enges Zeitfenster (SAS-Prinzip): wer nur
+// Code S sieht, kann nicht koppeln — ihm fehlt der Terminal-Zugang für Code A.
+// KEINE sichtbare Aregoland-ID mehr: die deviceId ist rein interne Geräte-
+// Identität (Inbox-Routing + Selbst-Zertifizierung), wird im Terminal/Dialog NICHT
+// gezeigt.
+
 // Inbox-Relay-Nachrichtentyp für den verschlüsselten Nest-Kopplungs-Anker
 // (eudi_hash + code_a) — getrennt vom Geräte-Anker (device_add_anchor), weil hier
 // der gegenseitige Code dranhängt (Anker-Version 2).
@@ -226,14 +236,64 @@ export const NEST_PAIR_ANCHOR_TYPE = 'nest_pair_anchor';
 export const NEST_PAIR_ACK_TYPE = 'nest_pair_anchor_ack';
 const NEST_ANCHOR_VERSION = 2;
 
-/** Baut Code S inkl. Info-Block für den Annehmen-Dialog der App.
- *  `info` ist ein schlankes Objekt `{ name, host, os, ts }` (alles öffentlich,
- *  kein Geheimnis) — base64url-kodiert, damit es eine Doppelpunkt-freie Zeile bleibt. */
-export function buildNestPairCode(deviceId, publicKeyJwk, info) {
-  const raw = rawPointFromJwk(publicKeyJwk);
-  const body = `${deviceId}:${Buffer.from(raw).toString('base64url')}`;
-  const infoB64 = Buffer.from(JSON.stringify(info ?? {}), 'utf8').toString('base64url');
-  return `${NEST_PAIR_CODE_SCHEME}:${body}:${infoB64}`;
+// Versions-Kennung des Rendezvous-Payloads (server-sichtbar, base64-JSON). Eigener
+// Wert, damit er nicht mit dem Kontakt-Payload (`v:1`) kollidiert, obwohl beide den
+// /code-Namensraum teilen.
+export const NEST_RENDEZVOUS_VERSION = 'nest1';
+
+// 6-Zeichen-Alphabet ohne verwechselbare 0/O/1/I — identisch zu Kontakt-Code
+// (share.ts) und Code A (nest-pairing.ts), damit am Terminal/Handy nichts vertippt.
+const NEST_SHORT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Erzeugt einen zufälligen, gut tippbaren 6-Zeichen-Kurzcode (Code S). */
+export function generateNestShortCode(len = 6) {
+  const buf = globalThis.crypto.getRandomValues(new Uint8Array(len));
+  let out = '';
+  for (let i = 0; i < len; i++) out += NEST_SHORT_CODE_ALPHABET[buf[i] % NEST_SHORT_CODE_ALPHABET.length];
+  return out;
+}
+
+/** Server-sichtbarer Rendezvous-Payload (base64-JSON): nur die öffentliche
+ *  Identität (deviceId + Public-Key, beides nicht geheim). Der Info-Block reist
+ *  daneben verschlüsselt (sealInfoWithCode). */
+export function buildNestRendezvousPayload(deviceId, publicKeyJwk) {
+  const { kty, crv, x, y } = publicKeyJwk ?? {};
+  const obj = { v: NEST_RENDEZVOUS_VERSION, deviceId, publicKeyJwk: { kty, crv, x, y } };
+  return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
+}
+
+// ── Info-Block-Verschlüsselung mit Code S (spiegelt short-code-crypto.ts) ──────
+// Der Info-Block (Name/Host/OS/Zeit) soll der Server NICHT im Klartext sehen. Wie
+// beim Kontakt-Namen leiten wir aus Code S einen AES-GCM-256-Schlüssel ab
+// (PBKDF2-SHA-256) und sealen damit. Die App tippt denselben Code, leitet denselben
+// Schlüssel ab, entschlüsselt. Format `enc:sc1:` MUSS exakt short-code-crypto.ts
+// entsprechen (salt, Iterationen, IV, base64), sonst kann die App nicht öffnen.
+const SHORT_CODE_SALT = new TextEncoder().encode('aregoland/short-code/sc1');
+const SHORT_CODE_ITERATIONS = 200_000;
+const SHORT_CODE_PREFIX = 'enc:sc1:';
+const SHORT_CODE_IV_BYTES = 12;
+
+async function deriveCodeKey(code) {
+  const norm = String(code ?? '').toUpperCase().replace(/\s/g, '');
+  const baseKey = await subtle.importKey('raw', new TextEncoder().encode(norm), { name: 'PBKDF2' }, false, ['deriveKey']);
+  return subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: SHORT_CODE_SALT, iterations: SHORT_CODE_ITERATIONS },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+/** Sealed einen String mit dem aus Code S abgeleiteten Schlüssel (`enc:sc1:`-Blob). */
+export async function sealInfoWithCode(code, text) {
+  const key = await deriveCodeKey(code);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(SHORT_CODE_IV_BYTES));
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text)));
+  const out = new Uint8Array(iv.length + ct.length);
+  out.set(iv, 0);
+  out.set(ct, iv.length);
+  return SHORT_CODE_PREFIX + Buffer.from(out).toString('base64');
 }
 
 /**

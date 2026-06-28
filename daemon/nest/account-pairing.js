@@ -1,16 +1,19 @@
-// Gegenseitige Terminal-Kopplung des Nest-Knotens (Aufgabe 598b).
+// Gegenseitige Terminal-Kopplung des Nest-Knotens (Aufgabe 598b, Kurzcodes 598h).
 //
 // Der Knoten tritt einem bestehenden Konto bei — OHNE Bildschirm/Kamera, über das
-// Terminal des Besitzers (nur wer Zugriff auf den Server hat, kann koppeln). Anders
-// als die frühere Ein-Weg-Kopplung (577c) gibt es jetzt einen Code in JEDE Richtung,
-// damit kein Mitleser sich dazwischenschiebt:
+// Terminal des Besitzers (nur wer Zugriff auf den Server hat, kann koppeln). Es gibt
+// einen KURZEN (6-Zeichen), tippbaren Code in JEDE Richtung — kein langes Key-
+// Material, kein Copy-Paste, keine Aregoland-Installation auf dem Server-PC:
 //
-//  1. Der Knoten erzeugt seine Identität und druckt CODE S in die Konsole — seine
-//     öffentliche Identität (Aregoland-ID + Public-Key) plus ein Info-Block
-//     (Name/Host/OS/Zeit) für den Annehmen-Dialog der App. Kein Geheimnis.
-//  2. Der Besitzer fügt Code S in der App ein (Wolke → „Nest hinzufügen").
+//  1. Der Knoten erzeugt seine Identität und hinterlegt sie als EINMAL-Rendezvous
+//     auf dem Signaling-Server (`/code`, 5 Min, single-use — wie der Kontakt-
+//     Kurzcode): server-sichtbar nur deviceId + Public-Key, der Info-Block
+//     (Name/Host/OS/Zeit) reist mit Code S verschlüsselt. Das Terminal zeigt nur
+//     den 6-Zeichen-CODE S — KEINE Aregoland-ID (die deviceId bleibt intern).
+//  2. Der Besitzer tippt Code S in der App ein (Wolke → „Nest hinzufügen"). Die App
+//     löst den Code ein, holt Public-Key + Infos.
 //  3. Die App zeigt „Ein Nest will sich verbinden" mit den Infos → Annehmen/Ablehnen.
-//  4. Bei Annehmen erzeugt die App CODE A (kurzer Bestätigungs-Code), zeigt ihn an
+//  4. Bei Annehmen erzeugt die App CODE A (6-Zeichen-Bestätigungs-Code), zeigt ihn an
 //     UND schickt ihn — zusammen mit dem Konto-Anker (eudi_hash) — Ende-zu-Ende
 //     verschlüsselt gegen den Public-Key des Knotens per Inbox-Relay zu. Der Server
 //     sieht nur Ciphertext, puffert nichts.
@@ -18,10 +21,10 @@
 //     VERLANGT ihn am Terminal. Nur bei Übereinstimmung verknüpft er sich per
 //     /identity/link (selbst signiert) als Speicher-Gerät (cloud_device_mode='storage').
 //
-// Damit ist der Loop beidseitig vom selben Menschen bestätigt: Code S reist
-// Terminal→App (Mensch tippt ihn ein), Code A reist App→Terminal (Mensch tippt ihn
-// zurück). Wer nur Code S abgreift, kann den Knoten nicht kapern — er bräuchte
-// zusätzlich den Terminal-Zugang UND den entschlüsselbaren Anker.
+// Sicherheit = gegenseitiger Kurzcode + enges Zeitfenster (SAS-Prinzip): Code S
+// reist Terminal→App (Mensch tippt ihn ein), Code A reist App→Terminal (Mensch
+// tippt ihn zurück). Wer nur Code S abgreift, kann den Knoten nicht kapern — ihm
+// fehlt der Terminal-Zugang für Code A (und der entschlüsselbare Anker).
 //
 // EUDI-Slot: In der Testphase ist das Alter Selbstauskunft — ein echter EUDI-Bind
 // kommt später (~2027). Die Verknüpfung selbst ist schon der EUDI-Anker-Pfad.
@@ -34,7 +37,9 @@ import { importPrivateKey, signWithKey } from '../identity.js';
 import {
   deriveDeviceIdFromJwk,
   decryptNestPairAnchor,
-  buildNestPairCode,
+  generateNestShortCode,
+  buildNestRendezvousPayload,
+  sealInfoWithCode,
   NEST_PAIR_ANCHOR_TYPE,
   NEST_PAIR_ACK_TYPE,
 } from './account-crypto.js';
@@ -51,25 +56,49 @@ function collectNodeInfo(cfg) {
   };
 }
 
-/** Druckt Code S + die Anleitung in die Konsole. */
-function printPairingCode(deviceId, code, log) {
+/** Druckt den 6-Zeichen-Code S + die Anleitung in die Konsole. KEINE Aregoland-ID
+ *  mehr — der Knoten ist ein normales Gerät, seine deviceId bleibt intern. */
+function printPairingCode(code, log) {
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
   log('  Nest-Knoten koppeln — Schritt 1 von 2');
   log('');
-  log('  Füge diesen Code in der App ein:');
-  log('    Wolke → Geräte & Sicherung → „Nest hinzufügen" → Code einfügen');
+  log('  Gib diesen Code in der App ein:');
+  log('    Wolke → Geräte & Sicherung → „Nest hinzufügen" → Code eingeben');
   log('');
-  log(`  Aregoland-ID dieses Knotens: ${deviceId}`);
+  log('  Code S:');
   log('');
-  log('  Code S (eine Zeile, komplett kopieren):');
-  log('');
-  log(`  ${code}`);
+  log(`      ${code.split('').join(' ')}`);
   log('');
   log('  Danach zeigt die App „Ein Nest will sich verbinden" → Annehmen.');
+  log('  (Der Code gilt 5 Minuten. Abgelaufen? Erneut:  sudo aregoland-nest-pair)');
   log('  (Strg+C bricht ab.)');
   log('═══════════════════════════════════════════════════════════════════════');
   log('');
+}
+
+/**
+ * Hinterlegt die öffentliche Identität (deviceId + Public-Key) plus den mit Code S
+ * verschlüsselten Info-Block als EINMAL-Rendezvous auf dem Signaling-Server
+ * (`/code`, 5 Min, single-use) und gibt Code S zurück. Exakt der Kontakt-Kurzcode-
+ * Weg (share.ts), nur für den Nest-Typ. Bei (sehr seltener) Code-Kollision (409)
+ * wird ein neuer Code probiert. Der Server sieht nur Public-Key + Ciphertext.
+ */
+async function registerNestRendezvous({ serverUrl, deviceId, publicKeyJwk, info, log }) {
+  const payload = buildNestRendezvousPayload(deviceId, publicKeyJwk);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateNestShortCode();
+    const sealed = await sealInfoWithCode(code, JSON.stringify(info ?? {}));
+    const res = await postJson(serverUrl, '/code', { code, payload, sealed });
+    if (res.status === 409) continue; // Kollision → neuer Code
+    if (!res.ok) {
+      throw new Error(`Code-Hinterlegung fehlgeschlagen (HTTP ${res.status}): ${res.json?.error ?? res.text}`);
+    }
+    const returned = typeof res.json?.code === 'string' ? res.json.code : code;
+    log(`[nest-pairing] Code S hinterlegt (gültig 5 Min).`);
+    return returned;
+  }
+  throw new Error('Kurzcode konnte nicht vergeben werden (mehrfach kollidiert)');
 }
 
 /**
@@ -253,8 +282,14 @@ function sendPairAck({ wsUrl, scannerId, deviceId, log }) {
 export async function runNestPairing({ cfg, identity, store, log }) {
   const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
 
-  const code = buildNestPairCode(deviceId, identity.publicKeyJwk, collectNodeInfo(cfg));
-  printPairingCode(deviceId, code, log);
+  const code = await registerNestRendezvous({
+    serverUrl: cfg.serverUrl,
+    deviceId,
+    publicKeyJwk: identity.publicKeyJwk,
+    info: collectNodeInfo(cfg),
+    log,
+  });
+  printPairingCode(code, log);
 
   const { eudiHash, codeA, scannerName, from } = await waitForAnchor({
     wsUrl: cfg.wsUrl,

@@ -8,13 +8,32 @@ import {
   deriveDeviceIdFromJwk,
   decryptAccountAnchor,
   encryptAccountAnchorForTest,
-  buildNestPairCode,
   decryptNestPairAnchor,
   encryptNestPairAnchorForTest,
-  NEST_PAIR_CODE_SCHEME,
+  generateNestShortCode,
+  buildNestRendezvousPayload,
+  sealInfoWithCode,
+  NEST_RENDEZVOUS_VERSION,
 } from '../daemon/nest/account-crypto.js';
 
 const subtle = globalThis.crypto.subtle;
+
+// App-Spiegel von short-code-crypto.decryptStringWithCode — prüft, dass die
+// Node-Seite (sealInfoWithCode) einen Blob erzeugt, den die App (gleiche Formel)
+// öffnen kann: PBKDF2-SHA-256 200k, salt 'aregoland/short-code/sc1', AES-GCM-256,
+// `enc:sc1:` + base64(IV(12)||ct).
+async function appDecryptWithCode(code, stored) {
+  const buf = Buffer.from(stored.slice('enc:sc1:'.length), 'base64');
+  const iv = buf.subarray(0, 12);
+  const ct = buf.subarray(12);
+  const baseKey = await subtle.importKey('raw', new TextEncoder().encode(code.toUpperCase().replace(/\s/g, '')), { name: 'PBKDF2' }, false, ['deriveKey']);
+  const key = await subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('aregoland/short-code/sc1'), iterations: 200_000 },
+    baseKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt'],
+  );
+  const pt = await subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+  return new TextDecoder().decode(pt);
+}
 
 // Server-Spiegel-Formel (server.js deriveDeviceIdFromJwk) zum Gegen-Check.
 async function serverDerive(jwk) {
@@ -54,12 +73,30 @@ async function main() {
   );
   console.log('  ok  Falsche Empfänger-ID wird abgewiesen');
 
-  // (4) Gegenseitige Kopplung (598b): Code S Format + Anker-v2-Round-Trip mit code_a.
+  // (4) Kurzcode-Rendezvous (598h): Code-S-Format, Payload-Decode, Info-Seal-
+  // Round-Trip (Node sealt ↔ App entschlüsselt mit gleichem Code).
+  const codeS = generateNestShortCode();
+  assert.match(codeS, /^[A-Z2-9]{6}$/, 'Code S = 6 Zeichen aus dem Alphabet');
+  console.log('  ok  Code S Format:', codeS);
+
   const info = { name: 'Nest (test)', kind: 'nest-storage', host: 'test', os: 'Linux 6', ts: new Date().toISOString() };
-  const codeS = buildNestPairCode(deviceId, pub, info);
-  assert.ok(codeS.startsWith(`${NEST_PAIR_CODE_SCHEME}:${deviceId}:`), 'Code S trägt AG1n + deviceId');
-  assert.strictEqual(codeS.split(':').length, 4, 'Code S = AG1n:<id>:<key>:<info>');
-  console.log('  ok  Code S Format:', codeS.slice(0, 24) + '…');
+  const payloadB64 = buildNestRendezvousPayload(deviceId, pub);
+  const decoded = JSON.parse(Buffer.from(payloadB64, 'base64').toString('utf8'));
+  assert.strictEqual(decoded.v, NEST_RENDEZVOUS_VERSION, 'Payload trägt die Rendezvous-Version');
+  assert.strictEqual(decoded.deviceId, deviceId, 'Payload trägt die deviceId');
+  assert.strictEqual(await serverDerive(decoded.publicKeyJwk), deviceId, 'Payload-Public-Key zertifiziert die deviceId selbst');
+  console.log('  ok  Rendezvous-Payload: v + deviceId + selbst-zertifizierender Public-Key');
+
+  const sealed3 = await sealInfoWithCode(codeS, JSON.stringify(info));
+  assert.ok(sealed3.startsWith('enc:sc1:'), 'Info-Blob trägt das Kurzcode-Präfix');
+  const openedInfo = JSON.parse(await appDecryptWithCode(codeS, sealed3));
+  assert.strictEqual(openedInfo.host, 'test', 'App entschlüsselt den Info-Block mit Code S');
+  assert.strictEqual(openedInfo.os, 'Linux 6', 'Info-Block vollständig wiederhergestellt');
+  console.log('  ok  Info-Seal-Round-Trip: Node sealt ↔ App öffnet mit Code S');
+
+  // Falscher Code → Info-Block nicht entschlüsselbar.
+  await assert.rejects(() => appDecryptWithCode('AAAAAA', sealed3), 'falscher Code S öffnet den Info-Block nicht');
+  console.log('  ok  Falscher Code S wird abgewiesen');
 
   const codeA = 'K7P2QX';
   const sealed2 = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon');

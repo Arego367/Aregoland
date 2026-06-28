@@ -45,16 +45,30 @@ Install. Speicher-Limit und Geräte-Name stellt man **später in der App** ein
 (Wolke → Geräte & Sicherung beim Nest-Gerät). Default bis dahin: freie Platte,
 Name „Nest (\<hostname\>)".
 
-## Kopplung — gegenseitiger Beweis (Code S ↔ Code A, 598b)
+## Kopplung — gegenseitiger Beweis (Code S ↔ Code A, 598b/598h)
 
-Damit sich kein Mitleser dazwischenschiebt, gibt es einen Code in **jede**
-Richtung. Am Ende des Installs (oder jederzeit per `sudo aregoland-nest-pair`):
+Damit sich kein Mitleser dazwischenschiebt, gibt es einen **kurzen, tippbaren**
+Code in **jede** Richtung (je 6 Zeichen) — kein langes Key-Material, kein
+Copy-Paste, keine Aregoland-Installation auf dem Server-PC. Am Ende des Installs
+(oder jederzeit per `sudo aregoland-nest-pair`):
 
-1. Das Terminal zeigt **Code S** (eine Zeile). In der App:
-   > **Wolke → Geräte & Sicherung → „Nest hinzufügen"** → Code S einfügen.
+1. Das Terminal zeigt **Code S** (6 Zeichen). In der App:
+   > **Wolke → Geräte & Sicherung → „Nest hinzufügen"** → Code S eingeben.
 2. Die App zeigt **„Ein Nest will sich verbinden"** mit den Infos des Knotens
-   (Name/Host/System/Zeit) → **Annehmen / Ablehnen**.
-3. Bei Annehmen zeigt die App **Code A**. Den tippt man **im Terminal** ein.
+   (Name/Host/System/Zeit — **keine technische ID**) → **Annehmen / Ablehnen**.
+3. Bei Annehmen zeigt die App **Code A** (6 Zeichen). Den tippt man **im Terminal** ein.
+
+> Code S gilt **5 Minuten** (Einmal-Code). Abgelaufen? Einfach erneut
+> `sudo aregoland-nest-pair` — es kommt ein frischer Code.
+
+**Wie das mit „Server speichert nichts" zusammenpasst:** Code S ist ein
+**Einmal-Rendezvous** auf dem Signaling-Server (`/code`, 5 Min, beim Einlösen
+gelöscht — exakt der Kontakt-Kurzcode-Weg, nur für den Nest-Typ). Server-sichtbar
+sind dabei nur die öffentliche Geräte-Identität (deviceId + Public-Key, beides
+nicht geheim); der Info-Block (Name/Host/System/Zeit) reist **mit Code S
+verschlüsselt** (der Server sieht ihn nie im Klartext). Die deviceId ist **rein
+intern** (Inbox-Routing + Selbst-Zertifizierung) und wird **nirgends angezeigt** —
+der Knoten ist ein normales Gerät unter dem Konto, der Name kommt später aus der App.
 
 Erst bei passendem Code A verknüpft sich der Knoten. Die App verschlüsselt den
 Konto-Anker (eudi_hash) **zusammen mit Code A** Ende-zu-Ende gegen den Public-Key

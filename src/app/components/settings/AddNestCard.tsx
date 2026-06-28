@@ -1,14 +1,15 @@
 /**
- * AddNestCard — „Nest hinzufügen" (Aufgabe 598b).
+ * AddNestCard — „Nest hinzufügen" (Aufgabe 598b, Kurzcodes 598h).
  *
  * Verbindet einen eigenen Server-Knoten (daemon/nest/) mit GEGENSEITIGEM Beweis an
- * dieses Konto: ein Code in jede Richtung, damit kein Mitleser sich dazwischen-
- * schiebt.
+ * dieses Konto: ein KURZER (6-Zeichen), tippbarer Code in jede Richtung — kein
+ * langes Key-Material, kein Copy-Paste.
  *
- *  1. Der Nutzer fügt den im Server-Terminal gezeigten CODE S ein.
+ *  1. Der Nutzer tippt den im Server-Terminal gezeigten 6-Zeichen-CODE S ein. Die
+ *     App löst ihn beim Signaling-Server ein (`redeemNestPairCode`).
  *  2. Die Karte zeigt „Ein Nest will sich verbinden" mit den Knoten-Infos
- *     (wer/was/wo/wann) → Annehmen / Ablehnen.
- *  3. Bei Annehmen erzeugt die App CODE A, ZEIGT ihn an und schickt ihn —
+ *     (wer/was/wo/wann — KEINE technische ID) → Annehmen / Ablehnen.
+ *  3. Bei Annehmen erzeugt die App CODE A (6 Zeichen), ZEIGT ihn an und schickt ihn —
  *     zusammen mit dem Konto-Anker — Ende-zu-Ende verschlüsselt an den Knoten.
  *  4. Der Nutzer tippt Code A im Terminal ein; der Knoten verknüpft sich und
  *     bestätigt. Erst dann meldet die Karte Erfolg.
@@ -17,7 +18,7 @@
 import { useState, useCallback } from "react";
 import { Check, Loader2, Server, Terminal } from "lucide-react";
 import {
-  parseNestPairCode,
+  redeemNestPairCode,
   generateCodeA,
   sendNestPairAnchor,
   waitForNestPairAck,
@@ -38,7 +39,7 @@ import i18n from "@/i18n/i18n";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
-type State = 'idle' | 'paste' | 'codeA' | 'sent' | 'unconfirmed' | 'error';
+type State = 'idle' | 'enter' | 'codeA' | 'sent' | 'unconfirmed' | 'error';
 
 const ACK_TIMEOUT_MS = 180000; // 3 min — der Nutzer wechselt zum Terminal und tippt Code A
 
@@ -47,7 +48,8 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   // Aktion — nur auf einem EUDI-bestätigten Gerät.
   const trusted = useDeviceTrust();
   const [state, setState] = useState<State>('idle');
-  const [pasteCode, setPasteCode] = useState('');
+  const [enterCode, setEnterCode] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Geparster Knoten aus Code S — Grundlage für den Annehmen-Dialog.
   const [target, setTarget] = useState<NestPairInfo | null>(null);
@@ -61,13 +63,20 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
     if (confirmed) onLinked?.();
   }, [onLinked]);
 
-  const submitPastedCode = useCallback(async () => {
+  const submitCode = useCallback(async () => {
     setError(null);
-    const parsed = await parseNestPairCode(pasteCode.trim());
+    setBusy(true);
+    let parsed: NestPairInfo | null = null;
+    try {
+      parsed = await redeemNestPairCode(enterCode);
+    } catch {
+      parsed = null;
+    }
+    setBusy(false);
     if (!parsed) { setError(t('settings.nestAddInvalid')); return; }
     setTarget(parsed);
     setConfirmOpen(true);
-  }, [pasteCode, t]);
+  }, [enterCode, t]);
 
   // Annehmen: Code A erzeugen, anzeigen, verschlüsselt mit dem Anker zustellen und
   // auf die Bestätigung warten. Den Ack-Listener VOR dem Senden registrieren (kein
@@ -96,14 +105,14 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   const reject = useCallback(() => {
     setConfirmOpen(false);
     setTarget(null);
-    setPasteCode('');
+    setEnterCode('');
     setState('idle');
   }, []);
 
   const restart = useCallback(() => {
     setState('idle');
     setTarget(null);
-    setPasteCode('');
+    setEnterCode('');
     setCodeA('');
     setError(null);
   }, []);
@@ -163,31 +172,39 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
             </NoticeBox>
           )}
         </div>
-      ) : state === 'paste' ? (
+      ) : state === 'enter' ? (
         <div className="space-y-3">
-          <p className="text-xs text-fg-muted leading-relaxed">{t('settings.nestAddPasteHint')}</p>
-          <textarea
-            value={pasteCode}
-            onChange={(e) => setPasteCode(e.target.value)}
-            placeholder={t('settings.nestAddPastePlaceholder')}
-            rows={3}
-            aria-label={t('settings.nestAddPastePlaceholder')}
-            className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm font-mono break-all placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          <p className="text-xs text-fg-muted leading-relaxed">{t('settings.nestAddEnterHint')}</p>
+          <input
+            type="text"
+            value={enterCode}
+            onChange={(e) => setEnterCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6))}
+            onKeyDown={(e) => { if (e.key === 'Enter' && enterCode.length === 6 && !busy) submitCode(); }}
+            placeholder={t('settings.nestAddEnterPlaceholder')}
+            aria-label={t('settings.nestAddEnterHint')}
+            inputMode="text"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={6}
+            className="w-full min-h-[3rem] bg-surface-2 border border-line rounded-xl px-4 py-3 text-center text-2xl font-mono font-bold tracking-[0.4em] uppercase placeholder:tracking-normal placeholder:text-base placeholder:font-normal placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <div className="flex gap-2">
-            <Button variant="secondary" block onClick={() => { setState('idle'); setPasteCode(''); setError(null); }}>
-              {t('settings.nestAddPasteCancel')}
+            <Button variant="secondary" block onClick={() => { setState('idle'); setEnterCode(''); setError(null); }}>
+              {t('settings.nestAddEnterCancel')}
             </Button>
-            <Button block onClick={submitPastedCode} disabled={!pasteCode.trim()}>
-              {t('settings.nestAddPasteConnect')}
+            <Button block onClick={submitCode} disabled={enterCode.length !== 6 || busy}>
+              {busy
+                ? <span className="flex items-center justify-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {t('settings.nestAddEnterConnect')}</span>
+                : t('settings.nestAddEnterConnect')}
             </Button>
           </div>
         </div>
       ) : !trusted ? (
         <DeviceConfirmBanner />
       ) : (
-        <Button block onClick={() => { setState('paste'); setError(null); }}>
-          {t('settings.nestAddPasteBtn')}
+        <Button block onClick={() => { setState('enter'); setError(null); }}>
+          {t('settings.nestAddEnterBtn')}
         </Button>
       )}
 
@@ -202,7 +219,7 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         </div>
         <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t('settings.nestAddConfirmTitle')}</AlertDialogTitle>
         <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-4">{t('settings.nestAddConfirmBody')}</AlertDialogDescription>
-        {target && (
+        {target && (target.name || target.host || target.os || target.ts) && (
           <dl className="text-sm bg-surface-2 rounded-xl border border-line divide-y divide-line mb-6">
             {target.name && (
               <div className="flex justify-between gap-3 px-4 py-2.5">
@@ -228,10 +245,6 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
                 <dd className="text-fg font-medium text-end break-all">{formatTs(target.ts)}</dd>
               </div>
             )}
-            <div className="flex justify-between gap-3 px-4 py-2.5">
-              <dt className="text-fg-muted shrink-0">{t('settings.nestAddInfoId')}</dt>
-              <dd className="text-fg font-mono text-xs text-end break-all">{target.deviceId}</dd>
-            </div>
           </dl>
         )}
         <div className="flex flex-col gap-2">
