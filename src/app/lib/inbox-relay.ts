@@ -16,8 +16,17 @@
 
 /**
  * Schickt EINE Nachricht an `inbox:<targetId>` (best-effort, ein paar Wiederholungen).
+ *
+ * `onFirstSend` (optional) feuert EINMAL, sobald die erste Wiederholung tatsächlich
+ * über die offene WS rausging — verankert an `ws.onopen`, nicht an der Aufruf-Zeit.
+ * Damit kann ein Aufrufer eine Folge-Aktion (z.B. einen Reload) zuverlässig erst
+ * NACH dem echten Versand auslösen, statt eine WS-Öffnungszeit zu raten (602).
  */
-export function relayToInbox(targetId: string, message: Record<string, unknown>): void {
+export function relayToInbox(
+  targetId: string,
+  message: Record<string, unknown>,
+  onFirstSend?: () => void,
+): void {
   if (!targetId) return;
   if (typeof WebSocket === "undefined" || typeof location === "undefined") return;
   try {
@@ -26,8 +35,14 @@ export function relayToInbox(targetId: string, message: Record<string, unknown>)
     const text = JSON.stringify(message);
     const delays = [0, 1500, 4000, 9000];
     const timers: ReturnType<typeof setTimeout>[] = [];
+    let firstSent = false;
     const send = () => {
-      try { if (ws.readyState === WebSocket.OPEN) ws.send(text); } catch { /* ignore */ }
+      try {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(text);
+          if (!firstSent) { firstSent = true; onFirstSend?.(); }
+        }
+      } catch { /* ignore */ }
     };
     ws.onopen = () => {
       try { ws.send(JSON.stringify({ type: "join", roomId: `inbox:${targetId}` })); } catch { /* ignore */ }

@@ -271,15 +271,19 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
  * Abgleich (`waitForAccountAnchorAck`) schlüge fehl und es bliebe fälschlich bei
  * „Noch nicht bestätigt". Fehlt der Parameter, fällt es defensiv auf die aktuelle
  * Identität zurück.
+ *
+ * 602: `onSent` (optional) feuert, sobald die Bestätigung tatsächlich über die WS
+ * rausging — das neue Gerät startet danach per Reload neu (Konto-Anker aufgreifen),
+ * und der Reload darf den Ack-Versand nicht abwürgen.
  */
-export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string): void {
+export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, onSent?: () => void): void {
   const self = loadIdentity();
   const from = ackDeviceId || self?.deviceId;
   if (!from || !scannerId) return;
   relayToInbox(scannerId, {
     type: DEVICE_ADD_ACK_TYPE,
     from,
-  });
+  }, onSent);
 }
 
 /**

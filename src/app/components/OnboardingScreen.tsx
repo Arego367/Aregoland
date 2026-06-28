@@ -230,11 +230,33 @@ export default function OnboardingScreen({ onComplete }: Props) {
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
+          // 602: Dieses Gerät trägt jetzt eine NEUE Identität UND den Konto-Anker
+          // (eudi_hash). Die beim App-Start einmalig hochgefahrene Boot-Kette lief
+          // aber noch mit dem leeren Einzelkonto (ohne eudi_hash) — der P2P-Geräte-
+          // Sync wurde dabei gar nicht gestartet (device-sync.ts bricht ohne
+          // eudi_hash sofort ab) und wird danach nie nachgeholt. Ohne Neustart
+          // bliebe das Gerät darum inhaltlich ein frisches Konto: keine Kontakte,
+          // kein Profil, leere Geräte-Liste — genau Aras' Befund. Wie ALLE anderen
+          // Identitäts-Wechsel in App.tsx per Reload neu booten, damit der jetzt
+          // vorhandene eudi_hash aufgegriffen und der Konto-Abgleich angeworfen wird.
+          const reloadOnce = (() => {
+            let done = false;
+            return () => { if (!done) { done = true; window.location.reload(); } };
+          })();
           // 582i: dem scannenden Gerät bestätigen, dass der Anker ankam und die
           // Kopplung hier vollzogen ist — erst dann zeigt es echten Erfolg. 601:
-          // mit der ursprünglichen QR-ID, nicht der frisch vergebenen.
-          if (typeof from === "string" && from) sendAccountAnchorAck(from, ackDeviceId);
-          onComplete();
+          // mit der ursprünglichen QR-ID, nicht der frisch vergebenen. 602: Den
+          // Reload erst NACH dem echten Ack-Versand auslösen (an ws.onopen verankert,
+          // nicht an einer geratenen Frist) + kurze Nachlauf-Zeit für die erste
+          // Wiederholung — sonst würgt der Reload den Live-Relay ab und das scannende
+          // Gerät zeigt fälschlich „Noch nicht bestätigt".
+          if (typeof from === "string" && from) {
+            sendAccountAnchorAck(from, ackDeviceId, () => setTimeout(reloadOnce, 1500));
+            // Fallback, falls die Ack-WS nie öffnet (scannendes Gerät offline / Netz tot).
+            setTimeout(reloadOnce, 8000);
+          } else {
+            setTimeout(reloadOnce, 1500);
+          }
         } catch (err) {
           console.error("Gerät-Pairing fehlgeschlagen:", err);
           deviceProcessed.current = false;
@@ -245,7 +267,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
     };
     window.addEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
     return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
-  }, [mode, onComplete, t]);
+  }, [mode, t]);
 
   const goBackToChoice = () => { stopScanner(); setMode("choice"); setScanError(null); setEudiNote(null); setDeviceError(null); };
 
