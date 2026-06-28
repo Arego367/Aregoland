@@ -1491,6 +1491,8 @@
     "storageTargetNotConnected": "Noch nicht verbunden",
     "storageTargetComingSoon": "Demnächst",
     "groupAccount": "Konto",
+    "devicesEntry": "Geräte",
+    "devicesEntryDesc": "Verbundene Geräte, Abgleich & Sicherung",
     "groupPrivacy": "Privatsphäre & Sicherheit",
     "groupApp": "App",
     "groupFamily": "Familie",

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, ShieldAlert, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText } from "lucide-react";
+import { Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -35,9 +35,12 @@ interface SettingsScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenHelp?: () => void;
+  // 607d: Führt in die Wolke-Geräteverwaltung („Geräte & Sicherung"). Nur ein
+  // zweiter Einstieg auf denselben Screen — keine zweite Geräte-Liste hier.
+  onOpenDevices?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "family" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -158,7 +161,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           <SoftBlocksSection t={t} />
 
           {/* Gruppe 1: Konto */}
-          {groupVisible([t('settings.fskSection'), 'Profile']) && (
+          {groupVisible([t('settings.fskSection'), 'Profile', t('settings.devicesEntry')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <SettingsCard padding="none">
@@ -176,6 +179,19 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                   onClick={() => setActiveSubmenu("profiles")}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Users size={20} aria-hidden="true" /></div>}
                   label="Profile"
+                />
+              )}
+
+              {/* 607d: Wieder-Einstieg in die Geräteverwaltung. Führt in die
+                  Wolke → „Geräte & Sicherung" (CloudDeviceBackupTab) — derselbe
+                  eine Screen, keine zweite Liste. In 505a war der Direkt-Eintrag
+                  gelöscht worden. Nur rendern, wenn der Deep-Link verdrahtet ist. */}
+              {onOpenDevices && rowVisible(t('settings.devicesEntry')) && (
+                <ListRow
+                  onClick={onOpenDevices}
+                  icon={<div className={`${moduleColor('cloud').bgSoft} p-2 rounded-lg ${moduleColor('cloud').text}`}><MonitorSmartphone size={20} aria-hidden="true" /></div>}
+                  label={t('settings.devicesEntry')}
+                  sublabel={t('settings.devicesEntryDesc')}
                 />
               )}
             </SettingsCard>

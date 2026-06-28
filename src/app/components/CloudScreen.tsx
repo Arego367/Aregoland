@@ -93,6 +93,11 @@ interface CloudScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  // 607d: Deep-Link — die Wolke direkt auf der Geräte-Verwaltung („Geräte &
+  // Sicherung", nestView='home') öffnen. Genutzt vom „Geräte"-Eintrag in Mein
+  // Konto, damit es nur EINE Geräte-Liste gibt (zweite Tür, kein zweiter Screen).
+  initialNestView?: 'home' | null;
+  onInitialNestViewConsumed?: () => void;
 }
 
 /**
@@ -158,7 +163,7 @@ function isDeletableNow(iso: string | null | undefined): boolean {
   return Number.isFinite(t) && t <= Date.now();
 }
 
-export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CloudScreenProps) {
+export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed }: CloudScreenProps) {
   const { t } = useTranslation();
 
   const identity = useMemo(() => loadIdentity(), []);
@@ -180,7 +185,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Einstellungs-„Nest", CloudDeviceBackupTab), 'pair' = Kopplung „Nest
   // hinzufügen" (AddNestCard). Beide ersetzen den Listen-Render wie der
   // Papierkorb. Zurück führt auf die Wolke-Wurzel.
-  const [nestView, setNestView] = useState<null | 'home' | 'pair'>(null);
+  // 607d: Beim Öffnen via „Geräte"-Eintrag (Mein Konto) startet die Wolke direkt
+  // in der Geräte-Verwaltung. Der Deep-Link wird einmal beim Mount verbraucht
+  // (Reset im App-State), damit ein späteres normales Wolke-Öffnen wieder die
+  // Datei-Wurzel zeigt.
+  const [nestView, setNestView] = useState<null | 'home' | 'pair'>(initialNestView ?? null);
+  useEffect(() => {
+    if (initialNestView) onInitialNestViewConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [renameTarget, setRenameTarget] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
   const [renameName, setRenameName] = useState('');

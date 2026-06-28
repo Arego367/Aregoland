@@ -819,6 +819,12 @@ export default function App() {
 
   const openHelp = () => navigateTo("help");
   const [pendingBedienungFile, setPendingBedienungFile] = useState<string | null>(null);
+  // 607d: Deep-Link in die Wolke-Geräteverwaltung. Der „Geräte"-Eintrag in Mein
+  // Konto setzt das auf 'home' und springt in die Wolke — dort öffnet
+  // CloudScreen direkt „Geräte & Sicherung". Eine zweite Tür auf denselben
+  // Screen, keine zweite Geräte-Liste.
+  const [pendingCloudNest, setPendingCloudNest] = useState<"home" | null>(null);
+  const openDevices = () => { setPendingCloudNest("home"); setCurrentScreen("cloud"); };
 
   // ── Chat öffnen ────────────────────────────────────────────────────────────
 
@@ -1724,6 +1730,7 @@ export default function App() {
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenHelp={openHelp}
+          onOpenDevices={openDevices}
           onResetAccount={async () => {
             // Aufgabe 19: Konto-Reset wipet alles und lädt neu — der Mount-Effect
             // erzeugt anschließend silent eine neue Identität.
@@ -1981,6 +1988,8 @@ export default function App() {
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
+          initialNestView={pendingCloudNest}
+          onInitialNestViewConsumed={() => setPendingCloudNest(null)}
         />
       )}
       {currentScreen === "weather" && (

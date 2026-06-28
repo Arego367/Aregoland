@@ -704,6 +704,8 @@
     "gdprReImportDesc": "Restore data from a previous GDPR export.",
     "gdprImportError": "Import failed. The file could not be read.",
     "groupAccount": "Account",
+    "devicesEntry": "Devices",
+    "devicesEntryDesc": "Linked devices, sync & security",
     "groupPrivacy": "Privacy & Security",
     "groupApp": "App",
     "groupFamily": "Family",
