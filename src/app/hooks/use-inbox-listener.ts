@@ -325,6 +325,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (idRaw) {
                 const id = JSON.parse(idRaw);
                 const serverIstKind = !!msg.is_child;
+                // 605b: War das Gerät VORHER schon explizit als Kind bekannt?
+                // Ein frisch verknüpftes Gerät hat id.is_child === undefined
+                // (neues Keypair, addThisDeviceToEudi setzt kein is_child). Dann ist
+                // ein serverIstKind=false KEIN Verwalter-Verlust, sondern der
+                // Normalzustand — kein Relock auslösen.
+                const warKind = id.is_child === true;
                 if (id.is_child !== serverIstKind) {
                   id.is_child = serverIstKind;
                   if (!serverIstKind) {
@@ -339,7 +345,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // dem der child_unlinked-Push verpasst wurde (Gerät war offline,
                   // Zweitgerät). Zurück in den stummen Zustand, eigene EUDI-
                   // Bestätigung bleibt (relockAfterGuardianLoss prüft das).
-                  if (!serverIstKind) relockAfterGuardianLoss();
+                  // 605b: nur bei echter Kind→Nicht-Kind-Wende, nicht beim
+                  // Erst-Sync eines frisch verknüpften Geräts.
+                  if (warKind && !serverIstKind) relockAfterGuardianLoss();
                 }
               }
             } catch {}

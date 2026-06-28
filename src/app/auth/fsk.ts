@@ -114,7 +114,15 @@ export function applyGuardianFsk(level: 0 | 6): FskStatus {
 export function relockAfterGuardianLoss(): boolean {
   const current = loadFsk();
   if (!current) return false;
-  if (current.method === "eudi" && current.eudiHash) return false;
+  // 605b: Fallback auf den persistierten EUDI-Hash-Schlüssel (aregoland_eudi_hash,
+  // gesetzt von registerEudiHash/applyRecoverState). Ein frisch verknüpftes Gerät
+  // kann den eudiHash kurzzeitig aus dem FSK-Status verloren haben (whoami-Update);
+  // der Anker im LocalStorage bleibt aber — dann ist es eine echte EUDI-Bestätigung.
+  if (
+    current.method === "eudi" &&
+    (current.eudiHash || localStorage.getItem("aregoland_eudi_hash"))
+  )
+    return false;
   if (!current.verified && current.level === 0) return false; // schon stumm
   saveFsk({ level: 0, verified: false, verifiedAt: null, method: null });
   return true;

@@ -681,6 +681,10 @@ export default function App() {
               verified: localVerified || (serverFsk > 0 && !!fsk?.method),
               verifiedAt: fsk?.verifiedAt ?? null,
               method: fsk?.method ?? null,
+              // 605b: eudiHash MUSS erhalten bleiben — sonst verliert ein frisch
+              // verknüpftes Gerät seinen EUDI-Anker und relockAfterGuardianLoss()
+              // (auth_ok) setzt das FSK zurück → Willkommen-Screen erscheint erneut.
+              eudiHash: fsk?.eudiHash ?? null,
             };
             saveFsk(updatedFsk);
             setFskStatus(updatedFsk);
