@@ -34,7 +34,8 @@
  *
  * EISERNE REGELN: (1) Server speichert nichts — der Anker reist nur verschlüsselt
  * über den reinen Inbox-Relay (kein Puffer). (2) Eigenbau — kein neuer Fremd-Code:
- * QR über das schon vorhandene react-qr-code / html5-qrcode, Krypto über den
+ * QR-Erzeugung über unseren eigenen Generator (`lib/qr-encode.ts`, ISO/IEC 18004),
+ * QR-Scan über das Plattform-Kamera-Tool `html5-qrcode`, Krypto über den
  * bestehenden PWCv1-Pfad (cross-owner-crypto.ts).
  */
 

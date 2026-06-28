@@ -19,9 +19,9 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import QRCode from "react-qr-code";
 import { Euro, Copy, Check, Server } from "lucide-react";
 import AppHeader from "./AppHeader";
+import QrCodeTile from "./QrCodeTile";
 import NoticeBox from "./NoticeBox";
 import DeviceConfirmBanner from "./settings/DeviceConfirmBanner";
 import { moduleColor } from "@/app/lib/module-colors";
@@ -177,18 +177,10 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <p className="text-sm text-fg-muted leading-relaxed">{t("money.intro")}</p>
           </div>
 
-          {/* Platzhalter-QR in GiroCode-Optik. */}
+          {/* Platzhalter-QR in GiroCode-Optik (eigener Generator, Aufgabe 604a). */}
           <div className="flex flex-col items-center gap-3">
             <div className="relative">
-              <div className="bg-white p-5 rounded-3xl shadow-xl w-full max-w-[240px] aspect-square flex items-center justify-center">
-                <QRCode
-                  value={epcPayload}
-                  size={256}
-                  style={{ height: "100%", width: "100%" }}
-                  viewBox="0 0 256 256"
-                  aria-hidden="true"
-                />
-              </div>
+              <QrCodeTile value={epcPayload} ariaLabel={t("money.qrAria")} maxWidthClass="max-w-[240px]" />
               <span className="absolute top-2 end-2 px-2 py-0.5 bg-warning-soft text-warning border border-warning/30 text-[11px] font-bold uppercase tracking-wider rounded-full">
                 {t("money.placeholderBadge")}
               </span>

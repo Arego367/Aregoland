@@ -194,6 +194,7 @@
     "introTitle": "Hilf mit, die Server zu zahlen",
     "intro": "Aregoland nimmt nur die Betriebskosten ein — kein Gewinn, keine Werbung, kein Zahlungsdienstleister. Dein Beitrag kommt zu 100 % an: Du überweist direkt aufs Konto, ganz normal von deiner Bank.",
     "placeholderBadge": "Platzhalter",
+    "qrAria": "Beispiel-Überweisungscode (GiroCode, Platzhalter)",
     "qrCaption": "Beispiel-Überweisungscode (GiroCode). Viele Banking-Apps lesen ihn und füllen die Überweisung automatisch aus. Das echte Konto folgt — hier wird noch nichts abgebucht.",
     "ibanLabel": "Konto-Nummer (IBAN)",
     "ibanHint": "Nur ein Beispiel — das echte Konto folgt, sobald es da ist.",

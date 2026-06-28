@@ -4864,6 +4864,7 @@
     "introTitle": "Help pay for the servers",
     "intro": "Aregoland only takes in what it costs to run — no profit, no ads, no payment provider. Your contribution arrives in full: you transfer it straight to the account, just like a normal bank transfer.",
     "placeholderBadge": "Placeholder",
+    "qrAria": "Example transfer code (GiroCode, placeholder)",
     "qrCaption": "Example transfer code (GiroCode). Many banking apps can read it and fill in the transfer for you. The real account is coming — nothing is charged here yet.",
     "ibanLabel": "Account number (IBAN)",
     "ibanHint": "Just an example — the real account is coming as soon as it's ready.",
