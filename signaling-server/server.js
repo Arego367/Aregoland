@@ -4219,9 +4219,47 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
   let assigned = null;
   db.run('BEGIN IMMEDIATE');
   try {
-    const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ?`, [deviceId]);
+    const existing = db.exec(`SELECT al_id, seq FROM al_id_registry WHERE device_id = ?`, [deviceId]);
     if (existing.length && existing[0].values.length) {
       assigned = existing[0].values[0][0];
+      const curSeq = existing[0].values[0][1];
+      // 607c — Rebind/Heilung statt reinem first-wins. Bei der Geräte-Kopplung
+      // vergibt der WS-Handshake (user_auth) eine AL-ID, BEVOR /identity/link das
+      // Gerät ans Konto hängt (376q). Das Gerät schnappt sich so eine EIGENE,
+      // frische AL-ID und gilt faktisch als neues Konto. Sobald ein nicht-
+      // abgespaltenes Geschwister-Gerät desselben EUDI-Profils eine ÄLTERE
+      // (kleinere seq) AL-ID trägt, ist DAS die Konto-AL-ID — diese Zeile darauf
+      // umbinden. So heilen auch bereits falsch verbundene Bestands-Geräte beim
+      // nächsten /whoami. first-wins gilt nur noch, solange kein älteres
+      // Geschwister existiert; abgespaltene Profile (is_separated=1) fallen durch
+      // findEudiHashForDeviceId raus und behalten ihre eigene AL-ID.
+      if (normKind === 'person') {
+        const eudiHash = findEudiHashForDeviceId(deviceId);
+        if (eudiHash) {
+          const sib = db.exec(
+            `SELECT reg.al_id, reg.seq FROM al_id_registry reg
+               JOIN eudi_identity_link eil ON eil.device_id = reg.device_id
+              WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND reg.kind = 'person'
+                AND reg.device_id != ?
+              ORDER BY reg.seq ASC LIMIT 1`,
+            [eudiHash, deviceId]
+          );
+          if (sib.length && sib[0].values.length) {
+            const sibAlId = sib[0].values[0][0];
+            const sibSeq = sib[0].values[0][1];
+            // Nur auf ein ÄLTERES Geschwister umbinden — so gewinnt deterministisch
+            // immer die ursprüngliche Konto-AL-ID (kleinste seq), nie eine später
+            // vergebene; konvergiert ohne Hin-und-Her.
+            if (sibAlId !== assigned && sibSeq < curSeq) {
+              db.run(
+                `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE device_id = ?`,
+                [sibAlId, sibSeq, deviceId]
+              );
+              assigned = sibAlId;
+            }
+          }
+        }
+      }
     } else {
       // 376a: Erst prüfen, ob das Profil (nicht-abgespaltene Geräte desselben
       // EUDI-Hashes) bereits eine al_id trägt — dann diese teilen.
@@ -13430,8 +13468,15 @@ const server = createServer(async (req, res) => {
         }
       }
 
+      // 607c: Sofort-Heilung der AL-ID beim Koppeln. Das neue Gerät hat im
+      // WS-Handshake (user_auth) ggf. schon eine eigene AL-ID gezogen, BEVOR diese
+      // Verknüpfung stand. Jetzt, da es nachweislich am EUDI-Profil hängt, die
+      // AL-ID-Zeile anlegen bzw. auf die Konto-AL-ID des älteren Geschwister-Geräts
+      // umbinden — ohne auf den nächsten /whoami zu warten. assignAlIdIfAbsent
+      // erledigt Rebind und Anlage in einem (siehe dort, Rebind-Zweig).
+      const linkedAlId = assignAlIdIfAbsent(id, 'person');
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+      res.end(JSON.stringify({ ok: true, al_id: linkedAlId, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
       res.writeHead(400); res.end();
     }
