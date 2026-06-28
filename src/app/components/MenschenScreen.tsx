@@ -35,6 +35,8 @@ interface MenschenScreenProps {
   onBack: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
+  /** 599d: Öffnet den EINEN universellen Scanner (Mein Konto → QR-Code) im Scan-Modus. */
+  onScanQRCode?: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onSelectEntry?: (entry: MenschenEntry) => void;
@@ -153,6 +155,7 @@ export default function MenschenScreen({
   onBack,
   onOpenProfile,
   onOpenQRCode,
+  onScanQRCode,
   onOpenSettings,
   onOpenHelp,
   onSelectEntry,
@@ -626,6 +629,7 @@ export default function MenschenScreen({
         identity={identity ?? null}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
+        onScanQRCode={onScanQRCode ? () => { setAddContactOpen(false); onScanQRCode(); } : undefined}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
         onContactAdded={(c) => {

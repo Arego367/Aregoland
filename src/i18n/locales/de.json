@@ -500,6 +500,7 @@
     "p2pReady": "P2P Verschlüsselung bereit",
     "addContact": "Kontakt hinzufügen",
     "scanQRHint": "Scanne den QR-Code (oder Kurzcode) der anderen Person",
+    "scanQrButton": "QR-Code scannen",
     "openCamera": "Kamera öffnen zum Scannen",
     "cameraError": "Kamera konnte nicht geöffnet werden. Bitte erlaube den Zugriff.",
     "shortCodeHint": "per Telefon durchsagen",
@@ -2327,6 +2328,10 @@
   "qrScreen": {
     "title": "QR-Code",
     "myCode": "Mein Code",
+    "qrBoxTitle": "QR-Code zum Scannen",
+    "qrBoxDesc": "Die andere Person scannt ihn — direkt, ohne Server",
+    "shortCodeBoxTitle": "Kurzcode zum Durchsagen",
+    "shortCodeBoxDesc": "Zum Vorlesen am Telefon, wenn niemand scannen kann",
     "scan": "Scannen",
     "expired": "Abgelaufen",
     "validFor": "Gültig für: {{time}}",

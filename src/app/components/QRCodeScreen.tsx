@@ -1,9 +1,11 @@
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
 import SettingsCard from "./SettingsCard";
 import QrCodeTile from "./QrCodeTile";
+import CollapsibleSection from "./CollapsibleSection";
+import SectionTile from "./SectionTile";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
 import { stampAregoCode, parseAregoCode, aregoCodeType } from "@/app/lib/arego-code";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
@@ -12,7 +14,9 @@ import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId, saveAlId } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { createSharePayload, encodePayload, decodePayload, type ContactSharePayload } from "@/app/auth/share";
+import { createSharePayload, encodePayload, decodePayload, registerShortCode, type ContactSharePayload } from "@/app/auth/share";
+import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
+import { setContactStatus } from "@/app/lib/chats";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
@@ -173,7 +177,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // Der Scan-Tab bleibt für alle Stufen offen.
   const myCodeBlocked = (loadFsk()?.level ?? 0) < 12;
 
-  // ── Display state ──
+  // 599d: „Mein Code" gestaffelt in zwei aufklappbaren Boxen (Look wie
+  // „Kontakt hinzufügen") — der volle QR zum direkten Scannen (ohne Server) und
+  // der 6-Zeichen-Kurzcode zum Durchsagen am Telefon. Immer nur eine Box offen.
+  const [openBox, setOpenBox] = useState<"qr" | "shortcode" | null>("qr");
+
+  // ── QR-Code (voller Kontakt-Payload, direkt/ohne Server) ──
   const [payload, setPayload] = useState<ContactSharePayload | null>(null);
   const [encoded, setEncoded] = useState("");
   const [timeLeft, setTimeLeft] = useState(0);
@@ -197,6 +206,57 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
   const isExpired = timeLeft <= 0 && payload !== null;
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
+
+  // ── Kurzcode zum Durchsagen (599d) ── Server-hinterlegter 6-Zeichen-Einmal-Code
+  // (registerShortCode, 5 Min). Eigene Frist/eigener Nonce, unabhängig vom QR —
+  // beide sind getrennte Wege zum selben Kontakt (kein gemeinsamer Nonce, damit
+  // das Einlösen des einen den anderen nicht verbraucht).
+  const [shortCode, setShortCode] = useState("");
+  const [shortCodeMs, setShortCodeMs] = useState(0);
+  const [shortCodeLoading, setShortCodeLoading] = useState(false);
+  const [shortCodeError, setShortCodeError] = useState("");
+  const [shortCodeCopied, setShortCodeCopied] = useState(false);
+  // In-Flight-Sperre gegen doppeltes Registrieren (Auto-Effect + manueller Knopf):
+  // `shortCodeLoading` allein reicht nicht (Closure-/Render-Verzug), sonst können
+  // zwei `POST /code` rausgehen und ein verwaister Code 5 Min lang live bleiben.
+  const shortCodeBusyRef = useRef(false);
+
+  const generateShortCode = useCallback(async () => {
+    if (!identity || shortCodeBusyRef.current) return;
+    shortCodeBusyRef.current = true;
+    setShortCodeLoading(true);
+    setShortCodeError("");
+    setShortCode("");
+    try {
+      const p = createSharePayload(identity, 5 * 60 * 1000); // 5 Min
+      const c = await registerShortCode(p);
+      setShortCode(c);
+      setShortCodeMs(5 * 60 * 1000);
+    } catch {
+      setShortCodeError(t('addContact.serverUnreachable'));
+    } finally {
+      shortCodeBusyRef.current = false;
+      setShortCodeLoading(false);
+    }
+  }, [identity, t]);
+
+  // Kurzcode erst beim Anzeigen der Display-Ansicht registrieren (nicht im Scan-Modus).
+  // Bewusst NUR an mode/myCodeBlocked/generateShortCode gebunden — NICHT an
+  // shortCode/shortCodeLoading: sonst triggert ein Server-Fehler (loading false,
+  // code leer) den Effect endlos neu. Beim Tab-Wechsel scan→display wird der Effect
+  // ohnehin neu erstellt und liest den aktuellen shortCode (kein Doppel-Register).
+  useEffect(() => {
+    if (mode === "display" && !myCodeBlocked && !shortCode && !shortCodeLoading) generateShortCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, myCodeBlocked, generateShortCode]);
+
+  useEffect(() => {
+    if (shortCodeMs <= 0) return;
+    const id = setInterval(() => setShortCodeMs(ms => Math.max(0, ms - 1000)), 1000);
+    return () => clearInterval(id);
+  }, [shortCodeMs > 0]);
+
+  const shortCodeExpired = shortCodeMs <= 0 && shortCode !== "";
 
   const displayName = useMemo(() => {
     try {
@@ -242,6 +302,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [scanError, setScanError] = useState("");
   const [contactAdded, setContactAdded] = useState(false);
+  // 599d: Parität zu AddContactScreen — schlägt das Sym-Pairing (Rückrichtung)
+  // fehl, in der Erfolgs-Karte warnen statt es still zu schlucken.
+  const [contactPairingWarning, setContactPairingWarning] = useState("");
 
   const startScanner = useCallback(async () => {
     if (scannerRef.current || !scanContainerRef.current) return;
@@ -324,6 +387,17 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       ...(p.al_id ? { alId: p.al_id } : {}),
     };
     saveContact(contact);
+    // 599d: gleiche Parität wie der frühere Kontakt-Scanner in AddContactScreen
+    // (der jetzt hierher zusammengelegt ist): sofort als gegenseitig markieren,
+    // die geprüfte Signal-Linie aus dem gescannten Code lernen (454k) und den
+    // Sym-Pairing-Handshake auslösen, damit die Gegenseite uns automatisch als
+    // Kontakt speichert (366x: über deren Pubkey verschlüsselt, Server nur Ciphertext).
+    setContactStatus(p.deviceId, "mutual");
+    void learnPairedSignalBundle(p);
+    setContactPairingWarning("");
+    sendSymPairing(identity, p.deviceId, p.publicKeyJwk).then((ok) => {
+      if (!ok) setContactPairingWarning(t('addContact.pairingDeliveryFailed'));
+    });
     setContactAdded(true);
   };
 
@@ -427,6 +501,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setScanResult(null);
     setScanError("");
     setContactAdded(false);
+    setContactPairingWarning("");
     setChildLinked(false);
     setDeviceCoupleState("idle");
     startScanner();
@@ -470,90 +545,166 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
           </div>
         )}
 
-        {/* ── DISPLAY MODE ── */}
+        {/* ── DISPLAY MODE — gestaffelte Aufklapp-Boxen (599d) ── */}
         {mode === "display" && !myCodeBlocked && (
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="w-full max-w-sm flex flex-col items-center"
+            className="w-full max-w-xl mx-auto space-y-3"
           >
-            {/* Timer Badge — role="timer" hält die Sekunden-Updates aus der
-                Vorlese-Warteschlange (Default aria-live="off"), sonst läge ein
-                Screenreader im Sekundentakt. Den Ablauf kündigt die sr-only
-                Status-Region darunter einmalig an. */}
-            <div role="timer" className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-mono font-medium mb-6 transition-colors ${
-              isExpired
-                ? "bg-red-500/10 text-red-400 border border-red-500/20"
-                : timeLeft < 60
-                  ? "bg-orange-500/10 text-orange-400 border border-orange-500/20 animate-pulse"
-                  : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
-            }`}>
-              <Clock size={14} aria-hidden="true" />
-              {isExpired ? t('qrScreen.expired') : t('qrScreen.validFor', { time: formatTime(timeLeft) })}
-            </div>
-            <div role="status" aria-live="polite" className="sr-only">
-              {isExpired ? t('qrScreen.codeExpired') : ""}
-            </div>
+            {/* Box 1 — QR-Code zum direkten Scannen (voller Kontakt-Payload, ohne Server) */}
+            <CollapsibleSection
+              variant="card"
+              title={t('qrScreen.qrBoxTitle')}
+              subtitle={t('qrScreen.qrBoxDesc')}
+              leading={<SectionTile icon={QrCode} tone="blue" />}
+              isOpen={openBox === "qr"}
+              onToggle={() => setOpenBox(b => (b === "qr" ? null : "qr"))}
+            >
+              <div className="p-4 flex flex-col items-center">
+                {/* Timer Badge — role="timer" hält die Sekunden-Updates aus der
+                    Vorlese-Warteschlange (Default aria-live="off"), sonst läge ein
+                    Screenreader im Sekundentakt. Den Ablauf kündigt die sr-only
+                    Status-Region darunter einmalig an. */}
+                <div role="timer" className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-mono font-medium mb-6 transition-colors ${
+                  isExpired
+                    ? "bg-red-500/10 text-red-400 border border-red-500/20"
+                    : timeLeft < 60
+                      ? "bg-orange-500/10 text-orange-400 border border-orange-500/20 animate-pulse"
+                      : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
+                }`}>
+                  <Clock size={14} aria-hidden="true" />
+                  {isExpired ? t('qrScreen.expired') : t('qrScreen.validFor', { time: formatTime(timeLeft) })}
+                </div>
+                <div role="status" aria-live="polite" className="sr-only">
+                  {isExpired ? t('qrScreen.codeExpired') : ""}
+                </div>
 
-            {/* QR Code — gemeinsamer Baustein (582c), Wert mit Kontakt-Kennzeichen gestempelt */}
-            <div className="relative group">
-              {encoded ? (
-                <QrCodeTile
-                  ref={qrRef}
-                  value={stampAregoCode("contact", encoded)}
-                  ariaLabel={t('qrScreen.myCodeQrAlt')}
-                  dimmed={isExpired}
-                  className="mb-6"
-                />
-              ) : (
-                <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-gray-400">...</div>
-              )}
+                {/* QR Code — gemeinsamer Baustein (582c), Wert mit Kontakt-Kennzeichen gestempelt */}
+                <div className="relative group">
+                  {encoded ? (
+                    <QrCodeTile
+                      ref={qrRef}
+                      value={stampAregoCode("contact", encoded)}
+                      ariaLabel={t('qrScreen.myCodeQrAlt')}
+                      dimmed={isExpired}
+                      className="mb-6"
+                    />
+                  ) : (
+                    <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-gray-400">...</div>
+                  )}
 
-              {isExpired && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
-                  <div className="bg-gray-900/90 backdrop-blur-sm p-4 rounded-2xl border border-gray-700 shadow-xl flex flex-col items-center gap-3">
-                    <span className="text-gray-300 font-medium">{t('qrScreen.codeExpired')}</span>
-                    <Button onClick={generate} size="sm" className="font-bold">
-                      <RotateCcw size={16} />
-                      {t('qrScreen.recreate')}
+                  {isExpired && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
+                      <div className="bg-gray-900/90 backdrop-blur-sm p-4 rounded-2xl border border-gray-700 shadow-xl flex flex-col items-center gap-3">
+                        <span className="text-gray-300 font-medium">{t('qrScreen.codeExpired')}</span>
+                        <Button onClick={generate} size="sm" className="font-bold">
+                          <RotateCcw size={16} aria-hidden="true" />
+                          {t('qrScreen.recreate')}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Name + ID */}
+                <h2 className="text-2xl font-bold mb-1 text-center text-white">{displayName}</h2>
+                <p className="text-blue-400 font-mono tracking-widest text-lg mb-6 bg-blue-500/10 px-3 py-1 rounded-lg border border-blue-500/20">
+                  {displayId || t('profile.idPending')}
+                </p>
+
+                <p className="text-gray-400 text-center text-sm leading-relaxed mb-6 px-2">
+                  {t('qrScreen.scanHint')} <br />
+                  <span className="text-xs opacity-60">{t('qrScreen.autoRenew')}</span>
+                </p>
+
+                {/* Action Buttons */}
+                <div className="flex gap-3 w-full">
+                  <Button
+                    onClick={handleShare}
+                    disabled={isExpired}
+                    className="flex-1 py-3.5 shadow-lg shadow-blue-600/20 active:scale-95"
+                  >
+                    <Share2 size={20} aria-hidden="true" />
+                    {t('common.share')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={handleDownload}
+                    disabled={isExpired}
+                    className="py-3.5 border border-gray-700 active:scale-95"
+                    title={t('qrScreen.saveAsImage')}
+                    aria-label={t('qrScreen.saveAsImage')}
+                  >
+                    <Download size={20} aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            </CollapsibleSection>
+
+            {/* Box 2 — Kurzcode zum Durchsagen am Telefon */}
+            <CollapsibleSection
+              variant="card"
+              title={t('qrScreen.shortCodeBoxTitle')}
+              subtitle={t('qrScreen.shortCodeBoxDesc')}
+              leading={<SectionTile icon={Hash} tone="cyan" />}
+              isOpen={openBox === "shortcode"}
+              onToggle={() => setOpenBox(b => (b === "shortcode" ? null : "shortcode"))}
+            >
+              <div className="p-4 space-y-4">
+                {/* Timer (Kurzcode) */}
+                <div role="timer" className={`flex items-center justify-center gap-1.5 text-xs font-medium ${
+                  shortCodeExpired ? "text-red-400" : shortCodeMs < 60_000 ? "text-orange-400" : "text-gray-300"
+                }`}>
+                  <Clock size={12} aria-hidden="true" />
+                  <span>{shortCodeExpired ? t('addContact.expired') : t('qrScreen.validFor', { time: formatTime(Math.ceil(shortCodeMs / 1000)) })}</span>
+                </div>
+                <div role="status" aria-live="polite" className="sr-only">
+                  {shortCodeExpired ? t('qrScreen.codeExpired') : ""}
+                </div>
+
+                {/* Kurzcode */}
+                {shortCodeLoading ? (
+                  <div className="flex justify-center py-3">
+                    <Loader2 size={22} className="text-blue-400 animate-spin" aria-hidden="true" />
+                  </div>
+                ) : shortCodeError ? (
+                  <p className="text-sm text-red-400 text-center" role="alert">{shortCodeError}</p>
+                ) : shortCode ? (
+                  <div className={`flex items-center justify-between bg-gray-900/60 rounded-xl px-4 py-3 ${shortCodeExpired ? "opacity-40" : ""}`}>
+                    <span className="text-2xl font-mono font-bold tracking-[0.3em] text-blue-300" aria-label={shortCode.split("").join(" ")}>
+                      {shortCode}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(shortCode);
+                        setShortCodeCopied(true);
+                        setTimeout(() => setShortCodeCopied(false), 2000);
+                      }}
+                      disabled={shortCodeExpired}
+                      className="w-11 h-11 rounded-lg text-gray-400 hover:bg-gray-700 px-0"
+                      aria-label={t('common.copy')}
+                    >
+                      {shortCodeCopied ? <Check size={16} className="text-green-400" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                     </Button>
                   </div>
-                </div>
-              )}
-            </div>
+                ) : null}
 
-            {/* Name + ID */}
-            <h2 className="text-2xl font-bold mb-1 text-center">{displayName}</h2>
-            <p className="text-blue-400 font-mono tracking-widest text-lg mb-8 bg-blue-500/10 px-3 py-1 rounded-lg border border-blue-500/20">
-              {displayId || t('profile.idPending')}
-            </p>
+                <p className="text-xs text-gray-400 text-center">{t('addContact.singleUse')}</p>
 
-            <p className="text-gray-400 text-center text-sm leading-relaxed mb-8 px-4">
-              {t('qrScreen.scanHint')} <br />
-              <span className="text-xs opacity-60">{t('qrScreen.autoRenew')}</span>
-            </p>
-
-            {/* Action Buttons */}
-            <div className="flex gap-3 w-full">
-              <Button
-                onClick={handleShare}
-                disabled={isExpired}
-                className="flex-1 py-3.5 shadow-lg shadow-blue-600/20 active:scale-95"
-              >
-                <Share2 size={20} />
-                {t('common.share')}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={handleDownload}
-                disabled={isExpired}
-                className="py-3.5 border border-gray-700 active:scale-95"
-                title={t('qrScreen.saveAsImage')}
-                aria-label={t('qrScreen.saveAsImage')}
-              >
-                <Download size={20} aria-hidden="true" />
-              </Button>
-            </div>
+                <Button
+                  variant="ghost"
+                  onClick={generateShortCode}
+                  disabled={shortCodeLoading}
+                  block
+                  className="text-gray-400 hover:bg-gray-800 rounded-xl font-normal"
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  {t('addContact.generateNewCodes')}
+                </Button>
+              </div>
+            </CollapsibleSection>
           </motion.div>
         )}
 
@@ -714,6 +865,16 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       </div>
                       <div className="font-bold text-lg text-green-400">{t('addContact.contactAdded')}</div>
                       <div className="text-sm text-gray-400">{scanResult.payload.displayName}</div>
+                      {contactPairingWarning && (
+                        <div
+                          role="status"
+                          aria-live="polite"
+                          className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 text-start"
+                        >
+                          <Smartphone size={16} className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
+                          <span className="text-xs text-amber-200">{contactPairingWarning}</span>
+                        </div>
+                      )}
                       <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
                         {t('qrScreen.scanAnother')}
                       </Button>

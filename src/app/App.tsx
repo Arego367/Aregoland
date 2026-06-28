@@ -802,6 +802,17 @@ export default function App() {
     setCurrentScreen(screen);
   };
 
+  // 599d: Den EINEN universellen Scanner (Mein Konto → QR-Code) direkt im
+  // Scan-Modus öffnen — z.B. aus „Kontakt hinzufügen" heraus, statt eines zweiten
+  // eigenen Scanners. Rückkehr führt über returnTo zurück zur Ausgangs-Ansicht.
+  const navigateToQrScan = () => {
+    if (currentScreen !== "profile" && currentScreen !== "qrcode" && currentScreen !== "settings" && currentScreen !== "help") {
+      setReturnTo(currentScreen as any);
+    }
+    setQrCodeMode("scan");
+    setCurrentScreen("qrcode");
+  };
+
   const openHelp = () => navigateTo("help");
   const [pendingBedienungFile, setPendingBedienungFile] = useState<string | null>(null);
 
@@ -1746,6 +1757,7 @@ export default function App() {
           onBack={() => setCurrentScreen("dashboard")}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
+          onScanQRCode={navigateToQrScan}
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
           onSelectEntry={handleMenschenOpenChat}
