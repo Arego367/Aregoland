@@ -1495,6 +1495,7 @@
     "devicesEntryDesc": "Verbundene Geräte, Abgleich & Sicherung",
     "groupPrivacy": "Privatsphäre & Sicherheit",
     "groupApp": "App",
+    "groupModules": "Module",
     "groupFamily": "Familie",
     "groupDangerZone": "Gefahrenzone",
     "modulePlaceholderText": "Hier kommen bald Einstellungen für {{module}}.",

@@ -161,7 +161,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           <SoftBlocksSection t={t} />
 
           {/* Gruppe 1: Konto */}
-          {groupVisible([t('settings.fskSection'), 'Profile', t('settings.devicesEntry')]) && (
+          {groupVisible([t('settings.fskSection'), 'Profile', t('settings.devicesEntry'), 'Sicherheit']) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <SettingsCard padding="none">
@@ -194,24 +194,12 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                   sublabel={t('settings.devicesEntryDesc')}
                 />
               )}
-            </SettingsCard>
-          </div>
-          )}
 
-          {/* Gruppe 2: Privatsphaere & Sicherheit
-              App-Sperre (514a) ist nach „App-Einstellungen" gewandert — sie wirkt
-              auf die ganze App auf diesem Gerät. 576a: der Eintrag „Datenschutz &
-              Sicherheit" (PrivacyTab) ist aufgelöst — „Daten löschen" + Info-Banner
-              leben jetzt in der Wolke, der Kind-Sicher-Reset in Menschen. 577f: der
-              Eintrag „Backup & Wiederherstellung" ist entfernt — das Nest IST das
-              laufende Backup, Wiederherstellen = neues Gerät anmelden (Onboarding-
-              Konto-Rettung), der DSGVO-Export liegt via 576 in der Wolke. */}
-          {groupVisible(['Sicherheit']) && (
-          <div>
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
-            <SettingsCard padding="none">
               {/* Sicherheit (574e): nutzer-wählbare Schalter gegen Geräteverlust/
-                  Diebstahl (kein Internet → gesperrt u.a.). */}
+                  Diebstahl (kein Internet → gesperrt u.a.). 608e: aus der
+                  aufgelösten Gruppe „Privatsphäre & Sicherheit" nach „Konto"
+                  gewandert — schützt das Gerät/Konto, und die Geräte sitzen schon
+                  hier. */}
               {rowVisible('Sicherheit') && (
                 <ListRow
                   onClick={() => setActiveSubmenu("security")}
@@ -224,8 +212,16 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           </div>
           )}
 
-          {/* Gruppe 3: App */}
-          {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
+          {/* Gruppe 2: App
+              608e: Die Modul-Kacheln sind raus in die eigene Gruppe „Module"
+              gewandert (Aras' Anliegen) — „App" trägt nur noch die App-weiten
+              Einstellungen + Benachrichtigungen. Die frühere Gruppe „Privatsphäre
+              & Sicherheit" ist aufgelöst: ihr einziger Eintrag „Sicherheit" sitzt
+              jetzt unter „Konto".
+              App-Sperre (514a) lebt als Karte in „App-Einstellungen"; Datenschutz-
+              Sachen (Daten löschen, DSGVO-Export) liegen in der Wolke, Profil-
+              Sichtbarkeit in Menschen. */}
+          {groupVisible([t('settings.appSettings'), t('settings.notifications')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
             <SettingsCard padding="none">
@@ -246,9 +242,20 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               )}
 
               {/* Startseite (516c): keine eigene Top-Level-Zeile mehr — die
-                  Startseiten-Konfiguration lebt jetzt als Kartenliste in
-                  „App-Einstellungen" (AppSettingsTab). */}
+                  Startseiten-Konfiguration (inkl. Dashboard-Kachel-Auswahl) lebt
+                  als Kartenliste in „App-Einstellungen" (AppSettingsTab). Sie ist
+                  App-weit, NICHT modul-spezifisch — bleibt darum unter „App". */}
+            </SettingsCard>
+          </div>
+          )}
 
+          {/* Gruppe 3: Module
+              608e: Pro Modul seine Einstellungen, raus aus „App". Reihenfolge wie
+              Dashboard. */}
+          {groupVisible([t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
+          <div>
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupModules')}</h3>
+            <SettingsCard padding="none">
               {/* Modul-Platzhalter: pro Kachel ein Eintrag, Reihenfolge wie Dashboard. */}
               {rowVisible(t('dashboard.menschen')) && (
                 <ListRow
