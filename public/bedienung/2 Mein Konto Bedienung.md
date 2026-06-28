@@ -13,7 +13,7 @@ Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts*
 * **Profil bearbeiten** — Name, Spitzname, Foto, Adressen, Kontaktdaten, soziale Links
 * **QR-Code teilen / scannen** — Kontakte hinzufügen (eigener Code ab 12 Jahren)
 * **Alter bestätigen** — über die EUDI-Verifizierung (schaltet die alters-passenden Funktionen frei)
-* **Einstellungen anpassen** — Sprache, Darstellung, Benachrichtigungen, Startseite, Datenschutz, App-Sperre (Backup & Wiederherstellung liegt unter Privatsphäre & Sicherheit)
+* **Einstellungen anpassen** — Sprache, Erscheinungsbild, Benachrichtigungen, Startseite, Datenschutz, App-Sperre (Backup & Wiederherstellung liegt unter Privatsphäre & Sicherheit)
 * **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen
 * **Backup machen / Konto wiederherstellen**
 * **Konto zurücksetzen, Cache leeren oder Profildaten löschen**
@@ -81,7 +81,7 @@ Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen du
 Hinweis: **Backup & Wiederherstellung** liegt unter Einstellungen → **Privatsphäre & Sicherheit** → „Backup & Wiederherstellung". Siehe unten.
 
 **APP**
-* **App Einstellungen** — **Sprache** (27 Sprachen), **Farben & Darstellung** (Hell/Dunkel, Farben, Schrift u.v.m.), die **App-Sperre** (Biometrie oder PIN beim App-Start), die **Startseite** (was beim App-Start zuerst kommt) und die App-Aktualisierung, alles auf einer Seite
+* **App Einstellungen** — bündelt **Erscheinungsbild** (eine eigene Seite fürs ganze Aussehen, siehe unten), **Sprache** (Deutsch und Englisch), die **App-Sperre** (Biometrie oder PIN beim App-Start), die **Startseite** (was beim App-Start zuerst kommt) und die App-Aktualisierung
 * **Benachrichtigungen** — Push, Nachrichten, Anrufe, Töne, Aufgaben-Trigger, Ruhezeiten, und was in der Benachrichtigung erscheint
 * … sowie je eine Zeile pro Modul (Menschen, Alltag, Haus, Welt, Entdecken, Geld, Wolke) für die modul-eigenen Einstellungen
 
@@ -98,14 +98,14 @@ Einstellungen → APP → „App Einstellungen", Abschnitt „Startseite". Drei 
 * **Dashboard-Kacheln** — pro Kachel ein Schalter (zeigen/ausblenden) und ein Griff zum Sortieren. „Auf Standard zurücksetzen" stellt alle wieder her.
 * **Wetter-Anzeige** — welche Wetter-Werte du auf dem Wetter-Bildschirm siehst und in welcher Reihenfolge.
 
-### Farben & Darstellung
+### Erscheinungsbild
 
-Einstellungen → APP → „App Einstellungen", Abschnitt „Farben & Darstellung". Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
+Einstellungen → APP → „App Einstellungen" → „Erscheinungsbild" (eine eigene Seite). Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
 
 * **Hell oder Dunkel**
 * **Akzentfarbe** — acht Farben, Standard Blau
-* **Meine Themes** — eigene Farb-Sets speichern und übernehmen
-* **Theme teilen** — ein Farb-Set per QR/Code an andere weitergeben (selbst-enthalten, kein Server)
+* **Meine Erscheinungsbilder** — eigene Farb-Sets speichern und übernehmen
+* **Erscheinungsbild teilen** — ein Farb-Set per QR/Code an andere weitergeben (selbst-enthalten, kein Server)
 * **Schriftgröße** und **Schriftart** (inkl. „Gut lesbar" und „Legasthenie")
 * **Hintergrundbild**, **Hintergrund- und Textfarbe** (dezenter Farbstich oder neutral)
 * **Ecken-Rundung**, **Dichte**, **Animationen**
