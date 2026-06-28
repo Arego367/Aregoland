@@ -262,13 +262,23 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
  * diese Rückmeldung würde das scannende Gerät „Gerät gekoppelt" zeigen, obwohl das
  * neue Gerät offline war und nichts empfangen hat. Erst diese Bestätigung belegt
  * den echten Empfang.
+ *
+ * 601: `ackDeviceId` ist die Geräte-ID, auf die das scannende Gerät WARTET — das
+ * ist die ID aus dem gescannten QR (die ursprüngliche Onboarding-ID dieses Geräts).
+ * Sie MUSS explizit mitgegeben werden, weil die Kopplung (`addThisDeviceToEudi`)
+ * diesem Gerät vorher eine NEUE Identität (neue Geräte-ID) gibt: ohne den Parameter
+ * trüge die Bestätigung die neue ID, die das scannende Gerät nicht erwartet — der
+ * Abgleich (`waitForAccountAnchorAck`) schlüge fehl und es bliebe fälschlich bei
+ * „Noch nicht bestätigt". Fehlt der Parameter, fällt es defensiv auf die aktuelle
+ * Identität zurück.
  */
-export function sendAccountAnchorAck(scannerId: string): void {
+export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string): void {
   const self = loadIdentity();
-  if (!self || !scannerId) return;
+  const from = ackDeviceId || self?.deviceId;
+  if (!from || !scannerId) return;
   relayToInbox(scannerId, {
     type: DEVICE_ADD_ACK_TYPE,
-    from: self.deviceId,
+    from,
   });
 }
 

@@ -220,13 +220,20 @@ export default function OnboardingScreen({ onComplete }: Props) {
         setDeviceState("joining");
         setDeviceError(null);
         try {
+          // 601: Die ID, auf die das scannende Gerät wartet, ist die ID aus dem
+          // gezeigten QR — also unsere AKTUELLE (Onboarding-)Identität. Sie VOR
+          // dem Koppeln festhalten: addThisDeviceToEudi vergibt diesem Gerät gleich
+          // eine neue Identität (neue Geräte-ID), und die Bestätigung muss trotzdem
+          // die alte ID tragen, sonst erkennt das scannende Gerät sie nicht.
+          const ackDeviceId = loadIdentity()?.deviceId;
           const { eudiHash } = await decodeReceivedAccountAnchor(sealed);
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
           // 582i: dem scannenden Gerät bestätigen, dass der Anker ankam und die
-          // Kopplung hier vollzogen ist — erst dann zeigt es echten Erfolg.
-          if (typeof from === "string" && from) sendAccountAnchorAck(from);
+          // Kopplung hier vollzogen ist — erst dann zeigt es echten Erfolg. 601:
+          // mit der ursprünglichen QR-ID, nicht der frisch vergebenen.
+          if (typeof from === "string" && from) sendAccountAnchorAck(from, ackDeviceId);
           onComplete();
         } catch (err) {
           console.error("Gerät-Pairing fehlgeschlagen:", err);
