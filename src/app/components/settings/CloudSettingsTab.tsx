@@ -19,7 +19,6 @@ import {
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import DataDeletionSection from "./DataDeletionSection";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
-import AddNestCard from "./AddNestCard";
 import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
 import { downloadGdprExportFull } from "@/app/lib/gdpr-export";
@@ -147,28 +146,13 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             {t('settings.privacyNote')}
           </NoticeBox>
 
-          {/* Nest (494e, 578 umbenannt) — Geräte-Liste, automatischer Abgleich
-              und die Nest-Bereichs-Verteilung; eigener Bereich in der Wolke.
-              510p: Struktur A — kanonische ActionRow statt selbstgebauter
-              Klick-Zeile mit Pfeil. */}
-          <SettingsCard padding="none">
-            <ActionRow
-              icon={<Smartphone size={18} aria-hidden="true" />}
-              iconTone="accent"
-              title={t('settings.cloudDevicesTitle')}
-              subtitle={t('settings.cloudDevicesEntryDesc')}
-              actionLabel={t('settings.backupOpenAction')}
-              actionAriaLabel={t('settings.cloudDevicesTitle')}
-              onAction={() => setView('devices-backup')}
-            />
-          </SettingsCard>
+          {/* 598k: Das „Nest" (Geräte-Liste, Abgleich, Bereichs-Verteilung) und
+              die Nest-Kopplung („Nest hinzufügen") sind aus den Einstellungen in
+              die Wolke selbst gezogen — sichtbar als Eintrag auf der Wolke-Wurzel
+              bzw. im „+"-Menü (siehe CloudScreen). Hier nur noch Gerät-per-QR. */}
 
           {/* Gerät per QR hinzufügen (578: aus der Nest-Seite hierher verschoben). */}
           <AddDeviceByQrCard t={t} />
-
-          {/* Nest (eigener Server-Knoten) hinzufügen — gegenseitiger Beweis
-              Code S ↔ Code A (598b). */}
-          <AddNestCard t={t} />
 
           <CloudStatsSection t={t} deviceId={identity?.deviceId ?? null} />
 

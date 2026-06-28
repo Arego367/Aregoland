@@ -28,7 +28,7 @@ import {
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
-  Tag as TagIcon, Search, PackageOpen,
+  Tag as TagIcon, Search, PackageOpen, Server,
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
@@ -80,6 +80,12 @@ import {
 import {
   CloudFirstSetupWizard, isFirstSetupDone, markFirstSetupDone,
 } from '@/app/components/CloudFirstSetupWizard';
+// 598k: Das Nest lebt jetzt in der Wolke, nicht mehr unter Einstellungen — die
+// Kopplung („Nest hinzufügen") steckt im „+"-Menü, die Nest-Verwaltung (Geräte,
+// Abgleich, Bereichs-Verteilung) hinter einem ordner-ähnlichen Eintrag auf der
+// Wolke-Wurzel. Beide Stellen wurden aus den Wolke-Einstellungen hierher verlegt.
+import CloudDeviceBackupTab from '@/app/components/settings/CloudDeviceBackupTab';
+import AddNestCard from '@/app/components/settings/AddNestCard';
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -169,6 +175,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [createName, setCreateName] = useState('');
+
+  // 598k: Nest-Unteransicht in der Wolke. 'home' = Nest-Verwaltung (das frühere
+  // Einstellungs-„Nest", CloudDeviceBackupTab), 'pair' = Kopplung „Nest
+  // hinzufügen" (AddNestCard). Beide ersetzen den Listen-Render wie der
+  // Papierkorb. Zurück führt auf die Wolke-Wurzel.
+  const [nestView, setNestView] = useState<null | 'home' | 'pair'>(null);
 
   const [renameTarget, setRenameTarget] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
   const [renameName, setRenameName] = useState('');
@@ -1165,6 +1177,44 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     </DropdownMenu.Root>
   ), [fileMenuItems, t]);
 
+  // 598k: Nest-Verwaltung als Unteransicht der Wolke — rendert den vollen
+  // „Geräte & Sicherung"-Screen (Geräte-Liste, Abgleich, Nest-Bereichs-
+  // Verteilung). Zuvor nur unter Wolke → Einstellungen erreichbar.
+  if (owner && nestView === 'home') {
+    return (
+      <CloudDeviceBackupTab
+        onBack={() => setNestView(null)}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+    );
+  }
+
+  // 598k: Nest-Kopplung („Nest hinzufügen") als Unteransicht — der gegenseitige
+  // 6-Zeichen-Code-Flow (AddNestCard). Erreichbar über das „+"-Menü.
+  if (owner && nestView === 'pair') {
+    return (
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+        <AppHeader
+          title={t('settings.nestAddTitle')}
+          titleIcon={<Server size={20} className="text-icon-teal" aria-hidden="true" />}
+          onBack={() => setNestView(null)}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+        />
+        <div className="flex-1 overflow-y-auto p-4">
+          <div className="max-w-lg mx-auto">
+            <AddNestCard t={t} onLinked={() => setNestView('home')} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
       {/* 1309: Wolke nutzt jetzt denselben AppHeader wie alle anderen Screens.
@@ -1218,6 +1268,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   topBookmarkMode
                     ? { id: "addBookmark", label: t('cloud.addBookmark'), icon: Link2, disabled: !currentParentId, onClick: handleOpenBookmarkDialog }
                     : { id: "upload", label: t('cloud.uploadFile'), icon: Upload, disabled: !currentParentId, onClick: handleUploadClick },
+                  // 598k: Nest-Kopplung — aus den Einstellungen ins „+"-Menü verlegt.
+                  { id: "addNest", label: t('cloud.nest.addEntry'), icon: Server, onClick: () => setNestView('pair') },
                 ],
               }]
             : []),
@@ -1429,15 +1481,27 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <h3 className="text-xl font-semibold text-white">{t('cloud.yourCloud')}</h3>
             <p className="text-gray-400 max-w-xs text-sm leading-relaxed">{t('cloud.emptyHint')}</p>
             {currentParentId === null && (
-              <button
-                type="button"
-                onClick={() => setShowTrash(true)}
-                aria-label={t('cloud.trash.openAria')}
-                className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
-              >
-                <Trash2 size={16} aria-hidden="true" />
-                <span>{t('cloud.trash.title')}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {/* 598k: Auch im leeren Zustand erreichbar — die Nest-Verwaltung. */}
+                <button
+                  type="button"
+                  onClick={() => setNestView('home')}
+                  aria-label={t('cloud.nest.openAria')}
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                >
+                  <Server size={16} aria-hidden="true" />
+                  <span>{t('cloud.nest.title')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTrash(true)}
+                  aria-label={t('cloud.trash.openAria')}
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                  <span>{t('cloud.trash.title')}</span>
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -1516,6 +1580,25 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             onKeyDown={handleListKeyDown}
             className="space-y-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
           >
+            {/* 598k: Top-Level Nest-Eintrag. Nur auf der Wolke-Wurzel sichtbar;
+                öffnet die Nest-Verwaltung (früher unter Einstellungen). */}
+            {currentParentId === null && (
+              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-gray-800/60">
+                <button
+                  type="button"
+                  onClick={() => setNestView('home')}
+                  aria-label={t('cloud.nest.openAria')}
+                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                >
+                  <Server size={22} className="text-teal-400 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-white">{t('cloud.nest.title')}</div>
+                    <div className="truncate text-xs text-gray-400">{t('cloud.nest.rootSubtitle')}</div>
+                  </div>
+                  <ChevronRight size={18} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden="true" />
+                </button>
+              </li>
+            )}
             {/* 1242: Top-Level Papierkorb-Eintrag. Nur auf der Wolke-Wurzel
                 sichtbar; öffnet den Trash-View statt eines Ordners. */}
             {currentParentId === null && (

@@ -70,7 +70,9 @@ interface Props {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
-  onOpenSearch: () => void;
+  // 598k: optional — aus der Wolke (CloudScreen) heraus gibt es keine
+  // In-Seite-Suche; dann wird der Such-Knopf im Kopf nicht gezeigt.
+  onOpenSearch?: () => void;
 }
 
 export default function CloudDeviceBackupTab(props: Props) {
@@ -81,7 +83,7 @@ export default function CloudDeviceBackupTab(props: Props) {
 function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
   onBack: () => void;
   t: TFn;
-  onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
+  onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch?: () => void;
 }) {
   const ownIdentity = useMemo(() => loadIdentity(), []);
   const ownDeviceId = ownIdentity?.deviceId ?? null;
@@ -288,7 +290,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           <RefreshCw size={20} aria-hidden="true" />
         </button>
       }
-      search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      search={onOpenSearch ? { onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') } : undefined}
     />
   );
 

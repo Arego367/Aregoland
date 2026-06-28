@@ -2572,6 +2572,12 @@
     "phase4": "Phase 4 — Erweitert",
     "newEntry": "Neu",
     "newFolder": "Neuer Ordner",
+    "nest": {
+      "title": "Nest",
+      "openAria": "Nest öffnen",
+      "rootSubtitle": "Deine Geräte, Abgleich und Sicherung",
+      "addEntry": "Nest hinzufügen"
+    },
     "newFolderDesc": "Lege einen neuen Ordner in der Wolke an.",
     "folderNamePlaceholder": "Ordner-Name",
     "folderNameAria": "Name des Ordners",

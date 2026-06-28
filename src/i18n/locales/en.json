@@ -2212,6 +2212,12 @@
     "phase4": "Phase 4 — Extensions",
     "newEntry": "New",
     "newFolder": "New folder",
+    "nest": {
+      "title": "Nest",
+      "openAria": "Open nest",
+      "rootSubtitle": "Your devices, sync and backup",
+      "addEntry": "Add a nest"
+    },
     "newFolderDesc": "Create a new folder in your cloud.",
     "folderNamePlaceholder": "Folder name",
     "folderNameAria": "Folder name",
