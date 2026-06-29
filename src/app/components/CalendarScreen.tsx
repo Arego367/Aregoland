@@ -3693,12 +3693,22 @@ function recurrenceSummary(
   customInterval: number | undefined,
   customUnit: RecurrenceUnit | undefined,
   t: (key: string, opts?: Record<string, unknown>) => string,
+  end?: { mode: 'never' | 'count' | 'until'; count: number; until: string },
 ): string {
+  let base: string;
   if (recurrence === "custom" && customInterval && customUnit) {
-    return t('calendar.customRecurrenceValue', { value: customInterval, unit: t(recurrenceUnitKey(customUnit)) });
+    base = t('calendar.customRecurrenceValue', { value: customInterval, unit: t(recurrenceUnitKey(customUnit)) });
+  } else {
+    const found = RECURRENCES.find((r) => r.value === recurrence);
+    base = found ? t(found.labelKey) : t('calendar.recurNone');
   }
-  const found = RECURRENCES.find((r) => r.value === recurrence);
-  return found ? t(found.labelKey) : t('calendar.recurNone');
+  if (recurrence === "none" || !end || end.mode === 'never') return base;
+  if (end.mode === 'count') return `${base} · ${t('calendar.recurEndAfterValue', { n: Math.max(1, end.count) })}`;
+  if (end.mode === 'until' && end.until) {
+    const [y, m, d] = end.until.split("-");
+    return `${base} · ${t('calendar.recurEndOnValue', { date: `${d}.${m}.${y}` })}`;
+  }
+  return base;
 }
 
 // ── Color/label summary helper ──────────────────────────────────────────────
@@ -3893,10 +3903,13 @@ function EventFormModal({
   );
   // BYDAY-Wochentage (nur WEEKLY): beim Edit aus parseRRule(initial.rrule).byday vorbelegt.
   const [selectedWeekdays, setSelectedWeekdays] = useState<string[]>(initialParsed?.byday ?? []);
-  // COUNT/UNTIL haben (noch) keinen eigenen Picker — importierte Werte unverändert
-  // durchreichen, damit „endet nach 10x" / „endet am …" beim Edit nicht verloren geht.
-  const preservedCount = initialParsed?.count;
-  const preservedUntil = initialParsed?.until;
+  // Ende der Serie: 'never' (kein COUNT/UNTIL), 'count' (nach N Malen → COUNT),
+  // 'until' (am Datum → UNTIL). Beim Edit aus dem vorhandenen rrule vorbelegt.
+  const [recEnd, setRecEnd] = useState<'never' | 'count' | 'until'>(
+    initialParsed?.count !== undefined ? 'count' : initialParsed?.until ? 'until' : 'never',
+  );
+  const [recCount, setRecCount] = useState<number>(initialParsed?.count ?? 10);
+  const [recUntil, setRecUntil] = useState<string>(initialParsed?.until ?? '');
   const weekdaysShort = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const showWeekdayPicker = recurrence === 'WEEKLY' || (recurrence === 'custom' && customRecUnit === 'weeks');
 
@@ -4037,19 +4050,22 @@ function EventFormModal({
     const orderedWeekdays = showWeekdayPicker
       ? BYDAY_ORDER.filter((c) => selectedWeekdays.includes(c))
       : [];
+    // Ende-Bedingung: COUNT und UNTIL schließen sich gegenseitig aus (RFC 5545).
+    const endCount = recEnd === 'count' ? Math.max(1, recCount) : undefined;
+    const endUntil = recEnd === 'until' && recUntil ? recUntil : undefined;
     if (recurrence === "custom") {
       rrule = buildRRule({
         freq: recurrenceUnitToFreq(customRecUnit),
         interval: customRecInterval,
-        count: preservedCount,
-        until: preservedUntil,
+        count: endCount,
+        until: endUntil,
         byday: orderedWeekdays.length > 0 ? [...orderedWeekdays] : undefined,
       });
     } else if (recurrence !== "none") {
       rrule = buildRRule({
         freq: recurrence,
-        count: preservedCount,
-        until: preservedUntil,
+        count: endCount,
+        until: endUntil,
         byday: orderedWeekdays.length > 0 ? [...orderedWeekdays] : undefined,
       });
     }
@@ -4364,7 +4380,7 @@ function EventFormModal({
         {/* Recurrence Pill */}
         <SectionPill
           label={t('calendar.recurrence')}
-          summary={recurrenceSummary(recurrence, customRecInterval, customRecUnit, t)}
+          summary={recurrenceSummary(recurrence, customRecInterval, customRecUnit, t, { mode: recEnd, count: recCount, until: recUntil })}
           isOpen={openSection === 'recurrence'}
           onToggle={() => toggleSection('recurrence')}
         >
@@ -4434,6 +4450,54 @@ function EventFormModal({
                   );
                 })}
               </div>
+            </div>
+          )}
+          {recurrence !== 'none' && (
+            <div className="mt-3">
+              <p className="text-xs font-bold text-gray-400 mb-2">{t('calendar.recurEnd')}</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label={t('calendar.recurEnd')}>
+                {([
+                  { value: 'never', labelKey: 'calendar.recurEndNever' },
+                  { value: 'count', labelKey: 'calendar.recurEndAfter' },
+                  { value: 'until', labelKey: 'calendar.recurEndOn' },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={recEnd === opt.value}
+                    onClick={() => setRecEnd(opt.value)}
+                    className={`min-h-[44px] px-3 py-1.5 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      recEnd === opt.value ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                    }`}
+                  >
+                    {t(opt.labelKey)}
+                  </button>
+                ))}
+              </div>
+              {recEnd === 'count' && (
+                <div className="mt-3 flex items-center gap-2">
+                  <input aria-label={t('calendar.recurEndCountLabel')}
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={recCount}
+                    onChange={(e) => setRecCount(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="w-20 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+                  />
+                  <span className="text-sm text-gray-300">{t('calendar.recurEndCountSuffix')}</span>
+                </div>
+              )}
+              {recEnd === 'until' && (
+                <div className="mt-3">
+                  <input aria-label={t('calendar.recurEndUntilLabel')}
+                    type="date"
+                    min={date}
+                    value={recUntil}
+                    onChange={(e) => setRecUntil(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+                  />
+                </div>
+              )}
             </div>
           )}
         </SectionPill>

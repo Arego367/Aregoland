@@ -383,14 +383,33 @@ export function rruleLabel(rrule: string, t: (key: string, opts?: Record<string,
   const parsed = parseRRule(rrule);
   if (!parsed) return "";
   const interval = parsed.interval;
+  let base: string;
   switch (parsed.freq) {
     case "DAILY":
-      return interval === 1 ? t("calendar.recurDaily") : t("calendar.recurEveryNDays", { n: interval });
+      base = interval === 1 ? t("calendar.recurDaily") : t("calendar.recurEveryNDays", { n: interval });
+      break;
     case "WEEKLY":
-      return interval === 1 ? t("calendar.recurWeekly") : t("calendar.recurEveryNWeeks", { n: interval });
+      base = interval === 1 ? t("calendar.recurWeekly") : t("calendar.recurEveryNWeeks", { n: interval });
+      break;
     case "MONTHLY":
-      return interval === 1 ? t("calendar.recurMonthly") : t("calendar.recurEveryNMonths", { n: interval });
+      base = interval === 1 ? t("calendar.recurMonthly") : t("calendar.recurEveryNMonths", { n: interval });
+      break;
     case "YEARLY":
-      return interval === 1 ? t("calendar.recurYearly") : t("calendar.recurEveryNYears", { n: interval });
+      base = interval === 1 ? t("calendar.recurYearly") : t("calendar.recurEveryNYears", { n: interval });
+      break;
   }
+  // Ende-Bedingung anhängen (COUNT „endet nach Nx" / UNTIL „endet am Datum").
+  if (parsed.count !== undefined) {
+    return `${base} · ${t("calendar.recurEndAfterValue", { n: parsed.count })}`;
+  }
+  if (parsed.until) {
+    return `${base} · ${t("calendar.recurEndOnValue", { date: formatUntilLabel(parsed.until) })}`;
+  }
+  return base;
+}
+
+/** Format a YYYY-MM-DD UNTIL date as DD.MM.YYYY for display. */
+function formatUntilLabel(until: string): string {
+  const [y, m, d] = until.split("-");
+  return y && m && d ? `${d}.${m}.${y}` : until;
 }
