@@ -2843,7 +2843,7 @@ export default function CalendarScreen({
             events={events}
             onSave={(ev) => addOrUpdateEvent(ev)}
             onDelete={(id) => deleteEvent(id)}
-            defaultDate={toDateStr(selectedDate)}
+            defaultDate={alltagDay}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
             onClose={() => setShowEventManager(false)}
