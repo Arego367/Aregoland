@@ -10786,7 +10786,20 @@ const server = createServer(async (req, res) => {
         }
         // html_url des Issues nachladen für die Rückantwort
         const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
-        if (iRes.ok) { htmlUrl = (await iRes.json()).html_url; }
+        if (iRes.ok) {
+          const issue = await iRes.json();
+          htmlUrl = issue.html_url;
+          // 618: Ein bestehendes Anliegen ist „dasselbe" — schreibt der Nutzer erneut,
+          // wird ein bereits geschlossenes Issue wieder geöffnet (Reaktivierung), damit
+          // das Team es erneut sieht. Bei offenem Issue passiert nichts.
+          if (issue.state === 'closed') {
+            await fetch(`${repoUrl}/issues/${issueNumber}`, {
+              method: 'PATCH',
+              headers: { ...authHeaders, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ state: 'open' }),
+            });
+          }
+        }
       } else if (attachmentLines.length) {
         const newBody = `${message}\n\n${attachmentLines.join('\n')}${supportFooter()}`;
         await fetch(`${repoUrl}/issues/${issueNumber}`, {

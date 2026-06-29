@@ -3092,6 +3092,7 @@
     "officialSupportTeamLabel": "Aregoland team",
     "officialSupportWaiting": "Sent. The team will reply here as soon as they answer your message.",
     "officialSupportClosedNotice": "This request has been closed. You can start a new one any time.",
+    "officialSupportReopenHint": "This request was closed. Just write again — it'll be reopened automatically.",
     "officialSupportScreenshotCount_one": "{{count}} screenshot",
     "officialSupportScreenshotCount_other": "{{count}} screenshots",
     "officialDownloadLinuxHint": "Two ways: The AppImage is portable — you don't have to install anything. Download it, mark it as executable (right-click → Properties → „Allow running“) and start it with a double-click. The .deb is for Debian and Ubuntu — install it by double-clicking, or in the terminal with „sudo apt install ./<filename>.deb“.",

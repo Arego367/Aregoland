@@ -222,10 +222,12 @@ export default function SupportChatTab({
       // und hängt den sichtbaren Block über den Diagnose-Knopf bewusst an. `locale`
       // (Sprache) bleibt der schlanke anonyme Footer; das mobile/desktop-Label dient
       // nur der internen Triage und steht nicht im Meldungstext.
-      // 566b: Bei offenem Ticket die Nachricht als Kommentar an dasselbe Ticket
-      // hängen (echtes Gespräch). Ohne offenes Ticket (oder nach Abschluss) legt
-      // der Server ein neues Ticket an und gibt ein frisches Antwort-Token zurück.
-      const activeTicket = supportTicket && supportTicket.state === "open" ? supportTicket : null;
+      // 566b: Die Nachricht als Kommentar an dasselbe Ticket hängen (echtes Gespräch).
+      // 618: Ein bestehendes Anliegen ist IMMER „dasselbe" — auch ein bereits
+      // abgeschlossenes. Schreibt der Nutzer erneut, hängt die Nachricht an genau
+      // dieses Anliegen an (Reaktivierung); der Server nimmt ein geschlossenes Issue
+      // dabei wieder auf. Nur ohne bestehendes Anliegen legt der Server ein neues an.
+      const activeTicket = supportTicket && supportTicket.issueNumber > 0 ? supportTicket : null;
       const res = await fetch("/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -256,8 +258,12 @@ export default function SupportChatTab({
         };
         let persisted = false;
         if (activeTicket) {
+          // 618: Beim Wieder-Aufnehmen lokal auf „offen" zurücksetzen — damit der
+          // Abschluss-Hinweis verschwindet und der Antwort-Poll wieder anläuft. Der
+          // Server hat das geschlossene Issue beim Kommentar bereits wieder geöffnet.
           persistSupportTicket({
             ...activeTicket,
+            state: "open",
             messages: [...activeTicket.messages, meMsg],
             updatedAt: meMsg.ts,
           });
@@ -437,13 +443,17 @@ export default function SupportChatTab({
             </div>
           )}
 
-          {/* 566b: Abgeschlossenes Anliegen — Eingabe ausblenden, neues anbieten. */}
+          {/* 618: Abgeschlossenes Anliegen NICHT mehr hart sperren. Es ist „dasselbe"
+              Anliegen — der Nutzer kann es jederzeit wieder aufnehmen, indem er erneut
+              schreibt (der Server öffnet das Issue dann wieder). Hinweis bleibt, die
+              Eingabe darunter bleibt sichtbar. Ein frisches Anliegen geht weiter über
+              „Neues Anliegen" oben im Verlauf. */}
           {supportTicket && supportTicket.state === "closed" && (
-            <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-3 text-center space-y-2">
-              <p className="text-xs text-emerald-200/90 leading-relaxed">{t("spaces.officialSupportClosedNotice")}</p>
-              <Button onClick={startNewTicket} className="mx-auto">
-                {t("spaces.officialSupportNewTicket")}
-              </Button>
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
+              <Info size={14} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="flex-1 text-[11px] text-amber-200/90 leading-relaxed">
+                {t("spaces.officialSupportReopenHint")}
+              </p>
             </div>
           )}
 
@@ -514,8 +524,9 @@ export default function SupportChatTab({
             </ul>
           </div>
 
-          {/* Eingabe — bei abgeschlossenem Anliegen ausgeblendet (566b) */}
-          {(!supportTicket || supportTicket.state === "open") && (
+          {/* 618: Eingabe immer sichtbar — auch bei abgeschlossenem Anliegen, damit
+              es sich durch erneutes Schreiben wieder aufnehmen lässt. */}
+          {(
             <div>
               {/* multiple: mehrere Fotos in EINER Auswahl. Der Handler haengt an die
                   bestehende Auswahl an und kappt bei SUPPORT_MAX_FILES, mehrfaches
