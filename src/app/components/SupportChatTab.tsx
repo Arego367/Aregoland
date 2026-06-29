@@ -1,6 +1,6 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { MessageCircle, Info, X, Paperclip, Stethoscope, Send } from "lucide-react";
+import { MessageCircle, Info, X, Paperclip, Send, ChevronDown, ChevronUp } from "lucide-react";
 import i18n from "@/i18n/i18n";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
@@ -8,13 +8,17 @@ import Toggle from "./Toggle";
 import type { UserIdentity } from "@/app/auth/identity";
 import {
   buildSupportDiagnostics,
-  SUPPORT_DIAG_MARKER,
+  commitSupportDiagnosticsSent,
   buildTechInfoBlock,
-  TECH_INFO_MARKER,
   getTechInfo,
-  clearAllDiagnostics,
+  DIAG_PROBES,
+  isProbeEnabled,
+  setProbeEnabled,
+  probeNewCount,
+  callDiagnosticsNewCount,
   type ProbeId,
 } from "@/app/lib/diagnostics";
+import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 import {
   type SupportMsg,
   type SupportTicket,
@@ -37,6 +41,13 @@ import {
  */
 
 const SUPPORT_HINT_DISMISSED_KEY = "aregoland_support_hint_dismissed";
+// 619: Wahl des „Technische Infos beilegen"-Schalters merken. Einmal an, bleibt an,
+// bis der Nutzer ihn selbst wieder ausschaltet (Aras: „einmal eingeschaltet, weiß ich
+// das für immer"). Default weiter AUS (kein Schlüssel = aus).
+const SUPPORT_ATTACH_TECHINFO_KEY = "aregoland_support_attach_techinfo";
+// Die im Beilegen-Bereich zeigbaren Diagnose-Quellen: Anruf-Diagnose zuerst, dann die
+// Sonden in Register-Reihenfolge. Jede hat einen eigenen, dauerhaften Schalter.
+const SUPPORT_DIAG_SOURCES: Array<ProbeId | "call"> = ["call", ...DIAG_PROBES];
 // 524ci: Grenzen hoch — genug Platz fuer 10-20 Fotos eines Fehlers, aber gedeckelt,
 // damit der Server-Kanal (geht bewusst ueber den Server als Forgejo-Meldung) nicht
 // zugemuellt wird. Muss mit /support in signaling-server/server.js zusammenpassen.
@@ -93,9 +104,34 @@ export default function SupportChatTab({
   const { t } = useTranslation();
 
   const [supportInput, setSupportInput] = useState("");
-  // 565f: separater, standardmäßig AUSgeschalteter Schalter „Technische Infos
-  // beilegen". Bewusste Geste pro Meldung — nicht persistiert, startet jedes Mal aus.
-  const [supportAttachTechInfo, setSupportAttachTechInfo] = useState(false);
+  // 565f/619: Schalter „Technische Infos beilegen". Seine Wahl bleibt erhalten — einmal
+  // an, bleibt an, bis der Nutzer ihn wieder ausschaltet (619; Default AUS).
+  const [supportAttachTechInfo, setSupportAttachTechInfoState] = useState<boolean>(
+    () => localStorage.getItem(SUPPORT_ATTACH_TECHINFO_KEY) === "1",
+  );
+  const setSupportAttachTechInfo = useCallback((on: boolean) => {
+    try {
+      localStorage.setItem(SUPPORT_ATTACH_TECHINFO_KEY, on ? "1" : "0");
+    } catch {
+      /* Speicher gesperrt — Schalter ist best-effort. */
+    }
+    setSupportAttachTechInfoState(on);
+  }, []);
+  // 619: Beilegen-Bereich ein-/ausgeklappt; `diagTick` erzwingt das Neu-Bauen der
+  // Vorschau, wenn ein Diagnose-Schalter umgelegt wird.
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [diagTick, setDiagTick] = useState(0);
+  const bumpDiag = useCallback(() => setDiagTick((n) => n + 1), []);
+  // Diagnose-Quelle ein-/ausschalten (dauerhaft, gemeinsamer Speicher mit der
+  // Diagnose-Seite). Anruf-Diagnose hat ein eigenes Modul.
+  const toggleDiagSource = useCallback(
+    (source: ProbeId | "call", on: boolean) => {
+      if (source === "call") setCallDiagnosticsEnabled(on);
+      else setProbeEnabled(source, on);
+      bumpDiag();
+    },
+    [bumpDiag],
+  );
   const [supportSending, setSupportSending] = useState(false);
   const [supportPendingFiles, setSupportPendingFiles] = useState<File[]>([]);
   const [supportHintDismissed, setSupportHintDismissed] = useState<boolean>(
@@ -156,44 +192,58 @@ export default function SupportChatTab({
     setSupportPendingFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // 565b: alle EINGESCHALTETEN Diagnosen mit einem Tipp an die Nachricht anhängen.
-  // Bewusste Geste: der Block landet sichtbar im Eingabefeld, der Nutzer liest ihn
-  // und sendet selbst (kein Auto-Senden). Der Block ist von Kennungen befreit
-  // (buildSupportDiagnostics → redactDiagnosticsForPublic), weil das Issue öffentlich
-  // ist. Ist keine Diagnose eingeschaltet, gibt es nichts anzuhängen → Hinweis.
-  const handleAttachDiagnostics = useCallback(() => {
-    const diag = buildSupportDiagnostics((id: ProbeId) => t(`settings.diagnostics.${id}.title`));
-    // 565f: technische Infos nur mit, wenn der Schalter bewusst an ist (kein Auto).
-    const tech = supportAttachTechInfo ? buildTechInfoBlock() : null;
-    if (!diag && !tech) {
-      setSupportResult({ kind: "error", text: t("spaces.officialSupportAttachNone") });
-      return;
+  // 619: i18n-Titel je Diagnose-Quelle (Anruf-Diagnose eigenes Modul).
+  const diagSourceTitle = useCallback(
+    (source: ProbeId | "call") =>
+      source === "call" ? t("settings.callDiagnostics.title") : t(`settings.diagnostics.${source}.title`),
+    [t],
+  );
+  const probeTitle = useCallback((id: ProbeId) => t(`settings.diagnostics.${id}.title`), [t]);
+
+  // 619: Was beim Senden mitgeht — automatisch, kein eigener Knopf mehr. Technik-Block
+  // (wenn der Schalter an ist) plus alle eingeschalteten Diagnosen, aber NUR das Neue
+  // seit dem letzten Senden (Wasserzeichen). Der Nutzer sieht den fertigen Text in der
+  // Vorschau, bevor er sendet (kein heimliches Mitsenden). Neu berechnet bei jeder
+  // Schalter-Änderung (diagTick) und wenn der Bereich geöffnet wird.
+  const attachmentPreview = useMemo(() => {
+    void diagTick; // Abhängigkeit: Neu-Bauen bei Schalter-Wechsel
+    const parts: string[] = [];
+    const diag = buildSupportDiagnostics(probeTitle);
+    if (diag.text) parts.push(diag.text);
+    if (supportAttachTechInfo) parts.push(buildTechInfoBlock());
+    return parts.join("\n\n");
+  }, [supportAttachTechInfo, probeTitle, diagTick]);
+
+  // Anzahl beigelegter Quellen für die Kurz-Zusammenfassung in der Kopfzeile.
+  const attachCount = useMemo(() => {
+    void diagTick;
+    let n = supportAttachTechInfo ? 1 : 0;
+    for (const s of SUPPORT_DIAG_SOURCES) {
+      if (s === "call" ? isCallDiagnosticsEnabled() : isProbeEnabled(s)) n += 1;
     }
-    setSupportInput((prev) => {
-      let next = prev;
-      if (diag && !next.includes(SUPPORT_DIAG_MARKER)) {
-        next = `${next}${next.trim() ? "\n\n" : ""}${diag}`;
-      }
-      if (tech && !next.includes(TECH_INFO_MARKER)) {
-        next = `${next}${next.trim() ? "\n\n" : ""}${tech}`;
-      }
-      return next;
-    });
-    setSupportResult(null);
-  }, [t, supportAttachTechInfo]);
+    return n;
+  }, [supportAttachTechInfo, diagTick]);
 
   const handleSendSupport = async () => {
     const trimmed = supportInput.trim();
     if ((!trimmed && supportPendingFiles.length === 0) || !identity || supportSending) return;
     setSupportSending(true);
     setSupportResult(null);
-    const text = trimmed || "(nur Screenshot)";
     const filesSnapshot = supportPendingFiles;
-    // 569b: Wurde der Diagnose-Anhang (565b) mitgeschickt? Dann nach BESTÄTIGTEM
-    // Versand alle Sonden-Mitschriebe auf einen Schlag löschen (Datensparsamkeit).
-    // Marker statt eigenes Flag, damit es auch greift, wenn der Block beim Tippen
-    // wieder bearbeitet wurde — entscheidend ist, was wirklich gesendet wird.
-    const sentDiagnostics = text.includes(SUPPORT_DIAG_MARKER);
+    // 619: Technische Infos und Diagnose werden beim Senden automatisch beigelegt
+    // (kein eigener Knopf mehr) — der Nutzer hat sie über die dauerhaften Schalter
+    // im Beilegen-Bereich vorgewählt und in der Vorschau gesehen. Beim Bauen frisch
+    // ziehen, damit auch eben erst entstandene Schritte mitgehen. Diagnose enthält NUR
+    // Neues seit dem letzten Senden (Wasserzeichen), Technik ist ein Schnappschuss.
+    const techBlock = supportAttachTechInfo ? buildTechInfoBlock() : null;
+    const diag = buildSupportDiagnostics(probeTitle);
+    let text = trimmed || "(nur Screenshot)";
+    if (diag.text) text = `${text}\n\n${diag.text}`;
+    if (techBlock) text = `${text}\n\n${techBlock}`;
+    // 619: Nach BESTÄTIGTEM Versand die Diagnose-Wasserzeichen setzen (gilt als
+    // gesendet, geht nächstes Mal nicht erneut mit). Kein Löschen mehr — der
+    // Diagnose-Bereich behält die Mitschriebe.
+    const sentDiagnostics = !!diag.text;
     // Eingabe NICHT vorab leeren: bei Lese-/Sende-Fehler (429, Netz, Screenshot)
     // bleibt der getippte Text erhalten, sonst muss das Kind alles neu schreiben.
     // Geleert wird erst nach bestätigtem Versand (res.ok).
@@ -250,10 +300,16 @@ export default function SupportChatTab({
         const shotNote = filesSnapshot.length
           ? `${trimmed ? "\n" : ""}📎 ${t("spaces.officialSupportScreenshotCount", { count: filesSnapshot.length })}`
           : "";
+        // 619: kleiner Beleg im eigenen Gesprächsverlauf, dass Technik/Diagnose
+        // beigelegt wurde (der Roh-Block selbst steht nicht in der Sprechblase).
+        const attachNote =
+          diag.text || techBlock
+            ? `${trimmed || filesSnapshot.length ? "\n" : ""}🔧 ${t("spaces.officialSupportAttachedNote")}`
+            : "";
         const meMsg: SupportMsg = {
           id: `me-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           from: "me",
-          text: `${trimmed}${shotNote}`.trim() || "📎",
+          text: `${trimmed}${shotNote}${attachNote}`.trim() || "📎",
           ts: new Date().toISOString(),
         };
         let persisted = false;
@@ -283,12 +339,14 @@ export default function SupportChatTab({
           // wir können kein Ticket zum Antworten-Abrufen anlegen → Hinweis.
           setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
         }
-        // 569b: Erst NACH bestätigtem, sauberem Versand (Ticket steht) die Mitschriebe
-        // löschen und kurz bestätigen. Beim Ticket-losen Fehlerzweig oben bleibt alles
-        // erhalten, damit der Nutzer erneut senden kann.
+        // 619: Erst NACH bestätigtem, sauberem Versand (Ticket steht) die Diagnose
+        // als „gesendet" markieren (Wasserzeichen). Beim Ticket-losen Fehlerzweig oben
+        // bleibt das Wasserzeichen unberührt, damit der Nutzer erneut senden kann und
+        // dieselben Schritte wieder mitgehen.
         if (persisted && sentDiagnostics) {
-          clearAllDiagnostics();
-          setSupportResult({ kind: "success", text: t("spaces.officialSupportDiagCleared") });
+          commitSupportDiagnosticsSent(diag.watermarks);
+          bumpDiag();
+          setSupportResult({ kind: "success", text: t("spaces.officialSupportDiagSent") });
         }
       } else if (res.status === 429) {
         setSupportResult({ kind: "error", text: t("spaces.officialSupportErrRate") });
@@ -482,46 +540,134 @@ export default function SupportChatTab({
             </div>
           )}
 
-          {/* 565f: „Technische Infos beilegen" — eigener, transparenter Schalter,
-              standardmäßig AUS. Darunter die sichtbare Liste dessen, was beim
-              Diagnose-Anhängen mitgeht. Klar abgegrenzt vom Diagnose-Mitschrieb;
-              keine Nutzer-/Geräte-Kennung, keine IP. */}
-          <div className="bg-gray-800/40 border border-gray-700/50 rounded-xl px-3 py-2.5">
-            <div className="flex items-center justify-between gap-3">
+          {/* 619: „Technische Infos & Diagnose beilegen" — ein ausklappbarer Bereich.
+              Alle Schalter darin bleiben dauerhaft (einmal an, bleibt an). Beim Senden
+              geht das Gewählte automatisch mit (kein eigener Anhäng-Knopf mehr); die
+              Vorschau zeigt vorher den fertigen, kennungs-freien Text. Diagnose legt
+              nur NEUES seit dem letzten Senden bei (Wasserzeichen). */}
+          <div className="bg-gray-800/40 border border-gray-700/50 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setAttachOpen((o) => !o)}
+              aria-expanded={attachOpen}
+              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 min-h-[44px] text-start focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl"
+            >
               <div className="flex-1">
-                <div className="text-sm text-white font-medium">{t("spaces.officialSupportTechInfoToggle")}</div>
-                <div className="text-[11px] text-gray-400 leading-relaxed mt-0.5">
-                  {t("spaces.officialSupportTechInfoDesc")}
+                <div className="text-sm text-white font-medium">{t("spaces.officialSupportAttachSection")}</div>
+                <div className="text-[11px] text-gray-400 mt-0.5">
+                  {attachCount > 0
+                    ? t("spaces.officialSupportAttachSummary", { count: attachCount })
+                    : t("spaces.officialSupportAttachSummaryNone")}
                 </div>
               </div>
-              <Toggle
-                checked={supportAttachTechInfo}
-                onChange={setSupportAttachTechInfo}
-                aria-label={t("spaces.officialSupportTechInfoToggle")}
-              />
-            </div>
-            <ul className="mt-2 pt-2 border-t border-gray-700/50 space-y-1 text-[11px]">
-              {(() => {
-                const ti = getTechInfo();
-                const rows: Array<[string, string]> = [
-                  [t("spaces.officialSupportTechInfoOs"), ti.os],
-                  [
-                    t("spaces.officialSupportTechInfoDevice"),
-                    ti.deviceType === "mobile"
-                      ? t("spaces.officialSupportTechInfoDeviceMobile")
-                      : t("spaces.officialSupportTechInfoDevicePc"),
-                  ],
-                  [t("spaces.officialSupportTechInfoAppVersion"), ti.appVersion],
-                  [t("spaces.officialSupportTechInfoPlatform"), ti.platform],
-                ];
-                return rows.map(([label, value]) => (
-                  <li key={label} className="flex justify-between gap-3">
-                    <span className="text-gray-400">{label}</span>
-                    <span className="text-gray-200 text-end break-all">{value}</span>
-                  </li>
-                ));
-              })()}
-            </ul>
+              {attachOpen ? (
+                <ChevronUp size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronDown size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+              )}
+            </button>
+
+            {attachOpen && (
+              <div className="px-3 pb-3 space-y-3 border-t border-gray-700/50 pt-3">
+                {/* Technische Infos — Schalter bleibt dauerhaft, darunter die sichtbare
+                    Liste dessen, was mitgeht (keine Nutzer-/Geräte-Kennung, keine IP). */}
+                <div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex-1">
+                      <div className="text-sm text-white font-medium">
+                        {t("spaces.officialSupportTechInfoToggle")}
+                      </div>
+                      <div className="text-[11px] text-gray-400 leading-relaxed mt-0.5">
+                        {t("spaces.officialSupportTechInfoDesc")}
+                      </div>
+                    </div>
+                    <Toggle
+                      checked={supportAttachTechInfo}
+                      onChange={setSupportAttachTechInfo}
+                      aria-label={t("spaces.officialSupportTechInfoToggle")}
+                    />
+                  </div>
+                  <ul className="mt-2 pt-2 border-t border-gray-700/50 space-y-1 text-[11px]">
+                    {(() => {
+                      const ti = getTechInfo();
+                      const rows: Array<[string, string]> = [
+                        [t("spaces.officialSupportTechInfoOs"), ti.os],
+                        [
+                          t("spaces.officialSupportTechInfoDevice"),
+                          ti.deviceType === "mobile"
+                            ? t("spaces.officialSupportTechInfoDeviceMobile")
+                            : t("spaces.officialSupportTechInfoDevicePc"),
+                        ],
+                        [t("spaces.officialSupportTechInfoAppVersion"), ti.appVersion],
+                        [t("spaces.officialSupportTechInfoPlatform"), ti.platform],
+                      ];
+                      return rows.map(([label, value]) => (
+                        <li key={label} className="flex justify-between gap-3">
+                          <span className="text-gray-400">{label}</span>
+                          <span className="text-gray-200 text-end break-all">{value}</span>
+                        </li>
+                      ));
+                    })()}
+                  </ul>
+                </div>
+
+                {/* 619: je Diagnose ein dauerhafter Schalter. Eingeschaltete Diagnosen
+                    werden beim Senden automatisch beigelegt — nur das Neue seit dem
+                    letzten Senden. Gleicher Speicher wie die Diagnose-Seite. */}
+                <div className="pt-1">
+                  <div className="text-sm text-white font-medium">
+                    {t("spaces.officialSupportDiagSectionTitle")}
+                  </div>
+                  <div className="text-[11px] text-gray-400 leading-relaxed mt-0.5 mb-2">
+                    {t("spaces.officialSupportDiagHint")}
+                  </div>
+                  <ul className="space-y-1.5">
+                    {SUPPORT_DIAG_SOURCES.map((source) => {
+                      void diagTick; // bei Schalter-Wechsel neu lesen
+                      const on = source === "call" ? isCallDiagnosticsEnabled() : isProbeEnabled(source);
+                      const newCount = source === "call" ? callDiagnosticsNewCount() : probeNewCount(source);
+                      return (
+                        <li key={source} className="flex items-center justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[13px] text-gray-100 truncate">{diagSourceTitle(source)}</div>
+                            <div className="text-[11px] text-gray-400">
+                              {on
+                                ? newCount > 0
+                                  ? t("spaces.officialSupportDiagNewCount", { count: newCount })
+                                  : t("spaces.officialSupportDiagNothingNew")
+                                : t("spaces.officialSupportDiagOff")}
+                            </div>
+                          </div>
+                          <Toggle
+                            checked={on}
+                            onChange={(v) => toggleDiagSource(source, v)}
+                            aria-label={t("spaces.officialSupportDiagToggleAria", { name: diagSourceTitle(source) })}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+
+                {/* Vorschau: der fertige, kennungs-freie Text, der beim Senden mitgeht. */}
+                <div className="pt-1">
+                  <div className="text-[11px] text-gray-400 mb-1">
+                    {t("spaces.officialSupportAttachPreviewLabel")}
+                  </div>
+                  {attachmentPreview ? (
+                    <textarea
+                      readOnly
+                      value={attachmentPreview}
+                      rows={8}
+                      aria-label={t("spaces.officialSupportAttachPreviewLabel")}
+                      className="w-full bg-gray-900/60 border border-gray-700/50 rounded-lg p-2 font-mono text-[10px] leading-snug text-gray-200 whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-blue-500"
+                    />
+                  ) : (
+                    <p className="text-[11px] text-gray-500">{t("spaces.officialSupportAttachPreviewEmpty")}</p>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 618: Eingabe immer sichtbar — auch bei abgeschlossenem Anliegen, damit
@@ -567,16 +713,6 @@ export default function SupportChatTab({
                   title={t("spaces.officialSupportAttachTitle")}
                 >
                   <Paperclip size={18} aria-hidden="true" />
-                </button>
-                {/* 565b: eingeschaltete Diagnosen mit einem Tipp anhängen (sichtbar im Feld, Nutzer sendet selbst). */}
-                <button
-                  onClick={handleAttachDiagnostics}
-                  disabled={supportSending}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-gray-800/50 hover:bg-gray-700 disabled:opacity-40 rounded-xl text-gray-300 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
-                  aria-label={t("spaces.officialSupportAttachDiag")}
-                  title={t("spaces.officialSupportAttachDiagTitle")}
-                >
-                  <Stethoscope size={18} aria-hidden="true" />
                 </button>
                 <Button
                   onClick={handleSendSupport}

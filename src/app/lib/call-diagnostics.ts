@@ -200,6 +200,14 @@ export function callDiagnosticsCount(): number {
   return buffer.length;
 }
 
+/**
+ * 619 — Anzahl NEUER Anruf-Ereignisse seit einem Wasserzeichen (Support-Versand).
+ * Bis zum Wasserzeichen gilt als bereits gesendet.
+ */
+export function callDiagnosticsCountSince(since: number): number {
+  return buffer.reduce((n, e) => (e.t > since ? n + 1 : n), 0);
+}
+
 function two(n: number): string { return n < 10 ? `0${n}` : String(n); }
 function three(n: number): string { return n < 10 ? `00${n}` : n < 100 ? `0${n}` : String(n); }
 
@@ -213,6 +221,27 @@ function clockTime(ms: number): string {
  * wir beim Lesen wissen, welche App-Version und welche Hülle das Gerät fährt.
  */
 export function getCallDiagnosticsText(): string {
+  return buildCallText(buffer);
+}
+
+/**
+ * 619 — Anruf-Mitschnitt mit NUR den Ereignissen seit `since` (Support-Versand-
+ * Wasserzeichen) als teilbaren Text plus dem höchsten enthaltenen Zeitstempel
+ * (`maxT`, neues Wasserzeichen) und der Anzahl (`count`). `count === 0` heißt: nichts
+ * Neues — der Aufrufer lässt die Anruf-Diagnose dann weg.
+ */
+export function getCallDiagnosticsTextSince(since: number): { text: string; maxT: number; count: number } {
+  const fresh = buffer.filter((e) => e.t > since);
+  return {
+    text: buildCallText(fresh),
+    maxT: fresh.reduce((m, e) => Math.max(m, e.t), since),
+    count: fresh.length,
+  };
+}
+
+/** Den Mitschnitt aus einer konkreten Ereignis-Liste bauen (gemeinsame Basis für
+ *  den vollen Text und den „nur Neues"-Block, 619). */
+function buildCallText(entries: DiagEntry[]): string {
   const info = getShellInfo();
   const platform = info
     ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`
@@ -225,17 +254,16 @@ export function getCallDiagnosticsText(): string {
   lines.push(`App-Version: ${__APP_VERSION__} (${__GIT_HASH__}) — ${__BUILD_DATE__}`);
   lines.push(`Plattform: ${platform}`);
   lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);
-  lines.push(`Einträge: ${buffer.length}`);
+  lines.push(`Einträge: ${entries.length}`);
   lines.push("──────────────────────────────");
 
-  if (buffer.length === 0) {
+  if (entries.length === 0) {
     lines.push("(noch keine Anruf-Ereignisse aufgezeichnet)");
     return lines.join("\n");
   }
 
-  const start = buffer[0].t;
-  let prev = start;
-  for (const e of buffer) {
+  let prev = entries[0].t;
+  for (const e of entries) {
     const sincePrev = e.t - prev;
     prev = e.t;
     const delta = sincePrev > 0 ? `+${sincePrev}ms` : "+0ms";

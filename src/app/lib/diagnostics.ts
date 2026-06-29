@@ -35,8 +35,12 @@
  *   • STANDARDMÄSSIG AUS: erst wenn der Nutzer die Sonde bewusst einschaltet, wird
  *     überhaupt etwas mitgeschrieben. 569a: jeder Nutzer schaltet selbst, auch
  *     Kind-Konten — die Sonden enthalten keinerlei Info über das Kind.
- *   • MANUELLES TEILEN: der Nutzer liest den Text und kopiert/teilt ihn SELBST.
- *     Kein Auto-Senden, kein Auto-Anhängen.
+ *   • MANUELLES TEILEN: auf der Diagnose-Seite liest der Nutzer den Text und
+ *     kopiert/teilt ihn SELBST (kein Auto-Upload). 619: Im Support-Chat dürfen
+ *     eingeschaltete Sonden beim Senden automatisch beigelegt werden — aber nur,
+ *     wenn der Nutzer die Sonde per dauerhaftem Schalter selbst vorgewählt hat, den
+ *     fertigen Text in der Vorschau sieht und die Nachricht selbst abschickt. Es
+ *     verlässt also weiterhin nichts das Gerät ohne bewusste Geste.
  *   • KEIN INHALT: nur technische Phasen/Zustände, niemals Gesprächsinhalte;
  *     Raum-/Geräte-IDs sind opak und werden gekürzt ({@link shortId}).
  *   • KEINE SCHNAPPSCHÜSSE: die App macht unter keinen Umständen ein Bild.
@@ -50,7 +54,8 @@
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import {
   isCallDiagnosticsEnabled,
-  getCallDiagnosticsText,
+  getCallDiagnosticsTextSince,
+  callDiagnosticsCountSince,
   clearCallDiagnostics,
 } from "@/app/lib/call-diagnostics";
 
@@ -100,6 +105,32 @@ const MAX_ENTRIES = 240;
 
 const storageKey = (id: ProbeId) => `aregoland_diag_${id}`;
 const enabledKey = (id: ProbeId) => `aregoland_diag_${id}_enabled`;
+// 619: „bereits gesendet"-Wasserzeichen je Sonde. Statt nach dem Senden ALLES zu
+// löschen (Alt-Verhalten 569b), merkt sich das Gerät den Zeitstempel des zuletzt
+// an den Support gesendeten Ereignisses. Beim nächsten Senden geht nur NEUES
+// (t > Wasserzeichen) mit — der Nutzer muss nichts löschen oder markieren, schon
+// gesendete Schritte tauchen kein zweites Mal im Support auf. Aras (619): „bereits
+// gesendete Daten nicht mehr mitsenden".
+const sentUntilKey = (id: ProbeId) => `aregoland_diag_${id}_sent_until`;
+// Anruf-Diagnose hat ein eigenes Modul (call-diagnostics.ts); ihr Wasserzeichen
+// liegt aber hier mit, weil das Support-Bündel an EINER Stelle gebaut wird.
+const CALL_SENT_KEY = "aregoland_call_diag_sent_until";
+
+function readSentUntil(key: string): number {
+  try {
+    return Number(localStorage.getItem(key)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeSentUntil(key: string, t: number): void {
+  try {
+    localStorage.setItem(key, String(t));
+  } catch {
+    /* Speicher gesperrt — Wasserzeichen ist best-effort. */
+  }
+}
 
 // Pro Sonde: in-Memory-Puffer (lazy aus localStorage geladen) + gebündelter Write.
 const buffers: Partial<Record<ProbeId, DiagEntry[]>> = {};
@@ -203,6 +234,22 @@ export function probeCount(id: ProbeId): number {
 }
 
 /**
+ * 619 — Anzahl NEUER Ereignisse seit dem letzten Senden an den Support (für die
+ * Beilegen-Liste im Support-Chat: „nichts Neues" vs. „X neu"). Ereignisse bis zum
+ * Wasserzeichen wurden bereits gesendet und gehen kein zweites Mal mit.
+ */
+export function probeNewCount(id: ProbeId): number {
+  const since = readSentUntil(sentUntilKey(id));
+  return getBuffer(id).reduce((n, e) => (e.t > since ? n + 1 : n), 0);
+}
+
+/** 619 — wie {@link probeNewCount}, aber für die Anruf-Diagnose (eigenes Modul,
+ *  Wasserzeichen liegt hier). Für die Beilegen-Liste im Support-Chat. */
+export function callDiagnosticsNewCount(): number {
+  return callDiagnosticsCountSince(readSentUntil(CALL_SENT_KEY));
+}
+
+/**
  * 569b — ALLE Diagnose-Mitschriebe auf einen Schlag leeren: jede Sonde plus die
  * Anruf-Diagnose. Aufgerufen NUR nach erfolgreichem Senden des Diagnose-Anhangs an
  * den Support (SpacesScreen) — der Mitschrieb hat dann seinen Zweck erfüllt, passt
@@ -233,6 +280,12 @@ function clockTime(ms: number): string {
  * fährt. Wortgleicher Aufbau wie die Anruf-Diagnose, nur mit Sonden-Titel.
  */
 export function getProbeText(id: ProbeId, title: string): string {
+  return buildProbeText(title, getBuffer(id));
+}
+
+/** Den Mitschnitt aus einer konkreten Ereignis-Liste bauen (gemeinsame Basis für
+ *  den vollen Mitschnitt {@link getProbeText} und den „nur Neues"-Block, 619). */
+function buildProbeText(title: string, entries: DiagEntry[]): string {
   const info = getShellInfo();
   const platform = info
     ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`
@@ -240,22 +293,21 @@ export function getProbeText(id: ProbeId, title: string): string {
       ? "native Hülle"
       : "Browser/PWA";
 
-  const buffer = getBuffer(id);
   const lines: string[] = [];
   lines.push(`Aregoland — ${title}`);
   lines.push(`App-Version: ${__APP_VERSION__} (${__GIT_HASH__}) — ${__BUILD_DATE__}`);
   lines.push(`Plattform: ${platform}`);
   lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);
-  lines.push(`Einträge: ${buffer.length}`);
+  lines.push(`Einträge: ${entries.length}`);
   lines.push("──────────────────────────────");
 
-  if (buffer.length === 0) {
+  if (entries.length === 0) {
     lines.push("(noch keine Ereignisse aufgezeichnet)");
     return lines.join("\n");
   }
 
-  let prev = buffer[0].t;
-  for (const e of buffer) {
+  let prev = entries[0].t;
+  for (const e of entries) {
     const sincePrev = e.t - prev;
     prev = e.t;
     const delta = sincePrev > 0 ? `+${sincePrev}ms` : "+0ms";
@@ -311,21 +363,62 @@ export function redactDiagnosticsForPublic(text: string): string {
 }
 
 /**
- * Alle EINGESCHALTETEN Diagnosen (Anruf + Sonden) zu einem öffentlich teilbaren
- * Block bündeln — für den „Diagnose anhängen"-Knopf im Support-Chat. Liefert `null`,
- * wenn keine Diagnose eingeschaltet ist (dann gibt es nichts anzuhängen). Der Block
- * ist bereits von Kennungen befreit ({@link redactDiagnosticsForPublic}); der Nutzer
- * sieht ihn vor dem Senden im Feld und sendet selbst (bewusste Geste, kein
- * Auto-Senden). `probeTitle` löst den i18n-Titel je Sonde auf.
+ * 619 — Ergebnis von {@link buildSupportDiagnostics}: der fertige (kennungs-freie)
+ * Block plus die Wasserzeichen, die NACH bestätigtem Versand zu setzen sind
+ * ({@link commitSupportDiagnosticsSent}). `text` ist `null`, wenn keine
+ * eingeschaltete Diagnose etwas NEUES seit dem letzten Senden hat.
  */
-export function buildSupportDiagnostics(probeTitle: (id: ProbeId) => string): string | null {
+export interface SupportDiagnosticsBuild {
+  text: string | null;
+  /** Pro Quelle (Sonde/Anruf) das höchste mitgesendete Zeitstempel-Wasserzeichen. */
+  watermarks: Array<{ key: string; t: number }>;
+}
+
+/**
+ * Alle EINGESCHALTETEN Diagnosen (Anruf + Sonden) zu einem öffentlich teilbaren
+ * Block bündeln — fürs automatische Beilegen beim Senden im Support-Chat (619: kein
+ * eigener Knopf mehr). Es geht NUR mit, was seit dem letzten Senden NEU dazukam
+ * (Wasserzeichen je Quelle); schon gesendete Schritte tauchen kein zweites Mal auf.
+ * Liefert `text: null`, wenn nichts Neues anliegt. Der Block ist bereits von
+ * Kennungen befreit ({@link redactDiagnosticsForPublic}); der Nutzer sieht ihn vor
+ * dem Senden in der Beilegen-Vorschau. `probeTitle` löst den i18n-Titel je Sonde auf.
+ */
+export function buildSupportDiagnostics(probeTitle: (id: ProbeId) => string): SupportDiagnosticsBuild {
   const blocks: string[] = [];
-  if (isCallDiagnosticsEnabled()) blocks.push(getCallDiagnosticsText());
-  for (const id of DIAG_PROBES) {
-    if (isProbeEnabled(id)) blocks.push(getProbeText(id, probeTitle(id)));
+  const watermarks: Array<{ key: string; t: number }> = [];
+
+  if (isCallDiagnosticsEnabled()) {
+    const since = readSentUntil(CALL_SENT_KEY);
+    const part = getCallDiagnosticsTextSince(since);
+    if (part.count > 0) {
+      blocks.push(part.text);
+      watermarks.push({ key: CALL_SENT_KEY, t: part.maxT });
+    }
   }
-  if (blocks.length === 0) return null;
-  return `${SUPPORT_DIAG_MARKER}\n${redactDiagnosticsForPublic(blocks.join("\n\n"))}`;
+  for (const id of DIAG_PROBES) {
+    if (!isProbeEnabled(id)) continue;
+    const since = readSentUntil(sentUntilKey(id));
+    const fresh = getBuffer(id).filter((e) => e.t > since);
+    if (fresh.length === 0) continue;
+    blocks.push(buildProbeText(probeTitle(id), fresh));
+    watermarks.push({ key: sentUntilKey(id), t: fresh.reduce((m, e) => Math.max(m, e.t), since) });
+  }
+  if (blocks.length === 0) return { text: null, watermarks: [] };
+  return {
+    text: `${SUPPORT_DIAG_MARKER}\n${redactDiagnosticsForPublic(blocks.join("\n\n"))}`,
+    watermarks,
+  };
+}
+
+/**
+ * 619 — Wasserzeichen setzen, NACHDEM der Support-Versand bestätigt ist. Ab jetzt
+ * gelten die mitgesendeten Schritte als „bereits gesendet" und gehen beim nächsten
+ * Mal nicht erneut mit. Bei Sende-Fehler wird dies NICHT gerufen — dann darf der
+ * Nutzer erneut senden, und dieselben Schritte gehen wieder mit. Die Mitschriebe
+ * bleiben auf dem Gerät (kein Löschen mehr) — der Diagnose-Bereich zeigt sie weiter.
+ */
+export function commitSupportDiagnosticsSent(watermarks: Array<{ key: string; t: number }>): void {
+  for (const w of watermarks) writeSentUntil(w.key, w.t);
 }
 
 /**
