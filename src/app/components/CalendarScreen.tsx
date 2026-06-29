@@ -4963,6 +4963,14 @@ function EventManagerSheet({
           defaultDate={defaultDate}
           onSave={(ev) => {
             onSave(ev);
+            // Forgejo #9: Gerade angelegter Termin muss sofort sichtbar sein.
+            // Liegt er nicht in der Zukunft (Default-Datum = aktuell angesehener
+            // Tag, kann vergangen sein), würde der „Kommende"-Filter ihn
+            // verstecken — dann auf „Alle" umschalten, statt den Nutzer raten zu
+            // lassen, warum sein Termin fehlt.
+            if (filter === 'upcoming' && !isUpcomingMaster(ev)) {
+              setFilter('all');
+            }
             close();
           }}
           onClose={close}
