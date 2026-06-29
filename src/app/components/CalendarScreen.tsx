@@ -70,7 +70,7 @@ import {
   type ReceivedSlotRequest,
   type OutboxSlotRequest,
 } from "@/app/lib/slot-requests";
-import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, CalendarCheck } from "lucide-react";
+import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, CalendarCheck, Palmtree } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import TaskManagerSheet from "./TaskManagerSheet";
 import ListManagerSheet from "./ListManagerSheet";
@@ -5438,6 +5438,7 @@ function SortableBlockItem({
   const [showBuffer, setShowBuffer] = useState(!!(block.bufferBefore || block.bufferAfter));
   const [showInterruptible, setShowInterruptible] = useState(false);
   const [editExceptions, setEditExceptions] = useState<TimeBlockException[]>(block.exceptions ?? []);
+  const [showVacation, setShowVacation] = useState((block.exceptions?.length ?? 0) > 0);
   const [editDnd, setEditDnd] = useState<DoNotDisturbSettings>(
     block.doNotDisturb ?? { enabled: false, allowedContacts: [], notificationMode: 'silent' }
   );
@@ -5508,7 +5509,7 @@ function SortableBlockItem({
             </div>
           )}
           {block.exceptions && block.exceptions.length > 0 && (
-            <div className="text-xs text-yellow-400 mt-0.5">{t('calendar.exceptions')}: {block.exceptions.length}</div>
+            <div className="text-xs text-teal-400 mt-0.5">{t('calendar.vacationLabel')}: {block.exceptions.length}</div>
           )}
           {block.doNotDisturb?.enabled && (
             <div className="text-xs text-purple-400 mt-0.5 flex items-center gap-1"><BellOff size={10} /> {t('calendar.dndActive')}</div>
@@ -5667,61 +5668,78 @@ function SortableBlockItem({
                   <label className="text-sm text-gray-300">{t('calendar.interruptible')}</label>
                   <Toggle checked={editInterruptible} onChange={setEditInterruptible} aria-label={t('calendar.interruptible')} />
                 </div>
-                {/* Ausnahmen */}
-                <div className="border-t border-gray-700/50 pt-2">
-                  <label className="text-xs text-gray-500 mb-1 block">{t('calendar.exceptions')}</label>
-                  {editExceptions.length === 0 && (
-                    <p className="text-xs text-gray-500 italic mb-1">{t('calendar.noExceptions')}</p>
-                  )}
-                  {editExceptions.map((ex) => (
-                    <div key={ex.id} className="flex items-center gap-2 mb-1">
-                      <span className="text-xs text-gray-300">
-                        {ex.startDate === ex.endDate
-                          ? ex.startDate.split("-").reverse().join(".")
-                          : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
-                      </span>
-                      <button onClick={() => setEditExceptions(prev => prev.filter(e => e.id !== ex.id))}
-                        aria-label={t('common.delete')}
-                        className="p-0.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
-                        <X size={12} aria-hidden="true" />
-                      </button>
+              </div>
+            )}
+          </div>
+
+          {/* Urlaub / Auszeit — collapsible pill */}
+          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+            <button
+              onClick={() => setShowVacation(!showVacation)}
+              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
+                showVacation ? "bg-teal-600/20 text-teal-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Palmtree size={14} aria-hidden="true" />
+                {t('calendar.vacationPill')}{editExceptions.length > 0 ? ` ▸ ${editExceptions.length}` : ""}
+              </span>
+              {showVacation ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+            {showVacation && (
+              <div className="px-3 pb-3 pt-2 bg-gray-800/30">
+                <p className="text-xs text-gray-500 mb-2">{t('calendar.vacationHint')}</p>
+                {editExceptions.length === 0 && (
+                  <p className="text-xs text-gray-500 italic mb-1">{t('calendar.noVacation')}</p>
+                )}
+                {editExceptions.map((ex) => (
+                  <div key={ex.id} className="flex items-center gap-2 mb-1">
+                    <span className="text-xs text-gray-300">
+                      {ex.startDate === ex.endDate
+                        ? ex.startDate.split("-").reverse().join(".")
+                        : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
+                    </span>
+                    <button onClick={() => setEditExceptions(prev => prev.filter(e => e.id !== ex.id))}
+                      aria-label={t('common.delete')}
+                      className="p-0.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  onClick={() => {
+                    const today = new Date().toISOString().slice(0, 10);
+                    setEditExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
+                  }}
+                  className="text-xs text-blue-400 hover:text-blue-300 font-medium"
+                >
+                  + {t('calendar.addVacation')}
+                </button>
+                {/* Inline date editors for vacation ranges */}
+                {editExceptions.map((ex, idx) => (
+                  <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
+                    <div>
+                      <label className="text-xs text-gray-500 block">{t('calendar.exceptionFrom')}</label>
+                      <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
+                        onChange={(e) => {
+                          const next = [...editExceptions];
+                          next[idx] = { ...ex, startDate: e.target.value, endDate: ex.endDate < e.target.value ? e.target.value : ex.endDate };
+                          setEditExceptions(next);
+                        }}
+                        className={inputClass} />
                     </div>
-                  ))}
-                  <button
-                    onClick={() => {
-                      const today = new Date().toISOString().slice(0, 10);
-                      setEditExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
-                    }}
-                    className="text-xs text-blue-400 hover:text-blue-300 font-medium"
-                  >
-                    + {t('calendar.addException')}
-                  </button>
-                  {/* Inline date editors for new exceptions */}
-                  {editExceptions.map((ex, idx) => (
-                    <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
-                      <div>
-                        <label className="text-xs text-gray-500 block">{t('calendar.exceptionFrom')}</label>
-                        <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
-                          onChange={(e) => {
-                            const next = [...editExceptions];
-                            next[idx] = { ...ex, startDate: e.target.value, endDate: ex.endDate < e.target.value ? e.target.value : ex.endDate };
-                            setEditExceptions(next);
-                          }}
-                          className={inputClass} />
-                      </div>
-                      <div>
-                        <label className="text-xs text-gray-500 block">{t('calendar.exceptionTo')}</label>
-                        <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
-                          onChange={(e) => {
-                            const next = [...editExceptions];
-                            next[idx] = { ...ex, endDate: e.target.value };
-                            setEditExceptions(next);
-                          }}
-                          className={inputClass} />
-                      </div>
+                    <div>
+                      <label className="text-xs text-gray-500 block">{t('calendar.exceptionTo')}</label>
+                      <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
+                        onChange={(e) => {
+                          const next = [...editExceptions];
+                          next[idx] = { ...ex, endDate: e.target.value };
+                          setEditExceptions(next);
+                        }}
+                        className={inputClass} />
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -5887,6 +5905,7 @@ export function TimeBlockEditor({
   const [addReminders, setAddReminders] = useState<TimeBlockReminder[]>([]);
   const [addShowBuffer, setAddShowBuffer] = useState(false);
   const [addShowInterruptible, setAddShowInterruptible] = useState(false);
+  const [addShowVacation, setAddShowVacation] = useState(false);
   const [addExceptions, setAddExceptions] = useState<TimeBlockException[]>([]);
   const [addColor, setAddColor] = useState("blue");
   const [addBlockType, setAddBlockType] = useState<BlockType>('work');
@@ -5925,7 +5944,7 @@ export function TimeBlockEditor({
     setAddBufferAfter(""); setAddBufferAfterName("");
     setAddDnd({ enabled: false, allowedContacts: [], notificationMode: 'silent' });
     setAddShowDnd(false); setAddReminders([]); setAddExceptions([]); setAddShowBuffer(false);
-    setAddShowInterruptible(false); setAddColor("blue"); setAddBlockType('work');
+    setAddShowInterruptible(false); setAddShowVacation(false); setAddColor("blue"); setAddBlockType('work');
   };
 
   const updateBlock = (updated: TimeBlock) => {
@@ -6101,60 +6120,77 @@ export function TimeBlockEditor({
                   <label className="text-sm text-gray-300">{t('calendar.interruptible')}</label>
                   <Toggle checked={addInterruptible} onChange={setAddInterruptible} aria-label={t('calendar.interruptible')} />
                 </div>
-                {/* Ausnahmen */}
-                <div className="border-t border-gray-700/50 pt-2">
-                  <label className="text-xs text-gray-500 mb-1 block">{t('calendar.exceptions')}</label>
-                  {addExceptions.length === 0 && (
-                    <p className="text-xs text-gray-500 italic mb-1">{t('calendar.noExceptions')}</p>
-                  )}
-                  {addExceptions.map((ex) => (
-                    <div key={ex.id} className="flex items-center gap-2 mb-1">
-                      <span className="text-xs text-gray-300">
-                        {ex.startDate === ex.endDate
-                          ? ex.startDate.split("-").reverse().join(".")
-                          : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
-                      </span>
-                      <button onClick={() => setAddExceptions(prev => prev.filter(e => e.id !== ex.id))}
-                        aria-label={t('common.delete')}
-                        className="p-0.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
-                        <X size={12} aria-hidden="true" />
-                      </button>
+              </div>
+            )}
+          </div>
+
+          {/* Urlaub / Auszeit — collapsible pill for new block */}
+          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+            <button
+              onClick={() => setAddShowVacation(!addShowVacation)}
+              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
+                addShowVacation ? "bg-teal-600/20 text-teal-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Palmtree size={14} aria-hidden="true" />
+                {t('calendar.vacationPill')}{addExceptions.length > 0 ? ` ▸ ${addExceptions.length}` : ""}
+              </span>
+              {addShowVacation ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+            {addShowVacation && (
+              <div className="px-3 pb-3 pt-2 bg-gray-800/30">
+                <p className="text-xs text-gray-500 mb-2">{t('calendar.vacationHint')}</p>
+                {addExceptions.length === 0 && (
+                  <p className="text-xs text-gray-500 italic mb-1">{t('calendar.noVacation')}</p>
+                )}
+                {addExceptions.map((ex) => (
+                  <div key={ex.id} className="flex items-center gap-2 mb-1">
+                    <span className="text-xs text-gray-300">
+                      {ex.startDate === ex.endDate
+                        ? ex.startDate.split("-").reverse().join(".")
+                        : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
+                    </span>
+                    <button onClick={() => setAddExceptions(prev => prev.filter(e => e.id !== ex.id))}
+                      aria-label={t('common.delete')}
+                      className="p-0.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  onClick={() => {
+                    const today = new Date().toISOString().slice(0, 10);
+                    setAddExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
+                  }}
+                  className="text-xs text-blue-400 hover:text-blue-300 font-medium"
+                >
+                  + {t('calendar.addVacation')}
+                </button>
+                {addExceptions.map((ex, idx) => (
+                  <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
+                    <div>
+                      <label className="text-xs text-gray-500 block">{t('calendar.exceptionFrom')}</label>
+                      <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
+                        onChange={(e) => {
+                          const next = [...addExceptions];
+                          next[idx] = { ...ex, startDate: e.target.value, endDate: ex.endDate < e.target.value ? e.target.value : ex.endDate };
+                          setAddExceptions(next);
+                        }}
+                        className={inputClass} />
                     </div>
-                  ))}
-                  <button
-                    onClick={() => {
-                      const today = new Date().toISOString().slice(0, 10);
-                      setAddExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
-                    }}
-                    className="text-xs text-blue-400 hover:text-blue-300 font-medium"
-                  >
-                    + {t('calendar.addException')}
-                  </button>
-                  {addExceptions.map((ex, idx) => (
-                    <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
-                      <div>
-                        <label className="text-xs text-gray-500 block">{t('calendar.exceptionFrom')}</label>
-                        <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
-                          onChange={(e) => {
-                            const next = [...addExceptions];
-                            next[idx] = { ...ex, startDate: e.target.value, endDate: ex.endDate < e.target.value ? e.target.value : ex.endDate };
-                            setAddExceptions(next);
-                          }}
-                          className={inputClass} />
-                      </div>
-                      <div>
-                        <label className="text-xs text-gray-500 block">{t('calendar.exceptionTo')}</label>
-                        <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
-                          onChange={(e) => {
-                            const next = [...addExceptions];
-                            next[idx] = { ...ex, endDate: e.target.value };
-                            setAddExceptions(next);
-                          }}
-                          className={inputClass} />
-                      </div>
+                    <div>
+                      <label className="text-xs text-gray-500 block">{t('calendar.exceptionTo')}</label>
+                      <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
+                        onChange={(e) => {
+                          const next = [...addExceptions];
+                          next[idx] = { ...ex, endDate: e.target.value };
+                          setAddExceptions(next);
+                        }}
+                        className={inputClass} />
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
