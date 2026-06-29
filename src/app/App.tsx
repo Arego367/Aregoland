@@ -62,6 +62,7 @@ import {
   getContactShare, removeContactShare, type IncomingContactShare,
 } from "@/app/lib/contact-shares";
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
+import { loadSupportTickets, refreshSupportTicket } from "@/app/lib/supportTickets";
 import i18n from "@/i18n/i18n";
 
 import {
@@ -818,6 +819,47 @@ export default function App() {
   };
 
   const openHelp = () => navigateTo("help");
+
+  // 625j: Support-Antworten im Hintergrund entdecken, solange die App offen (sichtbar)
+  // ist. Jeder eigene Support-Faden wird gegen den schmalen Check /support/replies
+  // abgeglichen (kein Server-Verzeichnis — nur die lokal gemerkten Anliegen, 570b).
+  // Kommt eine neue Team-Antwort rein: Toast (flüchtiger Bonus) + der Profil-Punkt
+  // geht über das app-weite Signal an (refreshSupportTicket meldet es). `lastTeamId`
+  // bleibt unberührt — gelesen wird erst im Chat. Push-Benachrichtigung kommt später.
+  useEffect(() => {
+    let cancelled = false;
+    const sweep = async () => {
+      if (document.visibilityState !== "visible") return;
+      const tickets = loadSupportTickets();
+      if (!tickets.length) return;
+      const results = await Promise.all(tickets.map((tk) => refreshSupportTicket(tk)));
+      if (cancelled) return;
+      const fresh = results.reduce((n, r) => n + r.newTeam.length, 0);
+      if (fresh > 0) {
+        setToast({
+          text: i18n.t("help.supportNewReplyToast"),
+          type: "info",
+          onClick: () => {
+            navigateTo("help");
+            setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-tickets")), 100);
+          },
+        });
+      }
+    };
+    sweep();
+    const iv = setInterval(sweep, 60000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") sweep();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [pendingBedienungFile, setPendingBedienungFile] = useState<string | null>(null);
   // 607d: Deep-Link in die Wolke-Geräteverwaltung. Der „Geräte"-Eintrag in Mein
   // Konto setzt das auf 'home' und springt in die Wolke — dort öffnet

@@ -46,6 +46,15 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
     return () => window.removeEventListener("aregoland-open-bedienung", handler);
   }, []);
 
+  // 625j: Tap auf den „Neue Support-Antwort"-Toast öffnet direkt „Meine Anliegen",
+  // wo die ungelesene Antwort steht (latest first). Gleiche Deep-Link-Mechanik wie
+  // Notfall/Bedienung — App.tsx wechselt auf Hilfe und feuert dann dieses Event.
+  useEffect(() => {
+    const handler = () => setActive("tickets");
+    window.addEventListener("aregoland-open-tickets", handler);
+    return () => window.removeEventListener("aregoland-open-tickets", handler);
+  }, []);
+
   const goMain = () => setActive("main");
 
   const accountSlots = {

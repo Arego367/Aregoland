@@ -25,6 +25,8 @@ import {
   getSupportTicket,
   latestSupportTicket,
   upsertSupportTicket,
+  markSupportTicketRead,
+  notifySupportUnreadChanged,
 } from "@/app/lib/supportTickets";
 
 /**
@@ -159,6 +161,17 @@ export default function SupportChatTab({
     setSupportTicket(null);
     setSupportResult(null);
   }, []);
+
+  // 625j: Anliegen geöffnet = gelesen. Sobald der Chat ein Anliegen mit bereits
+  // vorliegenden Team-Antworten zeigt, `lastTeamId` hochsetzen — das räumt den
+  // ungelesen-Punkt (Anliegen-Übersicht + Profil-Avatar) weg. Neue Antworten, die
+  // WÄHREND des Ansehens reinkommen, markiert der Poll unten gleich mit als gelesen.
+  useEffect(() => {
+    if (!supportTicket || supportTicket.issueNumber <= 0) return;
+    const updated = markSupportTicketRead(supportTicket.issueNumber);
+    if (updated) setSupportTicket(updated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supportTicket?.issueNumber]);
 
   const dismissSupportHint = () => {
     localStorage.setItem(SUPPORT_HINT_DISMISSED_KEY, "1");
@@ -409,6 +422,9 @@ export default function SupportChatTab({
           // 570b: in die gemeinsame Anliegen-Liste zurückschreiben (Übersicht sieht
           // Status/letzte Antwort), nicht mehr in den Alt-Einzel-Schlüssel.
           upsertSupportTicket(merged);
+          // 625j: `lastTeamId` ist hier mitgewandert (Chat offen = gelesen) — Profil-
+          // Punkt/Übersicht über das app-weite Signal aktualisieren.
+          notifySupportUnreadChanged();
           return merged;
         });
       } catch {

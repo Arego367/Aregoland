@@ -4408,6 +4408,8 @@
     "ticketsStatusReplied": "Antwort vom Team",
     "ticketsStatusClosed": "Abgeschlossen",
     "ticketsUnread": "Neue Antwort",
+    "supportUnreadBadge": "Neue Support-Antwort",
+    "supportNewReplyToast": "Neue Antwort vom Support",
     "ticketsLastReplyPrefix": "Antwort:",
     "ticketsOpenAria": "Anliegen Nr. {{number}} öffnen",
     "ticketsRemoveAria": "Anliegen Nr. {{number}} aus dieser Liste entfernen",

@@ -1,6 +1,8 @@
 import { useState, useEffect, forwardRef } from "react";
 import type { ButtonHTMLAttributes } from "react";
+import { useTranslation } from "react-i18next";
 import { loadAlId } from "@/app/auth/identity";
+import { countUnreadSupportTickets, SUPPORT_UNREAD_EVENT } from "@/app/lib/supportTickets";
 
 function loadAvatar(): { avatarBase64: string | null; initials: string } {
   try {
@@ -36,7 +38,12 @@ interface ProfileAvatarProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
   function ProfileAvatar({ size = 44, className, ...rest }, ref) {
+    const { t } = useTranslation();
     const [avatar, setAvatar] = useState(loadAvatar);
+    // 625j: Ungelesene Support-Antwort? Der Punkt am Avatar blubbert den Hinweis bis
+    // zum Profil hoch (Einstieg „Mein Konto"), damit man eine Antwort sofort sieht,
+    // ohne erst nach Mein Konto → Hilfe → Meine Anliegen zu navigieren.
+    const [supportUnread, setSupportUnread] = useState<boolean>(() => countUnreadSupportTickets() > 0);
 
     useEffect(() => {
       const refresh = () => setAvatar(loadAvatar());
@@ -45,10 +52,16 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
       // dem ersten Server-Kontakt rein (`storage` feuert nicht im selben Tab).
       window.addEventListener("aregoland-al-id-updated", refresh);
       window.addEventListener("aregoland-profile-updated", refresh);
+      // 625j: ungelesen-Stand same-tab (Event vom Poll/Chat) und cross-tab (storage)
+      const refreshUnread = () => setSupportUnread(countUnreadSupportTickets() > 0);
+      window.addEventListener(SUPPORT_UNREAD_EVENT, refreshUnread);
+      window.addEventListener("storage", refreshUnread);
       return () => {
         window.removeEventListener("storage", refresh);
         window.removeEventListener("aregoland-al-id-updated", refresh);
         window.removeEventListener("aregoland-profile-updated", refresh);
+        window.removeEventListener(SUPPORT_UNREAD_EVENT, refreshUnread);
+        window.removeEventListener("storage", refreshUnread);
       };
     }, []);
 
@@ -56,14 +69,27 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
       <button
         ref={ref}
         type="button"
-        className={`rounded-full overflow-hidden border-2 border-transparent hover:border-blue-500 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shrink-0 ${className ?? ""}`}
+        className={`relative rounded-full border-2 border-transparent hover:border-blue-500 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shrink-0 ${className ?? ""}`}
         style={{ width: size, height: size }}
         {...rest}
       >
-        {avatar.avatarBase64 ? (
-          <img src={avatar.avatarBase64} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <span className="text-sm font-bold text-white select-none" aria-hidden="true">{avatar.initials}</span>
+        {/* Avatar-Inhalt rund beschneiden — Beschnitt liegt auf diesem inneren
+            Element, damit der Support-Punkt unten NICHT mit weggeschnitten wird. */}
+        <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+          {avatar.avatarBase64 ? (
+            <img src={avatar.avatarBase64} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-sm font-bold text-white select-none" aria-hidden="true">{avatar.initials}</span>
+          )}
+        </span>
+        {supportUnread && (
+          <span
+            // EAA: 3:1-Kontrast gegen den Avatar (heller roter Punkt) und gegen den
+            // dunklen Kopf (Ring) — als Bild mit Namen für Screenreader gemeldet.
+            className="absolute -top-0.5 -end-0.5 w-3 h-3 rounded-full bg-red-500 ring-2 ring-gray-900"
+            role="img"
+            aria-label={t("help.supportUnreadBadge")}
+          />
         )}
       </button>
     );

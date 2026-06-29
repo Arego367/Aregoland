@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Inbox, Trash2 } from "lucide-react";
 import AppHeader from "./AppHeader";
@@ -7,7 +7,8 @@ import {
   type SupportTicket,
   loadSupportTickets,
   removeSupportTicket,
-  upsertSupportTicket,
+  refreshSupportTicket,
+  hasUnreadReply,
   supportTicketSubject,
 } from "@/app/lib/supportTickets";
 
@@ -30,13 +31,6 @@ const lastTeamReply = (ticket: SupportTicket) => {
   return [...team].sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0))[team.length - 1];
 };
 
-const hasUnread = (ticket: SupportTicket): boolean => {
-  const maxTeamId = ticket.messages
-    .filter((m) => m.from === "team")
-    .reduce((max, m) => Math.max(max, parseInt(m.id, 10) || 0), 0);
-  return maxTeamId > ticket.lastTeamId;
-};
-
 export default function SupportTicketsTab({
   onBack,
   onOpenTicket,
@@ -56,58 +50,21 @@ export default function SupportTicketsTab({
   const [tickets, setTickets] = useState<SupportTicket[]>(() => sortByUpdated(loadSupportTickets()));
 
   // 570b: beim Öffnen jedes Anliegen einmal frisch prüfen — Status (offen/abgeschlossen)
-  // und neue Team-Antworten über den schmalen per-Anliegen-Check abrufen. Schreibt das
-  // Ergebnis in die gemeinsame Liste zurück (der Chat findet die Antworten dann schon vor).
-  // `lastTeamId` wird hier NICHT angefasst, damit der „neue Antwort"-Punkt stehen bleibt,
-  // bis das Anliegen im Chat geöffnet wurde.
-  const refreshTicket = useCallback(async (ticket: SupportTicket): Promise<SupportTicket> => {
-    if (!ticket.token) return ticket;
-    try {
-      const res = await fetch(
-        `/support/replies?issue_number=${ticket.issueNumber}&token=${encodeURIComponent(ticket.token)}`,
-      );
-      if (!res.ok) return ticket;
-      const data = await res.json();
-      if (!data?.ok) return ticket;
-      const replies: Array<{ id: number; body: string; created_at: string }> = Array.isArray(data.replies)
-        ? data.replies
-        : [];
-      const nextState: "open" | "closed" = data.state === "closed" ? "closed" : "open";
-      const knownTeamIds = new Set(ticket.messages.filter((m) => m.from === "team").map((m) => m.id));
-      const newTeam = replies
-        .filter((r) => !knownTeamIds.has(String(r.id)))
-        .map((r) => ({
-          id: String(r.id),
-          from: "team" as const,
-          text: String(r.body || ""),
-          ts: r.created_at || new Date().toISOString(),
-        }));
-      if (newTeam.length === 0 && nextState === ticket.state) return ticket;
-      const newestTs = newTeam.reduce((ts, m) => (m.ts > ts ? m.ts : ts), ticket.updatedAt);
-      const merged: SupportTicket = {
-        ...ticket,
-        state: nextState,
-        messages: [...ticket.messages, ...newTeam],
-        updatedAt: newTeam.length ? newestTs : ticket.updatedAt,
-      };
-      upsertSupportTicket(merged);
-      return merged;
-    } catch {
-      return ticket;
-    }
-  }, []);
-
+  // und neue Team-Antworten über den schmalen per-Anliegen-Check abrufen. Geteilte
+  // Mechanik mit dem Hintergrund-Poll (App): `refreshSupportTicket` schreibt das Ergebnis
+  // in die gemeinsame Liste zurück und lässt `lastTeamId` UNANGETASTET, damit der „neue
+  // Antwort"-Punkt stehen bleibt, bis das Anliegen im Chat geöffnet wurde.
   useEffect(() => {
     let cancelled = false;
     const current = loadSupportTickets();
     if (!current.length) return;
-    Promise.all(current.map(refreshTicket)).then((refreshed) => {
-      if (!cancelled) setTickets(sortByUpdated(refreshed));
+    Promise.all(current.map((tk) => refreshSupportTicket(tk))).then((results) => {
+      if (!cancelled) setTickets(sortByUpdated(results.map((r) => r.ticket)));
     });
     return () => {
       cancelled = true;
     };
-  }, [refreshTicket]);
+  }, []);
 
   const handleRemove = (issueNumber: number) => {
     const next = removeSupportTicket(issueNumber);
@@ -157,7 +114,7 @@ export default function SupportTicketsTab({
                   const subject = supportTicketSubject(ticket);
                   const reply = lastTeamReply(ticket);
                   const preview = reply ? reply.text : subject;
-                  const unread = hasUnread(ticket);
+                  const unread = hasUnreadReply(ticket);
                   return (
                     <li
                       key={ticket.issueNumber}

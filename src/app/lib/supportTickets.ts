@@ -130,3 +130,101 @@ export const supportTicketSubject = (ticket: SupportTicket): string => {
   const firstMine = ticket.messages.find((m) => m.from === "me");
   return (firstMine?.text || "").replace(/\s+/g, " ").trim();
 };
+
+/**
+ * 625j — Ungelesene Support-Antwort: höchste bekannte Team-Antwort-ID liegt über
+ * dem zuletzt als gelesen gemerkten Stand (`lastTeamId`). `lastTeamId` wird erst
+ * im Support-Chat hochgesetzt (Anliegen geöffnet = gelesen), darum bleibt der
+ * Hinweis stehen, bis der Faden wirklich angesehen wurde.
+ */
+export const hasUnreadReply = (ticket: SupportTicket): boolean => {
+  const maxTeamId = ticket.messages
+    .filter((m) => m.from === "team")
+    .reduce((max, m) => Math.max(max, parseInt(m.id, 10) || 0), 0);
+  return maxTeamId > ticket.lastTeamId;
+};
+
+/** 625j — Wie viele Anliegen eine ungelesene Team-Antwort haben (für Profil-Punkt/Badge). */
+export const countUnreadSupportTickets = (): number => loadSupportTickets().filter(hasUnreadReply).length;
+
+/**
+ * 625j — App-weites Signal „ungelesener-Stand hat sich geändert". Gleiches Muster
+ * wie `aregoland-al-id-updated`/`-profile-updated`: same-tab-Hörer (Profil-Avatar)
+ * aktualisieren ihren Punkt sofort, ohne auf das `storage`-Event zu warten (das im
+ * selben Tab nicht feuert). Cross-Tab deckt zusätzlich `storage` ab.
+ */
+export const SUPPORT_UNREAD_EVENT = "aregoland-support-unread-updated";
+export const notifySupportUnreadChanged = (): void => {
+  try {
+    window.dispatchEvent(new Event(SUPPORT_UNREAD_EVENT));
+  } catch {
+    /* kein window (SSR/Tests) — Signal ist best-effort */
+  }
+};
+
+/**
+ * 625j — Ein Anliegen gegen den schmalen Server-Check `/support/replies` abgleichen
+ * und neue Team-Antworten in die gemeinsame Liste übernehmen. `lastTeamId` bleibt
+ * UNANGETASTET (kein Gelesen-Setzen — das macht nur der Chat beim Öffnen), damit der
+ * ungelesen-Punkt steht. Gibt das aktualisierte Anliegen + die neu hinzugekommenen
+ * Team-Nachrichten zurück. Geteilte Mechanik für Anliegen-Übersicht und Hintergrund-
+ * Poll (App), die beide nur entdecken, nicht lesen.
+ */
+export const refreshSupportTicket = async (
+  ticket: SupportTicket,
+): Promise<{ ticket: SupportTicket; newTeam: SupportMsg[] }> => {
+  if (!ticket.token) return { ticket, newTeam: [] };
+  try {
+    const res = await fetch(
+      `/support/replies?issue_number=${ticket.issueNumber}&token=${encodeURIComponent(ticket.token)}`,
+    );
+    if (!res.ok) return { ticket, newTeam: [] };
+    const data = await res.json();
+    if (!data?.ok) return { ticket, newTeam: [] };
+    const replies: Array<{ id: number; body: string; created_at: string }> = Array.isArray(data.replies)
+      ? data.replies
+      : [];
+    const nextState: "open" | "closed" = data.state === "closed" ? "closed" : "open";
+    const knownTeamIds = new Set(ticket.messages.filter((m) => m.from === "team").map((m) => m.id));
+    const newTeam: SupportMsg[] = replies
+      .filter((r) => !knownTeamIds.has(String(r.id)))
+      .map((r) => ({
+        id: String(r.id),
+        from: "team" as const,
+        text: String(r.body || ""),
+        ts: r.created_at || new Date().toISOString(),
+      }));
+    if (newTeam.length === 0 && nextState === ticket.state) return { ticket, newTeam: [] };
+    const newestTs = newTeam.reduce((ts, m) => (m.ts > ts ? m.ts : ts), ticket.updatedAt);
+    const merged: SupportTicket = {
+      ...ticket,
+      state: nextState,
+      messages: [...ticket.messages, ...newTeam],
+      updatedAt: newTeam.length ? newestTs : ticket.updatedAt,
+    };
+    upsertSupportTicket(merged);
+    if (newTeam.length) notifySupportUnreadChanged();
+    return { ticket: merged, newTeam };
+  } catch {
+    return { ticket, newTeam: [] };
+  }
+};
+
+/**
+ * 625j — Anliegen als gelesen markieren: `lastTeamId` auf die höchste bekannte
+ * Team-Antwort-ID setzen. Räumt den ungelesen-Punkt weg, sobald der Faden im Chat
+ * geöffnet wurde. Gibt das aktualisierte Anliegen zurück (oder null, wenn nichts zu
+ * tun war / unbekannt) und meldet die Änderung app-weit.
+ */
+export const markSupportTicketRead = (issueNumber: number): SupportTicket | null => {
+  const ticket = getSupportTicket(issueNumber);
+  if (!ticket) return null;
+  const maxTeamId = ticket.messages
+    .filter((m) => m.from === "team")
+    .reduce((max, m) => Math.max(max, parseInt(m.id, 10) || 0), 0);
+  if (maxTeamId <= ticket.lastTeamId) return null;
+  const updated: SupportTicket = { ...ticket, lastTeamId: maxTeamId };
+  upsertSupportTicket(updated);
+  notifySupportUnreadChanged();
+  return updated;
+};

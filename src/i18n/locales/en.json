@@ -3960,6 +3960,8 @@
     "ticketsStatusReplied": "Reply from the team",
     "ticketsStatusClosed": "Closed",
     "ticketsUnread": "New reply",
+    "supportUnreadBadge": "New support reply",
+    "supportNewReplyToast": "New reply from support",
     "ticketsLastReplyPrefix": "Reply:",
     "ticketsOpenAria": "Open request no. {{number}}",
     "ticketsRemoveAria": "Remove request no. {{number}} from this list",
