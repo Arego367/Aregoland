@@ -1957,6 +1957,8 @@
     "noteOptional": "Notiz (optional)",
     "addressOptional": "Adresse (optional)",
     "createEvent": "Termin erstellen",
+    "duplicate": "Duplizieren",
+    "copySuffix": "(Kopie)",
     "confirmDelete": "Wirklich entfernen?",
     "allDay": "Ganztägig",
     "atTime": "{{time}} Uhr",

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
@@ -1076,6 +1076,10 @@ export default function CalendarScreen({
   // 1148d — Plus-Dropdown „Listen" öffnet den Listen-Manager-Sheet.
   const [showListManager, setShowListManager] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  // Termin duplizieren: `editingEvent` ist eine vorausgefüllte Kopie mit frischer
+  // ID, die beim Speichern als NEUER Termin angelegt wird (Form-Labels zeigen
+  // „Erstellen" statt „Bearbeiten").
+  const [duplicating, setDuplicating] = useState(false);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
   // Klick-Datum der Instanz (bei wiederkehrenden Terminen) — bleibt mit detailEvent/editingEvent gepaart.
@@ -1588,6 +1592,7 @@ export default function CalendarScreen({
   const addOrUpdateEvent = useCallback((ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => {
     const myDeviceId = loadIdentity()?.deviceId;
     const scope: RecurrenceScope = opts?.scope ?? 'all';
+    setDuplicating(false);
 
     // Helper: dispatch invite events to new invitees.
     // Privacy-Shield (1179):
@@ -2825,11 +2830,12 @@ export default function CalendarScreen({
         {showForm && (
           <EventFormModal
             initial={editingEvent}
+            isDuplicate={duplicating}
             instanceDate={editingInstanceDate}
             defaultDate={toDateStr(selectedDate)}
             defaultStartTime={formDefaultStartTime}
             onSave={addOrUpdateEvent}
-            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); }}
+            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setDuplicating(false); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
           />
@@ -3165,7 +3171,28 @@ export default function CalendarScreen({
             onClose={() => { setDetailEvent(null); setDetailInstanceDate(null); }}
             onEdit={() => {
               setEditingEvent(detailEvent);
+              setDuplicating(false);
               setEditingInstanceDate(detailInstanceDate);
+              setDetailEvent(null);
+              setDetailInstanceDate(null);
+              setFormDefaultStartTime(undefined);
+              setShowForm(true);
+            }}
+            onDuplicate={() => {
+              // Kopie als neuer Termin: frische ID → Speichern legt an statt zu
+              // aktualisieren. Eingeladene bleiben vorausgewählt, aber mit Status
+              // „pending" (es ist eine neue Einladung); im Form abwählbar.
+              const me = loadIdentity()?.deviceId;
+              const copy: CalendarEvent = {
+                ...detailEvent,
+                id: generateId(),
+                title: `${detailEvent.title} ${t('calendar.copySuffix')}`,
+                organizerDeviceId: me || detailEvent.organizerDeviceId,
+                invitees: detailEvent.invitees?.map((inv) => ({ ...inv, status: "pending" as InviteStatus })),
+              };
+              setEditingEvent(copy);
+              setDuplicating(true);
+              setEditingInstanceDate(null);
               setDetailEvent(null);
               setDetailInstanceDate(null);
               setFormDefaultStartTime(undefined);
@@ -3808,7 +3835,7 @@ function SectionPill({
 // ── Event Form Modal ─────────────────────────────────────────────────────────
 
 function EventFormModal({
-  initial, instanceDate, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks, inline,
+  initial, instanceDate, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks, inline, isDuplicate,
 }: {
   initial: CalendarEvent | null;
   instanceDate?: string | null;
@@ -3820,6 +3847,9 @@ function EventFormModal({
   onUpdateTimeBlocks?: (blocks: TimeBlock[]) => void;
   /** Im Manager-Sheet (1148b) eingebettet rendern — keine Modal-Hülle, kein Header. */
   inline?: boolean;
+  /** Termin duplizieren: `initial` ist vorausgefüllte Vorlage, gespeichert wird
+   *  ein NEUER Termin (frische ID). Header/Button zeigen „Erstellen", nicht „Bearbeiten". */
+  isDuplicate?: boolean;
 }) {
   const { t } = useTranslation();
   const defaults = useMemo(() => loadDefaults(), []);
@@ -4791,7 +4821,7 @@ function EventFormModal({
 
         {/* Save Event */}
         <Button onClick={handleSave} disabled={!canSave} block className="font-bold mb-3">
-          {initial ? t('common.save') : t('calendar.createEvent')}
+          {initial && !isDuplicate ? t('common.save') : t('calendar.createEvent')}
         </Button>
 
         {/* Save as Default */}
@@ -4835,7 +4865,7 @@ function EventFormModal({
         className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-bold">{initial ? t('calendar.editEvent') : t('calendar.newEvent')}</h2>
+          <h2 className="text-lg font-bold">{initial && !isDuplicate ? t('calendar.editEvent') : t('calendar.newEvent')}</h2>
           <button onClick={onClose} aria-label={t('common.close')} className="p-2 rounded-full hover:bg-gray-800"><X size={20} aria-hidden="true" /></button>
         </div>
         {formBody}
@@ -5010,12 +5040,13 @@ function EventManagerSheet({
 // ── Event Detail Modal ───────────────────────────────────────────────────────
 
 function EventDetailModal({
-  event, instanceDate, onClose, onEdit, onDelete, onRsvp,
+  event, instanceDate, onClose, onEdit, onDuplicate, onDelete, onRsvp,
 }: {
   event: CalendarEvent;
   instanceDate?: string | null;
   onClose: () => void;
   onEdit: () => void;
+  onDuplicate?: () => void;
   onDelete: (scope?: RecurrenceScope) => void;
   onRsvp?: (eventId: string, status: InviteStatus) => void;
 }) {
@@ -5140,7 +5171,13 @@ function EventDetailModal({
           </div>
         )}
 
-        <div className="flex gap-3 mt-6">
+        {onDuplicate && isDraggableOwnEvent(event.id) && (
+          <Button variant="secondary" onClick={onDuplicate} block className="mt-6 font-bold">
+            <Copy size={16} aria-hidden="true" /> {t('calendar.duplicate')}
+          </Button>
+        )}
+
+        <div className={`flex gap-3 ${onDuplicate && isDraggableOwnEvent(event.id) ? "mt-3" : "mt-6"}`}>
           <Button variant="secondary" onClick={onEdit} className="flex-1 font-bold">
             <Edit2 size={16} /> {t('common.edit')}
           </Button>

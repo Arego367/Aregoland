@@ -1617,6 +1617,8 @@
     "noteOptional": "Note (optional)",
     "addressOptional": "Address (optional)",
     "createEvent": "Create Event",
+    "duplicate": "Duplicate",
+    "copySuffix": "(Copy)",
     "confirmDelete": "Really remove?",
     "allDay": "All Day",
     "atTime": "{{time}}",
