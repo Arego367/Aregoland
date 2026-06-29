@@ -517,11 +517,16 @@ export default function SupportChatTab({
           {/* Eingabe — bei abgeschlossenem Anliegen ausgeblendet (566b) */}
           {(!supportTicket || supportTicket.state === "open") && (
             <div>
-              {/* Kein multiple: Android-WebView populiert input.files beim System-Foto-Picker mit mehreren Auswahlen teils nicht (e.target.files leer -> Bild verschwindet ohne Vorschau, Aufgabe 52). Bis zu SUPPORT_MAX_FILES Screenshots via mehrfaches Antippen, der Handler haengt an und kappt bei SUPPORT_MAX_FILES. */}
+              {/* multiple: mehrere Fotos in EINER Auswahl. Der Handler haengt an die
+                  bestehende Auswahl an und kappt bei SUPPORT_MAX_FILES, mehrfaches
+                  Antippen bleibt also moeglich. Bei leerem e.target.files (defensiv,
+                  alter Android-WebView-Picker-Fall) macht der Handler nichts -> kein
+                  verschwindendes Bild. Gleicher Picker wie NestSection (Wolke). */}
               <input
                 ref={supportFileInputRef}
                 type="file"
                 accept="image/*"
+                multiple
                 onChange={handlePickSupportFiles}
                 className="hidden"
               />
