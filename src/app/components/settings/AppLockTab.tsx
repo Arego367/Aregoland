@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Lock, Fingerprint, KeyRound, Check, AlertCircle, Timer } from "lucide-react";
+import { Fingerprint, KeyRound, Check, AlertCircle, Timer } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
 import { loadIdentity } from "@/app/auth/identity";
@@ -180,12 +180,6 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
           </motion.div>
         )}
       </AnimatePresence>
-
-      <NoticeBox tone="info" icon={<Lock size={16} aria-hidden="true" />}>
-        Standardmäßig fragt Aregoland niemanden — die App geht direkt rein. Wer eine
-        zusätzliche Hürde will, kann hier Biometrie oder eine PIN einschalten. Beide
-        Faktoren sind freiwillig und nur auf diesem Gerät aktiv.
-      </NoticeBox>
 
       {/* Biometrie */}
       <CollapsibleSection
