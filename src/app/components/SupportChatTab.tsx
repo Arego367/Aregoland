@@ -5,7 +5,7 @@ import i18n from "@/i18n/i18n";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Toggle from "./Toggle";
-import type { UserIdentity } from "@/app/auth/identity";
+import { loadAlId, type UserIdentity } from "@/app/auth/identity";
 import {
   buildSupportDiagnostics,
   commitSupportDiagnosticsSent,
@@ -278,6 +278,12 @@ export default function SupportChatTab({
       // dieses Anliegen an (Reaktivierung); der Server nimmt ein geschlossenes Issue
       // dabei wieder auf. Nur ohne bestehendes Anliegen legt der Server ein neues an.
       const activeTicket = supportTicket && supportTicket.issueNumber > 0 ? supportTicket : null;
+      // 625: Die öffentliche AL-ID des eingeloggten Kontos automatisch mitsenden —
+      // kein Tippfeld, der Nutzer trägt nichts ein. Die KZ liest sie beim Reinkommen
+      // und weist ein Anliegen der bekannten AL-ID automatisch dem CEO zu. Sichtbar,
+      // kein Geheimnis. Fehlt sie (Konto ohne Server-Kontakt), geht das Anliegen
+      // einfach ohne AL-ID raus.
+      const alId = loadAlId();
       const res = await fetch("/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -287,6 +293,7 @@ export default function SupportChatTab({
           locale,
           labels: ["triage", "support", isMobile ? "mobile" : "desktop"],
           screenshots,
+          ...(alId ? { al_id: alId } : {}),
           ...(activeTicket ? { issue_number: activeTicket.issueNumber } : {}),
         }),
       });

@@ -10659,7 +10659,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_json' }));
         return;
       }
-      const { message, device_id, issue_number, version, platform, locale, labels, screenshots } = payload;
+      const { message, device_id, issue_number, version, platform, locale, labels, screenshots, al_id } = payload;
+      // 625: AL-ID des eingeloggten Kontos. Die App hängt sie automatisch an (kein
+      // Tippfeld); die KZ liest sie beim Reinkommen aus und weist ein Anliegen der
+      // bekannten AL-ID automatisch dem CEO zu. Format streng prüfen (AL-… / AL-H-…,
+      // Crockford-Base32), damit nichts Fremdes als Markdown/HTML in die Issue
+      // gelangt — passt es nicht, geht das Anliegen ohne AL-ID raus (kein Hard-Fail).
+      const alId = typeof al_id === 'string' && /^AL-(H-)?[0-9A-Z]{1,32}$/.test(al_id.trim())
+        ? al_id.trim()
+        : null;
       if (!message || !device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'message und device_id erforderlich' }));
@@ -10696,7 +10704,11 @@ const server = createServer(async (req, res) => {
         if (locale) parts.push(locale);
         // SUPPORT_USER_MARKER kennzeichnet die Nachricht als Nutzer-Beitrag (566b),
         // damit /support/replies sie von Team-Antworten unterscheidet.
-        return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}\n${SUPPORT_USER_MARKER}`;
+        // 625: AL-ID als maschinen-lesbarer Marker — die KZ liest ihn beim Reinkommen
+        // zum Zuweisen aus. Steht im Klartext-Quelltext (kein Geheimnis), erscheint
+        // nur in der gerenderten Issue nicht als Störer.
+        const alIdMarker = alId ? `\n<!-- al-id:${alId} -->` : '';
+        return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}\n${SUPPORT_USER_MARKER}${alIdMarker}`;
       };
 
       // Schritt 1: Issue anlegen ODER bestehendes übernehmen

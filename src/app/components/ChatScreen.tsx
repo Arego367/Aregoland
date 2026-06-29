@@ -34,7 +34,7 @@ import { ContactDetailModal } from './ContactDetailModal';
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
-import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { loadIdentity, loadAlId, getSigningKey } from "@/app/auth/identity";
 import { sendCallPush, sendCallCancelPush, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
@@ -1396,6 +1396,10 @@ export default function ChatScreen({
     try {
       const platform = detectReportPlatform();
       const isMobile = platform.startsWith('Mobile');
+      // 625: AL-ID des meldenden Kontos automatisch mitsenden (kein Tippfeld) — die
+      // KZ liest sie beim Reinkommen aus. Sichtbar, kein Geheimnis; fehlt sie, geht
+      // die Meldung ohne sie raus.
+      const alId = loadAlId();
       const res = await fetch('/support', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1406,6 +1410,7 @@ export default function ChatScreen({
           platform,
           locale: i18n.language || 'de',
           labels: ['triage', 'report', 'abuse', isMobile ? 'mobile' : 'desktop'],
+          ...(alId ? { al_id: alId } : {}),
         }),
       });
       if (res.ok) {
