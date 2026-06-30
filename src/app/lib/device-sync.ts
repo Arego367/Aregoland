@@ -63,6 +63,15 @@ const START_RETRY_MAX = 12;
 // Takt nicht. Der Zähler wird bei JEDEM frischen Treffen (`onPeerReachable`)
 // zurückgesetzt, sodass ein späteres Geschwister-Gerät wieder volle Versuche hat.
 const INITIAL_SNAPSHOT_MAX_ASKS = 40;
+// 634a: Mindestabstand zwischen zwei Weckruf-Schüben an die eigenen Geräte.
+// `wakeOwnDevices` wird aus vielen Auslösern gerufen (App-Vordergrund/Fokus/Online/
+// Plattform-Weckruf via `nudge`, der 30-s-Heiltakt, jeder `broadcast` mit Outbox-
+// Eintrag). Auf einem Handy flackert die Sichtbarkeit (hidden/visible) im Minuten-
+// takt — jedes Flackern feuerte bisher einen Weckruf, was das Server-Rate-Limit
+// (5/min pro Gerät auf `/push/sync-wakeup`) sofort sprengte (Dauer-429). Eine
+// gedrosselte Rate hält die Weckrufe darunter; der Heiltakt (30 s) holt versäumte
+// Treffen ohnehin nach, der Outbox-Eintrag wartet bis zum nächsten Treffen.
+const WAKE_THROTTLE_MS = 30_000;
 
 // ── Event-Typen ──────────────────────────────────────────────────────────────
 
@@ -481,6 +490,8 @@ class DeviceSyncManager {
   private lifecycleWired = false;
   /** 577l: letzter Abruf der Geräte-Liste aus der EUDI-Registry (gedrosselt). */
   private lastSeedAt = 0;
+  /** 634a: letzter Weckruf-Schub an die eigenen Geräte (gegen 429-Flut gedrosselt). */
+  private lastWakeAt = 0;
   /** 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt (Mesh wach + Erst-Abgleich). */
   private healTimer: ReturnType<typeof setInterval> | null = null;
   /** 607g (Befund 2): true, bis dieses frisch gekoppelte Gerät den Erst-Schnappschuss hat. */
@@ -694,9 +705,29 @@ class DeviceSyncManager {
     this.lastSeedAt = Date.now();
     try {
       const linked = await listLinkedDevices();
-      for (const d of linked) {
-        if (d.isSeparated) continue;
-        this.rememberDevice(d.deviceId);
+      // 634a: knownDevices auf die AKTUELL verknüpften (nicht-abgespaltenen) Geräte
+      // eindampfen — sonst sammeln sich über Monate Test-/Alt-Geräte an (rememberDevice
+      // entfernt nie, die localStorage-Liste wuchs unbegrenzt). Jeder wakeOwnDevices-
+      // Schub fächerte dann auf ein Dutzend TOTE Ziele auf und sprengte das Server-
+      // Rate-Limit (5/min pro Sender auf /push/sync-wakeup) im ersten Schub → Dauer-429,
+      // sodass auch das echte Schwester-Gerät nicht mehr zuverlässig geweckt wurde (genau
+      // Aras' „ich musste die Verbindung manuell wiederherstellen"). Nur eindampfen, wenn
+      // die Registry erreichbar war (linked nicht leer) — sonst nichts wegwerfen.
+      if (linked.length) {
+        const allowed = new Set(linked.filter((d) => !d.isSeparated).map((d) => d.deviceId));
+        const self = this.ownDeviceId;
+        let changed = false;
+        for (const id of [...this.knownDevices]) {
+          if (id === self) continue;
+          if (!allowed.has(id)) { this.knownDevices.delete(id); changed = true; }
+        }
+        for (const id of allowed) {
+          if (id !== self && !this.knownDevices.has(id)) { this.knownDevices.add(id); changed = true; }
+        }
+        if (changed) {
+          try { localStorage.setItem(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices])); }
+          catch { /* Quota */ }
+        }
       }
       this.syncMeshPeers();
     } catch { /* best-effort */ }
@@ -779,9 +810,18 @@ class DeviceSyncManager {
     this.syncMeshPeers();
   }
 
-  /** Stillen Sync-Weckruf an alle bekannten eigenen Geräte (best-effort, gedrosselt). */
+  /**
+   * Stillen Sync-Weckruf an alle bekannten eigenen Geräte (best-effort).
+   * 634a: gedrosselt auf {@link WAKE_THROTTLE_MS} — die vielen Auslöser
+   * (Sichtbarkeits-Flackern via `nudge`, Heiltakt, jeder Broadcast) hätten sonst
+   * das Server-Rate-Limit (5/min) gesprengt und die Weckrufe in Dauer-429 versenkt,
+   * sodass das Schwester-Gerät gar nicht mehr zuverlässig geweckt wurde.
+   */
   private wakeOwnDevices(): void {
     if (!this.identity || this.knownDevices.size === 0) return;
+    const now = Date.now();
+    if (now - this.lastWakeAt < WAKE_THROTTLE_MS) return;
+    this.lastWakeAt = now;
     let signingKey;
     try { signingKey = getSigningKey(this.identity); } catch { return; }
     const myId = this.identity.deviceId;
