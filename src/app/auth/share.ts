@@ -24,6 +24,7 @@ import { loadDiscoverableFields } from '@/app/lib/directory';
 import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
+import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
 
 // Zeichenvorrat des 6-Zeichen-Kurzcodes — identisch zum CHARSET des Servers
 // (server.js: ohne verwechselbare Zeichen I/O/0/1). 366x: der Client erzeugt den
@@ -76,6 +77,19 @@ export interface ContactSharePayload {
    * Linie die sichtbare Ausnahme (454g), kein stiller Rückfall.
    */
   signalBundle?: LocalSignalBundle;
+  /**
+   * Aufgabe 635 (Schicht 2): öffentlicher KONTO-Schlüssel des Teilenden (ECDSA-P-256
+   * JWK) — der stabile, gerätübergreifende Identitäts-Anker. Er reist beim
+   * Erst-Koppeln (QR / Kurzcode / Sym-Pairing / Kontakt-Anfrage) authentisch mit;
+   * der Empfänger bindet den neuen Kontakt per Trust-on-first-use daran
+   * ({@link bindContactAccountKey}). Ab dann prüft jede vom Kontakt geteilte
+   * Geräte-Liste ihre Signatur gegen diesen Schlüssel — der Kontakt friert nie
+   * wieder ein. Reines öffentliches Schlüssel-Material (nicht geheim, wie der
+   * Geräte-Public-Key) — gleicher Vertrauens-Pfad wie 554 (keine zusätzliche
+   * Anker-Mechanik). Optional: fehlt es (Alt-Client / Konto-Schlüssel noch nicht
+   * erzeugt), läuft der Kontakt wie bisher und lernt den Schlüssel später nach.
+   */
+  accountKeyJwk?: JsonWebKey;
 }
 
 function randomHex(bytes: number): string {
@@ -93,6 +107,10 @@ export function createSharePayload(
   // 454k: eigenes signiertes Signal-Bundle beilegen (synchroner localStorage-
   // Spiegel des Key-Managers), damit die geprüfte Linie schon beim Pairing steht.
   const signalBundle = loadLocalSignalBundle();
+  // 635 (Schicht 2): den eigenen öffentlichen Konto-Schlüssel beilegen (synchron aus
+  // dem localStorage), damit der neue Kontakt den stabilen Identitäts-Anker per
+  // Trust-on-first-use bindet. Fehlt er (noch nicht erzeugt), bleibt das Feld weg.
+  const accountKeyJwk = getAccountPublicKeyJwk();
   return {
     v: 1,
     deviceId: identity.deviceId,
@@ -102,6 +120,7 @@ export function createSharePayload(
     n: randomHex(8),
     ...(alId ? { al_id: alId } : {}),
     ...(signalBundle ? { signalBundle } : {}),
+    ...(accountKeyJwk ? { accountKeyJwk } : {}),
   };
 }
 
@@ -141,6 +160,13 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
       (p.signalBundle as { v?: unknown }).v !== 1
     )
       delete p.signalBundle;
+    // 635 (Schicht 2): optionalen Konto-Schlüssel nur durchlassen, wenn er grob die
+    // Form eines ECDSA-P-256-JWK hat (Objekt mit Kurven-Feldern). Die echte
+    // Bindung macht der Empfänger per TOFU; hier nur Form-Hygiene. Alte Payloads
+    // ohne Feld bleiben gültig.
+    const ak = p.accountKeyJwk as { kty?: unknown; crv?: unknown; x?: unknown; y?: unknown } | undefined;
+    if (!ak || typeof ak !== 'object' || ak.kty !== 'EC' || ak.crv !== 'P-256' || typeof ak.x !== 'string' || typeof ak.y !== 'string')
+      delete p.accountKeyJwk;
     return p;
   } catch {
     return null;

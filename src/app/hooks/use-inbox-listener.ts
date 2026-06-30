@@ -1777,6 +1777,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               publicKeyJwk: p.publicKeyJwk,
               addedAt: new Date().toISOString(),
               ...(alId ? { alId } : {}),
+              // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
+              ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
             });
             updateContactStatus(p.deviceId, 'mutual');
             // 454k: geprüfte Signal-Linie aus dem mitgereisten Bundle lernen,
@@ -1890,6 +1892,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 454k: das Bundle des Anfragenden mit der Anfrage aufheben; beim
               // ANNEHMEN wird daraus die geprüfte Signal-Linie aufgebaut.
               ...(p.signalBundle ? { signalBundle: p.signalBundle } : {}),
+              // 635 (Schicht 2): Konto-Schlüssel mit aufheben; beim ANNEHMEN per
+              // TOFU an den Kontakt binden (stabiler Identitäts-Anker).
+              ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
             });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
@@ -2037,6 +2042,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                 publicKeyJwk: reverse.publicKeyJwk,
                 addedAt: new Date().toISOString(),
                 ...(reverse.al_id ? { alId: reverse.al_id } : {}),
+                // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
+                ...(reverse.accountKeyJwk ? { accountKeyJwk: reverse.accountKeyJwk } : {}),
               });
             } else if ((!existingReverse.displayName?.trim() || existingReverse.displayName === reverse.deviceId) && reverseName !== reverse.deviceId) {
               // 417n: Bestands-Verwalter mit roher Geräte-ID als Name nachbessern.
@@ -2117,6 +2124,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           publicKeyJwk: p.publicKeyJwk,
           addedAt: new Date().toISOString(),
           ...(mergedAlId ? { alId: mergedAlId } : {}),
+          // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
+          ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
         });
         // 454k: geprüfte Signal-Linie aus dem contact_reverse-Bundle lernen
         // (rein lokal, self-zertifizierend) — gilt für Familien-Sync wie für den

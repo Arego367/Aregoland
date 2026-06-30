@@ -587,6 +587,17 @@ export interface DeviceRosterMessage {
   devices: AccountDevice[];
   updatedAt: string;
   signature: string;
+  /**
+   * 635 (Schicht 2): öffentlicher KONTO-Schlüssel des Senders (ECDSA-P-256 JWK) und
+   * dessen Signatur über DIESELBE kanonische Liste + `updatedAt` wie `signature`.
+   * Der Empfänger prüft sie gegen den beim Kontakt gespeicherten Konto-Schlüssel
+   * (Trust-on-first-use) — so bleibt die Geräte-Liste auch dann vertrauenswürdig,
+   * wenn das ursprünglich bekannte Gerät längst tot ist (der Kontakt friert nie
+   * wieder ein). Optional: fehlt der Konto-Schlüssel (Alt-Client / noch nicht
+   * erzeugt), trägt wie bisher der bereits authentifizierte 1:1-Kanal.
+   */
+  accountKeyJwk?: JsonWebKey;
+  accountSignature?: string;
 }
 
 export class P2PManager {

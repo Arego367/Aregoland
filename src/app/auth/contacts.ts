@@ -35,6 +35,16 @@ export interface StoredContact {
    * kontakte ohne Feld bleiben gültig.
    */
   alId?: string;
+  /**
+   * Aufgabe 635 (Schicht 2): öffentlicher KONTO-Schlüssel des Kontakts (ECDSA-P-256
+   * JWK), Trust-on-first-use beim Erst-Koppeln (authentisch im Koppel-Payload). Er
+   * ist der STABILE Identitäts-Anker der Person: ab dann prüft jede vom Kontakt
+   * geteilte Geräte-Liste ihre Signatur gegen diesen Schlüssel und aktualisiert die
+   * Geräte lokal — der Kontakt friert nie wieder auf eine tote Geräte-ID ein.
+   * Optional — Bestandskontakte ohne Feld bleiben gültig (TOFU lernt ihn beim
+   * nächsten signierten Geräte-Listen-Empfang nach).
+   */
+  accountKeyJwk?: JsonWebKey;
 }
 
 const CONTACTS_KEY = 'aregoland_contacts';
@@ -99,7 +109,12 @@ function internalSaveContact(contact: StoredContact): void {
   if (idx >= 0) {
     // Last-Write-Wins via addedAt (Sync-Konflikte zwischen Geräten auflösen)
     if (Date.parse(all[idx].addedAt) >= Date.parse(contact.addedAt)) return;
-    all[idx] = contact;
+    // 635 (Schicht 2): Konto-Schlüssel per Trust-on-first-use halten — ein einmal
+    // gebundener Anker wird durch ein neueres Update NICHT überschrieben oder
+    // verworfen; ein abweichender neuer Schlüssel zählt nicht (Schutz vor
+    // Unterschieben). Nur wenn noch keiner gebunden war, übernimmt der neue.
+    const keptAccountKey = all[idx].accountKeyJwk ?? contact.accountKeyJwk;
+    all[idx] = keptAccountKey ? { ...contact, accountKeyJwk: keptAccountKey } : contact;
   } else {
     all.push(contact);
   }
@@ -192,6 +207,25 @@ export function updateContactAlId(deviceId: string, alId: string): boolean {
   const idx = all.findIndex((c) => c.deviceId === deviceId);
   if (idx < 0 || all[idx].alId === alId) return false;
   all[idx] = { ...all[idx], alId };
+  persistContacts(all);
+  return true;
+}
+
+/**
+ * Aufgabe 635 (Schicht 2): Bindet einen Kontakt per Trust-on-first-use an seinen
+ * öffentlichen KONTO-Schlüssel. Speichert ihn NUR, wenn noch keiner gebunden ist
+ * (erster Kontakt = Vertrauensanker). Ist schon einer gebunden, bleibt er
+ * unverändert — ein ABWEICHENDER Schlüssel wird NICHT übernommen (Schutz vor
+ * Unterschieben). Gibt `true` zurück, wenn neu gebunden wurde. Kein device-sync-
+ * Broadcast: jedes eigene Gerät lernt den Konto-Schlüssel über seinen eigenen
+ * Koppel-/Geräte-Listen-Empfang.
+ */
+export function bindContactAccountKey(deviceId: string, accountKeyJwk: JsonWebKey): boolean {
+  if (!deviceId || !accountKeyJwk) return false;
+  const all = loadContacts();
+  const idx = all.findIndex((c) => c.deviceId === deviceId);
+  if (idx < 0 || all[idx].accountKeyJwk) return false; // unbekannt oder schon gebunden (TOFU)
+  all[idx] = { ...all[idx], accountKeyJwk };
   persistContacts(all);
   return true;
 }

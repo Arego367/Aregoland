@@ -228,6 +228,15 @@ export type DeviceSyncEvent =
   // damit ein Anruf/Chat alle Geräte erreicht. LWW via `device.updatedAt`.
   | { type: 'account_device_announce'; device: AccountDevice; ts: string }
   | { type: 'account_devices_snapshot'; devices: AccountDevice[]; ts: string }
+  // Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
+  // Identitäts-Anker einer Person (ECDSA P-256, Eigenbau über WebCrypto). Privat +
+  // öffentlich reisen NUR P2P E2E zwischen den eigenen verknüpften Geräten (der
+  // device-sync-Umschlag ist schon E2E-verschlüsselt, der Server sieht nur
+  // Ciphertext), NIE über den Server. Ein neu verknüpftes Gerät zieht den Schlüssel
+  // beim ersten Treffen über `account_key_snapshot`. Konvergenz: ältester
+  // `createdAt` gewinnt (account-key.ts). Pattern wie `cloud_access_*`.
+  | { type: 'account_key'; key: AccountKeyRecord; ts: string }
+  | { type: 'account_key_snapshot'; key: AccountKeyRecord | null; ts: string }
   // Cloud-Zugang Geräteabgleich (Aufgabe 486k) — die Zugangsdaten der EIGENEN Cloud
   // des Nutzers (z.B. Hetzner) werden NUR P2P E2E zwischen den eigenen verknüpften
   // Geräten verteilt, NIE über den Server (Variante C, Aras' Entscheidung). Da der
@@ -295,6 +304,10 @@ export interface ContactSyncRecord {
   displayName: string;
   publicKeyJwk: JsonWebKey;
   addedAt: string;
+  /** 359: öffentliche AL-ID des Kontakts (reist im selben StoredContact mit). */
+  alId?: string;
+  /** 635 (Schicht 2): öffentlicher Konto-Schlüssel des Kontakts (stabiler Anker). */
+  accountKeyJwk?: JsonWebKey;
 }
 
 /**
@@ -310,6 +323,19 @@ export interface AccountDevice {
   publicKeyJwk: JsonWebKey;
   isMain: boolean;
   updatedAt: string;
+}
+
+/**
+ * Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
+ * Identitäts-Anker einer Person. ECDSA-P-256-Schlüsselpaar (privat + öffentlich als
+ * JWK); der private Teil reist NUR über diesen E2E-Geräte-Sync zu den eigenen
+ * weiteren Geräten. `createdAt` (ISO) trägt die Konvergenz (ältester gewinnt). Logik
+ * in `account-key.ts`.
+ */
+export interface AccountKeyRecord {
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+  createdAt: string;
 }
 
 /**

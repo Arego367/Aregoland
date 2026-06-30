@@ -21,7 +21,8 @@ import { loadIdentity, getSigningKey, requiresTouchToSign, getVerwalter } from "
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster, getShareUpdatedAt, type AccountDevice } from "@/app/lib/account-devices";
 import { saveContactRoster } from "@/app/lib/contact-device-rosters";
-import { loadContacts } from "@/app/auth/contacts";
+import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
+import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { isMyChild } from "@/app/lib/guardian-children";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 
@@ -80,18 +81,30 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
   if (!devices.length) return null;
   const updatedAt = getShareUpdatedAt();
 
+  const canonical = canonicalRoster(devices, updatedAt);
+
   let signature = "";
   const cached = readSigCache();
   if (cached && cached.updatedAt === updatedAt) {
     signature = cached.signature;
   } else if (!requiresTouchToSign(identity)) {
     try {
-      signature = await signData(getSigningKey(identity), canonicalRoster(devices, updatedAt));
+      signature = await signData(getSigningKey(identity), canonical);
       writeSigCache({ updatedAt, signature });
     } catch {
       signature = ""; // Signieren fehlgeschlagen → Kanal-Vertrauen trägt
     }
   }
+
+  // 635 (Schicht 2): die Liste ZUSÄTZLICH mit dem Konto-Schlüssel signieren und den
+  // öffentlichen Konto-Schlüssel beilegen. Der Empfänger prüft ihn gegen den beim
+  // Kontakt gebundenen Anker (TOFU) — so bleibt die Geräte-Liste vertrauenswürdig,
+  // auch wenn das ursprünglich bekannte Gerät tot ist. Software-Schlüssel → kein
+  // Touch, frisch je Versand (kein Cache nötig). Fehlt der Konto-Schlüssel (noch
+  // nicht erzeugt), bleiben beide Felder weg und der 1:1-Kanal trägt wie bisher.
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  let accountSignature: string | null = null;
+  if (accountKeyJwk) accountSignature = await signWithAccountKey(canonical);
 
   return {
     _t: "device_roster",
@@ -99,6 +112,7 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
     devices,
     updatedAt,
     signature,
+    ...(accountKeyJwk && accountSignature ? { accountKeyJwk, accountSignature } : {}),
   };
 }
 
@@ -125,15 +139,56 @@ async function verifyIncoming(msg: DeviceRosterMessage): Promise<boolean> {
 }
 
 /**
- * Verarbeitet eine eingehende geteilte Geräte-Liste: prüft die Signatur (falls
- * vorhanden) und speichert die Liste unter der bekannten Geräte-ID des Kontakts.
- * Gibt `true` zurück, wenn gespeichert wurde.
+ * 635 (Schicht 2): Lernt den Konto-Schlüssel eines Kontakts per Trust-on-first-use
+ * aus einer eingehenden, mit dem Konto-Schlüssel signierten Geräte-Liste.
+ *
+ * Bewusst NICHT-ablehnend: die Echtheit der GERÄTE-LISTE selbst trägt schon der
+ * bereits Ende-zu-Ende authentifizierte 1:1-Kanal (die Pair-Room ist kryptografisch
+ * an das bekannte Gerät des Kontakts gebunden) plus die Selbst-Zertifizierung jedes
+ * Eintrags ({@link saveContactRoster}). Der Konto-Schlüssel ist der zusätzliche,
+ * dauerhafte Identitäts-Anker — er wird nur GELERNT, nie erzwungen:
+ *  - Keine Konto-Bindung angeboten (Alt-Client) → nichts lernen.
+ *  - Signatur ungültig → nichts lernen (kein Müll binden).
+ *  - Kontakt schon gebunden → behalten (TOFU; ein abweichender Schlüssel überschreibt
+ *    NIE den ersten — Schutz vor Unterschieben).
+ *  - Sonst → den ersten gültig signierten Schlüssel binden (no-op ohne Kontakt-Eintrag,
+ *    z.B. Verwalter↔Kind-Linien).
+ * Die Geräte-Liste wird in JEDEM Fall normal weiterverarbeitet — ein
+ * Konto-Schlüssel-Wechsel (legitime Rotation / Konvergenz) friert einen Kontakt also
+ * nie ein.
+ */
+async function learnAccountKeyFromRoster(
+  contactDeviceId: string,
+  msg: DeviceRosterMessage,
+): Promise<void> {
+  if (!msg.accountKeyJwk || !msg.accountSignature) return;
+  const stored = loadContacts().find((c) => c.deviceId === contactDeviceId)?.accountKeyJwk;
+  if (stored) return; // schon gebunden → TOFU behält den ersten
+  let valid = false;
+  try {
+    valid = await verifyAnyIdentitySignature(
+      msg.accountKeyJwk,
+      msg.accountSignature,
+      canonicalRoster(msg.devices, msg.updatedAt),
+    );
+  } catch {
+    valid = false;
+  }
+  if (valid) bindContactAccountKey(contactDeviceId, msg.accountKeyJwk);
+}
+
+/**
+ * Verarbeitet eine eingehende geteilte Geräte-Liste: lernt (TOFU) den Konto-Schlüssel
+ * des Kontakts (635), prüft die Geräte-Signatur (falls vorhanden) und speichert die
+ * Liste unter der bekannten Geräte-ID des Kontakts. Gibt `true` zurück, wenn
+ * gespeichert wurde.
  */
 export async function handleIncomingDeviceRoster(
   contactDeviceId: string,
   msg: DeviceRosterMessage,
 ): Promise<boolean> {
   if (!contactDeviceId) return false;
+  await learnAccountKeyFromRoster(contactDeviceId, msg);
   if (!(await verifyIncoming(msg))) return false;
   return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt);
 }

@@ -417,6 +417,8 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
       publicKeyJwk: payload.publicKeyJwk,
       addedAt: new Date().toISOString(),
       ...(payload.al_id ? { alId: payload.al_id } : {}),
+      // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
+      ...(payload.accountKeyJwk ? { accountKeyJwk: payload.accountKeyJwk } : {}),
     };
     saveContact(contact);
     setContactStatus(payload.deviceId, "mutual");

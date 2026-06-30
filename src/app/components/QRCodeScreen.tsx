@@ -424,6 +424,8 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       publicKeyJwk: p.publicKeyJwk,
       addedAt: new Date().toISOString(),
       ...(p.al_id ? { alId: p.al_id } : {}),
+      // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
+      ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
     };
     saveContact(contact);
     // 599d: gleiche Parität wie der frühere Kontakt-Scanner in AddContactScreen

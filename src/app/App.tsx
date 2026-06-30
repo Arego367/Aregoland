@@ -94,6 +94,7 @@ import { initChildProfileSync } from "@/app/lib/child-profile-sync";
 import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
 import { initAccountDevices } from "@/app/lib/account-devices";
+import { initAccountKeySync } from "@/app/lib/account-key";
 import { initChatMirrorSync } from "@/app/lib/chat-mirror-sync";
 import { initCallRingSync, notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import { initCloudAccessSync } from "@/app/lib/cloud-access-sync";
@@ -703,7 +704,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -1059,6 +1060,8 @@ export default function App() {
       displayName: req.displayName,
       publicKeyJwk: req.publicKeyJwk,
       addedAt: new Date().toISOString(),
+      // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
+      ...(req.accountKeyJwk ? { accountKeyJwk: req.accountKeyJwk } : {}),
     });
     updateContactStatus(req.deviceId, 'mutual');
     // 454k: beim Annehmen die geprüfte Signal-Linie aus dem mit der Anfrage

@@ -45,6 +45,12 @@ export interface IncomingContactRequest {
    * (kein device-sync), wie der Rest der Anfrage.
    */
   signalBundle?: LocalSignalBundle;
+  /**
+   * 635 (Schicht 2): öffentlicher Konto-Schlüssel des Anfragenden (aus dem
+   * Anfrage-Payload). Beim ANNEHMEN wird der Kontakt per Trust-on-first-use daran
+   * gebunden (stabiler Identitäts-Anker). Optional.
+   */
+  accountKeyJwk?: JsonWebKey;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
 }

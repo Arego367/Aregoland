@@ -53,6 +53,8 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
       displayName: payload.displayName,
       publicKeyJwk: payload.publicKeyJwk,
       addedAt: new Date().toISOString(),
+      // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
+      ...(payload.accountKeyJwk ? { accountKeyJwk: payload.accountKeyJwk } : {}),
     };
     saveContact(contact);
     setAdded(true);
