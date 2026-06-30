@@ -52,6 +52,8 @@ interface ChatScreenProps {
   isGroup: boolean;
   roomId: string;
   onBack: () => void;
+  /** Forgejo #24: Konto restlos löschen (inkl. alter Geräte-IDs) — aus dem Chat-Menü. */
+  onDeleteContact?: (contactId: string) => void;
   onLastMessage?: (text: string) => void;
   /** null = voll zugriff, string = Sperrgrund (wird angezeigt) */
   chatLockReason?: string | null;
@@ -284,7 +286,7 @@ const isRealP2PRoom = (roomId: string) => roomId.includes(':');
 
 
 export default function ChatScreen({
-  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onLastMessage,
+  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
   sendP2PEdit, sendP2PDelete, sendP2PChatClear, showToast,
   registerMessageHandler, unregisterMessageHandler,
@@ -310,6 +312,8 @@ export default function ChatScreen({
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
+  // Forgejo #24: Bestätigung für „Konto löschen" (Eintrag samt alter Geräte-IDs tilgen).
+  const [isDeleteContactDialogOpen, setIsDeleteContactDialogOpen] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1540,6 +1544,9 @@ export default function ChatScreen({
                 {!isGroup && !isBlocked(chatId) && (
                   <DropdownMenu.Item onSelect={() => { blockContact(chatId); onBack(); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-orange-400 rounded-lg hover:bg-orange-500/10 data-[highlighted]:bg-orange-500/10 outline-none cursor-pointer"><Ban size={16} /><span>Blockieren</span></DropdownMenu.Item>
                 )}
+                {!isGroup && onDeleteContact && (
+                  <DropdownMenu.Item onSelect={() => setIsDeleteContactDialogOpen(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Kontakt löschen</span></DropdownMenu.Item>
+                )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
@@ -2059,6 +2066,28 @@ export default function ChatScreen({
             </AlertDialogAction>
             <AlertDialogAction asChild>
               <Button variant="danger" onClick={handleClearForBoth} block>Für beide löschen</Button>
+            </AlertDialogAction>
+            <AlertDialogCancel asChild>
+              <Button variant="ghost" block className="border border-gray-700 text-gray-400">Abbrechen</Button>
+            </AlertDialogCancel>
+          </div>
+        </div>
+      </CenteredAlertDialog>
+
+      {/* Forgejo #24: „Konto löschen" — Eintrag samt aller alten Geräte-IDs dieser
+          Person restlos von diesem Gerät tilgen (kein Block, echtes Löschen). */}
+      <CenteredAlertDialog open={isDeleteContactDialogOpen} onOpenChange={setIsDeleteContactDialogOpen}>
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
+            <div>
+              <AlertDialogTitle className="text-lg font-semibold text-white">Kontakt löschen?</AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-gray-400 mt-1">Dieser Eintrag wird mit allen seinen alten Geräte-Kennungen, dem Chatverlauf und dem Anrufverlauf von deinen Geräten entfernt. Diese Aktion kann nicht rückgängig gemacht werden.</AlertDialogDescription>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 mt-2">
+            <AlertDialogAction asChild>
+              <Button variant="danger" onClick={() => { setIsDeleteContactDialogOpen(false); onDeleteContact?.(chatId); }} block>Löschen</Button>
             </AlertDialogAction>
             <AlertDialogCancel asChild>
               <Button variant="ghost" block className="border border-gray-700 text-gray-400">Abbrechen</Button>

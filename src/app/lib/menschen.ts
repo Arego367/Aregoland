@@ -1,6 +1,7 @@
 /** Menschen-Aktivitätsmodell — vereinte Liste aus Chats, Anruf-Log und Kontakten (siehe Aufgabe 1021a). */
 
 import { loadContacts, loadBlocked } from "@/app/auth/contacts";
+import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { looksLikeInternalControlText } from "@/app/lib/internal-control-types";
@@ -253,8 +254,13 @@ export function buildMenschenEntries(): MenschenEntry[] {
   // Anruf-Banner auf: AL-ID als lesbare Notlösung, sonst „Unbekannt" — NIE die
   // rohe ID. Greift am Lese-Pfad ohne Migration/Reset: ein bei Bestands-Nutzern
   // gespeicherter Geräte-ID-Name verschwindet so beim nächsten Listen-Aufbau.
+  // Forgejo #24: Auch greifen, wenn der Name eine ANDERE Geräte-ID ist als die
+  // Eintrags-ID — alte Anruf-Log-Relikte (vor der Umstellung) tragen im Namens-
+  // feld eine rohe Geräte-Kennung, die nicht der contactId entspricht; ohne den
+  // isDeviceId-Zweig blieb sie als Listen-Name stehen.
   for (const entry of byId.values()) {
-    if (entry.kind !== "person" || entry.name !== entry.id) continue;
+    if (entry.kind !== "person") continue;
+    if (entry.name !== entry.id && !isDeviceId(entry.name)) continue;
     entry.name = resolveSenderDisplayName(entry.id);
   }
 

@@ -83,6 +83,7 @@ import {
   type ContactStatus,
 } from "@/app/lib/chats";
 import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
+import { getPersonDevices } from "@/app/lib/person-identity";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
@@ -921,6 +922,40 @@ export default function App() {
     openChat(chatData.id, chatData);
   };
 
+  // Forgejo #24: Einen Menschen-Eintrag samt aller Geräte-IDs dieser Person
+  // restlos tilgen — Kontakt, geteilter Status, Chat, Anruf-Log, Kategorien und
+  // der lokale Verlauf je betroffener Geräte-ID. removeContact setzt die Lösch-
+  // Notiz (Tombstone) und broadcastet via device-sync, sodass der Eintrag weder
+  // lokal noch auf den Schwester-Geräten wiederaufersteht. Über getPersonDevices
+  // erfasst das auch die ALTEN Geräte-IDs derselben Person (Relikte aus der Zeit
+  // vor der Multi-Device-Personen-Faltung), nicht nur die angezeigte ID.
+  const purgeContactEverywhere = (contactId: string) => {
+    const me = identity ?? loadIdentity();
+    const targets = new Set<string>([contactId, ...getPersonDevices(contactId).map((d) => d.deviceId)]);
+    for (const id of targets) {
+      removeContact(id);
+      deleteContactStatus(id);
+      removePersistedChat(id);
+      removeCallLogEntriesFor(id);
+      clearCallsSeenFor(id);
+      if (me) {
+        const roomId = deriveRoomId(me.deviceId, id);
+        clearChatLocal(roomId);
+        manager.disconnect(roomId);
+      }
+      try {
+        const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
+        if (id in cats) {
+          delete cats[id];
+          localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
+        }
+      } catch { /* localStorage-Parse-Fehler ignorieren */ }
+      setContactStatusMap((prev) => { const next = { ...prev }; delete next[id]; return next; });
+    }
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+  };
+
   // ── Menschen-Liste: Klick-Pattern (1021c) ─────────────────────────────────
 
   const handleMenschenOpenChat = (entry: MenschenEntry) => {
@@ -1693,6 +1728,12 @@ export default function App() {
           isGroup={activeChatData.isGroup}
           roomId={activeChatData.roomId}
           onBack={() => setCurrentScreen("menschen")}
+          onDeleteContact={(contactId) => {
+            // Forgejo #24: „Konto löschen" direkt aus dem Chat — gleiche restlose
+            // Tilgung wie „Kontakt entfernen" im Kontakt-Detail, danach zurück.
+            purgeContactEverywhere(contactId);
+            setCurrentScreen("menschen");
+          }}
           chatLockReason={
             // 454az: Kein 'removed'-Sperrhinweis mehr — Block/Entfernen wirkt still.
             // Für den Absender sieht es aus wie normal gesendet (die Nachricht wird
@@ -2128,27 +2169,7 @@ export default function App() {
             // 1299: Vollständige lokale Tilgung — sonst tauchen Reste aus
             // CallLog oder PersistedChat als Geister-Einträge in der
             // Menschen-Liste auf (siehe buildMenschenEntries-Aggregation).
-            const me = identity ?? loadIdentity();
-            removeContact(contactId);
-            deleteContactStatus(contactId);
-            removePersistedChat(contactId);
-            removeCallLogEntriesFor(contactId);
-            clearCallsSeenFor(contactId);
-            if (me) {
-              const roomId = deriveRoomId(me.deviceId, contactId);
-              clearChatLocal(roomId);
-              manager.disconnect(roomId);
-            }
-            try {
-              const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
-              if (contactId in cats) {
-                delete cats[contactId];
-                localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
-              }
-            } catch { /* localStorage-Parse-Fehler ignorieren */ }
-            setContactStatusMap((prev) => { const next = { ...prev }; delete next[contactId]; return next; });
-            setContactsVersion((v) => v + 1);
-            setChatListVersion((v) => v + 1);
+            purgeContactEverywhere(contactId);
             setContactDetail(null);
           }}
           onBlockContact={(contactId) => {
