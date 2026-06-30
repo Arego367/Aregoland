@@ -41,6 +41,7 @@
  *  POST /push/call              → High-Priority-Anruf-Push an Arego-ID (Kinderschutz)
  *  POST /push/cancel            → Anruf zurücknehmen, klingelnde Notification wegräumen (424n)
  *  POST /push/reject            → Anruf abgelehnt → Anrufer-Wählbildschirm verstummen (440an)
+ *  POST /call/guardian-targets  → lebende Verwalter-/Kind-Geräte auflösen (635 Schicht 1; nur auflösen, kein Speicher)
  *  POST /push/reminders         → Reminder-Feuerzeiten synchronisieren (350b, inhaltsfrei)
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
@@ -3598,6 +3599,11 @@ const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — 
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
+
+// 635 (Schicht 1): Rate-Limiting für die Verwalter-Geräte-Auflösung — max 20/min
+// pro Arego-ID. Endpunkt ist autorisiert (403 für Nicht-Verwalter) und read-only,
+// aber ein berechtigtes Gerät soll ihn nicht ungebremst pollen.
+const guardianTargetsRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Rate-Limiting für Reminder-Schedule-Sync: max 30/min pro Arego-ID (350b)
 const pushReminderRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -14991,6 +14997,93 @@ const server = createServer(async (req, res) => {
       console.log(`[push/call] devices=${targetIds.length} tokens=${tokenCount} pushed=${pushed}${fails.length ? ' fails=' + fails.join(',') : ''}`);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, pushed }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
+  // ── POST /call/guardian-targets — lebende Verwalter-/Kind-Geräte auflösen (635 Schicht 1) ──
+  // Bindet einen Anruf an einen VERWALTER (oder ein Kind) an dessen server-aufgelösten
+  // LEBENDEN Geräte-Verbund statt an der beim Kontakt eingefrorenen Geräte-ID. Wandert
+  // die lebende Identität auf ein anderes Gerät, war die Person bisher still
+  // unerreichbar (Befund #25). Reine Presence/Signaling-Auflösung für eine BERECHTIGTE,
+  // server-autoritative Beziehung (Kind↔Verwalter, Kinderschutz-Ausnahme).
+  //
+  // EISERNE REGEL: Der Endpunkt LÖST nur auf — er persistiert NICHTS (kein Kontakt,
+  // keine Liste, kein Verzeichnis, auch nicht verschlüsselt). Die zurückgegebenen
+  // Geräte-IDs stammen live aus dem schon bestehenden EUDI-Anker (eudi_identity_link),
+  // der die einzige gewollte Server-Tatsache hier ist.
+  if (req.method === 'POST' && req.url === '/call/guardian-targets') {
+    try {
+      const body = await readBody(req);
+      const { device_id, target_device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !target_device_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Anrufer-Signatur prüfen (424l-Muster: WS-unabhängig, self-zertifizierender Key).
+      const dataToVerify = device_id + target_device_id + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Rate Limiting: max 20 Auflösungen/min pro Aufrufer.
+      const gtNow = Date.now();
+      const gtMinuteAgo = gtNow - 60_000;
+      const gtTimestamps = (guardianTargetsRateLimit.get(device_id) || []).filter(t => t > gtMinuteAgo);
+      if (gtTimestamps.length >= 20) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      gtTimestamps.push(gtNow);
+      guardianTargetsRateLimit.set(device_id, gtTimestamps);
+      // ── AUTORISIEREN: nur die berechtigte Kind↔Verwalter-Beziehung (beide Richtungen) ──
+      // Richtung A: target ist Verwalter des requesters (Kind ruft Verwalter an).
+      //   → in den guardian_1/2 des requesters steckt target (oder ein verknüpftes
+      //     Gerät desselben Verwalter-Menschen).
+      let authorized = false;
+      const reqRows = db.exec(
+        `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
+        [device_id]
+      );
+      if (reqRows.length && reqRows[0].values.length) {
+        const [rv1, rv2] = reqRows[0].values[0];
+        if (isGuardianMatch(target_device_id, rv1, rv2)) authorized = true;
+      }
+      // Richtung B: requester ist Verwalter des targets (Verwalter ruft Kind an).
+      if (!authorized) {
+        const tgtRows = db.exec(
+          `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
+          [target_device_id]
+        );
+        if (tgtRows.length && tgtRows[0].values.length) {
+          const [tv1, tv2] = tgtRows[0].values[0];
+          if (isGuardianMatch(device_id, tv1, tv2)) authorized = true;
+        }
+      }
+      if (!authorized) {
+        // Keine berechtigte Verwalter-Beziehung → keine Auflösung. Normale Kontakte
+        // laufen über den Konto-Schlüssel-Pfad (Schicht 2), nicht hierüber.
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_authorized' }));
+        return;
+      }
+      // Alle lebenden (nicht-abgespaltenen) Geräte des Verbunds — live aus dem
+      // EUDI-Anker abgeleitet, NICHTS gespeichert.
+      const targets = [...getLinkedDeviceIds(target_device_id)];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, targets }));
     } catch {
       res.writeHead(500); res.end();
     }

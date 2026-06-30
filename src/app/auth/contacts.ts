@@ -5,6 +5,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { removeContactRoster, deleteContactDeviceRosters } from "@/app/lib/contact-device-rosters";
+import { clearGuardianTarget, clearGuardianTargets } from "@/app/lib/signal/guardian-targets";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
@@ -140,6 +141,8 @@ function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombs
   deleteContactNote(deviceId);
   // 506: die vom Kontakt geteilte Geräte-Liste geht mit dem Kontakt.
   removeContactRoster(deviceId);
+  // 635 (Schicht 1): flüchtige Verwalter-Geräte-Auflösung dieses Kontakts vergessen.
+  clearGuardianTarget(deviceId);
   // 382: der lokale Verifikations-Status (Sicherheitsnummer) gilt nur für diesen
   // Schlüssel — mit dem Kontakt entfernen, sonst würde ein gleichnamiger neuer
   // Kontakt fälschlich als „geprüft" erscheinen.
@@ -155,6 +158,7 @@ export function deleteContacts(): void {
   deleteContactDeviceRosters();
   deleteAllContactNotes();
   deleteAllContactVerifications(); // 382: lokale Sicherheitsnummern-Bestätigungen
+  clearGuardianTargets(); // 635 (Schicht 1): flüchtige Verwalter-Geräte-Auflösung
   notifyContactsChanged();
 }
 

@@ -27,6 +27,7 @@ import CallOverlay from './CallOverlay';
 import { type CallState, type CallType } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
 import { resolveCallTargets } from '@/app/lib/call-targets';
+import { resolveGuardianTargets } from '@/app/lib/signal/guardian-targets';
 import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
 import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
@@ -883,6 +884,10 @@ export default function ChatScreen({
   // springt an sobald p2pStatus sich ändert.
   const pendingCallTypeRef = useRef<CallType | null>(null);
   const pendingCallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 635 (Schicht 1): tryFlushPendingCall ist später definiert; initiateCall pokt es
+  // über diesen Ref, nachdem die server-aufgelösten Verwalter-Geräte gewärmt sind
+  // (falls eines davon schon verbunden ist und kein neues 'connected' mehr feuert).
+  const tryFlushPendingCallRef = useRef<(() => void) | null>(null);
 
   const clearPendingCall = useCallback(() => {
     pendingCallTypeRef.current = null;
@@ -957,6 +962,29 @@ export default function ChatScreen({
         // Benachrichtigung wieder wegräumen (sonst klingelt ein geschlossenes
         // Gerät endlos). Wird gelöscht, sobald der Anruf 'active' wird.
         outgoingWakeRef.current = true;
+        // 635 (Schicht 1): Für eine berechtigte Kind↔Verwalter-Beziehung beim Server
+        // die LEBENDEN Geräte des Verbunds auflösen (Presence) und ebenfalls
+        // wecken+wärmen. Heilt #25 ohne Neu-Koppeln: ist der eingefrorene Kontakt
+        // tot, aber ein lebendes Verwalter-Gerät erreichbar, kommt der Anruf trotzdem
+        // an. Async + best-effort — der Override fließt über resolveCallTargets in
+        // pickReadyTargetRoom/Orchestrator ein, sobald aufgelöst. Bei normalen
+        // Kontakten liefert der Server 403 → kein Override, kein Verhaltenswechsel.
+        void resolveGuardianTargets(identity.deviceId, signingKey, chatId, identity.publicKeyJwk)
+          .then((extra) => {
+            if (!extra.length) return;
+            const known = new Set(outgoingWokenTargetsRef.current.map((t) => t.deviceId));
+            const expanded = resolveCallTargets(identity.deviceId, chatId);
+            for (const tgt of expanded) {
+              if (known.has(tgt.deviceId)) continue;
+              void sendCallPush(identity.deviceId, signingKey, tgt.deviceId, tgt.roomId, identity.publicKeyJwk, type);
+              connectCallRoom(tgt.roomId);
+            }
+            outgoingWokenTargetsRef.current = expanded.map((t) => ({ deviceId: t.deviceId, room: t.roomId }));
+            // Ist die Verbindung zu einem neu aufgelösten Gerät inzwischen geprüft,
+            // startet der vorgemerkte Anruf darüber (sonst greift das 'connected'-
+            // Ereignis des wärmenden Mesh).
+            tryFlushPendingCallRef.current?.();
+          });
       }
     }
     // 538: Sofort starten NUR wenn Verbindung UND geprüfte Signal-Linie stehen.
@@ -1033,6 +1061,7 @@ export default function ChatScreen({
       startCall(type);
     }
   }, [startCall, clearPendingCall, pickReadyTargetRoom]);
+  useEffect(() => { tryFlushPendingCallRef.current = tryFlushPendingCall; }, [tryFlushPendingCall]);
 
   // Erste Verbindung / p2pStatus-Wechsel.
   useEffect(() => { tryFlushPendingCall(); }, [tryFlushPendingCall]);

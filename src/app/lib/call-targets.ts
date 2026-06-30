@@ -24,6 +24,7 @@
 import { deriveRoomId } from "@/app/auth/share";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { getPersonDevices } from "@/app/lib/person-identity";
+import { getGuardianTargetDeviceIds } from "@/app/lib/signal/guardian-targets";
 
 /** Ein einzelnes Anruf-Ziel: ein Gerät der Gegenseite + die Pair-Room dorthin. */
 export interface CallTarget {
@@ -69,6 +70,15 @@ export function resolveCallTargets(myDeviceId: string, contactDeviceId: string):
   // seine Liste aber geteilt hat — robust für „6 Geräte, alle online".
   for (const d of getPersonDevices(contactDeviceId)) {
     add(d.deviceId, d.isMain, d.deviceId === contactDeviceId);
+  }
+  // 635 (Schicht 1): server-aufgelöste LEBENDE Verwalter-/Kind-Geräte zusätzlich
+  // einspeisen (Presence für eine berechtigte, server-autoritative Beziehung). Heilt
+  // #25 ohne Neu-Koppeln: wandert die lebende Identität der Person auf ein anderes
+  // Gerät, ist der eingefrorene Kontakt allein tot — der aufgelöste Verbund nicht.
+  // Leer für normale Kontakte (der Server liefert dort nichts), also kein
+  // Verhaltenswechsel außerhalb der Verwalter-Beziehung.
+  for (const id of getGuardianTargetDeviceIds(contactDeviceId)) {
+    add(id, false, id === contactDeviceId);
   }
   return targets;
 }
