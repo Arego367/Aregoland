@@ -98,8 +98,21 @@ interface ChatScreenProps {
    * 454g — Transport-Sicherheit der Anruf-Leitung (geprüfte Signal-Sitzung vs.
    * ungeprüfter ECDH-Schlüssel). Quelle für den sichtbaren Sicherheits-Status im
    * Anruf-Bildschirm und die Kind-fail-closed-Sperre beim Starten.
+   *
+   * 635 (Schicht 3): Optionaler `roomId` — ohne Argument die aktive Chat-Room
+   * (heutiges Verhalten), mit Argument die Transport-Sicherheit einer BELIEBIGEN
+   * Fan-out-Ziel-Room. Nötig, um den Anruf zu starten, sobald IRGENDEIN
+   * aufgelöstes Geräte-Ziel der Person eine geprüfte Linie hat — nicht nur das
+   * eine eingefrorene Haupt-Gerät (633i: der eigentliche Tor-Posten).
    */
-  getCallChannelSecurity?: () => CallTransport;
+  getCallChannelSecurity?: (roomId?: string) => CallTransport;
+  /**
+   * 635 (Schicht 3): P2P-Status einer BELIEBIGEN Pair-Room (nicht nur der aktiven
+   * Chat-Room). App.tsx liest ihn aus der `p2pStatuses`-Map. Zusammen mit
+   * `getCallChannelSecurity(roomId)` erlaubt das, den Anruf-Start an die ZUERST
+   * verbindende Ziel-Room zu hängen statt an das eine eingefrorene Haupt-Gerät.
+   */
+  getRoomP2PStatus?: (roomId: string) => P2PStatus;
   onChatCleared?: () => void;
   /** 1021s: Wenn gesetzt, springt der Chat beim Öffnen zur Nachricht und hebt sie kurz hervor. */
   deepLinkMessageId?: string | null;
@@ -297,6 +310,7 @@ export default function ChatScreen({
   sendCallSignal, connectCallRoom, registerCallSignalHandler, unregisterCallSignalHandler,
   setActiveCallRooms,
   getCallChannelSecurity,
+  getRoomP2PStatus,
   onChatCleared,
   deepLinkMessageId,
   onDeepLinkConsumed,
@@ -600,28 +614,62 @@ export default function ChatScreen({
     return () => { cm.destroy(); };
   }, [cm]);
 
+  // 635 (Schicht 3): P2P-Status einer beliebigen Pair-Room. Für die aktive
+  // Chat-Room kommt er aus der `p2pStatus`-Prop (heutiger Pfad), für die übrigen
+  // Fan-out-Ziel-Rooms aus `getRoomP2PStatus`.
+  const roomStatus = useCallback((rid: string): P2PStatus => {
+    if (rid === roomId) return p2pStatus;
+    return getRoomP2PStatus?.(rid) ?? 'disconnected';
+  }, [roomId, p2pStatus, getRoomP2PStatus]);
+
+  // 635 (Schicht 3): Wählt die Pair-Room, über die der Anruf JETZT starten kann —
+  // verbunden UND geprüfte Signal-Linie. Das eingefrorene Haupt-Gerät (isKnown)
+  // hat Vorrang (heutiges Verhalten, FAST-PATH), aber JEDES aufgelöste Geräte-Ziel
+  // der Person zählt: ist das Haupt-Gerät tot, aber ein Geschwister-Gerät online,
+  // startet der Anruf über dessen Room statt still hängenzubleiben (633i). Der
+  // Orchestrator fächert ab Start ohnehin über alle Ziele auf (first-answer-wins).
+  const pickReadyTargetRoom = useCallback((): string | null => {
+    if (isGroup) return roomStatus(roomId) === 'connected' ? roomId : null;
+    const identity = loadIdentity();
+    if (!identity) return null;
+    const targets = resolveCallTargets(identity.deviceId, chatId);
+    let fallback: string | null = null;
+    for (const tgt of targets) {
+      if (roomStatus(tgt.roomId) === 'connected' && getCallChannelSecurity?.(tgt.roomId) === 'signal') {
+        if (tgt.isKnown) return tgt.roomId; // bekanntes/Haupt-Gerät bevorzugt
+        if (!fallback) fallback = tgt.roomId;
+      }
+    }
+    return fallback;
+  }, [isGroup, chatId, roomId, roomStatus, getCallChannelSecurity]);
+
   const startCall = useCallback(async (type: CallType) => {
     if (chatLockReason) {
       showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
       return;
     }
-    if (p2pStatus !== 'connected') {
-      // 1337: Klares Feedback statt stummem Schlucken des Klicks.
-      const msg =
-        p2pStatus === 'error'
-          ? (p2pError ?? 'Verbindung zum Empfänger nicht möglich.')
-          : p2pStatus === 'disconnected'
-            ? 'Empfänger ist offline — Anruf gerade nicht möglich.'
-            : 'Verbindung zum Empfänger wird gerade aufgebaut — gleich nochmal versuchen.';
-      showToast?.(msg, 'warning');
-      return;
-    }
-    // 454cn — fail-closed für ALLE Konten: kein Anruf über die ungeprüfte
-    // Erstkontakt-Leitung (ECDH). Steht die geprüfte sichere Linie (Signal) noch
-    // nicht, lieber gar nicht anrufen — mit klarer Meldung statt stummem
-    // Fehlschlag. Der harte Backstop sitzt zusätzlich im P2PManager
-    // (sendCallSignal). Im Normalfall steht die Linie via 454k ab Sekunde 1.
-    if (getCallChannelSecurity?.() !== 'signal') {
+    // 635 (Schicht 3): Start sobald IRGENDEIN Ziel-Gerät der Person eine geprüfte
+    // Linie hat — nicht nur das eine bekannte Haupt-Gerät. pickReadyTargetRoom
+    // deckt den FAST-PATH (Haupt-Gerät online) wie den Geschwister-Fall ab.
+    const readyRoom = pickReadyTargetRoom();
+    if (!readyRoom) {
+      // Kein Ziel verbunden → klares Feedback (am bekannten Haupt-Gerät orientiert).
+      if (p2pStatus !== 'connected') {
+        // 1337: Klares Feedback statt stummem Schlucken des Klicks.
+        const msg =
+          p2pStatus === 'error'
+            ? (p2pError ?? 'Verbindung zum Empfänger nicht möglich.')
+            : p2pStatus === 'disconnected'
+              ? 'Empfänger ist offline — Anruf gerade nicht möglich.'
+              : 'Verbindung zum Empfänger wird gerade aufgebaut — gleich nochmal versuchen.';
+        showToast?.(msg, 'warning');
+        return;
+      }
+      // 454cn — fail-closed für ALLE Konten: kein Anruf über die ungeprüfte
+      // Erstkontakt-Leitung (ECDH). Steht die geprüfte sichere Linie (Signal) noch
+      // nicht, lieber gar nicht anrufen — mit klarer Meldung statt stummem
+      // Fehlschlag. Der harte Backstop sitzt zusätzlich im P2PManager
+      // (sendCallSignal). Im Normalfall steht die Linie via 454k ab Sekunde 1.
       showToast?.(t('call.security.childBlockedToast'), 'warning');
       return;
     }
@@ -631,7 +679,7 @@ export default function ChatScreen({
     // Der Orchestrator fächert selbst über alle Geräte des Kontakts auf und sendet
     // pro Ziel-Room (sendForRoom im Konstruktor).
     await cm.startCall(type);
-  }, [p2pStatus, p2pError, chatLockReason, cm, showToast, getCallChannelSecurity, t]);
+  }, [p2pStatus, p2pError, chatLockReason, cm, showToast, pickReadyTargetRoom, t]);
 
   const acceptCall = useCallback(async () => {
     // 506: Nimmt dieses Gerät einen eingehenden Anruf an, den anderen eigenen
@@ -897,6 +945,11 @@ export default function ChatScreen({
           // 448ab: callType (audio/video) mitgeben → native Anruf-Benachrichtigung
           // des geschlossenen Empfänger-Geräts zeigt „Eingehender Videoanruf".
           void sendCallPush(identity.deviceId, signingKey, tgt.deviceId, tgt.roomId, identity.publicKeyJwk, type);
+          // 635 (Schicht 3): Pair-Room JEDES Ziel-Geräts sofort wärmen (lazy mesh),
+          // nicht erst beim startCall. So kann ein lebendes Geschwister-Gerät schon
+          // verbinden, WÄHREND das eingefrorene Haupt-Gerät tot bleibt — sein
+          // 'connected'-Ereignis löst dann tryFlushPendingCall → startCall aus.
+          connectCallRoom(tgt.roomId);
         }
         outgoingWokenTargetsRef.current = targets.map((t) => ({ deviceId: t.deviceId, room: t.roomId }));
         // 424n: Merken, dass wir den Empfänger geweckt haben. Legt der Anrufer
@@ -913,7 +966,7 @@ export default function ChatScreen({
     // Klick wäre verloren. Stattdessen vormerken: tryFlushPendingCall startet den
     // Anruf automatisch, sobald die Signal-Konvergenz das 'connected'-Ereignis
     // re-emittiert. Im Normalfall (454k: Signal ab Sekunde 1) ist das hier sofort.
-    if (p2pStatus === 'connected' && getCallChannelSecurity?.() === 'signal') {
+    if (pickReadyTargetRoom()) {
       startCall(type);
       return;
     }
@@ -934,7 +987,7 @@ export default function ChatScreen({
         endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [chatLockReason, isGroup, chatId, roomId, p2pStatus, startCall, showToast, endOutgoingDialing, getCallChannelSecurity]);
+  }, [chatLockReason, isGroup, chatId, startCall, showToast, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -972,16 +1025,14 @@ export default function ChatScreen({
   // === 'signal' ist; der 20s-Timer in initiateCall fängt den Fall ab, dass die
   // Leitung nie zustande kommt.
   const tryFlushPendingCall = useCallback(() => {
-    if (
-      pendingCallTypeRef.current &&
-      p2pStatus === 'connected' &&
-      getCallChannelSecurity?.() === 'signal'
-    ) {
+    // 635 (Schicht 3): Starten, sobald IRGENDEINE Ziel-Room verbunden + Signal ist
+    // (pickReadyTargetRoom), nicht nur die eine eingefrorene Haupt-Room.
+    if (pendingCallTypeRef.current && pickReadyTargetRoom()) {
       const type = pendingCallTypeRef.current;
       clearPendingCall();
       startCall(type);
     }
-  }, [p2pStatus, startCall, clearPendingCall, getCallChannelSecurity]);
+  }, [startCall, clearPendingCall, pickReadyTargetRoom]);
 
   // Erste Verbindung / p2pStatus-Wechsel.
   useEffect(() => { tryFlushPendingCall(); }, [tryFlushPendingCall]);
@@ -989,15 +1040,15 @@ export default function ChatScreen({
   // 538: Signal-Konvergenz (ECDH→Signal) re-emittiert 'connected' OHNE den
   // p2pStatus-String zu ändern — der Effekt oben feuert dann nicht erneut. Dieses
   // Fenster-Ereignis (use-p2p-handlers) deckt genau diesen Fall ab.
+  // 635 (Schicht 3): KEIN Room-Filter mehr. Ein vorgemerkter Anruf startet, sobald
+  // IRGENDEINE aufgelöste Ziel-Room verbindet (Geschwister-Gerät der Person), nicht
+  // nur die eingefrorene Haupt-Room. tryFlushPendingCall prüft via
+  // pickReadyTargetRoom selbst, ob die verbindende Room ein gültiges Anruf-Ziel ist.
   useEffect(() => {
-    const onConnected = (e: Event) => {
-      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
-      if (room && room !== roomId) return;
-      tryFlushPendingCall();
-    };
+    const onConnected = () => { tryFlushPendingCall(); };
     window.addEventListener('aregoland-p2p-connected', onConnected);
     return () => window.removeEventListener('aregoland-p2p-connected', onConnected);
-  }, [tryFlushPendingCall, roomId]);
+  }, [tryFlushPendingCall]);
 
   // Beim Unmount oder Chat-Wechsel Pending-Anruf verwerfen. 538: ChatScreen wird
   // ohne `key` gerendert (App.tsx) — die Instanz wird beim Chat-Wechsel

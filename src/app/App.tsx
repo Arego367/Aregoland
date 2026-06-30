@@ -1768,7 +1768,10 @@ export default function App() {
           // auch im selben WLAN). Sonst ginge das erste Offer ins Leere und der
           // Anruf käme erst nach der ~20s-Heartbeat-Heilung an (oder gar nicht).
           connectCallRoom={(roomId) => manager.ensureFreshConnection(roomId)}
-          getCallChannelSecurity={() => manager.getCallChannelSecurity(activeChatData.roomId)}
+          getCallChannelSecurity={(roomId) => manager.getCallChannelSecurity(roomId ?? activeChatData.roomId)}
+          // 635 (Schicht 3): P2P-Status JEDER Pair-Room (nicht nur der aktiven) —
+          // so startet der Anruf, sobald irgendein aufgelöstes Geräte-Ziel verbindet.
+          getRoomP2PStatus={(roomId) => p2pStatuses[roomId]?.status ?? 'disconnected'}
           registerCallSignalHandler={registerCallSignalHandlerCb}
           unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
           setActiveCallRooms={setActiveCallRoomsCb}
