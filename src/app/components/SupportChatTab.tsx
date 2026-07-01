@@ -11,14 +11,9 @@ import {
   commitSupportDiagnosticsSent,
   buildTechInfoBlock,
   getTechInfo,
-  DIAG_PROBES,
-  isProbeEnabled,
-  setProbeEnabled,
-  probeNewCount,
-  callDiagnosticsNewCount,
+  diagnosticsEnabledSummary,
   type ProbeId,
 } from "@/app/lib/diagnostics";
-import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 import {
   type SupportMsg,
   type SupportTicket,
@@ -47,9 +42,12 @@ const SUPPORT_HINT_DISMISSED_KEY = "aregoland_support_hint_dismissed";
 // bis der Nutzer ihn selbst wieder ausschaltet (Aras: „einmal eingeschaltet, weiß ich
 // das für immer"). Default weiter AUS (kein Schlüssel = aus).
 const SUPPORT_ATTACH_TECHINFO_KEY = "aregoland_support_attach_techinfo";
-// Die im Beilegen-Bereich zeigbaren Diagnose-Quellen: Anruf-Diagnose zuerst, dann die
-// Sonden in Register-Reihenfolge. Jede hat einen eigenen, dauerhaften Schalter.
-const SUPPORT_DIAG_SOURCES: Array<ProbeId | "call"> = ["call", ...DIAG_PROBES];
+// 637c: EIN dauerhafter Schalter „Diagnose mitsenden" — er entscheidet nur, OB die
+// (in der Diagnose-Einstellung eingeschalteten) Aufzeichnungen beim Senden beigelegt
+// werden. Die AUSWAHL, welche Kategorien aufgezeichnet werden, lebt ausschließlich in
+// Hilfe → Diagnose (Aras, #29: „was wird protokolliert" vs. „mitsenden ja/nein"
+// getrennt). Default AUS (kein Schlüssel = aus).
+const SUPPORT_ATTACH_DIAG_KEY = "aregoland_support_attach_diag";
 // 524ci: Grenzen hoch — genug Platz fuer 10-20 Fotos eines Fehlers, aber gedeckelt,
 // damit der Server-Kanal (geht bewusst ueber den Server als Forgejo-Meldung) nicht
 // zugemuellt wird. Muss mit /support in signaling-server/server.js zusammenpassen.
@@ -119,21 +117,24 @@ export default function SupportChatTab({
     }
     setSupportAttachTechInfoState(on);
   }, []);
+  // 637c: „Diagnose mitsenden"-Schalter — seine Wahl bleibt erhalten (einmal an,
+  // bleibt an; Default AUS). Er schaltet NUR das Beilegen, nicht die Aufzeichnung.
+  const [supportAttachDiag, setSupportAttachDiagState] = useState<boolean>(
+    () => localStorage.getItem(SUPPORT_ATTACH_DIAG_KEY) === "1",
+  );
+  const setSupportAttachDiag = useCallback((on: boolean) => {
+    try {
+      localStorage.setItem(SUPPORT_ATTACH_DIAG_KEY, on ? "1" : "0");
+    } catch {
+      /* Speicher gesperrt — Schalter ist best-effort. */
+    }
+    setSupportAttachDiagState(on);
+  }, []);
   // 619: Beilegen-Bereich ein-/ausgeklappt; `diagTick` erzwingt das Neu-Bauen der
-  // Vorschau, wenn ein Diagnose-Schalter umgelegt wird.
+  // Vorschau nach dem Senden (die Wasserzeichen sind dann vorgerückt).
   const [attachOpen, setAttachOpen] = useState(false);
   const [diagTick, setDiagTick] = useState(0);
   const bumpDiag = useCallback(() => setDiagTick((n) => n + 1), []);
-  // Diagnose-Quelle ein-/ausschalten (dauerhaft, gemeinsamer Speicher mit der
-  // Diagnose-Seite). Anruf-Diagnose hat ein eigenes Modul.
-  const toggleDiagSource = useCallback(
-    (source: ProbeId | "call", on: boolean) => {
-      if (source === "call") setCallDiagnosticsEnabled(on);
-      else setProbeEnabled(source, on);
-      bumpDiag();
-    },
-    [bumpDiag],
-  );
   const [supportSending, setSupportSending] = useState(false);
   const [supportPendingFiles, setSupportPendingFiles] = useState<File[]>([]);
   const [supportHintDismissed, setSupportHintDismissed] = useState<boolean>(
@@ -205,37 +206,41 @@ export default function SupportChatTab({
     setSupportPendingFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // 619: i18n-Titel je Diagnose-Quelle (Anruf-Diagnose eigenes Modul).
-  const diagSourceTitle = useCallback(
-    (source: ProbeId | "call") =>
-      source === "call" ? t("settings.callDiagnostics.title") : t(`settings.diagnostics.${source}.title`),
-    [t],
-  );
   const probeTitle = useCallback((id: ProbeId) => t(`settings.diagnostics.${id}.title`), [t]);
 
+  // 637c: Sammel-Stand der in Hilfe → Diagnose eingeschalteten Kategorien (nur lesend,
+  // hier nicht schaltbar). Zeigt unter dem Mitsenden-Schalter, wie viele Aufzeichnungen
+  // beim Senden mitgehen würden. Bei jedem Öffnen/Schalter-Wechsel frisch gelesen.
+  const diagSummary = useMemo(() => {
+    void diagTick;
+    void attachOpen;
+    return diagnosticsEnabledSummary();
+  }, [diagTick, attachOpen]);
+
   // 619: Was beim Senden mitgeht — automatisch, kein eigener Knopf mehr. Technik-Block
-  // (wenn der Schalter an ist) plus alle eingeschalteten Diagnosen, aber NUR das Neue
-  // seit dem letzten Senden (Wasserzeichen). Der Nutzer sieht den fertigen Text in der
-  // Vorschau, bevor er sendet (kein heimliches Mitsenden). Neu berechnet bei jeder
-  // Schalter-Änderung (diagTick) und wenn der Bereich geöffnet wird.
+  // (wenn der Schalter an ist) plus — nur wenn „Diagnose mitsenden" an ist — die in der
+  // Diagnose-Einstellung eingeschalteten Aufzeichnungen, aber NUR das Neue seit dem
+  // letzten Senden (Wasserzeichen). Der Nutzer sieht den fertigen Text in der Vorschau,
+  // bevor er sendet (kein heimliches Mitsenden). Neu berechnet bei jeder Schalter-
+  // Änderung und nach dem Senden (diagTick).
   const attachmentPreview = useMemo(() => {
-    void diagTick; // Abhängigkeit: Neu-Bauen bei Schalter-Wechsel
+    void diagTick; // Abhängigkeit: Neu-Bauen nach dem Senden
     const parts: string[] = [];
-    const diag = buildSupportDiagnostics(probeTitle);
-    if (diag.text) parts.push(diag.text);
+    if (supportAttachDiag) {
+      const diag = buildSupportDiagnostics(probeTitle);
+      if (diag.text) parts.push(diag.text);
+    }
     if (supportAttachTechInfo) parts.push(buildTechInfoBlock());
     return parts.join("\n\n");
-  }, [supportAttachTechInfo, probeTitle, diagTick]);
+  }, [supportAttachTechInfo, supportAttachDiag, probeTitle, diagTick]);
 
-  // Anzahl beigelegter Quellen für die Kurz-Zusammenfassung in der Kopfzeile.
+  // Anzahl beigelegter Quellen für die Kurz-Zusammenfassung in der Kopfzeile
+  // (Technische Infos + Diagnose-Mitsenden als je EINE Quelle).
   const attachCount = useMemo(() => {
-    void diagTick;
     let n = supportAttachTechInfo ? 1 : 0;
-    for (const s of SUPPORT_DIAG_SOURCES) {
-      if (s === "call" ? isCallDiagnosticsEnabled() : isProbeEnabled(s)) n += 1;
-    }
+    if (supportAttachDiag) n += 1;
     return n;
-  }, [supportAttachTechInfo, diagTick]);
+  }, [supportAttachTechInfo, supportAttachDiag]);
 
   const handleSendSupport = async () => {
     const trimmed = supportInput.trim();
@@ -249,7 +254,11 @@ export default function SupportChatTab({
     // ziehen, damit auch eben erst entstandene Schritte mitgehen. Diagnose enthält NUR
     // Neues seit dem letzten Senden (Wasserzeichen), Technik ist ein Schnappschuss.
     const techBlock = supportAttachTechInfo ? buildTechInfoBlock() : null;
-    const diag = buildSupportDiagnostics(probeTitle);
+    // 637c: Diagnose nur beilegen, wenn der Nutzer „Diagnose mitsenden" eingeschaltet
+    // hat. WELCHE Kategorien mitgehen, hat er in Hilfe → Diagnose gewählt.
+    const diag = supportAttachDiag
+      ? buildSupportDiagnostics(probeTitle)
+      : { text: null, watermarks: [] };
     let text = trimmed || "(nur Screenshot)";
     if (diag.text) text = `${text}\n\n${diag.text}`;
     if (techBlock) text = `${text}\n\n${techBlock}`;
@@ -634,42 +643,38 @@ export default function SupportChatTab({
                   </ul>
                 </div>
 
-                {/* 619: je Diagnose ein dauerhafter Schalter. Eingeschaltete Diagnosen
-                    werden beim Senden automatisch beigelegt — nur das Neue seit dem
-                    letzten Senden. Gleicher Speicher wie die Diagnose-Seite. */}
+                {/* 637c: EIN Schalter „Diagnose mitsenden". Er entscheidet nur, OB die
+                    Aufzeichnungen beim Senden beigelegt werden. WELCHE Kategorien
+                    aufgezeichnet werden, wählt der Nutzer getrennt in Hilfe → Diagnose
+                    (Aras, #29). Beigelegt wird nur das Neue seit dem letzten Senden. */}
                 <div className="pt-1">
-                  <div className="text-sm text-white font-medium">
-                    {t("spaces.officialSupportDiagSectionTitle")}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex-1">
+                      <div className="text-sm text-white font-medium">
+                        {t("spaces.officialSupportDiagSendToggle")}
+                      </div>
+                      <div className="text-[11px] text-gray-400 leading-relaxed mt-0.5">
+                        {t("spaces.officialSupportDiagSendDesc")}
+                      </div>
+                    </div>
+                    <Toggle
+                      checked={supportAttachDiag}
+                      onChange={setSupportAttachDiag}
+                      aria-label={t("spaces.officialSupportDiagSendToggle")}
+                    />
                   </div>
-                  <div className="text-[11px] text-gray-400 leading-relaxed mt-0.5 mb-2">
-                    {t("spaces.officialSupportDiagHint")}
-                  </div>
-                  <ul className="space-y-1.5">
-                    {SUPPORT_DIAG_SOURCES.map((source) => {
-                      void diagTick; // bei Schalter-Wechsel neu lesen
-                      const on = source === "call" ? isCallDiagnosticsEnabled() : isProbeEnabled(source);
-                      const newCount = source === "call" ? callDiagnosticsNewCount() : probeNewCount(source);
-                      return (
-                        <li key={source} className="flex items-center justify-between gap-3">
-                          <div className="flex-1 min-w-0">
-                            <div className="text-[13px] text-gray-100 truncate">{diagSourceTitle(source)}</div>
-                            <div className="text-[11px] text-gray-400">
-                              {on
-                                ? newCount > 0
-                                  ? t("spaces.officialSupportDiagNewCount", { count: newCount })
-                                  : t("spaces.officialSupportDiagNothingNew")
-                                : t("spaces.officialSupportDiagOff")}
-                            </div>
-                          </div>
-                          <Toggle
-                            checked={on}
-                            onChange={(v) => toggleDiagSource(source, v)}
-                            aria-label={t("spaces.officialSupportDiagToggleAria", { name: diagSourceTitle(source) })}
-                          />
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  {/* Nur-lesender Hinweis, wie viele Kategorien in Hilfe → Diagnose an
+                      sind — die Auswahl selbst passiert dort, nicht hier. */}
+                  {supportAttachDiag && (
+                    <div className="text-[11px] text-gray-400 mt-2 pt-2 border-t border-gray-700/50">
+                      {diagSummary.on > 0
+                        ? t("spaces.officialSupportDiagSendCount", {
+                            on: diagSummary.on,
+                            total: diagSummary.total,
+                          })
+                        : t("spaces.officialSupportDiagSendNone")}
+                    </div>
+                  )}
                 </div>
 
                 {/* Vorschau: der fertige, kennungs-freie Text, der beim Senden mitgeht. */}
