@@ -202,7 +202,7 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
           />
           {!webAuthnSupported && (
             <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
-              Dein Browser unterstützt keine Biometrie-Bestätigung.
+              Auf diesem Gerät ist die Fingerabdruck-Sperre (noch) nicht verfügbar.
             </NoticeBox>
           )}
           {webAuthnSupported && !platformAvail && (
