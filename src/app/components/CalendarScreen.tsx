@@ -4924,15 +4924,35 @@ function EventManagerSheet({
     return ev.date >= todayStr;
   }, [todayStr]);
 
+  // Datum, das eine Zeile zeigt/nach dem sie sortiert. Für Serien nicht der
+  // (evtl. lange vergangene) Serien-Start, sondern das nächste Vorkommen ab
+  // heute — sonst steht eine laufende Wochen-Serie mit altem Datum unter
+  // „Kommende" und wirkt veraltet (Forgejo #31). Bounded-Lookup wie
+  // nextOccurrenceAfter: 400 Tage decken tägl./wöch./monatl./jährl. ab,
+  // exotische Intervalle bekommen den 4000-Tage-Pass.
+  const displayDateOf = useCallback((ev: CalendarEvent): string => {
+    if (!ev.rrule) return ev.date;
+    for (const span of [400, 4000]) {
+      const end = parseDate(todayStr);
+      end.setDate(end.getDate() + span);
+      const occ = expandRecurrence(ev.date, ev.rrule, todayStr, toDateStr(end), ev.exdates);
+      if (occ.length > 0) return occ[0];
+    }
+    return ev.date; // Serie ohne künftiges Vorkommen → Serien-Start (nur unter „Alle")
+  }, [todayStr]);
+
   const visibleEvents = useMemo(() => {
     const list = filter === 'all' ? events : events.filter(isUpcomingMaster);
-    return [...list].sort((a, b) => {
-      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-      const at = a.startTime ?? '';
-      const bt = b.startTime ?? '';
-      return at.localeCompare(bt);
-    });
-  }, [events, filter, isUpcomingMaster]);
+    return [...list]
+      .map((ev) => ({ ev, d: displayDateOf(ev) }))
+      .sort((a, b) => {
+        if (a.d !== b.d) return a.d < b.d ? -1 : 1;
+        const at = a.ev.startTime ?? '';
+        const bt = b.ev.startTime ?? '';
+        return at.localeCompare(bt);
+      })
+      .map((x) => x.ev);
+  }, [events, filter, isUpcomingMaster, displayDateOf]);
 
   const dateLocale = i18n.language || 'de';
   const formatItemDate = useCallback((dateStr: string) => {
@@ -4957,7 +4977,7 @@ function EventManagerSheet({
         <div className="min-w-0 flex-1">
           <div className="text-sm font-bold truncate">{ev.title}</div>
           <div className="text-xs text-gray-400 truncate tabular-nums">
-            {formatItemDate(ev.date)} · {timePart}{recurMarker}
+            {formatItemDate(displayDateOf(ev))} · {timePart}{recurMarker}
           </div>
         </div>
       </div>
