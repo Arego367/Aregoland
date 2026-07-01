@@ -81,7 +81,7 @@ import {
   type ReceivedSlotRequest,
   type OutboxSlotRequest,
 } from "@/app/lib/slot-requests";
-import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, CalendarCheck, Palmtree } from "lucide-react";
+import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, Palmtree } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import TaskManagerSheet from "./TaskManagerSheet";
 import ListManagerSheet from "./ListManagerSheet";
@@ -2184,7 +2184,6 @@ export default function CalendarScreen({
             </button>
           ) : undefined
         }
-        moduleId="calendar"
         actions={[
           isChild
             ? {
@@ -2223,12 +2222,6 @@ export default function CalendarScreen({
                 setTimeout(() => calSearchRef.current?.focus(), 100);
               }
             },
-          },
-          {
-            id: "today",
-            label: t('calendar.today'),
-            icon: CalendarCheck,
-            onClick: goToday,
           },
         ]}
       />
@@ -2453,15 +2446,18 @@ export default function CalendarScreen({
           Plus, Heute, Suche, Avatar. */}
 
       {/* View Toggle + Navigation (combined row).
-          1356: Pills bringen 44 px Touch-Hoehe ueber `<Button size="sm">`. */}
-      <div className="px-4 pt-4 pb-2 flex items-center gap-1 bg-gray-900">
+          1356: Pills bringen 44 px Touch-Hoehe ueber `<Button size="sm">`.
+          #35: `flex-wrap` — auf schmalen Handys rutscht die Navigations-Gruppe
+          (Heute + Pfeile + Datum) als Ganzes in eine zweite Zeile statt rechts
+          abgeschnitten zu werden. */}
+      <div className="px-4 pt-4 pb-2 flex flex-wrap items-center gap-1 gap-y-2 bg-gray-900">
         {/* Monat tab */}
         <Button
           size="sm"
-          variant={view === "month" ? "primary" : "secondary"}
+          variant={view === "month" ? "primary" : "ghost"}
           onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           aria-pressed={view === "month"}
-          className="rounded-full text-xs"
+          className={`rounded-full text-xs px-2.5 ${view === "month" ? "" : "border border-line text-fg"}`}
         >
           {t('calendar.month')}
         </Button>
@@ -2470,7 +2466,7 @@ export default function CalendarScreen({
         <div className="relative">
           <Button
             size="sm"
-            variant={view === "days" ? "primary" : "secondary"}
+            variant={view === "days" ? "primary" : "ghost"}
             aria-pressed={view === "days"}
             onClick={() => {
               if (view !== "days") {
@@ -2480,7 +2476,7 @@ export default function CalendarScreen({
                 setShowDaysTabMenu(!showDaysTabMenu);
               }
             }}
-            className="rounded-full text-xs"
+            className={`rounded-full text-xs px-2.5 ${view === "days" ? "" : "border border-line text-fg"}`}
           >
             {t('calendar.days')}
             {view === "days" && <Settings size={12} aria-hidden="true" />}
@@ -2614,16 +2610,26 @@ export default function CalendarScreen({
         {/* Alltag tab — drei-Sektionen-Ansicht (1110) */}
         <Button
           size="sm"
-          variant={view === "alltag" ? "primary" : "secondary"}
+          variant={view === "alltag" ? "primary" : "ghost"}
           aria-pressed={view === "alltag"}
           onClick={() => { setView("alltag"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          className="rounded-full text-xs"
+          className={`rounded-full text-xs px-2.5 ${view === "alltag" ? "" : "border border-line text-fg"}`}
         >
           {t('calendar.alltag')}
         </Button>
 
-        {/* Spacer */}
-        <div className="flex-1" />
+        {/* Navigations-Gruppe (rechts, wandert per flex-wrap als Ganzes in Zeile 2).
+            „Heute" sitzt zwischen den Tab-Pillen und der Datumsanzeige (Ticket #35):
+            gleiche Typo wie das Datum (text-sm font-bold), Akzentfarbe signalisiert
+            die Tipp-Aktion; springt im aktiven Tab auf heute. */}
+        <div className="flex items-center gap-1 ms-auto">
+        <button
+          onClick={goToday}
+          aria-label={t('calendar.today')}
+          className="px-2 min-h-[44px] inline-flex items-center whitespace-nowrap text-sm font-bold text-blue-400 hover:text-blue-300 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          {t('calendar.today')}
+        </button>
 
         {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum;
             Alltag: Pfeile + Wochentag/Tag/Monat (1112). 1356: 44×44 Icon-Knoepfe. */}
@@ -2698,6 +2704,7 @@ export default function CalendarScreen({
             </Button>
           </>
         )}
+        </div>
       </div>
 
       {/* Year Picker Grid */}

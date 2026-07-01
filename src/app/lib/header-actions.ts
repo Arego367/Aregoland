@@ -29,15 +29,6 @@ export interface HeaderModuleCatalogEntry {
 // „Hinzufügen") tragen eine andere id und bleiben dann im Menü.
 export const HEADER_ACTION_CATALOG: HeaderModuleCatalogEntry[] = [
   {
-    module: "calendar",
-    titleKey: "dashboard.calendar",
-    actions: [
-      { id: "add", labelKey: "headerActions.calendar.add" },
-      { id: "search", labelKey: "headerActions.calendar.search" },
-      { id: "today", labelKey: "headerActions.calendar.today" },
-    ],
-  },
-  {
     module: "community",
     titleKey: "dashboard.spacesLabel",
     actions: [

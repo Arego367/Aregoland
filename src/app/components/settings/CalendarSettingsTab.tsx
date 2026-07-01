@@ -29,7 +29,6 @@ import SectionTile from "../SectionTile";
 import RadioCardGroup from "../RadioCardGroup";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
-import HeaderActionsCard from "./HeaderActionsCard";
 import {
   DAY_COLLAPSE_DEFAULT_KEY,
   DAY_COLLAPSE_DEFAULT_EVENT,
@@ -82,7 +81,7 @@ function mapLayerColor(spaceColor: string): string {
   return map[spaceColor] || "blue";
 }
 
-type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | "headerActions" | null;
+type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | null;
 
 interface Props {
   onBack: () => void;
@@ -363,14 +362,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
               </Button>
             </div>
           </AccordionSection>
-
-          {/* 512: Schnellzugriff im Kopf — anheftbare Alltag-Aktionen (465b),
-              aus der früheren Sammel-Seite hierher in die Modul-Einstellung. */}
-          <HeaderActionsCard
-            module="calendar"
-            isOpen={openSection === 'headerActions'}
-            onToggle={() => toggleSection('headerActions')}
-          />
 
         </div>
       </div>
