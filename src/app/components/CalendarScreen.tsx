@@ -2450,23 +2450,30 @@ export default function CalendarScreen({
           #35: `flex-wrap` — auf schmalen Handys rutscht die Navigations-Gruppe
           (Heute + Pfeile + Datum) als Ganzes in eine zweite Zeile statt rechts
           abgeschnitten zu werden. */}
-      <div className="px-4 pt-4 pb-2 flex flex-wrap items-center gap-1 gap-y-2 bg-gray-900">
+      {/* 648: flache Tab-Pillen — sichtbare Pille flach (`px-3 py-1 text-xs`), aber der
+          Knopf bleibt `min-h-[44px]` (transparenter Rand ober-/unterhalb) → Touch-Ziel
+          EAA-konform, ohne Ballon-Höhe. `justify-between` setzt Tabs links / Navigation
+          rechts symmetrisch; beim Umbruch (schmal) rutscht die Nav-Gruppe als kompakter
+          Block in Zeile 2, nichts wird rechts abgeschnitten oder auseinandergezogen. */}
+      <div className="px-4 pt-2 pb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 bg-gray-900">
+        {/* Tab-Pillen-Gruppe (links, bleibt intern eng) */}
+        <div className="flex items-center gap-1">
         {/* Monat tab */}
-        <Button
-          size="sm"
-          variant={view === "month" ? "primary" : "ghost"}
+        <button
+          type="button"
           onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           aria-pressed={view === "month"}
-          className={`rounded-full text-xs px-2.5 ${view === "month" ? "" : "border border-line text-fg"}`}
+          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          {t('calendar.month')}
-        </Button>
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${view === "month" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
+            {t('calendar.month')}
+          </span>
+        </button>
 
         {/* Tage tab — double-tap: first tap switches view, second tap opens settings */}
         <div className="relative">
-          <Button
-            size="sm"
-            variant={view === "days" ? "primary" : "ghost"}
+          <button
+            type="button"
             aria-pressed={view === "days"}
             onClick={() => {
               if (view !== "days") {
@@ -2476,11 +2483,13 @@ export default function CalendarScreen({
                 setShowDaysTabMenu(!showDaysTabMenu);
               }
             }}
-            className={`rounded-full text-xs px-2.5 ${view === "days" ? "" : "border border-line text-fg"}`}
+            className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
-            {t('calendar.days')}
-            {view === "days" && <Settings size={12} aria-hidden="true" />}
-          </Button>
+            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${view === "days" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
+              {t('calendar.days')}
+              {view === "days" && <Settings size={12} aria-hidden="true" />}
+            </span>
+          </button>
 
           {/* Settings dropdown (day count + weekday picker) */}
           {showDaysTabMenu && (
@@ -2608,25 +2617,27 @@ export default function CalendarScreen({
         </div>
 
         {/* Alltag tab — drei-Sektionen-Ansicht (1110) */}
-        <Button
-          size="sm"
-          variant={view === "alltag" ? "primary" : "ghost"}
+        <button
+          type="button"
           aria-pressed={view === "alltag"}
           onClick={() => { setView("alltag"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          className={`rounded-full text-xs px-2.5 ${view === "alltag" ? "" : "border border-line text-fg"}`}
+          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          {t('calendar.alltag')}
-        </Button>
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${view === "alltag" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
+            {t('calendar.alltag')}
+          </span>
+        </button>
+        </div>
 
-        {/* Navigations-Gruppe (rechts, wandert per flex-wrap als Ganzes in Zeile 2).
-            „Heute" sitzt zwischen den Tab-Pillen und der Datumsanzeige (Ticket #35):
-            gleiche Typo wie das Datum (text-sm font-bold), Akzentfarbe signalisiert
-            die Tipp-Aktion; springt im aktiven Tab auf heute. */}
-        <div className="flex items-center gap-1 ms-auto">
+        {/* Navigations-Gruppe (rechts über justify-between; wandert per flex-wrap als
+            kompakter Block in Zeile 2). „Heute" + Datum in gleicher Typo/Höhe wie die
+            Tab-Pillen (text-xs), Akzentfarbe signalisiert die Tipp-Aktion; springt im
+            aktiven Tab auf heute (Ticket #35, 648). */}
+        <div className="flex items-center gap-0.5">
         <button
           onClick={goToday}
           aria-label={t('calendar.today')}
-          className="px-2 min-h-[44px] inline-flex items-center whitespace-nowrap text-sm font-bold text-blue-400 hover:text-blue-300 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="px-2 min-h-[44px] inline-flex items-center whitespace-nowrap text-xs font-bold text-blue-400 hover:text-blue-300 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           {t('calendar.today')}
         </button>
@@ -2638,9 +2649,9 @@ export default function CalendarScreen({
             <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
-            <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
+            <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
               {MONTHS[selectedDate.getMonth()]}{' '}
-              <button onClick={() => setShowYearPicker(!showYearPicker)} className="inline text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
+              <button onClick={() => setShowYearPicker(!showYearPicker)} className="inline text-xs font-bold text-blue-400 hover:text-blue-300 transition-colors">
                 {selectedDate.getFullYear()}
               </button>
             </span>
@@ -2654,7 +2665,7 @@ export default function CalendarScreen({
             <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
-            <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
+            <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
               {(() => {
                 const a = daysAnchor ?? new Date();
                 const vis = computeRollingDates(a, daysConfig.count, daysConfig.selectedDays);
@@ -2682,7 +2693,7 @@ export default function CalendarScreen({
             >
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
-            <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
+            <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
               {(() => {
                 const d = parseDate(alltagDay);
                 const weekday = d.toLocaleDateString(i18n.language, { weekday: 'short' }).replace(/\.$/, '');
