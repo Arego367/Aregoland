@@ -667,8 +667,6 @@
     "searchPlaceholder": "Suchen …",
     "appSettings": "App Einstellungen",
     "appearanceSection": "Erscheinungsbild",
-    "appearanceSectionDesc": "Hell/Dunkel, Farben, Schrift, Hintergrund und gespeicherte Erscheinungsbilder.",
-    "appearanceSectionOpen": "Erscheinungsbild öffnen",
     "desktopUpdate": {
       "title": "App-Aktualisierung",
       "intro": "Hält die Desktop-App auf dem neuesten Stand. Updates sind signiert — gefälschte Versionen werden abgelehnt.",

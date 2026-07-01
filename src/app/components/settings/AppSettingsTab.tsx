@@ -1,17 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, Download, Info, Globe, Palette } from "lucide-react";
+import { RefreshCw, Download, Info, Globe } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
-import SettingsCard from "../SettingsCard";
-import ListRow from "../ListRow";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
-import { ThemeSettingsSections } from "./ThemeTab";
 import { AppLockSettingsSections } from "./AppLockTab";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
 import {
@@ -31,13 +28,10 @@ import {
 // und, nur in der Desktop-Hülle, Update (blau). Referenz ist die Menschen-
 // Einstellungsseite.
 //
-// Aufgabe 606g („Erscheinungsbild buendeln"): Alles zum Aussehen (Hell/Dunkel,
-// Farben, Schrift, Hintergrund, gespeicherte Erscheinungsbilder, Erscheinungsbild
-// teilen — `ThemeSettingsSections`) liegt nun unter EINEM Dach „Erscheinungsbild"
-// auf einer eigenen Unter-Seite (interner `view`-Zustand). In der Liste steht dafür
-// ein Navigations-Eintrag (Palette-Symbol). Getrennt geblieben (eigene Einträge,
-// KEIN Aussehen): Sprache, Startseite, App-Sperre, Desktop-Update.
-// UI-Wort: „Theme" heißt überall „Erscheinungsbild" (en „Appearance").
+// Erscheinungsbild (643a): NICHT mehr hier. Alles zum Aussehen liegt jetzt auf
+// einer eigenen Top-Level-Seite (`AppearanceTab`), erreichbar über den Eintrag
+// „Erscheinungsbild" in der Gruppe „App" (SettingsScreen). Diese Seite trägt nur
+// die App-weiten Einstellungen: Sprache, Startseite, App-Sperre, Desktop-Update.
 // Der Akkordeon-Zustand ist seitenweit geteilt (`openSection`); Schlüssel sind
 // app-weit eindeutige Strings.
 type SectionKey = string | null;
@@ -188,14 +182,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
   const toggleSection = (key: Exclude<SectionKey, null>) =>
     setOpenSection(prev => (prev === key ? null : key));
 
-  // 606g: Erscheinungsbild liegt auf einer eigenen Unter-Seite. `view` schaltet
-  // zwischen der App-Einstellungs-Liste und der Erscheinungsbild-Seite; der
-  // Akkordeon-Zustand wird beim Wechsel zurückgesetzt, damit jede Seite frisch
-  // (alles zu) startet.
-  const [view, setView] = useState<"list" | "appearance">("list");
-  const openAppearance = () => { setOpenSection(null); setView("appearance"); };
-  const closeAppearance = () => { setOpenSection(null); setView("list"); };
-
   const [selectedLang, setSelectedLang] = useState(
     () => LANGUAGES.find(l => l.code === localStorage.getItem('aregoland_language'))?.code
       ?? LANGUAGES.find(l => l.code === 'de')!.code
@@ -214,29 +200,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
     label: l.name,
     icon: <span className="text-xl" aria-hidden="true">{l.flag}</span>,
   }));
-
-  // Erscheinungsbild-Unter-Seite (606g): hostet die gesammelten Aussehen-Karten
-  // (`ThemeSettingsSections`). Eigener Header mit Zurück zur App-Einstellungs-Liste.
-  if (view === "appearance") {
-    return (
-      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-        <AppHeader
-          title={t('settings.appearanceSection')}
-          onBack={closeAppearance}
-          onOpenProfile={onOpenProfile}
-          onOpenQRCode={onOpenQRCode}
-          onOpenSettings={onOpenSettings}
-          onOpenHelp={onOpenHelp}
-          search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
-        />
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="space-y-4 max-w-lg mx-auto">
-            <ThemeSettingsSections openSection={openSection} onToggle={toggleSection} />
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -281,21 +244,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
               Oberfläche der App, kein Inhalts-Modul; teilt sich den Akkordeon-
               Zustand der Seite. */}
           <StartScreenSettingsSections openSection={openSection} onToggle={toggleSection} />
-
-          {/* Erscheinungsbild (606g) — alles zum Aussehen (Hell/Dunkel, Farben,
-              Schrift, Hintergrund, gespeicherte Erscheinungsbilder, Teilen) liegt
-              gebündelt auf einer eigenen Unter-Seite. Hier nur der Navigations-
-              Eintrag dorthin (kanonische `ListRow` wie im Settings-Hauptmenü). */}
-          <SettingsCard padding="none">
-            <ListRow
-              onClick={openAppearance}
-              divider={false}
-              ariaLabel={t('settings.appearanceSectionOpen')}
-              icon={<div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet"><Palette size={20} aria-hidden="true" /></div>}
-              label={t('settings.appearanceSection')}
-              sublabel={t('settings.appearanceSectionDesc')}
-            />
-          </SettingsCard>
 
           {/* App-Sperre (514a) — geräte-lokale Sperre mit Biometrie/PIN, beide
               freiwillig. War eine eigene Top-Level-Seite, jetzt hier einsortiert

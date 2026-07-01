@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText } from "lucide-react";
+import { Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText, Palette } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -12,6 +12,7 @@ import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 import { moduleColor } from "@/app/lib/module-colors";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
+import AppearanceTab from "./settings/AppearanceTab";
 import NotificationsTab from "./settings/NotificationsTab";
 import FskTab from "./settings/FskTab";
 import FamilyTab from "./settings/FamilyTab";
@@ -41,7 +42,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "family" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "family" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -95,6 +96,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
     onOpenSearch: openSearchFromSub,
   };
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "appearance") return <AppearanceTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
@@ -224,7 +226,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               App-Sperre (514a) lebt als Karte in „App-Einstellungen"; Datenschutz-
               Sachen (Daten löschen, DSGVO-Export) liegen in der Wolke, Profil-
               Sichtbarkeit in Menschen. */}
-          {groupVisible([t('settings.appSettings'), t('settings.notifications')]) && (
+          {groupVisible([t('settings.appSettings'), t('settings.appearanceSection'), t('settings.notifications')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
             <SettingsCard padding="none">
@@ -233,6 +235,17 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                   onClick={() => setActiveSubmenu("app")}
                   icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Smartphone size={20} aria-hidden="true" /></div>}
                   label={t('settings.appSettings')}
+                />
+              )}
+
+              {/* Erscheinungsbild (643a) — eigener Eintrag unter „App", NICHT mehr
+                  eine Unter-Seite von „App-Einstellungen" (Aras, Ticket #33). Kein
+                  Untertitel (Struktur A: sublabel nur für Warn-/Status-Hinweise). */}
+              {rowVisible(t('settings.appearanceSection')) && (
+                <ListRow
+                  onClick={() => setActiveSubmenu("appearance")}
+                  icon={<div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet"><Palette size={20} aria-hidden="true" /></div>}
+                  label={t('settings.appearanceSection')}
                 />
               )}
 
