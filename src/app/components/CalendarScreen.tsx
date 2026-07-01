@@ -10,7 +10,7 @@ import SettingsCard from "./SettingsCard";
 import { CenteredDialog, BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Toggle from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "motion/react";
-import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockType, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
+import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent, type DragMoveEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -46,7 +46,18 @@ import {
   broadcastBirthdayRemove,
   broadcastLabelUpsert,
   broadcastLabelRemove,
+  broadcastBlockTypeUpsert,
 } from "@/app/lib/calendar-sync";
+import {
+  BLOCK_TYPE_ICON_KEYS,
+  blockTypeIconComponent,
+  resolveBlockTypes,
+  getBlockTypeDef,
+  blockTypeLabel,
+  blockTypeLocksPriority,
+  loadBlockTypeCatalog,
+  saveBlockTypeCatalog,
+} from "@/app/lib/block-types";
 import DayView from "./DayView";
 import {
   loadAlternativeProposals,
@@ -4118,9 +4129,10 @@ function EventFormModal({
     const effectiveScope: RecurrenceScope = recurrenceScope ?? 'all';
     // 'one' → Standalone-Event ohne rrule; Container splittet weiter.
     const draftRrule = effectiveScope === 'one' ? undefined : rrule;
-    // Welle D / 1080b: bei Termin in fixed_meeting-Block — Default-Vorschlag 'fixed'.
+    // Welle D / 1080b: bei Termin in einem Block mit Vorrang-Eigenschaft (früher
+    // exklusiv 'fixed_meeting', jetzt setzbar pro Typ) — Default-Vorschlag 'fixed'.
     // Manuelle Wahl im Form überschreibt (priorityTouched-Flag).
-    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some((b) => effectiveBlockType(b) === 'fixed_meeting'))
+    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some((b) => blockTypeLocksPriority(effectiveBlockType(b))))
       ? 'fixed'
       : priority;
     onSave({
@@ -4706,7 +4718,7 @@ function EventFormModal({
 
         {/* Priority-Pille (Welle D / 1080b) — fest vs. flexibel bei Konflikt */}
         {(() => {
-          const autoFixed = !priorityTouched && overlappingBlocks.some((b) => effectiveBlockType(b) === 'fixed_meeting');
+          const autoFixed = !priorityTouched && overlappingBlocks.some((b) => blockTypeLocksPriority(effectiveBlockType(b)));
           const effective: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
           return (
             <div className="mb-3 px-4 py-2.5 rounded-xl bg-gray-800 border border-gray-700">
@@ -5434,11 +5446,14 @@ function DndSettingsForm({
 
 function SortableBlockItem({
   block, index, weekdays, weekdayIndices, onRemove, onUpdate, inputClass,
+  blockTypeDefs, onManageTypes,
 }: {
   block: TimeBlock; index: number; weekdays: string[]; weekdayIndices: number[];
   onRemove: (id: string) => void;
   onUpdate: (updated: TimeBlock) => void;
   inputClass: string;
+  blockTypeDefs: BlockTypeDef[];
+  onManageTypes: () => void;
 }) {
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: block.id });
@@ -5466,7 +5481,7 @@ function SortableBlockItem({
   const [editReminders, setEditReminders] = useState<TimeBlockReminder[]>(block.reminders ?? []);
   const [showReminders, setShowReminders] = useState(editReminders.length > 0);
   const [editColor, setEditColor] = useState(block.color ?? "blue");
-  const [editBlockType, setEditBlockType] = useState<BlockType>(effectiveBlockType(block));
+  const [editBlockType, setEditBlockType] = useState<string>(effectiveBlockType(block));
 
   const toggleEditDay = (d: number) => {
     setEditDays((prev) => prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]);
@@ -5517,8 +5532,8 @@ function SortableBlockItem({
         <div className="text-sm font-bold text-gray-400 w-5 text-center">{index + 1}.</div>
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium flex items-center gap-1.5">
-            <span className="text-gray-400 shrink-0" title={t(BLOCK_TYPE_I18N[effectiveBlockType(block)])}>
-              <BlockTypeIcon type={effectiveBlockType(block)} size={12} />
+            <span className="text-gray-400 shrink-0" title={blockTypeLabel(blockTypeDefs.find((d) => d.id === effectiveBlockType(block)) ?? getBlockTypeDef(effectiveBlockType(block)), t)}>
+              <BlockTypeGlyph typeId={effectiveBlockType(block)} defs={blockTypeDefs} size={12} />
             </span>
             <span className="truncate">{block.name} | {formatDays(block.daysOfWeek, weekdays)} {block.startTime}–{block.endTime} | {block.isInterruptible ? t('calendar.interruptibleYes') : t('calendar.interruptibleNo')}</span>
           </div>
@@ -5555,18 +5570,28 @@ function SortableBlockItem({
 
           {/* Block-Typ */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockType')}</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs text-gray-500 block">{t('calendar.blockType')}</label>
+              <button type="button" onClick={onManageTypes}
+                className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1">
+                <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
+              </button>
+            </div>
             <div className="relative">
               <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-gray-400">
-                <BlockTypeIcon type={editBlockType} size={14} />
+                <BlockTypeGlyph typeId={editBlockType} defs={blockTypeDefs} size={14} />
               </span>
               <select
-                value={editBlockType}
-                onChange={(e) => setEditBlockType(e.target.value as BlockType)}
+                aria-label={t('calendar.blockType')}
+                value={blockTypeDefs.some((d) => d.id === editBlockType) ? editBlockType : ""}
+                onChange={(e) => setEditBlockType(e.target.value)}
                 className={`${inputClass} ps-8 appearance-none`}
               >
-                {BLOCK_TYPE_ORDER.map((bt) => (
-                  <option key={bt} value={bt}>{t(BLOCK_TYPE_I18N[bt])}</option>
+                {!blockTypeDefs.some((d) => d.id === editBlockType) && (
+                  <option value="" disabled>{blockTypeLabel(getBlockTypeDef(editBlockType), t)}</option>
+                )}
+                {blockTypeDefs.map((d) => (
+                  <option key={d.id} value={d.id}>{blockTypeLabel(d, t)}</option>
                 ))}
               </select>
             </div>
@@ -5866,36 +5891,193 @@ function SortableBlockItem({
 
 // ── Time Block Editor ──────────────────────────────────────────────────────
 
-// Reihenfolge im Selector-Dropdown
-const BLOCK_TYPE_ORDER: BlockType[] = [
-  'work', 'fixed_meeting', 'interruptible', 'sport_hobby', 'buffer', 'available',
-];
-
-const BLOCK_TYPE_I18N: Record<BlockType, string> = {
-  work: 'calendar.blockTypeWork',
-  fixed_meeting: 'calendar.blockTypeFixedMeeting',
-  interruptible: 'calendar.blockTypeInterruptible',
-  sport_hobby: 'calendar.blockTypeSportHobby',
-  buffer: 'calendar.blockTypeBuffer',
-  available: 'calendar.blockTypeAvailable',
-};
-
-function BlockTypeIcon({ type, size = 12 }: { type: BlockType; size?: number }) {
-  switch (type) {
-    case 'work':          return <Briefcase size={size} />;
-    case 'fixed_meeting': return <Lock size={size} />;
-    case 'interruptible': return <Clock size={size} />;
-    case 'sport_hobby':   return <Dumbbell size={size} />;
-    case 'buffer':        return <Timer size={size} />;
-    case 'available':     return <CheckCircle2 size={size} />;
-  }
+// Icon eines Block-Typs aus dem Katalog rendern (per Typ-ID). `defs` ist die
+// aufgelöste Typ-Liste; unbekannte IDs (Legacy/gelöscht) fallen über
+// getBlockTypeDef auf einen neutralen Default zurück.
+function BlockTypeGlyph({ typeId, defs, size = 12 }: { typeId: string; defs: BlockTypeDef[]; size?: number }) {
+  const def = defs.find((d) => d.id === typeId) ?? getBlockTypeDef(typeId);
+  const Icon = blockTypeIconComponent(def.icon);
+  return <Icon size={size} aria-hidden="true" />;
 }
 
 // Leitet einen Default-blockType aus dem Legacy-`isInterruptible`-Flag ab,
 // wenn `blockType` (noch) nicht gesetzt ist. Nur Read-Path — kein Persist.
-function effectiveBlockType(b: TimeBlock): BlockType {
+// „interruptible" ist kein eigener Typ mehr → interruptible-Blöcke ohne Typ
+// erben 'work' (gleiche Verfügbarkeits-Semantik: kontextabhängig, kein Vorrang).
+function effectiveBlockType(b: TimeBlock): string {
   if (b.blockType) return b.blockType;
-  return b.isInterruptible ? 'interruptible' : 'fixed_meeting';
+  return b.isInterruptible ? 'work' : 'fixed_meeting';
+}
+
+// ── Block-Typ-Verwaltung (eigene Typen anlegen/bearbeiten, Icons wählen) ─────
+// Dialog über dem Zeitblock-Editor. Eingebaute Typen sind bearbeitbar (Name/
+// Icon/Farbe/Vorrang als Override), eigene Typen zusätzlich löschbar.
+function BlockTypeManager({
+  defs, onPersist, onClose, inputClass,
+}: {
+  defs: BlockTypeDef[];
+  onPersist: (def: BlockTypeDef) => void;
+  onClose: () => void;
+  inputClass: string;
+}) {
+  const { t } = useTranslation();
+  // null = Liste; "__new__" = neuer Typ; sonst = ID des bearbeiteten Typs.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [icon, setIcon] = useState("briefcase");
+  const [color, setColor] = useState("blue");
+  const [locksPriority, setLocksPriority] = useState(false);
+
+  const startNew = () => {
+    setEditingId("__new__"); setName(""); setIcon("briefcase"); setColor("blue"); setLocksPriority(false);
+  };
+  const startEdit = (d: BlockTypeDef) => {
+    setEditingId(d.id);
+    setName(d.name ?? (d.i18nKey ? t(d.i18nKey) : ""));
+    setIcon(d.icon);
+    setColor(d.color ?? "blue");
+    setLocksPriority(!!d.locksPriority);
+  };
+
+  const save = () => {
+    const trimmed = name.trim();
+    if (editingId === "__new__") {
+      if (!trimmed) return;
+      const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      onPersist({ id, name: trimmed, builtin: false, icon, color, locksPriority, availability: 'context' });
+    } else if (editingId) {
+      const base = defs.find((d) => d.id === editingId);
+      const isBuiltin = !!base?.builtin;
+      if (!isBuiltin && !trimmed) return;
+      const def: BlockTypeDef = {
+        id: editingId,
+        builtin: isBuiltin,
+        icon,
+        color,
+        locksPriority,
+        availability: base?.availability ?? 'context',
+        i18nKey: base?.i18nKey,
+      };
+      // Bei eingebauten Typen nur einen Namens-Override setzen, wenn der Nutzer
+      // den angezeigten Namen wirklich geändert hat (sonst bleibt die Übersetzung).
+      if (isBuiltin) {
+        if (trimmed && base?.i18nKey && trimmed !== t(base.i18nKey)) def.name = trimmed;
+      } else {
+        def.name = trimmed;
+      }
+      onPersist(def);
+    }
+    setEditingId(null);
+  };
+
+  const remove = (d: BlockTypeDef) => {
+    onPersist({ id: d.id, builtin: false, icon: d.icon, deleted: true });
+    setEditingId(null);
+  };
+
+  const CurrentIcon = blockTypeIconComponent(icon);
+
+  return (
+    <CenteredDialog open onClose={onClose} layer="stacked" size="md" ariaLabel={t('calendar.manageTypes')}>
+      <div className="flex items-center justify-between mb-4">
+        <DialogTitle className="text-lg font-bold text-white">{t('calendar.manageTypes')}</DialogTitle>
+        <button onClick={onClose} aria-label={t('common.close')} className="p-1 rounded-full hover:bg-gray-700 text-gray-500 hover:text-gray-300 focus-visible:ring-2 focus-visible:ring-blue-500">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+
+      {editingId === null ? (
+        <div className="space-y-2">
+          {defs.map((d) => {
+            const Glyph = blockTypeIconComponent(d.icon);
+            return (
+              <div key={d.id} className="flex items-center gap-2 rounded-xl bg-gray-800/60 px-3 py-2">
+                <span className="text-gray-300 shrink-0"><Glyph size={16} aria-hidden="true" /></span>
+                <span className="flex-1 min-w-0 truncate text-sm text-white">{blockTypeLabel(d, t)}</span>
+                {d.locksPriority && (
+                  <span className="text-[10px] text-amber-300 shrink-0" title={t('calendar.typeLocksPriorityHint')}>{t('calendar.typeLocksPriorityShort')}</span>
+                )}
+                <button onClick={() => startEdit(d)} aria-label={t('common.edit')} className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-blue-500">
+                  <PenLine size={14} aria-hidden="true" />
+                </button>
+                {!d.builtin && (
+                  <button onClick={() => remove(d)} aria-label={t('common.delete')} className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-red-500">
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <button onClick={startNew}
+            className="w-full mt-2 py-2 rounded-xl border border-dashed border-gray-600 text-sm font-bold text-gray-300 hover:text-white hover:border-gray-500 focus-visible:ring-2 focus-visible:ring-blue-500 flex items-center justify-center gap-1.5">
+            <Plus size={14} aria-hidden="true" /> {t('calendar.addType')}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {/* Name */}
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.typeName')}</label>
+            <div className="relative">
+              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-gray-400">
+                <CurrentIcon size={16} aria-hidden="true" />
+              </span>
+              <input aria-label={t('calendar.typeName')} type="text" value={name} onChange={(e) => setName(e.target.value)}
+                placeholder={t('calendar.typeNamePlaceholder')} className={`${inputClass} ps-8`} />
+            </div>
+          </div>
+
+          {/* Icon-Auswahl */}
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.typeIcon')}</label>
+            <div className="grid grid-cols-8 gap-1.5 max-h-40 overflow-y-auto p-1">
+              {BLOCK_TYPE_ICON_KEYS.map((key) => {
+                const Ico = blockTypeIconComponent(key);
+                const active = icon === key;
+                return (
+                  <button key={key} type="button" onClick={() => setIcon(key)}
+                    aria-label={key} aria-pressed={active}
+                    className={`flex items-center justify-center h-11 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      active ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700"
+                    }`}>
+                    <Ico size={18} aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Farbe */}
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.color', 'Farbe')}</label>
+            <div className="flex items-center flex-wrap gap-2">
+              {COLORS.map((c) => (
+                <button key={c.id} type="button" onClick={() => setColor(c.id)}
+                  aria-label={t(c.nameKey)} aria-pressed={color === c.id}
+                  className={`w-7 h-7 rounded-full ${c.bg} transition-all focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    color === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
+                  }`} />
+              ))}
+            </div>
+          </div>
+
+          {/* Vorrang */}
+          <div className="rounded-xl border border-gray-700/50 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <label className="text-sm text-gray-300">{t('calendar.typeLocksPriority')}</label>
+              <Toggle checked={locksPriority} onChange={setLocksPriority} aria-label={t('calendar.typeLocksPriority')} />
+            </div>
+            <p className="text-xs text-gray-500 mt-1">{t('calendar.typeLocksPriorityHint')}</p>
+          </div>
+
+          <div className="flex gap-2 pt-1">
+            <Button variant="ghost" onClick={() => setEditingId(null)} className="flex-1">{t('common.cancel')}</Button>
+            <Button onClick={save} disabled={editingId === "__new__" && !name.trim()} className="flex-1 font-bold">{t('common.save')}</Button>
+          </div>
+        </div>
+      )}
+    </CenteredDialog>
+  );
 }
 
 export function TimeBlockEditor({
@@ -5908,6 +6090,26 @@ export function TimeBlockEditor({
   const { t } = useTranslation();
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const [editing, setEditing] = useState<TimeBlock[]>([...blocks]);
+
+  // Block-Typ-Katalog (eigene Typen + Overrides), lokal + P2P-synchronisiert.
+  const [blockTypeCatalog, setBlockTypeCatalog] = useState<BlockTypeDef[]>(loadBlockTypeCatalog);
+  const [showTypeManager, setShowTypeManager] = useState(false);
+  const blockTypeDefs = useMemo(() => resolveBlockTypes(blockTypeCatalog), [blockTypeCatalog]);
+  useEffect(() => {
+    const refresh = () => setBlockTypeCatalog(loadBlockTypeCatalog());
+    window.addEventListener('aregoland-calendar-block-types-changed', refresh);
+    return () => window.removeEventListener('aregoland-calendar-block-types-changed', refresh);
+  }, []);
+  // Einen Typ speichern (add/update/tombstone) — stempeln, lokal sichern, broadcasten.
+  const persistBlockType = useCallback((def: BlockTypeDef) => {
+    const stamped: BlockTypeDef = { ...def, updatedAt: new Date().toISOString() };
+    const next = loadBlockTypeCatalog();
+    const idx = next.findIndex((d) => d.id === stamped.id);
+    if (idx >= 0) next[idx] = stamped; else next.push(stamped);
+    saveBlockTypeCatalog(next);
+    setBlockTypeCatalog(next);
+    broadcastBlockTypeUpsert(stamped);
+  }, []);
 
   // New block form state
   const [addName, setAddName] = useState("");
@@ -5928,7 +6130,7 @@ export function TimeBlockEditor({
   const [addShowVacation, setAddShowVacation] = useState(false);
   const [addExceptions, setAddExceptions] = useState<TimeBlockException[]>([]);
   const [addColor, setAddColor] = useState("blue");
-  const [addBlockType, setAddBlockType] = useState<BlockType>('work');
+  const [addBlockType, setAddBlockType] = useState<string>('work');
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -6016,18 +6218,33 @@ export function TimeBlockEditor({
 
           {/* Block-Typ */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockType')}</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs text-gray-500 block">{t('calendar.blockType')}</label>
+              <button type="button" onClick={() => setShowTypeManager(true)}
+                className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1">
+                <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
+              </button>
+            </div>
             <div className="relative">
               <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-gray-400">
-                <BlockTypeIcon type={addBlockType} size={14} />
+                <BlockTypeGlyph typeId={addBlockType} defs={blockTypeDefs} size={14} />
               </span>
               <select
-                value={addBlockType}
-                onChange={(e) => setAddBlockType(e.target.value as BlockType)}
+                aria-label={t('calendar.blockType')}
+                value={blockTypeDefs.some((d) => d.id === addBlockType) ? addBlockType : ""}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setAddBlockType(id);
+                  const def = blockTypeDefs.find((d) => d.id === id);
+                  if (def?.color) setAddColor(def.color);
+                }}
                 className={`${inputClass} ps-8 appearance-none`}
               >
-                {BLOCK_TYPE_ORDER.map((bt) => (
-                  <option key={bt} value={bt}>{t(BLOCK_TYPE_I18N[bt])}</option>
+                {!blockTypeDefs.some((d) => d.id === addBlockType) && (
+                  <option value="" disabled>{blockTypeLabel(getBlockTypeDef(addBlockType), t)}</option>
+                )}
+                {blockTypeDefs.map((d) => (
+                  <option key={d.id} value={d.id}>{blockTypeLabel(d, t)}</option>
                 ))}
               </select>
             </div>
@@ -6335,10 +6552,19 @@ export function TimeBlockEditor({
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={editing.map((b) => b.id)} strategy={verticalListSortingStrategy}>
           {editing.map((b, i) => (
-            <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock} inputClass={inputClass} />
+            <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock} inputClass={inputClass}
+              blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} />
           ))}
         </SortableContext>
       </DndContext>
+      {showTypeManager && (
+        <BlockTypeManager
+          defs={blockTypeDefs}
+          onPersist={persistBlockType}
+          onClose={() => setShowTypeManager(false)}
+          inputClass={inputClass}
+        />
+      )}
     </EntityManagerSheet>
   );
 }

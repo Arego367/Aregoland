@@ -196,14 +196,33 @@ export interface CalendarEventDefaults {
 
 export type TimeBlockType = 'work' | 'interruptible' | 'buffer' | 'available';
 
-// Semantische Block-Typen für Verfügbarkeits-Logik (Welle B → Welle D)
+// Semantische Block-Typen für Verfügbarkeits-Logik (Welle B → Welle D).
+// Weiterhin als Literale in Fallback-/Migrations-Pfaden genutzt; die auswählbare
+// Typ-Liste kommt jetzt aus dem Block-Typ-Katalog (BlockTypeDef, siehe lib/block-types.ts).
 export type BlockType =
   | 'work'           // Arbeitszeit (kontextabhängig verfügbar)
   | 'fixed_meeting'  // Festes Meeting — nicht verfügbar, nicht verschiebbar
-  | 'interruptible'  // Arbeit läuft, kurze Pause möglich
+  | 'interruptible'  // Legacy — nur Migration/Fallback, kein eigener Katalog-Eintrag mehr
   | 'sport_hobby'    // Persönliche Aktivität, nicht verfügbar
   | 'buffer'         // Bewusst freigehaltene Zeit, kontextabhängig
   | 'available';     // Explizit freigegeben für Anfragen
+
+// Ein Block-Typ-Katalog-Eintrag — vom Nutzer erstell- und bearbeitbar.
+// Lebt lokal, synct P2P zwischen den eigenen Geräten (calendar-sync), kein Server.
+// Eingebaute Beispiele kommen aus dem Code (BUILTIN_BLOCK_TYPES); der Katalog in
+// localStorage hält nur eigene Typen und Änderungen an eingebauten (Overrides).
+export interface BlockTypeDef {
+  id: string;                 // stabile ID (built-in: 'work', …; eigen: generierte ID)
+  name?: string;              // eigener Name / Name-Override (built-in ohne Override: via i18nKey)
+  i18nKey?: string;           // Label-Schlüssel für eingebaute Typen
+  builtin?: boolean;          // true = eingebauter Beispiel-Typ (Name via i18nKey wenn kein name)
+  icon: string;               // Schlüssel in BLOCK_TYPE_ICONS (App-Icon-Satz, kein Fremd-Paket)
+  color?: string;             // Vorschlags-Farbe für neue Blöcke (Tailwind-ID oder Hex)
+  locksPriority?: boolean;    // Termin in diesem Block bekommt bei Überschneidung Vorrang ('fixed')
+  availability?: 'available' | 'busy' | 'context'; // Slot-Picker-Semantik (Welle D)
+  updatedAt?: string;         // ISO — Last-Write-Wins-Anker für Multi-Device-Sync
+  deleted?: boolean;          // Tombstone (eigener Typ entfernt)
+}
 
 export interface TimeBlockBuffer {
   minutes: number;    // Puffer-Dauer in Minuten
@@ -246,10 +265,10 @@ export interface TimeBlock {
   reminders?: TimeBlockReminder[];
   exceptions?: TimeBlockException[];  // Tage/Zeiträume an denen der Block pausiert ist
   color?: string;            // Tailwind color ID or hex string (e.g. "blue", "#ff5500")
-  // Semantischer Block-Typ — steuert Verfügbarkeits-Logik (Welle D).
+  // Block-Typ-Katalog-ID (built-in oder eigener Typ, siehe BlockTypeDef).
   // Optional, weil Bestandsdaten nur `isInterruptible` haben — Migration leitet
-  // bei Bedarf einen Default ab (`isInterruptible ? 'interruptible' : 'fixed_meeting'`).
-  blockType?: BlockType;
+  // bei Bedarf einen Default ab (`isInterruptible ? 'work' : 'fixed_meeting'`).
+  blockType?: string;
   // Legacy support
   type?: TimeBlockType;
   dayOfWeek?: number;

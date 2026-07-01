@@ -32,7 +32,9 @@ import type {
   CalendarLayer,
   CalendarLabel,
   InviteStatus,
+  BlockTypeDef,
 } from "@/app/types";
+import { BLOCK_TYPES_KEY } from "@/app/lib/block-types";
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
@@ -104,6 +106,7 @@ function notifyEvents() { dispatch("aregoland-calendar-events-changed"); }
 function notifyInvitations() { dispatch("aregoland-calendar-invitations-changed"); }
 function notifyBirthdays() { dispatch("aregoland-calendar-birthdays-changed"); }
 function notifyTimeBlocks() { dispatch("aregoland-calendar-time-blocks-changed"); }
+function notifyBlockTypes() { dispatch("aregoland-calendar-block-types-changed"); }
 function notifyLayers() { dispatch("aregoland-calendar-layers-changed"); }
 function notifyLabels() { dispatch("aregoland-calendar-labels-changed"); }
 
@@ -164,6 +167,24 @@ export function internalRemoveTimeBlock(blockId: string, deletedAtMs = Date.now(
   if (filtered.length === all.length) return false;
   safeWrite(TIME_BLOCKS_KEY, filtered);
   notifyTimeBlocks();
+  return true;
+}
+
+// ── Block-Typ-Katalog (eigene Typen + Overrides eingebauter) ────────────────
+// Der Katalog speichert Einträge inkl. `deleted`-Tombstone (versteckte Typen)
+// als reguläre Datensätze — anders als die harten Löschungen oben. Ein Eintrag
+// wird also nie physisch entfernt, sondern per LWW ge-upsertet.
+export function internalSaveBlockType(def: BlockTypeDef): boolean {
+  const all = safeRead<BlockTypeDef>(BLOCK_TYPES_KEY);
+  const idx = all.findIndex((d) => d.id === def.id);
+  if (idx >= 0) {
+    if (ts(all[idx].updatedAt) >= ts(def.updatedAt)) return false;
+    all[idx] = def;
+  } else {
+    all.push(def);
+  }
+  safeWrite(BLOCK_TYPES_KEY, all);
+  notifyBlockTypes();
   return true;
 }
 
@@ -354,6 +375,11 @@ export function broadcastBlockRemove(blockId: string): void {
   broadcast({ type: 'calendar_block_remove', blockId, ts: nowIso() });
 }
 
+/** Block-Typ-Katalog-Eintrag an die eigenen Geräte broadcasten (add/update/tombstone). */
+export function broadcastBlockTypeUpsert(def: BlockTypeDef): void {
+  broadcast({ type: 'calendar_block_type_upsert', def, ts: nowIso() });
+}
+
 export function broadcastBirthdayUpsert(birthday: CalendarBirthday, mode: 'add' | 'update' = 'update'): void {
   broadcast({
     type: mode === 'add' ? 'calendar_birthday_add' : 'calendar_birthday_update',
@@ -419,6 +445,7 @@ function buildSnapshot(): DeviceSyncEvent {
     type: 'calendar_snapshot',
     events,
     blocks,
+    blockTypes: safeRead<BlockTypeDef>(BLOCK_TYPES_KEY),
     birthdays,
     layers: safeRead<CalendarLayer>(LAYERS_KEY),
     labels: safeRead<CalendarLabel>(LABELS_KEY),
@@ -495,6 +522,12 @@ export function initCalendarSync(): void {
         break;
       }
 
+      // ── Block-Typ-Katalog ──
+      case 'calendar_block_type_upsert': {
+        internalSaveBlockType(event.def);
+        break;
+      }
+
       // ── Birthdays ──
       case 'calendar_birthday_add':
       case 'calendar_birthday_update': {
@@ -563,6 +596,7 @@ export function initCalendarSync(): void {
 
         for (const e of event.events) internalSaveEvent(e);
         for (const b of event.blocks) internalSaveTimeBlock(b);
+        for (const bt of event.blockTypes ?? []) internalSaveBlockType(bt);
         for (const bd of event.birthdays) internalSaveBirthday(bd);
         for (const l of event.layers) internalSaveLayer(l);
         for (const lb of event.labels) internalSaveLabel(lb);

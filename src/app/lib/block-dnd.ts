@@ -14,10 +14,13 @@ import type {
   TimeBlock,
   TimeBlockException,
   DndNotificationMode,
-  BlockType,
 } from "@/app/types";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isQuietHoursActive } from "@/app/lib/quiet-hours";
+
+// Verfügbarkeits-Semantik lebt jetzt beim Block-Typ-Katalog; hier nur re-exportiert,
+// damit bestehende Importe (SlotPickerModal) unverändert weiter funktionieren.
+export { blockTypeAvailability } from "@/app/lib/block-types";
 
 const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
 const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
@@ -148,42 +151,6 @@ export function isInBlockWhitelist(
     }
   }
   return false;
-}
-
-/**
- * Verfügbarkeits-Semantik eines Block-Typs in einem gegebenen Kontext.
- *
- * Liefert, ob ein Block den Nutzer für externe Anfragen (z.B. persönliche
- * Terminvorschläge in Welle D Punkt 9) blockiert, freigibt, oder kontext-
- * abhängig ist (Verbraucher entscheidet).
- *
- * Mapping:
- *   - `fixed_meeting`, `sport_hobby` → `'busy'`
- *   - `available`                    → `'available'`
- *   - `work` mit `context === 'work'` → `'available'`,
- *     mit `context === 'private'`     → `'busy'`,
- *     ohne Kontext                    → `'context'`
- *   - `interruptible`                → `'context'` (Verbraucher zeigt Hinweis)
- *   - `buffer`                       → `'context'`
- */
-export function blockTypeAvailability(
-  type: BlockType,
-  context?: 'work' | 'private',
-): 'available' | 'busy' | 'context' {
-  switch (type) {
-    case 'fixed_meeting':
-    case 'sport_hobby':
-      return 'busy';
-    case 'available':
-      return 'available';
-    case 'work':
-      if (context === 'work') return 'available';
-      if (context === 'private') return 'busy';
-      return 'context';
-    case 'interruptible':
-    case 'buffer':
-      return 'context';
-  }
 }
 
 /**

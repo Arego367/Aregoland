@@ -78,6 +78,7 @@ const WAKE_THROTTLE_MS = 30_000;
 import type {
   CalendarEvent,
   TimeBlock,
+  BlockTypeDef,
   CalendarBirthday,
   CalendarLayer,
   CalendarLabel,
@@ -138,10 +139,13 @@ export type DeviceSyncEvent =
       ts: string;
     }
   | { type: 'calendar_invitation_remove'; eventId: string; ts: string }
+  // Block-Typ-Katalog (640) — eigene Block-Typen + Overrides, LWW via `updatedAt`.
+  | { type: 'calendar_block_type_upsert'; def: BlockTypeDef; ts: string }
   | {
       type: 'calendar_snapshot';
       events: CalendarEvent[];
       blocks: TimeBlock[];
+      blockTypes?: BlockTypeDef[];
       birthdays: CalendarBirthday[];
       layers: CalendarLayer[];
       labels: CalendarLabel[];

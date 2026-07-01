@@ -32,7 +32,6 @@ import type {
 } from "@/app/lib/p2p-manager";
 import type {
   TimeBlock,
-  BlockType,
   CalendarEvent,
 } from "@/app/types";
 
@@ -105,18 +104,20 @@ function durationMinutes(dur: CalendarEvent["duration"], custom?: number): numbe
   }
 }
 
-function effectiveBlockType(b: TimeBlock): BlockType {
+function effectiveBlockType(b: TimeBlock): string {
   return b.blockType ?? "buffer";
 }
 
-function blockColor(type: BlockType): { bg: string; ring: string; label: string } {
+// Tint-Farben der bekannten eingebauten Typen; eigene/unbekannte Typen bekommen
+// einen neutralen grauen Ton (die Verfügbarkeits-Ampel trägt die eigentliche Info).
+function blockColor(type: string): { bg: string; ring: string; label: string } {
   switch (type) {
     case "fixed_meeting": return { bg: "bg-rose-500/15", ring: "ring-rose-500/40", label: "fixed_meeting" };
     case "sport_hobby":   return { bg: "bg-orange-500/15", ring: "ring-orange-500/40", label: "sport_hobby" };
     case "available":     return { bg: "bg-emerald-500/15", ring: "ring-emerald-500/40", label: "available" };
     case "work":          return { bg: "bg-blue-500/15", ring: "ring-blue-500/40", label: "work" };
     case "interruptible": return { bg: "bg-amber-500/15", ring: "ring-amber-500/40", label: "interruptible" };
-    case "buffer":        return { bg: "bg-gray-600/20", ring: "ring-gray-500/30", label: "buffer" };
+    default:              return { bg: "bg-gray-600/20", ring: "ring-gray-500/30", label: type };
   }
 }
 
