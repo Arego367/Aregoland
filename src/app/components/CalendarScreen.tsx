@@ -2914,7 +2914,7 @@ export default function CalendarScreen({
         {showBlockEditor && (
           <TimeBlockEditor
             blocks={timeBlocks}
-            onSave={(blocks) => { persistTimeBlocks(blocks); setShowBlockEditor(false); }}
+            onSave={persistTimeBlocks}
             onClose={() => setShowBlockEditor(false)}
           />
         )}
@@ -5938,7 +5938,9 @@ export function TimeBlockEditor({
       exceptions: addExceptions.length > 0 ? addExceptions : undefined,
       color: addColor,
     };
-    setEditing([...editing, newBlock]);
+    const next = [...editing, newBlock];
+    setEditing(next);
+    onSave(next);
     setAddName(""); setAddDays([]); setAddStart("09:00"); setAddEnd("17:00");
     setAddInterruptible(false); setAddBufferBefore(""); setAddBufferBeforeName("");
     setAddBufferAfter(""); setAddBufferAfterName("");
@@ -5947,22 +5949,29 @@ export function TimeBlockEditor({
     setAddShowInterruptible(false); setAddShowVacation(false); setAddColor("blue"); setAddBlockType('work');
   };
 
+  // Jede bestätigte Änderung (Block-Speichern, Hinzufügen, Entfernen, Umsortieren)
+  // wird sofort persistiert — es gibt keinen separaten „Speichern"-Knopf mehr, der
+  // nichts tut. Der Fuß-Knopf schließt nur noch (siehe footer).
   const updateBlock = (updated: TimeBlock) => {
-    setEditing(editing.map((b) => b.id === updated.id ? updated : b));
+    const next = editing.map((b) => b.id === updated.id ? updated : b);
+    setEditing(next);
+    onSave(next);
   };
 
   const removeBlock = (id: string) => {
-    setEditing(editing.filter((b) => b.id !== id));
+    const next = editing.filter((b) => b.id !== id);
+    setEditing(next);
+    onSave(next);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (over && active.id !== over.id) {
-      setEditing((items) => {
-        const oldIndex = items.findIndex((i) => i.id === active.id);
-        const newIndex = items.findIndex((i) => i.id === over.id);
-        return arrayMove(items, oldIndex, newIndex);
-      });
+      const oldIndex = editing.findIndex((i) => i.id === active.id);
+      const newIndex = editing.findIndex((i) => i.id === over.id);
+      const next = arrayMove(editing, oldIndex, newIndex);
+      setEditing(next);
+      onSave(next);
     }
   };
 
@@ -6295,8 +6304,8 @@ export function TimeBlockEditor({
       hint={editing.length > 0 ? t('calendar.priorityHint') : undefined}
       renderAddForm={renderAddBlockForm}
       footer={
-        <Button onClick={() => onSave(editing)} block className="font-bold">
-          {t('common.save')}
+        <Button onClick={onClose} block className="font-bold">
+          {t('common.done')}
         </Button>
       }
     >
