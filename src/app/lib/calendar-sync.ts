@@ -34,6 +34,7 @@ import type {
   InviteStatus,
 } from "@/app/types";
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
+import { logDiag } from "@/app/lib/diagnostics";
 import {
   loadInvitations,
   saveInvitations,
@@ -329,6 +330,7 @@ export function broadcastEventUpsert(event: CalendarEvent, mode: 'add' | 'update
     event,
     ts: nowIso(),
   });
+  logDiag("day", "calendar event → devices", `mode=${mode}`);
 }
 
 export function broadcastEventRemove(eventId: string): void {
@@ -336,6 +338,7 @@ export function broadcastEventRemove(eventId: string): void {
   // (sonst Wiederbelebung aus dem Schnappschuss eines Dritt-Geräts). Idempotent.
   markTombstone(POT_EVENT, eventId);
   broadcast({ type: 'calendar_event_remove', eventId, ts: nowIso() });
+  logDiag("day", "calendar event → devices", "mode=remove");
 }
 
 export function broadcastBlockUpsert(block: TimeBlock, mode: 'add' | 'update' = 'update'): void {
@@ -408,11 +411,15 @@ export function broadcastInvitationRemove(eventId: string): void {
 const ALL_CAL_POTS = [POT_EVENT, POT_BLOCK, POT_BIRTHDAY, POT_LAYER, POT_LABEL, POT_INVITATION];
 
 function buildSnapshot(): DeviceSyncEvent {
+  const events = safeRead<CalendarEvent>(CAL_EVENTS_KEY);
+  const blocks = safeRead<TimeBlock>(TIME_BLOCKS_KEY);
+  const birthdays = safeRead<CalendarBirthday>(BIRTHDAYS_KEY);
+  logDiag("day", "calendar snapshot → new device", `events=${events.length} blocks=${blocks.length} birthdays=${birthdays.length}`);
   return {
     type: 'calendar_snapshot',
-    events: safeRead<CalendarEvent>(CAL_EVENTS_KEY),
-    blocks: safeRead<TimeBlock>(TIME_BLOCKS_KEY),
-    birthdays: safeRead<CalendarBirthday>(BIRTHDAYS_KEY),
+    events,
+    blocks,
+    birthdays,
     layers: safeRead<CalendarLayer>(LAYERS_KEY),
     labels: safeRead<CalendarLabel>(LABELS_KEY),
     invitations: safeRead<ReceivedInvitation>(INVITATIONS_KEY),
@@ -457,6 +464,7 @@ export function initCalendarSync(): void {
       case 'calendar_event_add':
       case 'calendar_event_update': {
         if (internalSaveEvent(event.event)) {
+          logDiag("day", "calendar event ← device", `mode=${event.type === 'calendar_event_add' ? 'add' : 'update'}`);
           // Reminder lokal nachziehen — SW dedupliziert über `tag: reminder-${eventId}`.
           scheduleSWReminder(event.event).catch(() => {});
         }

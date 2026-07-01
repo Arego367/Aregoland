@@ -705,6 +705,12 @@
     "diagnostics": {
       "intro": "Wenn etwas nicht klappt, kann dein Gerät Schritt für Schritt mitschreiben, an welcher Stelle es hängt. Schalte die passende Diagnose unten ein, mach dann das, was nicht funktioniert, und tippe danach auf „Teilen“ — dann sehen wir den Ablauf deines Geräts.",
       "areaHint": "Jede Diagnose ist standardmäßig aus. Du schaltest sie selbst ein, alles bleibt nur auf deinem Gerät, und nichts geht von allein an einen Server — du teilst den Text selbst. Aufgezeichnet werden nur technische Schritte, niemals Gesprächsinhalte. Die App macht nie selbst ein Bild.",
+      "master": {
+        "title": "Alle Diagnosen",
+        "allOff": "Alle aus. Tippe, um alle Diagnosen einzuschalten.",
+        "allOn": "Alle an. Tippe, um alle Diagnosen auszuschalten.",
+        "partial": "Teilweise an — {{on}} von {{total}} aktiv. Tippe, um alle einzuschalten."
+      },
       "common": {
         "privacyHint": "Bleibt nur auf deinem Gerät. Nichts geht von allein an einen Server — du teilst den Text selbst. Aufgezeichnet werden nur technische Schritte, keine Inhalte.",
         "enableTitle": "Diagnose aufzeichnen",
@@ -729,6 +735,10 @@
       "sync": {
         "title": "Geräte-Abgleich",
         "intro": "Wenn auf einem zweiten Gerät etwas fehlt (z.B. ein Chat oder eine Einstellung ist nicht da), schreibt das Gerät mit, ob sich deine Geräte direkt abgleichen: was gesendet wird, was ankommt und ob der Empfang bestätigt wird. Aufgezeichnet wird nur die Art der Änderung, nie ihr Inhalt."
+      },
+      "day": {
+        "title": "Alltag",
+        "intro": "Wenn ein Termin, eine Aufgabe oder ein Geburtstag auf einem anderen Gerät fehlt oder eine Erinnerung nicht kommt, schreibt das Gerät mit, wie sich dein Alltag abgleicht: was an deine Geräte gesendet und empfangen wird, welcher Schnappschuss ein neues Gerät versorgt und welche Erinnerungen eingeplant werden. Aufgezeichnet wird nur die Art der Änderung und die Anzahl, nie Titel, Datum oder Inhalt eines Termins oder einer Aufgabe."
       },
       "transparencyTitle": "Zeig mir, was die App tut",
       "transparencyIntro": "Die folgenden Einblicke sind nicht für Fehler da, sondern für dich: schalte einen Bereich ein und sieh roh mit, was die App in diesem Moment macht und an wen sie etwas sendet. So kannst du selbst überprüfen, dass dein Inhalt direkt zwischen den Geräten läuft und der Server nichts speichert. Aufgezeichnet werden nur technische Schritte, nie Gesprächsinhalte — du teilst den Mitschnitt selbst (z.B. an eine KI, die ihn dir erklärt).",

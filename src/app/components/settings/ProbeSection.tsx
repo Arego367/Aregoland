@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Copy, Share2, Trash2, Info, Check, RefreshCw, type LucideIcon } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
@@ -33,6 +33,8 @@ export default function ProbeSection({
   isOpen,
   onToggle,
   onEnable,
+  syncSignal,
+  onEnabledChange,
 }: {
   id: ProbeId;
   icon: LucideIcon;
@@ -41,6 +43,10 @@ export default function ProbeSection({
   onToggle: () => void;
   /** Optionaler Einmal-Schnappschuss, der beim EINschalten geschrieben wird. */
   onEnable?: () => void;
+  /** 637 — bumpt der Master-Schalter, liest die Karte ihren Schalter-Stand neu. */
+  syncSignal?: number;
+  /** 637 — meldet dem Master-Schalter, dass dieser Einzel-Schalter sich geändert hat. */
+  onEnabledChange?: () => void;
 }) {
   const { t } = useTranslation();
   const base = `settings.diagnostics.${id}`;
@@ -66,9 +72,19 @@ export default function ProbeSection({
       setEnabled(next);
       if (next && onEnable) onEnable(); // Schnappschuss erst NACH dem Einschalten
       refresh();
+      onEnabledChange?.(); // Master-Schalter über die Änderung informieren
     },
-    [id, onEnable, refresh],
+    [id, onEnable, refresh, onEnabledChange],
   );
+
+  // 637 — der Master-Schalter kann diesen Einzel-Schalter mitdrehen; bei jedem
+  // Bump den echten Stand aus dem Speicher übernehmen. Läuft auch einmal beim
+  // Mount (dann No-op, weil der Startwert schon aus dem Speicher kam). Ohne
+  // gesetztes syncSignal (Karte ohne Master) bleibt der Effekt untätig.
+  useEffect(() => {
+    if (syncSignal === undefined) return;
+    setEnabled(isProbeEnabled(id));
+  }, [syncSignal, id]);
 
   const handleToggle = useCallback(() => {
     if (!isOpen) refresh(); // beim Aufklappen frischen Stand zeigen

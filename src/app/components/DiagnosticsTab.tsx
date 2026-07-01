@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Wifi, BellRing, Smartphone, Info, MessageSquare, Cloud, Globe, Server, Camera } from "lucide-react";
+import { Wifi, BellRing, Smartphone, CalendarDays, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal } from "lucide-react";
 import AppHeader from "./AppHeader";
 import NoticeBox from "./NoticeBox";
+import SettingsCard from "./SettingsCard";
+import SectionTile from "./SectionTile";
+import SettingRow from "./SettingRow";
 import CallDiagnosticsSection from "./settings/CallDiagnosticsSection";
 import ProbeSection from "./settings/ProbeSection";
-import { snapshotPushState } from "@/app/lib/diagnostics";
+import { snapshotPushState, diagnosticsEnabledSummary, setAllDiagnosticsEnabled } from "@/app/lib/diagnostics";
 
 /**
  * 564b — Diagnose-Bereich beim Support (Hilfe → Diagnose). Bündelt alle geräte-
@@ -42,6 +45,28 @@ export default function DiagnosticsTab({
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => setOpen((cur) => (cur === key ? null : key));
 
+  // 637 — Master-Schalter: spiegelt den Sammel-Zustand aller Diagnose-Kategorien
+  // (Sonden + Anruf) und schaltet sie auf einen Schlag. `syncTick` wird bei jeder
+  // Änderung (Master ODER Einzel-Schalter) erhöht; die Einzel-Karten lesen daraufhin
+  // ihren Speicher-Stand neu, die Zusammenfassung wird neu berechnet.
+  const [syncTick, setSyncTick] = useState(0);
+  const bump = useCallback(() => setSyncTick((n) => n + 1), []);
+  // syncTick ist die Neuberechnungs-Marke: diagnosticsEnabledSummary liest den
+  // Speicher, hat aber selbst kein Argument — daher explizit als Dep gehalten.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const summary = useMemo(() => diagnosticsEnabledSummary(), [syncTick]);
+  const allOn = summary.on === summary.total;
+  const someOn = summary.on > 0;
+  const masterDesc = allOn
+    ? t("settings.diagnostics.master.allOn")
+    : someOn
+      ? t("settings.diagnostics.master.partial", { on: summary.on, total: summary.total })
+      : t("settings.diagnostics.master.allOff");
+  const handleMaster = useCallback(() => {
+    setAllDiagnosticsEnabled(summary.on < summary.total);
+    bump();
+  }, [summary, bump]);
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
@@ -61,8 +86,28 @@ export default function DiagnosticsTab({
             {t("settings.diagnostics.areaHint")}
           </NoticeBox>
 
+          {/* 637 — Master-Schalter: alle Diagnosen auf einen Schlag ein/aus. */}
+          <SettingsCard>
+            <div className="flex items-center gap-3">
+              <SectionTile icon={SlidersHorizontal} tone="blue" />
+              <SettingRow
+                className="flex-1"
+                title={t("settings.diagnostics.master.title")}
+                description={masterDesc}
+                checked={allOn}
+                indeterminate={someOn && !allOn}
+                onChange={handleMaster}
+              />
+            </div>
+          </SettingsCard>
+
           {/* Anruf-Diagnose (558/564a) — bestehende Sonde, hier mit eingereiht. */}
-          <CallDiagnosticsSection isOpen={open === "call"} onToggle={() => toggle("call")} />
+          <CallDiagnosticsSection
+            isOpen={open === "call"}
+            onToggle={() => toggle("call")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
+          />
 
           {/* Verbindung — Signaling, Peer-Verbindung, TURN-Notweg, Datenkanal. */}
           <ProbeSection
@@ -71,6 +116,8 @@ export default function DiagnosticsTab({
             tone="blue"
             isOpen={open === "connection"}
             onToggle={() => toggle("connection")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
           />
 
           {/* Push-Zustellung — Weck-Ruf, Token-Registrierung, Berechtigung. */}
@@ -81,6 +128,8 @@ export default function DiagnosticsTab({
             isOpen={open === "push"}
             onToggle={() => toggle("push")}
             onEnable={snapshotPushState}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
           />
 
           {/* Geräte-Abgleich — Senden/Empfangen/Quittung zwischen eigenen Geräten. */}
@@ -90,6 +139,19 @@ export default function DiagnosticsTab({
             tone="teal"
             isOpen={open === "sync"}
             onToggle={() => toggle("sync")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
+          />
+
+          {/* Alltag — Kalender-Abgleich, Aufgaben-Sync, Erinnerungs-Planung. */}
+          <ProbeSection
+            id="day"
+            icon={CalendarDays}
+            tone="teal"
+            isOpen={open === "day"}
+            onToggle={() => toggle("day")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
           />
 
           {/* 571 — Transparenz-Sonden: „zeig mir, was die App tut und sendet". */}
@@ -105,6 +167,8 @@ export default function DiagnosticsTab({
             tone="green"
             isOpen={open === "chat"}
             onToggle={() => toggle("chat")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
           />
 
           {/* Wolke-Sicherung — verschlüsselt in die eigene Cloud, Server nur Metadaten. */}
@@ -114,6 +178,8 @@ export default function DiagnosticsTab({
             tone="cyan"
             isOpen={open === "cloud"}
             onToggle={() => toggle("cloud")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
           />
 
           {/* Welt/Entdecken — welche öffentliche Suche an den Server geht. */}
@@ -123,6 +189,8 @@ export default function DiagnosticsTab({
             tone="indigo"
             isOpen={open === "discover"}
             onToggle={() => toggle("discover")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
           />
 
           {/* Server-/Netz-Anfragen — jede ausgehende Anfrage roh (Adresse + Pfad). */}
@@ -132,6 +200,8 @@ export default function DiagnosticsTab({
             tone="pink"
             isOpen={open === "network"}
             onToggle={() => toggle("network")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
           />
 
           {/* Sensor-Zugriffe — Kamera / Mikrofon / Standort an und aus. */}
@@ -141,6 +211,8 @@ export default function DiagnosticsTab({
             tone="amber"
             isOpen={open === "sensors"}
             onToggle={() => toggle("sensors")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
           />
         </div>
       </div>

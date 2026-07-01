@@ -8,6 +8,7 @@ import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthda
 import { reminderMinuteOfDay } from "@/app/types";
 import { getTaskNudgeCopy } from "./nudge-copy";
 import { expandRecurrence } from "./rrule";
+import { logDiag } from "@/app/lib/diagnostics";
 
 function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
@@ -74,6 +75,7 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
         : [];
 
   if (reminders.length === 0) return;
+  logDiag("day", "reminder scheduled", `kind=event count=${reminders.length}`);
 
   const sw = await getSW();
   // Ganztags-Termine haben keine Uhrzeit → Anker-Stunde; sonst die echte Startzeit.
@@ -291,6 +293,7 @@ function birthdayBody(bd: CalendarBirthday, occYear: number): string {
 export async function scheduleBirthdayReminder(bd: CalendarBirthday): Promise<void> {
   dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   if (!bd.reminders || bd.reminders.length === 0) return;
+  logDiag("day", "reminder scheduled", `kind=birthday count=${bd.reminders.length}`);
 
   const sw = await getSW();
   const now = new Date();
@@ -394,6 +397,7 @@ export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
   const reminders = block.reminders ?? [];
   if (reminders.length === 0) return;
   if (!block.daysOfWeek || block.daysOfWeek.length === 0) return;
+  logDiag("day", "reminder scheduled", `kind=block count=${reminders.length}`);
 
   const sw = await getSW();
   const [hh, mm] = block.startTime.split(':').map(Number);
@@ -608,6 +612,7 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
   if (!task.reminder) return;
   if (!task.dueDate) return;
   if (task.status === 'done') return;
+  logDiag("day", "reminder scheduled", `kind=task recurring=${task.recurrence ? 'yes' : 'no'}`);
 
   const sw = await getSW();
   const now = Date.now();

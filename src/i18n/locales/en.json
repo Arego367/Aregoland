@@ -1041,6 +1041,12 @@
     "diagnostics": {
       "intro": "When something doesn't work, your device can record step by step where it gets stuck. Turn on the matching diagnostic below, then do the thing that doesn't work, and tap „Share“ afterwards — then we can see what your device did.",
       "areaHint": "Every diagnostic is off by default. You turn it on yourself, everything stays only on your device, and nothing goes to a server on its own — you share the text yourself. Only technical steps are recorded, never anything you said. The app never takes a picture by itself.",
+      "master": {
+        "title": "All diagnostics",
+        "allOff": "All off. Tap to turn on every diagnostic.",
+        "allOn": "All on. Tap to turn off every diagnostic.",
+        "partial": "Partly on — {{on}} of {{total}} active. Tap to turn all on."
+      },
       "common": {
         "privacyHint": "Stays only on your device. Nothing goes to a server on its own — you share the text yourself. Only technical steps are recorded, no content.",
         "enableTitle": "Record diagnostics",
@@ -1065,6 +1071,10 @@
       "sync": {
         "title": "Device sync",
         "intro": "When something is missing on a second device (for example a chat or a setting isn't there), the device records whether your devices sync directly: what is sent, what arrives and whether receipt is confirmed. Only the kind of change is recorded, never its content."
+      },
+      "day": {
+        "title": "Day",
+        "intro": "When an appointment, task or birthday is missing on another device, or a reminder doesn't arrive, the device records how your day syncs: what is sent to and received from your devices, which snapshot brings a new device up to date, and which reminders get scheduled. Only the kind of change and the count are recorded, never the title, date or content of an appointment or task."
       },
       "transparencyTitle": "Show me what the app is doing",
       "transparencyIntro": "The insights below aren't for fixing problems — they're for you: turn on an area and watch live, raw, what the app is doing right now and who it's sending something to. That way you can check for yourself that your content goes straight between the devices and the server stores nothing. Only technical steps are recorded, never anything you said — you share the recording yourself (for example with an AI that explains it to you).",

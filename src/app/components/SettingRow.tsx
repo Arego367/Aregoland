@@ -11,6 +11,8 @@ interface SettingRowProps {
   description?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
+  /** Teilweise-Zustand für Sammel-Schalter (siehe {@link Toggle}). */
+  indeterminate?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -25,6 +27,7 @@ export default function SettingRow({
   description,
   checked,
   onChange,
+  indeterminate,
   disabled,
   className,
 }: SettingRowProps) {
@@ -34,7 +37,13 @@ export default function SettingRow({
         <div className="text-sm font-medium text-fg">{title}</div>
         {description && <div className="text-xs text-fg-muted mt-0.5 leading-snug">{description}</div>}
       </div>
-      <Toggle checked={checked} onChange={onChange} disabled={disabled} aria-label={title} />
+      <Toggle
+        checked={checked}
+        onChange={onChange}
+        indeterminate={indeterminate}
+        disabled={disabled}
+        aria-label={title}
+      />
     </div>
   );
 }

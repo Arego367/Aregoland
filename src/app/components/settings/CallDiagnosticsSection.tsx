@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Activity, Copy, Share2, Trash2, Info, Check, RefreshCw } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
@@ -24,9 +24,15 @@ import {
 export default function CallDiagnosticsSection({
   isOpen,
   onToggle,
+  syncSignal,
+  onEnabledChange,
 }: {
   isOpen: boolean;
   onToggle: () => void;
+  /** 637 — bumpt der Master-Schalter, liest die Karte ihren Schalter-Stand neu. */
+  syncSignal?: number;
+  /** 637 — meldet dem Master-Schalter, dass dieser Einzel-Schalter sich geändert hat. */
+  onEnabledChange?: () => void;
 }) {
   const { t } = useTranslation();
   // 565d: „Teilen" nur zeigen, wenn die Plattform echtes natives Teilen kann
@@ -40,10 +46,22 @@ export default function CallDiagnosticsSection({
   // 564a: Opt-in-Schalter. Standard AUS. 569a: jeder schaltet selbst, auch Kind-Konten.
   const [enabled, setEnabled] = useState<boolean>(() => isCallDiagnosticsEnabled());
 
-  const toggleEnabled = useCallback((next: boolean) => {
-    setCallDiagnosticsEnabled(next);
-    setEnabled(next);
-  }, []);
+  const toggleEnabled = useCallback(
+    (next: boolean) => {
+      setCallDiagnosticsEnabled(next);
+      setEnabled(next);
+      onEnabledChange?.(); // Master-Schalter über die Änderung informieren
+    },
+    [onEnabledChange],
+  );
+
+  // 637 — der Master-Schalter kann diese Karte mitdrehen; bei jedem Bump den
+  // echten Stand aus dem Speicher übernehmen. Läuft auch einmal beim Mount
+  // (dann No-op, weil der Startwert schon aus dem Speicher kam).
+  useEffect(() => {
+    if (syncSignal === undefined) return;
+    setEnabled(isCallDiagnosticsEnabled());
+  }, [syncSignal]);
 
   const refresh = useCallback(() => {
     setText(getCallDiagnosticsText());

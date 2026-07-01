@@ -11,6 +11,9 @@
  *                  Antwortet auf „ich werde nicht benachrichtigt".
  *   • sync       — Geräte-Abgleich (Senden/Empfangen/Quittung der eigenen Geräte).
  *                  Antwortet auf „auf dem zweiten Gerät fehlt etwas".
+ *   • day        — Alltag-Modul (Kalender-Abgleich, Aufgaben-Sync, Erinnerungs-
+ *                  Planung). Antwortet auf „Termin/Aufgabe fehlt auf dem anderen
+ *                  Gerät" bzw. „meine Erinnerung kam nicht".
  *
  * 571 — „Diagnose andersrum": dieselbe Mechanik, aber dem Nutzer als TRANSPARENZ-
  * Einblick. Er schaltet selbst ein und sieht roh, was die App TUT und SENDET — der
@@ -54,6 +57,7 @@
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import {
   isCallDiagnosticsEnabled,
+  setCallDiagnosticsEnabled,
   getCallDiagnosticsTextSince,
   callDiagnosticsCountSince,
   clearCallDiagnostics,
@@ -67,6 +71,7 @@ export type ProbeId =
   | "connection"
   | "push"
   | "sync"
+  | "day"
   | "chat"
   | "cloud"
   | "discover"
@@ -85,6 +90,7 @@ export const DIAG_PROBES: readonly ProbeId[] = [
   "connection",
   "push",
   "sync",
+  "day",
   "chat",
   "cloud",
   "discover",
@@ -192,6 +198,34 @@ export function setProbeEnabled(id: ProbeId, on: boolean): void {
   } catch {
     /* Speicher gesperrt — Schalter ist best-effort, Default bleibt AUS. */
   }
+}
+
+/**
+ * 637 — Sammel-Zustand über ALLE Diagnose-Kategorien (die Sonden {@link DIAG_PROBES}
+ * plus die Anruf-Diagnose als eigenes Modul). Für den Master-Schalter im Diagnose-
+ * Bereich: `on === 0` → alles aus, `on === total` → alles an, sonst teilweise.
+ */
+export function diagnosticsEnabledSummary(): { on: number; total: number } {
+  let on = 0;
+  for (const id of DIAG_PROBES) if (isProbeEnabled(id)) on++;
+  if (isCallDiagnosticsEnabled()) on++;
+  return { on, total: DIAG_PROBES.length + 1 };
+}
+
+/**
+ * 637 — Master-Schalter: ALLE Diagnose-Kategorien auf einen Schlag ein-/ausschalten
+ * (jede Sonde plus die Anruf-Diagnose). Steuert wie die Einzel-Schalter nur das
+ * Opt-in-Flag — es wird nichts gelöscht und nichts von allein gesendet (eiserne
+ * Regel bleibt). Beim EINschalten der Push-Sonde wird — genau wie beim Einzel-
+ * Schalter — einmalig der Push-Zustand vermerkt ({@link snapshotPushState}).
+ */
+export function setAllDiagnosticsEnabled(on: boolean): void {
+  for (const id of DIAG_PROBES) {
+    const was = isProbeEnabled(id);
+    setProbeEnabled(id, on);
+    if (on && !was && id === "push") snapshotPushState();
+  }
+  setCallDiagnosticsEnabled(on);
 }
 
 /** Kürzt eine opake Raum-/Geräte-ID auf einen lesbaren Anfang (kein Inhalt). */

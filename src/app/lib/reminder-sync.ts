@@ -18,6 +18,7 @@
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { defaultPushEnabled } from '@/app/lib/notif-settings';
+import { logDiag } from '@/app/lib/diagnostics';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
@@ -122,6 +123,7 @@ export async function syncReminderSchedule(deviceId: string, signingKey: Signing
   try {
     if (typeof indexedDB === 'undefined') return false;
     if (!isMasterPushOn()) {
+      logDiag("day", "reminder times → server", "count=0 push=off");
       return await postReminders(deviceId, signingKey, []);
     }
     const now = Date.now();
@@ -138,6 +140,7 @@ export async function syncReminderSchedule(deviceId: string, signingKey: Signing
       out.push({ id, fireAt: r.fireAt });
       if (out.length >= MAX_REMINDERS) break;
     }
+    logDiag("day", "reminder times → server", `count=${out.length}`);
     return await postReminders(deviceId, signingKey, out);
   } catch {
     return false;

@@ -14,6 +14,13 @@ export type ToggleTone = "blue" | "green" | "pink" | "amber" | "teal";
 interface ToggleProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onChange"> {
   checked: boolean;
   onChange: (next: boolean) => void;
+  /**
+   * Teilweise-Zustand (Sammel-/Master-Schalter): weder ganz an noch ganz aus.
+   * Der Knopf sitzt mittig, die Spur zeigt einen gedämpften Akzent. `checked`
+   * bleibt maßgeblich fürs Umschalten (aus Teilweise → einschalten). Der genaue
+   * Stand („N von M") gehört sichtbar in die Erklärzeile daneben.
+   */
+  indeterminate?: boolean;
   /** @deprecated ohne Wirkung — „an" ist immer die Akzent-Rolle. */
   tone?: ToggleTone;
 }
@@ -64,6 +71,7 @@ export function ToggleTrack({
 export default function Toggle({
   checked,
   onChange,
+  indeterminate,
   // tone wird ignoriert (deprecated) — destrukturiert, damit es nicht in ...rest
   // auf das DOM-Element durchschlägt.
   tone: _tone,
@@ -87,11 +95,20 @@ export default function Toggle({
   const trackClasses = [
     "relative w-11 h-6 rounded-full transition-colors shrink-0",
     "group-focus-visible:ring-2 group-focus-visible:ring-accent",
-    checked ? TRACK_ON : TRACK_OFF,
+    // Teilweise: volle Akzent-Spur (weißer Knopf behält 3:1-Kontrast, WCAG 1.4.11),
+    // der Teilweise-Zustand liest sich über die mittige Knopf-Position + Erklärzeile.
+    indeterminate || checked ? TRACK_ON : TRACK_OFF,
     disabled ? "opacity-50" : "",
   ]
     .filter(Boolean)
     .join(" ");
+
+  // Knopf-Position: an = rechts, aus = links, teilweise = mittig.
+  const knobPos = indeterminate
+    ? "translate-x-[10px]"
+    : checked
+      ? "translate-x-5 rtl:-translate-x-5"
+      : "translate-x-0";
 
   return (
     <button
@@ -106,9 +123,7 @@ export default function Toggle({
       {...rest}
     >
       <span aria-hidden="true" className={trackClasses}>
-        <span
-          className={`${KNOB} ${checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"}`}
-        />
+        <span className={`${KNOB} ${knobPos}`} />
       </span>
     </button>
   );

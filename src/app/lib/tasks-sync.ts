@@ -22,6 +22,7 @@
 
 import type { Task, TaskList } from "@/app/types";
 import { getDeviceSync, type DeviceSyncEvent, type TaskListSync } from "@/app/lib/device-sync";
+import { logDiag } from "@/app/lib/diagnostics";
 import {
   scheduleTaskNudge,
   cancelTaskNudge,
@@ -143,6 +144,7 @@ export function broadcastTaskUpsert(task: Task, mode: 'add' | 'update' = 'update
     task,
     ts: nowIso(),
   });
+  logDiag("day", "task → devices", `mode=${mode}`);
 }
 
 export function broadcastTaskRemove(taskId: string): void {
@@ -151,6 +153,7 @@ export function broadcastTaskRemove(taskId: string): void {
   // Eintrag hier wieder. `markTombstone` hebt nur an, also doppelt-sicher idempotent.
   markTombstone(POT_TASK, taskId);
   broadcast({ type: 'task_remove', taskId, ts: nowIso() });
+  logDiag("day", "task → devices", "mode=remove");
 }
 
 export function broadcastTaskListUpsert(list: TaskList | TaskListSync, mode: 'add' | 'update' = 'update'): void {
@@ -170,10 +173,13 @@ export function broadcastTaskListRemove(listId: string): void {
 // ── Snapshot-Build (Antwort auf request_snapshot) ────────────────────────────
 
 function buildSnapshot(): DeviceSyncEvent {
+  const tasks = safeRead<Task>(TASKS_KEY);
+  const lists = safeRead<TaskListSync>(TASK_LISTS_KEY);
+  logDiag("day", "task snapshot → new device", `tasks=${tasks.length} lists=${lists.length}`);
   return {
     type: 'tasks_snapshot',
-    tasks: safeRead<Task>(TASKS_KEY),
-    lists: safeRead<TaskListSync>(TASK_LISTS_KEY),
+    tasks,
+    lists,
     tombstones: exportTombstones([POT_TASK, POT_TASK_LIST]),
     ts: nowIso(),
   };
@@ -226,6 +232,7 @@ export function initTasksSync(): void {
       case 'task_add':
       case 'task_update': {
         if (internalSaveTask(event.task)) {
+          logDiag("day", "task ← device", `mode=${event.type === 'task_add' ? 'add' : 'update'}`);
           reconcileNudge(event.task);
         }
         break;
