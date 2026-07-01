@@ -31,7 +31,8 @@ import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 
 export type EntityManagerSheetProps = {
   title: string;
-  children: ReactNode;
+  /** Liste-Slot. Optional — Add-only-Manager (z.B. Termine, 5.44) haben keine Liste. */
+  children?: ReactNode;
   addLabel: string;
   renderAddForm?: (close: () => void) => ReactNode;
   onAddClick?: () => void;

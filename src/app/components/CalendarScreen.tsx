@@ -2857,9 +2857,7 @@ export default function CalendarScreen({
       <AnimatePresence>
         {showEventManager && (
           <EventManagerSheet
-            events={events}
             onSave={(ev) => addOrUpdateEvent(ev)}
-            onDelete={(id) => deleteEvent(id)}
             defaultDate={alltagDay}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
@@ -4888,136 +4886,33 @@ function EventFormModal({
 
 // ── Event Manager Sheet (1148b) ─────────────────────────────────────────────
 //
-// Verwaltungs-Sicht für alle persistierten Eigen-Termine: chronologische Liste
-// mit inline aufklappbaren EventFormModal-Feldern pro Eintrag. Recurrence-Master
-// werden als ein Item gezeigt (nicht expandiert). Subscription-/Layer-Events
-// bleiben außen vor — sie sind Layer, nicht Eigen-Termine.
-// Foundation: EntityManagerSheet/EntityManagerRow (5.43).
+// Anlege-Sicht für Eigen-Termine: nur die aufklappbare EventFormModal-Add-Form.
+// Die frühere „Kommende/Alle"-Liste ist entfernt (Forgejo #31) — kommende
+// Termine sieht man schon im Kalender (DayView-Bubble + Tages-/Monats-Ansicht),
+// eine zweite Liste war redundant. Bestehende Termine bearbeitet/löscht man
+// direkt durch Antippen im Kalender (→ EventDetailModal → Bearbeiten).
+// Foundation: EntityManagerSheet (5.43).
 
 function EventManagerSheet({
-  events,
   onSave,
-  onDelete,
   defaultDate,
   timeBlocks,
   onUpdateTimeBlocks,
   onClose,
 }: {
-  events: CalendarEvent[];
   onSave: (ev: CalendarEvent) => void;
-  onDelete: (id: string) => void;
   defaultDate: string;
   timeBlocks: TimeBlock[];
   onUpdateTimeBlocks: (blocks: TimeBlock[]) => void;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const [filter, setFilter] = useState<'upcoming' | 'all'>('upcoming');
-  const todayStr = useMemo(() => toDateStr(new Date()), []);
-
-  const isUpcomingMaster = useCallback((ev: CalendarEvent) => {
-    if (ev.rrule) {
-      const untilMatch = ev.rrule.match(/UNTIL=(\d{8})/);
-      if (untilMatch) {
-        const raw = untilMatch[1];
-        const untilStr = `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
-        return untilStr >= todayStr;
-      }
-      if (/COUNT=/.test(ev.rrule)) {
-        // COUNT-bounded series (kein UNTIL): endlich → das letzte tatsächliche
-        // Vorkommen entscheidet. expandRecurrence bricht beim COUNT-Limit ab,
-        // das ferne rangeEnd schneidet nichts vorzeitig ab.
-        const occ = expandRecurrence(ev.date, ev.rrule, ev.date, '9999-12-31', ev.exdates);
-        const last = occ[occ.length - 1];
-        return last !== undefined && last >= todayStr;
-      }
-      return true; // offene Serie (kein UNTIL, kein COUNT) → immer „kommend"
-    }
-    return ev.date >= todayStr;
-  }, [todayStr]);
-
-  // Datum, das eine Zeile zeigt/nach dem sie sortiert. Für Serien nicht der
-  // (evtl. lange vergangene) Serien-Start, sondern das nächste Vorkommen ab
-  // heute — sonst steht eine laufende Wochen-Serie mit altem Datum unter
-  // „Kommende" und wirkt veraltet (Forgejo #31). Bounded-Lookup wie
-  // nextOccurrenceAfter: 400 Tage decken tägl./wöch./monatl./jährl. ab,
-  // exotische Intervalle bekommen den 4000-Tage-Pass.
-  const displayDateOf = useCallback((ev: CalendarEvent): string => {
-    if (!ev.rrule) return ev.date;
-    for (const span of [400, 4000]) {
-      const end = parseDate(todayStr);
-      end.setDate(end.getDate() + span);
-      const occ = expandRecurrence(ev.date, ev.rrule, todayStr, toDateStr(end), ev.exdates);
-      if (occ.length > 0) return occ[0];
-    }
-    return ev.date; // Serie ohne künftiges Vorkommen → Serien-Start (nur unter „Alle")
-  }, [todayStr]);
-
-  const visibleEvents = useMemo(() => {
-    const list = filter === 'all' ? events : events.filter(isUpcomingMaster);
-    return [...list]
-      .map((ev) => ({ ev, d: displayDateOf(ev) }))
-      .sort((a, b) => {
-        if (a.d !== b.d) return a.d < b.d ? -1 : 1;
-        const at = a.ev.startTime ?? '';
-        const bt = b.ev.startTime ?? '';
-        return at.localeCompare(bt);
-      })
-      .map((x) => x.ev);
-  }, [events, filter, isUpcomingMaster, displayDateOf]);
-
-  const dateLocale = i18n.language || 'de';
-  const formatItemDate = useCallback((dateStr: string) => {
-    const d = parseDate(dateStr);
-    return d.toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' });
-  }, [dateLocale]);
-
-  const renderPreview = (ev: CalendarEvent) => {
-    const dot = colorBgClass(ev.color);
-    const allDay = ev.duration === 'allday';
-    const timePart = allDay
-      ? t('calendar.allDay')
-      : ev.startTime + ' – ' + addMinutesToTime(ev.startTime, durationMinutes(ev.duration, ev.customDurationMinutes));
-    const recurMarker = ev.rrule ? `  ↻ ${rruleLabel(ev.rrule, t)}` : '';
-    return (
-      <div className="flex items-center gap-2 min-w-0">
-        <span
-          className={`w-2.5 h-2.5 rounded-full shrink-0 ${dot}`}
-          style={colorStyle(ev.color)}
-          aria-hidden
-        />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-bold truncate">{ev.title}</div>
-          <div className="text-xs text-gray-400 truncate tabular-nums">
-            {formatItemDate(displayDateOf(ev))} · {timePart}{recurMarker}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const filterRow = (
-    <div className="flex gap-2 mb-1">
-      {(['upcoming', 'all'] as const).map((opt) => (
-        <button
-          key={opt}
-          onClick={() => setFilter(opt)}
-          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-            filter === opt
-              ? 'bg-blue-600 text-white'
-              : 'bg-gray-800 text-gray-400 hover:text-white'
-          }`}
-        >
-          {t(opt === 'upcoming' ? 'calendar.manager.filterUpcoming' : 'calendar.manager.filterAll')}
-        </button>
-      ))}
-    </div>
-  );
+  const { t } = useTranslation();
 
   return (
     <EntityManagerSheet
       title={t('calendar.manager.eventsTitle')}
       addLabel={t('calendar.manager.eventsAdd')}
+      hint={t('calendar.manager.eventsEditHint')}
       renderAddForm={(close) => (
         <EventFormModal
           inline
@@ -5025,14 +4920,6 @@ function EventManagerSheet({
           defaultDate={defaultDate}
           onSave={(ev) => {
             onSave(ev);
-            // Forgejo #9: Gerade angelegter Termin muss sofort sichtbar sein.
-            // Liegt er nicht in der Zukunft (Default-Datum = aktuell angesehener
-            // Tag, kann vergangen sein), würde der „Kommende"-Filter ihn
-            // verstecken — dann auf „Alle" umschalten, statt den Nutzer raten zu
-            // lassen, warum sein Termin fehlt.
-            if (filter === 'upcoming' && !isUpcomingMaster(ev)) {
-              setFilter('all');
-            }
             close();
           }}
           onClose={close}
@@ -5041,31 +4928,7 @@ function EventManagerSheet({
         />
       )}
       onClose={onClose}
-    >
-      {filterRow}
-      {visibleEvents.length === 0 ? (
-        <p className="text-sm text-gray-500 py-6 text-center">{t('calendar.manager.empty')}</p>
-      ) : (
-        visibleEvents.map((ev) => (
-          <EntityManagerRow
-            key={ev.id}
-            preview={renderPreview(ev)}
-            onDelete={() => onDelete(ev.id)}
-            expandedContent={
-              <EventFormModal
-                inline
-                initial={ev}
-                defaultDate={ev.date}
-                onSave={(saved) => onSave(saved)}
-                onClose={() => {}}
-                timeBlocks={timeBlocks}
-                onUpdateTimeBlocks={onUpdateTimeBlocks}
-              />
-            }
-          />
-        ))
-      )}
-    </EntityManagerSheet>
+    />
   );
 }
 
