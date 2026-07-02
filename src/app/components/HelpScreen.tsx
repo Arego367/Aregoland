@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, Inbox } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
+import { useSupportUnread } from "@/app/hooks/use-support-unread";
 import type { UserIdentity } from "@/app/auth/identity";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
@@ -30,6 +31,9 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
   // beim Öffnen anzeigen soll. null = jüngstes Anliegen fortführen (Menü-Klick).
   const [supportInitialIssue, setSupportInitialIssue] = useState<number | null>(null);
   const { t } = useTranslation();
+  // 642g (#34): letzter Punkt der Spur vor der Anliegen-Zeile — der Eintrag
+  // „Meine Anliegen" bekommt bei ungelesener Antwort denselben roten Punkt.
+  const supportUnread = useSupportUnread();
 
   // Sub f (1070): Deep-Link-Event vom Intrusion-Alert öffnet direkt Notfall-Anlaufstellen
   useEffect(() => {
@@ -166,6 +170,14 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
                   <Inbox size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.myTickets")}</span>
+                {supportUnread && (
+                  <span
+                    // EAA: als Bild mit Namen für Screenreader.
+                    className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"
+                    role="img"
+                    aria-label={t("help.supportUnreadBadge")}
+                  />
+                )}
               </div>
               <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
             </button>

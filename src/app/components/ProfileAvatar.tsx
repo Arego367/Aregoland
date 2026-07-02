@@ -2,7 +2,7 @@ import { useState, useEffect, forwardRef } from "react";
 import type { ButtonHTMLAttributes } from "react";
 import { useTranslation } from "react-i18next";
 import { loadAlId } from "@/app/auth/identity";
-import { countUnreadSupportTickets, SUPPORT_UNREAD_EVENT } from "@/app/lib/supportTickets";
+import { useSupportUnread } from "@/app/hooks/use-support-unread";
 
 function loadAvatar(): { avatarBase64: string | null; initials: string } {
   try {
@@ -43,7 +43,10 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
     // 625j: Ungelesene Support-Antwort? Der Punkt am Avatar blubbert den Hinweis bis
     // zum Profil hoch (Einstieg „Mein Konto"), damit man eine Antwort sofort sieht,
     // ohne erst nach Mein Konto → Hilfe → Meine Anliegen zu navigieren.
-    const [supportUnread, setSupportUnread] = useState<boolean>(() => countUnreadSupportTickets() > 0);
+    // 642g: gemeinsamer Hook — dieselbe ungelesen-Quelle für Avatar, Konto-Menü
+    // („Hilfe") und Hilfe-Screen („Meine Anliegen"), damit die Punkt-Spur überall
+    // synchron an-/ausgeht.
+    const supportUnread = useSupportUnread();
 
     useEffect(() => {
       const refresh = () => setAvatar(loadAvatar());
@@ -52,16 +55,10 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
       // dem ersten Server-Kontakt rein (`storage` feuert nicht im selben Tab).
       window.addEventListener("aregoland-al-id-updated", refresh);
       window.addEventListener("aregoland-profile-updated", refresh);
-      // 625j: ungelesen-Stand same-tab (Event vom Poll/Chat) und cross-tab (storage)
-      const refreshUnread = () => setSupportUnread(countUnreadSupportTickets() > 0);
-      window.addEventListener(SUPPORT_UNREAD_EVENT, refreshUnread);
-      window.addEventListener("storage", refreshUnread);
       return () => {
         window.removeEventListener("storage", refresh);
         window.removeEventListener("aregoland-al-id-updated", refresh);
         window.removeEventListener("aregoland-profile-updated", refresh);
-        window.removeEventListener(SUPPORT_UNREAD_EVENT, refreshUnread);
-        window.removeEventListener("storage", refreshUnread);
       };
     }, []);
 

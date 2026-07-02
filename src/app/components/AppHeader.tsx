@@ -5,6 +5,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
 import { cn } from "./ui/utils";
+import { useSupportUnread } from "@/app/hooks/use-support-unread";
 import {
   HEADER_ACTIONS_CHANGED_EVENT,
   loadHeaderActionPinsFor,
@@ -267,6 +268,11 @@ export default function AppHeader({
 }: AppHeaderProps) {
   const { t } = useTranslation();
   const PlusIconC = plus?.icon ?? PlusIcon;
+  // 642g (#34): Ungelesene Support-Antwort? Der rote Punkt reicht vom Avatar in
+  // den Menü-Eintrag „Hilfe" durch. Ein Tipp auf den markierten Eintrag springt
+  // direkt in „Meine Anliegen" (Deep-Link-Event, das der Hilfe-Screen abfängt),
+  // statt nur ins Hilfe-Hauptmenü — so folgt der Nutzer der Punkt-Spur bis zur Quelle.
+  const supportUnread = useSupportUnread();
 
   // 465b: Angeheftete Aktionen wandern aus dem Menü als sichtbare Knöpfe in den
   // Kopf. Ohne Einstellung (oder ohne `moduleId`) bleibt alles im Menü (ruhiger
@@ -442,11 +448,31 @@ export default function AppHeader({
 
               {onOpenHelp && (
                 <DropdownMenu.Item
-                  onClick={onOpenHelp}
+                  onClick={() => {
+                    onOpenHelp();
+                    // Bei ungelesener Support-Antwort direkt zu „Meine Anliegen"
+                    // durchreichen. Der Hilfe-Screen mountet durch onOpenHelp neu
+                    // und fängt das Event in seinem useEffect ab — kurzer Verzug,
+                    // bis der Hörer steht (gleiche Mechanik wie der Antwort-Toast).
+                    if (supportUnread) {
+                      setTimeout(
+                        () => window.dispatchEvent(new CustomEvent("aregoland-open-tickets")),
+                        100,
+                      );
+                    }
+                  }}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer transition-colors"
                 >
                   <HelpCircle size={18} aria-hidden="true" />
                   <span className="font-medium">{t("common.help")}</span>
+                  {supportUnread && (
+                    <span
+                      // EAA: als Bild mit Namen für Screenreader; ans Zeilenende (ms-auto).
+                      className="ms-auto w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"
+                      role="img"
+                      aria-label={t("help.supportUnreadBadge")}
+                    />
+                  )}
                 </DropdownMenu.Item>
               )}
             </DropdownMenu.Content>
