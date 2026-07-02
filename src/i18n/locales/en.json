@@ -479,6 +479,8 @@
     "notifSounds": "Sounds",
     "notifSoundsDesc": "Play notification sounds",
     "notifBlocked": "Notifications are blocked in the browser. Please allow them in browser settings.",
+    "notifCallFullScreenHint": "So a call rings and can be answered right away even while the screen is locked, Aregoland needs permission for full-screen notifications. Without it, only a silent hint appears in the status bar.",
+    "notifCallFullScreenAction": "Allow full-screen calls",
     "securityLockTitle": "Security",
     "securityLockIntro": "Extra locks in case your device is lost or stolen. All optional — switch on whatever you want. None of it ever leaves your device.",
     "securityLockHardwareBacked": "On this phone your key is kept in the security chip — it can't be used without unlocking the device. Real protection.",

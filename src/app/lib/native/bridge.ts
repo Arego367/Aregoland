@@ -370,6 +370,41 @@ export function nativeSetCallContacts(contactsJson: string): void {
   void invokeNativePlugin<void>('set_call_contacts', { contactsJson }).catch(() => {});
 }
 
+/**
+ * 650a: Anruf-Bereitschaft der Plattform-Berechtigungen der nativen Android-Hülle.
+ *  - `fullScreenIntent`: darf der Anruf-Full-Screen über dem Sperrbildschirm feuern
+ *    (Android-14-Sonderberechtigung „Vollbild-Benachrichtigungen"). Fehlt sie,
+ *    degradiert Android den klingelnden Anruf zu einer stummen Kopfzeilen-Meldung
+ *    und der Sperrbildschirm geht GAR NICHT an — genau der Rest-Bug am gesperrten Gerät.
+ *  - `postNotifications`: sind Benachrichtigungen überhaupt erlaubt (Android 13+).
+ * Gibt `null` außerhalb der nativen Hülle (Browser/PWA/PC-Tauri) — dort gibt es
+ * keinen nativen Sperrbildschirm-Anruf und die Anruf-Einstellung blendet den
+ * Hinweis aus.
+ */
+export interface CallReadiness {
+  fullScreenIntent: boolean;
+  postNotifications: boolean;
+}
+
+export async function nativeCallReadiness(): Promise<CallReadiness | null> {
+  if (!hasTauriAndroidShell()) return null;
+  try {
+    return await invokeNativePlugin<CallReadiness>('call_readiness');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 650a: Öffnet die Android-14-Sonderseite „Vollbild-Benachrichtigungen" (bzw. vor
+ * Android 14 die App-Detail-Einstellungen), damit der Nutzer die klingelnde
+ * Anruf-Vollansicht über dem Sperrbildschirm erlauben kann. No-Op im Browser.
+ */
+export function nativeOpenFullScreenIntentSettings(): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('open_full_screen_intent_settings').catch(() => {});
+}
+
 // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────
 
 /**

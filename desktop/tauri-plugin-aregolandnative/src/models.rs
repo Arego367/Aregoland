@@ -48,6 +48,18 @@ pub struct SignatureResult {
     pub signature_base64: String,
 }
 
+/// 650a: Anruf-Bereitschaft der Plattform-Berechtigungen (Gegenstück zur
+/// TS-`CallReadiness` in src/app/lib/native/bridge.ts). `full_screen_intent`:
+/// darf der Anruf-Full-Screen über dem Sperrbildschirm feuern (Android-14-
+/// Sonderberechtigung). `post_notifications`: sind Benachrichtigungen überhaupt
+/// erlaubt (Android 13+). Nur auf Mobil erzeugt; Desktop-Stub liefert beide true.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallReadiness {
+    pub full_screen_intent: bool,
+    pub post_notifications: bool,
+}
+
 /// Boolean-Ergebnis von `has_hardware_key`/`delete_hardware_key`. Das native
 /// Mobil-Plugin kann nur ein Objekt auflösen (kein nackter bool), darum gewrappt.
 /// Nur auf Mobil konstruiert (mobile.rs) — auf Desktop liefern die Stubs direkt

@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +29,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import app.tauri.annotation.Command
@@ -451,6 +453,59 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun setCallContacts(invoke: Invoke) {
         val args = invoke.parseArgs(CallContactsArgs::class.java)
         CallContactsStore.save(activity.applicationContext, args.contactsJson)
+        invoke.resolve()
+    }
+
+    /**
+     * 650a: Anruf-Bereitschaft der Plattform-Berechtigungen. Ein eingehender Anruf
+     * klingelt am gesperrten/geschlossenen Gerät nur, wenn BEIDES erteilt ist:
+     *  - `postNotifications` — POST_NOTIFICATIONS (Android 13+); ohne sie erscheint
+     *    überhaupt keine Anruf-Benachrichtigung.
+     *  - `fullScreenIntent` — die Sonderberechtigung „Vollbild-Benachrichtigungen"
+     *    (Android 14+); ohne sie degradiert Android den Anruf-Full-Screen still zu
+     *    einer stummen Kopfzeilen-Meldung → der Sperrbildschirm geht GAR NICHT an.
+     * Beide sind auf frisch installierten Apps standardmäßig NICHT erteilt. Das
+     * Frontend liest den Stand und bietet in den Anruf-Einstellungen das Nachholen an.
+     */
+    @Command
+    fun callReadiness(invoke: Invoke) {
+        val ctx = activity.applicationContext
+        val ret = JSObject()
+        ret.put("fullScreenIntent", AregolandFcmService.canUseFullScreenIntent(ctx))
+        ret.put("postNotifications", NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+        invoke.resolve(ret)
+    }
+
+    /**
+     * 650a: Öffnet für DIESE App die Android-14-Sonderseite „Vollbild-
+     * Benachrichtigungen" (ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT), damit der
+     * Nutzer die klingelnde Anruf-Vollansicht über dem Sperrbildschirm erlauben
+     * kann. Vor Android 14 ist die Berechtigung ab Installation erteilt → dann
+     * öffnen wir stattdessen die App-Detail-Einstellungen (Benachrichtigungen).
+     */
+    @Command
+    fun openFullScreenIntentSettings(invoke: Invoke) {
+        val uri = Uri.parse("package:${activity.packageName}")
+        try {
+            val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT
+            } else {
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+            }
+            activity.startActivity(
+                Intent(action, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (t: Throwable) {
+            // Fehlt die Sonderseite auf einem OEM-Build, wenigstens die App-Details öffnen.
+            try {
+                activity.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (t2: Throwable) {
+                Log.w(TAG, "openFullScreenIntentSettings failed", t2)
+            }
+        }
         invoke.resolve()
     }
 

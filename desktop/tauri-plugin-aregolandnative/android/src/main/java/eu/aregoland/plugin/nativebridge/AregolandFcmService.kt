@@ -1,7 +1,11 @@
 package eu.aregoland.plugin.nativebridge
 
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
+import androidx.core.app.NotificationManagerCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -115,7 +119,19 @@ class AregolandFcmService : FirebaseMessagingService() {
                     && NotifPrefsStore.pushEnabled(applicationContext)
                     && NotifPrefsStore.callsEnabled(applicationContext)
                 ) {
-                    CallDiagStore.log(applicationContext, "fcm:notif-show", "type=$callType room=${CallDiagStore.shortId(room)}")
+                    // 650a: DEN Plattform-Gate mitprotokollieren, an dem der
+                    // Sperrbildschirm-Anruf real hängt. Ab Android 14 (API 34) ist
+                    // die Full-Screen-Intent-Sonderberechtigung NICHT mehr ab
+                    // Installation erteilt — fehlt sie, degradiert Android den
+                    // Anruf-Full-Screen still zu einer stummen Kopfzeilen-Meldung,
+                    // der Sperrbildschirm geht GAR NICHT an (Aras' Symptom). Ohne
+                    // POST_NOTIFICATIONS erscheint überhaupt nichts. Beide Zustände
+                    // stehen jetzt im Sperrbildschirm-Mitschnitt, statt geraten zu werden.
+                    CallDiagStore.log(
+                        applicationContext,
+                        "fcm:notif-show",
+                        "type=$callType room=${CallDiagStore.shortId(room)} fsi=${canUseFullScreenIntent(applicationContext)} notif=${NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()}",
+                    )
                     IncomingCallNotifier.show(applicationContext, room, callType)
                 } else {
                     CallDiagStore.log(
@@ -144,6 +160,20 @@ class AregolandFcmService : FirebaseMessagingService() {
 
     companion object {
         private const val TAG = "AregoFcmService"
+
+        /**
+         * 650a: Darf die App den Anruf-Full-Screen-Intent über dem Sperrbildschirm
+         * feuern? Vor Android 14 (API 34) ab Installation erteilt → true. Ab
+         * Android 14 nur, wenn der Nutzer die Sonderberechtigung „Vollbild-
+         * Benachrichtigungen" gewährt hat (canUseFullScreenIntent). Ist sie nicht
+         * erteilt, zeigt Android statt der klingelnden Anruf-Vollansicht nur eine
+         * stumme Kopfzeilen-Meldung — der Sperrbildschirm bleibt dunkel.
+         */
+        fun canUseFullScreenIntent(ctx: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            return nm?.canUseFullScreenIntent() ?: false
+        }
 
         const val ACTION_NEW_TOKEN = "eu.aregoland.plugin.nativebridge.NEW_TOKEN"
         const val ACTION_WAKEUP = "eu.aregoland.plugin.nativebridge.WAKEUP"

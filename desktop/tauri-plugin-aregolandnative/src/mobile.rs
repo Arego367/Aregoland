@@ -10,7 +10,8 @@ use tauri::{
 };
 
 use crate::models::{
-    BoolResult, FcmTokenResult, HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult,
+    BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, MediaBytesResult, ShellInfo,
+    SignatureResult,
 };
 
 #[cfg(target_os = "android")]
@@ -152,6 +153,17 @@ impl<R: Runtime> AregolandNative<R> {
             "setCallContacts",
             SetCallContactsPayload { contacts_json },
         )?;
+        Ok(())
+    }
+
+    pub fn call_readiness(&self) -> crate::Result<CallReadiness> {
+        let r: CallReadiness = self.0.run_mobile_plugin("callReadiness", ())?;
+        Ok(r)
+    }
+
+    pub fn open_full_screen_intent_settings(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("openFullScreenIntentSettings", ())?;
         Ok(())
     }
 

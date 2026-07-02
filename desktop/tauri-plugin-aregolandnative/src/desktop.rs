@@ -15,7 +15,9 @@
 use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
-use crate::models::{HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult};
+use crate::models::{
+    CallReadiness, HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult,
+};
 use crate::Error;
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
@@ -55,6 +57,19 @@ impl<R: Runtime> AregolandNative<R> {
     }
 
     pub fn set_call_contacts(&self, _contacts_json: String) -> crate::Result<()> {
+        Ok(())
+    }
+
+    // Desktop-Anrufe laufen ohnehin in der offenen App (kein Sperrbildschirm-
+    // Full-Screen nötig) — beide Berechtigungen als „erteilt" melden.
+    pub fn call_readiness(&self) -> crate::Result<CallReadiness> {
+        Ok(CallReadiness {
+            full_screen_intent: true,
+            post_notifications: true,
+        })
+    }
+
+    pub fn open_full_screen_intent_settings(&self) -> crate::Result<()> {
         Ok(())
     }
 

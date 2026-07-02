@@ -1076,6 +1076,8 @@
     "notifSounds": "Töne",
     "notifSoundsDesc": "Benachrichtigungstöne abspielen",
     "notifBlocked": "Benachrichtigungen wurden im Browser blockiert. Bitte erlaube sie in den Browser-Einstellungen.",
+    "notifCallFullScreenHint": "Damit ein Anruf auch bei gesperrtem Bildschirm sofort klingelt und annehmbar ist, braucht Aregoland die Erlaubnis für Vollbild-Benachrichtigungen. Ohne sie erscheint nur ein stummer Hinweis in der Leiste.",
+    "notifCallFullScreenAction": "Vollbild-Anrufe erlauben",
     "notifTaskTriggersTitle": "Aufgaben & Listen",
     "notifTaskTriggersDesc": "Push-Benachrichtigungen für Aktivität in geteilten Aufgaben und Listen. Default an, einzeln abschaltbar.",
     "notifTaskTriggersChildHint": "Auf Kinder-Konten ist die Liste reduziert (FSK-Hardlock).",

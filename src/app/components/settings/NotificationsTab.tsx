@@ -1,7 +1,13 @@
-import { useState } from "react";
-import { Bell, ListChecks, Moon, MessageSquare, ShieldAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bell, ListChecks, Moon, MessageSquare, ShieldAlert, PhoneCall } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
+import {
+  hasTauriAndroidShell,
+  nativeCallReadiness,
+  nativeOpenFullScreenIntentSettings,
+} from "@/app/lib/native/bridge";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -61,6 +67,32 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { kind: "caller" } | { kind: "preview"; level: ChatPreviewLevel } | null
   >(null);
   const child = isChildAccount();
+  // 650a: Auf der nativen Android-Hülle klingelt der eingehende Anruf am
+  // GESPERRTEN Bildschirm nur, wenn die Full-Screen-Intent-Sonderberechtigung
+  // (Android 14+) erteilt ist — sonst degradiert Android ihn zu einer stummen
+  // Kopfzeilen-Meldung und der Sperrbildschirm bleibt dunkel. Beim Aktivieren der
+  // Anruf-Benachrichtigung prüfen und, falls sie fehlt, das Nachholen anbieten.
+  const [fsiMissing, setFsiMissing] = useState(false);
+  useEffect(() => {
+    if (!hasTauriAndroidShell()) return;
+    let alive = true;
+    const check = () => {
+      void nativeCallReadiness().then((r) => {
+        if (alive && r) setFsiMissing(!r.fullScreenIntent);
+      });
+    };
+    check();
+    // Kehrt der Nutzer von der System-Sonderseite zurück (App wieder sichtbar),
+    // erneut prüfen — hat er die Berechtigung erteilt, verschwindet der Hinweis
+    // von selbst, ohne die Seite neu öffnen zu müssen.
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // Auch nach dem Umschalten der Anruf-Benachrichtigung neu prüfen.
+  }, [notif.calls]);
   // 510l: Struktur A — vier aufklappbare Karten, nur eine gleichzeitig offen.
   const [openSection, setOpenSection] = useState<
     "basics" | "triggers" | "content" | "quiet" | null
@@ -194,6 +226,23 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
               {("Notification" in window && Notification.permission === "denied") && (
                 <NoticeBox tone="danger">
                   {t("settings.notifBlocked")}
+                </NoticeBox>
+              )}
+              {/* 650a: Anruf am gesperrten Bildschirm braucht die Vollbild-
+                  Sonderberechtigung (Android 14+). Fehlt sie, erklären und den
+                  Nutzer direkt auf die System-Sonderseite schicken. */}
+              {masterOn && notif.calls && fsiMissing && (
+                <NoticeBox tone="warning" icon={<PhoneCall size={16} aria-hidden="true" />}>
+                  <div className="space-y-2">
+                    <p>{t("settings.notifCallFullScreenHint")}</p>
+                    <Button
+                      variant="warn"
+                      size="sm"
+                      onClick={() => nativeOpenFullScreenIntentSettings()}
+                    >
+                      {t("settings.notifCallFullScreenAction")}
+                    </Button>
+                  </div>
                 </NoticeBox>
               )}
             </div>

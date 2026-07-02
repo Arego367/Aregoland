@@ -5,7 +5,9 @@
 
 use tauri::{AppHandle, Runtime};
 
-use crate::models::{HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult};
+use crate::models::{
+    CallReadiness, HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult,
+};
 use crate::AregolandNativeExt;
 use crate::Result;
 
@@ -50,6 +52,23 @@ pub(crate) fn set_notif_prefs<R: Runtime>(app: AppHandle<R>, prefs_json: String)
 #[tauri::command]
 pub(crate) fn set_call_contacts<R: Runtime>(app: AppHandle<R>, contacts_json: String) -> Result<()> {
     app.aregolandnative().set_call_contacts(contacts_json)
+}
+
+/// 650a: Meldet, ob die Plattform-Berechtigungen für den Sperrbildschirm-Anruf
+/// erteilt sind (Full-Screen-Intent ab Android 14, POST_NOTIFICATIONS ab Android
+/// 13). Das Frontend bietet in den Anruf-Einstellungen das Nachholen an. Desktop
+/// -> beide true.
+#[tauri::command]
+pub(crate) fn call_readiness<R: Runtime>(app: AppHandle<R>) -> Result<CallReadiness> {
+    app.aregolandnative().call_readiness()
+}
+
+/// 650a: Öffnet die Android-14-Sonderseite „Vollbild-Benachrichtigungen" (bzw.
+/// vor Android 14 die App-Detail-Einstellungen), damit der Nutzer die klingelnde
+/// Anruf-Vollansicht über dem Sperrbildschirm erlauben kann. Desktop -> No-Op.
+#[tauri::command]
+pub(crate) fn open_full_screen_intent_settings<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().open_full_screen_intent_settings()
 }
 
 // ── Hardware-Schlüssel (Aufgabe 497o) ────────────────────────────────────────
