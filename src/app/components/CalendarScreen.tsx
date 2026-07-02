@@ -346,8 +346,14 @@ function isDraggableOwnEvent(id: string): boolean {
 
 const SLOT_MIN = 30;          // Raster-Schrittweite in Minuten
 const MIN_EVENT_PX = 16;      // Mindesthöhe einer Termin-Pille (Lesbarkeit/Touch)
-const TIME_GUTTER_W = 36;     // Breite der Stunden-Beschriftungs-Spalte (px)
+const TIME_GUTTER_W = 28;     // Breite der Stunden-Beschriftungs-Spalte (px) — schmal, damit die Tage-Spalten links so eng am Rand sitzen wie rechts (648)
 const MIN_LABEL_GAP_PX = 26;  // Mindestabstand zweier Stunden-Labels im Gutter
+
+// 648: flache Navigations-Pfeile im Alltag-Kopf — kein Ballon-Hintergrund (früher
+// `Button size="icon"` mit rundem Hover-Kreis). Nur das Icon; 44 px Touch-Höhe,
+// schmale Breite, damit alles in EINE Kopf-Zeile passt. Hover nur als Farb-Tönung.
+const NAV_ARROW_CLS =
+  "inline-flex items-center justify-center w-9 min-h-[44px] shrink-0 text-fg-muted hover:text-fg transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
 
 function toMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
@@ -2450,12 +2456,13 @@ export default function CalendarScreen({
           #35: `flex-wrap` — auf schmalen Handys rutscht die Navigations-Gruppe
           (Heute + Pfeile + Datum) als Ganzes in eine zweite Zeile statt rechts
           abgeschnitten zu werden. */}
-      {/* 648: flache Tab-Pillen — sichtbare Pille flach (`px-3 py-1 text-xs`), aber der
+      {/* 648: flache Tab-Pillen — sichtbare Pille flach (`px-2.5 py-1 text-xs`), aber der
           Knopf bleibt `min-h-[44px]` (transparenter Rand ober-/unterhalb) → Touch-Ziel
-          EAA-konform, ohne Ballon-Höhe. `justify-between` setzt Tabs links / Navigation
-          rechts symmetrisch; beim Umbruch (schmal) rutscht die Nav-Gruppe als kompakter
-          Block in Zeile 2, nichts wird rechts abgeschnitten oder auseinandergezogen. */}
-      <div className="px-4 pt-2 pb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 bg-gray-900">
+          EAA-konform, ohne Ballon-Höhe. Kein `justify-between` mehr: Tabs + Heute + Nav
+          sitzen als EIN eng gepackter Block links (gap-1), damit sie in EINE Zeile passen
+          und kein leerer Raum in der Mitte klafft. Auf sehr schmalen Handys bricht die
+          Zeile per `flex-wrap` sauber um, statt rechts abgeschnitten zu werden. */}
+      <div className="px-2 pt-2 pb-2 flex flex-wrap items-center gap-1 bg-gray-900">
         {/* Tab-Pillen-Gruppe (links, bleibt intern eng) */}
         <div className="flex items-center gap-1">
         {/* Monat tab */}
@@ -2629,42 +2636,45 @@ export default function CalendarScreen({
         </button>
         </div>
 
-        {/* Navigations-Gruppe (rechts über justify-between; wandert per flex-wrap als
-            kompakter Block in Zeile 2). „Heute" + Datum in gleicher Typo/Höhe wie die
-            Tab-Pillen (text-xs), Akzentfarbe signalisiert die Tipp-Aktion; springt im
-            aktiven Tab auf heute (Ticket #35, 648). */}
+        {/* Navigations-Gruppe — sitzt direkt neben den Tabs (kein Abstand-Loch). „Heute"
+            ist jetzt eine Pille im GLEICHEN Stil wie die Tab-Pillen (Umrandung, Höhe,
+            Typo) — 648. Datum in gleicher Typo; Pfeile flach ohne Ballon (NAV_ARROW_CLS).
+            Springt im aktiven Tab auf heute (Ticket #35, 648). */}
         <div className="flex items-center gap-0.5">
         <button
+          type="button"
           onClick={goToday}
           aria-label={t('calendar.today')}
-          className="px-2 min-h-[44px] inline-flex items-center whitespace-nowrap text-xs font-bold text-blue-400 hover:text-blue-300 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          {t('calendar.today')}
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap border border-line text-fg hover:bg-fg/10 transition-colors">
+            {t('calendar.today')}
+          </span>
         </button>
 
         {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum;
             Alltag: Pfeile + Wochentag/Tag/Monat (1112). 1356: 44×44 Icon-Knoepfe. */}
         {view === "month" && (
           <>
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
+            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
-            </Button>
+            </button>
             <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
               {MONTHS[selectedDate.getMonth()]}{' '}
               <button onClick={() => setShowYearPicker(!showYearPicker)} className="inline text-xs font-bold text-blue-400 hover:text-blue-300 transition-colors">
                 {selectedDate.getFullYear()}
               </button>
             </span>
-            <Button variant="ghost" size="icon" onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
+            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
               <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
-            </Button>
+            </button>
           </>
         )}
         {view === "days" && (
           <>
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
+            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
-            </Button>
+            </button>
             <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
               {(() => {
                 const a = daysAnchor ?? new Date();
@@ -2674,16 +2684,16 @@ export default function CalendarScreen({
                 return `${t('calendar.daysFrom')} ${first.getDate()}. ${MONTHS[first.getMonth()].slice(0, 3)}.`;
               })()}
             </span>
-            <Button variant="ghost" size="icon" onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
+            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
               <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
-            </Button>
+            </button>
           </>
         )}
         {view === "alltag" && (
           <>
-            <Button
-              variant="ghost"
-              size="icon"
+            <button
+              type="button"
+              className={NAV_ARROW_CLS}
               aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}
               onClick={() => {
                 const d = parseDate(alltagDay);
@@ -2692,7 +2702,7 @@ export default function CalendarScreen({
               }}
             >
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
-            </Button>
+            </button>
             <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
               {(() => {
                 const d = parseDate(alltagDay);
@@ -2701,9 +2711,9 @@ export default function CalendarScreen({
                 return `${weekday}, ${dayMonth}`;
               })()}
             </span>
-            <Button
-              variant="ghost"
-              size="icon"
+            <button
+              type="button"
+              className={NAV_ARROW_CLS}
               aria-label={t('common.next', { defaultValue: 'Naechster' })}
               onClick={() => {
                 const d = parseDate(alltagDay);
@@ -2712,7 +2722,7 @@ export default function CalendarScreen({
               }}
             >
               <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
-            </Button>
+            </button>
           </>
         )}
         </div>
@@ -2805,7 +2815,9 @@ export default function CalendarScreen({
           onOpenListsManager={() => setShowListManager(true)}
         />
       ) : view === "days" ? (
-        <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
+        // 648: px-2 statt px-4 — Tage-Raster nutzt die Fensterbreite fast voll, die
+        // Spalten sitzen links so eng am Rand wie rechts (schmale Stunden-Spalte 28 px).
+        <div className="flex-1 min-h-0 px-2 pb-4 flex flex-col">
           {/* 1085 — DnD-Context für Termin-Verschiebung im Zeitraster */}
           <DndContext
             sensors={dndSensors}
