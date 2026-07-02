@@ -527,6 +527,9 @@ export default function ChatScreen({
   // (callState verlässt 'idle') oder es abgebrochen wird / scheitert. Trägt den
   // sofortigen ausgehenden Anruf-Bildschirm, solange die P2P-Verbindung noch steht.
   const [outgoingDialing, setOutgoingDialing] = useState(false);
+  // Synchroner Spiegel von outgoingDialing für den Doppelklick-/Re-Entry-Schutz in
+  // initiateCall — ein State-Read im useCallback wäre veraltet (nicht in den Deps).
+  const outgoingDialingRef = useRef(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
@@ -903,6 +906,7 @@ export default function ChatScreen({
   // endlos. Greift, solange noch kein echter Anruf läuft (callState === 'idle').
   const endOutgoingDialing = useCallback((cancelWake: boolean) => {
     clearPendingCall();
+    outgoingDialingRef.current = false;
     setOutgoingDialing(false);
     if (cancelWake && outgoingWakeRef.current) {
       outgoingWakeRef.current = false;
@@ -932,9 +936,18 @@ export default function ChatScreen({
       showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
       return;
     }
+    // Doppelklick-/Re-Entry-Schutz: läuft schon ein Wähl-Vorgang (outgoingDialing)
+    // oder ein echter Anruf (callState ≠ 'idle'), den zweiten Auslöser verwerfen.
+    // Der Orchestrator sperrt zwar den echten Doppel-Start (call-orchestrator.ts:107),
+    // aber ohne diesen Schutz liefen die UI-Nebenwirkungen (Weck-Push-Fan-out,
+    // Pending-Timer) doppelt. Ref statt State, weil im useCallback synchron gelesen.
+    if (outgoingDialingRef.current || prevCallStateRef.current !== 'idle') {
+      return;
+    }
     // 435b: Sofort sichtbares Feedback — ausgehender Anruf-Bildschirm noch bevor
     // P2P steht. Wird gelöscht, sobald der echte Anruf startet (callState-Effekt)
     // oder abgebrochen wird / der Timeout greift.
+    outgoingDialingRef.current = true;
     setCallType(type);
     setOutgoingDialing(true);
     if (!isGroup) {
@@ -1084,13 +1097,13 @@ export default function ChatScreen({
   // wiederverwendet, nicht neu gemountet. Darum auch den ausgehenden Wähl-Zustand
   // (`outgoingDialing`) zurücksetzen, sonst bliebe das Dialing-Overlay mit dem
   // FALSCHEN (neuen) Kontakt hängen, ohne dass Pending/Timer es je schließen.
-  useEffect(() => () => { clearPendingCall(); setOutgoingDialing(false); }, [clearPendingCall, chatId]);
+  useEffect(() => () => { clearPendingCall(); outgoingDialingRef.current = false; setOutgoingDialing(false); }, [clearPendingCall, chatId]);
 
   // 435b: Sobald der echte Anruf läuft (CallManager verlässt 'idle'), den
   // vorgelagerten Wähl-Bildschirm ablösen — das CallOverlay zeigt ab jetzt den
   // echten Zustand ('ringing' → 'connecting' → 'active').
   useEffect(() => {
-    if (callState !== 'idle') setOutgoingDialing(false);
+    if (callState !== 'idle') { outgoingDialingRef.current = false; setOutgoingDialing(false); }
   }, [callState]);
 
   // Stable ref für onLastMessage
