@@ -10653,11 +10653,13 @@ const server = createServer(async (req, res) => {
       ipHits.push(nowIp);
       supportIpRateLimit.set(clientIp, ipHits);
 
-      // 524ci: Grenze hoch — genug Platz fuer 10-20 Fotos eines Fehlers. Der Body
-      // wird komplett in den Speicher gepuffert (readBinaryBody → Buffer.concat),
-      // darum kein 20×20MB=~530MB-Limit (Speicher-DoS auf einem anonymen Endpunkt,
-      // gegen 'Server bleibt klein'): 20 MB pro Datei (eine grosse Datei geht durch),
-      // 200 MB Gesamt-Body fasst realistisch 10-20 Foto-Anhaenge inkl. base64-Overhead.
+      // 651a: Gesamt-Body bleibt bei 200 MB. Der Body wird komplett in den Speicher
+      // gepuffert (readBinaryBody → Buffer.concat) — ein hoeheres Limit waere ein
+      // Speicher-DoS auf diesem anonymen Endpunkt (gegen 'Server bleibt klein'). 200 MB
+      // fassen 10-20 Foto-Anhaenge oder ein kurzes Video (bis 150 MB pro Datei) inkl.
+      // base64-Overhead (~4/3). Echte 1-GB-Videos brauchen einen Umbau auf Einzel-
+      // Stream-Upload (jede Datei direkt zu Forgejo, nichts komplett im RAM) — bei Aras
+      // angefragt (651); solange bleibt es beim gepufferten 200-MB-Body.
       const raw = await readBinaryBody(req, 200 * 1024 * 1024);
       let payload;
       try { payload = JSON.parse(raw.toString('utf8')); } catch {
@@ -10765,13 +10767,23 @@ const server = createServer(async (req, res) => {
       // Schritt 2: Screenshots als Issue-Assets hochladen, Markdown sammeln
       const attachmentLines = [];
       if (Array.isArray(screenshots) && screenshots.length) {
-        const maxPerFile = 20 * 1024 * 1024; // 524ci: 5 MB → 20 MB pro Bild
-        for (const s of screenshots.slice(0, 20)) { // 524ci: 5 → 20 Bilder
+        // 651a: 20 MB → 150 MB pro Anhang (Fotos + kurze Videos). 150 MB schoepft den
+        // 200-MB-Gesamt-Body (readBinaryBody oben) aus, ohne den bereits akzeptierten
+        // Speicher-Rahmen dieses anonymen Endpunkts zu sprengen ('Server bleibt klein').
+        // Echte 1-GB-Videos brauchen zuerst hoehere nginx-/Forgejo-Grenzen UND einen
+        // Umbau auf Einzel-Stream-Upload (kein Alles-in-einem-Body im RAM) — bei Aras
+        // angefragt (651).
+        const maxPerFile = 150 * 1024 * 1024;
+        for (const s of screenshots.slice(0, 20)) { // 524ci: 5 → 20 Anhaenge
           if (!s || typeof s.dataBase64 !== 'string') continue;
           const buf = Buffer.from(s.dataBase64, 'base64');
           if (buf.length === 0 || buf.length > maxPerFile) continue;
           const filename = sanitizeFilename(s.filename || 'screenshot.png');
-          const ct = typeof s.contentType === 'string' && s.contentType.startsWith('image/') ? s.contentType : 'image/png';
+          // 651a: Fotos UND Videos zulassen; alles andere faellt sicher auf image/png
+          // zurueck (kein beliebiger MIME aus dem anonymen Body).
+          const rawCt = typeof s.contentType === 'string' ? s.contentType : '';
+          const isVideo = rawCt.startsWith('video/');
+          const ct = rawCt.startsWith('image/') || isVideo ? rawCt : 'image/png';
           const form = new FormData();
           form.append('attachment', new Blob([buf], { type: ct }), filename);
           form.append('name', filename);
@@ -10782,7 +10794,13 @@ const server = createServer(async (req, res) => {
           });
           if (upRes.ok) {
             const asset = await upRes.json();
-            attachmentLines.push(`![${filename}](${asset.browser_download_url})`);
+            // 651a: Bild inline einbetten (![]), Video als anklickbaren Link — ein
+            // Video-Asset rendert nicht als Bild.
+            attachmentLines.push(
+              isVideo
+                ? `[🎬 ${filename}](${asset.browser_download_url})`
+                : `![${filename}](${asset.browser_download_url})`,
+            );
           }
         }
       }

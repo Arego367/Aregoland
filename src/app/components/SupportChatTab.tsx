@@ -48,11 +48,16 @@ const SUPPORT_ATTACH_TECHINFO_KEY = "aregoland_support_attach_techinfo";
 // Hilfe → Diagnose (Aras, #29: „was wird protokolliert" vs. „mitsenden ja/nein"
 // getrennt). Default AUS (kein Schlüssel = aus).
 const SUPPORT_ATTACH_DIAG_KEY = "aregoland_support_attach_diag";
-// 524ci: Grenzen hoch — genug Platz fuer 10-20 Fotos eines Fehlers, aber gedeckelt,
-// damit der Server-Kanal (geht bewusst ueber den Server als Forgejo-Meldung) nicht
-// zugemuellt wird. Muss mit /support in signaling-server/server.js zusammenpassen.
+// 651a: Grenzen hoch — bis 20 Anhaenge, jeder bis 150 MB (vorher 20 MB), Fotos UND
+// kurze Videos eines Fehlers. Der Support-Kanal geht bewusst ueber den Server (als
+// Forgejo-Meldung), ist also KEIN P2P-Fall der eisernen Server-Regel.
+// 150 MB pro Anhang schoepft den bereits akzeptierten 200-MB-Gesamt-Body (readBinaryBody
+// in server.js) aus, ohne neuen Speicher-/Infra-Bedarf. Groessere Videos (Richtung 1 GB)
+// brauchen zuerst hoehere nginx-/Forgejo-Grenzen UND einen Umbau auf Einzel-Stream-Upload
+// (kein Alles-in-einem-Body im RAM) — bei Aras angefragt (651). Muss mit /support in
+// signaling-server/server.js zusammenpassen.
 const SUPPORT_MAX_FILES = 20;
-const SUPPORT_MAX_FILE_BYTES = 20 * 1024 * 1024;
+const SUPPORT_MAX_FILE_BYTES = 150 * 1024 * 1024;
 
 const detectSupportPlatform = (): string => {
   const ua = typeof navigator !== "undefined" ? (navigator.userAgent || "") : "";
@@ -64,6 +69,13 @@ const detectSupportPlatform = (): string => {
   if (/Linux/i.test(ua)) return "Desktop/Linux";
   return "Desktop";
 };
+
+// 651a: Video-Anhang erkennen — primaer am MIME-Typ, ersatzweise an der Endung
+// (Android content://-Picker liefert teils File.type === ""). Nur fuer die Vorschau-
+// Kachel und die mitgesendete contentType; der Server prueft ohnehin erneut.
+const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|3gpp|ogv|ogg|mpg|mpeg|ts)$/i;
+const isVideoFile = (file: File): boolean =>
+  (file.type || "").startsWith("video/") || VIDEO_EXT_RE.test(file.name || "");
 
 const fileToSupportBase64 = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -183,11 +195,12 @@ export default function SupportChatTab({
     const picked = Array.from(e.target.files ?? []);
     e.target.value = ""; // zuerst zuruecksetzen: erlaubt erneute Auswahl derselben Datei
     if (!picked.length) return;
-    // accept="image/*" filtert bereits im Picker. Den MIME-Typ NICHT erneut hart
-    // pruefen: der Android-System-Foto-Picker liefert content://-URIs, deren MIME
-    // der WebView teils nicht aufloest (File.type === ""). Ein startsWith('image/')
-    // verwirft solche Bilder still — der Screenshot landet nie im Feld. Sende-Pfad
-    // und Server defaulten ohnehin auf image/png, also hier nur nach Groesse filtern.
+    // accept="image/*,video/*" filtert bereits im Picker (Fotos + Videos, 651a). Den
+    // MIME-Typ NICHT erneut hart pruefen: der Android-System-Picker liefert content://-
+    // URIs, deren MIME der WebView teils nicht aufloest (File.type === ""). Ein
+    // startsWith('image/') verwirft solche Medien still — der Anhang landet nie im Feld.
+    // Sende-Pfad und Server defaulten ohnehin auf image/png, also hier nur nach Groesse
+    // filtern.
     const valid = picked.filter((f) => f.size <= SUPPORT_MAX_FILE_BYTES);
     const tooLargeCount = picked.length - valid.length;
     setSupportPendingFiles((prev) => [...prev, ...valid].slice(0, SUPPORT_MAX_FILES));
@@ -275,7 +288,9 @@ export default function SupportChatTab({
       screenshots = await Promise.all(
         filesSnapshot.map(async (f) => ({
           filename: f.name,
-          contentType: f.type || "image/png",
+          // 651a: fehlt der MIME (Android content://), aus der Endung ableiten —
+          // Video → video/mp4, sonst image/png. Der Server prueft erneut.
+          contentType: f.type || (isVideoFile(f) ? "video/mp4" : "image/png"),
           dataBase64: await fileToSupportBase64(f),
         })),
       );
@@ -547,17 +562,32 @@ export default function SupportChatTab({
             </div>
           )}
 
-          {/* Datei-Vorschau */}
+          {/* Datei-Vorschau — 651a: Foto als Bild-Kachel, Video als stummes Vorschau-
+              Video (erster Frame). Bei unbekanntem MIME (Android content://-URI ohne
+              File.type) faellt es auf die Bild-Kachel zurueck; ein Video zeigt dann
+              nur kein Standbild, bleibt aber entfernbar. */}
           {supportPendingFiles.length > 0 && (
             <div className="flex gap-2 overflow-x-auto pb-1">
               {supportPendingFiles.map((f, i) => (
                 <div key={`${f.name}-${i}`} className="relative shrink-0">
-                  <img
-                    src={URL.createObjectURL(f)}
-                    alt={f.name}
-                    className="h-14 w-14 object-cover rounded-lg border border-gray-700"
-                    onLoad={(e) => URL.revokeObjectURL((e.target as HTMLImageElement).src)}
-                  />
+                  {isVideoFile(f) ? (
+                    <video
+                      src={URL.createObjectURL(f)}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      aria-label={f.name}
+                      className="h-14 w-14 object-cover rounded-lg border border-gray-700 bg-black"
+                      onLoadedMetadata={(e) => URL.revokeObjectURL((e.target as HTMLVideoElement).src)}
+                    />
+                  ) : (
+                    <img
+                      src={URL.createObjectURL(f)}
+                      alt={f.name}
+                      className="h-14 w-14 object-cover rounded-lg border border-gray-700"
+                      onLoad={(e) => URL.revokeObjectURL((e.target as HTMLImageElement).src)}
+                    />
+                  )}
                   <button
                     onClick={() => removeSupportPendingFile(i)}
                     className="absolute -top-1.5 -end-1.5 w-11 h-11 -m-3 flex items-center justify-center focus-visible:ring-2 focus-visible:ring-red-400 rounded-full"
@@ -710,7 +740,7 @@ export default function SupportChatTab({
               <input
                 ref={supportFileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,video/*"
                 multiple
                 onChange={handlePickSupportFiles}
                 className="hidden"
