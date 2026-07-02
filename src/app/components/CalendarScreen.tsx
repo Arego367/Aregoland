@@ -346,7 +346,7 @@ function isDraggableOwnEvent(id: string): boolean {
 
 const SLOT_MIN = 30;          // Raster-Schrittweite in Minuten
 const MIN_EVENT_PX = 16;      // Mindesthöhe einer Termin-Pille (Lesbarkeit/Touch)
-const TIME_GUTTER_W = 28;     // Breite der Stunden-Beschriftungs-Spalte (px) — schmal, damit die Tage-Spalten links so eng am Rand sitzen wie rechts (648)
+const TIME_GUTTER_W = 22;     // Breite des Stunden-Label-Streifens (px). 648: liegt als OVERLAY über der linken Kante des Rasters (kein reservierter Spalten-Platz mehr), damit die Tage-Spalten links bündig am Rand sitzen wie rechts — gleicher Abstand beidseitig. Nur die Termin-Pillen der ersten Spalte werden um diese Breite eingerückt, damit die Uhrzeiten nichts überdecken.
 const MIN_LABEL_GAP_PX = 26;  // Mindestabstand zweier Stunden-Labels im Gutter
 
 // 648: flache Navigations-Pfeile im Alltag-Kopf — kein Ballon-Hintergrund (früher
@@ -484,6 +484,9 @@ interface DayTimeColumnProps {
   dragHoverSlot?: { startMin: number; endMin: number } | null;
   /** Drag-Snap: Klick-Datum dieser Spalte — wird in EventPill als Daten-Attribut zur Master-Erkennung mitgegeben */
   dateStr: string;
+  /** 648: linke Einrückung der Termin-Pillen/Bänder (px), damit der Stunden-Label-Overlay
+   *  in der ersten Spalte nichts überdeckt. 0 für alle übrigen Spalten. */
+  labelInsetPx?: number;
 }
 
 /** Drag-fähige Event-Pille — absolut auf der Zeitleiste positioniert (Aufgabe 482). */
@@ -545,10 +548,13 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   );
 }
 
-/** Stunden-Beschriftung links neben den Tagesspalten (geteilt über alle Spalten). */
+/** Stunden-Beschriftung als OVERLAY über der linken Raster-Kante (648). Liegt
+ *  absolut auf dem Raster, nimmt keinen eigenen Spalten-Platz weg → Tage-Spalten
+ *  sitzen links so eng am Rand wie rechts. `pointer-events-none`, damit Klicks auf
+ *  die freien Slots darunter durchgehen. Labels links-bündig. */
 function TimeGutter({ windowStartMin, windowEndMin, height }: { windowStartMin: number; windowEndMin: number; height: number }) {
   const range = windowEndMin - windowStartMin;
-  if (height <= 0 || range <= 0) return <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />;
+  if (height <= 0 || range <= 0) return null;
   const pxPerMin = height / range;
   const hourPx = 60 * pxPerMin;
   const labelStep = Math.max(1, Math.ceil(MIN_LABEL_GAP_PX / Math.max(1, hourPx)));
@@ -558,11 +564,15 @@ function TimeGutter({ windowStartMin, windowEndMin, height }: { windowStartMin: 
     if ((h - firstHour) % labelStep === 0) labels.push(h);
   }
   return (
-    <div className="shrink-0 relative" style={{ width: TIME_GUTTER_W, height }} aria-hidden="true">
+    <div
+      className="absolute inset-y-0 pointer-events-none z-[3]"
+      style={{ insetInlineStart: 0, width: TIME_GUTTER_W }}
+      aria-hidden="true"
+    >
       {labels.map((h) => (
         <span
           key={h}
-          className="absolute end-1 text-[10px] leading-none tabular-nums text-fg-muted"
+          className="absolute start-0.5 text-[10px] leading-none tabular-nums text-fg-muted"
           style={{ top: Math.max(0, (h * 60 - windowStartMin) * pxPerMin) }}
         >
           {String(h).padStart(2, "0")}
@@ -584,6 +594,7 @@ function DayTimeColumn({
   timeBlocks,
   dragHoverSlot,
   dateStr,
+  labelInsetPx = 0,
 }: DayTimeColumnProps) {
   const range = windowEndMin - windowStartMin;
   const timed = useMemo(() => timedEventsOf(events), [events]);
@@ -639,8 +650,8 @@ function DayTimeColumn({
         return (
           <div
             key={`band:${tb.id}:${i}`}
-            className={`absolute start-0 end-0 overflow-hidden ${isHex ? "" : tc.bgFaint}`}
-            style={{ top, height: h, zIndex: 0, ...(isHex ? tc.styleFaint : {}) }}
+            className={`absolute end-0 overflow-hidden ${isHex ? "" : tc.bgFaint}`}
+            style={{ top, height: h, insetInlineStart: labelInsetPx, zIndex: 0, ...(isHex ? tc.styleFaint : {}) }}
           >
             <span className={`block truncate px-1.5 pt-0.5 text-[10px] leading-none ${isHex ? "" : tc.textFaint}`} style={isHex ? { color: tc.styleFaint.color } : undefined}>
               {tb.name}
@@ -669,25 +680,28 @@ function DayTimeColumn({
         );
       })}
 
-      {/* Termin-Pillen */}
-      {laid.map(({ ev, lane, lanes }) => {
-        const s = Math.max(ev.startMin, windowStartMin);
-        const e = Math.min(ev.endMin, windowEndMin);
-        const widthPct = 100 / lanes;
-        return (
-          <DraggableEventPill
-            key={ev.event.id}
-            event={ev.event}
-            dateStr={dateStr}
-            compact={compact}
-            onSelectEvent={onSelectEvent}
-            topPx={yOf(s)}
-            heightPx={Math.max(MIN_EVENT_PX, (e - s) * pxPerMin)}
-            leftPct={lane * widthPct}
-            widthPct={widthPct}
-          />
-        );
-      })}
+      {/* Termin-Pillen — im eingerückten Container (648): in der ersten Spalte um den
+          Stunden-Label-Overlay eingerückt, sonst volle Breite (insetInlineStart 0). */}
+      <div className="absolute inset-y-0" style={{ insetInlineStart: labelInsetPx, insetInlineEnd: 0 }}>
+        {laid.map(({ ev, lane, lanes }) => {
+          const s = Math.max(ev.startMin, windowStartMin);
+          const e = Math.min(ev.endMin, windowEndMin);
+          const widthPct = 100 / lanes;
+          return (
+            <DraggableEventPill
+              key={ev.event.id}
+              event={ev.event}
+              dateStr={dateStr}
+              compact={compact}
+              onSelectEvent={onSelectEvent}
+              topPx={yOf(s)}
+              heightPx={Math.max(MIN_EVENT_PX, (e - s) * pxPerMin)}
+              leftPct={lane * widthPct}
+              widthPct={widthPct}
+            />
+          );
+        })}
+      </div>
 
       {hoverOverlay}
     </div>
@@ -2815,8 +2829,10 @@ export default function CalendarScreen({
           onOpenListsManager={() => setShowListManager(true)}
         />
       ) : view === "days" ? (
-        // 648: px-2 statt px-4 — Tage-Raster nutzt die Fensterbreite fast voll, die
-        // Spalten sitzen links so eng am Rand wie rechts (schmale Stunden-Spalte 28 px).
+        // 648: px-2 gibt links wie rechts denselben schmalen Rand; das Tage-Raster füllt
+        // die Fensterbreite symmetrisch. Die Stunden-Labels liegen als Overlay über der
+        // linken Kante (kein reservierter Gutter-Platz), darum sitzen die Spalten links
+        // so eng am Rand wie rechts.
         <div className="flex-1 min-h-0 px-2 pb-4 flex flex-col">
           {/* 1085 — DnD-Context für Termin-Verschiebung im Zeitraster */}
           <DndContext
@@ -3491,9 +3507,9 @@ function DaysView({
     <div className="flex flex-col h-full min-h-0">
       {/* Horizontal column layout */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* Column headers row */}
+        {/* Column headers row — 648: kein Gutter-Platzhalter mehr, Spalten volle Breite
+            (der Stunden-Label-Overlay liegt erst im Raster darunter). */}
         <div className="shrink-0 flex flex-row">
-          <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
           {/* Day column headers */}
           {visibleDates.map((d) => {
             const ds = toDateStr(d);
@@ -3515,7 +3531,6 @@ function DaysView({
         {/* Birthday banner row */}
         {visibleDates.some((d) => (birthdaysMap.get(toDateStr(d)) ?? []).length > 0) && (
           <div className="shrink-0 flex flex-row border-b border-pink-500/20 bg-pink-500/5">
-            <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const dayBds = birthdaysMap.get(ds) ?? [];
@@ -3545,7 +3560,6 @@ function DaysView({
         {/* All-day row (if any day has all-day events) */}
         {visibleDates.some((d) => (eventsMap.get(toDateStr(d)) ?? []).some((e) => e.duration === "allday")) && (
           <div className="shrink-0 flex flex-row border-b border-gray-800/60">
-            <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const allDay = (eventsMap.get(ds) ?? []).filter((e) => e.duration === "allday");
@@ -3583,10 +3597,12 @@ function DaysView({
           </div>
         )}
 
-        {/* Time grid: shared hour gutter + day columns on one linear axis */}
-        <div ref={gridRef} className="flex-1 min-h-0 flex flex-row overflow-hidden">
-          <TimeGutter windowStartMin={windowMin.startMin} windowEndMin={windowMin.endMin} height={gridHeight} />
-          {perDay.map(({ ds, isToday, timed, dayTbs }) => (
+        {/* Time grid: day columns span die volle Breite; die Stunden-Labels liegen als
+            Overlay über der linken Kante (648) — links so eng am Rand wie rechts. Nur
+            die Termin-Pillen der ERSTEN Spalte werden um TIME_GUTTER_W eingerückt, damit
+            die Uhrzeiten nichts überdecken. */}
+        <div ref={gridRef} className="relative flex-1 min-h-0 flex flex-row overflow-hidden">
+          {perDay.map(({ ds, isToday, timed, dayTbs }, colIdx) => (
             <DroppableDayColumn
               key={ds}
               dateStr={ds}
@@ -3607,9 +3623,11 @@ function DaysView({
                 timeBlocks={dayTbs}
                 dateStr={ds}
                 dragHoverSlot={dragOverDate === ds ? dragHoverSlot ?? null : null}
+                labelInsetPx={colIdx === 0 ? TIME_GUTTER_W : 0}
               />
             </DroppableDayColumn>
           ))}
+          <TimeGutter windowStartMin={windowMin.startMin} windowEndMin={windowMin.endMin} height={gridHeight} />
         </div>
       </div>
     </div>
