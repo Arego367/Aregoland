@@ -2470,23 +2470,24 @@ export default function CalendarScreen({
           #35: `flex-wrap` — auf schmalen Handys rutscht die Navigations-Gruppe
           (Heute + Pfeile + Datum) als Ganzes in eine zweite Zeile statt rechts
           abgeschnitten zu werden. */}
-      {/* 648: flache Tab-Pillen — sichtbare Pille flach (`px-2.5 py-1 text-xs`), aber der
-          Knopf bleibt `min-h-[44px]` (transparenter Rand ober-/unterhalb) → Touch-Ziel
-          EAA-konform, ohne Ballon-Höhe. Kein `justify-between` mehr: Tabs + Heute + Nav
-          sitzen als EIN eng gepackter Block links (gap-1), damit sie in EINE Zeile passen
-          und kein leerer Raum in der Mitte klafft. Auf sehr schmalen Handys bricht die
-          Zeile per `flex-wrap` sauber um, statt rechts abgeschnitten zu werden. */}
-      <div className="px-2 pt-2 pb-2 flex flex-wrap items-center gap-1 bg-gray-900">
+      {/* Fast-eckige, flache Tab-Pillen — sichtbare Pille flach (`px-1.5 py-0.5 text-xs`,
+          `rounded-sm` = ~2px statt runder Umrundung), aber der Knopf bleibt `min-h-[44px]`
+          (transparenter Rand ober-/unterhalb) → Touch-Ziel EAA-konform, ohne Ballon-Höhe.
+          Kein `justify-between` mehr: Tabs + Heute + Nav sitzen als EIN eng gepackter Block
+          links (gap-0.5), damit sie auch auf dem kleinsten Handy in EINE Zeile passen und
+          kein leerer Raum in der Mitte klafft. Auf sehr schmalen Handys bricht die Zeile
+          per `flex-wrap` sauber um, statt rechts abgeschnitten zu werden. */}
+      <div className="px-1 pt-2 pb-2 flex flex-wrap items-center gap-0.5 bg-gray-900">
         {/* Tab-Pillen-Gruppe (links, bleibt intern eng) */}
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
         {/* Monat tab */}
         <button
           type="button"
           onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           aria-pressed={view === "month"}
-          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${view === "month" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
+          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap transition-colors ${view === "month" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
             {t('calendar.month')}
           </span>
         </button>
@@ -2504,9 +2505,9 @@ export default function CalendarScreen({
                 setShowDaysTabMenu(!showDaysTabMenu);
               }
             }}
-            className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
-            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${view === "days" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
+            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap transition-colors ${view === "days" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
               {t('calendar.days')}
               {view === "days" && <Settings size={12} aria-hidden="true" />}
             </span>
@@ -2642,9 +2643,9 @@ export default function CalendarScreen({
           type="button"
           aria-pressed={view === "alltag"}
           onClick={() => { setView("alltag"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${view === "alltag" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
+          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap transition-colors ${view === "alltag" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
             {t('calendar.alltag')}
           </span>
         </button>
@@ -2659,9 +2660,9 @@ export default function CalendarScreen({
           type="button"
           onClick={goToday}
           aria-label={t('calendar.today')}
-          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap border border-line text-fg hover:bg-fg/10 transition-colors">
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap border border-line text-fg hover:bg-fg/10 transition-colors">
             {t('calendar.today')}
           </span>
         </button>
@@ -2721,7 +2722,9 @@ export default function CalendarScreen({
               {(() => {
                 const d = parseDate(alltagDay);
                 const weekday = d.toLocaleDateString(i18n.language, { weekday: 'short' }).replace(/\.$/, '');
-                const dayMonth = d.toLocaleDateString(i18n.language, { day: 'numeric', month: 'long' });
+                // Kurzer Monat (z.B. „2. Jul."), damit die ganze Kopf-Leiste auch auf
+                // schmalen Handys in EINE Zeile passt (653).
+                const dayMonth = d.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
                 return `${weekday}, ${dayMonth}`;
               })()}
             </span>
