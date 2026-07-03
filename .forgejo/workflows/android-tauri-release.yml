@@ -3,8 +3,9 @@ name: Build Aregoland Android (Tauri)
 # Tauri-Android-Release (Aufgabe 497, Deckblatt 497 — Umzug der Android-Hülle
 # von Kotlin-Eigenbau auf die gemeinsame Tauri-Hülle; die alte Kotlin-Hülle ist
 # inzwischen entfernt, Aufgabe 508p). Baut das signierte APK/AAB der
-# Tauri-Android-App und hängt es an einen Forgejo-Release; Aras lädt das AAB in
-# die Play Console hoch bzw. zieht das APK zum Sideload-Test aufs Handy.
+# Tauri-Android-App und hängt es an einen Forgejo-Release; danach lädt der Build es automatisch
+# in die Play Console hoch (Internal-Testing-Track, Aufgabe 659). Aras zieht das
+# APK zum Sideload-Test bzw. installiert die veröffentlichte Version.
 #
 # Trigger:
 #   - workflow_dispatch        (manuell aus der Forgejo-UI, mit version_code-Eingabe)
@@ -12,8 +13,9 @@ name: Build Aregoland Android (Tauri)
 #
 # Pattern wie desktop-release.yml: Action-Runner ist nur SSH-Proxy, der Build
 # läuft auf dem Aregoland-Server (Rust-Android-Toolchain, NDK, cargo-tauri,
-# Release-Keystore — Server-Setup Aufgabe 497l). Kein Play-Console-Upload
-# (interne Testphase; Aras lädt selbst, Dev-Job = Bauen + Release).
+# Release-Keystore — Server-Setup Aufgabe 497l). Der Play-Console-Upload läuft
+# automatisch am Ende von desktop/android-release.sh (Service-Account aus
+# secrets/play-service-account.json; Aufgabe 659).
 #
 # Einziger Android-Build-Workflow (die früheren Kotlin-Workflows
 # android-internal.yml/android-release.yml sind mit der alten Hülle entfernt,
@@ -54,7 +56,7 @@ jobs:
               git reset --hard ${{ github.sha }}
             '
 
-      - name: Build signed APK + upload to Forgejo release
+      - name: Build signed APK/AAB, Forgejo-Release + Play-Console-Upload
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
@@ -66,7 +68,7 @@ jobs:
               # das sonst jeden Tag-Build auf dieselbe versionCode zwang).
               VC="${{ github.event.inputs.version_code }}"
               [ -n "$VC" ] && export AREGOLAND_VERSION_CODE="$VC"
-              # AAB (Play-Console-Upload durch Aras) + APK (Sideload-Test).
+              # AAB (Play-Console-Auto-Upload, Aufgabe 659) + APK (Sideload-Test).
               export AREGOLAND_ANDROID_FORMATS=aab,apk
               ./desktop/android-release.sh "${{ github.ref_name }}"
             '
@@ -94,9 +96,13 @@ jobs:
               f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
               f"**Tag/Ref:** `{os.environ['REF']}`\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
-              f"Der Tauri-Android-Release-Build (desktop/android-release.sh) ist "
-              f"gescheitert — es entstand kein APK-Release. Welcher Schritt rot wurde "
-              f"und die Fehlermeldung stehen im Forgejo-Run-Log.\n"
+              f"Der Tauri-Android-Release-Build oder der anschließende "
+              f"Play-Console-Upload (desktop/android-release.sh) ist gescheitert. "
+              f"Welcher Schritt rot wurde und die Fehlermeldung stehen im "
+              f"Forgejo-Run-Log.\n\n"
+              f"Ist es ein DAUERHAFTER Play-Upload-Fehler (Rechte/Track/Freigabe, "
+              f"kein Netz-Blip): NICHT blind wiederholen — Schritt an: aras, in der "
+              f"Google Play Console nachschauen, ob etwas fehlt/klemmt (Aufgabe 659).\n"
             ),
           }
           print(json.dumps(payload))

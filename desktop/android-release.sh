@@ -395,3 +395,72 @@ rm -f "${SUMS_FILE}"; rm -rf "${STAGE}"
 log "  → ${SUMS_URL}"
 
 log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${TAG}"
+
+# ── Schritt 8 — Play-Console-Upload (Aufgabe 659) ─────────────────────────────
+# Läuft NACH dem Forgejo-Release: das AAB/APK liegt damit immer als Fallback
+# bereit, auch wenn der Play-Upload scheitert. Nur bei echtem AAB-Build + echtem
+# Versions-Tag (VERSION_NAME gesetzt). Abschaltbar über AREGOLAND_PLAY_UPLOAD=0
+# (z.B. manuelle Test-Builds). Fehlt der Service-Account-Schlüssel, wird sauber
+# übersprungen (kein roter Build) — Aras hinterlegt ihn einmalig, danach lädt
+# jeder Release automatisch hoch.
+if [[ "${build_aab}" == true && -n "${VERSION_NAME}" && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
+  AAB_PATH="$(ls -1 ${OUT_BASE}/bundle/universalRelease/*.aab 2>/dev/null | head -n1 || true)"
+  [[ -n "${AAB_PATH}" ]] || fail "Play-Upload: kein AAB unter ${OUT_BASE}/bundle/universalRelease/ gefunden"
+
+  # shellcheck source=desktop/android-play-upload.sh
+  . "${REPO_ROOT}/desktop/android-play-upload.sh"
+  # Optionale Override-Datei (Service-Account-Pfad / Track / Package).
+  [[ -f "${SECRETS}/play.env" ]] && { set -a; . "${SECRETS}/play.env"; set +a; }
+  export PLAY_PACKAGE="${PLAY_PACKAGE:-eu.aregoland.app}"
+  export PLAY_TRACK="${PLAY_TRACK:-internal}"
+  export PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-${SECRETS}/play-service-account.json}"
+
+  if [[ ! -f "${PLAY_SERVICE_ACCOUNT}" ]]; then
+    log "Play-Upload ÜBERSPRUNGEN: Service-Account-Schlüssel fehlt (${PLAY_SERVICE_ACCOUNT})."
+    log "  → Aras muss den Schlüssel einmalig hinterlegen; danach lädt jeder Release automatisch hoch (Aufgabe 659)."
+  else
+    # versionCode-Gate: Play lehnt einen bereits im Track liegenden versionCode
+    # ab. Nur hochladen, wenn unser Build echt höher ist (verhindert Fehler bei
+    # Re-Runs desselben Tags ohne Bump). Fällt die Abfrage aus (Token/Netz),
+    # regulär hochladen — ein echter Fehler surft dann unten sein Ticket hoch.
+    if TRACK_MAX="$(play_track_highest_version_code)" && [[ "${TRACK_MAX}" =~ ^[0-9]+$ ]]; then
+      if (( VERSION_CODE <= TRACK_MAX )); then
+        log "Play-Upload übersprungen: versionCode=${VERSION_CODE} ≤ Track-Höchststand (${TRACK_MAX}) — kein Bump, kein Upload."
+        exit 0
+      fi
+      log "versionCode-Gate OK: ${VERSION_CODE} > Track-Höchststand ${TRACK_MAX} — Upload läuft."
+    else
+      log "versionCode-Gate übersprungen (Track-Abfrage nicht möglich) — Upload wird regulär versucht."
+    fi
+
+    NOTES="Aregoland ${VERSION_NAME} (Build ${VERSION_CODE}) — automatischer Release, Internal-Testing."
+    log "Starte Play-Console-Upload (track=${PLAY_TRACK}, package=${PLAY_PACKAGE})…"
+
+    # Bis zu 3 Versuche, aber NUR bei transientem Fehler (5xx/429/Netz/Timeout).
+    # Ein dauerhafter Fehler (4xx/Rechte/Config, rc=1) oder fehlender Key (rc=2)
+    # stoppt sofort (Developer.md). Nach endgültigem Fehlschlag fällt der Job rot
+    # → Failure-Issue → KZ-Aufgabe → Developer eskaliert an Aras
+    # (Play Console prüfen: Track/Rechte/Freigabe). KEIN Endlos-Retry.
+    rc=0
+    for attempt in 1 2 3; do
+      set +e
+      play_console_upload "${AAB_PATH}" "${NOTES}" "${VERSION_NAME}"
+      rc=$?
+      set -e
+      [[ "${rc}" == 0 ]] && break
+      if [[ "${rc}" == 1 || "${rc}" == 2 ]]; then
+        log "Play-Upload: dauerhafter Fehler (rc=${rc}) — Abbruch ohne weiteren Versuch."
+        break
+      fi
+      log "Play-Upload transient fehlgeschlagen (Versuch ${attempt}/3), warte $((attempt*10))s…"
+      sleep $((attempt*10))
+    done
+
+    if [[ "${rc}" != 0 ]]; then
+      fail "Play-Console-Upload endgültig fehlgeschlagen (rc=${rc}). Forgejo-Release + AAB liegen bereit — Aras: Play Console prüfen (Track/Rechte/Freigabe)."
+    fi
+    log "Play-Console-Upload OK — ${VERSION_NAME} (Build ${VERSION_CODE}) liegt im Track '${PLAY_TRACK}'."
+  fi
+else
+  log "Play-Upload übersprungen (kein AAB-Build / kein Versions-Tag / AREGOLAND_PLAY_UPLOAD≠1)."
+fi
