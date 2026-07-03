@@ -59,7 +59,9 @@
  *
  * WebSocket:
  *  Räume vom Typ "chat:…" / normale IDs → max 2 Peers (P2P Chat)
- *  Räume vom Typ "inbox:<deviceId>"      → bis zu 50 Peers, Offline-Pufferung
+ *  Räume vom Typ "inbox:<deviceId>"      → bis zu 50 Peers, nur Live-Zustellung
+ *  (379a: kein Offline-Puffer — Empfänger offline heißt: Sender hält lokal und
+ *   versucht später erneut)
  *
  * Presence:
  *  update_presence     → als online markieren + Kontakte beobachten
@@ -10194,8 +10196,8 @@ const server = createServer(async (req, res) => {
   // Body: { target_user_id, payload }. Der Payload trägt den mit der 1:1-libsignal-
   // Session des Empfängers verschlüsselten Sender-Key (channelId + AES-GCM-256-Key)
   // sowie den Absender. Der Server ist Relay — er sieht nur Ciphertext. Online-
-  // Empfänger bekommen den Share sofort per WS, Offline-Empfänger über den
-  // inbox-Buffer (24h TTL, max 20 — analog zu /space-sync).
+  // Empfänger bekommen den Share sofort per WS; Offline-Empfänger nur einen
+  // Weck-Ruf (379a: kein Inbox-Puffer), der Sender teilt später erneut.
   if (req.method === 'POST' && req.url === '/space-sender-key-share') {
     try {
       const body = await readBody(req);
@@ -13583,12 +13585,6 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_id und eudi_hash erforderlich' }));
         return;
       }
-      // [611-diag] 1-Tipp-Diagnose Aras' Handy (49c6ee36): rein lesendes Protokoll,
-      // ob /eudi/register überhaupt erreicht wird (sonst Alt-Bundle) und mit welchem
-      // Hash — bestätigt den vermuteten Hash-Konflikt (Handy-Hash == vom Nest belegtes
-      // f37fc639). Outcome-Logs unten an Auth-Fail / Konflikt / Erfolg. Nach der
-      // Diagnose wieder entfernen.
-      console.log(`[611-diag] /eudi/register hit device=${String(device_id).slice(0,8)} hash=${String(eudi_hash).trim().slice(0,12)} hasSig=${!!signature}`);
       // 1137a: getombstonete IDs nicht resurrecten — Client soll Auto-Reset machen.
       if (isDeviceIdTombstoned(device_id)) {
         res.writeHead(410, { 'Content-Type': 'application/json' });
@@ -13627,7 +13623,6 @@ const server = createServer(async (req, res) => {
       }
       const regValid = await verifyIdentityOwnership(device_id, signature, regDataToVerify, public_key_jwk);
       if (!regValid) {
-        console.log(`[611-diag] /eudi/register AUTH-FAIL device=${String(device_id).slice(0,8)} hash=${normalized.slice(0,12)}`);
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'EUDI-Registrierung nicht vom Inhaber autorisiert' }));
         return;
@@ -13639,7 +13634,6 @@ const server = createServer(async (req, res) => {
         [normalized, device_id]
       );
       if (existing.length && existing[0].values.length) {
-        console.log(`[611-diag] /eudi/register CONFLICT device=${String(device_id).slice(0,8)} hash=${normalized.slice(0,12)} belegt-von=${String(existing[0].values[0][0]).slice(0,8)}`);
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash_conflict', existing_device_id: existing[0].values[0][0] }));
         return;
@@ -13724,7 +13718,6 @@ const server = createServer(async (req, res) => {
       // „du hattest hier mal eine ID"-Hinweis hat seinen Zweck erfüllt.
       try { db.run(`DELETE FROM deleted_eudi_traces WHERE eudi_hash = ?`, [normalized]); } catch {}
 
-      console.log(`[611-diag] /eudi/register OK device=${String(device_id).slice(0,8)} hash=${normalized.slice(0,12)} (Anker gesetzt)`);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
