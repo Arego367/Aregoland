@@ -38,6 +38,7 @@ import type { Contact } from "@/app/types";
 import { loadIdentity, loadAlId, getSigningKey } from "@/app/auth/identity";
 import { sendCallPush, sendCallCancelPush, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
+import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { type CallTransport } from "@/app/lib/call-security";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
@@ -892,8 +893,14 @@ export default function ChatScreen({
   // (falls eines davon schon verbunden ist und kein neues 'connected' mehr feuert).
   const tryFlushPendingCallRef = useRef<(() => void) | null>(null);
 
+  // 666: true, sobald der Wähl-Timer wegen eines callaccept-Signals EINMAL
+  // verlängert wurde (Pendant zum ringExtendedByAccept-Guard im CallManager) —
+  // wiederholte/fremde Signale strecken die Wähl-Phase nicht endlos.
+  const acceptExtendedDialingRef = useRef(false);
+
   const clearPendingCall = useCallback(() => {
     pendingCallTypeRef.current = null;
+    acceptExtendedDialingRef.current = false;
     if (pendingCallTimerRef.current) {
       clearTimeout(pendingCallTimerRef.current);
       pendingCallTimerRef.current = null;
@@ -1056,6 +1063,43 @@ export default function ChatScreen({
     };
     window.addEventListener('aregoland-call-rejected-by-peer', onPeerRejected);
     return () => window.removeEventListener('aregoland-call-rejected-by-peer', onPeerRejected);
+  }, [roomId, endOutgoingDialing, cm]);
+
+  // 666: Der Angerufene hat ANGENOMMEN, seine Leitung steht aber noch nicht
+  // (Annehmen am gesperrten Gerät — die aufgetaute WebView braucht für Reconnect
+  // + Signal-Konvergenz mehrere Sekunden, oft mehr als das Klingelfenster noch
+  // hergibt). Server-Signal callaccept (P2P-unabhängig, use-p2p-handlers):
+  // beide Warte-Fristen des Anrufers EINMAL verlängern, damit die Offer-
+  // Wiederholung die Aufwach-Kette überlebt: (a) den 20-s-„Empfänger konnte
+  // nicht erreicht werden"-Timer der Wähl-Phase (der Anruf ist ja erreichbar,
+  // er braucht nur länger), (b) das 30-s-Klingelfenster des laufenden Anrufs.
+  useEffect(() => {
+    const onPeerAcceptPending = (e: Event) => {
+      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
+      if (!room) return;
+      // Der Accept kommt vom Pair-Room ANRUFER↔angenommenes Gerät — beim
+      // Mehrgeräte-Fan-out ist das nicht zwingend die Haupt-Room dieses Chats.
+      const isOurs = room === roomId
+        || outgoingWokenTargetsRef.current.some((t) => t.room === room);
+      if (!isOurs) return;
+      logCallDiag('Angenommen-Signal vom Angerufenen — warte auf seine Leitung', `room=${shortId(room)}`);
+      if (pendingCallTypeRef.current && pendingCallTimerRef.current && !acceptExtendedDialingRef.current) {
+        acceptExtendedDialingRef.current = true;
+        clearTimeout(pendingCallTimerRef.current);
+        pendingCallTimerRef.current = setTimeout(() => {
+          if (pendingCallTypeRef.current) {
+            showToastRef.current?.(
+              'Empfänger konnte nicht erreicht werden — gleich nochmal versuchen.',
+              'warning',
+            );
+            endOutgoingDialing(true);
+          }
+        }, 30_000);
+      }
+      cm.noteRemoteAcceptPending(room);
+    };
+    window.addEventListener('aregoland-call-accept-pending', onPeerAcceptPending);
+    return () => window.removeEventListener('aregoland-call-accept-pending', onPeerAcceptPending);
   }, [roomId, endOutgoingDialing, cm]);
 
   // 538: Vorgemerkten Anruf starten, sobald Verbindung UND geprüfte Signal-Linie

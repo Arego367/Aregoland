@@ -222,6 +222,15 @@ const HEARTBEAT_INTERVAL_MS = 15_000;
 // verworfen und neu aufgebaut, was den Sturm anheizte. 10 s bleibt klar unter dem
 // 15-s-Heartbeat-Intervall, gibt dem Pong aber realistisch Zeit.
 const PONG_TIMEOUT_MS = 10_000;
+// 666: Kurze Pong-Frist NUR für die Anruf-Weck-Pfade (ensureFreshConnection
+// mit urgent=true — eingehender Anruf-Push / Annehmen am gesperrten Gerät).
+// Beim Annehmen am gesperrten Gerät ist die WebView gerade aufgetaut und ihre
+// Sockets sind fast sicher Zombies — die volle 10-s-Frist frisst das 30-s-
+// Klingelfenster des Anrufers auf, bevor der Reconnect überhaupt startet.
+// Ein wirklich lebender Socket beantwortet ein Ping in deutlich unter 2 s;
+// schlimmstenfalls kostet ein Fehlurteil hier nur einen unnötigen (schnellen)
+// Reconnect, während 8 s Warten den Anruf real sterben lassen.
+const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
 
 // ── Interner Verbindungstyp ──────────────────────────────────────────────────
 
@@ -245,6 +254,10 @@ interface Conn {
   heartbeatTimer?: ReturnType<typeof setInterval>;
   pongTimer?: ReturnType<typeof setTimeout>;
   pongPending?: boolean;
+  /** 666: Ablauf-Zeitpunkt (Date.now) des laufenden Pong-Watchdogs — damit eine
+   *  dringlichere Probe (Anruf-Wecken) die Frist einer schon laufenden verkürzen
+   *  kann, statt an pongPending abzuprallen. */
+  pongDeadline?: number;
   /** Mess-Stempel (performance.now): WS-Boot-Start bzw. WebRTC-Handshake-Start. */
   bootAt?: number;
   handshakeAt?: number;
@@ -708,15 +721,15 @@ export class P2PManager {
   }
 
   /** Toten Signaling-Socket einer einzelnen Verbindung sofort neu aufbauen. */
-  private reconnectConnIfStale(c: Conn) {
+  private reconnectConnIfStale(c: Conn, pongTimeoutMs: number = PONG_TIMEOUT_MS) {
     if (c.destroyed) return;
     const rs = c.ws?.readyState;
     if (rs === WebSocket.CONNECTING) return;
     // 455: Ein OPEN-Socket kann nach WLAN↔Mobilfunk-Wechsel ein „Zombie" sein
     // (TCP tot, readyState aber noch OPEN). Statt ihn blind als gesund zu
     // überspringen, sofort einen Liveness-Ping schicken — kommt binnen
-    // PONG_TIMEOUT_MS kein Pong, baut probeConn die Verbindung neu auf.
-    if (rs === WebSocket.OPEN) { this.probeConn(c); return; }
+    // pongTimeoutMs kein Pong, baut probeConn die Verbindung neu auf.
+    if (rs === WebSocket.OPEN) { this.probeConn(c, pongTimeoutMs); return; }
     clearTimeout(c.reconnectTimer);
     c.reconnectTimer = undefined;
     c.reconnectAttempts = 0;
@@ -738,6 +751,7 @@ export class P2PManager {
     if (c.heartbeatTimer) { clearInterval(c.heartbeatTimer); c.heartbeatTimer = undefined; }
     if (c.pongTimer) { clearTimeout(c.pongTimer); c.pongTimer = undefined; }
     c.pongPending = false;
+    c.pongDeadline = undefined;
   }
 
   /**
@@ -745,17 +759,35 @@ export class P2PManager {
    * aus, ist der Socket tot (z.B. Netzwechsel ohne TCP-RST) → killAndReconnect.
    * Läuft schon eine Probe (pongPending), wird keine zweite gestartet.
    */
-  private probeConn(c: Conn) {
+  private probeConn(c: Conn, timeoutMs: number = PONG_TIMEOUT_MS) {
     if (c.destroyed || !c.ws || c.ws.readyState !== WebSocket.OPEN) return;
-    if (c.pongPending) return;
+    const deadline = Date.now() + timeoutMs;
+    if (c.pongPending) {
+      // 666: Läuft schon eine Probe (z.B. vom visibilitychange-reconnectStale mit
+      // der vollen 10-s-Frist), aber die neue ist dringlicher (Anruf-Wecken, 2 s):
+      // den laufenden Watchdog auf die kürzere Frist ziehen. Das ausstehende Pong
+      // des früheren Pings entschärft ihn genauso (notePong) — kein zweiter Ping nötig.
+      if (c.pongDeadline !== undefined && deadline < c.pongDeadline) {
+        clearTimeout(c.pongTimer);
+        c.pongDeadline = deadline;
+        c.pongTimer = setTimeout(() => {
+          if (!c.destroyed && c.pongPending) {
+            console.debug(`[P2P] heartbeat-Pong ausgeblieben → reconnect (${c.roomId})`);
+            this.killAndReconnect(c);
+          }
+        }, timeoutMs);
+      }
+      return;
+    }
     c.pongPending = true;
     clearTimeout(c.pongTimer);
+    c.pongDeadline = deadline;
     c.pongTimer = setTimeout(() => {
       if (!c.destroyed && c.pongPending) {
         console.debug(`[P2P] heartbeat-Pong ausgeblieben → reconnect (${c.roomId})`);
         this.killAndReconnect(c);
       }
-    }, PONG_TIMEOUT_MS);
+    }, timeoutMs);
     try { c.ws.send(JSON.stringify({ type: 'ping' })); }
     catch { this.killAndReconnect(c); }
   }
@@ -763,6 +795,7 @@ export class P2PManager {
   /** Pong vom Server eingetroffen → Socket lebt, Watchdog entschärfen. */
   private notePong(c: Conn) {
     c.pongPending = false;
+    c.pongDeadline = undefined;
     if (c.pongTimer) { clearTimeout(c.pongTimer); c.pongTimer = undefined; }
   }
 
@@ -797,10 +830,18 @@ export class P2PManager {
    * sofort hoch, damit der eingehende Anruf-Offer ohne Heartbeat-Wartezeit
    * ankommt und das Klingel-Banner zeigt.
    */
-  ensureFreshConnection(roomId: string) {
+  ensureFreshConnection(roomId: string, urgent = false) {
     const c = this.conns.get(roomId);
     if (!c) { this.connect(roomId); return; }
-    this.reconnectConnIfStale(c);
+    // 666: NUR mit urgent=true (Anruf-WECK-Pfade: eingehender Anruf-Push /
+    // Annehmen am gesperrten Gerät) gilt die kurze 2-s-Pong-Frist — dort trifft
+    // die Probe fast immer einen gerade aufgetauten Zombie-Socket, und die volle
+    // Frist verbrannte das Klingelfenster des Anrufers, bevor der Reconnect
+    // begann (Forgejo #40). Alle übrigen Aufrufer (Nachrichten-Flush, Fan-out,
+    // Kontakt-Anlage) behalten die volle Frist: unter Last (Reconnect-Sturm,
+    // CPU-Druck beim Foreground) würde 2 s dort lebende Sockets fälschlich
+    // killen — genau die 654-Regression.
+    this.reconnectConnIfStale(c, urgent ? CALL_WAKE_PONG_TIMEOUT_MS : PONG_TIMEOUT_MS);
     // 550v — Beim Anruf-Wecken die geprüfte Signal-Linie sofort nachfordern.
     // Steht der DataChannel (z.B. als nach Netzwechsel wieder „open" gemeldeter
     // Zombie) noch, hängt die Verbindung aber auf der ungeprüften ECDH-Leitung,

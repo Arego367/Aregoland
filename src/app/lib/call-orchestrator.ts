@@ -181,6 +181,17 @@ export class CallOrchestrator {
     this.recompute();
   }
 
+  /**
+   * 666: callaccept-Server-Signal — der Angerufene hat (am gesperrten Gerät)
+   * angenommen, seine Leitung steht aber noch nicht. Das Klingelfenster des
+   * betroffenen Ziel-Managers verlängern (Room-genau beim Fan-out); ohne Room
+   * alle noch klingelnden Ziele.
+   */
+  noteRemoteAcceptPending(roomId?: string): void {
+    if (roomId) { this.managers.get(roomId)?.noteRemoteAcceptPending(); return; }
+    for (const m of this.managers.values()) m.noteRemoteAcceptPending();
+  }
+
   // ── Media-Controls (an den Gewinner durchreichen) ────────────────────────
 
   toggleMic(): boolean { return this.primary()?.toggleMic() ?? false; }

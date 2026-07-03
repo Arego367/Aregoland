@@ -185,6 +185,50 @@ export async function sendCallRejectPush(
   }
 }
 
+/**
+ * Meldet dem ANRUFER, dass der Angerufene ANGENOMMEN hat, die P2P-Leitung aber
+ * noch nicht steht (666, Forgejo #40): Beim Annehmen am gesperrten Gerät taut
+ * die WebView erst auf und braucht mehrere Sekunden für Reconnect + Signal-
+ * Konvergenz — länger als das 30-s-Klingelfenster des Anrufers oft noch hergibt.
+ * Dieses Signal { _t:'callaccept', room } verlängert beim Anrufer das Klingel-
+ * fenster (Offer-Wiederholung läuft weiter), sodass das Offer die Aufwach-Kette
+ * des Angerufenen überlebt und die Verbindung zustande kommt.
+ *
+ * @param targetDeviceId  Die Arego-ID des ANRUFERS (Empfänger des Signals).
+ *
+ * Inhaltsfrei (nur Routing-Metadaten, kein Server-Speicher — Eiserne Regel).
+ * Signatur-Vertrag identisch zu sendCallPush (deviceId + targetDeviceId + room +
+ * timestamp). Best-effort — Fehler werden geschluckt (steht die P2P-Leitung
+ * rechtzeitig, verbindet der Anruf auch ohne dieses Signal).
+ */
+export async function sendCallAcceptPush(
+  deviceId: string,
+  signingKey: SigningKey,
+  targetDeviceId: string,
+  room: string,
+  publicKeyJwk: JsonWebKey,
+): Promise<void> {
+  try {
+    const timestamp = new Date().toISOString();
+    const dataToSign = deviceId + targetDeviceId + room + timestamp;
+    const signature = await signData(signingKey, dataToSign);
+    await fetch(`${SIGNALING_BASE_URL}/push/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+        target_device_id: targetDeviceId,
+        room,
+        signature,
+        timestamp,
+        public_key_jwk: publicKeyJwk,
+      }),
+    });
+  } catch {
+    /* Annehmen-Signal ist best-effort — Netzfehler nicht eskalieren. */
+  }
+}
+
 // Pro Empfänger gedrosselt, damit eine schnelle Nachrichten-Folge an dieselbe
 // offline Person das server-seitige Rate-Limit von /push/wakeup (5/min pro
 // Absender = 1 alle 12 s) nicht ausreizt.

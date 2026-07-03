@@ -5926,7 +5926,9 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
     ? { _t: 'callcancel', room: String(room) }
     : action === 'reject'
       ? { _t: 'callreject', room: String(room) }
-      : { _t: 'call', room: String(room), callType: callType === 'video' ? 'video' : 'audio' };
+      : action === 'accept'
+        ? { _t: 'callaccept', room: String(room) }
+        : { _t: 'call', room: String(room), callType: callType === 'video' ? 'video' : 'audio' };
   let resp;
   try {
     resp = await fetch(url, {
@@ -15310,6 +15312,70 @@ const server = createServer(async (req, res) => {
               pushed++;
             } else if (provider === 'webpush' && vapidKeys) {
               const r = await sendWebPush(JSON.parse(token), { _t: 'callreject', room: String(room) }, vapidKeys);
+              if (r.ok) pushed++;
+              else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+            }
+          } catch {
+            // Token/Abo evtl. ungültig — Cleanup erledigt das
+          }
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, pushed }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
+  // ── POST /push/accept — Angenommen, Anrufer-Klingelfenster verlängern (666) ─
+  // Der ANGERUFENE hat ANGENOMMEN, seine P2P-Leitung steht aber noch nicht
+  // (Annehmen am gesperrten Gerät: die WebView taut erst auf, Reconnect + Signal-
+  // Konvergenz brauchen Sekunden). Schickt einen High-Priority
+  // { _t:'callaccept', room } an alle Geräte des ANRUFERS, damit dessen Klingel-
+  // fenster (30 s) verlängert wird und die Offer-Wiederholung die Aufwach-Kette
+  // des Angerufenen überlebt. Inhaltsfrei wie /push/call, KEIN Kinderschutz-Gate
+  // (harmlos: nur „wird verbunden"-Metadatum). Signatur-Vertrag identisch zu
+  // /push/call (device_id + target_device_id + room + timestamp); device_id ist
+  // hier der Angerufene, target_device_id der Anrufer.
+  if (req.method === 'POST' && req.url === '/push/accept') {
+    try {
+      const body = await readBody(req);
+      const { device_id, target_device_id, room, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !target_device_id || !room || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Angerufenen-Signatur prüfen (424l: WS-unabhängig, identisch zu /push/call).
+      const dataToVerify = device_id + target_device_id + room + timestamp;
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const targetIds = [...getLinkedDeviceIds(target_device_id)];
+      const placeholders = targetIds.map(() => '?').join(',');
+      const rows = db.exec(
+        `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
+        targetIds
+      );
+      let pushed = 0;
+      if (rows.length && rows[0].values.length) {
+        for (const [token, provider] of rows[0].values) {
+          try {
+            if (provider === 'fcm') {
+              await sendFcmCall(token, room, 'accept');
+              pushed++;
+            } else if (provider === 'webpush' && vapidKeys) {
+              const r = await sendWebPush(JSON.parse(token), { _t: 'callaccept', room: String(room) }, vapidKeys);
               if (r.ok) pushed++;
               else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
             }

@@ -125,7 +125,7 @@ import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/call-permits";
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
-import { sendMessageWakeup, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
+import { sendMessageWakeup, sendCallRejectPush, sendCallAcceptPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
@@ -1536,6 +1536,20 @@ export default function App() {
         // Loch: „vorgemerkt", aber nie ein folgendes acceptCall/connecting.
         logCallDiag('Annehmen am Gerät → Offer fehlt noch, vorgemerkt', `room=${shortId(room)}`);
         nativeAcceptedRoomsRef.current.add(room);
+        // 666: Das Annehmen ist der stärkste Weck-Moment — die Leitung zum
+        // Anrufer-Room JETZT hochziehen (mit kurzer Zombie-Frist), statt allein
+        // auf das evtl. verlorene/veraltete callIncoming-Event zu bauen.
+        manager.ensureFreshConnection(room, true);
+        // 666: Dem Anrufer P2P-unabhängig melden „angenommen, Leitung kommt" —
+        // er verlängert sein 30-s-Klingelfenster und wiederholt das Offer weiter.
+        // Ohne das lief die Aufwach-Kette des gesperrten Geräts (Reconnect +
+        // Signal-Konvergenz) oft länger als das Rest-Klingelfenster: der Anrufer
+        // legte auf, bevor das Offer je ankam (Forgejo #40).
+        const identity = loadIdentity();
+        const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
+        if (identity && callerId) {
+          void sendCallAcceptPush(identity.deviceId, getSigningKey(identity), callerId, room, identity.publicKeyJwk);
+        }
       }
     };
     const onRejected = (e: Event) => {

@@ -449,4 +449,45 @@ test.describe('CallManager State-Machine', () => {
     expect(result.offersAfterAnswer).toBe(0);
     expect(result.state).not.toBe('ringing');
   });
+
+  // 666 — callaccept-Signal (Annehmen am gesperrten Gerät): noteRemoteAcceptPending
+  // verlängert das 30-s-Klingelfenster EINMAL, damit die Offer-Wiederholung die
+  // Aufwach-Kette des Angerufenen (Reconnect + Signal-Konvergenz) überlebt. Ohne
+  // die Verlängerung wäre der Anruf hier bei t≈33 s bereits per Ring-Timeout
+  // beendet (state 'idle'); mit ihr klingelt er weiter und wiederholt das Offer.
+  test('Angenommen-Signal verlängert das Klingelfenster (gesperrtes Gerät)', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await context.grantPermissions(['camera', 'microphone']);
+    await setupApp(page);
+
+    const result = await page.evaluate(async () => {
+      const { CallManager } = await import('/src/app/lib/call-manager.ts');
+      const cm = new CallManager();
+      let offers = 0;
+      const mockSend = async (sig: { action: string; nonce?: string }) => {
+        if (sig.action === 'offer') { if (!sig.nonce) sig.nonce = 'n'; offers++; }
+        return true;
+      };
+      // Vor dem Anruf (idle): no-op, kein Crash.
+      cm.noteRemoteAcceptPending();
+      await cm.startCall('audio', mockSend);
+      // Kurz vor Ablauf des 30-s-Ring-Timeouts kommt das callaccept-Signal.
+      await new Promise((r) => setTimeout(r, 27_000));
+      cm.noteRemoteAcceptPending();
+      // t≈33 s: ohne Verlängerung wäre der Ring-Timeout (30 s) gefeuert → 'idle'.
+      await new Promise((r) => setTimeout(r, 6_000));
+      const stateAfterOldTimeout = cm.getState();
+      const offersBefore = offers;
+      // Offer-Wiederholung läuft im verlängerten Fenster weiter.
+      await new Promise((r) => setTimeout(r, 4_600));
+      const offersKeptComing = offers > offersBefore;
+      const state = cm.getState();
+      cm.destroy();
+      return { stateAfterOldTimeout, offersKeptComing, state };
+    });
+
+    expect(result.stateAfterOldTimeout).toBe('ringing');
+    expect(result.offersKeptComing).toBe(true);
+    expect(result.state).toBe('ringing');
+  });
 });

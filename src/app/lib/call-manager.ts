@@ -111,6 +111,10 @@ export class CallManager {
   // stößt bei einem Verbindungsabbruch den ICE-Neustart an — so kann es keine
   // gleichzeitigen Neustarts beider Seiten (Glare) geben.
   private isCaller = false;
+  // 666 — true, sobald das Klingelfenster wegen eines callaccept-Signals des
+  // Angerufenen EINMAL verlängert wurde. Verhindert, dass wiederholte/gefälschte
+  // Signale das Klingeln endlos strecken.
+  private ringExtendedByAccept = false;
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
@@ -596,6 +600,22 @@ export class CallManager {
     }
   }
 
+  /**
+   * 666 — Der Angerufene meldet per Server-Signal (callaccept, P2P-unabhängig):
+   * „Ich habe ANGENOMMEN, meine Leitung steht gleich." Das passiert beim Annehmen
+   * am gesperrten Gerät: die aufgetaute WebView braucht für Reconnect + Signal-
+   * Konvergenz mehrere Sekunden — oft mehr, als das 30-s-Klingelfenster noch
+   * hergibt. Wir starten den Ring-Timeout EINMAL neu (30 s ab jetzt); die
+   * Offer-Wiederholung (538af) läuft im 'ringing' ohnehin weiter und trägt das
+   * Offer durch, sobald die Leitung des Angerufenen steht.
+   */
+  noteRemoteAcceptPending(): void {
+    if (this.state !== 'ringing' || this.ringExtendedByAccept) return;
+    this.ringExtendedByAccept = true;
+    logCallDiag('Angenommen-Signal (Server) — Klingelfenster verlängert', 'Angerufener baut Leitung auf');
+    this.startRingTimeout();
+  }
+
   // ── RTCPeerConnection Callbacks ───────────────────────────────────────
 
   private setupPcCallbacks(pc: RTCPeerConnection): void {
@@ -747,6 +767,8 @@ export class CallManager {
     this.offerSignal = null;
     this.clearOutgoing();
     this.isCaller = false;
+    this.ringExtendedByAccept = false; // 666
+
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
     // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt
     // (CallOverlay tut dasselbe beim Unmount — idempotent). No-Op auf Web/Desktop.

@@ -1625,18 +1625,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const data = ev.data;
       if (!data || typeof data !== 'object') return;
       if (data.type === 'push-call' && typeof data.room === 'string' && data.room) {
-        manager.ensureFreshConnection(data.room);
+        // 666: urgent — Anruf-Wecken trifft fast immer einen aufgetauten Zombie-Socket.
+        manager.ensureFreshConnection(data.room, true);
       } else if (data.type === 'push-call-reject' && typeof data.room === 'string' && data.room) {
         // 440an: Der Angerufene hat abgelehnt (Server-Relay, P2P-unabhängig). An die
         // offene App weiterreichen — der wählende ChatScreen verstummt damit sofort.
         window.dispatchEvent(new CustomEvent('aregoland-call-rejected-by-peer', { detail: { room: data.room } }));
+      } else if (data.type === 'push-call-accept' && typeof data.room === 'string' && data.room) {
+        // 666: Der Angerufene hat ANGENOMMEN, seine Leitung steht aber noch nicht
+        // (gesperrtes Gerät taut gerade auf). Der wählende ChatScreen verlängert
+        // darauf sein Klingelfenster, damit die Offer-Wiederholung durchträgt.
+        window.dispatchEvent(new CustomEvent('aregoland-call-accept-pending', { detail: { room: data.room } }));
       } else if (
         data.type === 'notification-click' &&
         data.payload?.type === 'call' &&
         typeof data.payload?.room === 'string' &&
         data.payload.room
       ) {
-        manager.ensureFreshConnection(data.payload.room);
+        manager.ensureFreshConnection(data.payload.room, true);
       }
     };
     const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
@@ -1658,7 +1664,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const onNativeCallIncoming = (ev: Event) => {
       const room = (ev as CustomEvent<{ room?: string }>).detail?.room;
       if (room) {
-        manager.ensureFreshConnection(room);
+        // 666: urgent — Anruf-Wecken trifft fast immer einen aufgetauten Zombie-Socket.
+        manager.ensureFreshConnection(room, true);
         // 440y: Schon BEVOR das Anruf-Offer ankommt den lokal bekannten Namen ans
         // native Sperrbildschirm-Deckblatt melden — bei gesperrtem/kaltem Gerät
         // erscheint der Name dann sofort, nicht erst nach dem P2P-Verbindungsaufbau.
@@ -1668,12 +1675,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     const onNativePushWakeup = (ev: Event) => {
       const detail = (ev as CustomEvent<{ _t?: string; room?: string }>).detail;
-      if (detail?._t === 'call' && detail.room) manager.ensureFreshConnection(detail.room);
+      if (detail?._t === 'call' && detail.room) manager.ensureFreshConnection(detail.room, true); // 666: urgent
       // 440an: Auf dem nativen Gerät kommt das Ablehnen des Angerufenen als
       // FCM-Broadcast (kein Service Worker). An die offene App weiterreichen, damit
       // der wählende ChatScreen sofort verstummt und „Anruf abgelehnt" zeigt.
       else if (detail?._t === 'callreject' && detail.room) {
         window.dispatchEvent(new CustomEvent('aregoland-call-rejected-by-peer', { detail: { room: detail.room } }));
+      }
+      // 666: Der Angerufene hat ANGENOMMEN, seine Leitung steht aber noch nicht
+      // (Annehmen am gesperrten Gerät). Auf dem nativen Gerät kommt das als
+      // FCM-Broadcast — an den wählenden ChatScreen weiterreichen, der darauf
+      // sein Klingelfenster verlängert (Offer-Wiederholung läuft weiter).
+      else if (detail?._t === 'callaccept' && detail.room) {
+        window.dispatchEvent(new CustomEvent('aregoland-call-accept-pending', { detail: { room: detail.room } }));
       }
       // 508a: Der Anrufer hat aufgelegt, BEVOR angenommen wurde. Die native Hülle
       // räumt ihre Klingel-Benachrichtigung über den callcancel-Push selbst weg —

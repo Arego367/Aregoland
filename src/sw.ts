@@ -398,6 +398,16 @@ self.addEventListener("push", (event) => {
       return;
     }
 
+    if (data._t === "callaccept") {
+      // 666: Der Angerufene hat ANGENOMMEN, seine Leitung steht aber noch nicht
+      // (Annehmen am gesperrten Gerät — die aufgetaute WebView braucht Sekunden
+      // für Reconnect + Signal-Konvergenz). Die offene Anrufer-App informieren,
+      // damit sie ihr Klingelfenster verlängert und das Offer weiter wiederholt.
+      const room = typeof data.room === "string" ? data.room : "";
+      await notifyOpenClients({ type: "push-call-accept", room });
+      return;
+    }
+
     if (data._t === "callreject") {
       // 440an: Der Angerufene hat ABGELEHNT. Beim Anrufer eine ggf. noch offene
       // Anruf-Notification wegräumen und die offene App informieren, damit ihr
