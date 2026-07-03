@@ -59,10 +59,10 @@ jobs:
           COMMIT: ${{ github.sha }}
           REF: ${{ github.ref_name }}
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
-          FORGEJO_TOKEN: ${{ secrets.FORGEJO_SUPPORT_BOT_TOKEN }}
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "FORGEJO_SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
             exit 0
           fi
           python3 - > /tmp/issue.json <<'PYEOF'

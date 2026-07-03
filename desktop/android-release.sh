@@ -266,7 +266,10 @@ fi
 
 # Schritt 6 — Artefakte einsammeln. Universal-Bündel bevorzugt (ein File, läuft
 # auf jedem Gerät — ideal zum Sideload-Testen).
-OUT_BASE="${GRADLE_DIR}/app/build/outputs"
+# Absolut, nicht relativ zu ${TAURI_DIR}: Schritt 7 wechselt beim Neu-Anlegen
+# des Forgejo-Releases per `cd "${REPO_ROOT}"` das Verzeichnis — ein relativer
+# OUT_BASE zeigt danach in Schritt 8 (Play-Upload) ins Leere.
+OUT_BASE="${TAURI_DIR}/${GRADLE_DIR}/app/build/outputs"
 collect() {
   local glob="$1" label="$2"
   local found
