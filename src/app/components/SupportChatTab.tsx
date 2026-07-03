@@ -1,6 +1,9 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import type { ComponentPropsWithoutRef } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageCircle, Info, X, Paperclip, Send, ChevronDown, ChevronUp } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import i18n from "@/i18n/i18n";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
@@ -58,6 +61,63 @@ const SUPPORT_ATTACH_DIAG_KEY = "aregoland_support_attach_diag";
 // signaling-server/server.js zusammenpassen.
 const SUPPORT_MAX_FILES = 20;
 const SUPPORT_MAX_FILE_BYTES = 150 * 1024 * 1024;
+
+// 657a: Team-Antworten kommen als Markdown (fett, Listen, Code, Links). In der
+// Sprechblase gerendert statt roh angezeigt — gleiche Formatierung wie im Bedienungs-
+// Reader (react-markdown + remark-gfm), aber kompakter (enge Abstände, Farben erben
+// vom Blasen-Text). Nur Team-Blasen; eigene Nachrichten bleiben roher Text.
+const supportMarkdownComponents = {
+  p: (props: ComponentPropsWithoutRef<"p">) => (
+    <p className="my-1.5 first:mt-0 last:mb-0 leading-relaxed" {...props} />
+  ),
+  ul: (props: ComponentPropsWithoutRef<"ul">) => (
+    <ul className="list-disc list-outside ps-5 my-1.5 space-y-1" {...props} />
+  ),
+  ol: (props: ComponentPropsWithoutRef<"ol">) => (
+    <ol className="list-decimal list-outside ps-5 my-1.5 space-y-1" {...props} />
+  ),
+  li: (props: ComponentPropsWithoutRef<"li">) => <li className="leading-relaxed" {...props} />,
+  a: (props: ComponentPropsWithoutRef<"a">) => (
+    <a className="text-blue-300 underline hover:text-blue-200" target="_blank" rel="noreferrer" {...props} />
+  ),
+  strong: (props: ComponentPropsWithoutRef<"strong">) => (
+    <strong className="font-semibold" {...props} />
+  ),
+  em: (props: ComponentPropsWithoutRef<"em">) => <em className="italic" {...props} />,
+  code: (props: ComponentPropsWithoutRef<"code">) => (
+    <code className="bg-black/30 text-emerald-200 px-1 py-0.5 rounded text-[0.85em] break-words" {...props} />
+  ),
+  pre: (props: ComponentPropsWithoutRef<"pre">) => (
+    <pre className="bg-black/30 text-gray-100 p-2 rounded-lg overflow-x-auto text-xs my-1.5" {...props} />
+  ),
+  h1: (props: ComponentPropsWithoutRef<"h1">) => (
+    <h1 className="text-base font-bold my-1.5 first:mt-0" {...props} />
+  ),
+  h2: (props: ComponentPropsWithoutRef<"h2">) => (
+    <h2 className="text-sm font-bold my-1.5 first:mt-0" {...props} />
+  ),
+  h3: (props: ComponentPropsWithoutRef<"h3">) => (
+    <h3 className="text-sm font-semibold my-1.5 first:mt-0" {...props} />
+  ),
+  h4: (props: ComponentPropsWithoutRef<"h4">) => (
+    <h4 className="text-sm font-semibold my-1.5 first:mt-0" {...props} />
+  ),
+  blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => (
+    <blockquote className="border-s-2 border-gray-500 ps-3 my-1.5 opacity-90 italic" {...props} />
+  ),
+  hr: () => <hr className="border-gray-600/60 my-2" />,
+  table: (props: ComponentPropsWithoutRef<"table">) => (
+    <div className="overflow-x-auto my-1.5">
+      <table className="w-full border border-gray-600/60 rounded-lg overflow-hidden" {...props} />
+    </div>
+  ),
+  th: (props: ComponentPropsWithoutRef<"th">) => (
+    <th className="text-start p-1.5 border-b border-gray-600/60 font-semibold" {...props} />
+  ),
+  td: (props: ComponentPropsWithoutRef<"td">) => (
+    <td className="p-1.5 border-b border-gray-600/40 align-top" {...props} />
+  ),
+};
 
 const detectSupportPlatform = (): string => {
   const ua = typeof navigator !== "undefined" ? (navigator.userAgent || "") : "";
@@ -526,18 +586,26 @@ export default function SupportChatTab({
                   .map((m) => (
                     <li key={m.id} className={`flex ${m.from === "me" ? "justify-end" : "justify-start"}`}>
                       <div
-                        className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                        className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed break-words ${
                           m.from === "me"
-                            ? "bg-blue-600 text-white rounded-br-sm"
+                            ? "bg-blue-600 text-white rounded-br-sm whitespace-pre-wrap"
                             : "bg-gray-800 border border-gray-700/50 text-gray-100 rounded-bl-sm"
                         }`}
                       >
-                        {m.from === "team" && (
-                          <div className="text-[10px] font-semibold text-blue-200 mb-0.5">
-                            {t("spaces.officialSupportTeamLabel")}
-                          </div>
+                        {m.from === "team" ? (
+                          <>
+                            <div className="text-[10px] font-semibold text-blue-200 mb-0.5">
+                              {t("spaces.officialSupportTeamLabel")}
+                            </div>
+                            {/* 657a: Team-Antworten als Markdown gerendert (fett, Listen,
+                                Code, Links) statt roher Zeichen. */}
+                            <ReactMarkdown remarkPlugins={[remarkGfm]} components={supportMarkdownComponents}>
+                              {m.text}
+                            </ReactMarkdown>
+                          </>
+                        ) : (
+                          m.text
                         )}
-                        {m.text}
                       </div>
                     </li>
                   ))}
