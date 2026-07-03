@@ -2,9 +2,10 @@
 //
 // Beweist, dass Client (Web Crypto, `src/app/lib/nest/nest-byte-crypto.ts`) und
 // Nest-Speicher-Gerät (Node, `daemon/nest/nest-byte-crypto.js`) aus DEMSELBEN
-// EUDI-Hash dasselbe Material ableiten: gleicher Auth-Token, gleicher AES-GCM-
-// Schlüssel, und ein vom Client verschlüsselter Upload-Body wird vom Daemon korrekt
-// entschlüsselt + im Fingerabdruck bestätigt. Bricht das Interop, bricht der Test.
+// Konto-Geheimnis (662 — NICHT dem server-bekannten eudi_hash) dasselbe Material
+// ableiten: gleicher Auth-Token, gleicher AES-GCM-Schlüssel, und ein vom Client
+// verschlüsselter Upload-Body wird vom Daemon korrekt entschlüsselt + im
+// Fingerabdruck bestätigt. Bricht das Interop, bricht der Test.
 //
 // Lauf:  node tests/nest-byte-crypto.smoke.mjs
 
@@ -18,17 +19,17 @@ const ok = (label, cond) => {
   else { console.error(`X ${label}`); failed = true; }
 };
 
-const EUDI = 'test-eudi-hash-1234567890abcdef';
+const SECRET = 'test-account-secret-1234567890abcdef';
 const HKDF_INFO = 'v1';
 
 function b64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-// ── Client-Seite (Web Crypto) nachbilden ──────────────────────────────────────
-async function clientMaterial(eudiHash) {
+// ── Client-Seite (Web Crypto) nachbilden — key/auth aus dem Konto-Geheimnis ───
+async function clientMaterial(accountSecret) {
   const enc = new TextEncoder();
-  const baseKey = await subtle.importKey('raw', enc.encode(eudiHash), 'HKDF', false, ['deriveBits']);
+  const baseKey = await subtle.importKey('raw', enc.encode(accountSecret), 'HKDF', false, ['deriveBits']);
   const keyBits = await subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt: enc.encode('aregoland-nest-byte-key'), info: enc.encode(HKDF_INFO) },
     baseKey, 256,
@@ -42,8 +43,8 @@ async function clientMaterial(eudiHash) {
 }
 
 async function main() {
-  const client = await clientMaterial(EUDI);
-  const daemon = deriveNestByteMaterial(EUDI);
+  const client = await clientMaterial(SECRET);
+  const daemon = deriveNestByteMaterial(SECRET);
 
   // 1. Auth-Token identisch.
   ok('auth token identisch (Client == Daemon)', client.authToken === daemon.authToken);
@@ -72,7 +73,7 @@ async function main() {
   ok('manipulierter Body wird abgelehnt', decryptUploadBody(daemon.key, tampered) === null);
 
   // 5. Falscher Schlüssel → null.
-  const wrong = deriveNestByteMaterial('anderer-eudi-hash');
+  const wrong = deriveNestByteMaterial('anderes-konto-geheimnis');
   ok('falscher Schlüssel entschlüsselt nicht', decryptUploadBody(wrong.key, body) === null);
 
   console.log(failed ? '\nFEHLGESCHLAGEN' : '\nAlle Nest-Byte-Krypto-Interop-Tests OK');

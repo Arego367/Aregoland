@@ -131,10 +131,10 @@ function waitForAnchor({ wsUrl, deviceId, privateKeyJwk, reconnectMs, log }) {
         try { msg = JSON.parse(raw.toString()); } catch { return; }
         if (msg.type !== NEST_PAIR_ANCHOR_TYPE || typeof msg.sealed !== 'string') return;
         try {
-          const { eudiHash, codeA, scannerName } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
+          const { eudiHash, codeA, scannerName, accountSecret } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
           settled = true;
           try { ws.close(); } catch {}
-          resolve({ eudiHash, codeA, scannerName, from: typeof msg.from === 'string' ? msg.from : null });
+          resolve({ eudiHash, codeA, scannerName, accountSecret, from: typeof msg.from === 'string' ? msg.from : null });
         } catch (err) {
           // Fremder/kaputter Anker — ignorieren, weiter warten.
           log(`[nest-pairing] Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
@@ -290,7 +290,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   });
   printPairingCode(code, log);
 
-  const { eudiHash, codeA, scannerName, from } = await waitForAnchor({
+  const { eudiHash, codeA, scannerName, accountSecret, from } = await waitForAnchor({
     wsUrl: cfg.wsUrl,
     deviceId,
     privateKeyJwk: identity.privateKeyJwk,
@@ -319,6 +319,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
 
   const account = {
     eudiHash,
+    accountSecret,
     deviceId,
     deviceName: cfg.deviceName,
     cloudDeviceMode: 'storage',
@@ -326,5 +327,10 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   };
   store.saveAccount(account);
   log('[nest-pairing] Kopplung abgeschlossen — dieser Knoten ist jetzt ein Speicher-Gerät des Kontos.');
+  if (!accountSecret) {
+    // Ältere App ohne Konto-Geheimnis im Anker (662): Kopplung steht, aber der
+    // Byte-Empfang bleibt aus, bis mit einer aktuellen App neu gekoppelt wurde.
+    log('[nest-pairing] HINWEIS: Die App hat kein Konto-Geheimnis mitgeschickt (alte App-Version). Byte-Empfang bleibt aus — App aktualisieren und erneut koppeln.');
+  }
   return account;
 }

@@ -25,6 +25,7 @@
  */
 
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -154,16 +155,25 @@ export function generateCodeA(len = 6): string {
 }
 
 /**
- * Verschlüsselt den Konto-Anker (eudi_hash) ZUSAMMEN mit Code A Ende-zu-Ende gegen
- * den publicKey des Knotens und stellt ihn per Inbox-Relay zu. Der Server sieht nur
- * Ciphertext (kein Puffer). Wirft, wenn dieses Gerät keinen Account-Anker hat.
+ * Verschlüsselt den Konto-Anker (eudi_hash) ZUSAMMEN mit Code A und dem
+ * Konto-Geheimnis (662) Ende-zu-Ende gegen den publicKey des Knotens und stellt
+ * ihn per Inbox-Relay zu. Der Server sieht nur Ciphertext (kein Puffer). Aus dem
+ * Geheimnis leitet der Knoten das Byte-Transport-Material ab (Bearer-Token +
+ * AES-Schlüssel) — `account_secret` ist ein ADDITIVES Feld im v2-Umschlag, ältere
+ * Knoten ignorieren es. Wirft, wenn dieses Gerät keinen Account-Anker hat.
  */
 export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): Promise<void> {
   const self = loadIdentity();
   if (!self) throw new Error("nest_pairing_no_identity");
   const eudiHash = getEudiHash();
   if (!eudiHash) throw new Error("nest_pairing_no_eudi_hash");
-  const anchor = JSON.stringify({ v: NEST_ANCHOR_VERSION, eudi_hash: eudiHash, code_a: codeA, name: self.displayName ?? null });
+  const anchor = JSON.stringify({
+    v: NEST_ANCHOR_VERSION,
+    eudi_hash: eudiHash,
+    code_a: codeA,
+    account_secret: ensureAccountSecret(),
+    name: self.displayName ?? null,
+  });
   const sealed = await encryptStringForRecipient(target.deviceId, target.publicKeyJwk, anchor);
   relayToInbox(target.deviceId, {
     type: NEST_PAIR_ANCHOR_TYPE,

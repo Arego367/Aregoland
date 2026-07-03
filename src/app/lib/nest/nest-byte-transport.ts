@@ -14,7 +14,8 @@
  *  2. Immer-an Nest-Speicher-Gerät (Daemon, 577c, Variante A) → es kann WebRTC von
  *     sich aus nicht initiieren; die Geräte laden die verschlüsselten Bytes DIREKT
  *     auf seine EIGENE erreichbare Adresse (HTTP-PUT) hoch. Auth über ein aus dem
- *     EUDI-Hash abgeleitetes Bearer-Token (nur Konto-Geräte kennen es).
+ *     Konto-Geheimnis (account-secret.ts, 662) abgeleitetes Bearer-Token — nur
+ *     Konto-Geräte kennen es, der Server kann es nicht nachrechnen.
  *
  * VERTEILUNG: Pro Datei fragt der Transport `routingPlan(area)` ab:
  *  - `emit=false` (`only-this`)  → nichts raus, lokal halten.
@@ -30,6 +31,7 @@
  */
 
 import { getEudiHash, loadIdentity, listLinkedDevices } from "@/app/auth/identity";
+import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
@@ -169,7 +171,7 @@ class NestByteTransport {
     const identity = loadIdentity();
     if (!eudi || !identity) return;
     this.ownDeviceId = identity.deviceId;
-    this.material = await deriveNestByteMaterial(eudi);
+    this.material = await deriveNestByteMaterial(eudi, ensureAccountSecret());
     this.stopped = false;
     this.mesh = new DeviceSyncMesh({
       onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
@@ -354,7 +356,7 @@ class NestByteTransport {
   /**
    * Lädt die verschlüsselten Bytes DIREKT auf die eigene Adresse des Nest-Geräts
    * hoch (kein Server im Pfad, kein Fremd-Baustein — reines fetch zu einer
-   * Konto-eigenen Adresse). Auth: Bearer-Token aus dem EUDI-Hash. Der Daemon
+   * Konto-eigenen Adresse). Auth: Bearer-Token aus dem Konto-Geheimnis. Der Daemon
    * entschlüsselt mit demselben Material, prüft den Fingerabdruck und legt die
    * Bytes via `nestStorage.accept` ab (dopplungsfrei). Body-Layout: iv(12) ||
    * webcrypto-ciphertext(+tag). Plaintext-Hash + Bereich gehen als Header mit.
@@ -544,15 +546,15 @@ class NestByteTransport {
 
   // ── App-Einstellungen des Nests (588b) ───────────────────────────────────────
   // Geräte-Name + Speicher-Limit werden in der App gesetzt und über DENSELBEN
-  // gekoppelten Kanal (Bearer-Token aus dem EUDI-Hash, verschlüsselter Body) ans
-  // Nest geschickt — kein Server im Pfad. Material wird bei Bedarf abgeleitet,
+  // gekoppelten Kanal (Bearer-Token aus dem Konto-Geheimnis, verschlüsselter Body)
+  // ans Nest geschickt — kein Server im Pfad. Material wird bei Bedarf abgeleitet,
   // damit die Einstellungs-UI auch ohne laufenden Byte-Transport funktioniert.
 
   private async ensureMaterial(): Promise<NestByteMaterial | null> {
     if (this.material) return this.material;
     const eudi = getEudiHash();
     if (!eudi) return null;
-    this.material = await deriveNestByteMaterial(eudi);
+    this.material = await deriveNestByteMaterial(eudi, ensureAccountSecret());
     return this.material;
   }
 

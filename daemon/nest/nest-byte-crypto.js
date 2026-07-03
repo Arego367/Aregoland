@@ -1,10 +1,13 @@
 // Nest-Byte-Transport — Krypto-Material auf dem Nest-Speicher-Gerät (Aufgabe 577h).
 //
 // Spiegelt `src/app/lib/nest/nest-byte-crypto.ts`: dasselbe HKDF-Material aus dem
-// EUDI-Hash (den dieses Gerät als Konto-Anker lokal hält). So weist sich ein
-// hochladendes Konto-Gerät mit dem abgeleiteten Bearer-Token aus, ohne den
-// EUDI-Hash preiszugeben, und die Bytes sind mit demselben AES-GCM-Schlüssel
-// E2E-verschlüsselt. Der Server sieht und berührt nichts davon (eiserne Regel).
+// KONTO-GEHEIMNIS (662, `src/app/auth/account-secret.ts`), das dieses Gerät bei
+// der Nest-Kopplung im E2E-Anker mitbekommt (account-pairing.js). So weist sich
+// ein hochladendes Konto-Gerät mit dem abgeleiteten Bearer-Token aus, und die
+// Bytes sind mit demselben AES-GCM-Schlüssel E2E-verschlüsselt. Der eudi_hash
+// taugt dafür NICHT — er ist der öffentliche Server-Anker; aus ihm abgeleitet
+// könnte der Server Schlüssel + Token nachrechnen. Das Konto-Geheimnis sieht der
+// Server nie (eiserne Regel).
 //
 // Reines Node-`crypto` (Built-in) — KEIN Fremd-Baustein.
 
@@ -18,9 +21,9 @@ function base64UrlNoPad(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** Leitet AES-GCM-Schlüssel + Auth-Token aus dem EUDI-Hash ab (wie der Client). */
-export function deriveNestByteMaterial(eudiHash) {
-  const ikm = Buffer.from(eudiHash, 'utf8');
+/** Leitet AES-GCM-Schlüssel + Auth-Token aus dem Konto-Geheimnis ab (wie der Client). */
+export function deriveNestByteMaterial(accountSecret) {
+  const ikm = Buffer.from(accountSecret, 'utf8');
   const key = Buffer.from(hkdfSync('sha256', ikm, Buffer.from(HKDF_SALT_KEY), Buffer.from(HKDF_INFO), 32));
   const authRaw = Buffer.from(hkdfSync('sha256', ikm, Buffer.from(HKDF_SALT_AUTH), Buffer.from(HKDF_INFO), 32));
   return { key, authToken: base64UrlNoPad(authRaw) };

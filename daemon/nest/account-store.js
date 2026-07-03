@@ -3,9 +3,11 @@
 // Hält zweierlei lokal auf der eigenen Platte — NICHTS davon liegt je beim
 // Server (eiserne Regel):
 //  1. account  — die Konto-Bindung dieses Geräts: eudi_hash (Account-Anker),
-//     eigene Aregoland-ID, Geräte-Name, Wolke-Modus ('storage'), gewähltes
-//     Speicher-Backend + Limit. Der eudi_hash ist das Bearer-Geheimnis des
-//     Kontos; er bleibt lokal (Mode 0600 über das Daten-Verzeichnis).
+//     Konto-Geheimnis (662 — der E2E-Schlüssel-Seed aus dem Kopplungs-Anker,
+//     daraus rechnet der Byte-Empfang Bearer-Token + AES-Schlüssel), eigene
+//     Aregoland-ID, Geräte-Name, Wolke-Modus ('storage'), gewähltes
+//     Speicher-Backend + Limit. Das Konto-Geheimnis sieht der Server nie; es
+//     bleibt lokal (Mode 0600 über das Daten-Verzeichnis).
 //  2. objects  — der Index der hier gehaltenen Nest-Objekte (Schlüssel, Bereich,
 //     Größe, Inhalts-Fingerabdruck). Dient der Auslastungs-Rechnung fürs
 //     Speicher-Limit und ist die Grundlage fürs dopplungsfreie Annehmen
@@ -23,8 +25,8 @@ export function openNestStore(dataDir) {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.pragma('busy_timeout = 5000'); // zwei Prozesse auf nest.db (Pairing + Dienst) nicht hart abwerfen
-  // nest.db enthält den eudi_hash (Bearer-Geheimnis des Kontos) — wie identity.json
-  // nur für den Besitzer lesbar.
+  // nest.db enthält das Konto-Geheimnis (E2E-Schlüssel-Seed, 662) — wie
+  // identity.json nur für den Besitzer lesbar.
   try { chmodSync(path, 0o600); } catch {}
 
   db.exec(`
@@ -66,14 +68,18 @@ export function openNestStore(dataDir) {
       if (!this.isPaired()) return null;
       return {
         eudiHash: this.get('eudi_hash'),
+        // 662: null bei Bestands-Kopplung vor dem Konto-Geheimnis — dann bleibt
+        // der Byte-Empfang aus, bis einmal neu gekoppelt wurde.
+        accountSecret: this.get('account_secret') || null,
         deviceId: this.get('device_id'),
         deviceName: this.get('device_name') ?? '',
         cloudDeviceMode: this.get('cloud_device_mode') ?? 'storage',
         linkedAt: this.get('linked_at') ?? '',
       };
     },
-    saveAccount({ eudiHash, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
+    saveAccount({ eudiHash, accountSecret, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
       this.set('eudi_hash', eudiHash);
+      this.set('account_secret', accountSecret ?? '');
       this.set('device_id', deviceId);
       this.set('device_name', deviceName ?? '');
       this.set('cloud_device_mode', cloudDeviceMode ?? 'storage');

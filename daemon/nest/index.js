@@ -101,10 +101,17 @@ async function main() {
   if (cfg.pairInteractive) {
     const identity = await loadOrCreateIdentity(cfg.dataDir);
     const store = openNestStore(cfg.dataDir);
-    if (store.loadAccount()) {
+    const existing = store.loadAccount();
+    if (existing?.accountSecret) {
       log('[nest] Schon gekoppelt — nichts zu tun.');
       store.close();
       return;
+    }
+    if (existing) {
+      // Bestands-Kopplung ohne Konto-Geheimnis (662): der Byte-Empfang braucht
+      // das Geheimnis aus dem Kopplungs-Anker — darum HIER neu koppeln lassen,
+      // statt in die Sackgasse „schon gekoppelt" zu laufen.
+      log('[nest] Gekoppelt, aber ohne Konto-Geheimnis (alte Kopplung) — Kopplung wird erneuert.');
     }
     const account = await runNestPairing({ cfg, identity, store, log });
     store.close();
@@ -191,9 +198,9 @@ async function main() {
   // Fingerabdruck geprüft und via `nestStorage.accept(hash, area, buffer)`
   // inhalts-adressiert abgelegt. Ohne bereites Speicher-Backend bleibt der
   // Empfang aus (das Gerät bleibt gekoppelt + erreichbar).
-  const byteServer = startByteServer({ cfg, nestStorage, eudiHash: account.eudiHash, store, account, log });
+  const byteServer = startByteServer({ cfg, nestStorage, accountSecret: account.accountSecret, store, account, log });
   if (!byteServer.server) {
-    log('[nest] Bereit (Byte-Empfang aus — Port 0 oder Speicher nicht bereit).');
+    log('[nest] Bereit (Byte-Empfang aus — Port 0, Speicher nicht bereit oder Konto-Geheimnis fehlt).');
   }
 
   // Always-on: das Gerät ist ein immer-an Speicher-Gerät. Hält der Byte-Server

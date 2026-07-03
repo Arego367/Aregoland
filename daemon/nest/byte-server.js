@@ -6,12 +6,13 @@
 // kein Fremd-Baustein (reines Node-`http`). Der Server hilft anderswo nur beim
 // Sich-Finden; hier fließen die Bytes Gerät→Gerät.
 //
-// Auth: Bearer-Token, das BEIDE Seiten aus dem EUDI-Hash ableiten — nur Konto-Geräte
-// kennen es. Der Body ist E2E mit dem ebenfalls abgeleiteten AES-GCM-Schlüssel
-// verschlüsselt; das Gerät entschlüsselt mit demselben Material (es ist der Besitzer-
-// Knoten, kein fremder Server), prüft den Klartext-Fingerabdruck gegen den
-// angekündigten und legt die Bytes via `nestStorage.accept` ab (dopplungsfrei,
-// inhalts-adressiert, Limit-geprüft).
+// Auth: Bearer-Token, das BEIDE Seiten aus dem Konto-Geheimnis ableiten (662,
+// verteilt über den E2E-Kopplungs-Anker) — nur Konto-Geräte kennen es, der Server
+// kann es nicht nachrechnen. Der Body ist E2E mit dem ebenfalls abgeleiteten
+// AES-GCM-Schlüssel verschlüsselt; das Gerät entschlüsselt mit demselben Material
+// (es ist der Besitzer-Knoten, kein fremder Server), prüft den Klartext-
+// Fingerabdruck gegen den angekündigten und legt die Bytes via `nestStorage.accept`
+// ab (dopplungsfrei, inhalts-adressiert, Limit-geprüft).
 //
 //   PUT /nest/object
 //     Authorization: Bearer <authToken>
@@ -59,17 +60,18 @@ function sendJson(res, status, obj) {
 
 /**
  * Startet den Byte-Empfangs-Server. `nestStorage` ist die Speicher-Schicht
- * (nest-storage.js), `eudiHash` der Konto-Anker dieses Geräts, `store` der
- * lokale Konto-Store (Name + Limit persistieren), `account` die Konto-Bindung
- * (Geräte-ID + Default-Name). Gibt einen `{ server, close() }`-Handle zurück.
- * Bei bytePort=0 läuft nichts (aus).
+ * (nest-storage.js), `accountSecret` das Konto-Geheimnis aus der Kopplung (662 —
+ * der E2E-Schlüssel-Seed), `store` der lokale Konto-Store (Name + Limit
+ * persistieren), `account` die Konto-Bindung (Geräte-ID + Default-Name). Gibt
+ * einen `{ server, close() }`-Handle zurück. Bei bytePort=0 oder fehlendem
+ * Konto-Geheimnis (Bestands-Kopplung vor 662 — neu koppeln) läuft nichts (aus).
  *
  * Neben dem Byte-Empfang (`PUT /nest/object`) bietet der Server die
  * App-Einstellungen des Nests (588b): `GET/PUT /nest/settings` setzen Geräte-Name
  * und Speicher-Limit aus der App über DENSELBEN gekoppelten Kanal (Bearer-Token
- * aus dem EUDI-Hash, verschlüsselter Body) — nicht mehr beim Install.
+ * aus dem Konto-Geheimnis, verschlüsselter Body) — nicht mehr beim Install.
  */
-export function startByteServer({ cfg, nestStorage, eudiHash, store, account, log = () => {} }) {
+export function startByteServer({ cfg, nestStorage, accountSecret, store, account, log = () => {} }) {
   if (!cfg.bytePort) {
     log('[nest-byte] HTTP-Endpunkt aus (NEST_BYTE_PORT=0).');
     return { server: null, close() {} };
@@ -78,8 +80,12 @@ export function startByteServer({ cfg, nestStorage, eudiHash, store, account, lo
     log('[nest-byte] Speicher-Backend nicht bereit — Byte-Empfang nicht gestartet.');
     return { server: null, close() {} };
   }
+  if (!accountSecret) {
+    log('[nest-byte] Kein Konto-Geheimnis (Kopplung vor 662) — Byte-Empfang aus. Bitte einmal neu koppeln: aregoland-nest-pair');
+    return { server: null, close() {} };
+  }
 
-  const { key, authToken } = deriveNestByteMaterial(eudiHash);
+  const { key, authToken } = deriveNestByteMaterial(accountSecret);
 
   /** Aktueller Einstellungs-Stand für die App (GET + Antwort auf PUT). */
   async function settingsState() {
@@ -103,7 +109,7 @@ export function startByteServer({ cfg, nestStorage, eudiHash, store, account, lo
         return;
       }
 
-      // Auth: Bearer-Token aus dem EUDI-Hash (nur Konto-Geräte) — für alle
+      // Auth: Bearer-Token aus dem Konto-Geheimnis (nur Konto-Geräte) — für alle
       // Routen außer dem reinen Health-Probe.
       const auth = req.headers['authorization'] || '';
       const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';

@@ -299,7 +299,9 @@ export async function sealInfoWithCode(code, text) {
 /**
  * Entschlüsselt den Nest-Kopplungs-Anker (Version 2): gibt eudi_hash UND den
  * erwarteten Bestätigungs-Code (code_a) zurück, plus optional den Namen des
- * koppelnden Geräts. Wirft bei kaputtem/fremdem Anker.
+ * koppelnden Geräts und das Konto-Geheimnis (662, additives Feld — ältere Apps
+ * schicken es noch nicht, dann null; ohne Geheimnis bleibt der Byte-Empfang aus,
+ * bis einmal neu gekoppelt wurde). Wirft bei kaputtem/fremdem Anker.
  */
 export async function decryptNestPairAnchor(myPrivateKeyJwk, myDeviceId, sealed) {
   if (typeof sealed !== 'string' || !sealed.startsWith(NAME_PREFIX_PW1)) {
@@ -324,12 +326,13 @@ export async function decryptNestPairAnchor(myPrivateKeyJwk, myDeviceId, sealed)
     eudiHash: obj.eudi_hash,
     codeA: String(obj.code_a),
     scannerName: typeof obj.name === 'string' ? obj.name : null,
+    accountSecret: typeof obj.account_secret === 'string' && obj.account_secret.trim() ? obj.account_secret : null,
   };
 }
 
 // ── Test-Helfer: Nest-Anker-Sender (spiegelt sendNestPairAnchor der App) ───────
 // NUR für den Round-Trip-Test (Node). Der Knoten entschlüsselt nur.
-export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientPublicKeyJwk, eudiHash, codeA, name) {
+export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientPublicKeyJwk, eudiHash, codeA, name, accountSecret) {
   const { kty, crv, x, y } = recipientPublicKeyJwk ?? {};
   if (kty !== 'EC' || crv !== 'P-256' || !x || !y) throw new Error('account_crypto_recipient_key_not_p256');
   const recipientPub = await subtle.importKey('jwk', { kty, crv, x, y, ext: true }, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
@@ -337,7 +340,10 @@ export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientP
   const sharedBits = await subtle.deriveBits({ name: 'ECDH', public: recipientPub }, ephemeral.privateKey, 256);
   const aesKey = await deriveAesKey(sharedBits, recipientDeviceId);
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(PWC_IV_BYTES));
-  const plaintext = new TextEncoder().encode(JSON.stringify({ v: NEST_ANCHOR_VERSION, eudi_hash: eudiHash, code_a: codeA, name: name ?? null }));
+  const plaintext = new TextEncoder().encode(JSON.stringify({
+    v: NEST_ANCHOR_VERSION, eudi_hash: eudiHash, code_a: codeA,
+    account_secret: accountSecret ?? null, name: name ?? null,
+  }));
   const ciphertext = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext));
   const ephemeralPubRaw = new Uint8Array(await subtle.exportKey('raw', ephemeral.publicKey));
   const out = new Uint8Array(PWC_HEADER_LEN + ciphertext.length);

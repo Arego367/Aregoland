@@ -99,12 +99,20 @@ async function main() {
   console.log('  ok  Falscher Code S wird abgewiesen');
 
   const codeA = 'K7P2QX';
-  const sealed2 = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon');
+  const accountSecret = 'test-konto-geheimnis-662';
+  const sealed2 = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon', accountSecret);
   const rec2 = await decryptNestPairAnchor(privateKeyJwk, deviceId, sealed2);
   assert.strictEqual(rec2.eudiHash, eudiHash, 'eudi_hash (v2) wiederhergestellt');
   assert.strictEqual(rec2.codeA, codeA, 'code_a wiederhergestellt');
   assert.strictEqual(rec2.scannerName, 'Telefon', 'scannerName wiederhergestellt');
-  console.log('  ok  Nest-Anker-Round-Trip (v2): eudi_hash + code_a wiederhergestellt');
+  assert.strictEqual(rec2.accountSecret, accountSecret, 'account_secret (662) wiederhergestellt');
+  console.log('  ok  Nest-Anker-Round-Trip (v2): eudi_hash + code_a + account_secret wiederhergestellt');
+
+  // Anker OHNE account_secret (ältere App) bleibt gültig — accountSecret ist null.
+  const sealedOld = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon');
+  const recOld = await decryptNestPairAnchor(privateKeyJwk, deviceId, sealedOld);
+  assert.strictEqual(recOld.accountSecret, null, 'Anker ohne account_secret → null (kein Fehler)');
+  console.log('  ok  Alt-Anker ohne account_secret bleibt koppelbar (accountSecret=null)');
 
   // (5) v1-Anker (ohne code_a) darf NICHT als Nest-Anker durchgehen.
   await assert.rejects(

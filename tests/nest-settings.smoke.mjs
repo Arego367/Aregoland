@@ -1,7 +1,8 @@
 // Smoke: Nest-App-Einstellungen über den gekoppelten Kanal (Aufgabe 588b).
-// Prüft GET/PUT /nest/settings (Bearer-Auth aus dem EUDI-Hash, verschlüsselter
-// Body), das Setzen von Geräte-Name + Speicher-Limit zur Laufzeit, und den
-// Default „kein Limit = freier Platz der Platte" (setLimit/quotaStatus).
+// Prüft GET/PUT /nest/settings (Bearer-Auth aus dem Konto-Geheimnis, 662,
+// verschlüsselter Body), das Setzen von Geräte-Name + Speicher-Limit zur
+// Laufzeit, und den Default „kein Limit = freier Platz der Platte"
+// (setLimit/quotaStatus). Ohne Konto-Geheimnis startet der Server nicht.
 
 import assert from 'node:assert';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { startByteServer } from '../daemon/nest/byte-server.js';
 import { deriveNestByteMaterial } from '../daemon/nest/nest-byte-crypto.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-settings-'));
-const EUDI = 'eudi-test-anchor-588b';
+const SECRET = 'account-secret-test-588b';
 
 /** Verschlüsselt ein JSON-Patch wie der Web-Crypto-Client: iv(12)||ct||tag(16). */
 function sealBody(key, obj) {
@@ -44,15 +45,20 @@ async function main() {
   console.log('  ok  Laufzeit-Limit + Disk-Default');
 
   // ── 2. HTTP GET/PUT /nest/settings ─────────────────────────────────────────
-  const account = { eudiHash: EUDI, deviceId: 'AC-1234-5678-9ABC-DEF0-1234-5678', deviceName: 'Nest (testhost)' };
+  const account = { eudiHash: 'eudi-test-anchor-588b', deviceId: 'AC-1234-5678-9ABC-DEF0-1234-5678', deviceName: 'Nest (testhost)' };
   const cfg = { bytePort: 0, byteHost: '127.0.0.1', byteMaxBytes: 1024 };
   // Auf einem freien Port lauschen: bytePort=0 schaltet den Server aus → echten Port wählen.
   cfg.bytePort = 18765;
-  const handle = startByteServer({ cfg, nestStorage: nest, eudiHash: EUDI, store, account, log: () => {} });
+
+  // Ohne Konto-Geheimnis (Bestands-Kopplung vor 662) bleibt der Server aus.
+  const noSecret = startByteServer({ cfg, nestStorage: nest, accountSecret: null, store, account, log: () => {} });
+  assert.strictEqual(noSecret.server, null, 'ohne Konto-Geheimnis kein Server');
+
+  const handle = startByteServer({ cfg, nestStorage: nest, accountSecret: SECRET, store, account, log: () => {} });
   assert.ok(handle.server, 'Server gestartet');
   await new Promise((r) => setTimeout(r, 150));
 
-  const { key, authToken } = deriveNestByteMaterial(EUDI);
+  const { key, authToken } = deriveNestByteMaterial(SECRET);
   const base = `http://127.0.0.1:${cfg.bytePort}`;
   const authH = { Authorization: `Bearer ${authToken}` };
 

@@ -6,14 +6,20 @@
  *  - `channelId` — leitet die Paar-Raum-IDs der zweiten Mesh-Instanz ab (eigener
  *    HKDF-Info, damit die Räume sich NICHT mit den Geräte-Sync-Räumen überlappen).
  *  - `key` — AES-GCM-256 zum E2E-Verschlüsseln der Byte-Stücke + Steuer-Nachrichten.
- *  - `authToken` — ein aus dem EUDI-Hash abgeleitetes Bearer-Geheimnis, mit dem ein
- *    eigenes Gerät sich beim immer-an Nest-Speicher-Gerät (Daemon, 577c) als
- *    KONTO-Gerät ausweist, ohne den EUDI-Hash selbst preiszugeben. Der Daemon hält
- *    denselben EUDI-Hash und rechnet denselben Token nach (`daemon/nest/nest-byte-crypto.js`).
+ *  - `authToken` — ein Bearer-Geheimnis, mit dem ein eigenes Gerät sich beim
+ *    immer-an Nest-Speicher-Gerät (Daemon, 577c) als KONTO-Gerät ausweist. Der
+ *    Daemon hält dasselbe Konto-Geheimnis (aus der Nest-Kopplung) und rechnet
+ *    denselben Token nach (`daemon/nest/nest-byte-crypto.js`).
  *
- * Alles wird via HKDF aus dem EUDI-Hash abgeleitet — kein Server-Schlüsselaustausch,
- * alle eigenen Geräte landen deterministisch auf demselben Material. Der EUDI-Hash
- * erscheint nie auf der Wire (eiserne Regel: der Server berührt nichts Lesbares).
+ * 662: Zwei getrennte HKDF-Eingänge (wie `device-sync.ts` deriveSyncMaterial).
+ * Die `channelId` (reiner Treffpunkt, server-sichtbar beim Signaling) kommt aus dem
+ * eudi_hash — so finden sich die Geräte eines Kontos. `key` und `authToken` kommen
+ * AUSSCHLIESSLICH aus dem Konto-Geheimnis (`account-secret.ts`), das der Server nie
+ * sieht — der eudi_hash ist der öffentliche Server-Anker und taugt nicht als
+ * Schlüssel-Seed (der Server könnte sonst Schlüssel + Bearer-Token nachrechnen).
+ * Ans Nest-Speicher-Gerät kommt das Geheimnis über den E2E-Kopplungs-Anker
+ * (`nest-pairing.ts`); Bestands-Nester ohne Geheimnis müssen einmal neu gekoppelt
+ * werden.
  */
 
 const HKDF_SALT_CHANNEL = "aregoland-nest-byte-channel";
@@ -47,23 +53,29 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-/** Leitet channelId + AES-GCM-Schlüssel + Daemon-Auth-Token aus dem EUDI-Hash ab. */
-export async function deriveNestByteMaterial(eudiHash: string): Promise<NestByteMaterial> {
+/**
+ * Leitet das Byte-Transport-Material ab: channelId (Treffpunkt) aus dem eudi_hash,
+ * AES-GCM-Schlüssel + Daemon-Auth-Token aus dem Konto-Geheimnis (662).
+ */
+export async function deriveNestByteMaterial(eudiHash: string, accountSecret: string): Promise<NestByteMaterial> {
   const enc = new TextEncoder();
-  const baseKey = await crypto.subtle.importKey(
+  const channelBase = await crypto.subtle.importKey(
     "raw", enc.encode(eudiHash), "HKDF", false, ["deriveBits"],
   );
   const channelBits = await crypto.subtle.deriveBits(
     { name: "HKDF", hash: "SHA-256", salt: enc.encode(HKDF_SALT_CHANNEL), info: enc.encode(HKDF_INFO) },
-    baseKey, 256,
+    channelBase, 256,
+  );
+  const secretBase = await crypto.subtle.importKey(
+    "raw", enc.encode(accountSecret), "HKDF", false, ["deriveBits"],
   );
   const keyBits = await crypto.subtle.deriveBits(
     { name: "HKDF", hash: "SHA-256", salt: enc.encode(HKDF_SALT_KEY), info: enc.encode(HKDF_INFO) },
-    baseKey, 256,
+    secretBase, 256,
   );
   const authBits = await crypto.subtle.deriveBits(
     { name: "HKDF", hash: "SHA-256", salt: enc.encode(HKDF_SALT_AUTH), info: enc.encode(HKDF_INFO) },
-    baseKey, 256,
+    secretBase, 256,
   );
   const channelId = base64UrlNoPad(new Uint8Array(channelBits)).slice(0, 32);
   const key = await crypto.subtle.importKey("raw", keyBits, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
