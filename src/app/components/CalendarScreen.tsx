@@ -2470,30 +2470,33 @@ export default function CalendarScreen({
           #35: `flex-wrap` — auf schmalen Handys rutscht die Navigations-Gruppe
           (Heute + Pfeile + Datum) als Ganzes in eine zweite Zeile statt rechts
           abgeschnitten zu werden. */}
-      {/* Fast-eckige, flache Tab-Pillen — sichtbare Pille flach (`px-1.5 py-0.5 text-xs`,
-          `rounded-sm` = ~2px statt runder Umrundung), aber der Knopf bleibt `min-h-[44px]`
-          (transparenter Rand ober-/unterhalb) → Touch-Ziel EAA-konform, ohne Ballon-Höhe.
-          Kein `justify-between` mehr: Tabs + Heute + Nav sitzen als EIN eng gepackter Block
-          links (gap-0.5), damit sie auch auf dem kleinsten Handy in EINE Zeile passen und
-          kein leerer Raum in der Mitte klafft. Auf sehr schmalen Handys bricht die Zeile
-          per `flex-wrap` sauber um, statt rechts abgeschnitten zu werden. */}
-      <div className="px-1 pt-2 pb-2 flex flex-wrap items-center gap-0.5 bg-gray-900">
-        {/* Tab-Pillen-Gruppe (links, bleibt intern eng) */}
-        <div className="flex items-center gap-0.5">
-        {/* Monat tab */}
+      {/* Nach Funktion gruppiert (653f): links EIN verbundener Segment-Umschalter
+          (Ansicht wählen), rechts die Datums-Steuerung — per `justify-between`
+          an die beiden Ränder gebunden. Segmente sind flach/eckig mit nur
+          dezenter Außen-Rundung (`rounded-md`), min-h-[44px] hält das Touch-Ziel
+          EAA-konform. Auf sehr schmalen Handys bricht die Zeile per `flex-wrap`
+          sauber um, statt rechts abgeschnitten zu werden. */}
+      <div className="px-1 pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-gray-900">
+        {/* Segment-Umschalter (links): Monat / Tage / Alltag als EIN verbundener
+            Block — geteilte Umrandung + dünne Trenner (`divide-x`), aktives Segment
+            per `bg-accent` hervorgehoben. Genau eine Ansicht aktiv. Dezente
+            Außen-Rundung (`rounded-md`), Enden per `rounded-s/e-md`; kein
+            `overflow-hidden`, damit das Tage-Einstellungs-Menü ausklappen kann. */}
+        <div className="inline-flex items-stretch rounded-md border border-line divide-x divide-line">
+        {/* Monat — erstes Segment (linke Ecken gerundet) */}
         <button
           type="button"
           onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           aria-pressed={view === "month"}
-          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className={`relative inline-flex items-center justify-center min-h-[44px] px-1.5 rounded-s-md text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${view === "month" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
         >
-          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap transition-colors ${view === "month" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
-            {t('calendar.month')}
-          </span>
+          {t('calendar.month')}
         </button>
 
-        {/* Tage tab — double-tap: first tap switches view, second tap opens settings */}
-        <div className="relative">
+        {/* Tage — Doppel-Tipp: erster Tipp wechselt Ansicht, zweiter öffnet Einstellungen.
+            Mittleres Segment (keine Ecken-Rundung). `flex`, damit der Knopf die volle
+            Segment-Höhe füllt und der Trenner durchgeht. */}
+        <div className="relative flex">
           <button
             type="button"
             aria-pressed={view === "days"}
@@ -2505,12 +2508,10 @@ export default function CalendarScreen({
                 setShowDaysTabMenu(!showDaysTabMenu);
               }
             }}
-            className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className={`relative inline-flex items-center justify-center gap-1 min-h-[44px] px-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${view === "days" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
           >
-            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap transition-colors ${view === "days" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
-              {t('calendar.days')}
-              {view === "days" && <Settings size={12} aria-hidden="true" />}
-            </span>
+            {t('calendar.days')}
+            {view === "days" && <Settings size={12} aria-hidden="true" />}
           </button>
 
           {/* Settings dropdown (day count + weekday picker) */}
@@ -2638,23 +2639,21 @@ export default function CalendarScreen({
           )}
         </div>
 
-        {/* Alltag tab — drei-Sektionen-Ansicht (1110) */}
+        {/* Alltag — letztes Segment (rechte Ecken gerundet) */}
         <button
           type="button"
           aria-pressed={view === "alltag"}
           onClick={() => { setView("alltag"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className={`relative inline-flex items-center justify-center min-h-[44px] px-1.5 rounded-e-md text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${view === "alltag" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
         >
-          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap transition-colors ${view === "alltag" ? "bg-accent text-accent-fg" : "border border-line text-fg hover:bg-fg/10"}`}>
-            {t('calendar.alltag')}
-          </span>
+          {t('calendar.alltag')}
         </button>
         </div>
 
-        {/* Navigations-Gruppe — sitzt direkt neben den Tabs (kein Abstand-Loch). „Heute"
-            ist jetzt eine Pille im GLEICHEN Stil wie die Tab-Pillen (Umrandung, Höhe,
-            Typo) — 648. Datum in gleicher Typo; Pfeile flach ohne Ballon (NAV_ARROW_CLS).
-            Springt im aktiven Tab auf heute (Ticket #35, 648). */}
+        {/* Datums-Steuerung (rechts) — per `justify-between` am äußeren Container an den
+            rechten Rand gebunden, optisch getrennt vom Ansicht-Umschalter links. „Heute"
+            ist eine flache Pille (Umrandung, Höhe, Typo wie die Segmente); Datum in gleicher
+            Typo; Pfeile flach ohne Ballon (NAV_ARROW_CLS). Springt im aktiven Tab auf heute. */}
         <div className="flex items-center gap-0.5">
         <button
           type="button"
