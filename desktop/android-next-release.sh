@@ -77,8 +77,10 @@ OLD_CODE="$(jq -r '.bundle.android.versionCode' "${ANDROID_CONF}")"
 NEW_CODE=$(( OLD_CODE + 1 ))
 log "versionCode: ${OLD_CODE} → ${NEW_CODE}"
 
+NEW_VERSION="0.0.${NEXT}"
+
 if ${DRY_RUN}; then
-  log "--dry-run: würde versionCode=${NEW_CODE} committen und Tag ${NEW_TAG} pushen. Keine Änderung."
+  log "--dry-run: würde versionCode=${NEW_CODE} + Web-Version ${NEW_VERSION} committen und Tag ${NEW_TAG} pushen. Keine Änderung."
   exit 0
 fi
 
@@ -86,8 +88,27 @@ fi
 TMP="$(mktemp)"
 jq --argjson vc "${NEW_CODE}" '.bundle.android.versionCode = $vc' "${ANDROID_CONF}" > "${TMP}" \
   && mv "${TMP}" "${ANDROID_CONF}"
-git add "${ANDROID_CONF}"
-git commit -m "chore(android): Release ${NEW_TAG} (versionCode ${NEW_CODE})"
+
+# 5b) Sichtbare Version im selben Commit mitziehen: __APP_VERSION__ (Anzeige
+#     „App-Version" im Diagnose-/Über-Bereich) liest vite aus package.json,
+#     der Desktop-Build den `version`-Wert aus tauri.conf.json. Bleiben die
+#     stehen, zeigt das Web-Bundle ewig eine alte Nummer, während die
+#     Android-Hülle die Tag-Version trägt — alle teilen sich dieselbe Nummer.
+node -e '
+  const fs = require("fs");
+  const v = process.argv[1];
+  const files = ["package.json", "package-lock.json", "desktop/src-tauri/tauri.conf.json"];
+  for (const f of files) {
+    const j = JSON.parse(fs.readFileSync(f, "utf8"));
+    j.version = v;
+    if (j.packages && j.packages[""]) j.packages[""].version = v;
+    fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+  }
+' "${NEW_VERSION}"
+log "Sichtbare Version (package.json + tauri.conf.json): → ${NEW_VERSION}"
+
+git add "${ANDROID_CONF}" package.json package-lock.json "${TAURI_DIR}/tauri.conf.json"
+git commit -m "chore(android): Release ${NEW_TAG} (versionCode ${NEW_CODE}, Web-Version ${NEW_VERSION})"
 log "Bump-Commit erstellt — push nach origin/${BRANCH} …"
 git push origin "${BRANCH}"
 
