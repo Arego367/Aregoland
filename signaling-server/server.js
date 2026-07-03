@@ -85,6 +85,7 @@
  */
 
 import { createServer } from 'http';
+import { request as httpsRequest } from 'https';
 import { WebSocketServer } from 'ws';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
@@ -3570,6 +3571,18 @@ const supportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 // deckt eine Schule hinter einer NAT-IP (viele Geräte, ~alle 25 s ein Poll) ab.
 const supportPollIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
+// 651c — Bremse für den Anhang-Stream (/support/attachment + /support/finalize). Eine
+// Sendung mit 20 Anhängen sind allein 21 Aufrufe; darum deutlich großzügiger als die
+// Nachrichten-Bremse: 120/60 s pro IP (deckt mehrere Sendungen mit vielen Anhängen und
+// eine NAT-Schule ab), gedeckelt gegen Dauer-Upload.
+const supportAttachIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+// 651c — Grenzen für den Stream-Upload: pro Anhang bis 1 GB (Fotos + Videos), bis 20
+// Anhänge pro Anliegen. Muss zu Forgejo (app.ini [attachment] MAX_SIZE=1024/MAX_FILES=20),
+// zur nginx-Grenze (client_max_body_size auf /support) und zum Client (SUPPORT_MAX_*
+// in SupportChatTab.tsx) passen.
+const SUPPORT_MAX_ATTACHMENT_BYTES = 1024 * 1024 * 1024;
+const SUPPORT_MAX_ATTACHMENTS = 20;
+
 // Rate-Limiting für URL-Antrag (1178a): max 10 Anträge pro Tag pro Arego-ID
 const urlRequestRateLimit = new Map(); // deviceId → [timestamp, ...]
 
@@ -4750,6 +4763,163 @@ async function resolveLabelIds(names, headers, repoUrl) {
 function sanitizeFilename(name) {
   const base = String(name).split(/[\\/]/).pop() || 'screenshot.png';
   return base.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'screenshot.png';
+}
+
+// 651c — Support-Token prüfen: das beim Anlegen erzeugte Antwort-Token (566b) gegen
+// den gespeicherten sha256-Hash abgleichen (zeitkonstant). Gate für den Stream-
+// Upload /support/attachment und den Abschluss /support/finalize, damit der anonyme
+// Endpunkt nicht als fremder Datei-Ablage-Dienst missbraucht werden kann: nur wer
+// das Token seines eigenen Tickets hat, darf Anhänge hochladen.
+function supportTokenMatches(issueNumber, token) {
+  if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !token) return false;
+  try {
+    const rows = db.exec(`SELECT token_hash FROM support_reply_tokens WHERE issue_number = ?`, [issueNumber]);
+    if (!rows.length || !rows[0].values.length) return false;
+    const storedHash = String(rows[0].values[0][0]);
+    const givenHash = nodeCreateHash('sha256').update(token).digest('hex');
+    const a = Buffer.from(givenHash, 'hex');
+    const b = Buffer.from(storedHash, 'hex');
+    return a.length === b.length && timingSafeEqual(a, b);
+  } catch { return false; }
+}
+
+// 651c — AL-ID aus dem anonymen Body streng prüfen (AL-… / AL-H-…, Crockford-Base32),
+// damit nichts Fremdes als Markdown/HTML in die Issue gelangt. Passt es nicht, null
+// (Anliegen geht ohne AL-ID raus, kein Hard-Fail).
+function sanitizeSupportAlId(alId) {
+  return typeof alId === 'string' && /^AL-(H-)?[0-9A-Z]{1,32}$/.test(alId.trim()) ? alId.trim() : null;
+}
+
+// 651c — schlanker anonymer Footer der Support-Nachricht. SUPPORT_USER_MARKER
+// kennzeichnet sie als Nutzer-Beitrag (566b), damit /support/replies sie von
+// Team-Antworten trennt; die AL-ID ist ein maschinen-lesbarer Marker für die KZ-
+// Zuweisung (625). Geteilt von /support und /support/finalize.
+function buildSupportFooter({ version, platform, locale, alId }) {
+  const parts = [];
+  if (version) parts.push(`Version ${version}`);
+  if (platform) parts.push(platform);
+  if (locale) parts.push(locale);
+  const alIdMarker = alId ? `\n<!-- al-id:${alId} -->` : '';
+  return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}\n${SUPPORT_USER_MARKER}${alIdMarker}`;
+}
+
+// 651c — EINE Support-Datei live zu Forgejo durchreichen (streamen), OHNE sie komplett
+// in den Speicher zu laden. Der Client-Body (die rohe Datei) fließt Chunk für Chunk in
+// einen multipart/form-data-Strom zum Forgejo-Asset-Endpunkt. Nur ein kleines Fenster
+// pro Chunk liegt je im RAM — so bleibt der Server bei 1-GB-Videos × bis zu 20 Anhängen
+// klein ('Server bleibt klein', eiserne Regel). Ersetzt den früheren Weg, bei dem alle
+// base64-Anhänge in EINEM /support-Body gepuffert wurden. Backpressure: bei vollem
+// Forgejo-Socket den Client-Strom pausieren, bei 'drain' fortsetzen. Größe wird beim
+// Durchreichen hart gedeckelt (maxBytes), unabhängig vom deklarierten Content-Length.
+function streamSupportAssetToForgejo({ issueNumber, filename, contentType, req, maxBytes }) {
+  return new Promise((resolve) => {
+    const boundary = '----aregoland' + nodeRandomBytes(16).toString('hex');
+    const safeName = sanitizeFilename(filename);
+    // Nur Bild/Video zulassen; alles andere sicher auf octet-stream (kein beliebiger
+    // MIME aus dem anonymen Body in die Forgejo-Verarbeitung).
+    const rawCt = typeof contentType === 'string' ? contentType : '';
+    const ct = rawCt.startsWith('image/') || rawCt.startsWith('video/') ? rawCt : 'application/octet-stream';
+    const preamble = Buffer.from(
+      `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="attachment"; filename="${safeName}"\r\n` +
+        `Content-Type: ${ct}\r\n\r\n`,
+      'utf8',
+    );
+    const epilogue = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
+
+    const url = new URL(
+      `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}/issues/${issueNumber}/assets?name=${encodeURIComponent(safeName)}`,
+    );
+    const headers = {
+      Authorization: `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+      Accept: 'application/json',
+      'Content-Type': `multipart/form-data; boundary=${boundary}`,
+    };
+    // Content-Length setzen, wenn der Client die Dateigröße mitschickt (Browser-File-
+    // Upload tut das) — verlässlicher als chunked für Forgejos Multipart-Leser. Fehlt
+    // sie, nutzt Node automatisch chunked.
+    const declaredLen = Number(req.headers['content-length'] || 0);
+    if (declaredLen > 0 && declaredLen <= maxBytes) {
+      headers['Content-Length'] = String(preamble.length + declaredLen + epilogue.length);
+    }
+
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+
+    const fReq = httpsRequest(
+      { method: 'POST', hostname: url.hostname, port: url.port || 443, path: url.pathname + url.search, headers },
+      (fRes) => {
+        const chunks = [];
+        let len = 0;
+        fRes.on('data', (c) => { if (len < 8192) { chunks.push(c); len += c.length; } });
+        fRes.on('end', () => {
+          const body = Buffer.concat(chunks).toString('utf8');
+          if (fRes.statusCode >= 200 && fRes.statusCode < 300) {
+            try {
+              const asset = JSON.parse(body);
+              done({ ok: true, browser_download_url: asset.browser_download_url });
+            } catch { done({ ok: false, status: 502, error: 'bad_asset_json' }); }
+          } else {
+            done({ ok: false, status: fRes.statusCode || 502, error: body.slice(0, 200) });
+          }
+        });
+      },
+    );
+    fReq.on('error', (e) => done({ ok: false, status: 502, error: String(e?.message || e) }));
+    // Inaktivitäts-Timeout gegen ein hängendes Forgejo (Socket akzeptiert, antwortet aber
+    // nie): der Timer setzt sich bei aktivem Upload immer zurück, greift also nur bei
+    // echtem Stillstand — sonst würde der Handler-`await` unbegrenzt hängen und Sockets
+    // lecken. 120 s Stillstand reicht; ein langsamer Body wird vorher schon von nginx
+    // (client_body_timeout) gedeckelt.
+    fReq.setTimeout(120_000, () => {
+      if (settled) return;
+      try { fReq.destroy(); } catch {}
+      done({ ok: false, status: 504, error: 'forgejo_timeout' });
+    });
+
+    fReq.write(preamble);
+
+    let total = 0;
+    let aborted = false;
+    let requestEnded = false;
+    req.on('data', (chunk) => {
+      if (aborted) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        aborted = true;
+        try { req.destroy(); } catch {}
+        try { fReq.destroy(new Error('too_large')); } catch {}
+        done({ ok: false, status: 413, error: 'too_large' });
+        return;
+      }
+      if (!fReq.write(chunk)) {
+        req.pause();
+        fReq.once('drain', () => { if (!aborted) req.resume(); });
+      }
+    });
+    req.on('end', () => {
+      if (aborted) return;
+      requestEnded = true;
+      fReq.end(epilogue);
+    });
+    req.on('error', (e) => {
+      if (aborted) return;
+      aborted = true;
+      try { fReq.destroy(); } catch {}
+      done({ ok: false, status: 400, error: String(e?.message || e) });
+    });
+    // Vorzeitiger Verbindungsabbruch (Client weg, bevor der Body fertig war): den Forgejo-
+    // Request SOFORT schließen, statt auf dessen fernes Timeout zu warten (sonst leckt bei
+    // wackligem Mobilfunk pro Abbruch ein offener Forgejo-Socket + eine pending Promise).
+    // 'close' feuert auch normal nach 'end' — dann ist requestEnded/settled gesetzt und wir
+    // fassen nichts an, damit eine gerade laufende Forgejo-Antwort nicht abgewürgt wird.
+    req.on('close', () => {
+      if (requestEnded || settled || aborted) return;
+      aborted = true;
+      try { fReq.destroy(new Error('client_aborted')); } catch {}
+      done({ ok: false, status: 499, error: 'client_aborted' });
+    });
+  });
 }
 
 // Vergleicht zwei ECDSA-JWK-Public-Keys auf strikte Gleichheit der relevanten Felder.
@@ -10653,14 +10823,14 @@ const server = createServer(async (req, res) => {
       ipHits.push(nowIp);
       supportIpRateLimit.set(clientIp, ipHits);
 
-      // 651a: Gesamt-Body bleibt bei 200 MB. Der Body wird komplett in den Speicher
-      // gepuffert (readBinaryBody → Buffer.concat) — ein hoeheres Limit waere ein
-      // Speicher-DoS auf diesem anonymen Endpunkt (gegen 'Server bleibt klein'). 200 MB
-      // fassen 10-20 Foto-Anhaenge oder ein kurzes Video (bis 150 MB pro Datei) inkl.
-      // base64-Overhead (~4/3). Echte 1-GB-Videos brauchen einen Umbau auf Einzel-
-      // Stream-Upload (jede Datei direkt zu Forgejo, nichts komplett im RAM) — bei Aras
-      // angefragt (651); solange bleibt es beim gepufferten 200-MB-Body.
-      const raw = await readBinaryBody(req, 200 * 1024 * 1024);
+      // 651c: /support trägt nur noch die (kleine) Text-Nachricht + Metadaten. Große
+      // Anhänge laufen NICHT mehr hier durch den Body, sondern einzeln gestreamt über
+      // /support/attachment (jede Datei direkt zu Forgejo, nichts komplett im RAM —
+      // 'Server bleibt klein'). Darum ist der gepufferte Body wieder klein gedeckelt
+      // (32 MB). Das `screenshots`-base64-Feld bleibt als Rückfall für ältere, noch
+      // nicht aktualisierte App-Bundles erhalten (kleine Inline-Fotos), zählt aber
+      // gegen dieselben 32 MB. Neue Bundles senden Fotos/Videos über den Stream-Weg.
+      const raw = await readBinaryBody(req, 32 * 1024 * 1024);
       let payload;
       try { payload = JSON.parse(raw.toString('utf8')); } catch {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -10670,12 +10840,8 @@ const server = createServer(async (req, res) => {
       const { message, device_id, issue_number, version, platform, locale, labels, screenshots, al_id } = payload;
       // 625: AL-ID des eingeloggten Kontos. Die App hängt sie automatisch an (kein
       // Tippfeld); die KZ liest sie beim Reinkommen aus und weist ein Anliegen der
-      // bekannten AL-ID automatisch dem CEO zu. Format streng prüfen (AL-… / AL-H-…,
-      // Crockford-Base32), damit nichts Fremdes als Markdown/HTML in die Issue
-      // gelangt — passt es nicht, geht das Anliegen ohne AL-ID raus (kein Hard-Fail).
-      const alId = typeof al_id === 'string' && /^AL-(H-)?[0-9A-Z]{1,32}$/.test(al_id.trim())
-        ? al_id.trim()
-        : null;
+      // bekannten AL-ID automatisch dem CEO zu.
+      const alId = sanitizeSupportAlId(al_id);
       if (!message || !device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'message und device_id erforderlich' }));
@@ -10705,19 +10871,7 @@ const server = createServer(async (req, res) => {
       };
       const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
 
-      const supportFooter = () => {
-        const parts = [];
-        if (version) parts.push(`Version ${version}`);
-        if (platform) parts.push(platform);
-        if (locale) parts.push(locale);
-        // SUPPORT_USER_MARKER kennzeichnet die Nachricht als Nutzer-Beitrag (566b),
-        // damit /support/replies sie von Team-Antworten unterscheidet.
-        // 625: AL-ID als maschinen-lesbarer Marker — die KZ liest ihn beim Reinkommen
-        // zum Zuweisen aus. Steht im Klartext-Quelltext (kein Geheimnis), erscheint
-        // nur in der gerenderten Issue nicht als Störer.
-        const alIdMarker = alId ? `\n<!-- al-id:${alId} -->` : '';
-        return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}\n${SUPPORT_USER_MARKER}${alIdMarker}`;
-      };
+      const supportFooter = () => buildSupportFooter({ version, platform, locale, alId });
 
       // Schritt 1: Issue anlegen ODER bestehendes übernehmen
       let issueNumber = Number.isInteger(issue_number) && issue_number > 0 ? issue_number : null;
@@ -10764,16 +10918,15 @@ const server = createServer(async (req, res) => {
         }
       }
 
-      // Schritt 2: Screenshots als Issue-Assets hochladen, Markdown sammeln
+      // Schritt 2: Screenshots als Issue-Assets hochladen, Markdown sammeln.
+      // 651c: RÜCKFALL-Pfad für ältere App-Bundles, die Fotos noch als base64 im Body
+      // mitschicken. Neue Bundles nutzen den Stream-Weg (/support/attachment) und senden
+      // hier KEIN `screenshots` mehr. Durch den kleinen 32-MB-Body (oben) sind diese
+      // Inline-Fotos natürlich klein gedeckelt — der maxPerFile-Wert ist nur die
+      // Obergrenze, die 32 MB greifen zuerst.
       const attachmentLines = [];
       if (Array.isArray(screenshots) && screenshots.length) {
-        // 651a: 20 MB → 150 MB pro Anhang (Fotos + kurze Videos). 150 MB schoepft den
-        // 200-MB-Gesamt-Body (readBinaryBody oben) aus, ohne den bereits akzeptierten
-        // Speicher-Rahmen dieses anonymen Endpunkts zu sprengen ('Server bleibt klein').
-        // Echte 1-GB-Videos brauchen zuerst hoehere nginx-/Forgejo-Grenzen UND einen
-        // Umbau auf Einzel-Stream-Upload (kein Alles-in-einem-Body im RAM) — bei Aras
-        // angefragt (651).
-        const maxPerFile = 150 * 1024 * 1024;
+        const maxPerFile = 32 * 1024 * 1024;
         for (const s of screenshots.slice(0, 20)) { // 524ci: 5 → 20 Anhaenge
           if (!s || typeof s.dataBase64 !== 'string') continue;
           const buf = Buffer.from(s.dataBase64, 'base64');
@@ -10855,6 +11008,352 @@ const server = createServer(async (req, res) => {
         // damit später die Team-Antworten ab. Bei Folge-Kommentaren null.
         reply_token: replyToken,
       }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+    }
+    return;
+  }
+
+  // ── POST /support/open — Anliegen für Stream-Anhänge vorbereiten (651c) ──────
+  // Erster Schritt des Stream-Uploads, wenn die Sendung Dateien enthält. Stellt das
+  // Forgejo-Issue sicher (neu anlegen ODER bestehendes wieder öffnen), damit die
+  // Anhänge über /support/attachment daran gestreamt werden können. Postet bei einem
+  // BESTEHENDEN Anliegen noch keinen Kommentar — das macht /support/finalize mit den
+  // fertigen Anhang-Links. Bei einem NEUEN Anliegen ist die Nachricht direkt der Issue-
+  // Body (Rückfall-sicher: schlägt das Anhängen später fehl, steht die Nachricht schon).
+  // Body (JSON): message, device_id, issue_number?, version, platform, locale, labels, al_id
+  // Antwort: { ok, issue_number, is_new, reply_token? , html_url? }
+  if (req.method === 'POST' && req.url === '/support/open') {
+    try {
+      const nowIp = Date.now();
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const ipHits = (supportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (ipHits.length >= 20) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      ipHits.push(nowIp);
+      supportIpRateLimit.set(clientIp, ipHits);
+
+      const raw = await readBinaryBody(req, 256 * 1024); // nur Text + Metadaten
+      let payload;
+      try { payload = JSON.parse(raw.toString('utf8')); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+      const { message, device_id, issue_number, version, platform, locale, labels, al_id } = payload;
+      const alId = sanitizeSupportAlId(al_id);
+      if (!message || !device_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'message und device_id erforderlich' }));
+        return;
+      }
+
+      const now = Date.now();
+      const timestamps = (supportRateLimit.get(device_id) ?? []).filter(t => t > now - 10_000);
+      if (timestamps.length >= 5) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      timestamps.push(now);
+      supportRateLimit.set(device_id, timestamps);
+
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
+        return;
+      }
+      const authHeaders = { 'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`, 'Accept': 'application/json' };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
+      const footer = buildSupportFooter({ version, platform, locale, alId });
+
+      const existing = Number.isInteger(issue_number) && issue_number > 0 ? issue_number : null;
+      if (existing) {
+        // Bestehendes Anliegen: prüfen, dass es existiert, und ggf. wieder öffnen. Der
+        // Client hat das Antwort-Token bereits lokal (566b) und nutzt es für den
+        // Anhang-Stream; hier wird kein neues Token vergeben.
+        const iRes = await fetch(`${repoUrl}/issues/${existing}`, { headers: authHeaders });
+        if (!iRes.ok) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'issue_not_found' }));
+          return;
+        }
+        const issue = await iRes.json();
+        if (issue.state === 'closed') {
+          await fetch(`${repoUrl}/issues/${existing}`, {
+            method: 'PATCH',
+            headers: { ...authHeaders, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: 'open' }),
+          });
+        }
+        // Anhänge brauchen ein Antwort-Token (Gate für /support/attachment). Tickets
+        // seit 566b haben eines; fehlt es (Alt-Ticket vor 566b), hier eines vergeben und
+        // zurückgeben — der Client merkt es dann lokal. Existiert schon eines, NICHT
+        // überschreiben (das lokal gemerkte des Clients bleibt gültig) → reply_token null.
+        let mintedToken = null;
+        try {
+          const rows = db.exec(`SELECT 1 FROM support_reply_tokens WHERE issue_number = ?`, [existing]);
+          const hasToken = rows.length && rows[0].values.length;
+          if (!hasToken) {
+            mintedToken = nodeRandomBytes(24).toString('hex');
+            const tokenHash = nodeCreateHash('sha256').update(mintedToken).digest('hex');
+            db.run(
+              `INSERT OR REPLACE INTO support_reply_tokens (issue_number, token_hash, created_at) VALUES (?, ?, ?)`,
+              [existing, tokenHash, new Date().toISOString()],
+            );
+          }
+        } catch (e) {
+          console.warn('[support] reply-token check/mint failed:', String(e?.message || e));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, issue_number: existing, is_new: false, reply_token: mintedToken, html_url: issue.html_url }));
+        return;
+      }
+
+      // Neues Anliegen: Issue mit der Nachricht als Body anlegen + Antwort-Token vergeben.
+      const firstLine = String(message).split('\n')[0].trim();
+      const title = firstLine.slice(0, 80) + (firstLine.length > 80 ? '…' : '');
+      const initialBody = `${message}${footer}`;
+      const labelIds = await resolveLabelIds(Array.isArray(labels) ? labels : SUPPORT_LABEL_DEFAULTS, authHeaders, repoUrl);
+      const createRes = await fetch(`${repoUrl}/issues`, {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: title || 'Support-Anfrage', body: initialBody, labels: labelIds }),
+      });
+      if (!createRes.ok) {
+        const errText = await createRes.text();
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
+        return;
+      }
+      const issue = await createRes.json();
+      const issueNumber = issue.number;
+      let replyToken = nodeRandomBytes(24).toString('hex');
+      try {
+        const tokenHash = nodeCreateHash('sha256').update(replyToken).digest('hex');
+        db.run(
+          `INSERT OR REPLACE INTO support_reply_tokens (issue_number, token_hash, created_at) VALUES (?, ?, ?)`,
+          [issueNumber, tokenHash, new Date().toISOString()],
+        );
+      } catch (e) {
+        console.warn('[support] reply-token store failed:', String(e?.message || e));
+        replyToken = null;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, issue_number: issueNumber, is_new: true, reply_token: replyToken, html_url: issue.html_url }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+    }
+    return;
+  }
+
+  // ── POST /support/attachment?issue_number=<n>&token=<t> — EINE Datei streamen ─
+  // Zweiter Schritt (651c): der rohe Datei-Body wird live zu Forgejo durchgereicht,
+  // NICHTS komplett im Speicher gepuffert ('Server bleibt klein'). Token-gated: nur
+  // wer das Antwort-Token seines Anliegens hat, darf Anhänge hochladen (sonst würde der
+  // anonyme Endpunkt zur fremden Datei-Ablage). Datei-Metadaten aus Headern:
+  //   x-filename    — URL-kodierter Dateiname
+  //   content-type  — Bild/Video-MIME (sonst octet-stream)
+  // Antwort: { ok, markdown } — die fertige Markdown-Zeile (Bild inline / Video als Link).
+  if (req.method === 'POST' && req.url?.startsWith('/support/attachment')) {
+    try {
+      const nowIp = Date.now();
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const hits = (supportAttachIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (hits.length >= 120) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      hits.push(nowIp);
+      supportAttachIpRateLimit.set(clientIp, hits);
+
+      const u = new URL(req.url, 'http://localhost');
+      const issueNumber = parseInt(u.searchParams.get('issue_number') || '', 10);
+      const token = (u.searchParams.get('token') || '').trim();
+      if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !token) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'bad_request' }));
+        return;
+      }
+      if (!supportTokenMatches(issueNumber, token)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forbidden' }));
+        return;
+      }
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
+        return;
+      }
+      // Früh-Abweisung, wenn der Client schon eine zu große Datei ankündigt.
+      const declaredLen = Number(req.headers['content-length'] || 0);
+      if (declaredLen > SUPPORT_MAX_ATTACHMENT_BYTES) {
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'too_large' }));
+        return;
+      }
+      let filename = 'screenshot.png';
+      try { filename = decodeURIComponent(String(req.headers['x-filename'] || '')) || filename; } catch { /* roher Header */ }
+      const contentType = String(req.headers['content-type'] || '');
+      const isVideo = contentType.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv|avi|3gp|3gpp|ogv|ogg|mpg|mpeg|ts)$/i.test(filename);
+
+      const result = await streamSupportAssetToForgejo({
+        issueNumber,
+        filename,
+        contentType,
+        req,
+        maxBytes: SUPPORT_MAX_ATTACHMENT_BYTES,
+      });
+      if (!result.ok) {
+        const status = result.status && result.status >= 400 && result.status < 600 ? result.status : 502;
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'upload_failed', detail: String(result.error || '').slice(0, 200) }));
+        return;
+      }
+      const safeName = sanitizeFilename(filename);
+      const markdown = isVideo
+        ? `[🎬 ${safeName}](${result.browser_download_url})`
+        : `![${safeName}](${result.browser_download_url})`;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, markdown }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+    }
+    return;
+  }
+
+  // ── POST /support/finalize?issue_number=<n>&token=<t> — Sendung abschließen ───
+  // Dritter Schritt (651c): nach dem Streamen der Anhänge die Text-Nachricht mit den
+  // Anhang-Links posten. Bei einem NEUEN Anliegen (is_new) wird der Issue-Body um die
+  // Links ergänzt (PATCH); bei einem bestehenden wird ein Kommentar angehängt (und ein
+  // geschlossenes Issue wieder geöffnet). Token-gated wie /support/attachment.
+  // Body (JSON): message, attachments:[markdown], is_new, version, platform, locale, al_id
+  // Antwort: { ok, issue_number, html_url }
+  if (req.method === 'POST' && req.url?.startsWith('/support/finalize')) {
+    try {
+      const nowIp = Date.now();
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const hits = (supportAttachIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (hits.length >= 120) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      hits.push(nowIp);
+      supportAttachIpRateLimit.set(clientIp, hits);
+
+      const u = new URL(req.url, 'http://localhost');
+      const issueNumber = parseInt(u.searchParams.get('issue_number') || '', 10);
+      const token = (u.searchParams.get('token') || '').trim();
+      if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !token) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'bad_request' }));
+        return;
+      }
+      if (!supportTokenMatches(issueNumber, token)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forbidden' }));
+        return;
+      }
+      const raw = await readBinaryBody(req, 256 * 1024); // nur Text + Anhang-Links
+      let payload;
+      try { payload = JSON.parse(raw.toString('utf8')); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+      const { message, attachments, is_new, version, platform, locale, al_id } = payload;
+      if (!message) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'message erforderlich' }));
+        return;
+      }
+      // Anhang-Links entschärfen: nur Strings, max 20, je gedeckelt. Es ist das eigene
+      // Anliegen des Nutzers (Token-gated) — dieselbe Markdown-Freiheit wie im Text.
+      const lines = Array.isArray(attachments)
+        ? attachments.filter(x => typeof x === 'string').slice(0, SUPPORT_MAX_ATTACHMENTS).map(x => x.slice(0, 500))
+        : [];
+      const alId = sanitizeSupportAlId(al_id);
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
+        return;
+      }
+      const authHeaders = { 'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`, 'Accept': 'application/json' };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
+      const footer = buildSupportFooter({ version, platform, locale, alId });
+      const linkBlock = lines.length ? `\n\n${lines.join('\n')}` : '';
+
+      let htmlUrl = null;
+      if (is_new) {
+        // Body um die Anhang-Links ergänzen (Nachricht steht seit /support/open bereits
+        // als Body). Nur nötig, wenn es Links gibt.
+        if (lines.length) {
+          const newBody = `${message}${linkBlock}${footer}`;
+          const pRes = await fetch(`${repoUrl}/issues/${issueNumber}`, {
+            method: 'PATCH',
+            headers: { ...authHeaders, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ body: newBody }),
+          });
+          if (!pRes.ok) {
+            const errText = await pRes.text();
+            res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'forgejo_patch_failed', detail: errText.slice(0, 200) }));
+            return;
+          }
+          const issue = await pRes.json();
+          htmlUrl = issue.html_url;
+        } else {
+          const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
+          if (iRes.ok) htmlUrl = (await iRes.json()).html_url;
+        }
+      } else {
+        // Bestehendes Anliegen: Kommentar mit Nachricht + Links anhängen, geschlossenes
+        // Issue wieder öffnen.
+        const commentBody = `${message}${linkBlock}${footer}`;
+        const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
+          method: 'POST',
+          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body: commentBody }),
+        });
+        if (!cRes.ok) {
+          const errText = await cRes.text();
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'forgejo_comment_failed', detail: errText.slice(0, 200) }));
+          return;
+        }
+        const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
+        if (iRes.ok) {
+          const issue = await iRes.json();
+          htmlUrl = issue.html_url;
+          if (issue.state === 'closed') {
+            await fetch(`${repoUrl}/issues/${issueNumber}`, {
+              method: 'PATCH',
+              headers: { ...authHeaders, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ state: 'open' }),
+            });
+          }
+        }
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, issue_number: issueNumber, html_url: htmlUrl }));
     } catch (e) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
@@ -17220,6 +17719,14 @@ wss.on('connection', (ws, req) => {
 await initDb();
 reconcileFskApprovals(); // 366ad: FSK-Freigaben aus der Hand-Liste angleichen
 await testStorage();
+// 651c: Große Uploads (Support-Anhänge bis 1 GB via /support/attachment, Desktop-
+// Cloud-Relay) können über langsame Mobilfunk-Verbindungen deutlich länger als die
+// Node-Standardgrenze (requestTimeout = 5 min) dauern und würden sonst mitten
+// abgeschnitten. Auf 30 min hoch. Slow-Loris bleibt gedeckelt: headersTimeout deckt
+// hängende Header, nginx (client_body_timeout, idle) deckt einen stehenden Body, und
+// jeder Upload-Endpunkt hat einen eigenen Größen-Deckel.
+server.requestTimeout = 30 * 60 * 1000;
+
 server.listen(PORT, () => {
   console.log(`[Arego Signaling v5] Port ${PORT} — Presence + Public Spaces Directory`);
 });

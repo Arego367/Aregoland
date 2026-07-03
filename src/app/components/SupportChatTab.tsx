@@ -51,16 +51,16 @@ const SUPPORT_ATTACH_TECHINFO_KEY = "aregoland_support_attach_techinfo";
 // Hilfe → Diagnose (Aras, #29: „was wird protokolliert" vs. „mitsenden ja/nein"
 // getrennt). Default AUS (kein Schlüssel = aus).
 const SUPPORT_ATTACH_DIAG_KEY = "aregoland_support_attach_diag";
-// 651a: Grenzen hoch — bis 20 Anhaenge, jeder bis 150 MB (vorher 20 MB), Fotos UND
-// kurze Videos eines Fehlers. Der Support-Kanal geht bewusst ueber den Server (als
-// Forgejo-Meldung), ist also KEIN P2P-Fall der eisernen Server-Regel.
-// 150 MB pro Anhang schoepft den bereits akzeptierten 200-MB-Gesamt-Body (readBinaryBody
-// in server.js) aus, ohne neuen Speicher-/Infra-Bedarf. Groessere Videos (Richtung 1 GB)
-// brauchen zuerst hoehere nginx-/Forgejo-Grenzen UND einen Umbau auf Einzel-Stream-Upload
-// (kein Alles-in-einem-Body im RAM) — bei Aras angefragt (651). Muss mit /support in
-// signaling-server/server.js zusammenpassen.
+// 651c: Grenzen auf volle 1 GB pro Anhang, bis 20 Anhaenge, Fotos UND Videos. Der
+// Support-Kanal geht bewusst ueber den Server (als Forgejo-Meldung), ist KEIN P2P-Fall
+// der eisernen Server-Regel. Anhaenge werden EINZELN gestreamt (nicht mehr als base64 in
+// EINEM Body): pro Datei ein direkter Upload ueber /support/attachment, den der Server
+// live zu Forgejo durchreicht (nichts komplett im RAM, 'Server bleibt klein'). Muss mit
+// signaling-server/server.js (SUPPORT_MAX_ATTACHMENT_BYTES / MAX_FILES), Forgejo (app.ini
+// [attachment] MAX_SIZE=1024/MAX_FILES=20) und nginx (client_max_body_size auf /support)
+// zusammenpassen.
 const SUPPORT_MAX_FILES = 20;
-const SUPPORT_MAX_FILE_BYTES = 150 * 1024 * 1024;
+const SUPPORT_MAX_FILE_BYTES = 1024 * 1024 * 1024;
 
 // 657a: Team-Antworten kommen als Markdown (fett, Listen, Code, Links). In der
 // Sprechblase gerendert statt roh angezeigt — gleiche Formatierung wie im Bedienungs-
@@ -136,18 +136,6 @@ const detectSupportPlatform = (): string => {
 const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|3gpp|ogv|ogg|mpg|mpeg|ts)$/i;
 const isVideoFile = (file: File): boolean =>
   (file.type || "").startsWith("video/") || VIDEO_EXT_RE.test(file.name || "");
-
-const fileToSupportBase64 = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      const idx = result.indexOf(",");
-      resolve(idx >= 0 ? result.slice(idx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error("file_read_failed"));
-    reader.readAsDataURL(file);
-  });
 
 // 566b: Support-Chat als echtes Hin-und-Her. Das Gerät merkt sich LOKAL, welches
 // Ticket „seins" ist (Ticket-Nummer + Geheimnis/Token) und den Gesprächsverlauf.
@@ -323,140 +311,197 @@ export default function SupportChatTab({
     const filesSnapshot = supportPendingFiles;
     // 619: Technische Infos und Diagnose werden beim Senden automatisch beigelegt
     // (kein eigener Knopf mehr) — der Nutzer hat sie über die dauerhaften Schalter
-    // im Beilegen-Bereich vorgewählt und in der Vorschau gesehen. Beim Bauen frisch
-    // ziehen, damit auch eben erst entstandene Schritte mitgehen. Diagnose enthält NUR
+    // im Beilegen-Bereich vorgewählt und in der Vorschau gesehen. Diagnose enthält NUR
     // Neues seit dem letzten Senden (Wasserzeichen), Technik ist ein Schnappschuss.
     const techBlock = supportAttachTechInfo ? buildTechInfoBlock() : null;
-    // 637c: Diagnose nur beilegen, wenn der Nutzer „Diagnose mitsenden" eingeschaltet
-    // hat. WELCHE Kategorien mitgehen, hat er in Hilfe → Diagnose gewählt.
-    const diag = supportAttachDiag
-      ? buildSupportDiagnostics(probeTitle)
-      : { text: null, watermarks: [] };
+    const diag = supportAttachDiag ? buildSupportDiagnostics(probeTitle) : { text: null, watermarks: [] };
     let text = trimmed || "(nur Screenshot)";
     if (diag.text) text = `${text}\n\n${diag.text}`;
     if (techBlock) text = `${text}\n\n${techBlock}`;
-    // 619: Nach BESTÄTIGTEM Versand die Diagnose-Wasserzeichen setzen (gilt als
-    // gesendet, geht nächstes Mal nicht erneut mit). Kein Löschen mehr — der
-    // Diagnose-Bereich behält die Mitschriebe.
     const sentDiagnostics = !!diag.text;
-    // Eingabe NICHT vorab leeren: bei Lese-/Sende-Fehler (429, Netz, Screenshot)
-    // bleibt der getippte Text erhalten, sonst muss das Kind alles neu schreiben.
-    // Geleert wird erst nach bestätigtem Versand (res.ok).
+    // Eingabe NICHT vorab leeren: bei Fehler (429, Netz, Upload) bleibt der getippte
+    // Text erhalten. Geleert wird erst nach bestätigtem Versand (onSent).
 
-    let screenshots: Array<{ filename: string; contentType: string; dataBase64: string }> = [];
-    try {
-      screenshots = await Promise.all(
-        filesSnapshot.map(async (f) => ({
-          filename: f.name,
-          // 651a: fehlt der MIME (Android content://), aus der Endung ableiten —
-          // Video → video/mp4, sonst image/png. Der Server prueft erneut.
-          contentType: f.type || (isVideoFile(f) ? "video/mp4" : "image/png"),
-          dataBase64: await fileToSupportBase64(f),
-        })),
-      );
-    } catch {
-      setSupportResult({ kind: "error", text: t("spaces.officialSupportErrScreenshot") });
-      setSupportSending(false);
-      return;
-    }
+    const locale = i18n.language || "de";
+    const platform = detectSupportPlatform();
+    const isMobile = platform.startsWith("Mobile");
+    const labels = ["triage", "support", isMobile ? "mobile" : "desktop"];
+    // 625: öffentliche AL-ID des Kontos automatisch mit (kein Tippfeld) — die KZ weist
+    // ein Anliegen der bekannten AL-ID dem CEO zu. Fehlt sie, geht es ohne AL-ID raus.
+    const alId = loadAlId();
+    // 618: Ein bestehendes Anliegen ist IMMER „dasselbe" — auch ein abgeschlossenes.
+    const activeTicket = supportTicket && supportTicket.issueNumber > 0 ? supportTicket : null;
+
+    // Gemeinsamer Erfolgs-Abschluss: lokales Ticket fortschreiben, Eingabe/Anhänge
+    // leeren, Diagnose-Wasserzeichen setzen. `replyToken` überschreibt das lokale Token
+    // nur, wenn der Server (neu/Alt-Ticket) eines vergeben hat.
+    const onSent = (issueNumber: number, replyToken: string | null) => {
+      setSupportInput("");
+      setSupportPendingFiles([]);
+      const shotNote = filesSnapshot.length
+        ? `${trimmed ? "\n" : ""}📎 ${t("spaces.officialSupportScreenshotCount", { count: filesSnapshot.length })}`
+        : "";
+      const attachNote =
+        diag.text || techBlock
+          ? `${trimmed || filesSnapshot.length ? "\n" : ""}🔧 ${t("spaces.officialSupportAttachedNote")}`
+          : "";
+      const meMsg: SupportMsg = {
+        id: `me-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        from: "me",
+        text: `${trimmed}${shotNote}${attachNote}`.trim() || "📎",
+        ts: new Date().toISOString(),
+      };
+      if (activeTicket) {
+        persistSupportTicket({
+          ...activeTicket,
+          token: replyToken || activeTicket.token,
+          state: "open",
+          messages: [...activeTicket.messages, meMsg],
+          updatedAt: meMsg.ts,
+        });
+      } else {
+        persistSupportTicket({
+          issueNumber,
+          token: replyToken || "",
+          state: "open",
+          messages: [meMsg],
+          lastTeamId: 0,
+          updatedAt: meMsg.ts,
+        });
+      }
+      if (sentDiagnostics) {
+        commitSupportDiagnosticsSent(diag.watermarks);
+        bumpDiag();
+        setSupportResult({ kind: "success", text: t("spaces.officialSupportDiagSent") });
+      }
+    };
 
     try {
-      const platform = detectSupportPlatform();
-      const locale = i18n.language || "de";
-      const isMobile = platform.startsWith("Mobile");
-      // 565f: App-Version und Plattform gehen NICHT mehr automatisch mit (Aras).
-      // Wer sie beilegen will, schaltet den Schalter „Technische Infos beilegen" an
-      // und hängt den sichtbaren Block über den Diagnose-Knopf bewusst an. `locale`
-      // (Sprache) bleibt der schlanke anonyme Footer; das mobile/desktop-Label dient
-      // nur der internen Triage und steht nicht im Meldungstext.
-      // 566b: Die Nachricht als Kommentar an dasselbe Ticket hängen (echtes Gespräch).
-      // 618: Ein bestehendes Anliegen ist IMMER „dasselbe" — auch ein bereits
-      // abgeschlossenes. Schreibt der Nutzer erneut, hängt die Nachricht an genau
-      // dieses Anliegen an (Reaktivierung); der Server nimmt ein geschlossenes Issue
-      // dabei wieder auf. Nur ohne bestehendes Anliegen legt der Server ein neues an.
-      const activeTicket = supportTicket && supportTicket.issueNumber > 0 ? supportTicket : null;
-      // 625: Die öffentliche AL-ID des eingeloggten Kontos automatisch mitsenden —
-      // kein Tippfeld, der Nutzer trägt nichts ein. Die KZ liest sie beim Reinkommen
-      // und weist ein Anliegen der bekannten AL-ID automatisch dem CEO zu. Sichtbar,
-      // kein Geheimnis. Fehlt sie (Konto ohne Server-Kontakt), geht das Anliegen
-      // einfach ohne AL-ID raus.
-      const alId = loadAlId();
-      const res = await fetch("/support", {
+      // Ohne Anhang → schlanker Ein-Schritt-Weg (nur Text) über /support.
+      if (filesSnapshot.length === 0) {
+        const res = await fetch("/support", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            device_id: identity.deviceId,
+            locale,
+            labels,
+            ...(alId ? { al_id: alId } : {}),
+            ...(activeTicket ? { issue_number: activeTicket.issueNumber } : {}),
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (activeTicket) onSent(activeTicket.issueNumber, null);
+          else if (Number.isInteger(data.issue_number) && data.issue_number > 0)
+            onSent(data.issue_number, typeof data.reply_token === "string" ? data.reply_token : null);
+          else setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
+        } else if (res.status === 429) {
+          setSupportResult({ kind: "error", text: t("spaces.officialSupportErrRate") });
+        } else {
+          setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
+        }
+        setSupportSending(false);
+        return;
+      }
+
+      // 651c: Mit Anhang → 3-Schritt-Stream. (1) /support/open stellt das Issue sicher
+      // (neu anlegen mit der Nachricht als Body ODER bestehendes wieder öffnen). (2) Jede
+      // Datei EINZELN direkt streamen — der Browser liest den File-Body von der Platte,
+      // nichts komplett im JS-Speicher; der Server reicht ihn live zu Forgejo durch.
+      // (3) /support/finalize postet die Nachricht mit den Anhang-Links.
+      const openRes = await fetch("/support/open", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: text,
           device_id: identity.deviceId,
           locale,
-          labels: ["triage", "support", isMobile ? "mobile" : "desktop"],
-          screenshots,
+          labels,
           ...(alId ? { al_id: alId } : {}),
           ...(activeTicket ? { issue_number: activeTicket.issueNumber } : {}),
         }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        // Erst jetzt — nach bestätigtem Versand — Eingabe und Anhänge leeren.
-        setSupportInput("");
-        setSupportPendingFiles([]);
-        // Lokal anzeigbarer Text (ohne Server-Footer): getippter Text + ggf. Hinweis
-        // auf angehängte Screenshots.
-        const shotNote = filesSnapshot.length
-          ? `${trimmed ? "\n" : ""}📎 ${t("spaces.officialSupportScreenshotCount", { count: filesSnapshot.length })}`
-          : "";
-        // 619: kleiner Beleg im eigenen Gesprächsverlauf, dass Technik/Diagnose
-        // beigelegt wurde (der Roh-Block selbst steht nicht in der Sprechblase).
-        const attachNote =
-          diag.text || techBlock
-            ? `${trimmed || filesSnapshot.length ? "\n" : ""}🔧 ${t("spaces.officialSupportAttachedNote")}`
-            : "";
-        const meMsg: SupportMsg = {
-          id: `me-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          from: "me",
-          text: `${trimmed}${shotNote}${attachNote}`.trim() || "📎",
-          ts: new Date().toISOString(),
-        };
-        let persisted = false;
-        if (activeTicket) {
-          // 618: Beim Wieder-Aufnehmen lokal auf „offen" zurücksetzen — damit der
-          // Abschluss-Hinweis verschwindet und der Antwort-Poll wieder anläuft. Der
-          // Server hat das geschlossene Issue beim Kommentar bereits wieder geöffnet.
-          persistSupportTicket({
-            ...activeTicket,
-            state: "open",
-            messages: [...activeTicket.messages, meMsg],
-            updatedAt: meMsg.ts,
-          });
-          persisted = true;
-        } else if (Number.isInteger(data.issue_number) && data.issue_number > 0) {
-          persistSupportTicket({
-            issueNumber: data.issue_number,
-            token: typeof data.reply_token === "string" ? data.reply_token : "",
-            state: "open",
-            messages: [meMsg],
-            lastTeamId: 0,
-            updatedAt: meMsg.ts,
-          });
-          persisted = true;
-        } else {
-          // Server-Antwort ohne brauchbare Ticket-Nummer: Nachricht ist raus, aber
-          // wir können kein Ticket zum Antworten-Abrufen anlegen → Hinweis.
-          setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
-        }
-        // 619: Erst NACH bestätigtem, sauberem Versand (Ticket steht) die Diagnose
-        // als „gesendet" markieren (Wasserzeichen). Beim Ticket-losen Fehlerzweig oben
-        // bleibt das Wasserzeichen unberührt, damit der Nutzer erneut senden kann und
-        // dieselben Schritte wieder mitgehen.
-        if (persisted && sentDiagnostics) {
-          commitSupportDiagnosticsSent(diag.watermarks);
-          bumpDiag();
-          setSupportResult({ kind: "success", text: t("spaces.officialSupportDiagSent") });
-        }
-      } else if (res.status === 429) {
-        setSupportResult({ kind: "error", text: t("spaces.officialSupportErrRate") });
-      } else {
-        setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
+      if (!openRes.ok) {
+        setSupportResult({
+          kind: "error",
+          text: openRes.status === 429 ? t("spaces.officialSupportErrRate") : t("spaces.officialSupportErrSend"),
+        });
+        setSupportSending(false);
+        return;
       }
+      const openData = await openRes.json();
+      const issueNumber: number = openData.issue_number;
+      const isNew: boolean = !!openData.is_new;
+      const uploadToken: string =
+        (typeof openData.reply_token === "string" && openData.reply_token) || activeTicket?.token || "";
+      if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !uploadToken) {
+        setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
+        setSupportSending(false);
+        return;
+      }
+
+      // 651c: Bei einem NEUEN Anliegen sofort ein lokales Ticket merken — das Issue
+      // existiert serverseitig bereits (Nachricht = Body). Scheitert danach Upload oder
+      // finalize, findet ein erneuter Sende-Versuch dieses Ticket (`activeTicket`) und
+      // hängt an DASSELBE Issue an, statt ein Duplikat anzulegen. Bei Erfolg ersetzt
+      // `onSent` den Platzhalter (upsert über die Issue-Nummer) durch das volle Anliegen.
+      if (isNew) {
+        upsertSupportTicket({
+          issueNumber,
+          token: uploadToken,
+          state: "open",
+          messages: [],
+          lastTeamId: 0,
+          updatedAt: new Date().toISOString(),
+        });
+        setSupportTicket(getSupportTicket(issueNumber));
+      }
+
+      const attachmentLines: string[] = [];
+      for (const f of filesSnapshot) {
+        // 651a: fehlt der MIME (Android content://), aus der Endung ableiten.
+        const ct = f.type || (isVideoFile(f) ? "video/mp4" : "image/png");
+        const upRes = await fetch(
+          `/support/attachment?issue_number=${issueNumber}&token=${encodeURIComponent(uploadToken)}`,
+          { method: "POST", headers: { "Content-Type": ct, "x-filename": encodeURIComponent(f.name) }, body: f },
+        );
+        if (!upRes.ok) {
+          setSupportResult({
+            kind: "error",
+            text:
+              upRes.status === 413
+                ? t("spaces.officialSupportErrTooLargeOne")
+                : t("spaces.officialSupportErrScreenshot"),
+          });
+          setSupportSending(false);
+          return;
+        }
+        const upData = await upRes.json();
+        if (typeof upData.markdown === "string") attachmentLines.push(upData.markdown);
+      }
+
+      const finRes = await fetch(
+        `/support/finalize?issue_number=${issueNumber}&token=${encodeURIComponent(uploadToken)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            attachments: attachmentLines,
+            is_new: isNew,
+            locale,
+            ...(alId ? { al_id: alId } : {}),
+          }),
+        },
+      );
+      if (!finRes.ok) {
+        setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
+        setSupportSending(false);
+        return;
+      }
+      onSent(issueNumber, uploadToken);
     } catch {
       setSupportResult({ kind: "error", text: t("spaces.officialSupportErrNetwork") });
     }
