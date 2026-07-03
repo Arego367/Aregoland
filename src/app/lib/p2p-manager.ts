@@ -213,11 +213,15 @@ const DELIVERY_ACK_TIMEOUT_MS = 6_000;
 // das deckt aber nur SEINE Sicht ab; das Gerät selbst merkt den toten Socket
 // nicht und sendet/empfängt ins Leere (Aras 455: „beim Wechsel von WLAN auf
 // Mobilfunk ist die Verbindung weg"). Darum schickt der Client alle 15 s ein
-// App-Level `{type:'ping'}`; antwortet der Server nicht binnen 5 s mit
-// `{type:'pong'}`, gilt der Socket als tot und wird sofort neu aufgebaut. Beim
-// App-Foreground / `online`-Event probt reconnectStale() zusätzlich sofort.
+// App-Level `{type:'ping'}`; antwortet der Server nicht binnen PONG_TIMEOUT_MS
+// mit `{type:'pong'}`, gilt der Socket als tot und wird sofort neu aufgebaut.
+// Beim App-Foreground / `online`-Event probt reconnectStale() zusätzlich sofort.
 const HEARTBEAT_INTERVAL_MS = 15_000;
-const PONG_TIMEOUT_MS = 5_000;
+// 654: 5 s waren unter Last (Reconnect-Sturm, langsames Mobilfunknetz, CPU-Druck
+// beim App-Foreground) zu knapp — ein lebender Socket wurde fälschlich als tot
+// verworfen und neu aufgebaut, was den Sturm anheizte. 10 s bleibt klar unter dem
+// 15-s-Heartbeat-Intervall, gibt dem Pong aber realistisch Zeit.
+const PONG_TIMEOUT_MS = 10_000;
 
 // ── Interner Verbindungstyp ──────────────────────────────────────────────────
 
@@ -662,6 +666,21 @@ export class P2PManager {
   private localSignalBundle: LocalSignalBundle | null = null;
   /** Mapping roomId → Peer Arego-ID (für Signal Session-Lookup) */
   private roomPeerMap = new Map<string, string>();
+  /**
+   * 654: Zufällige, über die Lebensdauer DIESER Manager-Instanz stabile Kennung.
+   * Geht im `join` an den Signaling-Server mit, damit der bei einem Reconnect
+   * einen noch als toten „Zombie" im 1:1-Room hängenden EIGENEN Vorgänger-Socket
+   * sofort verdrängt, statt dem frischen Socket '1008 Room full' zu geben
+   * (Reconnect-Sturm, Forgejo #39). Bewusst instanz-zufällig statt der Geräte-ID:
+   * die selbe Kennung trägt jeder Reconnect DIESER Instanz (→ der eigene Zombie
+   * wird erkannt), aber ein zweiter Tab / eine zweite App-Instanz desselben Geräts
+   * hat eine ANDERE Kennung — so verdrängen sich zwei lebende Sockets nie
+   * gegenseitig (kein Tab-gegen-Tab-Verdrängungskrieg).
+   */
+  private readonly selfId =
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2);
 
   constructor() {
     // Beim App-Foreground / Netz-Wiederkehr sofort prüfen statt auf den
@@ -1801,7 +1820,18 @@ export class P2PManager {
         if (c.destroyed) { ws.close(); return; }
         if (c.bootAt) console.debug(`[P2P] signaling open ${Math.round(performance.now() - c.bootAt)}ms (${c.roomId})`);
         logDiag('connection', 'signaling open', `room=${diagShortId(c.roomId)}`); // 564b
-        ws.send(JSON.stringify({ type: 'join', roomId: c.roomId }));
+        // 654: eigene Instanz-Kennung mitschicken, damit der Server bei einem
+        // Reconnect einen noch als toten „Zombie" im 1:1-Room hängenden EIGENEN
+        // Vorgänger-Socket sofort verdrängt, statt dem frischen Socket
+        // '1008 Room full' zu geben (Reconnect-Sturm, Forgejo #39). Den Backoff-
+        // Zähler NICHT hier zurücksetzen — `onopen` feuert schon beim TCP-
+        // Handshake, BEVOR der Server den Join annimmt oder ablehnt. Bei einer
+        // Ablehnung (Room full / nicht-authentifiziert / Bann) folgt sofort ein
+        // `close`; ein Reset hier würde die Backoff-Treppe für JEDE solche
+        // Ablehnung auf 1 s einfrieren (Dauerschleife). Reset erst, wenn der
+        // Server den Join mit `joined` bestätigt (siehe onmessage).
+        const { selfId } = this;
+        ws.send(JSON.stringify({ type: 'join', roomId: c.roomId, selfId }));
         this.setStatus(c, 'waiting');
         this.startHeartbeat(c); // 455: Liveness-Heartbeat ab jetzt
       };
@@ -1812,6 +1842,14 @@ export class P2PManager {
         try { msg = JSON.parse(data); } catch { return; }
 
         if (msg.type === 'pong') { this.notePong(c); return; } // 455
+
+        // 654: Der Server hat unseren Join in den Room angenommen — die Signaling-
+        // Leitung steht wieder. JETZT die Reconnect-Treppe zurücksetzen (nicht schon
+        // beim reinen TCP-`onopen`, das auch einer sofort abgelehnten Verbindung
+        // vorausgeht). Ein Reconnect-Sturm, der endlich wieder joinen kann, fällt so
+        // zurück auf den 1-s-Start; eine dauerhaft abgewiesene Verbindung bekommt nie
+        // ein `joined` und eskaliert korrekt über die Backoff-Treppe.
+        if (msg.type === 'joined') { c.reconnectAttempts = 0; return; }
 
         if (msg.type === 'peer_joined') {
           await this.startWebRTC(c, true);

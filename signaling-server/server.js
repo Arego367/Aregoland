@@ -15404,10 +15404,11 @@ wss.on('connection', (ws, req) => {
     }
 
     // ── Aufgabe 455: App-Level Liveness-Ping ───────────────────────────────────
-    // Der Client (p2p-manager Heartbeat) schickt alle 15 s `{type:'ping'}`, um
-    // einen Zombie-Socket nach WLAN↔Mobilfunk-Wechsel selbst zu erkennen (das
-    // protokoll-interne ws.ping() des Servers deckt nur die Server-Sicht ab, der
-    // Client sieht im Browser kein WS-Pong). Wir echoen sofort ein `pong` und
+    // Der Client (p2p-manager Heartbeat) schickt alle 15 s `{type:'ping'}` und
+    // erwartet das `pong` binnen seiner PONG_TIMEOUT_MS-Frist, um einen Zombie-
+    // Socket nach WLAN↔Mobilfunk-Wechsel selbst zu erkennen (das protokoll-interne
+    // ws.ping() des Servers deckt nur die Server-Sicht ab, der Client sieht im
+    // Browser kein WS-Pong). Wir echoen sofort ein `pong` und
     // markieren den Socket als lebend (entlastet den 30-s-Server-Heartbeat).
     if (msg.type === 'ping') {
       ws.isAlive = true;
@@ -15630,8 +15631,42 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
+      // 654: Zombie-Socket derselben Client-Instanz sofort räumen (Forgejo #39).
+      // Eine App-Instanz, deren alter Socket nach Netzwechsel als toter „Zombie"
+      // (TCP tot ohne RST) noch im Room hängt, reconnectet mit einem frischen
+      // Socket. Bis der 30-s-Server-Heartbeat den Zombie räumt, wäre der 1:1-Room
+      // (limit 2) scheinbar voll → der frische Socket bekäme '1008 Room full' und
+      // der Client eskaliert in einen Reconnect-Sturm. Trägt der Join eine selfId
+      // (instanz-stabile Kennung, die jeder Reconnect DERSELBEN Instanz trägt),
+      // verdrängt der neue Socket jeden im selben Raum liegenden Socket DERSELBEN
+      // Kennung VOR der Voll-Prüfung. Bewusst instanz-genau statt geräte-genau:
+      // ein zweiter Tab / eine zweite Instanz desselben Geräts hat eine andere
+      // Kennung und wird nie verdrängt (kein Tab-gegen-Tab-Verdrängungskrieg).
+      if (msg.selfId) {
+        ws._joinSelfId = String(msg.selfId).slice(0, 64);
+        for (const peer of room) {
+          if (peer !== ws && peer._joinSelfId && peer._joinSelfId === ws._joinSelfId) {
+            // Erst aus dem Room nehmen, dann kappen — und den close-Handler des
+            // Zombies das peer_left-Broadcast überspringen lassen (_evicted),
+            // damit der echte Partner nicht fälschlich einen Abbruch sieht.
+            peer._evicted = true;
+            room.delete(peer);
+            try { peer.close(4003, 'Replaced by reconnect'); } catch {}
+          }
+        }
+      }
+
       const limit   = isInbox || isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta) ? 500 : 2;
-      if (room.size >= limit) { ws.close(1008, 'Room full'); return; }
+      if (room.size >= limit) {
+        // 654: Zweite Linie für Alt-Clients ohne selfId — bereits geschlossene/
+        // absterbende Sockets (readyState !== OPEN) aus dem Raum fegen, bevor wir
+        // den Beitritt abweisen. Fängt den Reconnect-Sturm auch dann ab, wenn der
+        // Vorgänger-Socket keine selfId getragen hat, aber schon im Schließen ist.
+        for (const peer of room) {
+          if (peer.readyState !== 1) room.delete(peer);
+        }
+        if (room.size >= limit) { ws.close(1008, 'Room full'); return; }
+      }
 
       // Aufgabe 1208: Permanent-Bann blockt den Beitritt zu space-chat:/
       // space-meta:-Räumen — gebannte ID/EUDI-Hash bekommen weder gepufferte
@@ -17047,7 +17082,10 @@ wss.on('connection', (ws, req) => {
     }
 
     // ── Room Cleanup ─────────────────────────────────────────────────────────
-    if (roomId) {
+    // 654: Ein durch Reconnect verdrängter Zombie (_evicted) wurde beim Join des
+    // frischen Sockets schon aus dem Room genommen — sein verspätetes close darf
+    // den Room nicht mehr anfassen (sonst peer_left an den echten Partner).
+    if (roomId && !ws._evicted) {
       const room = rooms.get(roomId);
       if (room) {
         room.delete(ws);
