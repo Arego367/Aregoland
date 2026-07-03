@@ -119,6 +119,36 @@ const supportMarkdownComponents = {
   ),
 };
 
+// 657b: Zeitstempel pro Nachricht — wie in einem normalen Messenger. Uhrzeit immer,
+// zusätzlich das Datum, sobald die Nachricht nicht mehr von heute ist. `ts` ist ein
+// ISO-Zeitpunkt (wann geschrieben). Locale folgt der App-Sprache. Rückgabe: kurzer
+// Anzeige-Text (Blase) + langer Vorlese-Text (title/aria).
+const formatSupportTimestamp = (iso: string): { short: string; full: string } => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { short: "", full: "" };
+  const locale = i18n.language || "de";
+  const time = d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  // Jahr nur zeigen, wenn es nicht das laufende Jahr ist (kompakt wie im Messenger).
+  const dateOpts: Intl.DateTimeFormatOptions =
+    d.getFullYear() === now.getFullYear()
+      ? { day: "numeric", month: "short" }
+      : { day: "numeric", month: "short", year: "numeric" };
+  const date = d.toLocaleDateString(locale, dateOpts);
+  const full = d.toLocaleString(locale, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return { short: sameDay ? time : `${date}, ${time}`, full };
+};
+
 const detectSupportPlatform = (): string => {
   const ua = typeof navigator !== "undefined" ? (navigator.userAgent || "") : "";
   if (/Android/i.test(ua)) return "Mobile/Android";
@@ -651,6 +681,24 @@ export default function SupportChatTab({
                         ) : (
                           m.text
                         )}
+                        {/* 657b: Zeitstempel wie im Messenger — Uhrzeit, plus Datum wenn
+                            nicht von heute. `title`/`aria-label` tragen den vollen Zeitpunkt
+                            für Screenreader. */}
+                        {(() => {
+                          const stamp = formatSupportTimestamp(m.ts);
+                          if (!stamp.short) return null;
+                          return (
+                            <div
+                              className={`text-[10px] mt-1 text-end ${
+                                m.from === "me" ? "text-blue-100/70" : "text-gray-400"
+                              }`}
+                              title={stamp.full}
+                              aria-label={stamp.full}
+                            >
+                              {stamp.short}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </li>
                   ))}
