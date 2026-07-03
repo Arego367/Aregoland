@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { showAppToast } from "@/app/lib/app-toast";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft, MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
@@ -67,7 +68,6 @@ export default function GroupProfileScreen({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState<GroupMember | null>(null);
   const [leaveConfirm, setLeaveConfirm] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   // 1271c: Member-Detail-Sheet — Tap auf Mitglied öffnet erst Detail (ID + Rolle), Chat folgt aus dem Sheet.
   const [detailMember, setDetailMember] = useState<GroupMember | null>(null);
 
@@ -80,12 +80,6 @@ export default function GroupProfileScreen({
     });
     return off;
   }, [groupId]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const handle = setTimeout(() => setToast(null), 2400);
-    return () => clearTimeout(handle);
-  }, [toast]);
 
   const owner = useMemo(() => members.find((m) => m.role === "owner"), [members]);
   const iAmOwner = isGroupOwner(groupId, myDeviceId);
@@ -173,7 +167,7 @@ export default function GroupProfileScreen({
         {/* Group Avatar + Name */}
         <section className="px-6 py-8 flex flex-col items-center text-center border-b border-gray-800">
           <button
-            onClick={() => setToast(t("groupProfile.avatarSoon"))}
+            onClick={() => showAppToast({ text: t("groupProfile.avatarSoon"), type: 'info', durationMs: 2400 })}
             className="relative group"
             title={t("groupProfile.avatarSoon")}
             aria-label={t("groupProfile.avatarSoon")}
@@ -357,13 +351,6 @@ export default function GroupProfileScreen({
           </button>
         </section>
       </div>
-
-      {/* Toast */}
-      {toast && (
-        <div className="fixed bottom-6 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 bg-gray-800 text-white text-sm px-4 py-2 rounded-full shadow-xl border border-gray-700 z-50">
-          {toast}
-        </div>
-      )}
 
       {/* Add-Member Picker */}
       <AddMemberPicker

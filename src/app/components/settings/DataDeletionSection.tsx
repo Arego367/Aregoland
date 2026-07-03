@@ -4,15 +4,15 @@
  * 576a: aus dem aufgelösten Eintrag „Datenschutz & Sicherheit" (PrivacyTab)
  * in die Wolke gezogen — dort liegt künftig alles rund um Daten. Inhalt
  * unverändert: Profildaten löschen, Konto zurücksetzen (zweistufig,
- * server-seitig), App-Cache lokal leeren. Selbst-enthaltend inkl. eigenem
- * Toast und den Bestätigungs-Dialogen; der Akkordeon-Zustand wird vom
+ * server-seitig), App-Cache lokal leeren. Bestätigungen laufen über den
+ * zentralen AppToast-Baustein; der Akkordeon-Zustand wird vom
  * Eltern-Tab (Struktur A, eine Karte offen) über `isOpen`/`onToggle`
  * gesteuert.
  */
 
+import { showAppToast } from "@/app/lib/app-toast";
 import { useState, useEffect } from "react";
-import { Check, Ban, Users, Trash2, HardDrive, Loader2 } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { Users, Trash2, HardDrive, Loader2 } from "lucide-react";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import {
@@ -37,27 +37,9 @@ interface Props {
 }
 
 export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccount }: Props) {
-  const [toast, setToast] = useState(false);
-  const [toastMsg, setToastMsg] = useState("");
-  const [toastError, setToastError] = useState(false);
 
   return (
     <>
-      {/* Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${toastError ? "bg-danger text-danger-fg" : "bg-accent text-accent-fg"} px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium`}
-          >
-            {toastError ? <Ban size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
-            {toastMsg || t('settings.profileDeleted')}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <CollapsibleSection
         variant="card"
         title={t('settings.deleteData')}
@@ -79,10 +61,7 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
                 localStorage.removeItem("aregoland_profile");
                 markMyProfileDeleted();
                 window.dispatchEvent(new Event("aregoland-profile-updated"));
-                setToastError(false);
-                setToastMsg(t('settings.profileDeleted'));
-                setToast(true);
-                setTimeout(() => setToast(false), 2500);
+                showAppToast({ text: t('settings.profileDeleted'), type: 'success', durationMs: 2500 });
               }}
             />
             <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />

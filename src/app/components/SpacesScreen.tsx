@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
+import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence, Reorder } from "motion/react";
 import {
   ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
@@ -355,7 +356,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [customTagInput, setCustomTagInput] = useState("");
-  const [toast, setToast] = useState(false);
   // 204d: sichtbare Warnung, wenn in einem MLS-gelockten Raum nicht
   // verschluesselt gesendet werden kann (fail-closed statt Klartext).
   const [sendError, setSendError] = useState<string | null>(null);
@@ -2245,8 +2245,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaceIcon(null); setSpaceBanner(null); setSelectedTags(new Set());
     setSelectedFeatures({ ...ALL_FEATURES_OFF });
     setExpandedTemplate(null);
-    setToast(true);
-    setTimeout(() => setToast(false), 2500);
+    showAppToast({ text: t('spaces.spaceCreated'), type: 'success', durationMs: 2500 });
     // Aufgabe 1173a: Hinweis-Banner mit Erbfolge-Empfehlung. Default-immer-anzeigen
     // (Spec). Wird via „Verstanden"-Knopf geschlossen.
     setSuccessionHint({ spaceId: space.id, spaceName: space.name });
@@ -4569,17 +4568,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </button>
                 )}
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Toast */}
-        <AnimatePresence>
-          {toast && (
-            <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
-            >
-              <Check size={16}  aria-hidden="true" /> {t('spaces.spaceCreated')}
             </motion.div>
           )}
         </AnimatePresence>

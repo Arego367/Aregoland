@@ -1,4 +1,5 @@
 import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
+import { showAppToast } from '@/app/lib/app-toast';
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
 import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
@@ -71,26 +72,22 @@ async function resolveGuardianPublicKey(
 }
 
 /**
- * Pure DOM-toast helpers used by child_* WS branches. Built via
- * `document.createElement` + `textContent` so untrusted strings from the wire
- * cannot inject HTML/JS (siehe 1366).
+ * Flash-Toasts der child_* WS-Branches — laufen über den zentralen
+ * AppToast-Baustein (React rendert Text escaped, Wire-Strings können kein
+ * HTML/JS einschleusen; ersetzt die frühere createElement-Lösung aus 1366).
+ * Palette-Namen bleiben als Kurzform für die vielen Aufrufer erhalten.
  */
 function showFlashToast(
   text: string,
   palette: 'green' | 'red' | 'blue' | 'orange',
-  opts?: { wide?: boolean; durationMs?: number },
+  opts?: { durationMs?: number },
 ) {
-  const toastEl = document.createElement('div');
-  const color =
-    palette === 'green' ? 'bg-green-600'
-    : palette === 'red' ? 'bg-red-600'
-    : palette === 'orange' ? 'bg-orange-600'
-    : 'bg-blue-600';
-  const width = opts?.wide ? 'max-w-sm' : 'max-w-xs';
-  toastEl.className = `fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${color} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium ${width} text-center`;
-  toastEl.textContent = text;
-  document.body.appendChild(toastEl);
-  setTimeout(() => toastEl.remove(), opts?.durationMs ?? 4000);
+  const type =
+    palette === 'green' ? 'success'
+    : palette === 'red' ? 'danger'
+    : palette === 'orange' ? 'warning'
+    : 'info';
+  showAppToast({ text, type, durationMs: opts?.durationMs ?? 4000 });
 }
 
 export interface ChildActionsContext {
@@ -422,13 +419,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       }
     }
 
-    const toastEl = document.createElement('div');
-    toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
-    toastEl.textContent = msg.role === 'parent'
-      ? 'Kind erfolgreich verknüpft'
-      : 'Du wurdest mit einem Elternteil verknüpft';
-    document.body.appendChild(toastEl);
-    setTimeout(() => toastEl.remove(), 4000);
+    showAppToast({
+      text: msg.role === 'parent'
+        ? 'Kind erfolgreich verknüpft'
+        : 'Du wurdest mit einem Elternteil verknüpft',
+      type: 'success',
+      durationMs: 4000,
+    });
 
     // Aufgabe 79: Verwalter-Seite — Kinderliste im FamilyTab live nachladen,
     // damit ein auf einem anderen Gerät verknüpftes Kind sofort erscheint.
@@ -471,46 +468,23 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
-  // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen
-  // Toast wird via createElement + textContent aufgebaut, damit Felder aus
-  // eingehenden WS-Nachrichten (child_id, details, action) kein HTML/JS
-  // im Verwalter-Browser ausführen können (siehe 1366).
+  // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen.
+  // Läuft über den AppToast-Baustein (React escaped die Wire-Strings, kein
+  // HTML/JS-Einschleusen möglich; ersetzt die createElement-Lösung aus 1366).
   const handleChildActionRequest: ChildActionHandlers['handleChildActionRequest'] = (msg, ws) => {
-    const toastEl = document.createElement('div');
-    toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center space-y-2';
-
-    const messageEl = document.createElement('p');
-    messageEl.appendChild(document.createTextNode(`${getChildDisplayName(msg.child_id ?? '')} möchte: `));
-    const detailsEl = document.createElement('strong');
-    detailsEl.textContent = msg.details ?? msg.action ?? '';
-    messageEl.appendChild(detailsEl);
-    toastEl.appendChild(messageEl);
-
-    const buttonRow = document.createElement('div');
-    buttonRow.style.display = 'flex';
-    buttonRow.style.gap = '8px';
-    buttonRow.style.justifyContent = 'center';
-
-    const allowBtn = document.createElement('button');
-    allowBtn.textContent = 'Zulassen';
-    allowBtn.style.cssText = 'padding:6px 16px;border-radius:8px;background:#16a34a;color:white;font-weight:600;border:none;cursor:pointer';
-
-    const denyBtn = document.createElement('button');
-    denyBtn.textContent = 'Ablehnen';
-    denyBtn.style.cssText = 'padding:6px 16px;border-radius:8px;background:#dc2626;color:white;font-weight:600;border:none;cursor:pointer';
-
-    buttonRow.appendChild(allowBtn);
-    buttonRow.appendChild(denyBtn);
-    toastEl.appendChild(buttonRow);
-
-    document.body.appendChild(toastEl);
+    // Der Baustein schließt den Toast nach dem Knopf-Druck selbst (einmalig).
     const respond = (approved: boolean) => {
       ws.send(JSON.stringify({ type: 'child_action_response', child_id: msg.child_id, request_id: msg.request_id, approved, action: msg.action }));
-      toastEl.remove();
     };
-    allowBtn.addEventListener('click', () => respond(true));
-    denyBtn.addEventListener('click', () => respond(false));
-    setTimeout(() => toastEl.remove(), 30000);
+    showAppToast({
+      text: `${getChildDisplayName(msg.child_id ?? '')} möchte: ${msg.details ?? msg.action ?? ''}`,
+      type: 'info',
+      durationMs: 30000,
+      actions: [
+        { label: 'Zulassen', onAction: () => respond(true) },
+        { label: 'Ablehnen', onAction: () => respond(false) },
+      ],
+    });
   };
 
   // Kind bekommt Antwort auf Aktionsanfrage
@@ -714,7 +688,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       showFlashToast(
         `Dein Verwalter hat ${name} für dich hinzugefügt.`,
         'green',
-        { wide: true, durationMs: 6000 },
+        { durationMs: 6000 },
       );
     });
   };
@@ -792,7 +766,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(
       `Jemand möchte ${getChildDisplayName(childId)} erreichen — in „Familie" prüfen.`,
       'orange',
-      { wide: true, durationMs: 5000 },
+      { durationMs: 5000 },
     );
   };
 
@@ -819,7 +793,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const childName = getChildDisplayName(childId);
     const verb = decision === 'accepted' ? 'angenommen' : decision === 'blocked' ? 'blockiert' : 'abgelehnt';
     const text = `${childName} hat die Anfrage von ${fromName} ${verb}.`;
-    showFlashToast(text, decision === 'accepted' ? 'green' : 'orange', { wide: true, durationMs: 5000 });
+    showFlashToast(text, decision === 'accepted' ? 'green' : 'orange', { durationMs: 5000 });
     if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
       try {
         new Notification('Entscheidung deines Kindes', {
@@ -853,7 +827,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const roomLabel = spaceName || 'einen Raum';
     const verb = action === 'subscribed' ? 'abonniert' : 'nicht mehr abonniert';
     const text = `${childName} hat den Kalender von „${roomLabel}" ${verb}.`;
-    showFlashToast(text, 'blue', { wide: true, durationMs: 5000 });
+    showFlashToast(text, 'blue', { durationMs: 5000 });
     if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
       try {
         new Notification('Kalender-Abo deines Kindes', {
@@ -885,7 +859,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
     const childName = getChildDisplayName(childId);
     const text = `${childName} hat einen Cloud-Speicher-Dienst hinzugefügt.`;
-    showFlashToast(text, 'blue', { wide: true, durationMs: 5000 });
+    showFlashToast(text, 'blue', { durationMs: 5000 });
     if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
       try {
         new Notification('Cloud-Dienst deines Kindes', {
@@ -915,7 +889,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(
       `${getChildDisplayName(childId)} möchte einen Kalender abonnieren — in „Familie" prüfen.`,
       'orange',
-      { wide: true, durationMs: 5000 },
+      { durationMs: 5000 },
     );
   };
 
@@ -974,7 +948,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
       // fällt weg. Kein Server-Puffer mehr.
       void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId));
-      showFlashToast('Dein Verwalter hat den Kalender freigegeben.', 'green', { wide: true, durationMs: 5000 });
+      showFlashToast('Dein Verwalter hat den Kalender freigegeben.', 'green', { durationMs: 5000 });
     }
   };
 

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { showAppToast } from "@/app/lib/app-toast";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
@@ -216,7 +217,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [childVisibleSpaceIds, setChildVisibleSpaceIds] = useState<string[] | null>(null);
   const [parentSpaces, setParentSpaces] = useState<{ id: string; name: string; color?: string }[]>([]);
   const [childNameSaving, setChildNameSaving] = useState(false);
-  const [childNameToast, setChildNameToast] = useState(false);
   const childAvatarInputRef = useRef<HTMLInputElement>(null);
   const [guardianNames, setVerwalterNames] = useState<{ id: string; name: string }[]>([]);
   const [childSettingsView, setChildSettingsView] = useState<'profile' | 'settings' | 'audit'>('profile');
@@ -238,7 +238,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [settingDialog, setSettingDialog] = useState<GuardianSettingDialog>(null);
   const [childGuardianSettings, setChildGuardianSettings] = useState<ChildGuardianSettings>({});
   const [langQuery, setLangQuery] = useState("");
-  const [childSettingToast, setChildSettingToast] = useState<string | null>(null);
   const [selfDeterminationSaving, setSelfDeterminationSaving] = useState(false);
   // Struktur A (510i): Akkordeon im Kind-Einstellungen-Tab — nur eine Karte
   // gleichzeitig offen, wie auf der Menschen-Einstellungsseite (Referenz).
@@ -737,8 +736,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           }
         }
         if (payload && !anyKey) {
-          setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
-          window.setTimeout(() => setChildSettingToast(null), 4000);
+          showAppToast({ text: 'Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
         }
       } catch (err) {
         console.error('child-settings/update Netzwerkfehler:', err);
@@ -759,8 +757,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // 417e: gelernten/Kontakt-Schlüssel mitzählen (Server liefert seit 374 keinen).
       // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
       if (!groupDevices.some(d => d.public_key_jwk ?? getChildPublicKey(d.child_id))) {
-        setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
-        window.setTimeout(() => setChildSettingToast(null), 4000);
+        showAppToast({ text: 'Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
         return;
       }
       const next = { ...childGuardianSettings, ...patch };
@@ -772,8 +769,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         localStorage.setItem(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(safeMap));
       } catch { /* Speicher voll/gesperrt — Versand läuft trotzdem */ }
       void handleVerwalterSettingUpdate(kategorie, 'update', payload);
-      setChildSettingToast(confirmMsg);
-      window.setTimeout(() => setChildSettingToast(null), 2600);
+      showAppToast({ text: confirmMsg, type: 'success', durationMs: 2600 });
     };
 
     // Aufgabe 369: Verwalter setzt FSK 0 oder 6 fürs Kind — OHNE EUDI. Die Stufe
@@ -791,8 +787,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
       const hasAnyKey = groupDevices.some(d => d.public_key_jwk ?? getChildPublicKey(d.child_id));
       if (!hasAnyKey) {
-        setChildSettingToast('Konnte FSK nicht sicher senden — Schlüssel des Kindes fehlt.');
-        window.setTimeout(() => setChildSettingToast(null), 4000);
+        showAppToast({ text: 'Konnte FSK nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
         return;
       }
       setChildSettingSaving(true);
@@ -848,11 +843,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setLinkedChildren(prev => prev.map(c =>
             (c.group_id ?? c.child_id) === groupId ? { ...c, fsk_stufe: level } : c
           ));
-          setChildSettingToast(level === 6 ? 'FSK 6 fürs Kind gesetzt' : 'FSK 0 fürs Kind gesetzt');
-          window.setTimeout(() => setChildSettingToast(null), 2600);
+          showAppToast({ text: level === 6 ? 'FSK 6 fürs Kind gesetzt' : 'FSK 0 fürs Kind gesetzt', type: 'success', durationMs: 2600 });
         } else {
-          setChildSettingToast('FSK konnte nicht gesetzt werden.');
-          window.setTimeout(() => setChildSettingToast(null), 4000);
+          showAppToast({ text: 'FSK konnte nicht gesetzt werden.', type: 'danger', durationMs: 4000 });
         }
       } catch (err) {
         console.error('child-settings/update FSK Netzwerkfehler:', err);
@@ -1004,8 +997,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       const childContactName = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim() || profile.nickname.trim();
       if (childContactName) updateContactDisplayName(activeChild.child_id, childContactName);
       setChildNameSaving(false);
-      setChildNameToast(true);
-      setTimeout(() => setChildNameToast(false), 2500);
+      showAppToast({ text: t('settings.childNameSaved'), type: 'success', durationMs: 2500 });
     };
 
     const handleToggleNickSelfEdit = async () => {
@@ -1109,13 +1101,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setSelectedChild(null);
           setFamilyRefreshBump(v => v + 1);
         } else {
-          setChildSettingToast(unlinkErrorMessage(lastErr));
-          window.setTimeout(() => setChildSettingToast(null), 7000);
+          showAppToast({ text: unlinkErrorMessage(lastErr), type: 'danger', durationMs: 7000 });
         }
       } catch (err) {
         console.error('child-unlink Fehler:', err);
-        setChildSettingToast('Verknüpfung konnte nicht gelöst werden — keine Verbindung zum Server.');
-        window.setTimeout(() => setChildSettingToast(null), 5000);
+        showAppToast({ text: 'Verknüpfung konnte nicht gelöst werden — keine Verbindung zum Server.', type: 'danger', durationMs: 5000 });
       }
       setUnlinking(false);
     };
@@ -1135,14 +1125,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setFamilyRefreshBump(v => v + 1);
         } else {
           setRemoveDeviceTarget(null);
-          setChildSettingToast(unlinkErrorMessage(r.code ?? ''));
-          window.setTimeout(() => setChildSettingToast(null), 7000);
+          showAppToast({ text: unlinkErrorMessage(r.code ?? ''), type: 'danger', durationMs: 7000 });
         }
       } catch (err) {
         console.error('child-unlink (Gerät) Fehler:', err);
         setRemoveDeviceTarget(null);
-        setChildSettingToast('Gerät konnte nicht entfernt werden — keine Verbindung zum Server.');
-        window.setTimeout(() => setChildSettingToast(null), 5000);
+        showAppToast({ text: 'Gerät konnte nicht entfernt werden — keine Verbindung zum Server.', type: 'danger', durationMs: 5000 });
       }
       setRemovingDevice(false);
     };
@@ -1158,22 +1146,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-        <AnimatePresence>
-          {childNameToast && (
-            <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-accent text-accent-fg px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium">
-              <Check size={16} aria-hidden="true" /> {t('settings.childNameSaved')}
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <AnimatePresence>
-          {childSettingToast && (
-            <motion.div role="status" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[80] bg-accent text-accent-fg px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium max-w-xs text-center">
-              <Check size={16} aria-hidden="true" /> {childSettingToast}
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         <AppHeader
           title={childDisplayName}
@@ -2142,20 +2114,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             <button
               onClick={() => {
                 if (!isFsk18) {
-                  const el = document.createElement('div');
-                  el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-warning text-warning-fg px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
-                  el.textContent = t('settings.addChildFsk18Required');
-                  document.body.appendChild(el);
-                  setTimeout(() => el.remove(), 3000);
+                  showAppToast({ text: t('settings.addChildFsk18Required'), type: 'warning', durationMs: 3000 });
                   return;
                 }
                 // 593a: Kind verknüpfen ist eine kritische Aktion — Gerät erst bestätigen.
                 if (!trusted) {
-                  const el = document.createElement('div');
-                  el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-warning text-warning-fg px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
-                  el.textContent = t('deviceTrust.actionLockedHint');
-                  document.body.appendChild(el);
-                  setTimeout(() => el.remove(), 3000);
+                  showAppToast({ text: t('deviceTrust.actionLockedHint'), type: 'warning', durationMs: 3000 });
                   return;
                 }
                 handleGenerateQR();

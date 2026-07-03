@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { showAppToast } from "@/app/lib/app-toast";
 import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
@@ -194,7 +195,6 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // nach (Server vergibt sie lazy) — bis dahin Platzhalter statt Geräte-ID.
   const uniqueId = alId ?? "";
   const [copied, setCopied] = useState(false);
-  const [toast, setToast] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -368,8 +368,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     broadcastOwnProfile();
     // Notify other components (Dashboard, ChatList) about avatar change
     window.dispatchEvent(new Event("aregoland-profile-updated"));
-    setToast(true);
-    setTimeout(() => setToast(false), 2500);
+    showAppToast({ text: t('profile.savedLocally'), type: 'success', durationMs: 2500 });
   };
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -392,21 +391,6 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
   return (
     <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
-      {/* Success Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            role="status"
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
-          >
-            <Check size={16} aria-hidden="true" />
-            {t('profile.savedLocally')}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <AppHeader
         title={t('profile.title')}

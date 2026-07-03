@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Fingerprint, KeyRound, Check, AlertCircle, Timer } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { showAppToast } from "@/app/lib/app-toast";
+import { Fingerprint, KeyRound, AlertCircle, Timer } from "lucide-react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import {
@@ -64,7 +64,6 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
   const [pinError, setPinError] = useState<string | null>(null);
   const [bioError, setBioError] = useState<string | null>(null);
   const [bioBusy, setBioBusy] = useState(false);
-  const [savedToast, setSavedToast] = useState<string | null>(null);
   const [auto, setAuto] = useState<AutoLockSettings>(() => getAutoLockSettings());
 
   const webAuthnSupported = canUseBiometric();
@@ -86,18 +85,12 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
     };
   }, []);
 
-  useEffect(() => {
-    if (!savedToast) return;
-    const t = setTimeout(() => setSavedToast(null), 2400);
-    return () => clearTimeout(t);
-  }, [savedToast]);
-
   const toggleBiometric = async () => {
     setBioError(null);
     if (bioOn) {
       disableBiometric();
       setBioOn(false);
-      setSavedToast("Biometrie ausgeschaltet.");
+      showAppToast({ text: 'Biometrie ausgeschaltet.', type: 'success', durationMs: 2400 });
       return;
     }
     if (!webAuthnSupported || !platformAvail) {
@@ -112,7 +105,7 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
         displayName: me?.displayName ?? "Aregoland",
       });
       setBioOn(true);
-      setSavedToast("Biometrie eingeschaltet.");
+      showAppToast({ text: 'Biometrie eingeschaltet.', type: 'success', durationMs: 2400 });
     } catch (e: any) {
       const code = e?.message ?? "";
       if (code === "biometric_cancelled") {
@@ -132,7 +125,7 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
     if (pinOn) {
       disablePin();
       setPinOn(false);
-      setSavedToast("PIN ausgeschaltet.");
+      showAppToast({ text: 'PIN ausgeschaltet.', type: 'success', durationMs: 2400 });
       return;
     }
     setPinValue("");
@@ -156,7 +149,7 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
       setPinSetupOpen(false);
       setPinValue("");
       setPinValue2("");
-      setSavedToast("PIN eingeschaltet.");
+      showAppToast({ text: 'PIN eingeschaltet.', type: 'success', durationMs: 2400 });
     } catch {
       setPinError("PIN konnte nicht gespeichert werden.");
     }
@@ -164,23 +157,6 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
 
   return (
     <>
-      {/* Struktur A: Bestätigungs-Toast (app-weites Muster, wie Menschen). */}
-      <AnimatePresence>
-        {savedToast && (
-          <motion.div
-            role="status"
-            aria-live="polite"
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-accent text-accent-fg px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
-          >
-            <Check size={16} aria-hidden="true" />
-            {savedToast}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Biometrie */}
       <CollapsibleSection
         variant="card"

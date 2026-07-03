@@ -5,7 +5,8 @@ import { MotionConfig } from "motion/react";
 import "@/app/lib/legacy-storage-migration";
 
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
-import AppToast, { type AppToastInfo } from "@/app/components/AppToast";
+import AppToastHost from "@/app/components/AppToast";
+import { showAppToast } from "@/app/lib/app-toast";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
@@ -178,14 +179,6 @@ export default function App() {
   const [contactsVersion, setContactsVersion] = useState(0);
   const [contactStatusMap, setContactStatusMap] = useState<Record<string, ContactStatus>>(() => loadContactStatuses());
 
-  // In-App Toast-Benachrichtigung (auf jedem Screen sichtbar)
-  const [toast, setToast] = useState<AppToastInfo | null>(null);
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 6000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   // Deep-Link in einen Space (spaceId + tab)
   const [spaceDeepLink, setSpaceDeepLink] = useState<{
     spaceId: string;
@@ -314,7 +307,7 @@ export default function App() {
     activeChatEditRef, activeChatDeleteRef, activeChatClearRef,
     activeChatDataRef, currentScreenRef,
     pendingCallOfferRef, pendingCallIceRef,
-    setP2PStatuses, setToast, setChatListVersion, setContactsVersion,
+    setP2PStatuses, setToast: showAppToast, setChatListVersion, setContactsVersion,
     setIncomingCall, setTotalUnread,
     handleContactRemovedByPeer, updateContactStatus,
     openChatRef,
@@ -768,7 +761,7 @@ export default function App() {
     handleContactRemovedByPeer,
     triggerAccountAutoReset: () => triggerAccountAutoReset(),
     updateContactStatus,
-    setToast,
+    setToast: showAppToast,
     setContactsVersion,
     setChatListVersion,
     setSpaceDeepLink,
@@ -840,7 +833,7 @@ export default function App() {
       if (cancelled) return;
       const fresh = results.reduce((n, r) => n + r.newTeam.length, 0);
       if (fresh > 0) {
-        setToast({
+        showAppToast({
           text: i18n.t("help.supportNewReplyToast"),
           type: "info",
           onClick: () => {
@@ -1102,7 +1095,7 @@ export default function App() {
     // 366x: Der Anfragende-Pubkey liegt in der angenommenen Anfrage — damit
     // sealt das Sym-Pairing unseren eigenen Namen für ihn (Server nur Ciphertext).
     const ok = await sendSymPairing(me, req.deviceId, req.publicKeyJwk);
-    setToast({
+    showAppToast({
       text: ok
         ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })
         : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedName }),
@@ -1151,7 +1144,7 @@ export default function App() {
     setContactShareDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-    setToast({ text: i18n.t('contactRequest.sentToast'), type: 'info' });
+    showAppToast({ text: i18n.t('contactRequest.sentToast'), type: 'info' });
   }, [identity]);
 
   // 343b: „Verwerfen" → Empfehlung rein lokal verwerfen.
@@ -1788,7 +1781,7 @@ export default function App() {
           sendP2PEdit={sendP2PEdit}
           sendP2PDelete={sendP2PDelete}
           sendP2PChatClear={sendP2PChatClear}
-          showToast={(text, type) => setToast({ text, type })}
+          showToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : type })}
           onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
           registerMessageHandler={registerMessageHandlerCb}
           unregisterMessageHandler={unregisterMessageHandlerCb}
@@ -1955,7 +1948,7 @@ export default function App() {
             }
           }}
           onStartCall={() => {
-            setToast({ text: 'Gruppen-Anruf folgt — vorerst nur Direkt-Anrufe.', type: 'info' });
+            showAppToast({ text: 'Gruppen-Anruf folgt — vorerst nur Direkt-Anrufe.', type: 'info' });
           }}
           onOpenMember={(member) => {
             // 1:1-Chat dieses Mitglieds öffnen.
@@ -2076,7 +2069,7 @@ export default function App() {
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
           onOpenMoney={() => setCurrentScreen("money")}
-          onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })}
+          onShowToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : (type ?? 'info') })}
           deepLink={spaceDeepLink}
           onDeepLinkConsumed={() => setSpaceDeepLink(null)}
           initialInvite={pendingSpaceInvite}
@@ -2153,7 +2146,7 @@ export default function App() {
         onAdded={(name) => {
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
-          setToast({ text: i18n.t('contactLink.addedToast', { name }), type: 'info' });
+          showAppToast({ text: i18n.t('contactLink.addedToast', { name }), type: 'info' });
         }}
       />
 
@@ -2223,8 +2216,8 @@ export default function App() {
         />
       )}
 
-      {/* In-App Toast-Benachrichtigung */}
-      <AppToast toast={toast} />
+      {/* In-App Toast-Benachrichtigung — Host des zentralen Toast-Bausteins */}
+      <AppToastHost />
 
       {/* Globaler Incoming-Call-Banner — zeigt an wenn Chat nicht offen ist */}
       <IncomingCallBanner

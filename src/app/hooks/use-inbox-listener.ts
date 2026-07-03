@@ -926,20 +926,16 @@ export function useInboxListener(args: InboxListenerArgs) {
               },
             }));
           } catch {}
-          const toastEl = document.createElement('div');
           if (msg.status === 'approved' && msg.slug) {
-            toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
-            toastEl.textContent = `Deine öffentliche URL ist aktiv: aregoland.eu/${msg.slug}`;
+            setToast({ text: `Deine öffentliche URL ist aktiv: aregoland.eu/${msg.slug}`, type: 'success' });
           } else if (msg.status === 'rejected') {
-            toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-red-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
-            toastEl.textContent = msg.reason
-              ? `Dein URL-Antrag wurde abgelehnt: ${msg.reason}`
-              : 'Dein URL-Antrag wurde abgelehnt.';
-          } else {
-            return;
+            setToast({
+              text: msg.reason
+                ? `Dein URL-Antrag wurde abgelehnt: ${msg.reason}`
+                : 'Dein URL-Antrag wurde abgelehnt.',
+              type: 'danger',
+            });
           }
-          document.body.appendChild(toastEl);
-          setTimeout(() => toastEl.remove(), 6000);
           return;
         }
 
@@ -1144,7 +1140,6 @@ export function useInboxListener(args: InboxListenerArgs) {
             onClick: () => {
               setSpaceDeepLink({ spaceId: reqSpaceId, tab: 'members' });
               setCurrentScreen('spaces');
-              setToast(null);
             },
             actionLabel: 'Annehmen',
             onAction: async () => {
@@ -1179,7 +1174,6 @@ export function useInboxListener(args: InboxListenerArgs) {
                   }).catch(() => {});
                 }
               } catch { /* ignore */ }
-              setToast(null);
             },
           });
           })();
@@ -1269,7 +1263,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               onClick: () => {
                 setSpaceDeepLink({ spaceId: approvedSpaceId, tab: 'overview' });
                 setCurrentScreen('spaces');
-                setToast(null);
               },
             });
           } else {
@@ -1279,7 +1272,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               type: 'warning',
               onClick: () => {
                 setCurrentScreen('spaces');
-                setToast(null);
               },
             });
           }
@@ -1696,7 +1688,6 @@ export function useInboxListener(args: InboxListenerArgs) {
                     onClick: () => {
                       setSpaceDeepLink({ spaceId: mergedSpace.id, tab: 'myRooms' });
                       setCurrentScreen('spaces');
-                      setToast(null);
                     },
                   });
                   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {

@@ -11,6 +11,7 @@
     "actionLockedHint": "Erst nach Geräte-Bestätigung möglich"
   },
   "common": {
+    "tapToOpen": "Antippen zum Öffnen",
     "save": "Speichern",
     "cancel": "Abbrechen",
     "confirm": "Bestätigen",

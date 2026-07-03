@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { showAppToast } from "@/app/lib/app-toast";
+import { motion } from "motion/react";
 import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, type LucideIcon } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import {
@@ -40,7 +41,6 @@ interface DashboardScreenProps {
 }
 
 export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenWeather, chatUnreadCount = 0 }: DashboardScreenProps) {
-  const [comingSoonToast, setComingSoonToast] = useState<{ icon: LucideIcon; text: string } | null>(null);
   const [weatherLoc, setWeatherLoc] = useState<WeatherLocation | null>(() => getActiveLocation());
   const [weatherSnap, setWeatherSnap] = useState<WeatherSnapshot | null>(() => {
     const loc = getActiveLocation();
@@ -219,16 +219,6 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
         }
       />
 
-      {/* Coming-Soon-Toast für die disabled Geld-Kachel. Modul-Icon + i18n-Text aus dem TILE_CATALOG. */}
-      <AnimatePresence>
-        {comingSoonToast && (
-          <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-gray-800 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-gray-700"
-          >
-            <comingSoonToast.icon size={16} aria-hidden="true" /> {comingSoonToast.text}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Grid Content */}
       <div className="flex-1 px-4 py-2 overflow-y-auto">
@@ -254,8 +244,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 onClick={() => {
                   if (tile.disabled) {
                     const toastKey = tile.comingSoonToastKey ?? 'dashboard.comingSoon';
-                    setComingSoonToast({ icon: tile.icon, text: t(toastKey) });
-                    setTimeout(() => setComingSoonToast(null), 2500);
+                    showAppToast({ text: t(toastKey), type: 'info', icon: <tile.icon size={16} aria-hidden="true" />, durationMs: 2500 });
                     return;
                   }
                   onNavigate(tile.id as any);

@@ -11,6 +11,7 @@
     "actionLockedHint": "Available only after device confirmation"
   },
   "common": {
+    "tapToOpen": "Tap to open",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Remove",

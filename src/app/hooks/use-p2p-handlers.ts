@@ -351,7 +351,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   isGroup: chat.isGroup,
                   roomId: chat.roomId,
                 });
-                setToast(null);
               }
             : undefined;
           // 550o: Der In-App-Toast folgt derselben Staffelung wie die
@@ -1187,7 +1186,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               isGroup: true,
               roomId: groupRoomId,
             });
-            setToast(null);
           },
         });
       }
@@ -1280,7 +1278,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 isGroup: true,
                 roomId: evt.groupId,
               });
-              setToast(null);
             },
           });
         }

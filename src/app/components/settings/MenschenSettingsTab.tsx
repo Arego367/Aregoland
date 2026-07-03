@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
+import { showAppToast } from "@/app/lib/app-toast";
 import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED } from "@/app/lib/child-lock";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
@@ -136,9 +136,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const [contactRequestPolicy, setContactRequestPolicyState] = useState<ContactRequestPolicy>(() => loadContactRequestPolicy());
   const [privacyVis, setPrivacyVis] = useState<PrivacyVisibility>(loadPrivacyVisibility);
   const [catPickerKey, setCatPickerKey] = useState<keyof PrivacyVisibility | null>(null);
-  const [toast, setToast] = useState(false);
-  const [toastMsg, setToastMsg] = useState("");
-  const [toastError, setToastError] = useState(false);
   // 430: aus „Datenschutz & Sicherheit" (PrivacyTab) hierher gewandert —
   // „Nachrichten und Anrufe von Unbekannten" + die Blockier-Liste.
   const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());
@@ -243,12 +240,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     return () => { cancelled = true; };
   }, [isChildAccount, identity]);
 
-  const showToast = (msg: string, isError = false) => {
-    setToastMsg(msg);
-    setToastError(isError);
-    setToast(true);
-    setTimeout(() => setToast(false), 2000);
-  };
+  const showToast = (msg: string, isError = false) =>
+    showAppToast({ text: msg, type: isError ? 'danger' : 'success', durationMs: 2000 });
 
   // 470: „Öffentlich auffindbar" und „Anfragen erlauben" sind gekoppelt (Variante
   // B). In der Suche auffindbar sein ergibt nur Sinn, wenn man auch angefragt
@@ -351,20 +344,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-      {/* Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${toastError ? "bg-danger text-danger-fg" : "bg-accent text-accent-fg"} px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium`}
-          >
-            {toastError ? <Ban size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
-            {toastMsg}
-          </motion.div>
-        )}
-      </AnimatePresence>
       <AppHeader
         title={t('dashboard.menschen')}
         onBack={onBack}
