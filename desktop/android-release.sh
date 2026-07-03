@@ -399,6 +399,35 @@ log "  → ${SUMS_URL}"
 
 log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${TAG}"
 
+# Advertised-Latest-Manifest (Quelle des Update-Banners): schreibt
+# signaling-server/data/native-version-{prod,dev}.json mit nativeLatest =
+# $1, versionName = $2. Wird AUSSCHLIESSLICH nach bestätigter
+# Play-Veröffentlichung aufgerufen (Forgejo #41): Der /version-Endpoint
+# speist daraus den Veraltet-Hinweis — stünde hier schon der Build-Stand,
+# bekäme der Nutzer einen Update-Hinweis auf eine Version, die im Play Store
+# noch gar nicht installierbar ist (Sackgasse). Ein von Hand gesetzter
+# Pflicht-Update-Stichtag (nativeHardRequiredAfter) bleibt erhalten.
+write_native_version_manifest() {
+  local vc="$1" vname="$2" now dir f keep tmp
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  dir="${REPO_ROOT}/signaling-server/data"
+  mkdir -p "${dir}"
+  for f in "${dir}/native-version-prod.json" "${dir}/native-version-dev.json"; do
+    keep="$(jq -r '.nativeHardRequiredAfter // empty' "${f}" 2>/dev/null || true)"
+    # Temp-Datei im Ziel-Verzeichnis: mv wird damit ein atomarer rename
+    # (der Signaling-Container liest die Datei pro Request frisch).
+    tmp="$(mktemp "${dir}/.native-version.XXXXXX")"
+    jq -n --argjson vc "${vc}" --arg vname "${vname}" --arg now "${now}" --arg keep "${keep}" \
+      '{nativeLatest:$vc, versionName:$vname, publishedAt:$now}
+       + (if $keep == "" then {} else {nativeHardRequiredAfter:$keep} end)' > "${tmp}"
+    # mktemp erzeugt 0600 — der Signaling-Container liest als Nutzer node,
+    # ohne Welt-Leserecht bliebe /version auf nativeLatest:null hängen.
+    chmod 644 "${tmp}"
+    mv "${tmp}" "${f}"
+    log "  advertised-latest geschrieben: $(basename "${f}") → nativeLatest=${vc} (${vname})"
+  done
+}
+
 # ── Schritt 8 — Play-Console-Upload (Aufgabe 659) ─────────────────────────────
 # Läuft NACH dem Forgejo-Release: das AAB/APK liegt damit immer als Fallback
 # bereit, auch wenn der Play-Upload scheitert. Nur bei echtem AAB-Build + echtem
@@ -429,6 +458,12 @@ if [[ "${build_aab}" == true && -n "${VERSION_NAME}" && "${AREGOLAND_PLAY_UPLOAD
     if TRACK_MAX="$(play_track_highest_version_code)" && [[ "${TRACK_MAX}" =~ ^[0-9]+$ ]]; then
       if (( VERSION_CODE <= TRACK_MAX )); then
         log "Play-Upload übersprungen: versionCode=${VERSION_CODE} ≤ Track-Höchststand (${TRACK_MAX}) — kein Bump, kein Upload."
+        # Reparatur-Pfad: liegt GENAU dieser Build schon im Track (Re-Run
+        # desselben Tags), ist er installierbar — Manifest nachziehen, falls
+        # ein früherer Lauf vor dem Schreiben abbrach.
+        if (( VERSION_CODE == TRACK_MAX )); then
+          write_native_version_manifest "${VERSION_CODE}" "${VERSION_NAME}"
+        fi
         exit 0
       fi
       log "versionCode-Gate OK: ${VERSION_CODE} > Track-Höchststand ${TRACK_MAX} — Upload läuft."
@@ -460,10 +495,28 @@ if [[ "${build_aab}" == true && -n "${VERSION_NAME}" && "${AREGOLAND_PLAY_UPLOAD
     done
 
     if [[ "${rc}" != 0 ]]; then
-      fail "Play-Console-Upload endgültig fehlgeschlagen (rc=${rc}). Forgejo-Release + AAB liegen bereit — Aras: Play Console prüfen (Track/Rechte/Freigabe)."
+      fail "Play-Console-Upload endgültig fehlgeschlagen (rc=${rc}). Forgejo-Release + AAB liegen bereit — Aras: Play Console prüfen (Track/Rechte/Freigabe). Advertised-latest bleibt unverändert (kein Update-Banner auf eine nicht installierbare Version)."
     fi
     log "Play-Console-Upload OK — ${VERSION_NAME} (Build ${VERSION_CODE}) liegt im Track '${PLAY_TRACK}'."
+
+    # ── Schritt 9 — advertised-latest erst NACH bestätigter Veröffentlichung ──
+    # (Forgejo #41). Unabhängige Gegen-Lesung: Der Track wird nach dem Commit
+    # frisch abgefragt; erst wenn der versionCode dort wirklich liegt, wird das
+    # Manifest geschrieben, aus dem /version den Veraltet-Hinweis speist.
+    # Meldet die Gegen-Lesung einen NIEDRIGEREN Stand, stimmt etwas grundlegend
+    # nicht → Build rot (Failure-Issue), Manifest bleibt unangetastet. Fällt
+    # nur die Abfrage selbst aus (Netz), zählt der bestätigte Edit-Commit:
+    # Release-Status 'completed' im Track IST die Veröffentlichung.
+    if VERIFY_MAX="$(play_track_highest_version_code)" && [[ "${VERIFY_MAX}" =~ ^[0-9]+$ ]]; then
+      if (( VERIFY_MAX < VERSION_CODE )); then
+        fail "Play-Verifikation: Track '${PLAY_TRACK}' meldet nach dem Upload Höchststand ${VERIFY_MAX} < ${VERSION_CODE} — advertised-latest wird NICHT gebumpt."
+      fi
+      log "Play-Verifikation OK: Track-Höchststand ${VERIFY_MAX} ≥ ${VERSION_CODE}."
+    else
+      log "Play-Verifikation nicht möglich (Track-Abfrage ausgefallen) — Edit-Commit war bestätigt, Manifest wird geschrieben."
+    fi
+    write_native_version_manifest "${VERSION_CODE}" "${VERSION_NAME}"
   fi
 else
-  log "Play-Upload übersprungen (kein AAB-Build / kein Versions-Tag / AREGOLAND_PLAY_UPLOAD≠1)."
+  log "Play-Upload übersprungen (kein AAB-Build / kein Versions-Tag / AREGOLAND_PLAY_UPLOAD≠1) — advertised-latest bleibt unverändert."
 fi

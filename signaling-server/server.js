@@ -6009,7 +6009,8 @@ const server = createServer(async (req, res) => {
   // 1261a: GET /version — statisches Versions-Manifest pro Channel.
   // Liest zwei Dateien aus dem Daten-Volume, gemerged zu einer Antwort:
   //   * version-<INSTANCE_ID>.json   ← vom Frontend-Build geschrieben
-  //   * native-version-<INSTANCE_ID>.json ← Hand-gepflegt beim Play-Store-Native-Release
+  //   * native-version-<INSTANCE_ID>.json ← von desktop/android-release.sh geschrieben,
+  //     erst NACH bestätigter Play-Veröffentlichung (nur nativeHardRequiredAfter von Hand)
   // Beide Dateien sind optional; fehlende Felder werden `null`.
   if (req.method === 'GET' && req.url === '/version') {
     const manifest = readJsonOrNull(VERSION_MANIFEST_PATH);
