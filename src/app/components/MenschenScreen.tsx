@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
-  Search, UserPlus, Ban, MoreVertical, Check, UsersRound,
+  Search, UserPlus, Ban, MoreVertical, Check, UsersRound, Lock,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import AppHeader from "./AppHeader";
@@ -29,7 +29,10 @@ import {
 } from "@/app/lib/menschen-group-members";
 import { savePersistedChat } from "@/app/lib/chats";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
-import type { UserIdentity } from "@/app/auth/identity";
+import NoticeBox from "@/app/components/NoticeBox";
+import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
+import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
+import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 
 interface MenschenScreenProps {
   onBack: () => void;
@@ -228,6 +231,9 @@ export default function MenschenScreen({
   const [activeTabId, setActiveTabId] = useState<string>(() => loadActiveTabId());
   // 1188: Neue-Gruppe-Modal.
   const [newGroupOpen, setNewGroupOpen] = useState(false);
+  // Aktive Sperren (Soft-Blocks + Haus-Permanent-Banns) — aus den Einstellungen
+  // hierher gewandert; erreichbar über das Drei-Punkte-Menü.
+  const [blocksOpen, setBlocksOpen] = useState(false);
 
   useEffect(() => {
     setEntries(loadMenschenEntries());
@@ -333,6 +339,7 @@ export default function MenschenScreen({
             addContactDisabled={childLocked}
             addContactLabel={childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
             onAddContact={() => setAddContactOpen(true)}
+            onOpenBlocks={() => setBlocksOpen(true)}
           />
         }
       />
@@ -651,19 +658,29 @@ export default function MenschenScreen({
           }}
         />
       )}
+
+      {/* Aktive Sperren — Sheet aus dem Drei-Punkte-Menü. */}
+      <ActiveBlocksSheet
+        open={blocksOpen}
+        onClose={() => setBlocksOpen(false)}
+        identity={identity ?? null}
+        t={t}
+      />
     </div>
   );
 }
 
 // ── 1259/471: Drei-Punkte-Menü ──────────────────────────────────────────────
 // Flaches, scrollbares Menü mit den Listen-Primär-Aktionen: Kontakt hinzufügen,
-// Suchen, Neue Gruppe. Reiter-Auswahl + Reiter-Bearbeitung + Sortierung sind in
-// „Mein Konto → Einstellungen → Menschen" gewandert (471), darum hier raus.
+// Suchen, Neue Gruppe, Aktive Sperren. Reiter-Auswahl + Reiter-Bearbeitung +
+// Sortierung sind in „Mein Konto → Einstellungen → Menschen" gewandert (471),
+// darum hier raus.
 
 function MenschenMenu({
   t, onNewGroup,
   searchActive, searchLabel, onToggleSearch,
   addContactDisabled, addContactLabel, onAddContact,
+  onOpenBlocks,
 }: {
   t: (k: string, p?: Record<string, unknown>) => string;
   onNewGroup?: () => void;
@@ -673,6 +690,7 @@ function MenschenMenu({
   addContactDisabled: boolean;
   addContactLabel: string;
   onAddContact: () => void;
+  onOpenBlocks: () => void;
 }) {
   return (
     <DropdownMenu.Root>
@@ -725,6 +743,16 @@ function MenschenMenu({
               </DropdownMenu.Item>
             </>
           )}
+
+          {/* Aktive Sperren — aus „Mein Konto → Einstellungen" hierher gewandert. */}
+          <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+          <DropdownMenu.Item
+            onSelect={onOpenBlocks}
+            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Ban size={18} aria-hidden="true" />
+            <span className="font-medium flex-1">{t("menschen.menu.blocks")}</span>
+          </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -1100,6 +1128,127 @@ function NewGroupModal({
           {t("menschen.newGroup.create")}
         </Button>
       </footer>
+    </AdaptiveSheet>
+  );
+}
+
+// ── Aktive Sperren — Soft-Blocks + Haus-Permanent-Banns (1176/1208) ─────────
+//
+// Aus „Mein Konto → Einstellungen" (SoftBlocksSection) hierher gewandert:
+// erreichbar über das Drei-Punkte-Menü im Menschen-Header. Lädt beim Öffnen
+// die aktiven Sperren für den eigenen Account; leer → ruhiger Leer-Zustand.
+// Permanent-Banns sind über EUDI-Hash gespiegelt — ein abgespaltenes Zweit-
+// Profil sieht hier ebenfalls den Bann der Haupt-ID.
+
+const SPACES_STORAGE_KEY = "aregoland_spaces";
+
+function loadSpaceNamesFromStorage(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SPACES_STORAGE_KEY) ?? "[]");
+    const map: Record<string, string> = {};
+    if (Array.isArray(raw)) {
+      for (const s of raw) {
+        if (s && typeof s.id === "string" && typeof s.name === "string") {
+          map[s.id] = s.name;
+        }
+      }
+    }
+    return map;
+  } catch { return {}; }
+}
+
+function ActiveBlocksSheet({
+  open, onClose, identity, t,
+}: {
+  open: boolean;
+  onClose: () => void;
+  identity: UserIdentity | null;
+  t: (k: string, p?: Record<string, unknown>) => string;
+}) {
+  const [blocks, setBlocks] = useState<SoftBlock[]>([]);
+  const [bans, setBans] = useState<SpaceBan[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const spaceNames = useMemo(() => (open ? loadSpaceNamesFromStorage() : {}), [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!identity) { setLoaded(true); return; }
+    let cancelled = false;
+    setLoaded(false);
+    // Eigene Sperren lesen — der Server gibt die vollen Datensätze nur an den
+    // Betroffenen selbst heraus (240b/B2), darum signierte Abfrage.
+    const auth = { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    const reload = () => {
+      Promise.all([
+        listSoftBlocks(identity.deviceId, auth),
+        listSpaceBansForUser(identity.deviceId, auth),
+      ]).then(([softRes, banList]) => {
+        if (cancelled) return;
+        setBlocks(softRes.blocks);
+        setBans(banList);
+        setLoaded(true);
+      });
+    };
+    reload();
+    // 1208 (Audit 6.71): Setzt/widerruft ein Admin einen Permanent-Bann,
+    // schickt der Server einen Live-Push, den der Inbox-Listener als
+    // CustomEvent weiterreicht — offene Liste sofort neu laden.
+    const onBanChanged = () => reload();
+    window.addEventListener("aregoland-space-ban-changed", onBanChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("aregoland-space-ban-changed", onBanChanged);
+    };
+  }, [open, identity]);
+
+  const empty = loaded && blocks.length === 0 && bans.length === 0;
+
+  return (
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      size="lg"
+      padding="none"
+      className="flex flex-col overflow-hidden"
+      ariaLabel={t("menschen.blocks.title") as string}
+    >
+      <header className="px-4 py-3 flex items-center justify-between border-b border-line">
+        <DialogTitle className="text-base font-bold text-fg">{t("menschen.blocks.title")}</DialogTitle>
+        <Button variant="ghost" size="icon" onClick={onClose} className="text-fg-muted" aria-label={t("common.close")}>
+          <X size={20} aria-hidden="true" />
+        </Button>
+      </header>
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {!loaded && (
+          <p className="py-8 text-center text-sm text-fg-muted">{t("common.loading")}</p>
+        )}
+        {empty && (
+          <p className="py-8 text-center text-sm text-fg-muted">{t("menschen.blocks.empty")}</p>
+        )}
+        {loaded && !empty && (
+          <>
+            <p className="text-xs text-fg-muted leading-relaxed">{t("menschen.blocks.hint")}</p>
+            {bans.map((b) => (
+              <NoticeBox key={b.id} tone="danger" icon={<Ban size={14} />}>
+                <span className="font-semibold">
+                  {t("menschen.blocks.banLabel", { space: spaceNames[b.space_id] ?? b.space_id })}
+                </span>
+                <div className="text-fg-muted mt-1">{t("menschen.blocks.banSetAt", { date: formatBlockExpiry(b.set_at) })}</div>
+                <div className="text-fg-muted">{t("menschen.blocks.banHint")}</div>
+              </NoticeBox>
+            ))}
+            {blocks.map((b) => (
+              <NoticeBox key={b.id} tone="danger" icon={<Lock size={14} />}>
+                <span className="font-semibold">{t(`menschen.blocks.scope_${b.scope}`)}</span>
+                <div className="text-fg-muted mt-1">{t("menschen.blocks.expiresAt", { date: formatBlockExpiry(b.expires_at) })}</div>
+                {b.reason && (
+                  <div className="text-fg-muted mt-1">{t("menschen.blocks.reason")}: {b.reason}</div>
+                )}
+              </NoticeBox>
+            ))}
+          </>
+        )}
+      </div>
     </AdaptiveSheet>
   );
 }

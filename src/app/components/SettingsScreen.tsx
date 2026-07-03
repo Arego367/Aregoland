@@ -1,14 +1,11 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Ban, Search, FileText, Palette } from "lucide-react";
+import { Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Baby, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Search, FileText, Palette } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
-import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { loadFsk } from "@/app/auth/fsk";
-import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
-import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 import { moduleColor } from "@/app/lib/module-colors";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
@@ -159,8 +156,8 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          {/* 1176: Aktive Soft-Blocks für den eigenen Account (nur anzeigen wenn vorhanden). */}
-          <SoftBlocksSection t={t} />
+          {/* Aktive Sperren (1176/1208) sind ins Menschen-Drei-Punkte-Menü
+              gewandert (ActiveBlocksSheet in MenschenScreen.tsx). */}
 
           {/* Gruppe 1: Konto */}
           {groupVisible([t('settings.fskSection'), 'Profile', t('settings.devicesEntry'), 'Sicherheit']) && (
@@ -361,109 +358,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
 // ── Profile-Chip im Settings-Header (1070 Sub c) ────────────────────────────
 // Zeigt das aktive Profil als kleinen Chip; Klick führt in den Profile-Tab.
 // Nur sichtbar wenn der Nutzer mehr als ein Profil hat — reduziert Lärm.
-// ── 1176/1208: Aktive Sperren — Soft-Blocks + Haus-Permanent-Banns ──────────
-//
-// Lädt beim Öffnen der Settings die aktiven Sperren für den Account. Wenn
-// nichts existiert, wird die Sektion gar nicht gerendert (kein „alles ok"-
-// Banner; Standardfall ist Abwesenheit). Permanent-Banns kommen aus 1208 und
-// sind über EUDI-Hash gespiegelt — d.h. ein abgespaltenes Zweit-Profil sieht
-// hier ebenfalls den Bann der Haupt-ID.
-const SPACES_STORAGE_KEY = 'aregoland_spaces';
-
-function loadSpaceNamesFromStorage(): Record<string, string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SPACES_STORAGE_KEY) ?? '[]');
-    const map: Record<string, string> = {};
-    if (Array.isArray(raw)) {
-      for (const s of raw) {
-        if (s && typeof s.id === 'string' && typeof s.name === 'string') {
-          map[s.id] = s.name;
-        }
-      }
-    }
-    return map;
-  } catch { return {}; }
-}
-
-function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
-  const [blocks, setBlocks] = useState<SoftBlock[]>([]);
-  const [bans, setBans] = useState<SpaceBan[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const identity = useMemo(() => loadIdentity(), []);
-  const deviceId = identity?.deviceId ?? '';
-  const spaceNames = useMemo(() => loadSpaceNamesFromStorage(), []);
-
-  useEffect(() => {
-    if (!deviceId || !identity) { setLoaded(true); return; }
-    let cancelled = false;
-    // Eigene Sperren lesen — der Server gibt die vollen Datensätze nur an den
-    // Betroffenen selbst heraus (240b/B2), darum signierte Abfrage.
-    const softBlockAuth = { callerId: deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
-    const reload = () => {
-      Promise.all([
-        listSoftBlocks(deviceId, softBlockAuth),
-        listSpaceBansForUser(deviceId, softBlockAuth),
-      ]).then(([softRes, banList]) => {
-        if (cancelled) return;
-        setBlocks(softRes.blocks);
-        setBans(banList);
-        setLoaded(true);
-      });
-    };
-    reload();
-    // 1208 (Audit 6.71): Setzt/widerruft ein Admin einen Permanent-Bann,
-    // schickt der Server einen Live-Push, den der Inbox-Listener als
-    // CustomEvent weiterreicht — Liste sofort neu laden statt erst beim
-    // erneuten Öffnen der Einstellungen.
-    const onBanChanged = () => reload();
-    window.addEventListener('aregoland-space-ban-changed', onBanChanged);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('aregoland-space-ban-changed', onBanChanged);
-    };
-  }, [deviceId, identity]);
-
-  if (!loaded || (blocks.length === 0 && bans.length === 0)) return null;
-
-  return (
-    <div>
-      <h3 className="text-xs font-bold text-danger uppercase tracking-wider px-2 mb-2">{t('settings.softBlocksTitle')}</h3>
-      <div className="bg-danger-soft border border-danger/30 rounded-2xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-danger/20">
-          <p className="text-[11px] text-fg-muted leading-relaxed">{t('settings.softBlocksHint')}</p>
-        </div>
-        {bans.map(b => (
-          <div key={b.id} className="px-4 py-3 border-b border-danger/10 last:border-0 space-y-1">
-            <div className="flex items-center gap-2">
-              <Ban size={14} className="text-danger shrink-0" aria-hidden="true" />
-              <span className="text-sm font-semibold text-fg">
-                {t('settings.spaceBanLabel', { space: spaceNames[b.space_id] ?? b.space_id })}
-              </span>
-            </div>
-            <div className="text-[11px] text-fg-muted">{t('settings.spaceBanSetAt', { date: formatBlockExpiry(b.set_at) })}</div>
-            <div className="text-[11px] text-fg-muted">{t('settings.spaceBanHint')}</div>
-          </div>
-        ))}
-        {blocks.map(b => (
-          <div key={b.id} className="px-4 py-3 border-b border-danger/10 last:border-0 space-y-1">
-            <div className="flex items-center gap-2">
-              <Lock size={14} className="text-danger shrink-0" aria-hidden="true" />
-              <span className="text-sm font-semibold text-fg">{t(`settings.softBlockScope_${b.scope}`)}</span>
-            </div>
-            <div className="text-[11px] text-fg-muted">{t('settings.softBlockExpiresAt', { date: formatBlockExpiry(b.expires_at) })}</div>
-            {b.reason && (
-              <div className="text-[11px] text-fg-muted bg-surface-2 rounded-md px-2 py-1 mt-1">
-                <span className="text-fg-muted">{t('settings.softBlockReason')}: </span>
-                {b.reason}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function ProfileChip({ onClick }: { onClick: () => void }) {
   const profiles = listProfiles();
   if (profiles.length < 2) return null;
