@@ -3215,7 +3215,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Verlauf.
       removePendingDecrypt(channel.id, [workMsg.id]);
       saveSpaceChatMessage(channel.id, workMsg);
-      setChatMessages(prev => [...prev, workMsg]);
+      // saveSpaceChatMessage feuert space-chats-changed → die Subscription laedt
+      // den Verlauf (inkl. dieser Nachricht) bereits in den State. Der Append
+      // hier ist nur das Sicherheitsnetz fuer den Fall, dass das Speichern
+      // scheiterte (Quota) — sonst stuende die Nachricht doppelt im Verlauf.
+      setChatMessages(prev => prev.some(m => m.id === workMsg.id) ? prev : [...prev, workMsg]);
       if (selectedSpace) {
         const updated = {
           ...selectedSpace,
@@ -3925,7 +3929,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Lokale Kopie immer Klartext speichern — UI rendert direkt, ohne
     // Entschluesselung.
     saveSpaceChatMessage(signed.channelId, signed);
-    setChatMessages(prev => [...prev, signed]);
+    // Dedup-Guard wie im Empfangspfad: das changed-Event aus save hat die
+    // Nachricht bereits per Verlauf-Reload in den State gebracht.
+    setChatMessages(prev => prev.some(m => m.id === signed.id) ? prev : [...prev, signed]);
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
     }

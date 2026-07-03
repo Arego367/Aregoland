@@ -687,6 +687,14 @@ export async function registerEudiHash(hash: string): Promise<void> {
     } catch {
       // Server nicht erreichbar — Hash ist lokal gespeichert, wird beim nächsten Heartbeat synchronisiert
     }
+    // Hauptgerät-Init nachholen: der App-Mount-Aufruf (App.tsx) lief bei einem
+    // frischen Konto ins Leere (EUDI-Hash existierte da noch nicht) und kommt in
+    // dieser Sitzung nie wieder. Ohne isMainDevice liefert der Sender-Key-Pfad
+    // null und der fail-closed Space-Chat bleibt bis zum Reload stumm. Jetzt ist
+    // der Anker registriert → Gerät kann sich als Hauptgerät markieren (bzw. das
+    // bestehende spiegeln). Wirft nie; Fehler werden beim nächsten Start erneut
+    // versucht.
+    await initMainDeviceIfMissing();
   }
 }
 
