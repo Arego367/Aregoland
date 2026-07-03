@@ -665,8 +665,9 @@ async function initDb() {
   `);
   // 366u (Grundsatz „Server nur Ciphertext"): Der Anzeige-Name des Anfragenden
   // wandert in einen für den Gründer verschlüsselten Blob (`enc:pw1:`, ECIES).
-  // Der Server speichert/reicht nur Ciphertext — `user_name` bleibt für Alt-
-  // Clients als Klartext-Spalte, neue Clients lassen sie leer. NULL bei Alt-Zeilen.
+  // Der Server speichert/reicht nur Ciphertext — `user_name` wird beim Insert
+  // serverseitig ERZWUNGEN leer geschrieben (auch wenn ein Alt-/Fremd-Client
+  // Klartext schickt); die Spalte bleibt nur fürs Schema von Alt-Deployments.
   try { db.run(`ALTER TABLE join_requests ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
   // 374: Das Verzeichnis hält nur noch Name + ID (freigegebene öffentliche Felder,
   // 367) — KEINEN Krypto-Schlüssel mehr. Der frühere `public_key_jwk` ist entfernt;
@@ -823,6 +824,9 @@ async function initDb() {
   // belastbare Eigentums-Nachweis ist: wer die Upload-URL geholt hat, darf auch
   // löschen. Beim Mint der Upload-URL ist die x-aregoland-id des Aufrufers
   // bekannt; sie wird hier pro s3Key festgehalten und beim Löschen erzwungen.
+  // ABWURF-HINWEIS (Aras, 661): fällt zusammen mit dem Hetzner-Anhang-Fallback
+  // bei der Haus-Generalüberholung weg (siehe Endpoint-Block
+  // /room-task-attachments/* weiter unten). Nicht erweitern.
   db.run(`
     CREATE TABLE IF NOT EXISTS room_task_attachment_owners (
       s3_key       TEXT PRIMARY KEY,
@@ -1692,56 +1696,16 @@ async function initDb() {
   // 524a A6a: space_cloud_file_tags entfernt — Haus-Wolke-Tags liegen client-seitig.
   try { db.run(`DROP TABLE IF EXISTS space_cloud_file_tags`); } catch {}
 
-  // ── Aufgabe 418e: Gewrappte Ordner-Schlüssel (blinder Blob-Speicher) ──────
-  //
-  // Additiver Wolke-Krypto-Pfad (Card 6.74 / 10.7): Schränkt der Gründer einen
-  // Ordner auf eine Untermenge ein, bekommt der Ordner einen eigenen
-  // AES-256-Schlüssel. Der Gründer wrappt ihn pro berechtigtem Leser per ECIES
-  // (`src/app/lib/space-cloud-folder-key.ts`). Diese Tabelle lagert die
-  // gewrappten Schlüssel-Blobs — der Server sieht NUR undurchsichtige Bytes,
-  // kennt weder den Klartext-Schlüssel noch wer-darf-was. Kein Mitglieder-
-  // Roster, keine „wer darf"-Liste (266k/266n verworfen). Recht entziehen =
-  // neue `key_id`, nur an die verbleibende Menge gewrappt — alte `key_id`-Zeilen
-  // bleiben stehen, sodass alte Dateien lesbar bleiben.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS space_cloud_folder_keys (
-      space_id           TEXT NOT NULL,
-      folder_id          TEXT NOT NULL,
-      key_id             TEXT NOT NULL,
-      recipient_device_id TEXT NOT NULL,
-      wrapped_blob       TEXT NOT NULL,
-      set_by             TEXT NOT NULL,
-      set_at             TEXT NOT NULL,
-      PRIMARY KEY (folder_id, key_id, recipient_device_id)
-    )
-  `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_folder_keys_recipient ON space_cloud_folder_keys(folder_id, recipient_device_id)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_folder_keys_space ON space_cloud_folder_keys(space_id)`); } catch {}
-
-  // ── Aufgabe 418v: Delegations-Nachweise (blinder Blob-Speicher) ───────────
-  //
-  // Teil 2 der „Server kein Türsteher"-Linie (Card 6.74 / 10.7): Der Gründer
-  // darf das Verwalter-/Lösch-Recht an Rollen/Mitglieder delegieren. Statt einer
-  // Server-Rechte-Liste stellt der Gründer pro berechtigtem Gerät einen
-  // signierten, selbst-tragenden Grant aus (`src/app/lib/space-cloud-delegation.ts`),
-  // der mit der Aktion mitreist (Anbindung = Schritt 3). Diese Tabelle ist NUR
-  // die persistente Offline-Ablage: der Grant wird für den Empfänger gewrappt
-  // (ECIES, genau wie die Ordner-Schlüssel-Blobs) abgelegt — der Server sieht im
-  // Ruhezustand nur undurchsichtige Bytes, also auch keine „wer-darf-was"-Liste.
-  // Ein Eintrag pro Empfänger (jüngster Grant ersetzt den alten). Entzug läuft
-  // über Ablauf (der Grant trägt sein eigenes expires_at), nicht über aktives
-  // Löschen — der Server führt kein Verzeichnis.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS space_cloud_delegations (
-      space_id           TEXT NOT NULL,
-      grantee_device_id  TEXT NOT NULL,
-      wrapped_blob       TEXT NOT NULL,
-      set_by             TEXT NOT NULL,
-      set_at             TEXT NOT NULL,
-      PRIMARY KEY (space_id, grantee_device_id)
-    )
-  `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_delegations_grantee ON space_cloud_delegations(grantee_device_id)`); } catch {}
+  // 418e/418v → ausgebaut: Die blinden Blob-Ablagen für gewrappte Ordner-
+  // Schlüssel (`space_cloud_folder_keys`) und Delegations-Nachweise
+  // (`space_cloud_delegations`) waren ein Schlüssel-Vorrat auf dem Server —
+  // die eiserne Regel verbietet den ausdrücklich „auch verschlüsselt".
+  // Verteilung läuft rein P2P über die Haus-Sync; der Offline-Catch-up ist eine
+  // P2P-Anfrage an die Verteiler (space-cloud-folder-key-sync.ts /
+  // space-cloud-delegation-sync.ts, Muster wie die Anbieter-Geheimnisse 524bw).
+  // Hart gedroppt (live waren 0 Zeilen), idempotent für Bestands-Deployments.
+  try { db.run(`DROP TABLE IF EXISTS space_cloud_folder_keys`); } catch {}
+  try { db.run(`DROP TABLE IF EXISTS space_cloud_delegations`); } catch {}
 
   // 524 A6b (Verstoß 1+2): byte-gekoppelte Wolke-Metadaten vom Server gelöst.
   // Provider-Ketten + Anbieter-Geheimnisse liegen client-seitig (cloud-index-
@@ -2974,86 +2938,11 @@ function isSpaceFounderActor(spaceId, actorId) {
   return !!founderId && String(actorId) === founderId;
 }
 
-// ── Aufgabe 418v: Delegations-Nachweis prüfen (server-blind) ─────────────────
-//
-// Spiegelt `grantCanonical` aus `src/app/lib/space-cloud-delegation.ts` — der
-// String, über den der Gründer signiert hat. An EINER Stelle definiert, damit
-// Client- und Server-Signatur nie auseinanderlaufen. `capsCsv` = Capabilities
-// sortiert, komma-getrennt (Array-Reihenfolge darf die Signatur nicht ändern).
-// CAP_MANAGE spiegelt die Client-Konstante (space-cloud-delegation.ts) — v1-
-// Superset für alle Verwalter-Aktionen (Löschen, Wiederherstellen, Provider-
-// Kette, Aufbewahrung, Markierungen).
-const CAP_MANAGE = 'manage';
-function delegationGrantCanonical(grant) {
-  const caps = Array.isArray(grant.capabilities) ? grant.capabilities : [];
-  const capsCsv = [...caps].map((c) => String(c)).sort().join(',');
-  return `space-cloud-delegation|${grant.space_id}|${grant.grantee_device_id}|${capsCsv}|${grant.issued_at}|${grant.expires_at}`;
-}
-
-// Prüft einen mitgereisten Grant vollständig fail-closed: jede fehlende/falsche
-// Bedingung liefert false. NOCH NICHT an die zerstörerischen Endpunkte verdrahtet
-// (das ist Schritt 3) — hier nur der wiederverwendbare Helfer.
-//   1) Grant gilt für DIESES Haus und DIESES handelnde Gerät.
-//   2) Grant deckt die verlangte Capability ab.
-//   3) Grant ist zeitlich gültig (issued_at <= now < expires_at, kleiner Skew).
-//   4) `founder_id` IST der serverseitig bekannte Gründer des Hauses.
-//   5) `founder_public_key_jwk` hasht selbst-zertifizierend zur `founder_id`
-//      (deriveDeviceIdFromJwk == founder_id) — kein fremder Schlüssel unterschiebbar.
-//   6) Signatur gültig über den Canonical gegen diesen Schlüssel.
-// Kein Founder-online, kein Schlüssel-Speicher, keine Rechte-Liste am Server.
-async function verifyDelegationGrant(spaceId, actorId, grant, requiredCap, now = Date.now()) {
-  try {
-    if (!grant || typeof grant !== 'object') return false;
-    if (grant.v !== 1) return false;
-    if (String(grant.space_id) !== String(spaceId)) return false;
-    if (String(grant.grantee_device_id) !== String(actorId)) return false;
-    if (!Array.isArray(grant.capabilities) || !grant.capabilities.includes(requiredCap)) return false;
-    const issuedAt = Number(grant.issued_at);
-    const expiresAt = Number(grant.expires_at);
-    if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt)) return false;
-    if (now < issuedAt - 60_000) return false; // kleiner Uhr-Skew beim Ausstellen
-    if (now >= expiresAt) return false; // abgelaufen
-    const founderId = getSpaceFounderId(spaceId);
-    if (!founderId || String(grant.founder_id) !== founderId) return false;
-    const jwk = grant.founder_public_key_jwk;
-    if (!jwk) return false;
-    const derived = await deriveDeviceIdFromJwk(jwk);
-    if (!deviceIdSelfCertifies(derived, grant.founder_id)) return false;
-    const canonical = delegationGrantCanonical(grant);
-    return await verifyEcdsaSignatureWithJwk(jwk, String(grant.signature || ''), canonical);
-  } catch {
-    return false;
-  }
-}
-
-// 418x (Delegation an die zerstörerischen Endpunkte): gemeinsamer Autorisierungs-
-// Helfer für die Verwalter-Aktionen (Löschen, Wiederherstellen, Provider-Kette,
-// Aufbewahrung, Markierungen). Bis 418i blieben diese fail-closed beim Gründer
-// (isSpaceFounderActor); jetzt: Gründer ODER ein gültiger, mitgereister
-// Delegations-Nachweis (418v). Der Server führt dabei KEINE Rechte-Liste — der
-// Grant trägt die Gründer-Signatur selbst, geprüft über verifyDelegationGrant.
-//
-// Reihenfolge fail-closed:
-//   1) EUDI-Bann ist die harte Voll-Sperre — gilt für JEDEN (auch Gründer und
-//      Delegierte). Eine gebannte Person kommt auch mit neuem Profil nicht durch.
-//   2) Gründer darf immer (unverändert).
-//   3) Sonst: req-Body muss eine `delegation` mitliefern, die verifyDelegationGrant
-//      für genau diesen Aktor + dieses Haus + die verlangte Capability bestätigt.
-//      Fehlt sie oder ist sie ungültig → abgelehnt (sonst könnte jeder Angemeldete
-//      mit gültiger Eigentümer-Signatur fremde Dateien löschen).
-//
-// Die Aktions-Signatur des Aufrufers (verifyIdentityOwnership/verifyEcdsaSignature
-// über den Aktions-Canonical) ist VORHER bereits geprüft — der Grant ERLAUBT nur,
-// er ersetzt NICHT die Eigentümer-Prüfung des Handelnden. Liefert null bei Erfolg,
-// sonst ein {status, error}-Objekt zum direkten Ausliefern.
-async function authorizeSpaceManageAction(spaceId, actorId, delegation, requiredCap = CAP_MANAGE, now = Date.now()) {
-  if (findActiveSpaceBan(spaceId, actorId)) return { status: 403, error: 'space_banned' };
-  if (isSpaceFounderActor(spaceId, actorId)) return null;
-  if (delegation && (await verifyDelegationGrant(spaceId, actorId, delegation, requiredCap, now))) {
-    return null;
-  }
-  return { status: 403, error: 'not_authorized_delegation' };
-}
+// 418v/418x: Die server-seitige Delegations-Prüfung (verifyDelegationGrant /
+// authorizeSpaceManageAction) ist ausgebaut — die Haus-Wolke-Endpunkte, die sie
+// nutzten, fielen mit A6b (Aktionen laufen client-direkt, Rechte P2P/an der
+// Brücke). Der Grant selbst lebt rein client-seitig weiter
+// (`src/app/lib/space-cloud-delegation.ts`).
 
 // 266j (Sofort-Riegel, Card 10.7 Auth): Auch die LESENDEN space-cloud-file-
 // Endpunkte (Datei-Liste, Download-URL, Papierkorb-Liste, Versions-Liste,
@@ -7799,7 +7688,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/join-request') {
     try {
       const body = await readBody(req);
-      const { user_id, user_name, space_id, gruender_id, sealed } = JSON.parse(body);
+      const { user_id, space_id, gruender_id, sealed } = JSON.parse(body);
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) — der Server
       // sieht nur Ciphertext und reicht ihn opak weiter (WS-Notify + Persistenz).
       const joinSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
@@ -7827,15 +7716,19 @@ const server = createServer(async (req, res) => {
         return;
       }
       const now = new Date().toISOString();
+      // Klartext-Name serverseitig ERZWUNGEN leer (Regel „Server nur Ciphertext",
+      // 366u): aktuelle Clients schicken user_name ohnehin leer und sealen den
+      // Namen für den Gründer; ein Alt-/Fremd-Client kann den Klartext-Pfad
+      // nicht mehr befüllen. Die Spalte bleibt nur fürs Schema (Alt-Deployments).
       db.run(`
         INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed)
-        VALUES (?, ?, ?, ?, 'pending', ?, ?)
-      `, [user_id, (user_name ?? '').slice(0, 100), space_id, gruender_id, now, joinSealed]);
+        VALUES (?, '', ?, ?, 'pending', ?, ?)
+      `, [user_id, space_id, gruender_id, now, joinSealed]);
 
       // Wenn Gründer online → sofort per WebSocket benachrichtigen
       const founderSockets = onlineUsers.get(gruender_id);
       if (founderSockets) {
-        const notify = JSON.stringify({ type: 'join_request', user_id, user_name: user_name ?? '', space_id, ...(joinSealed ? { sealed: joinSealed } : {}) });
+        const notify = JSON.stringify({ type: 'join_request', user_id, user_name: '', space_id, ...(joinSealed ? { sealed: joinSealed } : {}) });
         for (const ws of founderSockets) {
           if (ws.readyState === 1) ws.send(notify);
         }
@@ -9867,329 +9760,12 @@ const server = createServer(async (req, res) => {
   // einen Index über Nutzerdaten (eiserne Regel). Teilen läuft nur direkt mit
   // App-Kontakten, Datei-Bytes ohnehin P2P.
 
-  // ── Aufgabe 418e: Gewrappte Ordner-Schlüssel — blinder Blob-Speicher ──────
-  //
-  // POST /space-cloud-folder-key — der Gründer legt die gewrappten
-  // Ordner-Schlüssel für die berechtigten Leser ab (eine `key_id`-Generation,
-  // ein Eintrag pro Empfänger). Der Server prüft NUR die Signatur des Setzers
-  // und den EUDI-Bann (aregoland_space_bans) — KEINE „wer darf"-Liste, kein
-  // Mitglieder-Roster. Die `wrapped_blob`s sind ECIES-verschlüsselt (PWv1) und
-  // für den Server undurchsichtig. (Verteilung über Haus-Sync ist Schritt 2;
-  // dieser direkte Speicher ist die persistente Ablage, aus der ein Leser nach
-  // Neuinstallation seine Schlüssel-Blobs nachholt.)
-  if (req.method === 'POST' && req.url === '/space-cloud-folder-key') {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const spaceId = String(parsed.space_id || '');
-      const folderId = String(parsed.folder_id || '');
-      const keyId = String(parsed.key_id || '');
-      const setBy = String(parsed.set_by || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      const entries = Array.isArray(parsed.entries) ? parsed.entries : [];
-      if (!spaceId || !folderId || !keyId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id, folder_id und key_id erforderlich' }));
-        return;
-      }
-      if (!setBy || setBy !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'set_by_mismatch' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const canonical = `space-cloud-folder-key-set|${spaceId}|${folderId}|${keyId}|${setBy}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(setBy, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Einzige Server-Durchsetzung: EUDI-Bann (über eudi_identity_link aufgelöst).
-      if (findActiveSpaceBan(spaceId, setBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_banned', space_id: spaceId }));
-        return;
-      }
-      if (entries.length === 0 || entries.length > 5000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'entries_count_invalid' }));
-        return;
-      }
-      const setAt = new Date().toISOString();
-      let stored = 0;
-      for (const entry of entries) {
-        const recipient = String(entry?.recipient_device_id || '');
-        const wrapped = String(entry?.wrapped_blob || '');
-        if (!recipient || !wrapped) continue;
-        db.run(
-          `INSERT OR REPLACE INTO space_cloud_folder_keys
-             (space_id, folder_id, key_id, recipient_device_id, wrapped_blob, set_by, set_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [spaceId, folderId, keyId, recipient, wrapped, setBy, setAt],
-        );
-        stored += 1;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, key_id: keyId, stored }));
-    } catch (err) {
-      console.error('[SpaceCloud-418e] POST /space-cloud-folder-key:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // GET /space-cloud-folder-key?space_id=...&recipient_device_id=...[&folder_id=...]
-  // — ein Leser holt SEINE gewrappten Ordner-Schlüssel-Blobs ab. MIT folder_id:
-  // alle key_ids EINES Ordners. OHNE folder_id (418i Catch-up): alle Ordner-
-  // Schlüssel des Raums in einem Abruf (inkl. Namens-Sentinel __space-names__) —
-  // damit ein Mitglied nach dem Riegel-Abbau die Inhalts- UND Namens-Schlüssel
-  // mit einem einzigen Aufruf nachzieht. Caller muss der Empfänger sein und
-  // signieren; nur Signatur + EUDI-Bann werden geprüft. Die Blobs sind ohnehin
-  // nur mit dem Private-Key des Empfängers entschlüsselbar — der Server liefert
-  // undurchsichtige Bytes aus, jeder Eintrag trägt sein folder_id-Label.
-  if (req.method === 'GET' && req.url.startsWith('/space-cloud-folder-key?')) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const url = new URL(req.url, 'http://x');
-      const spaceId = url.searchParams.get('space_id') || '';
-      const folderId = url.searchParams.get('folder_id') || '';
-      const recipient = url.searchParams.get('recipient_device_id') || '';
-      const signature = url.searchParams.get('signature') || '';
-      const timestampRaw = url.searchParams.get('timestamp') || '';
-      const timestamp = Number(timestampRaw);
-      const allFolders = !folderId; // 418i: ohne folder_id = Catch-up über den ganzen Raum.
-      if (!spaceId || !recipient) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id und recipient_device_id erforderlich' }));
-        return;
-      }
-      if (recipient !== String(callerId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'recipient_mismatch' }));
-        return;
-      }
-      if (!signature || !timestampRaw) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const canonical = allFolders
-        ? `space-cloud-folder-key-get-all|${spaceId}|${recipient}|${timestamp}`
-        : `space-cloud-folder-key-get|${spaceId}|${folderId}|${recipient}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(recipient, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      if (findActiveSpaceBan(spaceId, recipient)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_banned', space_id: spaceId }));
-        return;
-      }
-      const rows = allFolders
-        ? db.exec(
-            `SELECT key_id, wrapped_blob, set_by, set_at, folder_id FROM space_cloud_folder_keys
-               WHERE space_id = ? AND recipient_device_id = ?
-               ORDER BY folder_id, set_at DESC`,
-            [String(spaceId), String(recipient)],
-          )
-        : db.exec(
-            `SELECT key_id, wrapped_blob, set_by, set_at, folder_id FROM space_cloud_folder_keys
-               WHERE space_id = ? AND folder_id = ? AND recipient_device_id = ?
-               ORDER BY set_at DESC`,
-            [String(spaceId), String(folderId), String(recipient)],
-          );
-      const keys = rows.length && rows[0].values.length
-        ? rows[0].values.map(([keyId, wrappedBlob, setByVal, setAtVal, folderIdVal]) => ({
-            key_id: String(keyId),
-            wrapped_blob: String(wrappedBlob),
-            set_by: String(setByVal),
-            set_at: String(setAtVal),
-            folder_id: String(folderIdVal),
-          }))
-        : [];
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ space_id: String(spaceId), folder_id: allFolders ? null : String(folderId), keys }));
-    } catch (err) {
-      console.error('[SpaceCloud-418e] GET /space-cloud-folder-key:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // POST /space-cloud-delegation — der Gründer legt einen gewrappten
-  // Delegations-Nachweis für genau einen Empfänger ab (418v, Schritt 1).
-  // Persistente Offline-Ablage analog POST /space-cloud-folder-key: der Server
-  // prüft NUR die Signatur des Setzers + den EUDI-Bann, KEINE Founder-Prüfung,
-  // KEINE Inhalts-Prüfung (der Grant im Blob ist ECIES-verschlüsselt und
-  // undurchsichtig). Ein Eintrag pro Empfänger (INSERT OR REPLACE).
-  if (req.method === 'POST' && req.url === '/space-cloud-delegation') {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const spaceId = String(parsed.space_id || '');
-      const granteeDeviceId = String(parsed.grantee_device_id || '');
-      const wrapped = String(parsed.wrapped_blob || '');
-      const setBy = String(parsed.set_by || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!spaceId || !granteeDeviceId || !wrapped) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id, grantee_device_id und wrapped_blob erforderlich' }));
-        return;
-      }
-      if (!setBy || setBy !== String(callerId)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'set_by_mismatch' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const canonical = `space-cloud-delegation-set|${spaceId}|${granteeDeviceId}|${setBy}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(setBy, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Einzige Server-Durchsetzung: EUDI-Bann (über eudi_identity_link aufgelöst).
-      if (findActiveSpaceBan(spaceId, setBy)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_banned', space_id: spaceId }));
-        return;
-      }
-      const setAt = new Date().toISOString();
-      db.run(
-        `INSERT OR REPLACE INTO space_cloud_delegations
-           (space_id, grantee_device_id, wrapped_blob, set_by, set_at)
-         VALUES (?, ?, ?, ?, ?)`,
-        [spaceId, granteeDeviceId, wrapped, setBy, setAt],
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      console.error('[SpaceCloud-418v] POST /space-cloud-delegation:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // GET /space-cloud-delegation?space_id=...&grantee_device_id=...&signature=...&timestamp=...
-  // — ein Mitglied holt SEINEN gewrappten Delegations-Nachweis ab (Offline-
-  // Catch-up). Aufrufer muss der Empfänger sein und signieren; nur Signatur +
-  // EUDI-Bann werden geprüft. Der Blob ist ohnehin nur mit dem Private-Key des
-  // Empfängers entschlüsselbar — der Server liefert undurchsichtige Bytes aus.
-  if (req.method === 'GET' && req.url.startsWith('/space-cloud-delegation?')) {
-    try {
-      const callerId = req.headers['x-aregoland-id'];
-      if (!callerId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_header_required' }));
-        return;
-      }
-      const url = new URL(req.url, 'http://x');
-      const spaceId = url.searchParams.get('space_id') || '';
-      const grantee = url.searchParams.get('grantee_device_id') || '';
-      const signature = url.searchParams.get('signature') || '';
-      const timestampRaw = url.searchParams.get('timestamp') || '';
-      const timestamp = Number(timestampRaw);
-      if (!spaceId || !grantee) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id und grantee_device_id erforderlich' }));
-        return;
-      }
-      if (grantee !== String(callerId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'grantee_mismatch' }));
-        return;
-      }
-      if (!signature || !timestampRaw) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const canonical = `space-cloud-delegation-get|${spaceId}|${grantee}|${timestamp}`;
-      const ok = await verifyEcdsaSignature(grantee, String(signature), canonical);
-      if (!ok) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      if (findActiveSpaceBan(spaceId, grantee)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_banned', space_id: spaceId }));
-        return;
-      }
-      const rows = db.exec(
-        `SELECT wrapped_blob, set_by, set_at FROM space_cloud_delegations
-           WHERE space_id = ? AND grantee_device_id = ?`,
-        [String(spaceId), String(grantee)],
-      );
-      const grant = rows.length && rows[0].values.length
-        ? {
-            wrapped_blob: String(rows[0].values[0][0]),
-            set_by: String(rows[0].values[0][1]),
-            set_at: String(rows[0].values[0][2]),
-          }
-        : null;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ space_id: String(spaceId), grantee_device_id: String(grantee), grant }));
-    } catch (err) {
-      console.error('[SpaceCloud-418v] GET /space-cloud-delegation:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
+  // 418e/418v → ausgebaut: POST/GET /space-cloud-folder-key und
+  // POST/GET /space-cloud-delegation (blinde Blob-Ablagen für gewrappte
+  // Ordner-Schlüssel / Delegations-Nachweise) sind entfernt — Schlüssel-Vorrat
+  // auf dem Server, eiserne Regel („auch nicht verschlüsselt“). Verteilung
+  // rein P2P über die Haus-Sync; Offline-Catch-up per P2P-Anfrage an die
+  // Verteiler (space-cloud-folder-key-sync.ts / space-cloud-delegation-sync.ts).
 
   // ── POST /space-sender-key-share — 1175c Sender-Key an einen Empfänger relayen ─
   //
@@ -14780,6 +14356,14 @@ const server = createServer(async (req, res) => {
   }
 
   // ── Room-Task-Attachments (1158e) — Presigned PUT/GET/DELETE für Nachweis-Blobs ──
+  //
+  // ABWURF-HINWEIS (Aras, 661): Dieser Hetzner-Plattform-Fallback ist eine
+  // dauerhafte Server-Ablage und damit ein Verstoß gegen „Server speichert
+  // nichts" (auch verschlüsselt). Aras hat ABWERFEN entschieden — aber erst
+  // bei der Haus-Generalüberholung, jetzt nichts umbauen. Beim Haus-Umbau:
+  // diesen ganzen Endpoint-Block, die Tabelle room_task_attachment_owners
+  // und storage.js ersatzlos entfernen; Anhänge laufen dann nur noch über
+  // Per-Haus-Speicher (client-direkt) bzw. Gerät-zu-Gerät. Nicht erweitern.
   //
   // Client verschlüsselt Foto/PDF lokal (AES-GCM-256), holt eine Presigned-URL
   // hier ab und PUT'tet den verschlüsselten Blob direkt zu Hetzner. Server

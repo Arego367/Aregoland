@@ -157,6 +157,36 @@ export async function hasFolderKey(spaceId: string, folderId: string): Promise<b
   return (await loadLatestFolderKey(spaceId, folderId)) !== null;
 }
 
+/** Eine Schlüssel-Generation mit ihren Verteil-Metadaten — Grundlage des
+ *  Catch-up-Antwort-Pfads (`respondToFolderKeyRequest`): der Verteiler wrappt
+ *  seine eigenen Generationen frisch für den Anfrager und braucht dafür
+ *  `setBy`/`setAt` (Generations-Ordnung beim Empfänger bleibt erhalten). */
+export interface FolderKeyGeneration {
+  folderId: string;
+  folderKey: FolderKey;
+  setBy: string;
+  setAt: string;
+}
+
+/** Enumeriert ALLE gecachten Schlüssel-Generationen eines Raums (jede `keyId`,
+ *  auch überholte — alte Dateien bleiben nur über ihre alte Generation lesbar).
+ *  Antwort-Seite des P2P-Catch-ups: der Verteiler beantwortet daraus die
+ *  Schlüssel-Anfrage eines Mitglieds nach Offline-Phase / Neuinstallation. */
+export async function loadAllFolderKeyGenerationsForSpace(spaceId: string): Promise<FolderKeyGeneration[]> {
+  if (typeof indexedDB === 'undefined') return [];
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const idx = tx.objectStore(STORE).index('space');
+    const req = idx.getAll(spaceId);
+    req.onsuccess = () => {
+      const rows = req.result as CachedFolderKey[];
+      resolve(rows.map((r) => ({ folderId: r.folderId, folderKey: toFolderKey(r), setBy: r.setBy, setAt: r.setAt })));
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 /** 418n — Enumeriert die JÜNGSTE Schlüssel-Generation JEDES Ordners eines Raums.
  *  Map `folderId → jüngster FolderKey`. Grundlage der Nachverteilung an ein neu
  *  beigetretenes Mitglied (`redistributeFolderKeysToMember`): der Annehmende

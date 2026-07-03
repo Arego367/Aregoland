@@ -30,8 +30,8 @@ import {
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
-import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeyMessage } from "@/app/lib/space-cloud-folder-key-sync";
-import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationMessage } from "@/app/lib/space-cloud-delegation-sync";
+import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
+import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
 import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
@@ -1175,7 +1175,6 @@ export function useInboxListener(args: InboxListenerArgs) {
                   redistributeFolderKeysToMember({
                     spaceId: reqSpaceId,
                     newMemberDeviceId: reqUserId,
-                    signingKey: getSigningKey(identity),
                     founderDeviceId: identity.deviceId,
                   }).catch(() => {});
                 }
@@ -1400,11 +1399,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeyMessage | CloudDelegationMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
-            // statt durch den Voll-Sync-Merge zu laufen.
+            // statt durch den Voll-Sync-Merge zu laufen. Eine Catch-up-Anfrage
+            // (`op:'request'`, Ersatz der Server-Blob-Ablage) beantwortet der
+            // Verteiler im selben Handler (Gating im Sync-Modul).
             if (isCloudFolderKeyMessage(payload)) {
               if (id.privateKeyJwk) {
                 applyIncomingCloudFolderKey(payload, myId, id.privateKeyJwk).catch(() => {});
@@ -1413,6 +1414,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             // 418w: Ebenso reist der gewrappte Delegations-Nachweis über denselben
             // Envelope — entpacken + lokal cachen (Verwalter-Recht), kein Merge.
+            // Eine Nachweis-Anfrage (`op:'request'`) beantwortet der Gründer im
+            // selben Handler (Gating gegen seinen Rechte-Merker im Sync-Modul).
             if (isCloudDelegationMessage(payload)) {
               if (id.privateKeyJwk) {
                 applyIncomingCloudDelegation(payload, myId, id.privateKeyJwk).catch(() => {});

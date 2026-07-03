@@ -7887,7 +7887,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     redistributeFolderKeysToMember({
                                       spaceId: req.space_id,
                                       newMemberDeviceId: req.user_id,
-                                      signingKey: getSigningKey(identity),
                                       founderDeviceId: identity.deviceId,
                                     }).catch(() => {});
                                   }

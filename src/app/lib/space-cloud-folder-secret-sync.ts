@@ -22,18 +22,16 @@
  * genau den Brücken-Empfänger verpackt (`encryptForRecipient`), damit selbst
  * innerhalb des Hauses nur das beabsichtigte Brücken-Gerät das Geheimnis öffnet.
  *
- * EISERNE REGEL (CEO 524bc/524aw, härter als bei Ordner-Schlüsseln): Die
- * Speicher-Geheimnisse laufen NIE über den Server — auch nicht als verschlüsselter
- * Catch-up-Blob. Ein Speicher-Zugang erlaubt VOLLEN Lese-/Schreib-/Lösch-Zugriff
- * auf den gesamten Eimer, außerhalb der App-Regeln — er ist gefährlicher als ein
- * Inhalts-Schlüssel und gehört damit bewusst in die STRENGERE Kategorie. Anders
- * als `space_cloud_folder_keys`/`space_cloud_delegation` (gewrappte Blob-Ablage
- * für Offline-Catch-up, bewusst behalten) gibt es hier KEINE Server-Ablage: rein
- * live-P2P. Ein Brücken-Gerät, das beim Setzen offline war, bekommt das Geheimnis
- * erst, wenn es einmal mit dem Gründer zusammen online ist (Catch-up = eigener
- * Folge-Schritt mit Empfänger-Gating). Das parallele bestehende Server-Posting
- * (`setSpaceFolderProviderChain` an den Server, damit der Byte-Proxy bis A6b/524ak
- * weitersigniert) bleibt im Übergangsfenster — kein NEUER Server-Kontakt.
+ * EISERNE REGEL (CEO 524bc/524aw): Die Speicher-Geheimnisse laufen NIE über den
+ * Server — auch nicht als verschlüsselter Catch-up-Blob. Ein Speicher-Zugang
+ * erlaubt VOLLEN Lese-/Schreib-/Lösch-Zugriff auf den gesamten Eimer, außerhalb
+ * der App-Regeln. KEINE Server-Ablage: rein live-P2P. Ein Brücken-Gerät, das
+ * beim Setzen offline war, bekommt das Geheimnis erst, wenn es einmal mit dem
+ * Gründer zusammen online ist (Catch-up mit Empfänger-Gating, 524bw). Dieselbe
+ * rein-P2P-Linie tragen inzwischen auch die Ordner-Schlüssel und Delegationen —
+ * ihre früheren Server-Blob-Ablagen (`space_cloud_folder_keys`/
+ * `space_cloud_delegations`) sind ausgebaut, das request/respond-Muster von
+ * hier ist dort übernommen.
  *
  * Speicherung lokal: unverschlüsselt in `localStorage`, konsistent mit
  * `cloud-folder-secret-sync.ts`. Konfliktauflösung: Last-Write-Wins via `updatedAt`

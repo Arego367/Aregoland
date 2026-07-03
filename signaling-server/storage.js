@@ -1,6 +1,13 @@
 /**
  * Aregoland — Server-Storage (nur noch Hetzner-S3-Presigned-Fallback)
  *
+ * ABWURF-HINWEIS (Aras, 661): Der Hetzner-Plattform-Fallback (Modell b) ist
+ * eine dauerhafte Server-Ablage und verstößt gegen „Server speichert nichts"
+ * (auch verschlüsselt zählt). Entscheidung: ABWERFEN — aber erst bei der
+ * Haus-Generalüberholung, bis dahin nichts umbauen. Beim Haus-Umbau diese
+ * Datei samt Endpoint /room-task-attachments/* (server.js) und Tabelle
+ * room_task_attachment_owners ersatzlos entfernen. Nicht erweitern.
+ *
  * Stand 536p (Juni 2026): Der Server leitet KEINE Datei-Bytes mehr durch
  * (eiserne Regel „Server speichert nichts"). Raum-Anhänge laufen client-direkt
  * in den Per-Haus-Anhang-Speicher (src/app/lib/space-attachment-transfer.ts);

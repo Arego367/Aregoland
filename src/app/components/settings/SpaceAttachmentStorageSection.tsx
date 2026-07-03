@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HardDrive } from "lucide-react";
-import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { loadIdentity } from "@/app/auth/identity";
 import {
   getSpaceAttachmentFolder,
   setSpaceAttachmentFolder,
@@ -113,7 +113,6 @@ export default function SpaceAttachmentStorageSection({
           folderId,
           folderKey,
           recipientDeviceIds: memberDeviceIds.filter(Boolean),
-          signingKey: getSigningKey(identity),
           founderDeviceId: actor,
         });
         await reload();

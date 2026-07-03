@@ -7,16 +7,22 @@
  * pro berechtigtem Gerät einen signierten, selbst-tragenden `DelegationGrant`
  * aus — „Gerät G darf in Haus S verwalten, gültig bis T".
  *
- * Dieser Schritt verteilt diese Grants:
+ * Dieser Schritt verteilt diese Grants — REIN P2P, der Server hält NICHTS
+ * (eiserne Regel; die frühere server-seitige Blob-Ablage
+ * `space_cloud_delegations` ist ausgebaut):
  *
  *  1. LIVE über die bestehende Haus-Sync — der Gründer schickt jedem Empfänger
  *     einzeln einen `CloudDelegationMessage` über `sendSpaceSync` (1:1-libsignal-
  *     Session, gleicher opaker `SpaceSyncEnvelope` wie der Voll-Sync). Der Server
  *     routet nur Ciphertext, sieht weder Grant-Inhalt noch wer-darf-was.
- *  2. PERSISTENT in der server-seitigen Blob-Ablage (`POST /space-cloud-delegation`,
- *     Schritt 1) — damit ein Mitglied nach Offline-Phase / Neuinstallation seinen
- *     Grant über `fetchDelegationsFromServer` nachholt (die Haus-Sync puffert
- *     offline nicht, Grundsatz 379a).
+ *  2. CATCH-UP per P2P-Anfrage (Muster wie die Ordner-Schlüssel und die
+ *     Anbieter-Geheimnisse): ein Mitglied, das beim Verteilen offline war oder
+ *     neu installiert hat, bittet beim Raum-Öffnen den GRÜNDER um seinen Grant
+ *     (`requestSpaceCloudDelegation`). Der Gründer prüft gegen seinen lokalen
+ *     Rechte-Merker (`space-cloud-delegation-policy.ts`) und stellt einen
+ *     FRISCHEN Grant aus — das ist zugleich die Erneuerung. Ist der Gründer
+ *     gerade offline, wartet der Catch-up aufs nächste Öffnen (gewollte
+ *     Regel-Folge).
  *
  * „An eine Rolle" = der Aufrufer (UI, Schritt 4) löst die Rolle in die aktuellen
  * Mitglieder-DeviceIds auf und übergibt sie als `granteeDeviceIds`; PRO Empfänger
@@ -35,16 +41,22 @@
  * Private-Key und cached den Grant lokal (`space-cloud-delegation-cache.ts`).
  */
 import type { SigningKey } from '@/app/auth/crypto';
+import { getSigningKey, loadIdentity } from '@/app/auth/identity';
 import {
   createDelegationGrant,
   CAP_MANAGE,
   type DelegationGrant,
 } from '@/app/lib/space-cloud-delegation';
 import { cacheDelegation } from '@/app/lib/space-cloud-delegation-cache';
-import { storeDelegationBlob, fetchDelegationBlob } from '@/app/lib/space-cloud-api';
+import { loadDelegationPolicy, saveDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
+import { loadSpaces, memberRoleList } from '@/app/lib/spaces-domain';
+
+/** UI-Reaktivität: feuert, wenn ein empfangener Grant gecacht wurde — die
+ *  offene Wolke-Ansicht prüft dann `loadUsableDelegation` neu (Knöpfe frei). */
+export const DELEGATIONS_CHANGED_EVENT = 'aregoland-space-cloud-delegations-changed';
 
 /**
  * Nutzlast, die über den Haus-Sync-Envelope reist. `kind` unterscheidet sie vom
@@ -61,8 +73,26 @@ export interface CloudDelegationMessage {
   set_at: string;
 }
 
-/** True, wenn ein entschlüsselter Sync-Payload ein Delegations-Nachweis ist. */
-export function isCloudDelegationMessage(payload: unknown): payload is CloudDelegationMessage {
+/**
+ * Catch-up-Anfrage (Ersatz der früheren Server-Blob-Ablage): ein Mitglied bittet
+ * den Gründer um seinen Verwalter-Nachweis. Trägt KEINEN Inhalt — der Gründer
+ * gated die Antwort gegen seinen lokalen Rechte-Merker; die Antwort ist ohnehin
+ * nur für den `requester_id`-Pubkey gewrappt, ein gefälschtes `requester_id`
+ * liefert dem Fälscher also nichts Lesbares.
+ */
+export interface CloudDelegationRequestMessage {
+  kind: 'cloud-delegation';
+  op: 'request';
+  space_id: string;
+  requester_id: string;
+  ts: string;
+}
+
+export type CloudDelegationSyncMessage = CloudDelegationMessage | CloudDelegationRequestMessage;
+
+/** True, wenn ein entschlüsselter Sync-Payload ein Delegations-Nachweis (oder
+ *  eine Nachweis-Anfrage) ist. */
+export function isCloudDelegationMessage(payload: unknown): payload is CloudDelegationSyncMessage {
   return !!payload && typeof payload === 'object' && (payload as { kind?: unknown }).kind === 'cloud-delegation';
 }
 
@@ -106,7 +136,7 @@ async function unwrapGrant(
 }
 
 export interface DistributeDelegationResult {
-  /** Empfänger, an die der Grant verteilt wurde (Blob abgelegt + live gepusht). */
+  /** Empfänger, an die der Grant verteilt wurde (live P2P gepusht). */
   delivered: string[];
   /** Empfänger ohne gelernten P-256-Schlüssel (nie zusammen online) — die
    *  Verteilung folgt automatisch, sobald sie einmal online waren. Die UI
@@ -116,9 +146,9 @@ export interface DistributeDelegationResult {
 
 /**
  * Gründer-Pfad. Stellt pro Empfänger einen EIGENEN Grant aus, wrappt ihn per
- * ECIES, legt den Blob persistent ab (`POST /space-cloud-delegation`) und pusht
- * ihn live über die Haus-Sync. Der Gründer cached für SICH selbst nichts — er
- * ist Founder und darf per `getSpaceFounderId` am Server immer.
+ * ECIES und pusht ihn live über die Haus-Sync — KEINE Server-Ablage (eiserne
+ * Regel); wer offline ist, holt per `requestSpaceCloudDelegation` nach. Der
+ * Gründer cached für SICH selbst nichts — er ist Founder und darf immer.
  */
 export async function distributeDelegation(args: {
   spaceId: string;
@@ -164,16 +194,8 @@ export async function distributeDelegation(args: {
     });
     const wrapped = await wrapGrantForRecipient(grant, recipient, recipientPublicKeyJwk);
 
-    // Persistente Ablage (idempotent, INSERT OR REPLACE). Schlägt sie fehl, läuft
-    // der Live-Push trotzdem — der Catch-up holt später nach (fire-and-forget).
-    try {
-      await storeDelegationBlob(signingKey, founderDeviceId, spaceId, recipient, wrapped);
-    } catch (err) {
-      console.warn('[delegation] persistente Ablage fehlgeschlagen', err);
-    }
-
-    // Live-Push über die Haus-Sync (fire-and-forget; offline wird über
-    // fetchDelegationsFromServer nachgeholt).
+    // Live-Push über die Haus-Sync (fire-and-forget; wer offline ist, holt beim
+    // nächsten Raum-Öffnen über requestSpaceCloudDelegation nach).
     const message: CloudDelegationMessage = {
       kind: 'cloud-delegation',
       space_id: spaceId,
@@ -190,24 +212,33 @@ export async function distributeDelegation(args: {
 }
 
 /**
- * Empfänger-Pfad (Live). Entpackt einen über die Haus-Sync zugestellten Grant
- * und cached ihn lokal. `myPrivateKeyJwk` ist der eigene P-256-Identitäts-
- * Schlüssel (`identity.privateKeyJwk`). Der Grant wird nur abgelegt, wenn er
- * tatsächlich für das eigene Gerät und den Raum der Nachricht ausgestellt ist
- * (Defense-in-Depth — die echte Durchsetzung ist die Server-Signaturprüfung in
- * Schritt 3).
+ * Empfänger-Pfad (Live + Anfrage). Entpackt einen über die Haus-Sync
+ * zugestellten Grant und cached ihn lokal; eine Catch-up-Anfrage
+ * (`op:'request'`) wird stattdessen beantwortet (`respondToDelegationRequest`).
+ * `myPrivateKeyJwk` ist der eigene P-256-Identitäts-Schlüssel
+ * (`identity.privateKeyJwk`). Der Grant wird nur abgelegt, wenn er tatsächlich
+ * für das eigene Gerät und den Raum der Nachricht ausgestellt ist
+ * (Defense-in-Depth — die echte Durchsetzung ist die Signaturprüfung des
+ * Grants bei der Aktion).
  */
 export async function applyIncomingCloudDelegation(
-  message: CloudDelegationMessage,
+  message: CloudDelegationSyncMessage,
   myDeviceId: string,
   myPrivateKeyJwk: JsonWebKey,
 ): Promise<boolean> {
-  if (!message || message.grantee_device_id !== myDeviceId) return false;
-  if (!message.space_id || !message.wrapped_blob) return false;
+  if (!message || !message.space_id) return false;
+  if ('op' in message) {
+    if (message.op !== 'request') return false;
+    await respondToDelegationRequest(message.space_id, message.requester_id, myDeviceId);
+    return true;
+  }
+  if (message.grantee_device_id !== myDeviceId) return false;
+  if (!message.wrapped_blob) return false;
   try {
     const grant = await unwrapGrant(message.wrapped_blob, myPrivateKeyJwk, myDeviceId);
     if (grant.space_id !== message.space_id || grant.grantee_device_id !== myDeviceId) return false;
     await cacheDelegation(grant);
+    try { window.dispatchEvent(new Event(DELEGATIONS_CHANGED_EVENT)); } catch { /* SSR */ }
     return true;
   } catch (err) {
     console.warn('[delegation] Entpacken/Cachen fehlgeschlagen', err);
@@ -216,33 +247,80 @@ export async function applyIncomingCloudDelegation(
 }
 
 /**
- * Empfänger-Pfad (Catch-up). Holt den gewrappten Grant aus der persistenten
- * Server-Ablage (für den Fall, dass der Live-Push während einer Offline-Phase
- * verpasst wurde), entpackt ihn und cached ihn lokal. Liefert `true`, wenn ein
- * Grant geholt + gecacht wurde. Wird in Schritt 3/4 beim Raum-Öffnen aufgerufen.
+ * Requester-Seite (Catch-up, Ersatz der früheren Server-Blob-Ablage): bittet den
+ * GRÜNDER um den eigenen Verwalter-Nachweis. Beim Öffnen der Haus-Wolke aufrufen
+ * (analog `requestSpaceCloudFolderKeys`). Fire-and-forget: ist der Gründer
+ * gerade offline, folgt der Catch-up beim nächsten Öffnen.
  */
-export async function fetchDelegationsFromServer(args: {
-  spaceId: string;
-  myDeviceId: string;
-  myPrivateKeyJwk: JsonWebKey;
-  signingKey: SigningKey;
-}): Promise<boolean> {
-  const { spaceId, myDeviceId, myPrivateKeyJwk, signingKey } = args;
-  let blob;
+export async function requestSpaceCloudDelegation(spaceId: string): Promise<void> {
+  const me = loadIdentity()?.deviceId ?? '';
+  if (!me) return;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  const founderId = space?.founderId;
+  // Der Gründer braucht keinen Nachweis — er darf immer.
+  if (!founderId || founderId === me || founderId === 'aregoland') return;
+  const message: CloudDelegationRequestMessage = {
+    kind: 'cloud-delegation',
+    op: 'request',
+    space_id: spaceId,
+    requester_id: me,
+    ts: new Date().toISOString(),
+  };
   try {
-    blob = await fetchDelegationBlob(signingKey, myDeviceId, spaceId);
-  } catch (err) {
-    console.warn('[delegation] Catch-up-Abruf fehlgeschlagen', err);
-    return false;
+    await sendSpaceSync(founderId, message);
+  } catch {
+    // Gründer gerade offline — der Catch-up folgt beim nächsten Öffnen.
   }
-  if (!blob) return false;
+}
+
+/**
+ * Responder-Seite: NUR der Gründer beantwortet eine Nachweis-Anfrage — er hält
+ * die kanonische Rechte-Notiz (`space-cloud-delegation-policy.ts`, Aras-Linie
+ * 418: keine Server-Liste). Der Anfrager bekommt einen FRISCHEN Grant (das ist
+ * zugleich die Erneuerung), NUR wenn seine AKTUELLE Rolle in `policy.roles`
+ * steht — dieselbe Bedingung wie die Auto-Erneuerung (418y). Bewusst NICHT
+ * `issuedDeviceIds`: wer die Rolle verloren hat, bekäme sonst über die Anfrage
+ * endlos frische Nachweise und der Entzug-per-Ablauf wäre ausgehebelt.
+ * Sonst keine Antwort (fail-closed). Best-effort.
+ */
+async function respondToDelegationRequest(
+  spaceId: string,
+  requesterId: string,
+  myDeviceId: string,
+): Promise<void> {
+  if (!requesterId || requesterId === myDeviceId || requesterId === 'aregoland') return;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space || !space.founderId || space.founderId !== myDeviceId) return;
+  const requester = (space.members ?? []).find((m) => m.deviceId === requesterId);
+  if (!requester) return; // kein aktuelles Mitglied — kein Nachweis
+  const policy = loadDelegationPolicy(spaceId);
+  if (!policy || policy.roles.length === 0) return;
+  const requesterRoles = memberRoleList(requester);
+  const allowed = policy.roles.some((r) => requesterRoles.includes(r));
+  if (!allowed) return;
+
+  const identity = loadIdentity();
+  if (!identity?.publicKeyJwk) return;
+  let signingKey: SigningKey;
   try {
-    const grant = await unwrapGrant(blob.wrapped_blob, myPrivateKeyJwk, myDeviceId);
-    if (grant.space_id !== spaceId || grant.grantee_device_id !== myDeviceId) return false;
-    await cacheDelegation(grant);
-    return true;
-  } catch (err) {
-    console.warn('[delegation] Catch-up-Entpacken fehlgeschlagen', err);
-    return false;
+    signingKey = getSigningKey(identity);
+  } catch {
+    return;
+  }
+  const result = await distributeDelegation({
+    spaceId,
+    granteeDeviceIds: [requesterId],
+    signingKey,
+    founderDeviceId: myDeviceId,
+    founderPublicKeyJwk: identity.publicKeyJwk,
+  });
+  // Frisch bediente Geräte im Merker nachführen, damit die Auto-Erneuerung
+  // (418y) sie künftig mitnimmt. Ablauf-Zeit nicht anfassen — sie gehört zur
+  // letzten Sammel-Ausgabe.
+  if (result.delivered.includes(requesterId) && !policy.issuedDeviceIds.includes(requesterId)) {
+    saveDelegationPolicy(spaceId, {
+      ...policy,
+      issuedDeviceIds: [...policy.issuedDeviceIds, requesterId],
+    });
   }
 }

@@ -81,13 +81,13 @@ import {
   plaintextSizeFromFolderEncrypted,
 } from '@/app/lib/space-cloud-folder-key';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
-import { distributeFolderKey, ensureSpaceNameKey, fetchAllFolderKeysFromServer } from '@/app/lib/space-cloud-folder-key-sync';
+import { distributeFolderKey, ensureSpaceNameKey, requestSpaceCloudFolderKeys, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
 import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
 import { requestRoomRights } from '@/app/lib/space-room-rights-sync';
 import { requestSpaceFolderProviderSecrets } from '@/app/lib/space-cloud-folder-secret-sync';
 import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
-import { distributeDelegation, fetchDelegationsFromServer } from '@/app/lib/space-cloud-delegation-sync';
+import { distributeDelegation, requestSpaceCloudDelegation, DELEGATIONS_CHANGED_EVENT } from '@/app/lib/space-cloud-delegation-sync';
 import { loadIdentity } from '@/app/auth/identity';
 import {
   loadFolderSharePolicy, saveFolderSharePolicy, clearFolderSharePolicy,
@@ -440,12 +440,6 @@ export default function SpaceCloudTab({
 
   useEffect(() => { void reload(); }, [reload]);
 
-  // 418i (Catch-up nach Riegel-Abbau): Ein Mitglied zieht die Ordner- UND Namens-
-  // Schlüssel des Raums in EINEM Abruf aus der persistenten Server-Ablage —
-  // falls der Live-Push (Haus-Sync) während einer Offline-Phase verpasst wurde
-  // oder nach Neuinstallation der lokale Cache leer ist. Läuft einmal je Raum,
-  // sobald der signingKey da ist; danach einmal neu laden, damit verschlüsselte
-  // Datei-/Ordner-Namen entschlüsselt erscheinen. Best-effort — Fehler stumm.
   const reloadRef = useRef(reload);
   useEffect(() => { reloadRef.current = reload; }, [reload]);
 
@@ -466,7 +460,6 @@ export default function SpaceCloudTab({
     if (!spaceId || !actorDeviceId || !signingKey) return;
     const identity = loadIdentity();
     if (!identity?.privateKeyJwk) return;
-    let cancelled = false;
     // 524a A5: den Haus-Wolke-Metadaten-Index P2P von den Mitgliedern nachfragen
     // (Catch-up beim Öffnen / nach Beitritt). Eintreffende Schnappschüsse mergen
     // per LWW und feuern die Reaktivitäts-Events, die `reload` neu lesen lassen.
@@ -478,35 +471,41 @@ export default function SpaceCloudTab({
     // offline war/neu installiert wurde, das Haus-Anbieter-Geheimnis beim Gründer
     // nachfragen (Offline-Catch-up). Der Gründer gated die Antwort.
     void requestSpaceFolderProviderSecrets(spaceId);
-    void fetchAllFolderKeysFromServer({
-      spaceId,
-      recipientDeviceId: actorDeviceId,
-      myPrivateKeyJwk: identity.privateKeyJwk,
-      signingKey,
-    }).then((cached) => {
-      if (!cancelled && cached > 0) void reloadRef.current();
-    }).catch(() => {});
-    return () => { cancelled = true; };
+    // Ordner- + Namens-Schlüssel P2P bei den Verteilern (Gründer/Admins)
+    // nachfragen — falls der Live-Push (Haus-Sync) während einer Offline-Phase
+    // verpasst wurde oder nach Neuinstallation der lokale Cache leer ist. Die
+    // Antworten treffen als normale Schlüssel-Nachrichten ein; das
+    // FOLDER_KEYS_CHANGED_EVENT lädt die Ansicht dann neu (Namen erscheinen
+    // entschlüsselt). KEIN Server-Abruf — die frühere Server-Blob-Ablage ist
+    // ausgebaut (eiserne Regel).
+    void requestSpaceCloudFolderKeys(spaceId);
+    const onKeysChanged = () => { void reloadRef.current(); };
+    window.addEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeysChanged);
+    return () => { window.removeEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeysChanged); };
   }, [spaceId, actorDeviceId, signingKey]);
 
-  // 418y: Delegierter zieht seinen Verwalter-Nachweis beim Raum-Öffnen aus der
-  // Server-Ablage (Catch-up nach Offline/Neuinstallation) und prüft lokal, ob er
-  // gültig ist → schaltet die Verwalter-Knöpfe frei. Der Gründer hat keinen
-  // eigenen Nachweis (er darf am Server immer) → bleibt false und nutzt canDelete.
+  // 418y: Delegierter fragt seinen Verwalter-Nachweis beim Raum-Öffnen P2P beim
+  // Gründer nach (Catch-up nach Offline/Neuinstallation — der Gründer stellt
+  // einen frischen Grant aus, wenn der Merker es erlaubt) und prüft lokal, ob
+  // ein gültiger im Cache liegt → schaltet die Verwalter-Knöpfe frei. Trifft
+  // der Grant asynchron ein, feuert DELEGATIONS_CHANGED_EVENT die Neuprüfung.
+  // Der Gründer hat keinen eigenen Nachweis (er darf immer) → bleibt false und
+  // nutzt canDelete.
   useEffect(() => {
     if (!spaceId || !actorDeviceId || !signingKey) return;
-    const identity = loadIdentity();
-    if (!identity?.privateKeyJwk) return;
-    const priv = identity.privateKeyJwk;
     let cancelled = false;
-    void (async () => {
-      try {
-        await fetchDelegationsFromServer({ spaceId, myDeviceId: actorDeviceId, myPrivateKeyJwk: priv, signingKey });
-      } catch { /* best-effort — der Live-Push hat den Nachweis evtl. schon gecacht */ }
+    const checkGrant = async () => {
       const grant = await loadUsableDelegation(spaceId, actorDeviceId, CAP_MANAGE);
       if (!cancelled) setHasManageGrant(!!grant);
-    })();
-    return () => { cancelled = true; };
+    };
+    void requestSpaceCloudDelegation(spaceId);
+    void checkGrant();
+    const onDelegationsChanged = () => { void checkGrant(); };
+    window.addEventListener(DELEGATIONS_CHANGED_EVENT, onDelegationsChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(DELEGATIONS_CHANGED_EVENT, onDelegationsChanged);
+    };
   }, [spaceId, actorDeviceId, signingKey]);
 
   // 418y (Ablauf-Modell, Kern): Solange eine Rolle im gründer-lokalen Merker
@@ -584,7 +583,7 @@ export default function SpaceCloudTab({
     if (await hasSpaceCloudKey(spaceId)) return; // MLS-Raum → sn1-Pfad
     const recipientDeviceIds = spaceMembers.map((m) => m.deviceId).filter(Boolean);
     await ensureSpaceNameKey({
-      spaceId, recipientDeviceIds, signingKey, founderDeviceId: actorDeviceId,
+      spaceId, recipientDeviceIds, founderDeviceId: actorDeviceId,
     });
   }, [spaceId, signingKey, actorDeviceId, spaceMembers]);
 
@@ -660,7 +659,7 @@ export default function SpaceCloudTab({
     const recipientDeviceIds = spaceMembers.map((m) => m.deviceId).filter(Boolean);
     await distributeFolderKey({
       spaceId, folderId, folderKey, recipientDeviceIds,
-      signingKey, founderDeviceId: actorDeviceId,
+      founderDeviceId: actorDeviceId,
     });
     const blob = await encryptFileWithFolderKey(folderKey, plaintext);
     return { body: blob, mlsEpoch: null, folderKeyId: folderKey.keyId };
@@ -1177,7 +1176,6 @@ export default function SpaceCloudTab({
           folderId: shareTarget.id,
           folderKey,
           recipientDeviceIds,
-          signingKey,
           founderDeviceId: actorDeviceId,
         });
         keyId = folderKey.keyId;
