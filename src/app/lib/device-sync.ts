@@ -5,8 +5,14 @@
  * Architektur:
  *  - Channel-ID wird via HKDF aus dem EUDI-Hash abgeleitet, der EUDI-Hash selbst
  *    erscheint nicht auf der Wire. Alle eigenen Geräte landen über dieselbe HKDF
- *    auf demselben Channel — kein Server-Schlüsselaustausch nötig.
- *  - Symmetrischer Sync-Key (AES-GCM-256) ebenfalls aus EUDI-Hash via HKDF.
+ *    auf demselben Channel — kein Server-Schlüsselaustausch nötig. Die Channel-ID
+ *    ist NUR Treffpunkt (der Server sieht sie beim Signaling ohnehin), sie trägt
+ *    keine Vertraulichkeit.
+ *  - Symmetrischer Sync-Key (AES-GCM-256) via HKDF aus dem KONTO-GEHEIMNIS
+ *    (account-secret.ts) — einem client-only Zufallswert, der NIE zum Server geht
+ *    und nur über die saubere Geräte-Kopplung (device-pairing.ts) verteilt wird.
+ *    Früher kam der Key aus dem eudi_hash; den kennt der Server aber im Klartext
+ *    (/eudi/register) und hätte den Key nachrechnen können (660-Audit, Fix 662).
  *  - Transport (Aufgabe 577l): DIREKT Gerät-zu-Gerät über WebRTC-DataChannels
  *    (`device-sync-mesh.ts`), pro eigenem Peer-Gerät eine Leitung. Der Server
  *    hilft NUR beim Sich-Finden (Offer/Answer/ICE über einen Pro-Paar-Raum) und
@@ -22,10 +28,12 @@
  *    Eintrag vom Gegen-Gerät wiederbelebt wird (257b).
  *
  * Trust-Modell: alle verknüpften Geräte sind „derselbe Mensch". Forward-Secrecy
- * wäre Theater — wer den EUDI-Hash hat, kann sowieso ein neues Gerät linken.
+ * wäre Theater — wer das Konto-Geheimnis hat, IST eines der eigenen Geräte
+ * (es reist nur über die E2E-Geräte-Kopplung).
  */
 
 import { loadIdentity, getEudiHash, getSigningKey, listLinkedDevices, type UserIdentity } from "@/app/auth/identity";
+import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { sendSyncWakeup } from "@/app/lib/signal/push-wakeup";
 import { recordContact } from "@/app/auth/security-lock";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
@@ -244,8 +252,9 @@ export type DeviceSyncEvent =
   // Cloud-Zugang Geräteabgleich (Aufgabe 486k) — die Zugangsdaten der EIGENEN Cloud
   // des Nutzers (z.B. Hetzner) werden NUR P2P E2E zwischen den eigenen verknüpften
   // Geräten verteilt, NIE über den Server (Variante C, Aras' Entscheidung). Da der
-  // device-sync-Umschlag schon E2E-verschlüsselt ist (Schlüssel aus dem EUDI-Hash),
-  // sieht der Server nur Ciphertext. Ein neu verknüpftes Gerät bekommt den Zugang
+  // device-sync-Umschlag schon E2E-verschlüsselt ist (Schlüssel aus dem Konto-
+  // Geheimnis, account-secret.ts — 662), sieht der Server nur Ciphertext. Ein neu
+  // verknüpftes Gerät bekommt den Zugang
   // beim ersten P2P-Treffen über `cloud_access_snapshot`. LWW via `updatedAt`.
   | { type: 'cloud_access_upsert'; access: BackupCloudAccessSync; updatedAt: string; ts: string }
   | { type: 'cloud_access_snapshot'; access: BackupCloudAccessSync | null; updatedAt: string; ts: string }
@@ -436,18 +445,29 @@ const KNOWN_DEVICES_KEY = "aregoland_device_sync_known_devices";
 
 // ── HKDF-Material ────────────────────────────────────────────────────────────
 
-async function deriveSyncMaterial(eudiHash: string): Promise<{ channelId: string; key: CryptoKey }> {
+/**
+ * 662: Zwei getrennte Eingänge. Die Channel-ID (reiner Treffpunkt, server-sichtbar
+ * beim Signaling) kommt weiter aus dem eudi_hash — so finden sich die Geräte eines
+ * Kontos unverändert. Der VERSCHLÜSSELUNGS-Schlüssel kommt ausschließlich aus dem
+ * Konto-Geheimnis (account-secret.ts), das der Server nie sieht. Ein Gerät ohne
+ * das richtige Geheimnis (z.B. per Hash-Recovery statt Kopplung beigetreten) trifft
+ * die anderen zwar auf dem Kanal, kann aber nichts entschlüsseln — gewollt.
+ */
+async function deriveSyncMaterial(eudiHash: string, accountSecret: string): Promise<{ channelId: string; key: CryptoKey }> {
   const enc = new TextEncoder();
-  const baseKey = await crypto.subtle.importKey(
+  const channelBase = await crypto.subtle.importKey(
     'raw', enc.encode(eudiHash), 'HKDF', false, ['deriveBits']
   );
   const channelBits = await crypto.subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(HKDF_SALT_CHANNEL), info: enc.encode(HKDF_INFO_VERSION) },
-    baseKey, 256
+    channelBase, 256
+  );
+  const keyBase = await crypto.subtle.importKey(
+    'raw', enc.encode(accountSecret), 'HKDF', false, ['deriveBits']
   );
   const keyBits = await crypto.subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(HKDF_SALT_KEY), info: enc.encode(HKDF_INFO_VERSION) },
-    baseKey, 256
+    keyBase, 256
   );
   const channelId = base64UrlNoPad(new Uint8Array(channelBits)).slice(0, 32);
   const key = await crypto.subtle.importKey('raw', keyBits, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
@@ -585,7 +605,12 @@ class DeviceSyncManager {
     try { this.needsInitialSnapshot = localStorage.getItem(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; }
     catch { this.needsInitialSnapshot = false; }
     this.loadKnownDevices();
-    const { channelId, key } = await deriveSyncMaterial(eudi);
+    // 662: Der Verschlüsselungs-Schlüssel kommt aus dem Konto-Geheimnis, nicht mehr
+    // aus dem server-bekannten eudi_hash. Existiert noch keines (erstes Gerät bzw.
+    // Bestandsgerät nach dem Update), wird es hier erzeugt; ein gekoppeltes Gerät
+    // hat es vor dem Reload aus dem Kopplungs-Umschlag übernommen (device-pairing.ts).
+    const secret = ensureAccountSecret();
+    const { channelId, key } = await deriveSyncMaterial(eudi, secret);
     this.channelId = channelId;
     this.key = key;
     this.stopped = false;

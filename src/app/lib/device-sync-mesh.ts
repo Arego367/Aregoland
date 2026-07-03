@@ -18,10 +18,12 @@
  * zwei Geräten (kein Server-Umbau nötig, gleiche bewährte 1:1-Mechanik wie
  * `p2p-manager.ts`). Der DataChannel ist eine REINE LEITUNG: er trägt den bereits
  * AES-GCM-verschlüsselten `WireEnvelope`-String unverändert. DTLS sichert den
- * Transport, der Inhalt ist schon E2E (HKDF-Schlüssel aus dem EUDI-Hash, den der
- * Server nie sieht) — der Server sieht selbst bei MITM nur Ciphertext, und nur der
- * Halter des Sync-Schlüssels kann gültige Pakete erzeugen. Darum braucht diese
- * Leitung KEINE eigene ECDH-/Signal-Schicht.
+ * Transport, der Inhalt ist schon E2E (662: HKDF-Schlüssel aus dem Konto-Geheimnis,
+ * account-secret.ts — einem client-only Zufallswert, den der Server nie sieht;
+ * früher kam der Schlüssel aus dem eudi_hash, den der Server im Klartext kennt und
+ * hätte nachrechnen können) — der Server sieht selbst bei MITM nur Ciphertext, und
+ * nur der Halter des Sync-Schlüssels kann gültige Pakete erzeugen. Darum braucht
+ * diese Leitung KEINE eigene ECDH-/Signal-Schicht.
  *
  * LIVE-NOTWEG: Öffnet der direkte DataChannel auch nach mehreren Versuchen nicht
  * (strenges NAT/CGNAT), aber der Peer ist im Paar-Raum online, wird derselbe Frame

@@ -30,6 +30,7 @@
  */
 
 import { getEudiHash } from '@/app/auth/identity';
+import { ensureAccountSecret } from '@/app/auth/account-secret';
 
 const KEY_ALGO = { name: 'AES-GCM', length: 256 } as const;
 const MAGIC = new Uint8Array([0x57, 0x43, 0x76, 0x31]); // "WCv1"
@@ -180,19 +181,26 @@ export async function wipeCloudMasterKey(): Promise<void> {
 // ── 486a: Cloud-Geräteabgleich — geräte-übergreifender Backup-Schlüssel ───────
 //
 // Anders als der Per-Gerät-Master-Key oben wird DIESER Schlüssel auf JEDEM
-// verknüpften Gerät aus dem EUDI-Hash abgeleitet (HKDF, eigenes Salt) — er ist
-// damit auf allen eigenen Geräten identisch, OHNE je in die Cloud, zum Anbieter
-// oder zu uns zu gelangen. Nur damit können sich die eigenen Geräte über die
-// Cloud-Sicherung gegenseitig lesen (der Per-Gerät-Master-Key kann das nicht).
-// Reichweite: ausschließlich die eigenen Geräte; ein Kontakt hat den EUDI-Hash
-// nicht. Dieselbe HKDF-Linie wie der P2P-Geräteabgleich (`device-sync.ts`),
-// nur mit eigenem Salt, damit Sync-Key und Backup-Key getrennt bleiben.
+// verknüpften Gerät aus dem KONTO-GEHEIMNIS abgeleitet (account-secret.ts;
+// HKDF, eigenes Salt) — er ist damit auf allen eigenen Geräten identisch, OHNE
+// je in die Cloud, zum Anbieter oder zu uns zu gelangen. Nur damit können sich
+// die eigenen Geräte über die Cloud-Sicherung gegenseitig lesen (der Per-Gerät-
+// Master-Key kann das nicht). Reichweite: ausschließlich die eigenen Geräte —
+// das Geheimnis reist nur über die E2E-Geräte-Kopplung (device-pairing.ts).
+// Dieselbe HKDF-Linie wie der P2P-Geräteabgleich (`device-sync.ts`), nur mit
+// eigenem Salt, damit Sync-Key und Backup-Key getrennt bleiben.
+//
+// 662: Früher war der Eingang der eudi_hash — den kennt der Server aber im
+// Klartext (/eudi/register, dauerhafter Konto-Anker) und hätte diesen Schlüssel
+// jederzeit nachrechnen können (660-Audit). Der eudi_hash gate't hier nur noch
+// die Verfügbarkeit (Sicherung setzt ein verankertes Konto voraus), fließt aber
+// nicht mehr ins Schlüsselmaterial ein.
 const HKDF_INFO = 'v1';
 const HKDF_SALT_BACKUP = 'aregoland-cloud-backup-key';
 const NAME_PREFIX_BK1 = 'enc:bk1:';
 
 let backupKeyPromise: Promise<CryptoKey> | null = null;
-let backupKeyEudi: string | null = null;
+let backupKeySecret: string | null = null;
 
 export function isCloudBackupKeyAvailable(): boolean {
   return !!getEudiHash();
@@ -200,14 +208,14 @@ export function isCloudBackupKeyAvailable(): boolean {
 
 async function loadBackupKey(): Promise<CryptoKey> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
-  const eudi = getEudiHash();
-  if (!eudi) throw new Error('cloud_backup_no_eudi');
-  // Cache invalidieren, falls sich der EUDI-Hash gewechselt hat (Profilwechsel).
-  if (backupKeyPromise && backupKeyEudi === eudi) return backupKeyPromise;
-  backupKeyEudi = eudi;
+  if (!getEudiHash()) throw new Error('cloud_backup_no_eudi');
+  const secret = ensureAccountSecret();
+  // Cache invalidieren, falls das Geheimnis wechselte (Profilwechsel / Kopplung).
+  if (backupKeyPromise && backupKeySecret === secret) return backupKeyPromise;
+  backupKeySecret = secret;
   backupKeyPromise = (async () => {
     const enc = new TextEncoder();
-    const baseKey = await crypto.subtle.importKey('raw', enc.encode(eudi), 'HKDF', false, ['deriveBits']);
+    const baseKey = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveBits']);
     const keyBits = await crypto.subtle.deriveBits(
       { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(HKDF_SALT_BACKUP), info: enc.encode(HKDF_INFO) },
       baseKey, 256,
@@ -244,7 +252,18 @@ export async function decryptBackupBlob(blob: Blob): Promise<ArrayBuffer> {
   }
   const iv = buf.slice(BACKUP_MAGIC.length, BACKUP_MAGIC.length + IV_BYTES);
   const cipher = buf.slice(BACKUP_MAGIC.length + IV_BYTES);
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+  try {
+    return await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+  } catch {
+    // 662: REIN LESENDER Übergangs-Fallback. Bestands-Pakete in der Cloud wurden
+    // noch mit dem alten eudi_hash-Schlüssel geschrieben; bis der nächste
+    // Sicherungs-Lauf sie mit dem Konto-Geheimnis neu verschlüsselt hochlädt
+    // (der Geheimnis-Wechsel verwirft den Upload-Zustand, account-secret.ts),
+    // bleiben sie hierüber wiederherstellbar. Geschrieben wird NIE mit dem
+    // Legacy-Schlüssel.
+    const legacy = await loadLegacyEudiBackupKey();
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, legacy, cipher);
+  }
 }
 
 /**
@@ -260,8 +279,28 @@ export function isBackupName(stored: string): boolean {
   return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_BK1);
 }
 
+/**
+ * 662: REIN LESENDER Legacy-Schlüssel für Alt-`enc:bk1:`-Namen. Die stammen alle
+ * aus der Zeit VOR dem Konto-Geheimnis und wurden mit dem damaligen, aus dem
+ * eudi_hash abgeleiteten Schlüssel geschrieben — nur so bleiben sie lesbar.
+ * Es wird NICHTS Neues damit verschlüsselt (die Encrypt-Seite ist seit 585y weg);
+ * für neue Daten gilt ausschließlich das Konto-Geheimnis (loadBackupKey).
+ */
+async function loadLegacyEudiBackupKey(): Promise<CryptoKey> {
+  if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
+  const eudi = getEudiHash();
+  if (!eudi) throw new Error('cloud_backup_no_eudi');
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey('raw', enc.encode(eudi), 'HKDF', false, ['deriveBits']);
+  const keyBits = await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(HKDF_SALT_BACKUP), info: enc.encode(HKDF_INFO) },
+    baseKey, 256,
+  );
+  return crypto.subtle.importKey('raw', keyBits, KEY_ALGO, false, ['decrypt']);
+}
+
 async function decryptBackupName(stored: string): Promise<string> {
-  const key = await loadBackupKey();
+  const key = await loadLegacyEudiBackupKey();
   const raw = b64Decode(stored.slice(NAME_PREFIX_BK1.length));
   if (raw.length < IV_BYTES + 16) throw new Error('cloud_backup_blob_too_small');
   const iv = raw.slice(0, IV_BYTES);

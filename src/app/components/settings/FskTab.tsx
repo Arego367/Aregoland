@@ -3,6 +3,7 @@ import { Shield, ShieldCheck, Check, KeyRound, Info } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/auth/identity";
+import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { upgradeFskViaEudi } from "@/app/lib/fsk-actions";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
@@ -142,6 +143,10 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                       setGenerating(true);
                       try {
                         const candidate = generateEudiHashCandidate();
+                        // 662: Konto-Anker neu erzeugt → dieses Gerät ist das erste
+                        // des Kontos, also auch das Konto-Geheimnis sicherstellen
+                        // (client-only Seed für Sync-/Cloud-Schlüssel).
+                        ensureAccountSecret();
                         await registerEudiHash(candidate);
                         setCurrentEudiHash(candidate);
                       } finally {

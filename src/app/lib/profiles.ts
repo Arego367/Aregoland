@@ -234,6 +234,11 @@ export async function createSeparatedProfile(
   localStorage.setItem("aregoland_eudi_hash", eudiHash);
   // FSK + Subscription bleiben fürs erste leer; werden vom App-Init beim
   // Re-Init via /whoami / EUDI-Verifikation neu hergestellt.
+  // 662: BEWUSST kein Konto-Geheimnis (`aregoland_account_secret`) übernehmen —
+  // ein abgespaltenes Profil ist ein eigener Sync-Cluster und erzeugt beim
+  // ersten Sync-/Cloud-Start lazy sein EIGENES Geheimnis (account-secret.ts).
+  // So kann das Haupt-Profil die E2E-Daten des abgespaltenen nicht lesen
+  // (und umgekehrt), obwohl beide denselben Server-Anker (eudi_hash) teilen.
 
   const meta: ProfileMeta = {
     id: newDeviceId,

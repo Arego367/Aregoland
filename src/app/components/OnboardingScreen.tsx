@@ -13,6 +13,7 @@ import {
   addThisDeviceToEudi,
   defaultDeviceName,
 } from "@/app/auth/identity";
+import { ensureAccountSecret, setAccountSecret } from "@/app/auth/account-secret";
 import { upgradeFskViaEudi, linkToGuardian } from "@/app/lib/fsk-actions";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import {
@@ -99,6 +100,10 @@ export default function OnboardingScreen({ onComplete }: Props) {
       if (!hash) {
         hash = generateEudiHashCandidate();
       }
+      // 662: Erstes Gerät des Kontos → Konto-Geheimnis erzeugen (client-only
+      // Seed für Sync-/Cloud-Schlüssel; geht nie zum Server, weitere Geräte
+      // bekommen es über die Geräte-Kopplung).
+      ensureAccountSecret();
       // 611j: Server-Anker (registerEudiHash) immer anbieten — auch wenn der
       // Hash lokal schon liegt. Sonst bleibt ein Gerät, dessen Anker-
       // Registrierung mal abbrach, ohne Konto-Anker, während "Bestätigen"
@@ -231,10 +236,15 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // eine neue Identität (neue Geräte-ID), und die Bestätigung muss trotzdem
           // die alte ID tragen, sonst erkennt das scannende Gerät sie nicht.
           const ackDeviceId = loadIdentity()?.deviceId;
-          const { eudiHash } = await decodeReceivedAccountAnchor(sealed);
+          const { eudiHash, accountSecret } = await decodeReceivedAccountAnchor(sealed);
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
+          // 662: Das Konto-Geheimnis (Seed für Sync-/Cloud-Schlüssel) kommt NUR
+          // über diesen E2E-Kopplungs-Umschlag — VOR dem Reload persistieren,
+          // sonst würde die Boot-Kette ein eigenes (falsches) erzeugen und dieses
+          // Gerät könnte den Geräte-Abgleich nicht entschlüsseln.
+          if (accountSecret) setAccountSecret(accountSecret);
           // 607g (Befund 2): Dieses Gerät ist frisch verknüpft und hat noch keine
           // Daten. Marker setzen (überlebt den Reload), damit der Geräte-Sync nach
           // dem Boot so lange einen Erst-Schnappschuss anfordert, bis er ankommt —

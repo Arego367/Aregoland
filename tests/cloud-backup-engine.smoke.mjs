@@ -73,6 +73,17 @@ const dst = mapStore();
 applyCategory(dst, { aregoland_contacts: '[1]', aregoland_profile: { name: 'A' }, evil_key: 'nope' });
 expect('applyCategory schreibt nur aregoland*-Schlüssel zurück', dst._dump(), { aregoland_contacts: '[1]', aregoland_profile: '{"name":"A"}' });
 
+// 662-Härtung: Ein Restore-Payload darf das Konto-Geheimnis NIE setzen (es reist
+// nur über die E2E-Geräte-Kopplung), Identitäts-/Anker-Schlüssel nur aus dem
+// account-Paket (allowAccountKeys) — sonst könnte ein gefälschtes Cloud-Paket
+// Geheimnis/Identität ersetzen (Substitutions-Angriff über den Legacy-Fallback).
+const dstGuard = mapStore();
+applyCategory(dstGuard, { aregoland_account_secret: 'EVIL', aregoland_identity: '{"deviceId":"x"}', aregoland_profile: '{}' });
+expect('applyCategory ohne allowAccountKeys: Geheimnis+Identität übersprungen', dstGuard._dump(), { aregoland_profile: '{}' });
+const dstAcct = mapStore();
+applyCategory(dstAcct, { aregoland_account_secret: 'EVIL', aregoland_identity: '{"deviceId":"x"}', aregoland_eudi_hash: 'H' }, { allowAccountKeys: true });
+expect('applyCategory account-Paket: Identität+Anker ja, Geheimnis NIE', dstAcct._dump(), { aregoland_identity: '{"deviceId":"x"}', aregoland_eudi_hash: 'H' });
+
 // Sichtbarer, parsebarer Schlüssel-Pfad (486t).
 const k = backupObjectKey('Menschen', 'people', 'dev-A_123');
 ok('backupObjectKey sichtbarer Pfad', k === 'Aregoland/Menschen/people.' + k.split('.')[1] + '.bkv1');

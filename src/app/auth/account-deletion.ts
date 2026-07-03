@@ -106,6 +106,11 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   // Anker und konto-gebundene Kontakte würden bis zur Konvergenz-Wiederherstellung
   // über den Geräte-Sync ihre Geräte-Listen nicht mehr annehmen.
   'aregoland_account_key',
+  // 662: das Konto-Geheimnis (Seed für Sync-/Cloud-Schlüssel, account-secret.ts)
+  // ist ebenso Identitäts-Material — ginge es beim „Lokal löschen" verloren,
+  // würde dieses Gerät ein neues (falsches) erzeugen und könnte den Geräte-
+  // Abgleich und die Cloud-Sicherung des Kontos nicht mehr entschlüsseln.
+  'aregoland_account_secret',
   'aregoland_language',
   'aregoland_dark_mode',
 ] as const;

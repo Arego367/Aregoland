@@ -13324,6 +13324,15 @@ const server = createServer(async (req, res) => {
   // Antwort enthält bei mehreren verknüpften Geräten die volle Liste, damit der
   // Client „Dieses Gerät hinzufügen" vs. „Bestehendes Gerät ablösen" anbieten kann.
   // Der frühere Konflikt-Stub (1067) wurde mit dem Multi-Device-Modell ersetzt.
+  //
+  // 662 (Code-Notiz, Aras-Entscheidung): Dieser Endpoint ist heute OHNE Anmeldung
+  // abfragbar — der Hash-Besitz ist der einzige Nachweis (Testphasen-Interim).
+  // ZIEL: Hier kommt die EUDI-Wallet-Prüfung rein — die Wiederherstellung verlangt
+  // dann eine echte EUDI-Identifikation über die Wallet statt des bloßen Hashes.
+  // Entschärft ist der Endpoint seit 662 dennoch: der Hash ist reiner Konto-Anker,
+  // KEIN Schlüsselmaterial mehr — wer ihn kennt, kann Konto-Metadaten sehen und ein
+  // Gerät anhängen, aber die E2E-Daten (Geräte-Abgleich, Cloud-Sicherung) NICHT
+  // lesen (das Konto-Geheimnis reist nur über die Geräte-Kopplung, client-seitig).
   if (req.method === 'POST' && req.url === '/eudi/recover') {
     try {
       const body = await readBody(req);

@@ -24,9 +24,13 @@
  *     eigenen Inbox (`inbox:<deviceId>`) auf den Anker.
  *  2. Bestehendes Gerät (Einstellungen → Geräte): scannt den QR, prüft per
  *     Selbst-Zertifizierung (deviceId == Fingerabdruck des publicKey), ver-
- *     schlüsselt den eigenen Account-Anker (eudi_hash) Ende-zu-Ende gegen den
- *     publicKey des neuen Geräts (PWCv1 / cross-owner-crypto) und stellt ihn per
- *     Inbox-Relay über dessen deviceId zu. Der Server sieht NUR Ciphertext.
+ *     schlüsselt den eigenen Account-Anker (eudi_hash) ZUSAMMEN mit dem
+ *     Konto-Geheimnis (account-secret.ts, 662 — der client-only Seed für Sync-
+ *     und Cloud-Backup-Schlüssel) Ende-zu-Ende gegen den publicKey des neuen
+ *     Geräts (PWCv1 / cross-owner-crypto) und stellt beides per Inbox-Relay über
+ *     dessen deviceId zu. Der Server sieht NUR Ciphertext — dieser ECDH-Umschlag
+ *     ist der EINZIGE Kanal, über den das Konto-Geheimnis reisen darf (der
+ *     Geräte-Sync-Kanal wäre vor der Kopplung noch nicht vertrauenswürdig).
  *  3. Neues Gerät entschlüsselt den Anker, holt mit `recoverByEudiHash` den
  *     Konto-Stand und verknüpft sich per `addThisDeviceToEudi` (→ /identity/link,
  *     signiert mit sich selbst). Der Server propagiert dabei automatisch
@@ -40,6 +44,7 @@
  */
 
 import { type UserIdentity, loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -234,17 +239,25 @@ async function parseLegacyJsonDeviceAddCode(s: string): Promise<DeviceAddQr | nu
 }
 
 /**
- * Bestehendes Gerät: verschlüsselt den eigenen Account-Anker (eudi_hash) Ende-zu-
- * Ende gegen den publicKey des neuen Geräts und stellt ihn per Inbox-Relay über
- * dessen deviceId zu. Der Server sieht nur Ciphertext und vermittelt nur live
- * (kein Puffer). Wirft, wenn dieses Gerät keinen Account-Anker hat (noch kein EUDI).
+ * Bestehendes Gerät: verschlüsselt den eigenen Account-Anker (eudi_hash) samt
+ * Konto-Geheimnis (662) Ende-zu-Ende gegen den publicKey des neuen Geräts und
+ * stellt beides per Inbox-Relay über dessen deviceId zu. Der Server sieht nur
+ * Ciphertext und vermittelt nur live (kein Puffer). Wirft, wenn dieses Gerät
+ * keinen Account-Anker hat (noch kein EUDI).
+ *
+ * `account_secret` ist ein ADDITIVES Feld im v1-Umschlag: ältere Empfänger
+ * ignorieren es (sie prüfen nur v + eudi_hash), neue übernehmen es — beide
+ * Richtungen bleiben koppelbar.
  */
 export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise<void> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   const eudiHash = getEudiHash();
   if (!eudiHash) throw new Error("device_pairing_no_eudi_hash");
-  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash });
+  // Das scannende Gerät ist die Quelle der Wahrheit fürs Konto-Geheimnis —
+  // fehlt es noch (Bestandsgerät direkt nach dem Update), wird es hier erzeugt.
+  const accountSecret = ensureAccountSecret();
+  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret });
   const sealed = await encryptStringForRecipient(target.deviceId, target.publicKeyJwk, anchor);
   relayToInbox(target.deviceId, {
     type: DEVICE_ADD_ANCHOR_TYPE,
@@ -322,11 +335,12 @@ export function waitForAccountAnchorAck(
 
 /**
  * Neues Gerät: entschlüsselt den empfangenen Anker mit dem eigenen Private-Key
- * und gibt den eudi_hash zurück. Wirft, wenn dieses Gerät keinen extrahierbaren
+ * und gibt eudi_hash + (falls der Sender es schon mitschickt, 662) das
+ * Konto-Geheimnis zurück. Wirft, wenn dieses Gerät keinen extrahierbaren
  * Software-Schlüssel hat (Hardware-Schlüssel können nicht per ECDH entschlüsseln)
  * oder der Anker nicht entschlüsselbar/gültig ist.
  */
-export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string }> {
+export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null }> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   if (!self.privateKeyJwk) throw new Error("device_pairing_no_software_key");
@@ -341,5 +355,7 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
   if (!rec || rec.v !== ANCHOR_VERSION || typeof rec.eudi_hash !== "string" || !rec.eudi_hash) {
     throw new Error("device_pairing_bad_anchor");
   }
-  return { eudiHash: rec.eudi_hash };
+  const accountSecret =
+    typeof rec.account_secret === "string" && rec.account_secret.trim() ? rec.account_secret : null;
+  return { eudiHash: rec.eudi_hash, accountSecret };
 }

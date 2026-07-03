@@ -340,8 +340,10 @@ function restoreCategoryLabel(t: (k: string) => string, contentType: string): st
 }
 
 /**
- * Aus der eigenen Cloud zurückholen (Aufgabe 486c). Der Konto-Anker + Schlüssel
- * kommen aus dem Ausweis (EUDI-Wiederherstellung); hier wird nachgesehen, was
+ * Aus der eigenen Cloud zurückholen (Aufgabe 486c). Der Konto-Anker kommt aus
+ * dem Ausweis (EUDI-Wiederherstellung); der Entschlüsselungs-Schlüssel kommt
+ * aus dem Konto-Geheimnis, das nur gekoppelte Geräte haben (account-secret.ts,
+ * 662 — nicht mehr aus dem server-bekannten Hash). Hier wird nachgesehen, was
  * bereitliegt, und alles geladen.
  */
 export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t: TFn } & SubHeaderProps) {

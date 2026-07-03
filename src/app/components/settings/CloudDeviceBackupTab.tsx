@@ -16,8 +16,11 @@
  *
  * Cloud-Zugang, Sicherungs-Umfang und das Zurückholen aus der eigenen Cloud
  * leben als Unter-Seiten hier (früher in BackupTab, das seit Aufgabe 577f
- * entfernt ist). Die reine Ausweis-/Konto-Rettung läuft über den Willkommens-
- * Flow beim Anmelden eines neuen Geräts (`recoverByEudiHash`).
+ * entfernt ist). Ein neues Gerät kommt über die Geräte-Kopplung (QR, Onboarding
+ * Tür C) ins Konto — nur dabei reist das Konto-Geheimnis mit, aus dem der
+ * Backup-Schlüssel abgeleitet wird (account-secret.ts). Die reine Hash-Suche
+ * (`recoverByEudiHash`) findet nur den Server-Anker, kann die Sicherung aber
+ * NICHT entschlüsseln.
  */
 
 import { useState, useEffect, useCallback, useMemo } from "react";

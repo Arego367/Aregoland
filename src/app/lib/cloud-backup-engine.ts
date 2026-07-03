@@ -89,6 +89,11 @@ interface CategorySource {
  * Konto-Anker: AL-ID, privater Schlüssel und EUDI-Hash. Wird IMMER mitgesichert
  * (vgl. `cloud-backup-scope`: `identity` ist bewusst keine abwählbare Kategorie),
  * sonst ließe sich auf einem neuen Gerät gar nichts entschlüsseln/wiederherstellen.
+ *
+ * 662: Das Konto-Geheimnis (`aregoland_account_secret`, account-secret.ts) gehört
+ * bewusst NICHT hierher — die Sicherung ist mit einem daraus abgeleiteten Schlüssel
+ * verschlossen (zirkulär: wer sie öffnen kann, hat das Geheimnis schon), und es
+ * darf das Gerät ausschließlich über die E2E-Geräte-Kopplung verlassen.
  */
 const ACCOUNT_KEYS = ['aregoland_identity', 'aregoland_eudi_hash', 'aregoland_al_id'];
 
@@ -350,11 +355,35 @@ export function collectCategory(store: KVStore, source: CategorySource): Record<
   return Object.keys(out).length ? out : null;
 }
 
-/** Schreibt ein Kategorie-Klartext-Objekt lokal zurück (Wiederherstellung). */
-export function applyCategory(store: KVStore, payload: Record<string, unknown>): string[] {
+/**
+ * Schlüssel, die ein Restore-Payload NIE setzen darf (662-Härtung): Das
+ * Konto-Geheimnis kommt ausschließlich über die E2E-Geräte-Kopplung — ein
+ * gefälschtes Cloud-Paket (der Legacy-Lese-Fallback akzeptiert dauerhaft
+ * eudi_hash-verschlüsselte Alt-Blobs, die jeder Hash-Kenner fälschen könnte)
+ * darf es nicht ersetzen können, sonst wäre der gesamte Sync/Backup danach
+ * mitlesbar. Gleiches Substitutions-Risiko für die Geräte-Identität samt
+ * privatem Schlüssel und den Konto-Anker: die dürfen nur aus dem `account`-
+ * Paket kommen (siehe {@link applyCategory} `opts.allowAccountKeys`), nie aus
+ * einem beliebigen Kategorie-Paket.
+ */
+const RESTORE_NEVER_KEYS = new Set(['aregoland_account_secret']);
+const RESTORE_ACCOUNT_ONLY_KEYS = new Set(ACCOUNT_KEYS);
+
+/**
+ * Schreibt ein Kategorie-Klartext-Objekt lokal zurück (Wiederherstellung).
+ * `opts.allowAccountKeys` nur für das `account`-Paket setzen — sonst werden
+ * Identitäts-/Anker-Schlüssel übersprungen (662-Härtung, s.o.).
+ */
+export function applyCategory(
+  store: KVStore,
+  payload: Record<string, unknown>,
+  opts: { allowAccountKeys?: boolean } = {},
+): string[] {
   const written: string[] = [];
   for (const [k, v] of Object.entries(payload)) {
     if (typeof k !== 'string' || !k.startsWith('aregoland')) continue;
+    if (RESTORE_NEVER_KEYS.has(k)) continue;
+    if (!opts.allowAccountKeys && RESTORE_ACCOUNT_ONLY_KEYS.has(k)) continue;
     store.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
     written.push(k);
   }
@@ -582,7 +611,9 @@ export async function runCloudRestore(
       const blob = await deps.download(meta.storageKey);
       const plain = await deps.decrypt(blob);
       const payload = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
-      applyCategory(deps.store, payload);
+      // 662-Härtung: Identitäts-/Anker-Schlüssel nur aus dem `account`-Paket
+      // annehmen; das Konto-Geheimnis nimmt applyCategory grundsätzlich nie an.
+      applyCategory(deps.store, payload, { allowAccountKeys: isAccount });
       loadState[seenKey] = meta.updatedAt;
       result.restored.push(contentType);
     } catch (err) {

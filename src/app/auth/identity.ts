@@ -595,6 +595,15 @@ export function decodeChildLinkPayload(scanned: string): string | null {
 }
 
 // ── EUDI Hash ──────────────────────────────────────────────────────────────
+//
+// 662: Der eudi_hash ist der ÖFFENTLICHE Konto-Anker — er geht bewusst im
+// Klartext an den Server (/eudi/register) und liegt dort dauerhaft (Konto-
+// Treffpunkt: Geräte-Registry, Recovery-Suche, Bann-Liste). Genau deshalb darf
+// er NIE als Schlüssel-Seed dienen: alles E2E-Schlüsselmaterial (Geräte-Sync,
+// Cloud-Sicherung) kommt aus dem Konto-Geheimnis (account-secret.ts), das der
+// Server nie sieht. Ziel-Architektur: mit echtem EUDI (~2027) liefert die
+// EUDI-Wallet die Quelle dieses Ankers (verbürgt statt gewürfelt) — an der
+// Schlüssel-Trennung ändert das NICHTS.
 
 const EUDI_HASH_KEY = "aregoland_eudi_hash";
 
@@ -785,6 +794,18 @@ export type RecoverResult = { found: false } | { found: true; existing: RecoverF
  * Anders als früher wird hier **keine** Identität mehr lokal gespeichert —
  * der Caller muss explizit `addThisDeviceToEudi` oder `replaceDeviceOnEudi`
  * aufrufen, sobald der Nutzer sich entschieden hat.
+ *
+ * 662 (Code-Notiz, Aras-Entscheidung 662d):
+ *  (a) ZIEL: Diese Wiederherstellung verlangt künftig eine EUDI-Identifikation
+ *      über die EUDI-Wallet — der Hash-Besitz allein ist nur der Testphasen-
+ *      Interim (Server-Seite: /eudi/recover bekommt die Wallet-Prüfung).
+ *  (b) INTERIM-GRENZE (bewusst): Wer hierüber NUR mit dem Hash in ein Konto
+ *      kommt, findet zwar das Konto und kann ein Gerät anhängen — die E2E-Daten
+ *      (Geräte-Abgleich, Cloud-Sicherung) bleiben aber unlesbar, weil das
+ *      Konto-Geheimnis (account-secret.ts) fehlt. Es kommt AUSSCHLIESSLICH über
+ *      die Geräte-Kopplung von einem Bestandsgerät. Ohne ein Bestandsgerät zum
+ *      Koppeln ist die E2E-Sicherung noch nicht wiederherstellbar — genau das
+ *      ist echtes E2E (auch wir können sie nicht öffnen).
  */
 export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
   const normalized = hash.trim();
