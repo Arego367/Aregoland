@@ -731,6 +731,13 @@ export default function SupportChatTab({
                         [t("spaces.officialSupportTechInfoAppVersion"), ti.appVersion],
                         [t("spaces.officialSupportTechInfoPlatform"), ti.platform],
                       ];
+                      // 658b: Handy-Modell nur, wenn die native Hülle es liefert.
+                      if (ti.deviceModel) {
+                        rows.splice(2, 0, [
+                          t("spaces.officialSupportTechInfoDeviceModel"),
+                          ti.deviceModel,
+                        ]);
+                      }
                       return rows.map(([label, value]) => (
                         <li key={label} className="flex justify-between gap-3">
                           <span className="text-gray-400">{label}</span>

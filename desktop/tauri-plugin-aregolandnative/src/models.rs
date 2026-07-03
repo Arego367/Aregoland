@@ -16,6 +16,11 @@ pub struct ShellInfo {
     pub application_id: String,
     pub version_name: String,
     pub version_code: i64,
+    /// 658b: Handy-Modell (Hersteller + Modell), vom Kotlin-Plugin gefüllt. None
+    /// auf Desktop/älterem Plugin ohne das Feld (serde default) — rein technisch,
+    /// für die Diagnose bei gerätespezifischen Fehlern.
+    #[serde(default)]
+    pub device_model: Option<String>,
     pub fcm_available: bool,
     pub hardware_keystore: bool,
     pub root_detected: bool,

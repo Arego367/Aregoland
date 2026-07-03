@@ -3121,6 +3121,7 @@
     "officialSupportTechInfoDevice": "Device type",
     "officialSupportTechInfoDeviceMobile": "Phone",
     "officialSupportTechInfoDevicePc": "PC",
+    "officialSupportTechInfoDeviceModel": "Phone model",
     "officialSupportTechInfoAppVersion": "App version",
     "officialSupportTechInfoPlatform": "Platform",
     "officialSupportAttachSection": "Include technical info & diagnostics",

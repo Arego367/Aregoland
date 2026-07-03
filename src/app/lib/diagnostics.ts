@@ -55,6 +55,7 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import {
   isCallDiagnosticsEnabled,
   setCallDiagnosticsEnabled,
@@ -328,9 +329,13 @@ function buildProbeText(title: string, entries: DiagEntry[]): string {
       : "Browser/PWA";
 
   const lines: string[] = [];
+  // 658b: oberste Zeile = Aktualität der nativen Hülle (aktuell / VERALTET), damit
+  // beim Lesen sofort klar ist, ob der Mitschnitt von einer alten App-Version kommt.
+  lines.push(nativeFreshnessLine());
   lines.push(`Aregoland — ${title}`);
   lines.push(`App-Version: ${__APP_VERSION__} (${__GIT_HASH__}) — ${__BUILD_DATE__}`);
   lines.push(`Plattform: ${platform}`);
+  if (info?.deviceModel) lines.push(`Gerät: ${info.deviceModel}`);
   lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);
   lines.push(`Einträge: ${entries.length}`);
   lines.push("──────────────────────────────");
@@ -505,10 +510,19 @@ function platformLabel(): string {
  * Roh-Werte für die sichtbare Liste unter dem Schalter. Die UI setzt die Labels
  * (i18n) davor; {@link buildTechInfoBlock} baut daraus den teilbaren Text-Block.
  */
-export function getTechInfo(): { os: string; deviceType: "mobile" | "desktop"; appVersion: string; platform: string } {
+export function getTechInfo(): {
+  os: string;
+  deviceType: "mobile" | "desktop";
+  deviceModel: string | null;
+  appVersion: string;
+  platform: string;
+} {
   return {
     os: detectOs(),
     deviceType: detectDeviceType(),
+    // 658b: konkretes Handy-Modell (Hersteller + Modell) aus der nativen Hülle —
+    // hilft bei gerätespezifischen Fehlern. Fehlt im Browser/auf älteren Hüllen.
+    deviceModel: getShellInfo()?.deviceModel ?? null,
     appVersion: `${__APP_VERSION__} (${__GIT_HASH__})`,
     platform: platformLabel(),
   };
@@ -526,6 +540,7 @@ export function buildTechInfoBlock(): string {
     TECH_INFO_MARKER,
     `Betriebssystem: ${ti.os}`,
     `Geräte-Typ: ${ti.deviceType === "mobile" ? "Handy" : "PC"}`,
+    ...(ti.deviceModel ? [`Handy-Modell: ${ti.deviceModel}`] : []),
     `App-Version: ${ti.appVersion}`,
     `Plattform: ${ti.platform}`,
   ].join("\n");

@@ -44,6 +44,9 @@ export interface ShellInfo {
   applicationId: string;
   versionName: string;
   versionCode: number;
+  /** Aufgabe 658b: Handy-Modell (Hersteller + Modell) für die Diagnose. Rein
+   *  technisch, nicht identifizierend. Fehlt bei älteren Hüllen ohne das Feld. */
+  deviceModel?: string;
   fcmAvailable: boolean;
   /** Aufgabe 1074b: native Hardware-Keystore-API verfügbar (Android-Shell). */
   hardwareKeystore?: boolean;

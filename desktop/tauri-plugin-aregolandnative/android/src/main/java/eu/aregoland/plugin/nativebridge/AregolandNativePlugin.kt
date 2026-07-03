@@ -352,11 +352,16 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             Log.w(TAG, "getPackageInfo failed", t)
         }
 
+        // 658b: Handy-Modell (Hersteller + Modell) für die Diagnose. Rein technisch,
+        // nicht identifizierend — hilft bei gerätespezifischen Fehlern.
+        val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
         val ret = JSObject()
         ret.put("platform", "android")
         ret.put("applicationId", pkgName)
         ret.put("versionName", versionName)
         ret.put("versionCode", versionCode)
+        ret.put("deviceModel", deviceModel)
         ret.put("fcmAvailable", true)
         ret.put("hardwareKeystore", true)
         ret.put("rootDetected", rooted)

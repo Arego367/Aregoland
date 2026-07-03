@@ -26,6 +26,7 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { nativeFreshnessLine } from "@/app/lib/version-sync";
 
 // Von vite.config.ts via `define` injiziert (siehe SettingsScreen/AppSecurityStatusBlock).
 declare const __BUILD_DATE__: string;
@@ -250,9 +251,13 @@ function buildCallText(entries: DiagEntry[]): string {
       : "Browser/PWA";
 
   const lines: string[] = [];
+  // 658b: oberste Zeile = Aktualität der nativen Hülle (aktuell / VERALTET), damit
+  // beim Lesen sofort klar ist, ob der Mitschnitt von einer alten App-Version kommt.
+  lines.push(nativeFreshnessLine());
   lines.push("Aregoland — Anruf-Diagnose");
   lines.push(`App-Version: ${__APP_VERSION__} (${__GIT_HASH__}) — ${__BUILD_DATE__}`);
   lines.push(`Plattform: ${platform}`);
+  if (info?.deviceModel) lines.push(`Gerät: ${info.deviceModel}`);
   lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);
   lines.push(`Einträge: ${entries.length}`);
   lines.push("──────────────────────────────");

@@ -426,6 +426,36 @@ export function startSilentAutoUpdate(): void {
 }
 
 /**
+ * 658b — Klartext-Zeile über die Aktualität der NATIVEN Android-Hülle, für den
+ * Kopf jedes Diagnose-Mitschnitts (diagnostics.ts / call-diagnostics.ts).
+ *
+ * Warum das nötig ist: Die App hat zwei Teile. Der Web-Teil aktualisiert sich per
+ * OTA von selbst (immer aktuell). Die native Hülle aktualisiert sich NUR bei
+ * manueller Neuinstallation der neuen App — native Fixes (z.B. Sperrbildschirm-
+ * Anruf) erreichen den Nutzer erst NACH dem Update. Die Diagnose zeigte zwar die
+ * Build-Nummer, flaggte aber nicht „veraltet" — darum fiel tagelang nicht auf,
+ * dass Mitschnitte von einer alten Hülle kamen (Aufgabe 658).
+ *
+ * Vergleich: laufender Build der Hülle ({@link getShellInfo}) gegen den zuletzt vom
+ * Server (`/version`) gemeldeten Play-Store-Version-Code aus dem gemeinsamen Store
+ * — synchron, ohne neuen Poll (der Store ist bei App-Start + alle 5 min frisch).
+ * Im Browser/PWA gibt es keine native Hülle → der Web-Teil aktualisiert sich selbst.
+ */
+export function nativeFreshnessLine(): string {
+  const shell = getShellInfo();
+  if (!shell || typeof shell.versionCode !== "number") {
+    return "App-Stand: Web-App (aktualisiert sich selbst)";
+  }
+  const local = shell.versionCode;
+  const latest = storeInfo.nativeLatestCode;
+  if (typeof latest !== "number") {
+    return `App-Stand: native Hülle Build ${local} (neueste Version gerade nicht prüfbar)`;
+  }
+  if (local >= latest) return `App-Stand: aktuell (native Hülle Build ${local})`;
+  return `⚠ VERALTET: native Hülle Build ${local} installiert, aktuell ist Build ${latest} — bitte App aktualisieren`;
+}
+
+/**
  * React-Hook: liest den Drift-State aus dem gemeinsamen Versions-Store.
  *
  * Alle Hook-Instanzen abonnieren denselben Store — es gibt nur einen `/version`-
