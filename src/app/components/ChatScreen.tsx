@@ -814,8 +814,11 @@ export default function ChatScreen({
     // melden — bei einem über dem Sperrbildschirm angenommenen Anruf entfernt sie
     // damit ihre „Verbindung wird aufgebaut"-Abdeckung, sodass Ton/Bild sichtbar
     // werden. Auf entsperrtem Gerät/im Browser ein No-Op.
+    // 669: Anruf-Typ mitgeben — bei Video hält der Anruf-Vordergrunddienst nur
+    // dann auch die Kamera, wenn er ihren FGS-Typ deklariert; ohne ihn entzieht
+    // Android beim Minimieren die Kamera und der Video-Anruf bricht ab.
     if (prev === 'idle' && callState !== 'idle') {
-      nativeNotifyCallScreenVisible();
+      nativeNotifyCallScreenVisible(callType === 'video');
     }
     // Verbunden → Gesprächsdauer ab hier zählen.
     if (callState === 'active' && prev !== 'active' && callMetaRef.current && !callMetaRef.current.wasActive) {
@@ -854,6 +857,18 @@ export default function ChatScreen({
     if (callState === 'active') { outgoingWakeRef.current = false; outgoingWokenTargetsRef.current = []; }
     prevCallStateRef.current = callState;
   });
+
+  // 669: Kamera-FGS-Typ nachreichen, sobald der lokale VIDEO-Stream steht. Deckt
+  // den allerersten Video-Anruf ab: dort kommt die Kamera-Erlaubnis erst mit dem
+  // getUserMedia-Dialog — der Vordergrunddienst startete davor zwangsläufig
+  // mic-only (Kamera-Typ ohne Erlaubnis wäre ab Android 14 ein harter Fehler).
+  // Die native Seite wertet den laufenden Dienst dann auf; ist der Kamera-Typ
+  // schon gesetzt, ist der Aufruf ein No-Op.
+  useEffect(() => {
+    if (callState !== 'idle' && callType === 'video' && localStream?.getVideoTracks().length) {
+      nativeNotifyCallScreenVisible(true);
+    }
+  }, [callState, callType, localStream]);
 
   // Call-Signal Handler registrieren.
   // WICHTIG (440ah): Dieser Effekt darf während eines laufenden Anrufs NICHT

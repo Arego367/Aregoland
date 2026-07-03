@@ -416,10 +416,16 @@ export function nativeOpenFullScreenIntentSettings(): void {
  * ihre „Verbindung wird aufgebaut"-Abdeckung — Ton/Bild werden über dem
  * Sperrbildschirm sichtbar. No-Op im Browser/auf entsperrtem Gerät (die Hülle
  * prüft selbst, ob der Anruf über dem Sperrbildschirm lief).
+ *
+ * 669: `video` gibt den Anruf-Typ mit — bei Video-Anrufen deklariert der
+ * Anruf-Vordergrunddienst dann zusätzlich den Kamera-FGS-Typ. Ohne ihn entzieht
+ * Android der App beim Minimieren die Kamera und der Video-Anruf bricht ab.
+ * Mehrfachaufruf ist gewollt idempotent (die native Seite wertet einen mic-only
+ * laufenden Dienst auf, stuft aber nie herab).
  */
-export function nativeNotifyCallScreenVisible(): void {
+export function nativeNotifyCallScreenVisible(video = false): void {
   if (!hasTauriAndroidShell()) return;
-  void invokeNativePlugin<void>('notify_call_screen_visible').catch(() => {});
+  void invokeNativePlugin<void>('notify_call_screen_visible', { video }).catch(() => {});
 }
 
 /**

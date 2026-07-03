@@ -114,6 +114,14 @@ struct CallRoomPayload {
     room: Option<String>,
 }
 
+// 669: Anruf-Typ für den Vordergrunddienst — Video braucht den Kamera-FGS-Typ,
+// sonst entzieht Android beim Minimieren die Kamera.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CallScreenVisiblePayload {
+    video: bool,
+}
+
 impl<R: Runtime> AregolandNative<R> {
     pub fn shell_info(&self) -> crate::Result<Option<ShellInfo>> {
         let info: ShellInfo = self.0.run_mobile_plugin("shellInfo", ())?;
@@ -286,9 +294,11 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    pub fn notify_call_screen_visible(&self) -> crate::Result<()> {
-        self.0
-            .run_mobile_plugin::<serde_json::Value>("notifyCallScreenVisible", ())?;
+    pub fn notify_call_screen_visible(&self, video: bool) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "notifyCallScreenVisible",
+            CallScreenVisiblePayload { video },
+        )?;
         Ok(())
     }
 

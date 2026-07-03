@@ -48,8 +48,9 @@ class CallForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val video = intent?.getBooleanExtra(EXTRA_VIDEO, false) ?: false
-        startInForeground(video)
-        CallDiagStore.log(applicationContext, "fg-service:started", "video=$video")
+        val cameraTypeApplied = startInForeground(video)
+        videoType = cameraTypeApplied
+        CallDiagStore.log(applicationContext, "fg-service:started", "video=$video camType=$cameraTypeApplied")
         // 558 (Leck-Sicherung): Stirbt die WebView nach der Annahme, ohne dass ihr
         // callState je auf 'idle' rendert, bleibt der reguläre Stop (notifyCallEnded)
         // aus und der Dienst klebte. Ein nativer Selbst-Stop-Watchdog (unabhängig vom
@@ -65,11 +66,18 @@ class CallForegroundService : Service() {
     override fun onDestroy() {
         watchdog.removeCallbacks(selfStop)
         isRunning = false
+        videoType = false
         CallDiagStore.log(applicationContext, "fg-service:stopped", null)
         super.onDestroy()
     }
 
-    private fun startInForeground(video: Boolean) {
+    /**
+     * @return true, wenn der Kamera-Typ tatsächlich deklariert wurde (bzw. auf
+     * alten Androids ohne Typ-Mechanik nichts weiter nötig ist). false heißt:
+     * Video angefragt, aber Kamera-Typ (noch) nicht setzbar — ein späterer
+     * [ensureStarted]-Aufruf mit video=true versucht das Upgrade erneut.
+     */
+    private fun startInForeground(video: Boolean): Boolean {
         ensureChannel(this)
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(applicationInfo.icon)
@@ -83,12 +91,26 @@ class CallForegroundService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                if (video && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                var camApplied = false
+                // Kamera-Typ nur deklarieren, wenn die CAMERA-Laufzeit-Permission
+                // schon erteilt ist — ab Android 14 wirft startForeground sonst eine
+                // SecurityException und der Dienst stürbe KOMPLETT (auch Mikrofon weg).
+                // Beim allerersten Video-Anruf (Permission-Dialog kommt erst mit
+                // getUserMedia) startet der Dienst also mic-only; sobald der lokale
+                // Video-Stream steht, reicht die WebView den Video-Typ nach (669).
+                if (video && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                    ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
                     type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                    camApplied = true
                 }
                 startForeground(NOTIF_ID, notif, type)
+                return if (video) camApplied else false
             } else {
+                // Vor Android 10 gibt es keine FGS-Typen — nichts weiter deklarierbar.
                 startForeground(NOTIF_ID, notif)
+                return video
             }
         } catch (t: Throwable) {
             // Fehlt die Laufzeit-Permission (RECORD_AUDIO/CAMERA) oder verbietet die
@@ -96,6 +118,7 @@ class CallForegroundService : Service() {
             // crashen — getUserMedia meldet den Fehler dann sichtbar in der WebView.
             Log.w(TAG, "startForeground failed", t)
             try { stopSelf() } catch (_: Throwable) {}
+            return false
         }
     }
 
@@ -111,6 +134,14 @@ class CallForegroundService : Service() {
         /** Läuft der Dienst gerade? (prozessweit; same-process companion-Flag.) */
         @Volatile
         private var isRunning = false
+
+        /**
+         * Läuft der Dienst mit tatsächlich DEKLARIERTEM Kamera-Typ? (669: Ohne den
+         * Kamera-Typ entzieht Android der App beim Minimieren die Kamera — der
+         * Video-Anruf bricht ab. Mikrofon-Typ allein hält nur den Ton.)
+         */
+        @Volatile
+        private var videoType = false
 
         /**
          * Anruf-Vordergrunddienst starten (idempotent — erneuter Start aktualisiert nur
@@ -130,13 +161,17 @@ class CallForegroundService : Service() {
         }
 
         /**
-         * Dienst nur starten, wenn er NICHT schon läuft — ohne Typ-Herabstufung. Ein
-         * über [start] mit Kamera-Typ laufender Video-Anruf wird so von einem späteren
-         * Audio-Aufruf (notifyCallScreenVisible) nicht auf nur-Mikrofon zurückgesetzt.
+         * Dienst sicherstellen — ohne Typ-Herabstufung, aber MIT Typ-Aufwertung (669):
+         *  - läuft er nicht → mit dem angefragten Typ starten,
+         *  - läuft er mic-only und `video=true` → erneuter Start deklariert den
+         *    Kamera-Typ nach (Video-Anruf in der offenen App angenommen/gestartet —
+         *    sonst entzieht Android beim Minimieren die Kamera),
+         *  - läuft er schon mit Kamera-Typ → nichts tun (ein Audio-Aufruf wie
+         *    notifyCallScreenVisible ohne video stuft NICHT auf nur-Mikrofon herab).
          */
-        fun ensureStarted(ctx: Context) {
-            if (isRunning) return
-            start(ctx, false)
+        fun ensureStarted(ctx: Context, video: Boolean = false) {
+            if (isRunning && (videoType || !video)) return
+            start(ctx, video)
         }
 
         /** Anruf-Vordergrunddienst stoppen (idempotent — kein Fehler, wenn nicht läuft). */

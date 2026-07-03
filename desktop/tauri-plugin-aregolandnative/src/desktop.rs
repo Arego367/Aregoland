@@ -153,7 +153,7 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    pub fn notify_call_screen_visible(&self) -> crate::Result<()> {
+    pub fn notify_call_screen_visible(&self, _video: bool) -> crate::Result<()> {
         Ok(())
     }
 

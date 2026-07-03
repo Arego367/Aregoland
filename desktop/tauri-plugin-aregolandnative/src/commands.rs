@@ -225,9 +225,16 @@ pub(crate) fn set_incoming_caller_name<R: Runtime>(app: AppHandle<R>, name: Stri
 
 /// Meldet, dass der Anruf-Screen der WebView sichtbar ist — native „Verbindung
 /// wird aufgebaut"-Abdeckung über dem Sperrbildschirm entfernen (440am).
+/// 669: `video` gibt den Anruf-Typ mit, damit der Anruf-Vordergrunddienst bei
+/// Video-Anrufen den Kamera-FGS-Typ deklariert (sonst entzieht Android beim
+/// Minimieren die Kamera und der Video-Anruf bricht ab).
 #[tauri::command]
-pub(crate) fn notify_call_screen_visible<R: Runtime>(app: AppHandle<R>) -> Result<()> {
-    app.aregolandnative().notify_call_screen_visible()
+pub(crate) fn notify_call_screen_visible<R: Runtime>(
+    app: AppHandle<R>,
+    video: Option<bool>,
+) -> Result<()> {
+    app.aregolandnative()
+        .notify_call_screen_visible(video.unwrap_or(false))
 }
 
 /// Meldet, dass der Anruf beendet ist — lief er über dem Sperrbildschirm, wieder

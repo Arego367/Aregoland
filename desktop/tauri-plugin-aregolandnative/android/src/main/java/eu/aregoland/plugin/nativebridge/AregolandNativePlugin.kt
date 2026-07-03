@@ -122,6 +122,13 @@ class CallRoomArgs {
     var room: String? = null
 }
 
+// 669: Anruf-Screen sichtbar — bei Video-Anruf muss der Vordergrunddienst den
+// Kamera-Typ deklarieren, sonst entzieht Android beim Minimieren die Kamera.
+@InvokeArg
+class CallScreenVisibleArgs {
+    var video: Boolean? = null
+}
+
 @TauriPlugin(
     permissions = [
         // Foto-Sicherung (Aufgabe 497ap): Lese-Permissions für Bilder/Videos.
@@ -761,10 +768,18 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // 558: Anruf-Screen ist sichtbar -> Anruf-Vordergrunddienst sicherstellen. Deckt den
         // AUSGEHENDEN/Vordergrund-Anruf ab (beim eingehenden lief er schon ueber acceptCall)
         // und haelt das Mikrofon, falls der Bildschirm waehrend des Gespraechs sperrt.
-        // Mikrofon-Typ genuegt hier; den Video-Typ setzt der eingehende Pfad ueber acceptCall.
-        // ensureStarted statt start: laeuft der Dienst schon (eingehender Video-Anruf ueber
-        // acceptCall mit Kamera-Typ), NICHT auf nur-Mikrofon herabstufen.
-        CallForegroundService.ensureStarted(activity.applicationContext)
+        // 669: Die WebView gibt den Anruf-Typ mit. Bei VIDEO muss der Dienst den
+        // Kamera-Typ deklarieren — der native acceptCall-Pfad (Benachrichtigung/
+        // Sperrbildschirm) tat das schon, aber beim Annehmen/Starten IN der offenen
+        // App lief der Dienst nur mit Mikrofon-Typ: Android entzog der App beim
+        // Minimieren die Kamera und der Video-Anruf brach ab. ensureStarted wertet
+        // einen mic-only laufenden Dienst auf Kamera-Typ auf, stuft aber nie herab.
+        val video = try {
+            invoke.parseArgs(CallScreenVisibleArgs::class.java).video == true
+        } catch (_: Throwable) {
+            false
+        }
+        CallForegroundService.ensureStarted(activity.applicationContext, video)
         // 568: native Diagnose — Erfolgssignal: die WebView meldet ihren Anruf-Screen
         // sichtbar, die „Verbindung wird aufgebaut"-Abdeckung weicht. Fehlt diese Zeile am
         // Sperrbildschirm, hat die WebView den Anruf zwar bekommen, aber nie aufgebaut/
