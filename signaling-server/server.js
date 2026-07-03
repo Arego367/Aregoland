@@ -915,6 +915,13 @@ async function initDb() {
   // NIE die konkrete Kontakt-/Raum-ID. Der Server hält damit vom Verlauf nur
   // ART + DATUM (+ die ohnehin erlaubte Kind<->Verwalter-Verknüpfung). Der
   // ausführliche Verlauf mit Namen lebt lokal beim Verwalter-Gerät (Device-Sync).
+  // HINWEIS (Aras-Entscheidung 661g): KEINE dauerhafte Server-Ausnahme. Bei der
+  // Kinderschutz-/Verwalter-Überholung wandert der Nachweis auf die Kind-/
+  // Verwalter-Geräte (client-seitig, aufbewahrt bis manuell gelöscht;
+  // gesetzliche Mindestfrist als Untergrenze, FALLS DSGVO/Kinderschutz einen
+  // Verwalter-Audit verpflichtend macht — das wird dann geklärt). Ist er nicht
+  // verpflichtend, Tabelle samt Schreib-/Lesepfaden ganz entfernen. Bis dahin
+  // nichts umbauen und nicht erweitern.
   db.run(`
     CREATE TABLE IF NOT EXISTS guardian_audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1084,6 +1091,10 @@ async function initDb() {
   // Constraints werden in Application-Logik durchgesetzt:
   //   – pro eudi_hash genau eine is_primary=1 Zeile unter is_separated=0
   //   – is_separated=1 darf parallel mehrfach existieren
+  // HINWEIS (Aras-Entscheidung 661g): device_name (Klartext-Gerätename) gehört
+  // nicht auf den Server — beim nächsten Anfassen der EUDI-/Geräte-Anker-Stelle
+  // die Spalte samt Schreib-/Lesepfaden entfernen; der Name lebt dann rein
+  // client-seitig im Geräte-Abgleich. Kein dringender Umbau, nicht erweitern.
   db.run(`
     CREATE TABLE IF NOT EXISTS eudi_identity_link (
       eudi_hash      TEXT NOT NULL,
@@ -1499,6 +1510,11 @@ async function initDb() {
   // nicht gegated (fail-open) — die kryptografische Garantie liefert Weg A (182i:
   // Schlüssel geht ohnehin nur an Lese-Berechtigte). `version` = monoton
   // steigender Client-Zeitstempel; nur neuere Versionen werden akzeptiert.
+  // HINWEIS (Aras-Entscheidung 661g): Bei der Haus-General-Überholung wird das
+  // auf Rollen umgestellt (haus-/client-seitig) — der Server entscheidet an
+  // dieser Stelle dann NICHTS mehr, und diese server-seitige Leser-Liste
+  // (Sozialgraph-Metadaten im Klartext) wird ersatzlos entfernt. Bis dahin
+  // nichts umbauen und nicht erweitern.
   db.run(`
     CREATE TABLE IF NOT EXISTS space_channel_acl (
       space_id    TEXT NOT NULL,
