@@ -3758,10 +3758,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   }, [selectedSpace?.features, activeTab]);
 
-  // Auto-scroll to bottom when new messages
+  // Auto-scroll: beim Öffnen eines Kanals sofort unten an der neuesten Nachricht
+  // stehen (instant, kein sichtbares Durchscrollen) — danach sanft nachziehen.
+  const initialChatScrollChannelRef = useRef<string | null>(null);
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [chatMessages]);
+    const channelId = openChannel?.id ?? null;
+    const isInitial = initialChatScrollChannelRef.current !== channelId;
+    initialChatScrollChannelRef.current = channelId;
+    chatEndRef.current?.scrollIntoView({ behavior: isInitial ? "auto" : "smooth" });
+  }, [chatMessages, openChannel?.id]);
 
   // Aufgabe 1172a: Custom-Emojis für den aktuell geöffneten Raum laden und
   // bei externen Änderungen (Sync von anderem Gerät, Upload in anderem Tab)

@@ -1279,8 +1279,15 @@ export default function ChatScreen({
     return () => window.removeEventListener("aregoland-chat-history-changed", onHistoryChanged);
   }, [roomId]);
 
-  const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  useEffect(() => { scrollToBottom(); }, [messages, replyTo, editingMessageId]);
+  // Beim Öffnen sofort unten an der neuesten Nachricht stehen (instant, kein
+  // sichtbares Durchscrollen des Verlaufs) — erst danach sanft nachscrollen.
+  const didInitialScrollRef = useRef(false);
+  const scrollToBottom = (behavior: ScrollBehavior = "smooth") =>
+    messagesEndRef.current?.scrollIntoView({ behavior });
+  useEffect(() => {
+    scrollToBottom(didInitialScrollRef.current ? "smooth" : "auto");
+    didInitialScrollRef.current = true;
+  }, [messages, replyTo, editingMessageId]);
 
   // 1021s: DeepLink-Scroll — wenn von der Menschen-Suche aus eine Nachricht angetippt wurde
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
