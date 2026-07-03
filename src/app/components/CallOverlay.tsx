@@ -59,11 +59,12 @@ interface ControlButtonProps {
 }
 
 function ControlButton({ icon, onClick, active, danger, label }: ControlButtonProps) {
+  // p-3 = 48px Touch-Ziel (EAA-Minimum 44px) auf schmalen Schirmen; ab sm größer.
   return (
     <button
       onClick={onClick}
       aria-label={label}
-      className={`p-4 rounded-full transition-colors ${
+      className={`p-3 sm:p-4 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
         danger
           ? 'bg-red-600 text-white shadow-lg shadow-red-900/40 hover:bg-red-500'
           : active
@@ -104,8 +105,10 @@ function CallControls({
   speakerSupported, isSpeaker, onToggleSpeaker,
 }: CallControlsProps) {
   const { t } = useTranslation();
+  // flex-wrap + kompakte Lücke: bis zu 6 Knöpfe (Mikro, Kamera, Lautsprecher,
+  // Teilnehmer, Aufnahme, Auflegen) passen auch auf 360px-Schirme in eine Reihe.
   return (
-    <div className="flex justify-center gap-6">
+    <div className="flex flex-wrap justify-center gap-3 sm:gap-5">
       <ControlButton
         icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
         onClick={onToggleMute}
@@ -503,7 +506,9 @@ export default function CallOverlay({
             dragConstraints={containerRef}
             dragElastic={0.05}
             dragMomentum={false}
-            initial={{ x: 16, y: typeof window !== 'undefined' ? window.innerHeight - 200 : 500 }}
+            // Startposition oberhalb der unten liegenden Steuerleiste (~160px
+            // inkl. Safe-Area), damit das PiP die Knöpfe nicht verdeckt.
+            initial={{ x: 16, y: typeof window !== 'undefined' ? window.innerHeight - 360 : 400 }}
             className="absolute top-0 start-0 w-28 h-40 rounded-2xl border-2 border-white/20 shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
             style={{ touchAction: 'none' }}
           >
@@ -583,7 +588,11 @@ export default function CallOverlay({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.2 }}
-            className="relative z-20 pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-gray-950 via-gray-950/80 to-transparent"
+            // absolute bottom-0 statt in-flow: im aktiven Video-Anruf sind alle
+            // anderen Elemente absolut positioniert — als einziges Fluss-Kind der
+            // flex-col rutschte die Leiste sonst nach OBEN (Forgejo #43). Unten
+            // stimmt auch der Verlauf (deckend unten, transparent nach oben).
+            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-gray-950 via-gray-950/80 to-transparent"
             onClick={(e) => e.stopPropagation()}
           >
             {callState === 'incoming' ? (
