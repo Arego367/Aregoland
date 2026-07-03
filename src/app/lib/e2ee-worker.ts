@@ -29,7 +29,10 @@ async function encryptFrame(
   controller: TransformStreamDefaultController,
 ) {
   if (!encryptKey) {
-    controller.enqueue(frame);
+    // Fail-closed: ohne Key wird NICHT im Klartext gesendet — der Frame wird
+    // verworfen, bis `setKey` den Call-Sender-Key nachschiebt (kurze
+    // Schwarzblende statt stiller Krypto-Abschwaechung). Der Worker haengt
+    // nur an Sendern, wenn E2EE aktiv ist (space-call-manager gated das).
     return;
   }
 
@@ -49,9 +52,8 @@ async function encryptFrame(
     frame.data = result;
     controller.enqueue(frame);
   } catch (e) {
-    // Bei Fehler: Frame unverschluesselt weiterleiten statt droppen
-    console.error('[E2EE Worker] Encrypt error:', e);
-    controller.enqueue(frame);
+    // Fail-closed: bei Verschluesselungs-Fehler droppen, nie Klartext senden.
+    console.error('[E2EE Worker] Encrypt error — Frame verworfen:', e);
   }
 }
 

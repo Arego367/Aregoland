@@ -301,12 +301,20 @@ export class SpaceCallManager {
 
   /**
    * Versiegelt einen Klartext (SDP oder ICE-Kandidat) mit unserem eigenen Call-
-   * Sender-Key. Liefert null, wenn (noch) kein Key da ist (z.B. E2EE aus) — der
-   * Aufrufer fällt dann auf Klartext zurück, damit der Anruf nie an der
-   * Versiegelung scheitert.
+   * Sender-Key. Rückgabe:
+   *   - SealedCallSignal → versiegelt senden.
+   *   - 'plain'          → E2EE ist gar nicht aktiv (keine Hooks übergeben) —
+   *                        nur dann darf der Aufrufer Klartext senden.
+   *   - null             → E2EE ist aktiv, aber der eigene Key fehlt (noch)
+   *                        oder das Versiegeln schlug fehl. Fail-closed: der
+   *                        Aufrufer sendet das Signal dann NICHT — nie still
+   *                        Klartext über den Server, SDP/ICE tragen IP/Port.
+   *                        Praktisch tot: `buildCallE2EE` erzeugt den eigenen
+   *                        Key synchron vor dem Join (getOrCreateOwnSenderKey).
    */
-  private async sealOutgoing(plaintext: string): Promise<SealedCallSignal | null> {
-    const ownKey = this.e2ee ? await this.e2ee.loadOwnKey().catch(() => null) : null;
+  private async sealOutgoing(plaintext: string): Promise<SealedCallSignal | 'plain' | null> {
+    if (!this.e2ee) return 'plain';
+    const ownKey = await this.e2ee.loadOwnKey().catch(() => null);
     if (!ownKey) return null;
     try { return await sealCallSignal(ownKey, plaintext); }
     catch { return null; }
@@ -685,13 +693,20 @@ export class SpaceCallManager {
     // Forward Secrecy: eigenen Sender-Key rotieren + an verbleibende Teilnehmer
     // neu verteilen (analog zum Chat-Pfad, 1175c). Jedes Geraet rotiert seinen
     // eigenen Call-Sender-Key — Haupt- wie Zweit-/Drittgeraet (Aufgabe 49). Greift
-    // in beiden Modi: im SFU schiebt refreshSfuKeys (ueber subscribeKeyChanges)
-    // den rotierten eigenen Key an LiveKit, der Ausgetretene kann ab dann auch
-    // ueber die SFU keine Frames mehr lesen.
+    // in beiden Modi (expliziter Refresh unten): im SFU wandert der rotierte
+    // eigene Key an LiveKit, der Ausgetretene kann ab dann auch ueber die SFU
+    // keine Frames mehr lesen.
     if (this.e2ee) {
       const remaining = Array.from(this.participantIds).filter(id => id !== this.myDeviceId);
       try { await this.e2ee.rotateAndDistribute(remaining); }
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Rotation nach Leave fehlgeschlagen', err); }
+      // Eigenen rotierten Key explizit nachschieben: das Speichern des EIGENEN
+      // Sender-Keys feuert kein Storage-Change-Event (nur empfangene Keys tun
+      // das) — ohne diesen Aufruf verschluesselten die Encrypt-Worker bis zum
+      // naechsten Fremd-Key-Event mit dem alten Key und die Gegenseiten
+      // (die den neuen Key schon haben) verwerfen unsere Frames.
+      if (this.mode === 'sfu') void this.refreshSfuKeys();
+      else void this.refreshAllPeerKeys();
     }
 
     this.applyModerators(msg);
@@ -943,12 +958,21 @@ export class SpaceCallManager {
     await pc.setLocalDescription(offer);
 
     const sealedSdp = await this.sealOutgoing(offer.sdp ?? '');
+    if (!sealedSdp) {
+      // Halb aufgebauten Peer entfernen — ein haengender Eintrag wuerde den
+      // Neuaufbau blockieren (handleJoined ueberspringt vorhandene meshPeers).
+      console.warn('[SpaceCallManager] Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
+      this.terminatePeerWorkers(meshPeer);
+      try { pc.close(); } catch { /* ok */ }
+      this.meshPeers.delete(peerId);
+      return;
+    }
     this.wsSend({
       type: 'space_call_sdp',
       spaceId: this.spaceId,
       targetId: peerId,
       sdpType: 'offer',
-      ...(sealedSdp ? { sealedSdp } : { sdp: offer.sdp }),
+      ...(sealedSdp === 'plain' ? { sdp: offer.sdp } : { sealedSdp }),
     });
   }
 
@@ -1010,12 +1034,19 @@ export class SpaceCallManager {
       await pc.setLocalDescription(answer);
 
       const sealedSdp = await this.sealOutgoing(answer.sdp ?? '');
+      if (!sealedSdp) {
+        console.warn('[SpaceCallManager] Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
+        this.terminatePeerWorkers(meshPeer);
+        try { pc.close(); } catch { /* ok */ }
+        this.meshPeers.delete(fromId);
+        return;
+      }
       this.wsSend({
         type: 'space_call_sdp',
         spaceId: this.spaceId,
         targetId: fromId,
         sdpType: 'answer',
-        ...(sealedSdp ? { sealedSdp } : { sdp: answer.sdp }),
+        ...(sealedSdp === 'plain' ? { sdp: answer.sdp } : { sealedSdp }),
       });
 
       this.emitParticipants();
@@ -1087,14 +1118,19 @@ export class SpaceCallManager {
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) {
         // 448bs: ICE-Kandidat versiegeln — er trägt IP/Port, die der Server nicht
-        // sehen soll. JSON-String wird versiegelt; fehlt der eigene Key, Klartext.
+        // sehen soll. Fehlt der eigene Key bei aktivem E2EE, wird der Kandidat
+        // verworfen (fail-closed) statt Klartext gesendet.
         void (async () => {
           const sealedCandidate = await this.sealOutgoing(JSON.stringify(candidate.toJSON()));
+          if (!sealedCandidate) {
+            console.warn('[SpaceCallManager] ICE-Kandidat nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
+            return;
+          }
           this.wsSend({
             type: 'space_call_ice',
             spaceId: this.spaceId,
             targetId: deviceId,
-            ...(sealedCandidate ? { sealedCandidate } : { candidate: candidate.toJSON() }),
+            ...(sealedCandidate === 'plain' ? { candidate: candidate.toJSON() } : { sealedCandidate }),
           });
         })();
       }
@@ -1122,9 +1158,12 @@ export class SpaceCallManager {
    * (`attachDecryptWorker`), weil `RTCRtpReceiver`-Instanzen erst nach
    * SDP-Aushandlung existieren.
    *
-   * Wenn ein Key noch nicht da ist, faellt der jeweilige Worker auf
-   * „pass-through ohne Key" zurueck — sobald der Key per `subscribeKeyChanges`
-   * eintrudelt, schiebt `refreshAllPeerKeys` ihn via `setKey` nach.
+   * Wenn der eigene Key noch nicht da ist, verwirft der Encrypt-Worker die
+   * Frames (fail-closed — nie Klartext senden); sobald der Key per
+   * `subscribeKeyChanges` eintrudelt, schiebt `refreshAllPeerKeys` ihn via
+   * `setKey` nach und die Medien laufen an. Ohne E2EE-Hooks (`this.e2ee`
+   * fehlt) wird gar kein Transform angehaengt — dann bleibt es beim reinen
+   * DTLS-SRTP-Schutz der P2P-Strecke.
    *
    * `encryptedInsertableStreams` in der `RTCConfiguration` wird bewusst NICHT
    * gesetzt — wir nutzen ausschliesslich die moderne `RTCRtpScriptTransform`-API
@@ -1161,6 +1200,9 @@ export class SpaceCallManager {
    */
   private attachEncryptWorker(meshPeer: MeshPeer, sender: RTCRtpSender, ownKey: Uint8Array | null) {
     if (typeof RTCRtpScriptTransform === 'undefined') return;
+    // Ohne E2EE-Hooks keinen Worker anhaengen: der Worker ist fail-closed
+    // (droppt ohne Key) und wuerde sonst jeden Nicht-E2EE-Call stummschalten.
+    if (!this.e2ee) return;
     const worker = new Worker(
       new URL('./e2ee-worker.ts', import.meta.url),
       { type: 'module' },
@@ -1178,6 +1220,7 @@ export class SpaceCallManager {
    */
   private async attachDecryptWorker(meshPeer: MeshPeer, receiver: RTCRtpReceiver) {
     if (typeof RTCRtpScriptTransform === 'undefined') return;
+    if (!this.e2ee) return;
     const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(meshPeer.deviceId).catch(() => null) : null;
     const worker = new Worker(
       new URL('./e2ee-worker.ts', import.meta.url),
@@ -1446,12 +1489,16 @@ export class SpaceCallManager {
       const offer = await peer.pc.createOffer();
       await peer.pc.setLocalDescription(offer);
       const sealedSdp = await this.sealOutgoing(offer.sdp ?? '');
+      if (!sealedSdp) {
+        console.warn('[SpaceCallManager] Screen-Share-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
+        continue;
+      }
       this.wsSend({
         type: 'space_call_sdp',
         spaceId: this.spaceId,
         targetId: peer.deviceId,
         sdpType: 'offer',
-        ...(sealedSdp ? { sealedSdp } : { sdp: offer.sdp }),
+        ...(sealedSdp === 'plain' ? { sdp: offer.sdp } : { sealedSdp }),
       });
     }
   }

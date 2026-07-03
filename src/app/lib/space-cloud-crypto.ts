@@ -32,12 +32,11 @@
  * `WCv1`/Nutzer-Wolke — der Schlüssel selbst wird per Epoch deterministisch
  * abgeleitet, jeder berechtigte Reader leitet ihn lokal ab.
  *
- * Klartext-Fallback (Phase-1-Kompromiss): Räume unter der MLS-Schwelle
- * (Card 6.27) haben keinen MLS-Group-State und damit kein Exporter-Secret;
- * für die bleibt die Haus-Wolke unverschlüsselt (`mls_epoch = null`).
- * Aufgabe 1224a deckt die MLS-Räume; eine eigene Welle wird den
- * Sender-Keys-Pfad nachziehen oder die Schwelle für Cloud-tragende Räume
- * auf 1 absenken.
+ * Räume unter der MLS-Schwelle (Card 6.27) haben keinen MLS-Group-State und
+ * damit kein Exporter-Secret — die laden über den Ordner-Schlüssel-Pfad hoch
+ * (`space-cloud-folder-key.ts`, Blob-Magic `SFv1`, `folder_key_id` gesetzt,
+ * `mls_epoch = null`, seit 418g). Datei-Inhalt geht damit IMMER verschlüsselt
+ * zum Speicher; echten Klartext gibt es nur noch bei Alt-Dateien von vor 418g.
  */
 import { loadMls, getMlsRegistrationId } from '@/app/lib/mls';
 import { DEFAULT_MLS_CIPHERSUITE_NAME } from '@/app/lib/mls/ciphersuite';
@@ -80,8 +79,9 @@ async function deriveAesKey(
 }
 
 /** True, wenn dieses Gerät einen MLS-Group-State für den Haus-Raum hat —
- *  damit ist der E2E-Pfad nutzbar. False bei Pre-MLS- oder
- *  Sub-MLS-Schwelle-Räumen (Phase-1-Klartext-Fallback). */
+ *  damit ist der MLS-Exporter-Pfad (SCv1) nutzbar. False bei Räumen unter der
+ *  MLS-Schwelle — die verschlüsseln über den Ordner-Schlüssel-Pfad (SFv1,
+ *  `space-cloud-folder-key.ts`). */
 export async function hasSpaceCloudKey(spaceId: string): Promise<boolean> {
   try {
     const registrationId = await getMlsRegistrationId();
@@ -94,8 +94,9 @@ export async function hasSpaceCloudKey(spaceId: string): Promise<boolean> {
 
 /** Verschlüsselt einen Klartext-Buffer mit dem aktuell gültigen
  *  MLS-Epoch-Schlüssel des Haus-Raums. Wirft `space_cloud_crypto_no_mls_group`,
- *  wenn kein lokaler MLS-State da ist — der UI-Pfad sollte vorher
- *  `hasSpaceCloudKey` prüfen und ggf. Klartext hochladen. */
+ *  wenn kein lokaler MLS-State da ist — der UI-Pfad prüft vorher
+ *  `hasSpaceCloudKey` und nimmt sonst den Ordner-Schlüssel-Pfad
+ *  (`resolveUploadEncryption` in `SpaceCloudTab.tsx`). */
 export async function encryptSpaceFileForUpload(
   spaceId: string,
   plaintext: ArrayBuffer,
@@ -182,9 +183,9 @@ export function plaintextSizeFromEncrypted(encryptedSize: number): number {
  * auch in kleinen Räumen keine Namen mehr — das letzte Klartext-Loch der Wolke.
  * Echter Klartext bleibt nur noch für Alt-Daten ohne Präfix. Der Schlüssel wird
  * vom Gründer über die Haus-Sync verteilt (`ensureSpaceNameKey`, Aufrufer-Seite);
- * ist er beim Verschlüsseln noch nicht da, fällt der Name defensiv auf Klartext
- * zurück (sollte nicht passieren, weil der Aufrufer vorher `ensureSpaceNameKey`
- * abwartet).
+ * ist er beim Verschlüsseln nicht da, wirft `encryptSpaceCloudName` einen
+ * Fehler (`space_cloud_crypto_no_name_key`, fail-closed) — sollte nie feuern,
+ * weil der Aufrufer vorher `ensureSpaceNameKey` abwartet.
  */
 const NAME_PREFIX_SN1 = 'enc:sn1:';
 
@@ -211,9 +212,10 @@ export async function encryptSpaceCloudName(spaceId: string, name: string): Prom
   if (!rec) {
     // 418m: Kleiner Raum ohne MLS → Space-Namens-Schlüssel (fn1). Der Aufrufer
     // (`ensureSpaceNameKey`) hat ihn vorher erzeugt + verteilt; ist er trotzdem
-    // nicht da, defensiver Klartext-Fallback wie früher.
+    // nicht da, wird geworfen (fail-closed) — nie still einen Klartext-Namen
+    // zum Server schicken (660j-Härtung, ersetzt den alten Klartext-Fallback).
     const nameKey = await loadLatestFolderKey(spaceId, SPACE_NAME_FOLDER_ID);
-    if (!nameKey) return name;
+    if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
     return encryptNameWithFolderKey(nameKey, name);
   }
   const epoch = rec.epoch;

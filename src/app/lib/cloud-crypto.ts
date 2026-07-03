@@ -2,10 +2,12 @@
  * Aregoland — Wolke-E2E-Krypto (Aufgabe 1222c, Card 10.x Phase 1)
  *
  * Pro-Datei-AES-GCM-256-Schlüssel, gewrappt mit dem nutzer-eigenen Cloud-
- * Master-Key. Der Master-Key lebt in localStorage unter dem Pfad
- * `aregoland.cloud.masterKey.v1.<deviceId>` — einmal random generiert,
- * danach stabil. Phase 2 wird ihn über die linked-devices-Sync verteilen;
- * Phase 1 hat ihn nur auf dem aktuellen Gerät.
+ * Master-Key. Der Master-Key lebt als NICHT-extrahierbarer CryptoKey in
+ * IndexedDB (`aregoland-cloud-master-key`) — einmal random generiert, danach
+ * stabil, per Gerät. Skripte (auch XSS) können ihn benutzen, aber seine
+ * Rohbytes nicht auslesen. Alt-Bestände aus dem früheren localStorage-Pfad
+ * `aregoland.cloud.masterKey.v1.<deviceId>` werden beim ersten Zugriff
+ * importiert und dort gelöscht (660j-Härtung).
  *
  * libsignal wird hier bewusst NICHT wiederverwendet: das Signal-Protokoll
  * ist Session- und Ratchet-basiert für 1:1- und Gruppen-Chats. Datei-
@@ -53,17 +55,126 @@ function b64Decode(s: string): Uint8Array {
   return out;
 }
 
+const MASTER_KEY_USAGES: KeyUsage[] = ['wrapKey', 'unwrapKey', 'encrypt', 'decrypt'];
+
+// ── 660j: Master-Key-Ablage in IndexedDB (non-extractable) ────────────────────
+// Früher lagen die Rohbytes Base64 im localStorage — bei Gerätezugriff/XSS
+// direkt auslesbar. Jetzt liegt der Key als non-extractable CryptoKey in
+// IndexedDB: benutzen ja, Rohbytes exportieren nein. Der Key ist per-Gerät
+// und wird nirgends gesynct oder exportiert, non-extractable kostet nichts.
+const MK_DB_NAME = 'aregoland-cloud-master-key';
+const MK_DB_VERSION = 1;
+const MK_STORE = 'keys';
+
+function openMasterKeyDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(MK_DB_NAME, MK_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(MK_STORE)) db.createObjectStore(MK_STORE);
+    };
+    req.onsuccess = () => {
+      // Wird die DB gelöscht (Konto-Reset), Connection sofort freigeben —
+      // sonst blockiert deleteDatabase, bis die Seite entladen wird.
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbGetMasterKey(db: IDBDatabase, deviceId: string): Promise<CryptoKey | null> {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(MK_STORE, 'readonly').objectStore(MK_STORE).get(deviceId);
+    req.onsuccess = () => resolve((req.result as CryptoKey | undefined) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Legt `candidate` ab, außer es liegt schon ein Key — dann gewinnt der
+ *  vorhandene (get→put in EINER readwrite-Transaktion, damit zwei parallele
+ *  Erst-Zugriffe nie mit verschiedenen Master-Keys wrappen). */
+function idbPutMasterKeyIfAbsent(db: IDBDatabase, deviceId: string, candidate: CryptoKey): Promise<CryptoKey> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(MK_STORE, 'readwrite');
+    const store = tx.objectStore(MK_STORE);
+    let winner = candidate;
+    const getReq = store.get(deviceId);
+    getReq.onsuccess = () => {
+      if (getReq.result) winner = getReq.result as CryptoKey;
+      else store.put(candidate, deviceId);
+    };
+    tx.oncomplete = () => resolve(winner);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+const masterKeyPromises = new Map<string, Promise<CryptoKey>>();
+
 async function loadMasterKey(deviceId: string): Promise<CryptoKey> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
-  const path = masterKeyStorageKey(deviceId);
-  const existing = localStorage.getItem(path);
-  if (existing) {
-    const raw = b64Decode(existing);
-    return crypto.subtle.importKey('raw', raw as BufferSource, KEY_ALGO, false, ['wrapKey', 'unwrapKey', 'encrypt', 'decrypt']);
-  }
-  const raw = crypto.getRandomValues(new Uint8Array(32));
-  localStorage.setItem(path, b64Encode(raw));
-  return crypto.subtle.importKey('raw', raw, KEY_ALGO, false, ['wrapKey', 'unwrapKey', 'encrypt', 'decrypt']);
+  const cached = masterKeyPromises.get(deviceId);
+  if (cached) return cached;
+  const promise = (async () => {
+    if (typeof indexedDB === 'undefined') throw new Error('cloud_crypto_indexeddb_unavailable');
+    const db = await openMasterKeyDb();
+    try {
+      const legacyPath = masterKeyStorageKey(deviceId);
+      const legacy = localStorage.getItem(legacyPath);
+      const existing = await idbGetMasterKey(db, deviceId);
+      if (existing) {
+        // Nachräumung: liegt trotz IDB-Key noch ein Legacy-Rest im localStorage
+        // (Crash zwischen Migration und removeItem), jetzt entfernen.
+        if (legacy) localStorage.removeItem(legacyPath);
+        return existing;
+      }
+      // Migration: Alt-Bestand aus localStorage non-extractable importieren;
+      // sonst frischen non-extractable Key erzeugen.
+      const candidate = legacy
+        ? await crypto.subtle.importKey('raw', b64Decode(legacy) as BufferSource, KEY_ALGO, false, MASTER_KEY_USAGES)
+        : await crypto.subtle.generateKey(KEY_ALGO, false, MASTER_KEY_USAGES);
+      const winner = await idbPutMasterKeyIfAbsent(db, deviceId, candidate);
+      // Erst löschen, wenn der Key sicher in IndexedDB liegt.
+      if (legacy) localStorage.removeItem(legacyPath);
+      return winner;
+    } finally {
+      // Connection nicht offen halten — der CryptoKey lebt im Promise-Cache,
+      // und eine dauerhaft offene Connection würde deleteDatabase blockieren.
+      db.close();
+    }
+  })();
+  // Fehlschlag nicht dauerhaft cachen — nächster Aufruf versucht es erneut.
+  promise.catch(() => masterKeyPromises.delete(deviceId));
+  masterKeyPromises.set(deviceId, promise);
+  return promise;
+}
+
+/**
+ * Vernichtet den Cloud-Master-Key dieses Geräts vollständig (Konto-Reset /
+ * „Lokal löschen"). Explizit und awaited, weil die generischen Wipe-Pfade
+ * über `indexedDB.databases()` gehen — das ist nicht auf allen Plattformen
+ * verfügbar und wird teils nicht abgewartet. Räumt auch Legacy-Reste im
+ * localStorage mit ab. Best-effort: wirft nie.
+ */
+export async function wipeCloudMasterKey(): Promise<void> {
+  masterKeyPromises.clear();
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('aregoland.cloud.masterKey.v1.')) localStorage.removeItem(k);
+    }
+  } catch { /* best-effort */ }
+  if (typeof indexedDB === 'undefined') return;
+  await new Promise<void>((resolve) => {
+    try {
+      const req = indexedDB.deleteDatabase(MK_DB_NAME);
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+      // onblocked sollte dank onversionchange-close nicht eintreten; falls
+      // doch, nicht ewig hängen — der Wipe-Aufrufer lädt ohnehin neu.
+      req.onblocked = () => resolve();
+    } catch { resolve(); }
+  });
 }
 
 // ── 486a: Cloud-Geräteabgleich — geräte-übergreifender Backup-Schlüssel ───────

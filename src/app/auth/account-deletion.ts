@@ -8,6 +8,7 @@
 
 import { loadIdentity, getSigningKey } from '@/app/auth/identity';
 import { signData } from '@/app/auth/crypto';
+import { wipeCloudMasterKey } from '@/app/lib/cloud-crypto';
 
 export type DeleteAccountResult =
   | { ok: true; deletedCount: number }
@@ -59,6 +60,9 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
 export async function wipeLocalAccount(): Promise<void> {
   try { localStorage.clear(); } catch {}
   try { sessionStorage.clear(); } catch {}
+  // Cloud-Master-Key explizit + awaited vernichten — der generische
+  // databases()-Sweep unten ist nicht überall verfügbar und nicht awaited.
+  try { await wipeCloudMasterKey(); } catch {}
   try {
     if (indexedDB.databases) {
       const dbs = await indexedDB.databases();
@@ -139,6 +143,9 @@ export async function wipeLocalCacheKeepIdentity(): Promise<void> {
     }
   } catch {}
   try { sessionStorage.clear(); } catch {}
+  // Parität zum alten localStorage-Stand: „Lokal löschen" nahm den Cloud-
+  // Master-Key immer mit — jetzt lebt er in IndexedDB, darum explizit.
+  try { await wipeCloudMasterKey(); } catch {}
   try {
     if (indexedDB.databases) {
       const dbs = await indexedDB.databases();

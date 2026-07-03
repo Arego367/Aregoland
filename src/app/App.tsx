@@ -85,6 +85,7 @@ import {
 import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { getPersonDevices } from "@/app/lib/person-identity";
 import { startDeviceSync } from "@/app/lib/device-sync";
+import { wipeCloudMasterKey } from "@/app/lib/cloud-crypto";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
@@ -1831,6 +1832,9 @@ export default function App() {
             manager.disconnectAll();
             localStorage.clear();
             sessionStorage.clear();
+            // Cloud-Master-Key explizit + awaited vernichten — der databases()-
+            // Sweep darunter ist nicht awaited und läuft gegen den reload().
+            try { await wipeCloudMasterKey(); } catch { /* best-effort */ }
             if (indexedDB.databases) {
               indexedDB.databases().then(dbs => { for (const db of dbs) { if (db.name) indexedDB.deleteDatabase(db.name); } });
             }

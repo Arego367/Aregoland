@@ -12,14 +12,16 @@
  *   löschen.
  * - Gast (`guest`): nur lesen. Plus- und Mehr-Menü sind dann ausgeblendet.
  *
- * E2E-Verschlüsselung (1224a, Card 6.74):
+ * E2E-Verschlüsselung (1224a + 418g, Card 6.74):
  * - Hat der Raum eine MLS-Gruppe (Card 6.27, ab Schwelle ~1000 Mitglieder),
  *   wird jede hochgeladene Datei mit einem AES-GCM-Schlüssel verschlüsselt,
  *   der per `mlsExporter` aus dem MLS-Epoch-Secret abgeleitet ist
- *   (`space-cloud-crypto.ts`). Server sieht nur Daten-Brei.
- * - Räume unter der MLS-Schwelle haben keinen Group-State — dort bleibt der
- *   Phase-1-Klartext-Pfad bestehen (`mls_epoch = null`). Eigene Folge-Welle
- *   wird das schließen.
+ *   (`space-cloud-crypto.ts`, SCv1). Server sieht nur Daten-Brei.
+ * - Räume unter der MLS-Schwelle verschlüsseln mit einem Ordner-Schlüssel
+ *   (`space-cloud-folder-key.ts`, SFv1, `folder_key_id` gesetzt), den der
+ *   Gründer über die Haus-Sync verteilt (`resolveUploadEncryption` unten).
+ *   Jeder neue Upload ist damit verschlüsselt — Klartext gibt es nur noch
+ *   bei Alt-Dateien von vor 418g.
  *
  * EAA-Konformität: aria-Labels, Tastatur-Navigation, 44 px Touch-Ziele,
  * Fokus-Ringe — wie `CloudScreen.tsx`.
