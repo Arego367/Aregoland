@@ -1517,7 +1517,11 @@ export class P2PManager {
     });
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
-      if (!this.isEncryptionReady(c)) {
+      // 664: gleiche Strenge wie der 1:1-send (chatFailClosed) — kein
+      // Gruppen-Inhalt ueber die ungepruefte ECDH-Leitung oder bei 'changed'-
+      // Sicherheitsnummer. delivered:false legt der Aufrufer pro Ziel-Room in
+      // die Pending-Queue; der Signal-Konvergenz-/Reconnect-Flush reicht nach.
+      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(target.roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -1551,7 +1555,8 @@ export class P2PManager {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
-      if (!this.isEncryptionReady(c)) {
+      // 664: fail-closed wie beim 1:1-sendFile — keine ungepruefte Leitung.
+      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(target.roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -1613,7 +1618,13 @@ export class P2PManager {
     const payload = JSON.stringify(args.evt);
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
-      if (!this.isEncryptionReady(c)) {
+      // 664: fail-closed — Lifecycle-Events (Namen, Mitgliederlisten) gehen
+      // ebenfalls nicht ueber die ungepruefte Leitung. Achtung: anders als
+      // Text/Datei haben Events (ausser group_announce → Invite-Outbox) noch
+      // KEINE Nachreich-Queue — ein geblocktes Event ist fuer dieses Ziel
+      // verloren, bis der members-Bootstrap der naechsten Gruppen-Nachricht
+      // es heilt.
+      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(target.roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }

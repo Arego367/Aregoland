@@ -224,6 +224,12 @@ const PENDING_PREFIX = 'aregoland_pend_';
 export interface PendingMessage {
   msgId: string;
   text: string;
+  /**
+   * 664: gesetzt bei einer Gruppen-Nachricht — der Flush schickt sie dann als
+   * `group_msg` (sendGroupText an genau diesen Peer) statt als 1:1-`msg`,
+   * damit sie beim Empfänger im Gruppen-Verlauf landet.
+   */
+  groupId?: string;
 }
 
 /** Lädt die Pending-Queue für einen Room */
@@ -236,9 +242,9 @@ export function loadPendingMessages(roomId: string): PendingMessage[] {
 }
 
 /** Fügt eine Nachricht zur Pending-Queue hinzu */
-export function savePendingMessage(roomId: string, msgId: string, text: string): void {
+export function savePendingMessage(roomId: string, msgId: string, text: string, groupId?: string): void {
   const all = loadPendingMessages(roomId);
-  all.push({ msgId, text });
+  all.push(groupId ? { msgId, text, groupId } : { msgId, text });
   localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(all));
 }
 
@@ -303,6 +309,8 @@ export interface PendingFile {
   fileData: string;
   fileName: string;
   fileMime: string;
+  /** 664: gesetzt bei einer Gruppen-Datei — Flush über `sendGroupFile`. */
+  groupId?: string;
 }
 
 // Per-Room-Serialisierung der Datei-Queue-Mutationen (454cb): savePendingFile und

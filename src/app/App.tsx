@@ -78,6 +78,7 @@ import {
   removePersistedChat, clearChatUnread, getTotalUnread,
   loadHistory, saveHistory, type StoredMessage,
   updateMessagesStatus,
+  savePendingMessage, savePendingFile,
   savePendingChatClear, clearChatLocal,
   loadContactStatuses, setContactStatus, deleteContactStatus,
   type ContactStatus,
@@ -1277,13 +1278,19 @@ export default function App() {
         groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
         members,
       });
-      // 350c: offline Mitglieder per inhaltsfreiem Wecksignal wecken (best-effort,
-      // pro Empfänger gedrosselt). Die Nachricht selbst zieht der Reconnect-Flush
-      // über den verschlüsselten P2P-Kanal nach.
+      // 664: Nicht erreichte Mitglieder (offline ODER fail-closed auf der noch
+      // ungeprüften Leitung) bekommen die Nachricht pro Ziel-Room in die
+      // Pending-Queue — der Reconnect-/Signal-Konvergenz-Flush schickt sie als
+      // group_msg nach. Vorher stand das nur im Kommentar; es gab keine Queue,
+      // die Nachricht ging für diese Mitglieder still verloren.
+      // 350c: zusätzlich per inhaltsfreiem Wecksignal wecken (best-effort).
       if (results.some((r) => !r.delivered)) {
         const signingKey = getSigningKey(me);
         for (const r of results) {
-          if (!r.delivered) void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
+          if (r.delivered) continue;
+          const target = recipients.find((x) => x.deviceId === r.deviceId);
+          if (target) savePendingMessage(target.roomId, msgId, text, data.roomId);
+          void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
         }
       }
       return results.some((r) => r.delivered) ? 'delivered' : 'pending';
@@ -1325,6 +1332,19 @@ export default function App() {
         groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
         members,
       });
+      // 664: wie beim Gruppen-Text — nicht erreichte Mitglieder (offline ODER
+      // fail-closed) pro Ziel-Room in die Datei-Wiederhol-Queue legen + wecken;
+      // der Flush sendet als group_file nach. Vorher gingen Gruppen-Dateien
+      // für diese Mitglieder still verloren.
+      if (results.some((r) => !r.delivered)) {
+        const signingKey = getSigningKey(me);
+        for (const r of results) {
+          if (r.delivered) continue;
+          const target = recipients.find((x) => x.deviceId === r.deviceId);
+          if (target) void savePendingFile(target.roomId, { msgId, fileData, fileName, fileMime, groupId: data.roomId });
+          void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
+        }
+      }
       return results.some((r) => r.delivered);
     }
     const roomId = data.roomId;

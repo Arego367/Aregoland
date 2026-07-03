@@ -611,23 +611,64 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (pending.length > 0) {
           // Reihenfolge wahren: bricht eine Nachricht ab, stoppen wir — der nächste
           // Auslöser (Reconnect, App-Vordergrund, 'online') reicht den Rest nach.
+          // 664: Einträge mit `groupId` sind Gruppen-Nachrichten — die gehen als
+          // `group_msg` an genau diesen Peer nach (sendGroupText mit Einzel-Ziel),
+          // damit sie beim Empfänger im Gruppen-Verlauf landen. Ihr Chat-Verlauf
+          // liegt unter der groupId, nicht unter dem Pair-Room.
+          const flushMe = loadIdentity();
+          const flushPeerId = getPeerIdFromRoomId(roomId, flushMe?.deviceId);
           const delivered: string[] = [];
-          for (const { msgId, text } of pending) {
-            const ok = await manager.send(roomId, text, msgId);
-            if (ok) delivered.push(msgId);
+          const deliveredGroup: Array<{ msgId: string; groupId: string }> = [];
+          const expired: string[] = [];
+          for (const item of pending) {
+            if (item.groupId) {
+              if (!flushMe || !flushPeerId) break;
+              const members = loadGroupMembers(item.groupId);
+              if (!members.some((m) => m.deviceId === flushPeerId)) {
+                // Peer ist kein Gruppen-Mitglied mehr — Eintrag verfällt.
+                expired.push(item.msgId);
+                continue;
+              }
+              const meta = loadGroupMeta(item.groupId);
+              const results = await manager.sendGroupText({
+                groupId: item.groupId,
+                msgId: item.msgId,
+                text: item.text,
+                senderDeviceId: flushMe.deviceId,
+                senderName: flushMe.displayName,
+                perMemberRoomIds: [{ deviceId: flushPeerId, roomId }],
+                groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+                members,
+              });
+              if (results[0]?.delivered) {
+                delivered.push(item.msgId);
+                deliveredGroup.push({ msgId: item.msgId, groupId: item.groupId });
+              } else break;
+              continue;
+            }
+            const ok = await manager.send(roomId, item.text, item.msgId);
+            if (ok) delivered.push(item.msgId);
             else break;
           }
+          if (expired.length > 0) removePendingMessages(roomId, expired);
 
           if (delivered.length > 0) {
             // 571 chat-Sonde: die lokale Outbox läuft beim (Wieder-)Verbinden leer —
             // belegt „wartete lokal, nicht am Server, geht jetzt direkt raus".
             logDiag("chat", "pending flushed (text)", `room=${shortId(roomId)} n=${delivered.length}`);
-            updateMessagesStatus(roomId, delivered, 'delivered');
+            const deliveredGroupIdSet = new Set(deliveredGroup.map((g) => g.msgId));
+            const delivered1to1 = delivered.filter((id) => !deliveredGroupIdSet.has(id));
+            if (delivered1to1.length > 0) updateMessagesStatus(roomId, delivered1to1, 'delivered');
+            for (const g of deliveredGroup) updateMessagesStatus(g.groupId, [g.msgId], 'delivered');
             removePendingMessages(roomId, delivered);
 
-            if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
-              for (const msgId of delivered) {
-                activeChatStatusRef.current(msgId, 'delivered');
+            if (activeChatStatusRef.current) {
+              const activeRoom = activeChatDataRef.current?.roomId;
+              if (activeRoom === roomId) {
+                for (const msgId of delivered1to1) activeChatStatusRef.current(msgId, 'delivered');
+              }
+              for (const g of deliveredGroup) {
+                if (activeRoom === g.groupId) activeChatStatusRef.current(g.msgId, 'delivered');
               }
             }
           }
@@ -639,19 +680,59 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // verloren. Gleiche Break-on-Fail-Semantik wie beim Text.
         const pendingFiles = await loadPendingFiles(roomId);
         if (pendingFiles.length > 0) {
+          // 664: Einträge mit `groupId` sind Gruppen-Dateien — Flush über
+          // sendGroupFile mit Einzel-Ziel (analog zum Gruppen-Text oben).
+          const fileMe = loadIdentity();
+          const filePeerId = getPeerIdFromRoomId(roomId, fileMe?.deviceId);
           const fileDelivered: string[] = [];
+          const fileDeliveredGroup: Array<{ msgId: string; groupId: string }> = [];
+          const fileExpired: string[] = [];
           for (const f of pendingFiles) {
+            if (f.groupId) {
+              if (!fileMe || !filePeerId) break;
+              const members = loadGroupMembers(f.groupId);
+              if (!members.some((m) => m.deviceId === filePeerId)) {
+                fileExpired.push(f.msgId);
+                continue;
+              }
+              const meta = loadGroupMeta(f.groupId);
+              const results = await manager.sendGroupFile({
+                groupId: f.groupId,
+                msgId: f.msgId,
+                fileData: f.fileData,
+                fileName: f.fileName,
+                fileMime: f.fileMime,
+                senderDeviceId: fileMe.deviceId,
+                senderName: fileMe.displayName,
+                perMemberRoomIds: [{ deviceId: filePeerId, roomId }],
+                groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+                members,
+              });
+              if (results[0]?.delivered) {
+                fileDelivered.push(f.msgId);
+                fileDeliveredGroup.push({ msgId: f.msgId, groupId: f.groupId });
+              } else break;
+              continue;
+            }
             const ok = await manager.sendFile(roomId, f.fileData, f.fileName, f.fileMime, f.msgId);
             if (ok) fileDelivered.push(f.msgId);
             else break;
           }
+          if (fileExpired.length > 0) await removePendingFiles(roomId, fileExpired);
           if (fileDelivered.length > 0) {
             logDiag("chat", "pending flushed (files)", `room=${shortId(roomId)} n=${fileDelivered.length}`);
-            updateMessagesStatus(roomId, fileDelivered, 'delivered');
+            const fileGroupIdSet = new Set(fileDeliveredGroup.map((g) => g.msgId));
+            const fileDelivered1to1 = fileDelivered.filter((id) => !fileGroupIdSet.has(id));
+            if (fileDelivered1to1.length > 0) updateMessagesStatus(roomId, fileDelivered1to1, 'delivered');
+            for (const g of fileDeliveredGroup) updateMessagesStatus(g.groupId, [g.msgId], 'delivered');
             await removePendingFiles(roomId, fileDelivered);
-            if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
-              for (const msgId of fileDelivered) {
-                activeChatStatusRef.current(msgId, 'delivered');
+            if (activeChatStatusRef.current) {
+              const activeRoom = activeChatDataRef.current?.roomId;
+              if (activeRoom === roomId) {
+                for (const msgId of fileDelivered1to1) activeChatStatusRef.current(msgId, 'delivered');
+              }
+              for (const g of fileDeliveredGroup) {
+                if (activeRoom === g.groupId) activeChatStatusRef.current(g.msgId, 'delivered');
               }
             }
           }
@@ -1070,6 +1151,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         activeChatHandlerRef.current!(stored);
       } else {
         const history = loadHistory(groupRoomId);
+        // 664: Doppel-Bremse wie im 1:1-Pfad — seit der Gruppen-Nachsende-Queue
+        // kann dieselbe msgId theoretisch doppelt ankommen (Flush-Wiederholung
+        // nach Abbruch zwischen Senden und Queue-Aufräumen). Der offene Chat
+        // entdoppelt im ChatScreen-Handler; hier der geschlossene Pfad.
+        if (msg.senderMsgId && history.some((m) => m.id === msg.senderMsgId)) return;
         history.push(stored);
         saveHistory(groupRoomId, history);
         incrementChatUnread(groupRoomId);

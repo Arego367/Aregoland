@@ -286,6 +286,8 @@ export function isUnsignedMessage(msg: SpaceChatMessage): boolean {
  */
 interface EncryptedPayload {
   text: string;
+  /** Absender-Klarname — mitversiegelt, damit der Relay keine Klarnamen sieht. */
+  authorName?: string;
   type?: SpaceChatMessage["type"];
   fileData?: string;
   fileName?: string;
@@ -298,6 +300,7 @@ interface EncryptedPayload {
 function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
   return {
     text: msg.text ?? "",
+    authorName: msg.authorName,
     type: msg.type,
     fileData: msg.fileData,
     fileName: msg.fileName,
@@ -308,19 +311,27 @@ function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
   };
 }
 
+// Klartext bleibt im Wire nur, was der Transport wirklich braucht:
+//   * `channelId` — WS-Raum-Routing
+//   * `authorId`  — Sender-Key-Lookup beim Entschluesseln (+ Signatur-Bindung)
+//   * `id`        — Gossip-/SeenSet-Dedup
+//   * `timestamp` — Backfill-Abgleich; der Relay sieht die Sende-Zeit ohnehin live
+//   * `sig`/`senderPublicKeyJwk` — Authentizitaet (Public-Key ist kein Geheimnis)
+// Alles andere — auch Klarname (`authorName`) und Nachrichten-Typ (`type`) —
+// reist im Ciphertext.
 function stripPlaintextContent(msg: SpaceChatMessage): SpaceChatMessage {
   const stripped: SpaceChatMessage = {
     ...msg,
     text: "",
+    authorName: "",
   };
+  delete stripped.type;
   delete stripped.fileData;
   delete stripped.fileName;
   delete stripped.fileMime;
   delete stripped.mentions;
   delete stripped.relatedTaskId;
   delete stripped.relatedTaskTitle;
-  // `type` bleibt absichtlich erhalten — UI kann ohne Entschluesselung schon
-  // entscheiden, ob ein Platzhalter-Render fuer Bild/Datei genuegt.
   return stripped;
 }
 
@@ -328,6 +339,8 @@ function applyDecryptedContent(msg: SpaceChatMessage, payload: EncryptedPayload)
   return {
     ...msg,
     text: payload.text ?? "",
+    // Bestands-Ciphertexte tragen den Klarnamen noch im Wire — Fallback.
+    authorName: payload.authorName ?? msg.authorName,
     type: payload.type ?? msg.type,
     fileData: payload.fileData,
     fileName: payload.fileName,
@@ -339,21 +352,101 @@ function applyDecryptedContent(msg: SpaceChatMessage, payload: EncryptedPayload)
 }
 
 /**
+ * Fail-closed (664, analog `MlsNoGroupStateError`): Fehlt der eigene
+ * Sender-Key fuer den Channel, wirft `encryptSpaceChatMessage` diesen Fehler
+ * statt die Nachricht als Klartext zurueckzugeben. Der Aufrufer blockiert das
+ * Senden und warnt sichtbar — es geht nie Klartext ueber den Relay.
+ */
+export class SenderKeyMissingError extends Error {
+  constructor(channelId: string) {
+    super(`no own sender key for channel ${channelId}`);
+    this.name = "SenderKeyMissingError";
+  }
+}
+
+/**
+ * Verschluesselt eine Channel-Nachricht mit einem konkreten Sender-Key
+ * (Base64). Liefert die Wire-Form: Plaintext-Inhalte sind in `enc.ct`
+ * gekapselt, `text`/`authorName` werden geleert, `type` entfernt. Wird vom
+ * Sende-Pfad (eigener Key) und vom Backfill (Key des Original-Autors)
+ * gemeinsam genutzt.
+ */
+export async function encryptSpaceChatMessageWithKey(
+  msg: SpaceChatMessage,
+  keyBase64: string,
+): Promise<SpaceChatMessage> {
+  const payload = extractPayload(msg);
+  const { iv, ct } = await encryptWithSenderKey(keyBase64, JSON.stringify(payload));
+  const stripped = stripPlaintextContent(msg);
+  return { ...stripped, enc: { algo: "aes-gcm-v1", iv, ct } };
+}
+
+/**
  * Verschluesselt eine Channel-Nachricht mit dem eigenen Sender-Key fuer den
- * Channel. Liefert eine Wire-Form: Plaintext-Inhalte sind in `enc.ct`
- * gekapselt, `text` wird auf "" gesetzt. Wenn kein eigener Sender-Key
- * existiert, wird die Nachricht unveraendert zurueckgegeben (Plaintext-
- * Fallback fuer noch-nicht-ready Channels).
+ * Channel. Fail-closed (664): ohne eigenen Sender-Key wird
+ * `SenderKeyMissingError` geworfen — kein Klartext-Rueckfall mehr.
  */
 export async function encryptSpaceChatMessage(
   msg: SpaceChatMessage,
 ): Promise<SpaceChatMessage> {
   const own = loadOwnSenderKey(msg.channelId);
-  if (!own) return msg;
-  const payload = extractPayload(msg);
-  const { iv, ct } = await encryptWithSenderKey(own.keyBase64, JSON.stringify(payload));
-  const stripped = stripPlaintextContent(msg);
-  return { ...stripped, enc: { algo: "aes-gcm-v1", iv, ct } };
+  if (!own) throw new SenderKeyMissingError(msg.channelId);
+  return encryptSpaceChatMessageWithKey(msg, own.keyBase64);
+}
+
+// ── 664: Warte-Puffer fuer noch nicht entschluesselbare Nachrichten ─────────
+//
+// Eine verschluesselte Nachricht, deren Sender-Key noch fehlt (`missing_key`),
+// wurde frueher endgueltig verworfen. Jetzt wartet die Wire-Form lokal, bis der
+// Key-Share des Absenders eintrifft (subscribeSenderKeysChanged) — dann wird
+// sie normal verarbeitet. Pro Channel gedeckelt, aelteste fliegen zuerst raus.
+
+const PENDING_DECRYPT_KEY = "aregoland_space_chat_pending_decrypt";
+const PENDING_DECRYPT_MAX_PER_CHANNEL = 200;
+
+function readPendingDecrypt(): Record<string, SpaceChatMessage[]> {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_DECRYPT_KEY) ?? "{}") as Record<
+      string,
+      SpaceChatMessage[]
+    >;
+  } catch {
+    return {};
+  }
+}
+
+function writePendingDecrypt(all: Record<string, SpaceChatMessage[]>): void {
+  try { localStorage.setItem(PENDING_DECRYPT_KEY, JSON.stringify(all)); } catch { /* quota */ }
+}
+
+export function loadPendingDecrypt(channelId: string): SpaceChatMessage[] {
+  return readPendingDecrypt()[channelId] ?? [];
+}
+
+export function addPendingDecrypt(channelId: string, msg: SpaceChatMessage): void {
+  const all = readPendingDecrypt();
+  const list = (all[channelId] ?? []).filter(m => m.id !== msg.id);
+  list.push(msg);
+  all[channelId] = list.slice(-PENDING_DECRYPT_MAX_PER_CHANNEL);
+  writePendingDecrypt(all);
+}
+
+/**
+ * Entfernt Eintraege und liefert die Anzahl tatsaechlich entfernter. Der
+ * Rueckgabewert ist das Claim-Token gegen ueberlappende Retry-Laeufe: zwei
+ * parallele Laeufe mit demselben Snapshot verarbeiten eine Nachricht nur,
+ * wenn IHR remove sie wirklich entfernt hat (0 = ein anderer Lauf war
+ * schneller — nicht erneut verarbeiten, sonst Doppel im Verlauf).
+ */
+export function removePendingDecrypt(channelId: string, ids: string[]): number {
+  const idSet = new Set(ids);
+  const all = readPendingDecrypt();
+  const before = (all[channelId] ?? []).length;
+  const remaining = (all[channelId] ?? []).filter(m => !idSet.has(m.id));
+  if (remaining.length === 0) delete all[channelId];
+  else all[channelId] = remaining;
+  writePendingDecrypt(all);
+  return before - remaining.length;
 }
 
 export type SpaceChatDecryptResult = "decrypted" | "not_encrypted" | "missing_key" | "failed";
@@ -363,22 +456,42 @@ export type SpaceChatDecryptResult = "decrypted" | "not_encrypted" | "missing_ke
  * wenn der Sender-Key des Absenders unbekannt ist (`missing_key` — Empfaenger
  * hatte noch keinen Share von diesem Absender) oder das AES-GCM-Auth-Tag
  * nicht passt (`failed` — Tampering oder Key-Mismatch).
+ *
+ * 664: Fehlt der empfangene Key, wird zusaetzlich der EIGENE Sender-Key des
+ * Channels probiert — Backfill liefert auch die eigenen Nachrichten zurueck
+ * (Verlaufs-Wiederherstellung), und die sind mit dem eigenen Key versiegelt.
+ * Schlaegt der Eigen-Key-Versuch fehl, bleibt es bei `missing_key` (nicht
+ * `failed`), damit der Warte-Puffer die Nachricht weiter haelt.
  */
 export async function decryptSpaceChatMessage(
   msg: SpaceChatMessage,
 ): Promise<{ msg: SpaceChatMessage; result: SpaceChatDecryptResult }> {
   if (!msg.enc) return { msg, result: "not_encrypted" };
   const received = loadReceivedSenderKey(msg.authorId, msg.channelId);
-  if (!received) return { msg, result: "missing_key" };
+  if (!received) {
+    const own = loadOwnSenderKey(msg.channelId);
+    if (own) {
+      try {
+        return { msg: await decryptWithKey(msg, own.keyBase64), result: "decrypted" };
+      } catch {
+        return { msg, result: "missing_key" };
+      }
+    }
+    return { msg, result: "missing_key" };
+  }
   try {
-    const json = await decryptWithSenderKey(received.keyBase64, msg.enc.iv, msg.enc.ct);
-    const payload = JSON.parse(json) as EncryptedPayload;
-    const hydrated = applyDecryptedContent({ ...msg }, payload);
-    delete hydrated.enc;
-    return { msg: hydrated, result: "decrypted" };
+    return { msg: await decryptWithKey(msg, received.keyBase64), result: "decrypted" };
   } catch {
     return { msg, result: "failed" };
   }
+}
+
+async function decryptWithKey(msg: SpaceChatMessage, keyBase64: string): Promise<SpaceChatMessage> {
+  const json = await decryptWithSenderKey(keyBase64, msg.enc!.iv, msg.enc!.ct);
+  const payload = JSON.parse(json) as EncryptedPayload;
+  const hydrated = applyDecryptedContent({ ...msg }, payload);
+  delete hydrated.enc;
+  return hydrated;
 }
 
 // ── 1216: MLS-Verschluesselung fuer Raeume ueber der Schwelle ───────────────
@@ -396,8 +509,8 @@ export async function decryptSpaceChatMessage(
  * warnt sichtbar.
  *
  * Liefert die Wire-Form mit gesetztem `mls`-Feld; `text` und sensible Felder
- * werden wie bei der Sender-Keys-Verschluesselung entfernt (`type` bleibt
- * fuer UI-Vorab-Rendering).
+ * werden wie bei der Sender-Keys-Verschluesselung entfernt (664: auch
+ * `authorName` und `type` reisen im Ciphertext).
  */
 export class MlsNoGroupStateError extends Error {
   constructor(spaceId: string) {

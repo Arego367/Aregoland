@@ -82,9 +82,13 @@ import {
   verifySpaceChatMessage,
   isUnsignedMessage,
   encryptSpaceChatMessage,
+  encryptSpaceChatMessageWithKey,
   decryptSpaceChatMessage,
   encryptSpaceChatMessageMls,
   decryptSpaceChatMessageMls,
+  loadPendingDecrypt,
+  addPendingDecrypt,
+  removePendingDecrypt,
 } from "@/app/lib/space-chats";
 import { getSigningKey } from "@/app/auth/identity";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
@@ -513,8 +517,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // oder `aregoland_received_sender_keys` — wir bumpen die Version, damit die
   // `isChannelEncryptedReady`-Heuristik live aktualisiert wird.
   const [senderKeysVersion, setSenderKeysVersion] = useState(0);
+  // 664: Warte-Puffer-Anlauf des offenen Channels — gesetzt in
+  // `connectToChannel`, aufgerufen wenn ein Sender-Key-Share eintrifft
+  // (gepufferte, bisher unentschluesselbare Nachrichten erneut versuchen).
+  const retryPendingDecryptRef = useRef<(() => Promise<void>) | null>(null);
   useEffect(() => {
-    const unsub = subscribeSenderKeysChanged(() => setSenderKeysVersion(v => v + 1));
+    const unsub = subscribeSenderKeysChanged(() => {
+      setSenderKeysVersion(v => v + 1);
+      void retryPendingDecryptRef.current?.();
+    });
     return unsub;
   }, []);
 
@@ -3111,8 +3122,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${location.host}/ws-signal`);
 
-    const processIncomingMsg = async (msg: SpaceChatMessage) => {
-      if (seenSet.has(msg.id)) return;
+    // 664: `retry` = zweiter Anlauf aus dem Warte-Puffer, nachdem der
+    // Sender-Key des Absenders eingetroffen ist — der SeenSet-Eintrag aus dem
+    // Erst-Empfang darf den Anlauf dann nicht abwuergen.
+    const processIncomingMsg = async (msg: SpaceChatMessage, opts?: { retry?: boolean }) => {
+      if (!opts?.retry && seenSet.has(msg.id)) return;
       // 1175c: Falls die Nachricht E2E-verschluesselt ist, zuerst mit dem
       // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
       // verifiziert hinterher gegen den Klartext-`contentHash`.
@@ -3140,10 +3154,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       } else if (msg.enc) {
         const { msg: decoded, result } = await decryptSpaceChatMessage(msg);
         if (result === "missing_key") {
-          console.warn("[space-chat] dropping encrypted message — no sender key yet", {
+          // 664: nicht mehr endgueltig verwerfen — Wire-Form lokal puffern und
+          // erneut anlaufen, sobald der Key-Share des Absenders eintrifft
+          // (retryPendingDecrypt via subscribeSenderKeysChanged/Channel-Open).
+          console.warn("[space-chat] buffering encrypted message — no sender key yet", {
             msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
           });
-          seenSet.add(msg.id); // verhindert Gossip-Re-Flood; spaeter wird der Share kommen
+          addPendingDecrypt(channel.id, msg);
+          seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt die Nachricht
           return;
         }
         if (result === "failed") {
@@ -3190,6 +3208,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return;
       }
       seenSet.add(workMsg.id);
+      // 664: falls dieselbe Nachricht (frueher missing_key) noch im Warte-
+      // Puffer liegt, jetzt aber ueber den Normalpfad ankam (z.B. Backfill
+      // nach App-Neustart, seenSet frisch hydriert): Puffer-Eintrag raeumen,
+      // sonst schiebt der naechste Retry-Lauf sie ein zweites Mal in den
+      // Verlauf.
+      removePendingDecrypt(channel.id, [workMsg.id]);
       saveSpaceChatMessage(channel.id, workMsg);
       setChatMessages(prev => [...prev, workMsg]);
       if (selectedSpace) {
@@ -3203,8 +3227,54 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
     };
 
+    // 664: Warte-Puffer erneut anlaufen — fuer jede gepufferte Nachricht,
+    // deren Sender-Key inzwischen da ist. Laeuft beim Channel-Oeffnen (Key kam
+    // an, waehrend der Channel zu war) und bei jedem Sender-Key-Eingang
+    // (retryPendingDecryptRef + senderKeysVersion-Effekt). Laeufe koennen sich
+    // ueberlappen (mehrere Key-Shares kurz nacheinander) — verarbeitet wird
+    // eine Nachricht nur, wenn DIESER Lauf sie aus dem Puffer entfernt hat
+    // (removePendingDecrypt liefert die Zahl entfernter Eintraege als
+    // Claim-Token), sonst landet sie doppelt im Verlauf.
+    const retryPendingDecrypt = async () => {
+      for (const buffered of loadPendingDecrypt(channel.id)) {
+        const hasAuthorKey =
+          !!loadReceivedSenderKey(buffered.authorId, channel.id) ||
+          // Eigene Nachrichten aus dem Backfill (Verlaufs-Wiederherstellung)
+          // sind mit dem EIGENEN Sender-Key versiegelt.
+          (buffered.authorId === identity?.deviceId && !!loadOwnSenderKey(channel.id));
+        if (!hasAuthorKey) continue;
+        if (removePendingDecrypt(channel.id, [buffered.id]) === 0) continue;
+        await processIncomingMsg(buffered, { retry: true });
+      }
+    };
+    retryPendingDecryptRef.current = retryPendingDecrypt;
+
+    // 664: Backfill fail-closed verschluesseln — gespeicherte Nachrichten
+    // liegen lokal als Klartext, duerfen den Relay aber nur als Ciphertext
+    // passieren. Re-Encrypt mit dem (aktuellen) Sender-Key des ORIGINAL-Autors,
+    // damit der Empfaenger sie wie eine Live-Nachricht entschluesselt
+    // (Key-Lookup laeuft ueber `authorId`). Ohne Key des Autors wird die
+    // Nachricht uebersprungen — nie Klartext. MLS-Raeume kapseln als frische
+    // Application-Message (Gruppen-Key, `authorId`-unabhaengig).
+    const buildBackfillWire = async (m: SpaceChatMessage): Promise<SpaceChatMessage | null> => {
+      try {
+        if (selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls') {
+          const registrationId = await getMlsRegistrationId();
+          return await encryptSpaceChatMessageMls({ msg: m, spaceId: selectedSpace.id, registrationId });
+        }
+        const keyBase64 = identity && m.authorId === identity.deviceId
+          ? loadOwnSenderKey(channel.id)?.keyBase64
+          : loadReceivedSenderKey(m.authorId, channel.id)?.keyBase64;
+        if (!keyBase64) return null;
+        return await encryptSpaceChatMessageWithKey(m, keyBase64);
+      } catch {
+        return null;
+      }
+    };
+
     ws.onopen = () => {
       ws.send(JSON.stringify({ type: "join", roomId }));
+      void retryPendingDecrypt();
       // Offline Catch-up: Digest senden
       if (identity) {
         const digest = buildDigest(channel.id, existingMsgs, identity.deviceId);
@@ -3265,7 +3335,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             const myMsgs = loadSpaceChatMessages(channel.id);
             const missing = computeBackfill(myMsgs, data.lastMessageTimestamp);
             if (missing.length > 0) {
-              ws.send(JSON.stringify({ type: "space-chat-backfill", channelId: channel.id, messages: missing, targetId: data.requesterId }));
+              // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
+              // ueber den Relay jede Nachricht neu versiegeln (fail-closed:
+              // ohne Key des Autors wird sie ausgelassen, nie Klartext).
+              void (async () => {
+                const wireMsgs: SpaceChatMessage[] = [];
+                for (const m of missing) {
+                  const w = await buildBackfillWire(m);
+                  if (w) wireMsgs.push(w);
+                }
+                if (wireMsgs.length > 0 && ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ type: "space-chat-backfill", channelId: channel.id, messages: wireMsgs, targetId: data.requesterId }));
+                }
+              })();
             }
           }, delay);
           return;
@@ -3762,6 +3844,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleCloseChannel = () => {
     if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+    retryPendingDecryptRef.current = null; // 664: Anlauf nur bei offenem Channel
     setOpenChannel(null);
     setChatMessages([]);
     setChatInput("");
@@ -3798,14 +3881,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         console.warn("[space-chat] sign failed, sending unsigned", err);
       }
     }
-    // 1175c/1216: Wire-Form bestimmen, BEVOR lokal gespeichert oder gesendet
-    // wird. Fuer Sender-Keys-Raeume verschluesseln, sobald der Channel
-    // Sender-Keys-ready ist; bis dahin Plaintext (Backward-Compat). Fuer
-    // MLS-gelockte Raeume gilt fail-closed (204d): ohne lokalen Group-State
-    // oder bei Encrypt-Fehler wird NICHT im Klartext gesendet, sondern das
-    // Senden blockiert und sichtbar gewarnt.
+    // 1175c/1216/664: Wire-Form bestimmen, BEVOR lokal gespeichert oder
+    // gesendet wird. BEIDE Pfade sind fail-closed — es geht nie Klartext ueber
+    // den Relay (eiserne Regel). MLS (204d): ohne lokalen Group-State oder bei
+    // Encrypt-Fehler wird das Senden blockiert und sichtbar gewarnt.
+    // Sender-Keys (664): der fruehere Klartext-Modus bis „Channel ready" und
+    // der stille Klartext-Rueckfall bei Encrypt-Fehlern sind raus — der eigene
+    // Sender-Key wird beim ersten Senden erzeugt (Hauptgeraet) und die
+    // Nachricht immer verschluesselt; Empfaenger ohne unseren Key puffern sie,
+    // bis der Key-Share ankommt (Warte-Puffer, space-chats.ts).
     let wire = signed;
-    const memberIds = selectedSpace?.members.map(m => m.deviceId) ?? [];
     if (selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls') {
       // 1216: Raum ist auf MLS gelockt — Application-Message statt Sender-Key.
       try {
@@ -3817,11 +3902,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setSendError(t('spaces.mlsEncryptBlocked'));
         return;
       }
-    } else if (identity && isChannelEncryptedReady(signed.channelId, identity.deviceId, memberIds)) {
+    } else {
       try {
+        // Ohne eigenen Key sofort einen erzeugen (nur Hauptgeraet — auf
+        // anderen Geraeten liefert das null und encrypt wirft fail-closed;
+        // dort ist Schreiben mangels Mitglieds-Rolle ohnehin gesperrt).
+        getOrCreateOwnSenderKey(signed.channelId, { isMainDevice: !!identity?.isMainDevice });
         wire = await encryptSpaceChatMessage(signed);
       } catch (err) {
-        console.warn("[space-chat] encrypt failed, sending plaintext", err);
+        // 664: fail-closed — kein Klartext-Versand, sichtbar warnen. Bewusst
+        // ohne identity-Bedingung: es gibt KEINEN Zweig, in dem `wire` als
+        // Klartext (signed) zum ws.send durchfaellt.
+        console.warn("[space-chat] sender-key encrypt failed, blocking plaintext send", err);
+        setSendError(t('spaces.encryptBlocked'));
+        return;
       }
     }
     setSendError(null);
@@ -6585,8 +6679,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <Lock size={12} className="text-emerald-400" aria-label={t('spaces.channelEncrypted')} />
                             </span>
                           ) : (
-                            <span title={t('spaces.channelPlaintext')} className="shrink-0">
-                              <Unlock size={12} className="text-amber-400" aria-label={t('spaces.channelPlaintext')} />
+                            <span title={t('spaces.channelKeysPending')} className="shrink-0">
+                              <Unlock size={12} className="text-amber-400" aria-label={t('spaces.channelKeysPending')} />
                             </span>
                           )}
                           {getActiveEncryptionMode(selectedSpace) === 'mls' && (
@@ -6603,7 +6697,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <span className="text-[10px] text-yellow-400">{t('spaces.globalChatHint')}</span>
                         )}
                         {!e2eReady && (
-                          <span className="text-[10px] text-amber-400">{t('spaces.channelPlaintextWarning')}</span>
+                          <span className="text-[10px] text-amber-400">{t('spaces.channelKeysPendingWarning')}</span>
                         )}
                       </div>
                       {/* Space Call Buttons */}
