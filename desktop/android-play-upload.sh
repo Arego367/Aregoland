@@ -18,19 +18,25 @@
 #   3  transienter Fehler (5xx / 429 / 408 / Netz / Timeout) → erneut versuchen
 #   1  dauerhafter Fehler (4xx / Rechte / Config) → SOFORT stoppen, nicht retryen
 
-# base64url (RFC 7515) — Eingabe über stdin, Ausgabe über stdout.
-b64url() { openssl base64 -A | tr -d '=' | tr '/+' '_-'; }
+# Antwort-Body-Puffer. WICHTIG: _play_http setzt HTTP_STATUS als globale Variable.
+# Würde man _play_http via `x="$(_play_http …)"` in einer Command-Substitution
+# (Subshell) aufrufen, ginge die HTTP_STATUS-Zuweisung verloren (Subshell-Scope)
+# und die transient↔dauerhaft-Klassifikation läse einen leeren Status. Darum
+# schreibt _play_http den Body in diese Datei und wird IMMER direkt aufgerufen
+# (nicht in $()); den Body holt der Aufrufer danach per _play_body aus der Datei.
+_PLAY_BODY="$(mktemp)"
 
-# curl mit Status: Body auf stdout, HTTP-Code in globaler HTTP_STATUS.
+# curl ausführen: Body → ${_PLAY_BODY}, HTTP-Code → globale HTTP_STATUS.
 # Verbindungs-/Netzfehler (curl != 0) → HTTP_STATUS=000.
 _play_http() {
-  local tmp status
-  tmp="$(mktemp)"
-  status="$(curl -sS -o "${tmp}" -w '%{http_code}' "$@" 2>/dev/null)" || status="000"
-  HTTP_STATUS="${status:-000}"
-  cat "${tmp}"
-  rm -f "${tmp}"
+  local st
+  st="$(curl -sS -o "${_PLAY_BODY}" -w '%{http_code}' "$@" 2>/dev/null)" || st="000"
+  HTTP_STATUS="${st:-000}"
 }
+_play_body() { cat "${_PLAY_BODY}" 2>/dev/null; }
+
+# base64url (RFC 7515) — Eingabe über stdin, Ausgabe über stdout.
+b64url() { openssl base64 -A | tr -d '=' | tr '/+' '_-'; }
 
 # transient? 000 (Netz), 408 (Timeout), 429 (Rate-Limit), 5xx (Server).
 _play_transient() {
@@ -40,7 +46,7 @@ _play_transient() {
   return 1
 }
 # HTTP_STATUS → 3 (transient, retryen) oder 1 (dauerhaft, stoppen).
-_play_rc_for_status() { _play_transient "${HTTP_STATUS}" && return 3 || return 1; }
+_play_rc_for_status() { _play_transient "${HTTP_STATUS:-000}" && return 3 || return 1; }
 
 # OAuth-Access-Token holen (Service-Account-JWT, RS256, gegen oauth2.googleapis.com
 # getauscht). Token auf stdout, Diagnose nach stderr — der Aufrufer fängt das
@@ -72,9 +78,10 @@ play_get_access_token() {
   jwt="${signing_input}.${signature}"
 
   local resp token
-  resp="$(_play_http -X POST https://oauth2.googleapis.com/token \
+  _play_http -X POST https://oauth2.googleapis.com/token \
     --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer' \
-    --data-urlencode "assertion=${jwt}")"
+    --data-urlencode "assertion=${jwt}"
+  resp="$(_play_body)"
   token="$(echo "${resp}" | jq -r '.access_token // empty')"
   if [[ -z "${token}" ]]; then
     echo "[play-upload] FEHLER: Kein OAuth-Token (HTTP ${HTTP_STATUS}): ${resp}" >&2
@@ -94,14 +101,16 @@ play_track_highest_version_code() {
   local AUTH=(-H "Authorization: Bearer ${token}")
 
   local edit_resp edit_id
-  edit_resp="$(_play_http -X POST "${AUTH[@]}" -H 'Content-Length: 0' "${API}/edits")"
+  _play_http -X POST "${AUTH[@]}" -H 'Content-Length: 0' "${API}/edits"
+  edit_resp="$(_play_body)"
   edit_id="$(echo "${edit_resp}" | jq -r '.id // empty')"
   if [[ -z "${edit_id}" ]]; then
     echo "[play-upload] FEHLER: Lese-Edit anlegen (HTTP ${HTTP_STATUS}): ${edit_resp}" >&2
     _play_rc_for_status; return $?
   fi
   local track_resp
-  track_resp="$(_play_http "${AUTH[@]}" "${API}/edits/${edit_id}/tracks/${PLAY_TRACK}")"
+  _play_http "${AUTH[@]}" "${API}/edits/${edit_id}/tracks/${PLAY_TRACK}"
+  track_resp="$(_play_body)"
   curl -sS -X DELETE "${AUTH[@]}" "${API}/edits/${edit_id}" >/dev/null 2>&1 || true
 
   # Track ohne Releases (oder 404 leerer Track) → 0. versionCodes kommen als
@@ -128,7 +137,8 @@ play_console_upload() {
 
   # 1. Edit anlegen.
   local edit_resp edit_id
-  edit_resp="$(_play_http -X POST "${AUTH[@]}" -H 'Content-Length: 0' "${API}/edits")"
+  _play_http -X POST "${AUTH[@]}" -H 'Content-Length: 0' "${API}/edits"
+  edit_resp="$(_play_body)"
   edit_id="$(echo "${edit_resp}" | jq -r '.id // empty')"
   if [[ -z "${edit_id}" ]]; then
     echo "[play-upload] FEHLER: Edit anlegen (HTTP ${HTTP_STATUS}): ${edit_resp}" >&2
@@ -138,10 +148,11 @@ play_console_upload() {
 
   # 2. AAB hochladen (Simple-Media-Upload).
   local up_resp vc_play
-  up_resp="$(_play_http -X POST "${AUTH[@]}" \
+  _play_http -X POST "${AUTH[@]}" \
     -H 'Content-Type: application/octet-stream' \
     --data-binary "@${aab}" \
-    "${UPLOAD}/edits/${edit_id}/bundles?uploadType=media")"
+    "${UPLOAD}/edits/${edit_id}/bundles?uploadType=media"
+  up_resp="$(_play_body)"
   vc_play="$(echo "${up_resp}" | jq -r '.versionCode // empty')"
   if [[ -z "${vc_play}" || "${vc_play}" == "null" ]]; then
     echo "[play-upload] FEHLER: AAB-Upload (HTTP ${HTTP_STATUS}): ${up_resp}" >&2
@@ -158,9 +169,10 @@ play_console_upload() {
   track_payload="$(jq -n \
     --arg name "${version_name}" --arg notes "${notes_short}" --arg vc "${vc_play}" \
     '{releases:[{name:$name, status:"completed", versionCodes:[$vc], releaseNotes:[{language:"de-DE", text:$notes}]}]}')"
-  track_resp="$(_play_http -X PUT "${AUTH[@]}" \
+  _play_http -X PUT "${AUTH[@]}" \
     -H 'Content-Type: application/json' -d "${track_payload}" \
-    "${API}/edits/${edit_id}/tracks/${PLAY_TRACK}")"
+    "${API}/edits/${edit_id}/tracks/${PLAY_TRACK}"
+  track_resp="$(_play_body)"
   if ! echo "${track_resp}" | jq -e '.track' >/dev/null 2>&1; then
     echo "[play-upload] FEHLER: Track '${PLAY_TRACK}' aktualisieren (HTTP ${HTTP_STATUS}): ${track_resp}" >&2
     _play_rc_for_status; return $?
@@ -168,7 +180,8 @@ play_console_upload() {
 
   # 5. Edit committen.
   local commit_resp
-  commit_resp="$(_play_http -X POST "${AUTH[@]}" -H 'Content-Length: 0' "${API}/edits/${edit_id}:commit")"
+  _play_http -X POST "${AUTH[@]}" -H 'Content-Length: 0' "${API}/edits/${edit_id}:commit"
+  commit_resp="$(_play_body)"
   if ! echo "${commit_resp}" | jq -e '.id' >/dev/null 2>&1; then
     echo "[play-upload] FEHLER: Edit-Commit (HTTP ${HTTP_STATUS}): ${commit_resp}" >&2
     _play_rc_for_status; return $?
