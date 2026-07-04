@@ -25,7 +25,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM4N0YzM0EzRDNGRkVFOTIKUldTUzd2L1Rvek4vT0U0eWtCYXRjODUxdW9nZjI0ZWJEY29jZ1Y1ZTJUa2trTWFWWWc0cThlUXYK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRGM0ZBOEU3QTYyMDg5MjQKUldRa2lTQ201NmcvVDNWLzZFOTZwRFdKS0NaZUNjb0JFMDhrUi9RRVErcjg2SjUxTEZwY0ZaNHAK",
       "endpoints": [
         "https://app.aregoland.eu/api/desktop-update"
       ]
