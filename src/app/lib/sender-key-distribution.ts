@@ -9,6 +9,28 @@
 // Empfänger-Seite: jeder Client (egal Hauptgerät oder Client-Gerät) empfängt
 // `space_sender_key_share` über die normale WS-Verbindung, entschlüsselt mit
 // seiner libsignal-Session und speichert in `aregoland_received_sender_keys`.
+//
+// HINWEIS HAUS-GENERALÜBERHOLUNG (678, aufgefallen bei 664): Multi-Device-
+// Lücke dieser Architektur — Origination + Rotation sind auf das HAUPTGERÄT
+// gegated (alle `isMainDevice`-Gates unten), die Mitglieds-Identität im Raum
+// ist aber die Geräte-ID des BEITRETENDEN Geräts:
+//   1. Beitritt von einem Nicht-Hauptgerät: für diese Mitglieds-ID entsteht
+//      nie ein Sender-Key → das Mitglied kann nicht verschlüsselt senden
+//      (fail-closed seit 664), und der Ready-Check der anderen
+//      (`isChannelEncryptedReady`) wartet ewig auf einen Key unter seiner
+//      Mitglieds-ID (Amber-Schloss bleibt).
+//   2. Zweitgeräte generell: Key-Shares gehen nur an die Mitglieds-Geräte-
+//      IDs, nie an Geschwister-Geräte desselben Kontos — ein Zweitgerät kann
+//      Raum-Nachrichten weder lesen (kein empfangener Key) noch schreiben.
+//   3. Rotation bei Hauptgerät-Wechsel verteilt unter der NEUEN Hauptgerät-
+//      ID, die Mitglieds-ID im Raum bleibt die alte — gleiche Schieflage.
+// Vorgeschlagener Weg (bei der Haus-Überholung zusammen mit der Rollen-
+// Umstellung umsetzen, Aras/CEO 678b): Key-Origination pro Mitglieds-GERÄT
+// statt pro Hauptgerät (wie beim Raum-Call, Card 6.25) und/oder Konto→Geräte-
+// Auflösung bei der Key-Verteilung (wie MLS, `ep:mls/account-devices`).
+// Rotations-Pfade (`rotateAndDistributeOwnSenderKey`, `reconcile…` mit
+// rotate:true, `rotateSenderKeysForRevokedReaders`) mitziehen. Bis dahin gilt:
+// Multi-Device-Mitglieder können Raum-Chat nur vom Hauptgerät nutzen.
 
 import {
   generateSenderKeyBase64,
@@ -64,6 +86,8 @@ export function getOrCreateOwnSenderKey(
 ): OwnSenderKey | null {
   const existing = loadOwnSenderKey(channelId);
   if (existing) return existing;
+  // Multi-Device-Lücke: trat das Mitglied von einem Nicht-Hauptgerät bei,
+  // entsteht hier NIE ein Key — siehe HINWEIS HAUS-GENERALÜBERHOLUNG oben.
   if (!options.isMainDevice) return null;
   const entry: OwnSenderKey = {
     channelId,
@@ -91,6 +115,8 @@ export async function distributeOwnSenderKey(args: {
   isMainDevice: boolean;
 }): Promise<{ delivered: string[]; skipped: string[] }> {
   const result = { delivered: [] as string[], skipped: [] as string[] };
+  // Multi-Device-Lücke: Empfänger sind nur die Mitglieds-Geräte-IDs, keine
+  // Konto→Geräte-Auflösung — siehe HINWEIS HAUS-GENERALÜBERHOLUNG oben.
   if (!args.isMainDevice) return result;
 
   const own = getOrCreateOwnSenderKey(args.channelId, { isMainDevice: true });
@@ -168,6 +194,8 @@ export async function rotateAndDistributeOwnSenderKey(args: {
   memberIds: string[];
   isMainDevice: boolean;
 }): Promise<void> {
+  // Multi-Device-Lücke im Rotations-Pfad — siehe HINWEIS HAUS-GENERAL-
+  // ÜBERHOLUNG oben (Punkt 3: Hauptgerät-Wechsel vs. Raum-Mitglieds-ID).
   if (!args.isMainDevice) return;
   const fresh: OwnSenderKey = {
     channelId: args.channelId,
@@ -231,6 +259,8 @@ export async function reconcileSpaceSenderKeys(args: {
   isMainDevice: boolean;
   rotate?: boolean;
 }): Promise<void> {
+  // Multi-Device-Lücke: Beitritt-/Rotations-Reconcile nur vom Hauptgerät —
+  // siehe HINWEIS HAUS-GENERALÜBERHOLUNG oben.
   if (!args.isMainDevice) return;
   // 187j: das ganze Mitglied (inkl. roles) statt nur der Primaer-Rolle, damit der
   // Originator-Check dieselbe Multi-Role-Sicht nutzt wie die Empfaenger-Auswahl.
@@ -295,6 +325,8 @@ export async function rotateSenderKeysForRevokedReaders(args: {
   };
   isMainDevice: boolean;
 }): Promise<void> {
+  // Multi-Device-Lücke im Rechte-Entzug-Rotations-Pfad — siehe HINWEIS
+  // HAUS-GENERALÜBERHOLUNG oben.
   if (!args.isMainDevice) return;
   const readersOf = (
     channel: SenderKeyChannel,

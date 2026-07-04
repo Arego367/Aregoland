@@ -148,6 +148,12 @@ export function subscribeSenderKeysChanged(
  *
  * Davor bleibt der Channel im Plaintext-Modus. Sobald die Heuristik kippt,
  * sendet das eigene Gerät verschlüsselt.
+ *
+ * HINWEIS HAUS-GENERALÜBERHOLUNG (678): Ist ein Mitglied von einem Nicht-
+ * Hauptgerät beigetreten, verteilt es nie einen eigenen Sender-Key
+ * (Origination ist Hauptgerät-gegated) — diese Heuristik kippt dann NIE auf
+ * ready, das Amber-Schloss bleibt dauerhaft. Lücke + vorgeschlagener Weg:
+ * Kopf-Kommentar in `sender-key-distribution.ts`.
  */
 export function isChannelEncryptedReady(
   channelId: string,
