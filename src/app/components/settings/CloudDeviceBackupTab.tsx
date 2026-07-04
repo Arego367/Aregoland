@@ -51,7 +51,13 @@ import {
   type LinkedDevice,
   type CloudDeviceMode,
 } from "@/app/auth/identity";
-import { reportDeviceRevoked } from "@/app/auth/device-revocation";
+import {
+  reportDeviceRevoked,
+  POST_RESET_NOTICE_KEY,
+  POST_RESET_NOTICE_DEVICE_REMOVED,
+} from "@/app/auth/device-revocation";
+import { beginAccountSecretRotation } from "@/app/auth/account-secret-rotation";
+import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT } from "@/app/lib/device-sync";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import AppHeader from "../AppHeader";
@@ -183,29 +189,29 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setBusyId(null);
     }
   };
-  const removeDevice = async (device: LinkedDevice) => {
-    if (device.deviceId === ownDeviceId) {
-      // Eigenes Gerät entfernen ist kein Verlust-Fall — kein Widerruf-Flag.
-      setBusyId(device.deviceId);
-      try {
-        await unlinkDevice(device.deviceId);
-        await refresh();
-      } catch {
-        setError(t('settings.deviceRemoveFailed'));
-      } finally {
-        setBusyId(null);
-      }
-      return;
-    }
+  // 685: Ein ANDERES Gerät ablösen — Entfernen und „Als verloren melden" teilen
+  // sich denselben wirksamen Ablauf:
+  //  1. Widerruf-Flag hinterlegen (PFLICHT, solange beide noch verknüpft sind).
+  //     Der Server stößt das online-Ziel sofort an; ein offline-Ziel holt das
+  //     Flag beim nächsten Start und säubert sich dann (device-revocation.ts,
+  //     seit 685 ohne Opt-in). Schlägt das Flag fehl → ABBRUCH, sonst bliebe
+  //     das entfernte Gerät ohne Säuberungs-Befehl (genau der 685-Bug).
+  //  2. Ablösen (unlink) — Registry-Eintrag weg.
+  //  3. Konto-Geheimnis-Rotation der verbleibenden Geräte — das entfernte kommt
+  //     an nichts Neues mehr heran (account-secret-rotation.ts).
+  const removeOtherDevice = async (device: LinkedDevice) => {
     setBusyId(device.deviceId);
     try {
-      // 574g: Audit-Lücke 574a schließen — das Ablösen hinterlegt VOR dem Unlink
-      // (solange beide noch verknüpft sind) ein signiertes Widerruf-Flag, damit
-      // das entfernte Gerät beim nächsten Kontakt mitbekommt, dass es entkoppelt
-      // wurde, und sich (falls Selbstlöschung dort an ist) selbst löscht.
-      // Best-Effort: schlägt das Flag fehl, wird trotzdem entkoppelt.
-      try { await reportDeviceRevoked(device.deviceId); } catch { /* best-effort */ }
-      await unlinkDevice(device.deviceId);
+      const flagOk = await reportDeviceRevoked(device.deviceId).catch(() => false);
+      if (!flagOk) {
+        setError(t('settings.deviceRemoveSignalFailed'));
+        return;
+      }
+      const remaining = await unlinkDevice(device.deviceId);
+      const rotationTargets = remaining
+        .filter(d => !d.isSeparated && d.deviceId !== device.deviceId)
+        .map(d => d.deviceId);
+      await beginAccountSecretRotation(rotationTargets);
       await refresh();
     } catch {
       setError(t('settings.deviceRemoveFailed'));
@@ -213,20 +219,32 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setBusyId(null);
     }
   };
-  // 574g: „Als verloren melden" — wie das Entfernen, aber mit klarer Verlust-/
-  // Diebstahl-Rahmung. Hinterlegt das signierte Widerruf-Flag und löst danach das
-  // Gerät ab.
-  const reportLostDevice = async (device: LinkedDevice) => {
-    setBusyId(device.deviceId);
-    try {
-      try { await reportDeviceRevoked(device.deviceId); } catch { /* best-effort */ }
-      await unlinkDevice(device.deviceId);
-      await refresh();
-    } catch {
-      setError(t('settings.deviceRemoveFailed'));
-    } finally {
-      setBusyId(null);
+  const removeDevice = async (device: LinkedDevice) => {
+    if (device.deviceId === ownDeviceId) {
+      // 685: Eigenes Gerät entfernen = DIESES Gerät verlässt das Konto. Nach dem
+      // Ablösen sofort lokal säubern — die Konto-Daten gehören nicht mehr auf
+      // dieses Gerät (kein Widerruf-Flag nötig, wir säubern ja selbst; die
+      // verbleibenden Geräte brauchen keine Rotation, dieses Gerät vergisst das
+      // Geheimnis mit dem Wipe). Nach dem Reload startet die App leer.
+      setBusyId(device.deviceId);
+      try {
+        await unlinkDevice(device.deviceId);
+      } catch {
+        setError(t('settings.deviceRemoveFailed'));
+        setBusyId(null);
+        return;
+      }
+      try { await wipeLocalAccount(); } catch { /* Reload startet trotzdem sauber */ }
+      try { localStorage.setItem(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED); } catch { /* ohne Hinweis */ }
+      window.location.reload();
+      return;
     }
+    await removeOtherDevice(device);
+  };
+  // 574g/685: „Als verloren melden" — wie das Entfernen, mit klarer Verlust-/
+  // Diebstahl-Rahmung.
+  const reportLostDevice = async (device: LinkedDevice) => {
+    await removeOtherDevice(device);
   };
   const requestMainDeviceChange = (device: LinkedDevice) => {
     if (device.isMainDevice) return;

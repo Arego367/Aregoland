@@ -10,20 +10,19 @@
  * Schalter (Aufgabe 574):
  *  1. Kein Internet → App gesperrt (574e).
  *  2. Letzter Kontakt zu lange her → gesperrt (574f).
- *  4. Selbstlöschung auf signiertes Entkopplungs-Signal (574g) — der Schalter
- *     lebt nur als Einstellung hier; die Mechanik liegt in `device-revocation.ts`.
  *
- * Wichtig: Schalter 4 ist KEINE Sperre (er hat nichts mit dem Gate zu tun),
- * sondern eine reine Opt-in-Erlaubnis, dass dieses Gerät sich bei einem gültigen,
- * signierten Verlust-Signal selbst löscht. Er fließt deshalb NICHT in
- * `isAnySecurityLockEnabled()` ein (das steuert nur das Sperr-Gate).
+ * Der frühere „Schalter 4" (Selbstlöschung auf signiertes Entkopplungs-Signal,
+ * 574g) ist seit 685 KEIN Opt-in mehr: ein aus dem Konto entferntes Gerät
+ * säubert sich immer (Aras-Entscheidung). Die Mechanik lebt unverändert in
+ * `device-revocation.ts`; hier gibt es dazu keine Einstellung mehr. Ein evtl.
+ * noch gespeichertes `selfDestructEnabled`-Feld wird schlicht ignoriert.
  *
  * Eiserne Regel: alles rein lokal. Der Erreichbarkeits-Test pingt nur UNSEREN
  * eigenen Server (`/version`) — er speichert nichts, das ist nur ein „bist du
  * da?". Kein eigener Inhalt, kein Server-Zustand.
  *
  * Speicher (localStorage):
- *   aregoland_security_lock   = { offlineLockEnabled, lastContactLockEnabled, lastContactWindowMs, selfDestructEnabled }
+ *   aregoland_security_lock   = { offlineLockEnabled, lastContactLockEnabled, lastContactWindowMs }
  *   aregoland_last_contact    = Zeitstempel (ms) des letzten gültigen Server-/Geräte-Kontakts
  */
 
@@ -51,19 +50,12 @@ export interface SecurityLockSettings {
   lastContactLockEnabled: boolean;
   /** Schalter 2: erlaubtes Fenster ohne Kontakt in Millisekunden. */
   lastContactWindowMs: number;
-  /**
-   * Schalter 4: dieses Gerät darf sich bei einem gültigen, signierten
-   * Entkopplungs-/Verlust-Signal selbst löschen. Reine Opt-in-Erlaubnis; die
-   * Prüfung läuft in `device-revocation.ts`. KEINE Sperre.
-   */
-  selfDestructEnabled: boolean;
 }
 
 const DEFAULTS: SecurityLockSettings = {
   offlineLockEnabled: false,
   lastContactLockEnabled: false,
   lastContactWindowMs: DEFAULT_CONTACT_WINDOW_MS,
-  selfDestructEnabled: false,
 };
 
 export function getSecurityLockSettings(): SecurityLockSettings {
@@ -77,19 +69,10 @@ export function getSecurityLockSettings(): SecurityLockSettings {
       lastContactLockEnabled: !!parsed.lastContactLockEnabled,
       lastContactWindowMs:
         Number.isFinite(windowMs) && windowMs > 0 ? windowMs : DEFAULT_CONTACT_WINDOW_MS,
-      selfDestructEnabled: !!parsed.selfDestructEnabled,
     };
   } catch {
     return { ...DEFAULTS };
   }
-}
-
-/**
- * Schalter 4: ist die Selbstlöschung auf signiertes Verlust-Signal eingeschaltet?
- * Getrennt von `isAnySecurityLockEnabled()` — Schalter 4 ist keine Sperre.
- */
-export function isSelfDestructEnabled(): boolean {
-  return getSecurityLockSettings().selfDestructEnabled;
 }
 
 export function setSecurityLockSettings(next: SecurityLockSettings): void {

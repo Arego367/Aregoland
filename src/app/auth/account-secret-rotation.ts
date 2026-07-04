@@ -1,0 +1,341 @@
+/**
+ * Konto-Geheimnis-Rotation nach Geräte-Entfernung (Aufgabe 685).
+ *
+ * Wird ein Gerät aus dem Konto entfernt (oder als verloren gemeldet), kennt es
+ * das gemeinsame Konto-Geheimnis (`account-secret.ts`) weiterhin — es könnte
+ * künftige Sync-Umschläge und Cloud-Sicherungen mitlesen, falls es sie je zu
+ * sehen bekäme. Darum wechseln die VERBLEIBENDEN Geräte nach jedem Entfernen auf
+ * ein frisches Geheimnis: das entfernte Gerät kommt an nichts Neues mehr heran.
+ *
+ * ── Warum NICHT einfach als Sync-Event verteilen ─────────────────────────────
+ * Der Sync-Kanal ist mit dem ALTEN Geheimnis verschlüsselt — genau das kennt das
+ * entfernte Gerät noch. Ein sync-verschlüsseltes „hier ist der neue Schlüssel"
+ * wäre für den Angreifer lesbar (siehe die 662-Regel in account-secret.ts:
+ * niemals über den Sync-Kanal). Stattdessen ein kurzer Handschlag pro Ziel-Gerät
+ * über die ohnehin bestehenden Geräte-Leitungen (Mesh-Frames, `_dsrot`):
+ *
+ *  1. offer   (Entferner → Ziel): signiert „Rotation <rotatedAt> liegt bereit".
+ *  2. request (Ziel → Entferner): frisch erzeugter ECDH-EINMAL-Schlüssel des
+ *     Ziels, signiert mit dessen Geräte-Schlüssel. Ein Einmal-Schlüssel, weil
+ *     Hardware-Geräte (Android Keystore/WebAuthn) mit ihrem Geräte-Schlüssel
+ *     nicht ECDH-entschlüsseln können — signieren können alle.
+ *  3. deliver (Entferner → Ziel): das neue Geheimnis, PWCv1-versiegelt gegen den
+ *     Einmal-Schlüssel, innen zusätzlich vom Entferner signiert.
+ *  4. ack     (Ziel → Entferner): übernommen — Ziel wird aus der Pendenz gestrichen.
+ *
+ * ── Vertrauensmodell (analog device-revocation.ts) ───────────────────────────
+ * Beide Seiten verifizieren Signaturen AUSSCHLIESSLICH gegen das lokale,
+ * P2P-aufgebaute Konto-Geräte-Roster (`account-devices.ts`, selbst-zertifiziert)
+ * — nie gegen Server-Schlüssel. Das Ziel prüft zusätzlich gegen die
+ * Geräte-Registry, dass der Aussteller NOCH zum Konto gehört: das frisch
+ * entfernte Gerät steht zwar noch im Roster, aber nicht mehr in der Registry —
+ * es kann also keine eigene „Rotation" unterschieben. Jeder Zweifel endet ohne
+ * Übernahme (bewusst: lieber alter Schlüssel als fremder Schlüssel).
+ *
+ * Zustellung ist beharrlich, nicht flüchtig: die offene Ziel-Liste liegt in
+ * localStorage (`aregoland_account_secret_rotation_pending`); bei jedem frischen
+ * Treffen mit einem eigenen Gerät (`onPeerReachable` in device-sync.ts) wird der
+ * Handschlag erneut angestoßen, bis alle Ziele quittiert haben. Bis dahin lesen
+ * rotierte Geräte alte Umschläge über die Lese-Gnadenfrist
+ * (`aregoland_account_secret_prev`) weiter — gesendet wird immer mit dem neuen.
+ */
+
+import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import {
+  generateAccountSecret,
+  getAccountSecret,
+  getAccountSecretRotatedAt,
+  applyRotatedAccountSecret,
+} from "@/app/auth/account-secret";
+import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
+import { bytesToBase64Url, base64UrlToBytes, jwkFromRawPoint } from "@/app/lib/device-pairing";
+
+/** Sende-Callback — device-sync reicht `mesh.sendTo` herein (kein Import-Zyklus). */
+export type RotationSend = (peerId: string, raw: string) => void;
+
+/** Offene Rotations-Zustellung des Entferners (überlebt Reload/App-Schließen). */
+const PENDING_KEY = "aregoland_account_secret_rotation_pending";
+
+interface PendingRotation {
+  rotatedAt: string;
+  targets: string[];
+}
+
+function loadPending(): PendingRotation | null {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingRotation>;
+    if (typeof parsed?.rotatedAt !== "string" || !Array.isArray(parsed?.targets)) return null;
+    const targets = parsed.targets.filter((t): t is string => typeof t === "string" && !!t);
+    return targets.length ? { rotatedAt: parsed.rotatedAt, targets } : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePending(p: PendingRotation | null): void {
+  try {
+    if (p) localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch { /* Quota — nächster Versuch persistiert */ }
+}
+
+// ── Kanonische Signatur-Zeichenketten (Sender und Empfänger bilden exakt dieselben) ──
+
+function offerData(targetId: string, issuerId: string, rotatedAt: string): string {
+  return `${targetId}secret-rotate-offer${issuerId}${rotatedAt}`;
+}
+function requestData(issuerId: string, targetId: string, rotatedAt: string, ephB64: string): string {
+  return `${issuerId}secret-rotate-request${targetId}${rotatedAt}${ephB64}`;
+}
+function secretData(targetId: string, issuerId: string, rotatedAt: string, secret: string): string {
+  return `${targetId}secret-rotate-secret${issuerId}${rotatedAt}${secret}`;
+}
+
+// ── Lazy-Zugriffe (device-sync/account-devices importieren dieses Modul — Zyklus vermeiden) ──
+
+async function rosterPubkey(deviceId: string): Promise<JsonWebKey | null> {
+  try {
+    const m = await import("@/app/lib/account-devices");
+    const entry = m.getAccountRoster().find((d) => d.deviceId === deviceId);
+    return entry?.publicKeyJwk ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function restartDeviceSync(): Promise<void> {
+  try {
+    const m = await import("@/app/lib/device-sync");
+    m.stopDeviceSync();
+    await m.startDeviceSync();
+  } catch { /* Sync startet spätestens beim nächsten App-Start mit neuem Material */ }
+}
+
+/** Registry-Prüfung „gehört Gerät X noch zum Konto?" — gedrosselt gecacht.
+ *  Registry nicht erreichbar / leer → Zweifel → `false` (keine Übernahme). */
+let clusterCache: { at: number; ids: Set<string> } | null = null;
+async function isStillLinked(deviceId: string): Promise<boolean> {
+  const now = Date.now();
+  if (!clusterCache || now - clusterCache.at > 60_000) {
+    try {
+      const { listOwnClusterDevices } = await import("@/app/auth/identity");
+      const list = await listOwnClusterDevices();
+      if (!list.length) return false;
+      clusterCache = { at: now, ids: new Set(list.map((d) => d.deviceId)) };
+    } catch {
+      return false;
+    }
+  }
+  return clusterCache.ids.has(deviceId);
+}
+
+/**
+ * ENTFERNER-Seite: startet die Rotation nach einem erfolgreichen Entfernen.
+ * Wechselt lokal sofort auf ein frisches Geheimnis (das alte bleibt Lese-
+ * Gnadenfrist), merkt sich die noch zu beliefernden Ziel-Geräte und startet den
+ * Sync neu — der Mesh-Neuaufbau stößt über `onPeerReachable` die Zustellung an.
+ * Auch mit leerer Ziel-Liste (Zwei-Geräte-Konto) wird rotiert: genau dann ist
+ * niemand mehr zu beliefern und das entfernte Gerät sofort ausgesperrt.
+ */
+export async function beginAccountSecretRotation(targetDeviceIds: string[]): Promise<void> {
+  const identity = loadIdentity();
+  if (!identity) return;
+  const targets = Array.from(new Set(targetDeviceIds.filter((id) => id && id !== identity.deviceId)));
+  const rotatedAt = new Date().toISOString();
+  applyRotatedAccountSecret(generateAccountSecret(), rotatedAt);
+  savePending(targets.length ? { rotatedAt, targets } : null);
+  clusterCache = null;
+  await restartDeviceSync();
+}
+
+// Offer-Resends pro Ziel drosseln (onPeerReachable kann rasch mehrfach feuern).
+const offerSentAt = new Map<string, number>();
+const OFFER_THROTTLE_MS = 10_000;
+
+/**
+ * ENTFERNER-Seite: ein eigenes Gerät ist frisch erreichbar — steht es noch auf
+ * der Pendenz-Liste, den Handschlag (erneut) anbieten. Von device-sync.ts aus
+ * `onPeerReachable` gerufen; No-op ohne offene Rotation.
+ */
+export function nudgeRotationDelivery(peerId: string, send: RotationSend): void {
+  const pending = loadPending();
+  if (!pending || !pending.targets.includes(peerId)) return;
+  const identity = loadIdentity();
+  if (!identity) return;
+  const now = Date.now();
+  if (now - (offerSentAt.get(peerId) ?? 0) < OFFER_THROTTLE_MS) return;
+  offerSentAt.set(peerId, now);
+  void (async () => {
+    try {
+      const sig = await signData(
+        getSigningKey(identity),
+        offerData(peerId, identity.deviceId, pending.rotatedAt),
+      );
+      send(peerId, JSON.stringify({
+        _dsrot: "offer",
+        from: identity.deviceId,
+        to: peerId,
+        rotated_at: pending.rotatedAt,
+        sig,
+      }));
+    } catch { /* nächstes Treffen versucht es erneut */ }
+  })();
+}
+
+/** Einmal-Schlüssel des Ziels, pro Aussteller+Rotation — nur im Arbeitsspeicher.
+ *  Geht er verloren (Reload), beginnt der Handschlag beim nächsten offer neu. */
+const ephemeralKeys = new Map<string, JsonWebKey>();
+
+/**
+ * Verarbeitet einen `_dsrot`-Frame von einem eigenen Gerät (beide Seiten des
+ * Handschlags). Von device-sync.ts aus `handleIncomingFrame` gerufen. Jeder
+ * Prüf-Fehlschlag endet still — kein Wipe-Äquivalent, nur keine Übernahme.
+ */
+export async function handleRotationFrame(
+  parsed: Record<string, unknown>,
+  fromPeer: string,
+  send: RotationSend,
+): Promise<void> {
+  const identity = loadIdentity();
+  if (!identity) return;
+  const kind = parsed._dsrot;
+  const from = typeof parsed.from === "string" ? parsed.from : null;
+  const to = typeof parsed.to === "string" ? parsed.to : null;
+  const rotatedAt = typeof parsed.rotated_at === "string" ? parsed.rotated_at : null;
+  if (!from || !to || !rotatedAt) return;
+  if (to !== identity.deviceId || from === identity.deviceId) return;
+
+  // ZIEL-Seite: Angebot — Aussteller verifizieren, Einmal-Schlüssel zurück.
+  if (kind === "offer") {
+    const applied = getAccountSecretRotatedAt();
+    if (applied && applied >= rotatedAt) {
+      // Diese (oder eine neuere) Rotation ist schon übernommen — nur quittieren,
+      // damit der Entferner seine Pendenz schließt.
+      send(fromPeer, JSON.stringify({ _dsrot: "ack", from: identity.deviceId, to: from, rotated_at: rotatedAt }));
+      return;
+    }
+    const issuerPub = await rosterPubkey(from);
+    if (!issuerPub) return; // unbekannter Aussteller → keine Übernahme
+    const sigOk = await verifyAnyIdentitySignature(
+      issuerPub, String(parsed.sig ?? ""), offerData(identity.deviceId, from, rotatedAt),
+    ).catch(() => false);
+    if (!sigOk) return;
+    // KERN gegen das entfernte Gerät als falschen Aussteller: es steht noch im
+    // Roster, aber nicht mehr in der Registry — nur noch-verknüpfte dürfen rotieren.
+    if (!(await isStillLinked(from))) return;
+    try {
+      const pair = await crypto.subtle.generateKey(
+        { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"],
+      );
+      const pubRaw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+      const privJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+      const ephB64 = bytesToBase64Url(pubRaw);
+      ephemeralKeys.set(`${from}:${rotatedAt}`, privJwk);
+      const sig = await signData(
+        getSigningKey(identity),
+        requestData(from, identity.deviceId, rotatedAt, ephB64),
+      );
+      send(fromPeer, JSON.stringify({
+        _dsrot: "request",
+        from: identity.deviceId,
+        to: from,
+        rotated_at: rotatedAt,
+        eph: ephB64,
+        sig,
+      }));
+    } catch { /* nächstes offer startet den Handschlag neu */ }
+    return;
+  }
+
+  // ENTFERNER-Seite: signierte Anfrage eines Pendenz-Ziels — Geheimnis versiegeln.
+  if (kind === "request") {
+    const pending = loadPending();
+    if (!pending || pending.rotatedAt !== rotatedAt || !pending.targets.includes(from)) return;
+    const ephB64 = typeof parsed.eph === "string" ? parsed.eph : null;
+    if (!ephB64) return;
+    const targetPub = await rosterPubkey(from);
+    if (!targetPub) return;
+    const sigOk = await verifyAnyIdentitySignature(
+      targetPub, String(parsed.sig ?? ""), requestData(identity.deviceId, from, rotatedAt, ephB64),
+    ).catch(() => false);
+    if (!sigOk) return; // niemand kann sich einen fremden Einmal-Schlüssel erschleichen
+    const secret = getAccountSecret();
+    if (!secret) return;
+    try {
+      const ephJwk = jwkFromRawPoint(base64UrlToBytes(ephB64));
+      if (!ephJwk) return;
+      const innerSig = await signData(
+        getSigningKey(identity),
+        secretData(from, identity.deviceId, rotatedAt, secret),
+      );
+      const sealed = await encryptStringForRecipient(from, ephJwk, JSON.stringify({
+        v: 1,
+        secret,
+        rotated_at: rotatedAt,
+        issuer: identity.deviceId,
+        sig: innerSig,
+      }));
+      send(fromPeer, JSON.stringify({
+        _dsrot: "deliver",
+        from: identity.deviceId,
+        to: from,
+        rotated_at: rotatedAt,
+        sealed,
+      }));
+    } catch { /* nächster Anlauf über offer/request */ }
+    return;
+  }
+
+  // ZIEL-Seite: versiegeltes Geheimnis — entschlüsseln, innen verifizieren, übernehmen.
+  if (kind === "deliver") {
+    const ephPriv = ephemeralKeys.get(`${from}:${rotatedAt}`);
+    const sealed = typeof parsed.sealed === "string" ? parsed.sealed : null;
+    if (!ephPriv || !sealed) return;
+    let inner: Record<string, unknown>;
+    try {
+      inner = JSON.parse(await decryptStringFromSender(ephPriv, identity.deviceId, sealed)) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (!inner || inner.v !== 1) return;
+    const secret = typeof inner.secret === "string" ? inner.secret : null;
+    if (!secret || inner.rotated_at !== rotatedAt || inner.issuer !== from) return;
+    const issuerPub = await rosterPubkey(from);
+    if (!issuerPub) return;
+    const sigOk = await verifyAnyIdentitySignature(
+      issuerPub, String(inner.sig ?? ""), secretData(identity.deviceId, from, rotatedAt, secret),
+    ).catch(() => false);
+    if (!sigOk) return;
+    ephemeralKeys.delete(`${from}:${rotatedAt}`);
+    const applied = getAccountSecretRotatedAt();
+    if (!applied || applied < rotatedAt) {
+      applyRotatedAccountSecret(secret, rotatedAt);
+      // Eine evtl. schon angelaufene „Abgleich gestört"-Beweislage stammt aus dem
+      // Schlüssel-Übergang — mit dem frischen Geheimnis ist sie wertlos.
+      try {
+        const m = await import("@/app/lib/device-sync");
+        m.clearSyncDecryptFailure();
+        m.getDeviceSync().resetDecryptFailureCounters();
+      } catch { /* rein kosmetisch */ }
+      // Ack raus, DANN neu aufsetzen — kleiner Versatz, damit der Frame die
+      // Leitung noch verlässt, bevor der Mesh-Neuaufbau sie schließt.
+      send(fromPeer, JSON.stringify({ _dsrot: "ack", from: identity.deviceId, to: from, rotated_at: rotatedAt }));
+      setTimeout(() => { void restartDeviceSync(); }, 500);
+      return;
+    }
+    send(fromPeer, JSON.stringify({ _dsrot: "ack", from: identity.deviceId, to: from, rotated_at: rotatedAt }));
+    return;
+  }
+
+  // ENTFERNER-Seite: Quittung — Ziel aus der Pendenz streichen.
+  if (kind === "ack") {
+    const pending = loadPending();
+    if (!pending || pending.rotatedAt !== rotatedAt) return;
+    const rest = pending.targets.filter((t) => t !== from);
+    savePending(rest.length ? { rotatedAt: pending.rotatedAt, targets: rest } : null);
+    return;
+  }
+}

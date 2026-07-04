@@ -587,6 +587,17 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 685: Live-Anstoß des Servers — für DIESES Gerät liegt ein Geräte-
+        // Widerruf-Flag (es wurde aus dem Konto entfernt / als verloren gemeldet).
+        // Reiner Weckruf ohne Inhalt: die Wahrheit holt und verifiziert
+        // maybeCheckRevocation selbst (signiertes Flag gegen das lokale Roster);
+        // erst bei gültigem Signal säubert sich das Gerät. `force` umgeht nur
+        // die Drossel, nie die Prüfung.
+        if (msg.type === 'device_revoked') {
+          void maybeCheckRevocation({ force: true });
+          return;
+        }
+
         // Aufgabe 36: FSK ist kontoweit. Ein anderes Gerät desselben Kontos hat
         // hochgestuft — der Server pusht den neuen Wert. Lokal anheben (nur hoch);
         // saveFsk feuert `aregoland-fsk-updated`, worauf App/Dashboard live neu
@@ -673,9 +684,9 @@ export function useInboxListener(args: InboxListenerArgs) {
           // 574f Schalter 2: der Server hat geantwortet → gültiger Kontakt, Stempel
           // frisch halten (rein lokal, keine Extra-Anfrage).
           recordContact();
-          // 574g Schalter 4: derselbe natürliche Kontakt-Moment → prüfen, ob ein
-          // signiertes Geräte-Widerruf-Flag vorliegt (No-op solange Schalter 4 aus
-          // ist; selbst-gedrosselt, keine eigene Polling-Schleife).
+          // 574g/685: derselbe natürliche Kontakt-Moment → prüfen, ob ein
+          // signiertes Geräte-Widerruf-Flag vorliegt (seit 685 immer aktiv;
+          // selbst-gedrosselt, keine eigene Polling-Schleife).
           void maybeCheckRevocation();
           // 469: Online-Status entfernt — keine Anzeige mehr. Der presence_update
           // dient nur noch dem Schlüssel-Lernen (374) und der Outbox-Zustellung (371c).

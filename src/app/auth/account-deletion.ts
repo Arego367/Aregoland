@@ -111,6 +111,12 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   // würde dieses Gerät ein neues (falsches) erzeugen und könnte den Geräte-
   // Abgleich und die Cloud-Sicherung des Kontos nicht mehr entschlüsseln.
   'aregoland_account_secret',
+  // 685: Rotations-Begleiter des Konto-Geheimnisses — Lese-Gnadenfrist,
+  // LWW-Zeitstempel und die offene Zustell-Liste einer laufenden Rotation
+  // gehören zum selben Identitäts-Material und überleben „Lokal löschen" mit.
+  'aregoland_account_secret_prev',
+  'aregoland_account_secret_rotated_at',
+  'aregoland_account_secret_rotation_pending',
   'aregoland_language',
   'aregoland_dark_mode',
 ] as const;

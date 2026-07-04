@@ -13936,6 +13936,25 @@ const server = createServer(async (req, res) => {
            created_at = excluded.created_at`,
         [target_device_id, issuer_device_id, 'revoke', String(issued_at), signature, new Date().toISOString()]
       );
+      // 685: Ist das Ziel-Gerät gerade online, sofort anstoßen — reiner
+      // inhaltsloser Weckruf („für dich liegt ein Widerruf-Flag"). Das Gerät
+      // holt das Flag selbst und verifiziert die Signatur gegen sein LOKALES
+      // Roster; dieser Push allein löst nie eine Löschung aus. Kein Zustell-
+      // Puffer: ein offline-Ziel holt das Flag beim nächsten Start über die
+      // normalen Kontakt-Momente (use-device-revocation-watch).
+      try {
+        const targetSockets = onlineUsers.get(target_device_id);
+        if (targetSockets && targetSockets.size) {
+          const nudge = JSON.stringify({
+            type: 'device_revoked',
+            device_id: target_device_id,
+            timestamp: new Date().toISOString(),
+          });
+          for (const ws of Array.from(targetSockets)) {
+            try { ws.send(nudge); } catch {}
+          }
+        }
+      } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

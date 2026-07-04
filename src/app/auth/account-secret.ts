@@ -25,6 +25,16 @@
  *    ECDH gegen den Public-Key des neuen Geräts verschlüsselt — diesen Kanal
  *    kann der Server NICHT öffnen (er kennt den privaten Geräte-Schlüssel
  *    nicht). NIEMALS über den Geräte-Sync-Kanal verteilen.
+ *  - ROTATION nach Geräte-Entfernung (685): Wird ein Gerät aus dem Konto
+ *    entfernt, wechseln die VERBLEIBENDEN Geräte auf ein frisches Geheimnis,
+ *    damit das entfernte an nichts Neues mehr herankommt. Auch die Rotation
+ *    reist NIE sync-verschlüsselt (das entfernte Gerät kennt den alten
+ *    Schlüssel ja noch!), sondern pro Ziel-Gerät in einem ECDH-Umschlag gegen
+ *    einen frisch erzeugten, signierten Einmal-Schlüssel des Ziels
+ *    (`account-secret-rotation.ts`). Das alte Geheimnis bleibt als reine
+ *    LESE-Gnadenfrist erhalten (`aregoland_account_secret_prev`), damit
+ *    Umschläge noch nicht rotierter Geschwister lesbar bleiben; gesendet wird
+ *    immer mit dem aktuellen.
  *
  * WIEDERHERSTELLUNG (Code-Notiz, Aras 662d):
  *  (a) ZIEL: Die Konto-Wiederherstellung verlangt künftig eine
@@ -46,6 +56,19 @@
  */
 
 const ACCOUNT_SECRET_KEY = "aregoland_account_secret";
+
+/**
+ * 685: Vorgänger-Geheimnis nach einer Rotation — reine LESE-Gnadenfrist für den
+ * Geräte-Abgleich (Umschläge von Geschwistern, die die Rotation noch nicht
+ * übernommen haben). Wird NIE zum Senden benutzt.
+ */
+const ACCOUNT_SECRET_PREV_KEY = "aregoland_account_secret_prev";
+
+/**
+ * 685: Zeitstempel (ISO) der zuletzt übernommenen Rotation — LWW-Wächter, damit
+ * eine ältere/wiederholte Rotation eine neuere nie überschreibt.
+ */
+const ACCOUNT_SECRET_ROTATED_AT_KEY = "aregoland_account_secret_rotated_at";
 
 /**
  * Cloud-Sicherungs-Upload-Zustand (UPLOAD_STATE_KEY aus cloud-backup-engine.ts,
@@ -111,6 +134,42 @@ export function setAccountSecret(secret: string): void {
  * Cloud-Upload-Zustand: Bestands-Sicherungen liegen noch mit dem alten
  * eudi_hash-Schlüssel in der Cloud und müssen neu verschlüsselt werden.
  */
+/** 685: Vorgänger-Geheimnis (Lese-Gnadenfrist nach Rotation), oder null. */
+export function getPrevAccountSecret(): string | null {
+  try {
+    const v = localStorage.getItem(ACCOUNT_SECRET_PREV_KEY);
+    if (v && v.trim()) return v;
+  } catch { /* Storage nicht lesbar */ }
+  return null;
+}
+
+/** 685: ISO-Zeitstempel der zuletzt übernommenen Rotation, oder null. */
+export function getAccountSecretRotatedAt(): string | null {
+  try {
+    const v = localStorage.getItem(ACCOUNT_SECRET_ROTATED_AT_KEY);
+    if (v && v.trim()) return v;
+  } catch { /* Storage nicht lesbar */ }
+  return null;
+}
+
+/**
+ * 685: Übernimmt ein rotiertes Konto-Geheimnis. Das bisherige wandert als reine
+ * Lese-Gnadenfrist nach `aregoland_account_secret_prev` (Umschläge noch nicht
+ * rotierter Geschwister bleiben lesbar), der Rotations-Zeitstempel wird als
+ * LWW-Wächter persistiert. `setAccountSecret` verwirft dabei wie immer den
+ * Cloud-Upload-Zustand, damit die Sicherung mit dem neuen Schlüssel neu hochlädt.
+ */
+export function applyRotatedAccountSecret(newSecret: string, rotatedAt: string): void {
+  const normalized = newSecret.trim();
+  if (!normalized || !rotatedAt) return;
+  const current = getAccountSecret();
+  if (current && current !== normalized) {
+    try { localStorage.setItem(ACCOUNT_SECRET_PREV_KEY, current); } catch { /* Quota */ }
+  }
+  setAccountSecret(normalized);
+  try { localStorage.setItem(ACCOUNT_SECRET_ROTATED_AT_KEY, rotatedAt); } catch { /* Quota */ }
+}
+
 export function ensureAccountSecret(): string {
   const existing = getAccountSecret();
   if (existing) {

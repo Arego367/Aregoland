@@ -1,12 +1,15 @@
 /**
  * Geräte-Selbstlöschung auf signiertes Entkopplungs-/Verlust-Signal
- * (Aufgabe 574, Schalter 4).
+ * (Aufgabe 574; seit 685 IMMER aktiv, kein Opt-in-Schalter mehr).
  *
- * Türschloss-Prinzip, optional, Default AUS (Einstellung `selfDestructEnabled`
- * in `security-lock.ts`). Wird dieses Gerät von einem ANDEREN Konto-Gerät aktiv
- * entkoppelt oder als verloren gemeldet, löscht es sich beim nächsten Kontakt
- * selbst (`wipeLocalAccount`) — aber NUR auf ein eindeutiges, kryptografisch
- * signiertes Signal, NIEMALS durch Server-Schweigen.
+ * Wird dieses Gerät von einem ANDEREN Konto-Gerät aktiv entkoppelt oder als
+ * verloren gemeldet, löscht es sich beim nächsten Kontakt selbst
+ * (`wipeLocalAccount`) — aber NUR auf ein eindeutiges, kryptografisch
+ * signiertes Signal, NIEMALS durch Server-Schweigen. Aras-Entscheidung (685):
+ * Ein entferntes Gerät gehört nicht mehr zum Konto und darf dessen Daten nicht
+ * behalten — die Säuberung ist darum Standard-Verhalten, nicht mehr der
+ * frühere „Schalter 4"-Opt-in (der entfiel; die harte Signatur-Bedingung
+ * unten bleibt unverändert bestehen).
  *
  * ── Warum das sicher ist (HARTE, nicht verhandelbare Bedingung) ──────────────
  * Der Server ist nur ein blinder Briefkasten (Hold-und-Pull): ein Konto-Gerät
@@ -35,7 +38,15 @@ import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
-import { isSelfDestructEnabled } from "@/app/auth/security-lock";
+
+/**
+ * 685: Nach dem Wipe (der ALLES leert) wird genau dieser eine Merker gesetzt,
+ * damit die frisch gestartete App dem Nutzer einmalig sagen kann, WARUM das
+ * Gerät leer ist („aus dem Konto entfernt — zurückgesetzt"). App.tsx liest und
+ * löscht ihn beim Boot.
+ */
+export const POST_RESET_NOTICE_KEY = "aregoland_post_reset_notice";
+export const POST_RESET_NOTICE_DEVICE_REMOVED = "device_removed";
 
 /**
  * Kanonische, signierte Zeichenkette eines Widerrufs. Bindet Ziel, Aussteller
@@ -52,8 +63,10 @@ function revocationData(targetDeviceId: string, issuerDeviceId: string, issuedAt
  * AUSSTELLER-Seite: meldet ein anderes Konto-Gerät als entkoppelt/verloren.
  * Signiert das Widerruf-Token mit dem eigenen Geräte-Schlüssel und hinterlegt es
  * im Server-Briefkasten. Gibt `true` zurück, wenn der Server das Flag angenommen
- * hat. Reine Best-Effort-Meldung — der Aufrufer (Geräte-Liste) entkoppelt das
- * Gerät anschließend ohnehin.
+ * hat. Seit 685 PFLICHT-Schritt vor dem Entfernen: schlägt das Flag fehl, bricht
+ * die Geräte-Liste das Entfernen ab — sonst bliebe das entfernte Gerät ohne
+ * Säuberungs-Befehl (genau der 685-Bug). Der Server stößt das online-Ziel nach
+ * Annahme zusätzlich live an (`device_revoked`-Push, reiner Weckruf).
  *
  * Hinweis: bei Hardware-Schlüssel-Konten (WebAuthn/Android-Keystore) verlangt
  * `signData` einen bewussten Biometrie-Touch — passt, „als verloren melden" ist
@@ -112,16 +125,16 @@ interface RevocationFlag {
  * ZIEL-Seite: prüft, ob für DIESES Gerät ein gültiger Widerruf hinterlegt ist,
  * und löscht sich bei positivem, verifiziertem Signal selbst.
  *
- * No-op, wenn Schalter 4 aus ist (Default). Gedrosselt. Holt das Flag vom Server
- * und verifiziert die Signatur AUSSCHLIESSLICH gegen das lokale, P2P-aufgebaute
- * Konto-Geräte-Roster — niemals gegen einen vom Server gelieferten Schlüssel.
- * Jeder Zweifel (kein Flag, unbekannter Aussteller, ungültige Signatur, Server
- * stumm/Fehler) endet ohne Löschung.
+ * Seit 685 IMMER aktiv (kein Schalter mehr) — Entfernen soll spürbar wirken.
+ * Gedrosselt; `force` (Server-Live-Anstoß `device_revoked`) umgeht die Drossel.
+ * Holt das Flag vom Server und verifiziert die Signatur AUSSCHLIESSLICH gegen
+ * das lokale, P2P-aufgebaute Konto-Geräte-Roster — niemals gegen einen vom
+ * Server gelieferten Schlüssel. Jeder Zweifel (kein Flag, unbekannter
+ * Aussteller, ungültige Signatur, Server stumm/Fehler) endet ohne Löschung.
  */
-export async function maybeCheckRevocation(): Promise<void> {
-  if (!isSelfDestructEnabled()) return;
+export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<void> {
   const now = Date.now();
-  if (now - lastCheckAt < CHECK_THROTTLE_MS) return;
+  if (!opts?.force && now - lastCheckAt < CHECK_THROTTLE_MS) return;
   lastCheckAt = now;
 
   const identity = loadIdentity();
@@ -175,6 +188,13 @@ export async function maybeCheckRevocation(): Promise<void> {
     await wipeLocalAccount();
   } catch {
     // Best-Effort — der Reload startet ohnehin sauber neu.
+  }
+  // 685: NACH dem Wipe den einen Hinweis-Merker setzen — die frisch gestartete
+  // App zeigt dann einmalig, warum dieses Gerät leer ist.
+  try {
+    localStorage.setItem(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED);
+  } catch {
+    // Quota/Storage — dann eben ohne Hinweis, der Reset selbst zählt.
   }
   try {
     window.location.reload();

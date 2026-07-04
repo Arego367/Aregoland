@@ -138,6 +138,7 @@ import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useAutoLock } from "@/app/hooks/use-auto-lock";
 import { useSecurityGate } from "@/app/hooks/use-security-gate";
 import { useDeviceRevocationWatch } from "@/app/hooks/use-device-revocation-watch";
+import { POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED } from "@/app/auth/device-revocation";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
@@ -1713,10 +1714,23 @@ export default function App() {
   // die Bedingung wieder erfüllt ist (z.B. Internet zurück). Rein lokal.
   const securityGate = useSecurityGate();
 
-  // 574g Schalter 4: Wächter für die Geräte-Selbstlöschung. No-op solange der
-  // Schalter aus ist (Default); armiert holt er an „jetzt online"-Momenten das
-  // signierte Widerruf-Flag und löscht dieses Gerät bei gültigem Signal.
+  // 574g/685: Wächter für die Geräte-Selbstlöschung — immer aktiv. Holt an
+  // „jetzt online"-Momenten das signierte Widerruf-Flag und säubert dieses
+  // Gerät bei gültigem Signal (aus dem Konto entfernt / als verloren gemeldet).
   useDeviceRevocationWatch();
+
+  // 685: Wurde dieses Gerät gerade zurückgesetzt, weil es aus dem Konto
+  // entfernt wurde (Wipe + Reload, Merker überlebt als einziger Schlüssel),
+  // dem Nutzer einmalig sagen, WARUM die App leer startet.
+  useEffect(() => {
+    try {
+      const notice = localStorage.getItem(POST_RESET_NOTICE_KEY);
+      if (notice === POST_RESET_NOTICE_DEVICE_REMOVED) {
+        localStorage.removeItem(POST_RESET_NOTICE_KEY);
+        showAppToast({ text: i18n.t('settings.deviceRemovedResetToast'), type: 'warning', durationMs: 15_000 });
+      }
+    } catch { /* Storage nicht lesbar — dann ohne Hinweis */ }
+  }, []);
 
   // ── Kalender/Aufgaben-Sync-Outbox (CalendarScreen → P2P) ──────────────────
   useCalendarSyncOutbox({ identity, manager });

@@ -33,7 +33,8 @@
  */
 
 import { loadIdentity, getEudiHash, getSigningKey, listOwnClusterDevices, type UserIdentity } from "@/app/auth/identity";
-import { ensureAccountSecret } from "@/app/auth/account-secret";
+import { ensureAccountSecret, getPrevAccountSecret } from "@/app/auth/account-secret";
+import { handleRotationFrame, nudgeRotationDelivery } from "@/app/auth/account-secret-rotation";
 import { showAppToast } from "@/app/lib/app-toast";
 import i18n from "@/i18n/i18n";
 import { sendSyncWakeup } from "@/app/lib/signal/push-wakeup";
@@ -650,6 +651,10 @@ class DeviceSyncManager {
   private mesh: DeviceSyncMesh | null = null;
   private channelId: string | null = null;
   private key: CryptoKey | null = null;
+  /** 685: Lese-Gnadenfrist nach einer Konto-Geheimnis-Rotation — Umschläge von
+   *  Geschwistern, die noch mit dem Vorgänger-Geheimnis senden, bleiben lesbar.
+   *  Wird NIE zum Senden benutzt. */
+  private prevKey: CryptoKey | null = null;
   private eudiHash: string | null = null;
   private ownDeviceId: string | null = null;
   private handlers: Set<EventHandler> = new Set();
@@ -739,6 +744,14 @@ class DeviceSyncManager {
     const { channelId, key } = await deriveSyncMaterial(eudi, secret);
     this.channelId = channelId;
     this.key = key;
+    // 685: Nach einer Rotation bleibt der Vorgänger-Schlüssel als reine
+    // LESE-Gnadenfrist — noch nicht rotierte Geschwister senden übergangsweise
+    // weiter mit ihm.
+    this.prevKey = null;
+    const prevSecret = getPrevAccountSecret();
+    if (prevSecret && prevSecret !== secret) {
+      try { this.prevKey = (await deriveSyncMaterial(eudi, prevSecret)).key; } catch { this.prevKey = null; }
+    }
     this.stopped = false;
     // 577l: WebRTC-Mesh aufsetzen — direkter Transport zu den eigenen Geräten.
     this.mesh = new DeviceSyncMesh({
@@ -774,6 +787,10 @@ class DeviceSyncManager {
    */
   private onPeerReachable(peerId: string): void {
     recordContact(); // 574f Schalter 2: gültiger Server-Kontakt steht (Signaling lief)
+    // 685: Steht für dieses Gerät noch eine Konto-Geheimnis-Rotation aus, den
+    // Handschlag VOR Outbox/Snapshot anstoßen — so wechselt der Peer auf den
+    // neuen Schlüssel, bevor ihn unlesbare (neu verschlüsselte) Frames treffen.
+    nudgeRotationDelivery(peerId, (pid, raw) => this.mesh?.sendTo(pid, raw));
     this.drainOutboxTo(peerId);
     this.requestSnapshotFrom(peerId);
     // 607g (Befund 2): Ein frisches Treffen ist eine neue Chance auf den Erst-
@@ -1204,6 +1221,13 @@ class DeviceSyncManager {
     let parsed: any;
     try { parsed = JSON.parse(raw); } catch { return; }
     if (!parsed || typeof parsed !== 'object') return;
+    // 685: Konto-Geheimnis-Rotations-Handschlag (offer/request/deliver/ack) —
+    // reist bewusst NICHT sync-verschlüsselt (das Geheimnis selbst steckt in
+    // einem ECDH-Einmal-Umschlag, alles andere ist signiert). Eigenes Modul.
+    if (typeof parsed._dsrot === 'string') {
+      void handleRotationFrame(parsed, fromPeer, (pid, msg) => this.mesh?.sendTo(pid, msg));
+      return;
+    }
     // 483g: Empfangs-Bestätigung eines anderen Geräts → Outbox-Eintrag löschen.
     if (typeof parsed._dsack === 'string') {
       const ack = parsed as WireAck;
@@ -1225,7 +1249,12 @@ class DeviceSyncManager {
       return;
     }
     if (!this.key) return;
-    const event = await decryptEvent(this.key, env.iv, env.ciphertext);
+    let event = await decryptEvent(this.key, env.iv, env.ciphertext);
+    // 685: Übergangsfenster nach einer Rotation — der Absender sendet evtl. noch
+    // mit dem Vorgänger-Geheimnis. Lesen ja (Gnadenfrist), senden nie damit.
+    if (!event && this.prevKey) {
+      event = await decryptEvent(this.prevKey, env.iv, env.ciphertext);
+    }
     if (!event) {
       // Nicht entschlüsselbar → NICHT quittieren. 662p: mitzählen — wiederholte
       // Fehlschläge vom selben Geschwister-Gerät heißen „anderes Konto-Geheimnis",
