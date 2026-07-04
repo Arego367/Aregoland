@@ -21,14 +21,12 @@ import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
 import { isAccountUnverified, areChildRoomLikesBlocked } from "@/app/lib/child-lock";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
-import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry, replaceTimetableForSpace } from "@/app/lib/timetable";
-import { replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
+import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
 import { AppSecurityStatusBlock } from "./AppSecurityStatusBlock";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
-import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
 import { bookSlotAsMember, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
@@ -52,6 +50,7 @@ import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
+import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
@@ -119,8 +118,6 @@ import {
   loadCustomEmojis,
   addCustomEmoji,
   deleteCustomEmoji,
-  replaceCustomEmojis,
-  sanitizeCustomEmojis,
   subscribeCustomEmojisChanged,
   resizeEmojiImage,
   EMOJI_SHORTCODE_PATTERN,
@@ -128,9 +125,6 @@ import {
   EMOJI_MAX_BYTES,
   EMOJI_ACCEPT,
 } from "@/app/lib/space-custom-emojis";
-import {
-  replaceTemplates,
-} from "@/app/lib/room-task-templates";
 import {
   // Konstanten
   AREGOLAND_OFFICIAL_ID,
@@ -140,7 +134,6 @@ import {
   SPACES_KEY,
   ALL_FEATURES_ON,
   ALL_FEATURES_OFF,
-  normalizeFeatures,
   FEATURE_GROUPS,
   FEATURE_NOT_IMPLEMENTED,
   BANNER_PRESETS,
@@ -172,16 +165,9 @@ import {
   loadAppearance,
   saveAppearance,
   resizeIconImage,
-  sanitizeAppearance,
   isReportSeen,
   markReportSeen,
   buildSyncPayload,
-  mergeSpacePosts,
-  mergeSpaceChannels,
-  mergeSpaceRooms,
-  filterChannelsForRecipient,
-  filterRoomsForRecipient,
-  mergeSpaceMembers,
   memberDisplayName,
   applyOrder,
   saveOrder,
@@ -320,6 +306,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const all = [AREGOLAND_OFFICIAL_SPACE, ...userSpaces];
     return applyOrder(all);
   });
+  // 681: Die Antwort auf einen Versions-Sync kommt versiegelt über den
+  // Inbox-Pfad an (use-inbox-listener `space_sync`), der nur localStorage
+  // schreibt + `notifySpacesChanged` feuert — nicht mehr über den früheren
+  // Meta-WS-Merge, der direkt in diesen State schrieb. Ohne Abo hier bliebe
+  // die offene Ansicht stale und der nächste lokale `persistSpace` würde den
+  // gemergten localStorage-Stand mit alten In-Memory-Daten überschreiben.
+  useEffect(() => subscribeSpacesChanged(() => {
+    const userSpaces = loadSpaces().filter(s => s.id !== AREGOLAND_OFFICIAL_ID);
+    const ordered = applyOrder([AREGOLAND_OFFICIAL_SPACE, ...userSpaces]);
+    setSpaces(ordered);
+    setSelectedSpace(prev => prev ? (ordered.find(s => s.id === prev.id) ?? prev) : prev);
+  }), []);
   const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "invite" | "discover" | "scanInvite">("list");
   const [selectedTemplate, setSelectedTemplate] = useState<SpaceTemplate | null>(null);
   // Aufgabe 1170b: in der Templates-View aufgeklappte Kachel (zeigt die zwei
@@ -3567,149 +3565,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           return;
         }
 
-        // ── Sync-Request von anderem Peer → Daten senden ──
-        if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && data.requesterId !== identity.deviceId) {
+        // ── Sync-Request von anderem Peer → Daten versiegelt senden ──
+        // Die Antwort ging hier früher als Klartext-JSON über /ws-signal raus
+        // (kompletter Hausstand: Mitglieder-Klarnamen, Post-Texte, Struktur) —
+        // der Server und jeder im Meta-Raum konnten mitlesen. Jetzt läuft sie
+        // über den versiegelten Inbox-Pfad `sendSpaceSync` (pro Empfänger über
+        // die 1:1-libsignal-Session verschlüsselt, fail-closed ohne Session) —
+        // der Empfänger ist per requesterId bekannt, sein Inbox-Listener merged
+        // mit derselben Logik (use-inbox-listener, `space_sync_enc` → `space_sync`).
+        // buildSyncPayload setzt versionMeta selbst.
+        if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && typeof data.requesterId === "string" && data.requesterId !== identity.deviceId) {
           const sp = spaces.find(s => s.id === spaceId);
           if (sp) {
-            const payload = buildSyncPayload(sp, data.requesterId);
-            payload.versionMeta = SpaceVersionStore.get(spaceId);
-            ws.send(JSON.stringify({ type: "space-version-sync", spaceId, payload, versionMeta: payload.versionMeta }));
+            sendSpaceSync(data.requesterId, buildSyncPayload(sp, data.requesterId)).catch(() => {});
           }
           return;
         }
 
-        // ── Sync-Daten empfangen ──
-        if (data.type === "space-version-sync" && data.spaceId === spaceId && data.payload && data.versionMeta) {
-          const incomingMeta = data.versionMeta as SpaceVersionMeta;
-          if (!SpaceVersionStore.shouldAccept(spaceId, incomingMeta)) return;
-          // Daten mergen
-          const p = data.payload;
-          const existing = spaces.find(s => s.id === spaceId);
-          // Mitglieder über `mergeSpaceMembers` normalisieren (Rollen-Liste
-          // auffüllen). 238b: vor das Literal gezogen, damit der reports-Merge die
-          // eigene Rolle kennt.
-          const mergedMembers = mergeSpaceMembers(existing?.members, p.members);
-          const merged: Space = {
-            ...(existing ?? {} as Space),
-            id: spaceId,
-            name: p.name ?? existing?.name ?? "",
-            description: p.description ?? "",
-            template: p.template ?? existing?.template ?? "community",
-            color: p.color ?? existing?.color ?? "from-purple-600 to-fuchsia-500",
-            founderId: p.founderId ?? "",
-            members: mergedMembers,
-            // Aufgabe 213b: Posts aus dem Meta-WS-Sync mit-übernehmen (Union),
-            // statt nur die lokalen zu behalten.
-            // 237e: Defense-in-depth wie bei den Meldungen unten — nach der Union
-            // nur die Beiträge behalten, die ICH laut Rolle sehen darf. Spiegelt
-            // den Sende-Filter (filterPostsForRecipient); ein alter/manipulierter
-            // Voll-Sync kann so keine nicht-öffentlichen Beiträge ablegen. Nur
-            // filtern, wenn die eigene Rolle bekannt ist.
-            posts: (() => {
-              const mergedPosts = mergeSpacePosts(existing?.posts, p.posts);
-              const myMemberForPosts = identity?.deviceId ? mergedMembers.find(m => m.deviceId === identity.deviceId) : undefined;
-              return myMemberForPosts ? mergedPosts.filter(pp => canSeeContent(memberRoleList(myMemberForPosts), pp)) : mergedPosts;
-            })(),
-            // 237g: Kanäle/Räume aus dem Meta-WS-Sync per Union mergen statt zu
-            // ersetzen bzw. Remote zu ignorieren — eingehenden Stand vorab
-            // rollen-gefiltert (Kanäle: canSeeChannel; Räume: Organigramm-Sicht
-            // inkl. Kanäle), lokaler Bestand bleibt unangetastet. So liegt die
-            // Struktur nicht-öffentlicher Bereiche nicht mehr auf Gast-Geräten
-            // und ein lückenhafter Sync löscht keinem Gründer Kanäle/Räume.
-            channels: mergeSpaceChannels(existing?.channels, filterChannelsForRecipient((p.channels as SpaceChannel[] | undefined), identity?.deviceId, mergedMembers)),
-            rooms: mergeSpaceRooms(existing?.rooms, filterRoomsForRecipient((p.rooms as Room[] | undefined), identity?.deviceId, mergedMembers, p.founderId)),
-            customRoles: p.customRoles ?? [],
-            tags: p.tags ?? [],
-            visibility: p.visibility ?? "private",
-            // 1258d: FSK-Stufe aus dem Sync übernehmen, Fallback Bestand → 18.
-            fsk: (p.fsk as FskLevel | undefined) ?? existing?.fsk ?? 18,
-            // 236b: Feature-Set aus dem Sync übernehmen — vorher fehlte das Feld
-            // hier komplett, sodass ein Feature-Toggle (updateSpace → Versions-
-            // Probe → dieser Handler) andere Online-Mitglieder nie erreichte und
-            // ein per Gossip erstmals empfangener Raum features=undefined (→ all-on)
-            // bekam. Normalisieren wie loadSpaces / der Posteingang-Pfad, damit
-            // unvollständige/alte Objekte aufgefüllt statt roh übernommen werden.
-            features: normalizeFeatures(p.features ?? existing?.features, ALL_FEATURES_ON),
-            // 236b: Felder, die buildSyncPayload sendet, hier aber bislang nur per
-            // existing-Spread stale erhalten blieben — analog zum Posteingang-Pfad
-            // (use-inbox-listener) explizit übernehmen.
-            reports: (() => {
-              const local = existing?.reports ?? [];
-              const remote = (p.reports as typeof local | undefined) ?? [];
-              const byId = new Map(local.map(r => [r.id, r]));
-              for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r);
-              const union = Array.from(byId.values());
-              // 238b: Defense-in-depth — nur Meldungen behalten, deren Ziel-Rolle
-              // ICH (der Empfänger) trage. So kann auch ein alter/manipulierter
-              // Voll-Sync keine fremden Meldungen auf meinem Gerät ablegen. Nur
-              // filtern, wenn die eigene Rolle bekannt ist — sonst (Identität noch
-              // nicht geladen) den Bestand unangetastet lassen statt zu leeren.
-              // 187j: gegen die ganze Rollen-Liste prüfen (multi-role) — eine Meldung
-              // für eine nicht-primäre Rolle darf nicht fälschlich verworfen werden.
-              const myMemberForReports = identity?.deviceId ? mergedMembers.find(m => m.deviceId === identity.deviceId) : undefined;
-              return myMemberForReports ? union.filter(r => r.targetRoleId !== undefined && memberHasRole(myMemberForReports, r.targetRoleId)) : union;
-            })(),
-            founderLastSeen: p.founderLastSeen ?? existing?.founderLastSeen,
-            heirOrder: p.heirOrder ?? existing?.heirOrder ?? [],
-            inactivitySuccessionDays: p.inactivitySuccessionDays ?? existing?.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
-            createdAt: existing?.createdAt ?? new Date().toISOString(),
-          } as Space;
-          persistSpace(merged);
-          SpaceVersionStore.set(spaceId, incomingMeta);
-          // Appearance — 194b: fremde Appearance vor dem Übernehmen prüfen und
-          // überdimensionierte Bilder verwerfen (sonst könnte ein Mitglied ein
-          // beliebig großes Base64-Bild in den Speicher der anderen drücken).
-          if (p.appearance) {
-            const clean = sanitizeAppearance(p.appearance);
-            if (clean) saveAppearance(spaceId, clean);
-          }
-          // Aufgabe 1172a: Custom-Emojis komplett ersetzen (LWW über
-          // versionMeta wie alle anderen Space-Felder). Wenn das Feld
-          // fehlt, hat der Sender keine Emojis konfiguriert — leer setzen.
-          // 239c: Vor dem Übernehmen sanitizen (analog sanitizeAppearance,
-          // 194b) — Shortcode/Mime/Bildgröße prüfen und Anzahl kappen, sonst
-          // könnte ein manipuliertes Mitglied beliebig große/viele Bilder in
-          // den Speicher der anderen drücken (Speicher-Flutung).
-          replaceCustomEmojis(spaceId, sanitizeCustomEmojis(p.customEmojis, spaceId));
-          // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über
-          // versionMeta). Fehlt das Feld, hat der Sender keine Vorlagen —
-          // leere Liste.
-          if (Array.isArray(p.taskTemplates)) {
-            replaceTemplates(spaceId, p.taskTemplates);
-          } else {
-            replaceTemplates(spaceId, []);
-          }
-          // Aufgabe 214b: Stundenplan-Einträge komplett ersetzen (LWW über
-          // versionMeta). Neu auf 'entfällt'/'Vertretung' gewechselte Stunden
-          // benachrichtigen hier den Empfänger (Befund 3).
-          {
-            const disrupted = replaceTimetableForSpace(
-              spaceId,
-              Array.isArray(p.timetableEntries) ? p.timetableEntries : [],
-            );
-            for (const e of disrupted) {
-              notifyCancellation({
-                entryId: e.id,
-                spaceId: e.spaceId,
-                subject: e.subject,
-                startTime: e.startTime,
-                newStatus: e.status as 'cancelled' | 'substitution',
-                substituteTeacherName: e.substituteTeacherName,
-              }).catch(() => {});
-            }
-          }
-          // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs (6.43/6.44/6.45)
-          // komplett ersetzen (LWW über versionMeta).
-          replaceHolidaysForSpace(
-            spaceId,
-            Array.isArray(p.schoolHolidays) ? p.schoolHolidays : [],
-          );
-          replaceConfigsForSpace(
-            spaceId,
-            Array.isArray(p.childScheduleConfigs) ? p.childScheduleConfigs : [],
-          );
-          return;
-        }
+        // ── Sync-Daten: kein Klartext-Empfang mehr ──
+        // 681: Die Sync-Antwort kommt nicht mehr über diesen Meta-WS an,
+        // sondern versiegelt über den Inbox-Pfad (use-inbox-listener,
+        // `space_sync_enc` → `space_sync`, dort auch Merge/LWW). Ein noch
+        // eingehendes Klartext-`space-version-sync` (Alt-Client) wird ignoriert.
       } catch { /* ignore */ }
     };
 

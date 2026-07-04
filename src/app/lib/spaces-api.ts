@@ -782,8 +782,9 @@ export async function sendSpaceSync<T extends { space_id: string }>(targetUserId
     const enc = myId ? await encryptSpaceSync(myId, targetUserId, payload) : null;
     if (!enc) {
       // Keine libsignal-Session zum Ziel aufbaubar (kein Pre-Key-Bundle) — Sync
-      // überspringen statt im Klartext zu senden (Grundsatz 366). Der nächste
-      // space_sync_request beim Haus-Öffnen holt nach.
+      // überspringen statt im Klartext zu senden (Grundsatz 366). Nachgeholt
+      // wird über die Meta-WS-Version-Probe beim nächsten Haus-Öffnen: der
+      // Empfänger fordert erneut an, der Responder versucht sendSpaceSync neu.
       return { ok: false };
     }
     const res = await fetch(`${BASE}/space-sync`, {

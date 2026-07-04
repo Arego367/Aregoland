@@ -24,7 +24,8 @@
 //
 // Gibt es keine libsignal-Session zum Ziel (kein Pre-Key-Bundle), liefert
 // `encryptSpaceSync` `null` und der Aufrufer überspringt den Sync (fire-and-forget;
-// der nächste `space_sync_request`-Tick beim Haus-Öffnen holt nach). KEIN Klartext-
+// die Meta-WS-Version-Probe beim nächsten Haus-Öffnen stößt einen neuen
+// Sync-Versuch an). KEIN Klartext-
 // Fallback — sonst stünde der Hausstand bei jedem fehlschlagenden Aufbau wieder
 // offen (und ein Ziel könnte das durch Weglassen seines Bundles erzwingen).
 
@@ -59,8 +60,8 @@ async function loadSignal() {
  * Sender-Pfad: verschlüsselt `payload` für `targetUserId` über die
  * 1:1-libsignal-Session. Gibt `null` zurück, wenn keine Session aufgebaut werden
  * kann (Ziel hat kein Pre-Key-Bundle veröffentlicht) oder das Signal-Modul nicht
- * lädt — der Aufrufer überspringt den Sync (fire-and-forget; ein späterer
- * `space_sync_request` beim Haus-Öffnen holt nach).
+ * lädt — der Aufrufer überspringt den Sync (fire-and-forget; die Meta-WS-
+ * Version-Probe beim nächsten Haus-Öffnen stößt einen neuen Versuch an).
  */
 export async function encryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayload>(
   myDeviceId: string,

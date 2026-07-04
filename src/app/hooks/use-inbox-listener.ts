@@ -41,7 +41,8 @@ import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from 
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
+import { loadCustomEmojis, replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -1334,6 +1335,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                 },
                 // 213g: Reagieren-Beschränkung in die Sync-Antwort.
                 restrictReactions: space.restrictReactions ?? false,
+                // 681: FSK + Custom-Emojis wie buildSyncPayload mitschicken. Der
+                // Empfangs-Handler ersetzt Emojis jetzt per LWW (fehlendes Feld =
+                // Sender hat keine) — ohne Mitsenden würde diese Antwort die
+                // Emojis des Anfragers leeren.
+                fsk: space.fsk ?? 18,
+                customEmojis: (() => {
+                  const list = loadCustomEmojis(space.id).map((e) => ({ id: e.id, shortcode: e.shortcode, imageData: e.imageData, mime: e.mime, createdAt: e.createdAt, createdBy: e.createdBy }));
+                  return list.length > 0 ? list : undefined;
+                })(),
                 // 237e: Wie buildSyncPayload — Meldungen sind vertraulich, NUR die
                 // mit der Ziel-Rolle des Anfragers senden. Dieser Inline-Responder
                 // verschickte sie bislang roh an jeden Anfrager (nur der Empfangs-
@@ -1518,6 +1528,10 @@ export function useInboxListener(args: InboxListenerArgs) {
               customRoles: msg.customRoles ?? [],
               tags: msg.tags ?? [],
               visibility: msg.visibility ?? 'private',
+              // 681 (Parität zum früheren Meta-WS-Merge, 1258d): FSK-Stufe aus dem
+              // Sync übernehmen, Fallback Bestand → 18. Der Versions-Sync kommt
+              // seit der Versiegelung über diesen Pfad an.
+              fsk: msg.fsk ?? existing[idx]?.fsk ?? 18,
               createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
               // 235b: Eingehendes Feature-Set wie loadSpaces normalisieren —
               // unvollständige/alte Objekte (z.B. subrooms statt rooms) werden
@@ -1551,6 +1565,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
               inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
             };
+            // 681 (Parität zum früheren Meta-WS-Merge, 1172a/239c): Custom-Emojis
+            // komplett ersetzen (LWW über versionMeta). Fehlt das Feld, hat der
+            // Sender keine Emojis konfiguriert — leer setzen. Vor dem Übernehmen
+            // sanitizen (Shortcode/Mime/Bildgröße prüfen, Anzahl kappen), sonst
+            // könnte ein manipuliertes Mitglied beliebig große/viele Bilder in
+            // den Speicher der anderen drücken (Speicher-Flutung).
+            replaceCustomEmojis(msg.space_id, sanitizeCustomEmojis(msg.customEmojis, msg.space_id));
             // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über versionMeta).
             if (Array.isArray(msg.taskTemplates)) {
               replaceTaskTemplates(msg.space_id, msg.taskTemplates as any[]);
@@ -1707,9 +1728,17 @@ export function useInboxListener(args: InboxListenerArgs) {
             notifySpacesChanged();
 
             if (msg.appearance) {
-              const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
-              allApp[msg.space_id] = msg.appearance;
-              localStorage.setItem(APPEARANCE_KEY, JSON.stringify(allApp));
+              // 681/194b: fremde Appearance vor dem Übernehmen prüfen und
+              // überdimensionierte Bilder verwerfen (sonst könnte ein Mitglied
+              // ein beliebig großes Base64-Bild in den Speicher der anderen
+              // drücken) — wie bisher schon auf dem Meta-WS-Pfad; hier fehlte
+              // die Prüfung.
+              const cleanAppearance = sanitizeAppearance(msg.appearance);
+              if (cleanAppearance) {
+                const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
+                allApp[msg.space_id] = cleanAppearance;
+                localStorage.setItem(APPEARANCE_KEY, JSON.stringify(allApp));
+              }
             }
             if (msg.versionMeta) {
               SpaceVersionStore.set(msg.space_id, msg.versionMeta);
