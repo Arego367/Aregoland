@@ -42,6 +42,8 @@ import type {
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
   TaskListItemStatusMessage,
+  TaskInviteRevokeMessage,
+  TaskInviteDeclineMessage,
   RoomTaskUpsertMessage,
   RoomTaskRemoveMessage,
   RoomTaskCommentMessage,
@@ -282,6 +284,39 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // Rückzug einer geteilten Aufgabe (Sender hat gelöscht) an alle Mitglieder.
+    // Ein noch unzugestellter Invite derselben Aufgabe ist damit obsolet und
+    // fliegt aus der Queue, damit er den Rückzug nicht überholt.
+    const onSendTaskInviteRevoke = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskInviteRevokeMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        removeTaskPending(roomId, 'task_invite', detail.msg.taskId);
+        const sent = await manager.sendTaskInviteRevoke(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg: detail.msg });
+        }
+      }
+    };
+
+    // Austritt aus einer geteilten Aufgabe (Empfänger hat gelöscht) an Sender +
+    // übrige Mitglieder. Eigene unzugestellte Status-Updates sind obsolet.
+    const onSendTaskInviteDecline = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskInviteDeclineMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        removeTaskPending(roomId, 'task_status_update', detail.msg.taskId);
+        const sent = await manager.sendTaskInviteDecline(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, { kind: 'task_invite_decline', taskId: detail.msg.taskId, msg: detail.msg });
+        }
+      }
+    };
+
     // Listen-Einladung senden (1108d)
     const onSendTaskListInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskListInviteMessage; recipientDeviceIds: string[] }>).detail;
@@ -457,6 +492,8 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
     window.addEventListener('aregoland-send-task-invite', onSendTaskInvite);
     window.addEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
+    window.addEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
+    window.addEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
     window.addEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
     window.addEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
     window.addEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
@@ -571,6 +608,8 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
       window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
       window.removeEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
+      window.removeEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
+      window.removeEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
       window.removeEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
       window.removeEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
       window.removeEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);

@@ -50,6 +50,8 @@ import {
   handleTaskStatusUpdate,
   handleTaskListInvite,
   handleTaskListItemStatus,
+  handleTaskInviteRevoke,
+  handleTaskInviteDecline,
   loadTaskPending, removeTaskPending,
   type PendingTaskItem,
 } from "@/app/lib/task-invitations";
@@ -519,6 +521,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         } else if (item.kind === 'task_list_item_status') {
           ok = await manager.sendTaskListItemStatus(roomId, item.msg);
           key = `${item.listId}:${item.taskId}`;
+        } else if (item.kind === 'task_invite_revoke') {
+          ok = await manager.sendTaskInviteRevoke(roomId, item.msg);
+          key = item.taskId;
+        } else if (item.kind === 'task_invite_decline') {
+          ok = await manager.sendTaskInviteDecline(roomId, item.msg);
+          key = item.taskId;
         }
         if (ok) removeTaskPending(roomId, item.kind, key);
         else break;
@@ -1017,6 +1025,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           tag: `aregoland-task-snoozed-${msg.taskId}-${msg.deviceId}`,
         });
       }
+    });
+
+    manager.onTaskInviteRevoke((_roomId, msg) => {
+      handleTaskInviteRevoke(msg);
+    });
+
+    manager.onTaskInviteDecline((_roomId, msg) => {
+      handleTaskInviteDecline(msg);
     });
 
     manager.onTaskListInvite((_roomId, msg) => {

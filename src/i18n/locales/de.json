@@ -4775,6 +4775,7 @@
     "editorCancel": "Abbrechen",
     "editorDelete": "Löschen",
     "editorDeleteConfirm": "Wirklich löschen?",
+    "editorDeleteConfirmSeries": "Ganze Serie löschen?",
     "editorColor": "Farbe (optional)",
     "editorColorNone": "Keine Farbe",
     "editorColorCustom": "Eigene Farbe",

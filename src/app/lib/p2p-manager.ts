@@ -496,6 +496,35 @@ export interface TaskListItemStatusMessage {
   updatedAt: string;
 }
 
+/**
+ * Der Sender einer geteilten Aufgabe hat sie gelöscht — die Aufgabe wird bei
+ * allen Eingeladenen zurückgezogen. Der Empfänger entfernt sie lokal und legt
+ * eine Lösch-Notiz an, damit nachzügelnde Invites (Outbox-Retry) sie nicht
+ * wiederbeleben. Pendant zu `calendar_invite_cancel`.
+ */
+export interface TaskInviteRevokeMessage {
+  _t: 'task_invite_revoke';
+  taskId: string;
+  /** Muss der Einlade-Sender (`task.invitedBy`) sein — sonst wird ignoriert. */
+  senderDeviceId: string;
+  /** ISO-Zeitpunkt der Löschung — Anker für die Lösch-Notiz beim Empfänger. */
+  deletedAt: string;
+}
+
+/**
+ * Ein eingeladenes Mitglied hat die geteilte Aufgabe lokal gelöscht und trägt
+ * sich aus. Sender + übrige Mitglieder entfernen den Mitglieder-Eintrag, damit
+ * spätere Edits die Aufgabe nicht erneut an das ausgetragene Gerät schicken.
+ */
+export interface TaskInviteDeclineMessage {
+  _t: 'task_invite_decline';
+  taskId: string;
+  /** Das austretende Mitglied. */
+  deviceId: string;
+  name: string;
+  updatedAt: string;
+}
+
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
 
 export interface AbsenceUpdateMessage {
@@ -675,6 +704,8 @@ export class P2PManager {
   private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => void) | null = null;
   private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => void) | null = null;
   private taskListItemStatusCb: ((roomId: string, msg: TaskListItemStatusMessage) => void) | null = null;
+  private taskInviteRevokeCb: ((roomId: string, msg: TaskInviteRevokeMessage) => void) | null = null;
+  private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => void) | null = null;
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
   private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
@@ -1015,6 +1046,8 @@ export class P2PManager {
   onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => void) { this.taskStatusUpdateCb = cb; }
   onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => void) { this.taskListInviteCb = cb; }
   onTaskListItemStatus(cb: (roomId: string, msg: TaskListItemStatusMessage) => void) { this.taskListItemStatusCb = cb; }
+  onTaskInviteRevoke(cb: (roomId: string, msg: TaskInviteRevokeMessage) => void) { this.taskInviteRevokeCb = cb; }
+  onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => void) { this.taskInviteDeclineCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
   onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
@@ -1498,6 +1531,28 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_item_status');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet den Rückzug einer geteilten Aufgabe (Sender hat gelöscht) */
+  async sendTaskInviteRevoke(roomId: string, msg: TaskInviteRevokeMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite_revoke');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet den Austritt eines Mitglieds aus einer geteilten Aufgabe (Empfänger hat gelöscht) */
+  async sendTaskInviteDecline(roomId: string, msg: TaskInviteDeclineMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite_decline');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2662,6 +2717,16 @@ export class P2PManager {
           try {
             const update = JSON.parse(text) as TaskListItemStatusMessage;
             if (update._t === 'task_list_item_status') this.taskListItemStatusCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_invite_revoke') {
+          try {
+            const revoke = JSON.parse(text) as TaskInviteRevokeMessage;
+            if (revoke._t === 'task_invite_revoke') this.taskInviteRevokeCb?.(c.roomId, revoke);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_invite_decline') {
+          try {
+            const decline = JSON.parse(text) as TaskInviteDeclineMessage;
+            if (decline._t === 'task_invite_decline') this.taskInviteDeclineCb?.(c.roomId, decline);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'room_task_upsert') {
           try {

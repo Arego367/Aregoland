@@ -815,7 +815,8 @@ export default function TaskEditorModal({
           {initial && onDelete && (
             confirmDelete ? (
               <Button variant="danger" onClick={onDelete}>
-                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDeleteConfirm")}
+                <Trash2 size={16} aria-hidden="true" />{" "}
+                {t(initial?.recurrence ? "day.editorDeleteConfirmSeries" : "day.editorDeleteConfirm")}
               </Button>
             ) : (
               <Button

@@ -4549,6 +4549,7 @@
     "editorCancel": "Cancel",
     "editorDelete": "Delete",
     "editorDeleteConfirm": "Really delete?",
+    "editorDeleteConfirmSeries": "Delete entire series?",
     "editorColor": "Colour (optional)",
     "editorColorNone": "No colour",
     "editorColorCustom": "Custom colour",

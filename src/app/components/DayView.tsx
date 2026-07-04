@@ -499,7 +499,11 @@ export default function DayView({
   };
 
   const handleDeleteTaskFromEditor = (id: string) => {
-    removeTask(id);
+    // Der Editor bearbeitet immer den Master (siehe handleUpdateTask) — also
+    // löscht „Löschen" hier auch die ganze Serie. Mit der Vorkommen-ID würde
+    // removeTask nur das Tages-Vorkommen abhaken und die Aufgabe käme wieder.
+    const occ = parseTaskOccurrenceId(id);
+    removeTask(occ ? occ.masterId : id);
     setEditingTask(null);
     refreshTasksAndLists();
   };

@@ -18,11 +18,15 @@ import type {
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
   TaskListItemStatusMessage,
+  TaskInviteRevokeMessage,
+  TaskInviteDeclineMessage,
 } from "@/app/lib/p2p-manager";
 import {
   applyReceivedInvite,
   applyReceivedListInvite,
   applyRemoteMemberStatus,
+  applyRemoteInviteRevoke,
+  applyRemoteInviteDecline,
 } from "@/app/lib/tasks";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
@@ -56,16 +60,32 @@ export interface PendingTaskListItemStatus {
   msg: TaskListItemStatusMessage;
 }
 
+export interface PendingTaskInviteRevoke {
+  kind: "task_invite_revoke";
+  taskId: string;
+  msg: TaskInviteRevokeMessage;
+}
+
+export interface PendingTaskInviteDecline {
+  kind: "task_invite_decline";
+  taskId: string;
+  msg: TaskInviteDeclineMessage;
+}
+
 export type PendingTaskItem =
   | PendingTaskInvite
   | PendingTaskStatus
   | PendingTaskListInvite
-  | PendingTaskListItemStatus;
+  | PendingTaskListItemStatus
+  | PendingTaskInviteRevoke
+  | PendingTaskInviteDecline;
 
 function pendingItemKey(item: PendingTaskItem): string {
   switch (item.kind) {
     case "task_invite":
     case "task_status_update":
+    case "task_invite_revoke":
+    case "task_invite_decline":
       return item.taskId;
     case "task_list_invite":
       return item.listId;
@@ -131,6 +151,18 @@ export function handleTaskListInvite(
   myName: string,
 ): void {
   applyReceivedListInvite(msg.list, myDeviceId, myName, msg.senderDeviceId);
+}
+
+export function handleTaskInviteRevoke(msg: TaskInviteRevokeMessage): void {
+  applyRemoteInviteRevoke(
+    msg.taskId,
+    msg.senderDeviceId,
+    Date.parse(msg.deletedAt) || Date.now(),
+  );
+}
+
+export function handleTaskInviteDecline(msg: TaskInviteDeclineMessage): void {
+  applyRemoteInviteDecline(msg.taskId, msg.deviceId, msg.updatedAt);
 }
 
 export function handleTaskListItemStatus(msg: TaskListItemStatusMessage): void {

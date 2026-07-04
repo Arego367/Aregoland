@@ -37,9 +37,10 @@ import {
   mergeTombstones,
 } from "@/app/lib/device-sync-tombstones";
 
-// Lösch-Notiz-Töpfe (Aufgabe 370).
-const POT_TASK = "task";
-const POT_TASK_LIST = "task_list";
+// Lösch-Notiz-Töpfe (Aufgabe 370). Exportiert, weil auch der Invite-Empfangspfad
+// in `tasks.ts` gegen dieselben Notizen prüft (Wiederbelebungs-Schutz).
+export const POT_TASK = "task";
+export const POT_TASK_LIST = "task_list";
 
 // ── Storage Keys (gleiche Konstanten wie tasks.ts verwendet) ─────────────────
 

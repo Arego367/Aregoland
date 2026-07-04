@@ -443,6 +443,22 @@ interface WireAck {
 
 const KNOWN_DEVICES_KEY = "aregoland_device_sync_known_devices";
 
+/**
+ * Synchroner Blick auf die bisher P2P-entdeckten EIGENEN Geräte (ohne dieses).
+ * Für Stellen, die ohne laufende Sync-Instanz wissen müssen, welche deviceIds
+ * zum eigenen Konto gehören — z.B. die Rollen-Entscheidung beim Löschen einer
+ * geteilten Aufgabe (`dispatchInviteRemovalMessages` in tasks.ts). Best-effort:
+ * frisch gekoppelte Geräte tauchen erst nach dem ersten Kanal-Kontakt auf.
+ */
+export function loadOwnLinkedDeviceIds(): string[] {
+  try {
+    const arr = JSON.parse(localStorage.getItem(KNOWN_DEVICES_KEY) ?? "[]");
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 // ── HKDF-Material ────────────────────────────────────────────────────────────
 
 /**

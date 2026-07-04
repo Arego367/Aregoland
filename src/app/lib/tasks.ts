@@ -49,7 +49,20 @@ import {
   broadcastTaskRemove,
   broadcastTaskListUpsert,
   broadcastTaskListRemove,
+  POT_TASK,
+  POT_TASK_LIST,
 } from "@/app/lib/tasks-sync";
+import {
+  isResurrection,
+  clearTombstone,
+  markTombstone,
+} from "@/app/lib/device-sync-tombstones";
+import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
+import { loadIdentity } from "@/app/auth/identity";
+import type {
+  TaskInviteRevokeMessage,
+  TaskInviteDeclineMessage,
+} from "@/app/lib/p2p-manager";
 import {
   scheduleTaskNudge,
   cancelTaskNudge,
@@ -220,6 +233,10 @@ export function updateTask(id: string, patch: Partial<Omit<Task, "id" | "created
 }
 
 export function removeTask(id: string): void {
+  removeTaskInternal(id, true);
+}
+
+function removeTaskInternal(id: string, notifyInvitees: boolean): void {
   // Vorkommen-IDs „löschen" = das einzelne Vorkommen abhaken (markiere als done),
   // damit die Recurrence-Serie als Ganzes erhalten bleibt. Wer die Serie ganz
   // löschen will, ruft removeTask mit der Master-ID.
@@ -229,11 +246,69 @@ export function removeTask(id: string): void {
     return;
   }
   const before = loadTasks();
+  const target = before.find((t) => t.id === id);
   const all = before.filter((t) => t.id !== id);
   if (all.length === before.length) return;
   saveTasks(all);
   broadcastTaskRemove(id);
   reconcileTaskScheduling(null, id);
+  if (notifyInvitees && target) dispatchInviteRemovalMessages(target);
+}
+
+/**
+ * Geteilte Aufgabe gelöscht → die anderen Beteiligten müssen es erfahren, sonst
+ * lebt sie wieder auf (Sender-Edit oder Outbox-Retry schickt sie zurück):
+ *  - Ich bin der Einlade-Sender → `task_invite_revoke` an alle Mitglieder, die
+ *    Aufgabe wird dort ebenfalls entfernt.
+ *  - Ich bin Empfänger → `task_invite_decline` an Sender + übrige Mitglieder,
+ *    ich werde aus der Mitglieder-Liste ausgetragen und bekomme keine Re-Invites.
+ * Versand läuft über die Task-Outbox (`use-calendar-sync-outbox`), offline-fest.
+ */
+function dispatchInviteRemovalMessages(task: Task): void {
+  if (typeof window === "undefined") return;
+  const members = task.invitedMembers ?? [];
+  if (members.length === 0) return;
+  const me = loadIdentity();
+  if (!me) return;
+  // Geteilte Aufgaben replizieren via Geräte-Sync mitsamt `invitedBy`/
+  // `invitedMembers` auf alle eigenen Geräte — die Rollen-Entscheidung und die
+  // gemeldete Identität müssen deshalb KONTO-weit gedacht sein, nicht pro Gerät:
+  // Lösche ich auf dem Zweitgerät, ist `invitedBy` bzw. mein Mitglieder-Eintrag
+  // die deviceId des Erstgeräts, nicht meine eigene.
+  const myIds = new Set<string>([me.deviceId, ...loadOwnLinkedDeviceIds()]);
+  const others = members
+    .map((m) => m.deviceId)
+    .filter((d) => d && !myIds.has(d));
+  if (task.invitedBy && !myIds.has(task.invitedBy)) {
+    // Ich bin Empfänger: als DER Mitglieder-Eintrag austragen, der mein Konto
+    // vertritt — sonst läuft der Austrag beim Sender ins Leere (kein Eintrag
+    // mit der Zweitgeräte-ID vorhanden).
+    const myEntry = members.find((m) => myIds.has(m.deviceId));
+    const msg: TaskInviteDeclineMessage = {
+      _t: "task_invite_decline",
+      taskId: task.id,
+      deviceId: myEntry?.deviceId ?? me.deviceId,
+      name: myEntry?.name ?? me.displayName,
+      updatedAt: nowIso(),
+    };
+    const recipients = Array.from(new Set([task.invitedBy, ...others]));
+    window.dispatchEvent(new CustomEvent("aregoland-send-task-invite-decline", {
+      detail: { msg, recipientDeviceIds: recipients },
+    }));
+  } else {
+    if (others.length === 0) return;
+    // `senderDeviceId` muss dem `invitedBy` der Empfänger-Kopien entsprechen,
+    // sonst weist `applyRemoteInviteRevoke` den Rückzug als fremd ab.
+    const msg: TaskInviteRevokeMessage = {
+      _t: "task_invite_revoke",
+      taskId: task.id,
+      senderDeviceId: task.invitedBy ?? me.deviceId,
+      deletedAt: nowIso(),
+    };
+    window.dispatchEvent(new CustomEvent("aregoland-send-task-invite-revoke", {
+      detail: { msg, recipientDeviceIds: others },
+    }));
+  }
 }
 
 // ── TaskLists CRUD ──
@@ -986,7 +1061,17 @@ export function applyReceivedInvite(
   myDeviceId: string,
   myName: string,
   invitedBy: string,
-): Task {
+): Task | undefined {
+  // Wiederbelebungs-Schutz: eine hier gelöschte Aufgabe darf ein nachzügelnder
+  // Invite (Outbox-Retry / Re-Send mit altem Stand) nicht zurückbringen. Nur
+  // ein nachweislich JÜNGERER Stand (Sender-Edit nach der Löschung, während ich
+  // noch Mitglied war) überholt die Lösch-Notiz — gleiche Semantik wie der
+  // Geräte-Sync (`internalSaveTask`).
+  if (isResurrection(POT_TASK, incoming.id, incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0)) {
+    return undefined;
+  }
+  clearTombstone(POT_TASK, incoming.id);
+
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === incoming.id);
   const stamp = nowIso();
@@ -1040,6 +1125,74 @@ export function applyReceivedInvite(
   saveTasks(all);
   reconcileTaskScheduling(merged, merged.id);
   return merged;
+}
+
+/**
+ * Empfangener Rückzug einer geteilten Aufgabe (`task_invite_revoke`): der
+ * Einlade-Sender hat sie gelöscht → lokal ebenfalls entfernen. Nur der Sender
+ * selbst (`task.invitedBy`) darf zurückziehen — fremde Revokes werden ignoriert.
+ * Ohne lokalen Treffer passiert bewusst NICHTS (auch keine Lösch-Notiz): die
+ * `invitedBy`-Prüfung ist dann unmöglich, und ein beliebiges Mitglied könnte
+ * sonst mit einem vorauseilenden Revoke eine noch unterwegs befindliche
+ * Einladung dauerhaft blockieren. Der Sender räumt seinen eigenen unzugestellten
+ * Invite ohnehin aus der Outbox, bevor der Rückzug rausgeht (FIFO pro Room).
+ * Die eigenen verknüpften Geräte ziehen über den Geräte-Sync (`task_remove`) mit.
+ */
+export function applyRemoteInviteRevoke(
+  taskId: string,
+  senderDeviceId: string,
+  deletedAtMs: number,
+): boolean {
+  const target = loadTasks().find((t) => t.id === taskId);
+  if (!target || target.invitedBy !== senderDeviceId) return false;
+  markTombstone(POT_TASK, taskId, deletedAtMs);
+  removeTaskInternal(taskId, false);
+  return true;
+}
+
+/**
+ * Empfangener Austritt eines Mitglieds (`task_invite_decline`): das Mitglied
+ * hat die geteilte Aufgabe lokal gelöscht → aus `invitedMembers` austragen,
+ * damit spätere Edits keinen Re-Invite mehr an dieses Gerät schicken. LWW gegen
+ * den `updatedAt` des Mitglieder-Eintrags (ein verspäteter Austritt überholt
+ * keinen frischeren Re-Invite-Eintrag). Der Master-Stempel wird GEBUMPT und die
+ * Änderung an die eigenen Geräte gesynct (`broadcastTaskUpsert`): der Geräte-Sync
+ * merged Aufgaben als Ganzes per LWW — ohne Bump behielten die Zweitgeräte den
+ * alten Mitglieder-Stand und würden das ausgetretene Mitglied beim nächsten
+ * dortigen Edit wieder einladen. Der Austrag IST eine Inhalts-Änderung (anders
+ * als die reine Status-Kosmetik in `applyRemoteMemberStatus`).
+ */
+export function applyRemoteInviteDecline(
+  taskId: string,
+  deviceId: string,
+  updatedAt: string,
+): boolean {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return false;
+  const master = all[idx];
+  const members = master.invitedMembers ?? [];
+  const entry = members.find((m) => m.deviceId === deviceId);
+  if (!entry) return false;
+  if (Date.parse(entry.updatedAt) >= Date.parse(updatedAt)) return false;
+  const remaining = members.filter((m) => m.deviceId !== deviceId);
+  // Bleibt nur noch mein eigenes Konto übrig (alle eigenen Geräte-IDs zählen
+  // dazu) → Aufgabe ist nicht mehr geteilt.
+  const myIds = new Set<string>([
+    loadIdentity()?.deviceId ?? "",
+    ...loadOwnLinkedDeviceIds(),
+  ]);
+  const stillShared = remaining.some((m) => !myIds.has(m.deviceId));
+  const next: Task = {
+    ...master,
+    invitedMembers: stillShared ? remaining : undefined,
+    invitedBy: stillShared ? master.invitedBy : undefined,
+    updatedAt: nowIso(),
+  };
+  all[idx] = next;
+  saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
+  return true;
 }
 
 /**
@@ -1112,7 +1265,13 @@ export function applyReceivedListInvite(
   myDeviceId: string,
   myName: string,
   invitedBy: string,
-): TaskList {
+): TaskList | undefined {
+  // Wiederbelebungs-Schutz analog `applyReceivedInvite`: eine hier gelöschte
+  // Liste darf ein nachzügelnder Invite mit altem Stand nicht zurückbringen.
+  const incomingListTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0;
+  if (isResurrection(POT_TASK_LIST, incoming.id, incomingListTs)) return undefined;
+  clearTombstone(POT_TASK_LIST, incoming.id);
+
   const stored = loadStoredTaskLists();
   const idx = stored.findIndex((l) => l.id === incoming.id);
   const members = (incoming.invitedMembers ?? []).slice();
