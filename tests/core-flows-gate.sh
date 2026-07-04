@@ -56,6 +56,7 @@ SMOKE_TESTS=(
   tests/space-cloud-upload-path.smoke.mjs
   tests/space-cloud-index-sync.smoke.mjs
   tests/space-access-notify.smoke.mjs
+  tests/space-sync-roster.smoke.mjs
   tests/transfer-throttle.smoke.mjs
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs

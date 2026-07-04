@@ -885,6 +885,37 @@ export function filterRoomsForRecipient(
 }
 
 /**
+ * Der Mitglieder-Roster (inkl. Klarnamen, `displayName`) ist vertraulich und
+ * gehört NUR auf Geräte, die selbst in `members` stehen. Vorher ging er in
+ * jeder Sync-Antwort ungefiltert mit — ein Nicht-Mitglied, das die Raum-ID
+ * kennt, bekam per Sync-Request die komplette Klarnamen-Liste (kritisch bei
+ * Kinder-Räumen). Posts/Kanäle/Räume/Meldungen waren längst pro Empfänger
+ * gefiltert (Nicht-Mitglied → Gast → nur Öffentliches); die Mitgliederliste
+ * war die Lücke.
+ *
+ * Regel: Empfänger steht in `members` → volle Liste (Mitglieder brauchen den
+ * Roster für Anzeige und Rollen-Ableitung). Empfänger unbekannt oder nicht in
+ * `members` → leere Liste (fail-closed, wie `filterReportsForRecipient`). Die
+ * leere Liste (statt Weglassen) ist bewusst: `mergeSpaceMembers` ersetzt bei
+ * vorhandenem Feld voll — ein Entfernter verliert so auch seinen alten
+ * Roster-Stand, statt ihn ewig zu behalten. Legitimer Gast-Sync (öffentliche
+ * Inhalte) läuft unverändert weiter — nur der Roster fehlt.
+ *
+ * Stale-Schutz: Antwortet ein Peer mit veraltetem Stand (Empfänger ist dort
+ * noch nicht Mitglied), verhindert die Versions-LWW-Prüfung beim Empfänger
+ * (`SpaceVersionStore.shouldAccept`), dass die leere Liste einen frischeren
+ * Stand überschreibt.
+ */
+export function filterMembersForRecipient<M extends Pick<SpaceMember, "deviceId">>(
+  members: M[] | undefined,
+  recipientId: string | undefined,
+): M[] {
+  const list = members ?? [];
+  if (!recipientId) return [];
+  return list.some(m => m.deviceId === recipientId) ? list : [];
+}
+
+/**
  * 237g: Union-Merge eingehender Kanäle in die lokale Kanal-Liste (per `id`) —
  * ersetzt das frühere Voll-Ersetzen beim Empfänger. So kann ein lückenhafter
  * (rollen-gefilterter) Sync nie fremde Kanäle vom Gerät löschen; ein Gast-Gerät,
@@ -962,7 +993,10 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 187i: `roles` (Multi-Role-Liste) mit-syncen, sonst sieht das Zielgerät nur
     // die abgeleitete Primär-`role` und verliert Zweit-/Dritt-Rollen still.
     // Alt-Clients ignorieren das Feld und nutzen weiter `role`.
-    members: space.members.map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt })),
+    // Der Klarnamen-Roster geht nur an Empfänger, die selbst Mitglied sind
+    // (filterMembersForRecipient) — ein fremder Anfrager mit bekannter Raum-ID
+    // bekommt eine leere Liste.
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt })),
     // 237g: Pro Empfänger auf die Kanäle filtern, die seine Rolle sehen darf
     // (canSeeChannel) — die Struktur nicht-öffentlicher Kanäle darf nicht auf
     // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur global/public).

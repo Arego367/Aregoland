@@ -3601,7 +3601,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // die 1:1-libsignal-Session verschlüsselt, fail-closed ohne Session) —
         // der Empfänger ist per requesterId bekannt, sein Inbox-Listener merged
         // mit derselben Logik (use-inbox-listener, `space_sync_enc` → `space_sync`).
-        // buildSyncPayload setzt versionMeta selbst.
+        // buildSyncPayload setzt versionMeta selbst und filtert pro Empfänger:
+        // Inhalte nach Rolle, den Klarnamen-Roster nur an Mitglieder
+        // (filterMembersForRecipient) — ein fremder requesterId mit bekannter
+        // Raum-ID bekommt keine Mitgliederliste.
         if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && typeof data.requesterId === "string" && data.requesterId !== identity.deviceId) {
           const sp = spaces.find(s => s.id === spaceId);
           if (sp) {

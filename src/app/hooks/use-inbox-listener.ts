@@ -41,7 +41,7 @@ import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from 
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
 import { loadCustomEmojis, replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
@@ -1171,6 +1171,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                 if (sp) {
                   sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
                   localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
+                  // Versions-Bump wie der Annehmen-Pfad im Mitglieder-Tab
+                  // (SpacesScreen `updateSpace`) — der Roster hat sich geändert.
+                  // Ohne Bump trüge der Voll-Sync an den Joiner die ALTE Version:
+                  // ein anderes Mitglied mit höherer Version (das den Joiner noch
+                  // nicht kennt) würde ihm per LWW einen Roster ohne ihn (bzw. den
+                  // leeren Nicht-Mitglied-Roster) unterschieben und der korrekte
+                  // Stand des Gründers bliebe abgelehnt.
+                  const approverRole = (sp.members as any[]).find((m: any) => m.deviceId === identity.deviceId)?.role ?? 'founder';
+                  SpaceVersionStore.increment(sp.id, identity.deviceId, approverRole);
                   notifySpacesChanged();
                   // 185c: Wie im Mitglieder-Tab (SpacesScreen) nach dem Annehmen den
                   // vollständigen Space-Sync an den neuen Joiner senden — sonst bleibt
@@ -1311,7 +1320,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 founderId: space.founderId,
                 // 187i: `roles` (Multi-Role) mitschicken — sonst kommt beim Anfrager
                 // nur die Primär-`role` an. Fallback [role] für Bestand ohne roles.
-                members: (space.members ?? []).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt })),
+                // Der Klarnamen-Roster geht nur an Anfrager, die selbst Mitglied
+                // sind (filterMembersForRecipient) — wie buildSyncPayload. Sonst
+                // bekäme jeder Fremde mit bekannter Raum-ID die komplette
+                // Klarnamen-Liste; die Inhalts-Filter darunter greifen längst.
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt })),
                 // 237g: Pro Anfrager auf die sichtbaren Kanäle filtern
                 // (filterChannelsForRecipient → canSeeChannel) — wie buildSyncPayload.
                 // Sonst liefe dieser Inline-Responder am Sende-Filter vorbei und
