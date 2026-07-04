@@ -400,15 +400,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const peerId = getPeerIdFromRoomId(roomId, me?.deviceId);
           if (peerId) clearMessageWakeupThrottle(peerId);
         }
+        // Geräte-Liste VOR den Aufgaben-Paketen nachreichen (explizit gekettet,
+        // die Flushes laufen sonst nebenläufig): die Absender-Bindung der
+        // Aufgaben-Pakete (task-invitations.ts) ordnet ein Zweitgerät über die
+        // geteilte Geräte-Liste dem Konto zu — kommt das Task-Paket zuerst an,
+        // würde die erste Meldung nach Reconnect beim Empfänger als ungebunden
+        // abgewiesen.
+        flushDeviceRoster(roomId)
+          .catch(() => { /* Roster-Fehler blockiert die Task-Pakete nicht */ })
+          .then(() => flushPendingTasks(roomId));
         flushPending(roomId);
         flushPendingCalendar(roomId);
-        flushPendingTasks(roomId);
         flushPendingRoomTasks(roomId);
         flushPendingBooking(roomId);
         flushPendingAbsence(roomId);
         flushPendingWelcome(roomId);
         flushProfileShare(roomId);
-        flushDeviceRoster(roomId);
         flushGroupEvents(roomId);
         // 538: Reaktiver Anstoß für einen vorgemerkten Anruf. Ein vorgemerkter
         // Anruf wartet nicht nur auf 'connected', sondern auch auf die geprüfte
@@ -1006,10 +1013,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       handleTaskInvite(msg, me.deviceId, me.displayName);
     });
 
-    manager.onTaskStatusUpdate((_roomId, msg) => {
-      handleTaskStatusUpdate(msg);
+    // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit
+    // zum verifizierten Peer der Transport-Pair-Room gehören (Zweitgerät
+    // spricht legitim für den Erstgeräte-Eintrag) — sonst könnte ein Mitglied
+    // im Namen eines anderen dessen Status setzen. Analog Gruppen-Events.
+    manager.onTaskStatusUpdate((roomId, msg) => {
       const me = loadIdentity();
-      if (me && me.deviceId === msg.deviceId) return;
+      if (!me) return;
+      if (!handleTaskStatusUpdate(msg, getPeerIdFromRoomId(roomId, me.deviceId))) return;
+      if (me.deviceId === msg.deviceId) return;
       const task = loadTasks().find((t) => t.id === msg.taskId);
       const title = task?.title ?? 'Aufgabe';
       if (msg.status === 'done') {
@@ -1027,12 +1039,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     });
 
-    manager.onTaskInviteRevoke((_roomId, msg) => {
-      handleTaskInviteRevoke(msg);
+    manager.onTaskInviteRevoke((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      handleTaskInviteRevoke(msg, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
-    manager.onTaskInviteDecline((_roomId, msg) => {
-      handleTaskInviteDecline(msg);
+    manager.onTaskInviteDecline((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      handleTaskInviteDecline(msg, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
     manager.onTaskListInvite((_roomId, msg) => {
@@ -1041,10 +1057,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       handleTaskListInvite(msg, me.deviceId, me.displayName);
     });
 
-    manager.onTaskListItemStatus((_roomId, msg) => {
-      handleTaskListItemStatus(msg);
+    manager.onTaskListItemStatus((roomId, msg) => {
       const me = loadIdentity();
-      if (me && me.deviceId === msg.deviceId) return;
+      if (!me) return;
+      if (!handleTaskListItemStatus(msg, getPeerIdFromRoomId(roomId, me.deviceId))) return;
+      if (me.deviceId === msg.deviceId) return;
       if (msg.status !== 'done') return;
       const item = loadTasks().find((t) => t.id === msg.taskId);
       const list = loadTaskLists().find((l) => l.id === msg.listId);

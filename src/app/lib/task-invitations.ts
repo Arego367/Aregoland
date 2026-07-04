@@ -28,6 +28,9 @@ import {
   applyRemoteInviteRevoke,
   applyRemoteInviteDecline,
 } from "@/app/lib/tasks";
+import { loadIdentity } from "@/app/auth/identity";
+import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
+import { buildPersonIndex } from "@/app/lib/person-identity";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -126,6 +129,36 @@ export function listTaskPendingRooms(): string[] {
   return rooms;
 }
 
+// ── Absender-Bindung ─────────────────────────────────────────────────────────
+
+/**
+ * Bindet eine im Paket BEHAUPTETE Geräte-ID an den echten Absende-Kanal
+ * (Transport-Peer der E2E-Pair-Room). Ein Mitglied kann so nicht im Namen
+ * eines ANDEREN Mitglieds sprechen (Status setzen, austragen, zurückziehen).
+ *
+ * Konto-weit, keine reine Kanal-Gleichheit: bei verknüpften Mehrgerät-Konten
+ * spricht ein Zweitgerät legitim für den Erstgeräte-Eintrag (der Mitglieder-
+ * Eintrag trägt die Erstgeräte-ID, gesendet wird über die Pair-Room des
+ * Zweitgeräts). Zugeordnet wird über:
+ *   1. exakte Kanal-Gleichheit,
+ *   2. das eigene Konto (eigene verknüpfte Geräte sprechen füreinander),
+ *   3. die P2P geteilten Geräte-Listen der Kontakte ({@link buildPersonIndex}):
+ *      beide IDs gehören derselben Person.
+ */
+export function isSenderAccountBound(
+  claimedDeviceId: string,
+  transportPeerId: string | null | undefined,
+): boolean {
+  if (!claimedDeviceId || !transportPeerId) return false;
+  if (claimedDeviceId === transportPeerId) return true;
+  const me = loadIdentity();
+  const own = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
+  own.delete("");
+  if (own.has(claimedDeviceId) && own.has(transportPeerId)) return true;
+  const persons = buildPersonIndex();
+  return persons.personIdOf(claimedDeviceId) === persons.personIdOf(transportPeerId);
+}
+
 // ── Apply-Helper (Empfänger-Seite) ───────────────────────────────────────────
 
 export function handleTaskInvite(
@@ -136,13 +169,22 @@ export function handleTaskInvite(
   applyReceivedInvite(msg.task, myDeviceId, myName, msg.senderDeviceId);
 }
 
-export function handleTaskStatusUpdate(msg: TaskStatusUpdateMessage): void {
+/**
+ * Liefert `false`, wenn die behauptete Mitglieds-ID nicht zum Absende-Kanal
+ * gehört (Fälschung) — der Aufrufer unterdrückt dann auch Push-Hinweise.
+ */
+export function handleTaskStatusUpdate(
+  msg: TaskStatusUpdateMessage,
+  transportPeerId: string | null,
+): boolean {
+  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
   applyRemoteMemberStatus(msg.taskId, {
     deviceId: msg.deviceId,
     name: msg.name,
     status: msg.status,
     updatedAt: msg.updatedAt,
   });
+  return true;
 }
 
 export function handleTaskListInvite(
@@ -153,25 +195,44 @@ export function handleTaskListInvite(
   applyReceivedListInvite(msg.list, myDeviceId, myName, msg.senderDeviceId);
 }
 
-export function handleTaskInviteRevoke(msg: TaskInviteRevokeMessage): void {
-  applyRemoteInviteRevoke(
+/**
+ * Zusätzlich zur `task.invitedBy`-Prüfung in {@link applyRemoteInviteRevoke}
+ * wird der behauptete Absender an den Kanal gebunden — sonst könnte ein
+ * beliebiges Mitglied mit `senderDeviceId = invitedBy` die Aufgabe bei allen
+ * anderen löschen.
+ */
+export function handleTaskInviteRevoke(
+  msg: TaskInviteRevokeMessage,
+  transportPeerId: string | null,
+): boolean {
+  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  return applyRemoteInviteRevoke(
     msg.taskId,
     msg.senderDeviceId,
     Date.parse(msg.deletedAt) || Date.now(),
   );
 }
 
-export function handleTaskInviteDecline(msg: TaskInviteDeclineMessage): void {
-  applyRemoteInviteDecline(msg.taskId, msg.deviceId, msg.updatedAt);
+export function handleTaskInviteDecline(
+  msg: TaskInviteDeclineMessage,
+  transportPeerId: string | null,
+): boolean {
+  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  return applyRemoteInviteDecline(msg.taskId, msg.deviceId, msg.updatedAt);
 }
 
-export function handleTaskListItemStatus(msg: TaskListItemStatusMessage): void {
+export function handleTaskListItemStatus(
+  msg: TaskListItemStatusMessage,
+  transportPeerId: string | null,
+): boolean {
   // Item-Status entspricht semantisch einem Member-Status auf einer Aufgabe
   // (das Listen-Item ist eine Aufgabe mit `listId`).
+  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
   applyRemoteMemberStatus(msg.taskId, {
     deviceId: msg.deviceId,
     name: msg.name,
     status: msg.status,
     updatedAt: msg.updatedAt,
   });
+  return true;
 }

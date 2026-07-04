@@ -58,6 +58,7 @@ SMOKE_TESTS=(
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   tests/transfer-throttle.smoke.mjs
+  tests/task-sender-binding.smoke.mjs
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs
   tests/org-tree.smoke.mjs
