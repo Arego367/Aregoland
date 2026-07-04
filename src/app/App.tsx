@@ -130,7 +130,7 @@ import { sendMessageWakeup, sendCallRejectPush, sendCallAcceptPush } from "@/app
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
-import { addGroupInvitePending } from "@/app/lib/group-invite-pending";
+import { addGroupEventPending, clearSupersededGroupEventPending } from "@/app/lib/group-event-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
@@ -1155,27 +1155,78 @@ export default function App() {
     setChatListVersion((v) => v + 1);
   }, []);
 
+  // 1188: Ein Gruppen-Event an die gegebenen Empfänger schicken. Nicht
+  // erreichte (offline ODER fail-closed auf der noch ungeprüften Leitung)
+  // bekommen es pro Ziel-Room in die Event-Outbox + inhaltsfreien Weck-Ruf —
+  // der Reconnect-Flush reicht nach. Bei ERFOLGREICHER Zustellung werden
+  // überholte Queue-Einträge desselben Rooms geräumt (das frische Event ist
+  // neuer als alles Wartende), sonst spielte der nächste Flush einen
+  // veralteten Stand nach.
+  const dispatchGroupEvent = useCallback(async (
+    me: NonNullable<ReturnType<typeof loadIdentity>>,
+    evt: import("@/app/lib/p2p-manager").P2PGroupEvent,
+    recipients: Array<{ deviceId: string; roomId: string }>,
+  ) => {
+    // Sicherstellen, dass die Pair-Rooms verbunden sind.
+    for (const r of recipients) manager.connect(r.roomId);
+    const results = await manager.sendGroupEvent({ evt, perMemberRoomIds: recipients });
+    const signingKey = getSigningKey(me);
+    for (const r of results) {
+      const target = recipients.find((x) => x.deviceId === r.deviceId);
+      if (!target) continue;
+      if (r.delivered) {
+        clearSupersededGroupEventPending(target.roomId, evt);
+        continue;
+      }
+      addGroupEventPending(target.roomId, target.deviceId, evt);
+      void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
+    }
+  }, [manager]);
+
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
+  // Vorher waren alle Events außer der Einladung best-effort und für nicht
+  // erreichte Mitglieder still verloren. Sonderfall member_added: das frisch
+  // hinzugefügte Mitglied selbst kann mit `member_added` nichts anfangen
+  // (leerer Gruppen-Spiegel, kein bekannter Owner → Empfänger verwirft) — es
+  // bekommt stattdessen die volle Einladung (`group_announce` mit
+  // Meta + Mitgliederliste), live wie gequeut; die übrigen Mitglieder das
+  // `member_added`.
   const sendGroupEventToMembers = useCallback(async (groupId: string, partial: Omit<import("@/app/lib/p2p-manager").P2PGroupEvent, '_t' | 'senderDeviceId' | 'senderName' | 'ts' | 'groupId'>) => {
     const me = identity ?? loadIdentity();
     if (!me) return;
     const members = loadGroupMembers(groupId);
     const recipients = buildGroupRecipients(me.deviceId, members);
     if (recipients.length === 0) return;
-    // Sicherstellen, dass die Pair-Rooms verbunden sind.
-    for (const r of recipients) manager.connect(r.roomId);
-    await manager.sendGroupEvent({
-      evt: {
-        _t: 'group_event',
-        groupId,
-        senderDeviceId: me.deviceId,
-        senderName: me.displayName,
-        ts: new Date().toISOString(),
-        ...partial,
-      },
-      perMemberRoomIds: recipients,
-    });
-  }, [identity, manager]);
+    const base = {
+      _t: 'group_event' as const,
+      groupId,
+      senderDeviceId: me.deviceId,
+      senderName: me.displayName,
+      ts: new Date().toISOString(),
+    };
+    if (partial.action === 'member_added' && partial.member) {
+      const addedId = partial.member.deviceId;
+      const toAdded = recipients.filter((r) => r.deviceId === addedId);
+      const toRest = recipients.filter((r) => r.deviceId !== addedId);
+      if (toAdded.length > 0) {
+        const meta = loadGroupMeta(groupId);
+        void dispatchGroupEvent(me, {
+          ...base,
+          action: 'group_announce',
+          groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+          members: members.map((m) => ({
+            deviceId: m.deviceId,
+            displayName: m.displayName,
+            avatar: m.avatar,
+            role: m.role,
+          })),
+        }, toAdded);
+      }
+      if (toRest.length > 0) await dispatchGroupEvent(me, { ...base, ...partial }, toRest);
+      return;
+    }
+    await dispatchGroupEvent(me, { ...base, ...partial }, recipients);
+  }, [identity, dispatchGroupEvent]);
 
   // 541a: Beim Anlegen einer Gruppe den Mitgliedern eine Einladung zustellen
   // (P2P, eiserne Regel — nichts liegt auf dem Server). Die Einladung trägt die
@@ -1206,16 +1257,8 @@ export default function App() {
       senderName: me.displayName,
       ts: new Date().toISOString(),
     };
-    for (const r of recipients) manager.connect(r.roomId);
-    const results = await manager.sendGroupEvent({ evt, perMemberRoomIds: recipients });
-    const signingKey = getSigningKey(me);
-    for (const r of results) {
-      if (r.delivered) continue;
-      const target = recipients.find((x) => x.deviceId === r.deviceId);
-      if (target) addGroupInvitePending(target.roomId, evt);
-      void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
-    }
-  }, [identity, manager]);
+    await dispatchGroupEvent(me, evt, recipients);
+  }, [identity, dispatchGroupEvent]);
 
   // 1021s: Tap-Handler für Such-Treffer aus der Menschen-Suche
   const handleSearchOpenChatAtMessage = (entryId: string, messageId: string) => {

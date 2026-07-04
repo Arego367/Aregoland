@@ -14,7 +14,7 @@
  * Einstellungen aus 4.8 (hideCallButtons) zuständig; hier liegt nur die
  * Mitglieder- und Metadaten-Schicht.
  */
-import { removeGroupInvitePendingForGroup } from "@/app/lib/group-invite-pending";
+import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 
 export type GroupMemberRole = "owner" | "admin" | "member";
 
@@ -251,8 +251,10 @@ export function createGroup(args: {
 export function leaveGroup(groupId: string): void {
   deleteGroupMembers(groupId);
   deleteGroupMeta(groupId);
-  // 541a: noch wartende Einladungen dieser Gruppe aus den Outboxen räumen, sonst
+  // 541a: noch wartende Events dieser Gruppe aus den Outboxen räumen, sonst
   // bekäme ein beim Auflösen offline gewesenes Mitglied später eine Geister-
-  // Einladung in die längst aufgelöste Gruppe.
-  removeGroupInvitePendingForGroup(groupId);
+  // Einladung oder ein Geister-Update in die längst aufgelöste Gruppe. Das
+  // eigene `left`-Event wird erst NACH dem Sende-Versuch eingereiht (also nach
+  // diesem Aufräumen) und bleibt damit erhalten.
+  removeGroupEventPendingForGroup(groupId);
 }

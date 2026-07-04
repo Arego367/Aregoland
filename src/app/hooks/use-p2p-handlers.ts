@@ -66,7 +66,7 @@ import { handleAbsenceRelay } from "@/app/lib/absence-sync";
 import { loadAbsencePending, removeAbsencePending } from "@/app/lib/absence-pending";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
-import { loadGroupInvitePending, removeGroupInvitePending } from "@/app/lib/group-invite-pending";
+import { loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
 import { deriveRoomId } from "@/app/auth/share";
 import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
@@ -407,7 +407,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         flushPendingWelcome(roomId);
         flushProfileShare(roomId);
         flushDeviceRoster(roomId);
-        flushGroupInvite(roomId);
+        flushGroupEvents(roomId);
         // 538: Reaktiver Anstoß für einen vorgemerkten Anruf. Ein vorgemerkter
         // Anruf wartet nicht nur auf 'connected', sondern auch auf die geprüfte
         // Signal-Linie (getCallChannelSecurity === 'signal'). Die ECDH→Signal-
@@ -482,19 +482,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (msg) await manager.sendDeviceRoster(roomId, msg);
     }
 
-    // 541a: Gruppen-Einladungen an offline gewesene Mitglieder nachreichen.
-    async function flushGroupInvite(roomId: string) {
+    // 541a: Gruppen-Lifecycle-Events (Einladung, Mitglied-Hinzu/-Entf,
+    // Meta-Update, Austritt) an offline gewesene Mitglieder nachreichen.
+    // Reihenfolge der Queue beibehalten (z.B. add vor remove), darum bei der
+    // ersten Nicht-Zustellung abbrechen statt weiterzuspringen.
+    async function flushGroupEvents(roomId: string) {
       if (!roomId.includes(':')) return;
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId) return;
-      for (const item of loadGroupInvitePending(roomId)) {
+      for (const item of loadGroupEventPending(roomId)) {
         const results = await manager.sendGroupEvent({
           evt: item.evt,
           perMemberRoomIds: [{ deviceId: peerId, roomId }],
         });
-        if (results[0]?.delivered) removeGroupInvitePending(roomId, item.key);
+        if (results[0]?.delivered) removeGroupEventPending(roomId, item.key);
         else break;
       }
     }
@@ -1230,7 +1233,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const senderIsOwner = announced.some(
           (m) => m.deviceId === evt.senderDeviceId && m.role === 'owner',
         );
-        if (!senderIsOwner) return;
+        // Unbekannte Gruppe: der Owner-Nachweis kann nur aus der mitgeschickten
+        // Liste kommen. Bekannte Gruppe: der LOKALE Spiegel ist die stärkere
+        // Rechte-Basis — er lässt auch das Re-Add-announce eines Admins durch
+        // (der sich in der Liste nicht als Owner ausweist) und blockt einen
+        // längst Entfernten trotz Owner-Selbst-Auskunft.
+        if (!senderIsOwner && !(members.length > 0 && senderPrivileged)) return;
         if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {
           saveGroupMeta({
             id: evt.groupId,
@@ -1250,6 +1258,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             mirror.push({ deviceId: me.deviceId, displayName: me.displayName, role: 'member' });
           }
           for (const m of mirror) addGroupMember(evt.groupId, m);
+        } else if (senderPrivileged) {
+          // Re-Add-Heilung: der Empfänger kennt die Gruppe schon — z.B. wurde
+          // er entfernt und wieder hinzugefügt, dann fehlt im nicht-leeren
+          // Spiegel ausgerechnet sein eigener Eintrag. Die owner-attestierte
+          // Mitgliederliste in den Bestand upserten (addGroupMember erhält
+          // vorhandene Rollen), nichts entfernen — Entfernungen kommen weiter
+          // als `member_removed`. Rechte-Basis ist hier der LOKALE Spiegel
+          // (senderPrivileged), nicht die Selbst-Auskunft der Liste.
+          for (const m of announced) {
+            addGroupMember(evt.groupId, {
+              deviceId: m.deviceId,
+              displayName: m.displayName,
+              avatar: m.avatar,
+              role: m.role ?? 'member',
+            });
+          }
         }
         const metaNow = loadGroupMeta(evt.groupId);
         const groupName = metaNow?.name ?? evt.groupMeta?.name ?? 'Gruppe';

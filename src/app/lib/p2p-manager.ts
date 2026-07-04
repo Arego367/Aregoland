@@ -1660,11 +1660,9 @@ export class P2PManager {
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
       // 664: fail-closed — Lifecycle-Events (Namen, Mitgliederlisten) gehen
-      // ebenfalls nicht ueber die ungepruefte Leitung. Achtung: anders als
-      // Text/Datei haben Events (ausser group_announce → Invite-Outbox) noch
-      // KEINE Nachreich-Queue — ein geblocktes Event ist fuer dieses Ziel
-      // verloren, bis der members-Bootstrap der naechsten Gruppen-Nachricht
-      // es heilt.
+      // ebenfalls nicht ueber die ungepruefte Leitung. Der Aufrufer wertet die
+      // delivered-Ergebnisse aus und legt nicht zugestellte Events in die
+      // Event-Outbox (group-event-pending) — der Reconnect-Flush reicht nach.
       if (!this.isEncryptionReady(c) || (await this.chatFailClosed(target.roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
