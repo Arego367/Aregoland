@@ -197,6 +197,17 @@ const SIGNALING_URL =
 // der Backoff greift nur bei laufendem Betrieb, wenn die WS einzeln wegbricht.
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
 
+// 680: Wiederbelebungs-Treppe für die WebRTC-Schicht bei LEBENDEM Signaling-
+// Socket. Bricht der DataChannel/die RTCPeerConnection weg (Netz-Blip,
+// Pfadwechsel), während BEIDE Signaling-Sockets still im Room verbunden
+// bleiben, sendet der Server nie wieder ein `peer_joined` — ohne eigenen
+// Anstoß bliebe der Room dauerhaft in 'waiting' und jede Nachricht hinge in
+// der Pending-Queue, beidseitig, obwohl beide online sind (Forgejo #49). Die
+// Treppe stößt gestaffelt einen frischen Handshake an; nach der letzten Stufe
+// stoppt sie (weitere Anstöße kommen von ensureFreshConnection beim nächsten
+// Sende-Versuch oder vom peer_joined, wenn die Gegenseite neu joint).
+const RENEGOTIATE_DELAYS_MS = [1_000, 3_000, 8_000, 20_000, 30_000] as const;
+
 // 448ag: Zustell-Quittung. Nach dem Senden einer 1:1-Nachricht über den
 // (scheinbar offenen) DataChannel wartet der Absender so lange auf die
 // automatische Empfangs-Quittung des Empfängers. Bleibt sie aus, gilt der Kanal
@@ -248,6 +259,10 @@ interface Conn {
   destroyed: boolean;
   reconnectTimer?: ReturnType<typeof setTimeout>;
   reconnectAttempts: number;
+  /** 680: geplanter Wiederaufbau der WebRTC-Schicht bei lebendem Signaling —
+   *  siehe RENEGOTIATE_DELAYS_MS und scheduleRenegotiate(). */
+  renegotiateTimer?: ReturnType<typeof setTimeout>;
+  renegotiateAttempts: number;
   /** 455: Liveness-Heartbeat auf dem Signaling-Socket. `heartbeatTimer` feuert
    *  periodisch einen Ping, `pongTimer` ist der Watchdog auf die Pong-Antwort,
    *  `pongPending` ist true solange auf eine Antwort gewartet wird. */
@@ -806,6 +821,10 @@ export class P2PManager {
    */
   private killAndReconnect(c: Conn) {
     if (c.destroyed) return;
+    // 680: geplante Renegotiation stoppen — der Rejoin löst drüben peer_joined
+    // und damit den normalen Aufbau aus; die Treppe darf den frischen Boot
+    // (und seine Backoff-Mechanik) nicht überlagern.
+    this.cancelRenegotiate(c, false);
     this.stopHeartbeat(c);
     const old = c.ws;
     if (old) {
@@ -855,6 +874,120 @@ export class P2PManager {
     // Socket baut reconnectConnIfStale oben neu auf; dessen frischer Kanal sendet
     // den Handshake bei onopen ohnehin.
     if (c.channel?.readyState === 'open' && !c.signalSession) void this.sendIdHandshake(c);
+    // 680: Signaling lebt, aber die WebRTC-Schicht liegt flach (DataChannel nach
+    // Netz-Blip zu, peer state disconnected). Der Server sendet bei zwei still
+    // verbundenen Sockets nie wieder peer_joined — ohne diesen Anstoß bliebe der
+    // Room für immer in 'waiting' und jede Nachricht in der Pending-Queue. Ein
+    // Sende-Versuch (Fan-out) stößt den Wiederaufbau hier mit an; bei gesunder
+    // Verbindung oder laufendem Aufbau ist das ein No-Op.
+    if (c.channel?.readyState !== 'open' && c.status !== 'connecting' && !this.renegotiateBuildFresh(c)) {
+      this.scheduleRenegotiate(c);
+    }
+  }
+
+  // ── 680: Wiederaufbau der WebRTC-Schicht bei lebendem Signaling ────────────
+
+  /**
+   * true = dieses Gerät ist die deterministische Re-Offer-Seite des 1:1-Pair-
+   * Rooms (eigene ID ist die ERSTE der sortierten Room-ID `id1:id2`). Beim
+   * Wiederaufbau nach einem Abbruch offeriert genau EINE Seite; die andere
+   * bittet per `reoffer`-Stups über das Signaling um einen frischen Offer.
+   * So kollidieren nie zwei gleichzeitige Offers (Glare).
+   */
+  private isPairInitiator(roomId: string): boolean {
+    const parts = roomId.split(':');
+    if (parts.length !== 2) return false;
+    let me: string | undefined;
+    try { me = loadIdentity()?.deviceId; } catch { me = undefined; }
+    return !!me && parts[0] === me;
+  }
+
+  /** Geplanten Wiederaufbau stoppen. resetAttempts bei Erfolg ('connected' /
+   *  Kanal offen) und bei peer_left (Gegenseite weg → peer_joined übernimmt). */
+  private cancelRenegotiate(c: Conn, resetAttempts: boolean) {
+    if (c.renegotiateTimer) { clearTimeout(c.renegotiateTimer); c.renegotiateTimer = undefined; }
+    if (resetAttempts) c.renegotiateAttempts = 0;
+  }
+
+  /**
+   * true = ein frischer eigener Verbindungsaufbau läuft gerade (Handshake oder
+   * pc steht schon, nur der Kanal ist noch nicht offen — auf Relay-Pfaden kann
+   * das >1 s dauern). Den darf die Renegotiation nicht zertreten. Nach 20 s
+   * ohne offenen Kanal gilt der Aufbau als hängend und darf ersetzt werden
+   * (ein Offer in einen leeren Room bleibt z.B. für immer in 'new' — dort
+   * feuert nie ein 'failed').
+   */
+  private renegotiateBuildFresh(c: Conn): boolean {
+    const fresh = c.handshakeAt !== undefined && performance.now() - c.handshakeAt < 20_000;
+    if (!fresh) return false;
+    // Ein schon wieder GESCHLOSSENER Kanal ist kein laufender Aufbau — die
+    // Schicht ist tot (z.B. Abbruch kurz nach dem Verbinden), sofort heilen.
+    if (c.channel && (c.channel.readyState === 'closed' || c.channel.readyState === 'closing')) return false;
+    if (c.status === 'handshake') return true;
+    const st = c.pc?.connectionState;
+    return st === 'new' || st === 'connecting' || st === 'connected';
+  }
+
+  /**
+   * Frischen WebRTC-Handshake anstoßen, obwohl das Signaling lebt (der Fall,
+   * den peer_joined/offer nicht abdecken — beide Sockets blieben im Room).
+   * Gestaffelt über RENEGOTIATE_DELAYS_MS; idempotent (läuft schon ein Timer,
+   * passiert nichts). Nur für echte 1:1-Pair-Rooms `id1:id2` mit eigener ID —
+   * nur dort ist die Re-Offer-Rolle deterministisch ableitbar (gemappte
+   * Sonder-Rooms aus roomPeerMap bleiben außen vor). Die Re-Offer-Seite sendet
+   * selbst einen frischen Offer; die andere Seite schickt einen inhaltslosen
+   * `reoffer`-Stups, den der Server blind an die Gegenseite durchreicht
+   * (Eiserne Regel: reine Vermittlung, kein Inhalt, kein Speicher).
+   */
+  private scheduleRenegotiate(c: Conn) {
+    if (c.destroyed || c.renegotiateTimer) return;
+    const parts = c.roomId.split(':');
+    if (parts.length !== 2) return;
+    let me: string | undefined;
+    try { me = loadIdentity()?.deviceId; } catch { me = undefined; }
+    if (!me || (parts[0] !== me && parts[1] !== me)) return;
+    const delay = RENEGOTIATE_DELAYS_MS[Math.min(c.renegotiateAttempts, RENEGOTIATE_DELAYS_MS.length - 1)];
+    c.renegotiateTimer = setTimeout(() => {
+      c.renegotiateTimer = undefined;
+      if (c.destroyed) return;
+      if (c.channel?.readyState === 'open') { c.renegotiateAttempts = 0; return; }
+      // Einen frisch laufenden Aufbau nicht zertreten — später erneut prüfen.
+      if (this.renegotiateBuildFresh(c)) { this.scheduleRenegotiate(c); return; }
+      // Toter Signaling-Socket: NICHT eingreifen — die Signaling-Schicht heilt
+      // sich selbst (Backoff-Treppe/Heartbeat, deren Anti-Sturm-Verhalten hier
+      // nicht übersteuert werden darf); nach dem Rejoin löst peer_joined drüben
+      // den frischen Offer aus.
+      if (c.ws?.readyState !== WebSocket.OPEN) return;
+      c.renegotiateAttempts++;
+      if (this.isPairInitiator(c.roomId)) {
+        logDiag('connection', 'renegotiate (re-offer)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}`);
+        void this.startWebRTC(c, true);
+      } else {
+        logDiag('connection', 'renegotiate (reoffer-request)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}`);
+        try { c.ws.send(JSON.stringify({ type: 'reoffer' })); } catch { /* nächste Stufe versucht es erneut */ }
+      }
+      if (c.renegotiateAttempts < RENEGOTIATE_DELAYS_MS.length) this.scheduleRenegotiate(c);
+      else this.armRenegotiateCleanup(c);
+    }, delay);
+  }
+
+  /**
+   * Nach der letzten Treppen-Stufe ohne Erfolg den hängengebliebenen eigenen
+   * Aufbau aufräumen. Wichtig für Offers in einen leeren Room (Gegenseite
+   * offline): die pc bleibt dort für immer in 'new' — 'failed' feuert nie,
+   * der Status bliebe dauerhaft 'handshake' und die TURN-Allokation offen,
+   * und kein späterer Sende-Anstoß käme mehr durch den Frische-Guard. Der
+   * Watchdog setzt den Room zurück auf 'waiting'; peer_joined (Gegenseite
+   * kommt wieder) oder der nächste Sende-Versuch greifen dann normal.
+   */
+  private armRenegotiateCleanup(c: Conn) {
+    if (c.destroyed || c.renegotiateTimer) return;
+    c.renegotiateTimer = setTimeout(() => {
+      c.renegotiateTimer = undefined;
+      if (c.destroyed || c.channel?.readyState === 'open') return;
+      this.teardownPeer(c);
+      this.setStatus(c, 'waiting');
+    }, 25_000);
   }
 
   // ── Callbacks registrieren ─────────────────────────────────────────────────
@@ -1816,6 +1949,7 @@ export class P2PManager {
       identityPayload: this.globalIdentityPayload,
       destroyed: false,
       reconnectAttempts: 0,
+      renegotiateAttempts: 0,
     };
     this.conns.set(roomId, conn);
     this.boot(conn);
@@ -1827,6 +1961,7 @@ export class P2PManager {
     if (!c) return;
     c.destroyed = true;
     clearTimeout(c.reconnectTimer);
+    this.cancelRenegotiate(c, true); // 680
     this.stopHeartbeat(c); // 455
     c.channel?.close();
     c.pc?.close();
@@ -1902,11 +2037,29 @@ export class P2PManager {
         if (msg.type === 'joined') { c.reconnectAttempts = 0; return; }
 
         if (msg.type === 'peer_joined') {
+          this.cancelRenegotiate(c, false); // 680: frischer Peer → normaler Aufbau
           await this.startWebRTC(c, true);
         }
 
         if (msg.type === 'offer') {
+          this.cancelRenegotiate(c, false); // 680: Gegenseite baut schon auf
           await this.startWebRTC(c, false, msg);
+        }
+
+        // 680: Die Gegenseite meldet eine tote WebRTC-Schicht bei lebendem
+        // Signaling und bittet um einen frischen Offer. Nur die deterministische
+        // Re-Offer-Seite reagiert (Glare-Schutz); ihr Offer räumt einen lokal
+        // evtl. noch „gesund" wirkenden Zombie-Kanal mit ab (startWebRTC →
+        // teardown). Ein frischer eigener Aufbau (< 20 s) wird nicht zertreten —
+        // das begrenzt zugleich reoffer-Spam der Gegenseite; deren Treppe fragt
+        // nach dem Fenster ohnehin erneut.
+        if (msg.type === 'reoffer') {
+          if (!this.isPairInitiator(c.roomId)) return;
+          if (this.renegotiateBuildFresh(c)) return;
+          this.cancelRenegotiate(c, false);
+          logDiag('connection', 'renegotiate (reoffer received)', `room=${diagShortId(c.roomId)}`);
+          await this.startWebRTC(c, true);
+          return;
         }
 
         if (msg.type === 'answer' && c.pc) {
@@ -1938,6 +2091,9 @@ export class P2PManager {
         if (msg.type === 'peer_left') {
           this.teardownPeer(c);
           this.setStatus(c, 'waiting');
+          // 680: Gegenseite hat den Room verlassen — kein Wiederaufbau ins Leere;
+          // ihr nächster Join löst peer_joined und damit den normalen Aufbau aus.
+          this.cancelRenegotiate(c, true);
         }
 
         // 538/550y: versiegelter id-Handshake über den Notweg-Relay. Greift, wenn
@@ -1981,6 +2137,7 @@ export class P2PManager {
       ws.onclose = () => {
         if (c.destroyed) return;
         logDiag('connection', 'signaling close', `room=${diagShortId(c.roomId)} reconnect#${c.reconnectAttempts + 1}`); // 564b
+        this.cancelRenegotiate(c, false); // 680: Signaling-Schicht übernimmt (Backoff → Rejoin → peer_joined)
         this.stopHeartbeat(c); // 455
         this.teardownPeer(c);
         this.setStatus(c, 'disconnected');
@@ -2106,11 +2263,16 @@ export class P2PManager {
       if (s === 'connected') {
         if (c.handshakeAt) console.debug(`[P2P] connected — ICE/Handshake ${Math.round(performance.now() - c.handshakeAt)}ms (${c.roomId})`);
         c.reconnectAttempts = 0;
+        this.cancelRenegotiate(c, true); // 680: Schicht steht wieder
         this.setStatus(c, 'connected');
       }
       if (s === 'disconnected' || s === 'failed') {
         this.teardownPeer(c);
         this.setStatus(c, 'waiting');
+        // 680: Beide Signaling-Sockets können still im Room weiterleben — dann
+        // kommt NIE wieder ein peer_joined und der Room bliebe für immer in
+        // 'waiting' (Nachrichten stauen sich beidseitig lokal). Selbst anstoßen.
+        this.scheduleRenegotiate(c);
       }
     };
 
@@ -2333,14 +2495,21 @@ export class P2PManager {
 
     ch.onopen = () => {
       logDiag('connection', 'data channel open', `room=${diagShortId(c.roomId)}`); // 564b
-      if (!c.destroyed) { c.reconnectAttempts = 0; this.setStatus(c, 'connected'); }
+      if (!c.destroyed) { c.reconnectAttempts = 0; this.cancelRenegotiate(c, true); this.setStatus(c, 'connected'); }
       // Identitäts-Handshake → gegenseitiger Kontakt-Austausch
       void this.sendIdHandshake(c);
     };
 
     ch.onclose = () => {
       logDiag('connection', 'data channel close', `room=${diagShortId(c.roomId)}`); // 564b
-      if (!c.destroyed && c.status === 'connected') this.setStatus(c, 'waiting');
+      // 680: Nur wenn der Kanal aus dem Stand 'connected' wegbricht (nicht bei
+      // eigenem teardown — da ist der Status schon 'waiting'/'handshake'), den
+      // Wiederaufbau anstoßen; sonst bliebe der Room bei lebendem Signaling
+      // dauerhaft ohne Kanal.
+      if (!c.destroyed && c.status === 'connected') {
+        this.setStatus(c, 'waiting');
+        this.scheduleRenegotiate(c);
+      }
     };
 
     ch.onmessage = async ({ data }) => {

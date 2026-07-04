@@ -62,9 +62,12 @@ export async function fanOutText(
   let delivered = false;
   const pendingDeviceIds: string[] = [];
   for (const t of targets) {
-    // Zusatz-Geräte: Leitung hochziehen, falls noch keine steht. Das bekannte Gerät
-    // ist die offene Chat-Room und ohnehin verbunden — nicht anfassen.
-    if (!t.isKnown) manager.ensureFreshConnection(t.roomId);
+    // JEDE Ziel-Leitung anstoßen — auch die des bekannten Geräts. „Ohnehin
+    // verbunden" galt nicht mehr, sobald die WebRTC-Schicht nach einem Netz-Blip
+    // weg war (Room hing dauerhaft in 'waiting', Nachricht nur noch in der
+    // Queue). ensureFreshConnection ist idempotent: gesunde Leitung = nur ein
+    // Liveness-Ping, tote Schicht = Wiederaufbau (Re-Offer/reoffer-Stups).
+    manager.ensureFreshConnection(t.roomId);
     const ok = await manager.send(t.roomId, text, msgId);
     if (ok) {
       delivered = true;
@@ -98,7 +101,8 @@ export async function fanOutFile(
   let delivered = false;
   const pendingDeviceIds: string[] = [];
   for (const t of targets) {
-    if (!t.isKnown) manager.ensureFreshConnection(t.roomId);
+    // Wie bei fanOutText: auch die Leitung des bekannten Geräts anstoßen.
+    manager.ensureFreshConnection(t.roomId);
     const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);
     if (ok) {
       delivered = true;
