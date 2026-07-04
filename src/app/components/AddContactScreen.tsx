@@ -663,7 +663,7 @@ export function AddContactScreen({
     setOpenSection((cur) => (cur === section ? null : section));
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-gray-900 text-white font-sans">
+    <div className="fixed inset-0 z-40 flex flex-col bg-gray-900 text-white font-sans safe-edges">
       <AppHeader
         title={t('addContact.title')}
         onBack={onClose}
