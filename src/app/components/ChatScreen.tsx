@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag } from "lucide-react";
+import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -1961,7 +1961,11 @@ export default function ChatScreen({
           <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-yellow-400 rounded-2xl" : ""}`}>
             <ContextMenu.Root>
               <ContextMenu.Trigger asChild>
-                <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden ${msg.sender === "me" ? "bg-blue-600 text-white rounded-se-none" : "bg-gray-800 text-gray-100 rounded-ss-none border border-gray-700"}`}>
+                {/* pointer-coarse: Long-Press öffnet das Aktionsmenü — die native
+                    Android-Textauswahl (Griffe + System-Toolbar + Scroll-Sprung)
+                    würde gleichzeitig losgehen und kollidieren. Kopieren geht auf
+                    Touch über den Menü-Eintrag; am Desktop bleibt Text markierbar. */}
+                <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${msg.sender === "me" ? "bg-blue-600 text-white rounded-se-none" : "bg-gray-800 text-gray-100 rounded-ss-none border border-gray-700"}`}>
                   {/* 1188: Sender-Label über them-Bubbles im Gruppen-Chat. */}
                   {isGroup && msg.sender === 'them' && msg.senderLabel && (
                     <p className="text-[11px] font-semibold text-blue-300 mb-1 truncate">
@@ -2026,8 +2030,18 @@ export default function ChatScreen({
                 </div>
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
-                <ContextMenu.Content className="min-w-[180px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 z-50 animate-in fade-in zoom-in-95 duration-200">
+                <ContextMenu.Content collisionPadding={12} className="min-w-[180px] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 z-50 animate-in fade-in zoom-in-95 duration-200">
                   <ContextMenu.Item onSelect={() => handleReply(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Reply size={16} /><span>Antworten</span></ContextMenu.Item>
+                  {msg.type !== 'image' && !isVoiceMessage(msg) && !!msg.text && (
+                    <ContextMenu.Item
+                      onSelect={() => {
+                        navigator.clipboard?.writeText(msg.text)
+                          .then(() => showToast?.('Nachricht kopiert', 'info'))
+                          .catch(() => showToast?.('Kopieren nicht möglich', 'warning'));
+                      }}
+                      className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"
+                    ><Copy size={16} /><span>Kopieren</span></ContextMenu.Item>
+                  )}
                   {msg.sender === "me" && (
                     <ContextMenu.Item onSelect={() => handleEdit(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Pencil size={16} /><span>Bearbeiten</span></ContextMenu.Item>
                   )}
@@ -2035,18 +2049,12 @@ export default function ChatScreen({
                   {msg.sender !== "me" && (
                     <ContextMenu.Item onSelect={() => openReportMessage(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-amber-400 rounded-lg hover:bg-amber-500/10 data-[highlighted]:bg-amber-500/10 outline-none cursor-pointer"><Flag size={16} /><span>{t('chat.report.reportMessage')}</span></ContextMenu.Item>
                   )}
-                  <ContextMenu.Sub>
-                    <ContextMenu.SubTrigger className="flex items-center justify-between gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer data-[state=open]:bg-red-500/10">
-                      <div className="flex items-center gap-2"><Trash2 size={16} /><span>Löschen</span></div>
-                      <span className="ms-auto text-xs opacity-50">▶</span>
-                    </ContextMenu.SubTrigger>
-                    <ContextMenu.Portal>
-                      <ContextMenu.SubContent className="min-w-[160px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 animate-in fade-in zoom-in-95 duration-200 ms-1" sideOffset={2} alignOffset={-5}>
-                        <ContextMenu.Item onSelect={() => handleDeleteMessage(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><span>Für mich löschen</span></ContextMenu.Item>
-                        <ContextMenu.Item onSelect={() => handleDeleteForBoth(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><span>Für beide löschen</span></ContextMenu.Item>
-                      </ContextMenu.SubContent>
-                    </ContextMenu.Portal>
-                  </ContextMenu.Sub>
+                  {/* Löschen flach statt seitlichem Untermenü — Flyouts werden auf
+                      schmalen Handy-Schirmen am Rand abgeschnitten (gleiche Regel
+                      wie bei den Kopf-Menüs im AppHeader). */}
+                  <ContextMenu.Separator className="h-px bg-gray-700 my-1" />
+                  <ContextMenu.Item onSelect={() => handleDeleteMessage(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Für mich löschen</span></ContextMenu.Item>
+                  <ContextMenu.Item onSelect={() => handleDeleteForBoth(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Für beide löschen</span></ContextMenu.Item>
                 </ContextMenu.Content>
               </ContextMenu.Portal>
             </ContextMenu.Root>
