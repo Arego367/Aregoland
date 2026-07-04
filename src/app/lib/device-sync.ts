@@ -32,7 +32,7 @@
  * (es reist nur über die E2E-Geräte-Kopplung).
  */
 
-import { loadIdentity, getEudiHash, getSigningKey, listLinkedDevices, type UserIdentity } from "@/app/auth/identity";
+import { loadIdentity, getEudiHash, getSigningKey, listOwnClusterDevices, type UserIdentity } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { sendSyncWakeup } from "@/app/lib/signal/push-wakeup";
 import { recordContact } from "@/app/auth/security-lock";
@@ -771,12 +771,18 @@ class DeviceSyncManager {
    * Fall — die Geräte trafen sich nie gleichzeitig). GETRENNTE Geräte
    * (`isSeparated`, eigener Profil-Cluster) werden übersprungen — sie syncen
    * bewusst nicht mit. Best-effort; ohne Netz greift weiter das P2P-Lernen.
+   *
+   * Cluster-relativ (683a): Peers = Geräte des EIGENEN Profil-Clusters
+   * (listOwnClusterDevices) — ein abgespaltenes Profil wählt so nie die
+   * Haupt-Cluster-Geräte an (kein nutzloser Weckruf-/Signaling-Verkehr) und
+   * dampft dabei alte Haupt-Cluster-Einträge aus der Zeit vor der Abspaltung
+   * aus knownDevices ein.
    */
   private async seedKnownDevices(): Promise<void> {
     this.lastSeedAt = Date.now();
     try {
-      const linked = await listLinkedDevices();
-      // 634a: knownDevices auf die AKTUELL verknüpften (nicht-abgespaltenen) Geräte
+      const linked = await listOwnClusterDevices();
+      // 634a: knownDevices auf die AKTUELL verknüpften Cluster-Geräte
       // eindampfen — sonst sammeln sich über Monate Test-/Alt-Geräte an (rememberDevice
       // entfernt nie, die localStorage-Liste wuchs unbegrenzt). Jeder wakeOwnDevices-
       // Schub fächerte dann auf ein Dutzend TOTE Ziele auf und sprengte das Server-
@@ -785,7 +791,7 @@ class DeviceSyncManager {
       // Aras' „ich musste die Verbindung manuell wiederherstellen"). Nur eindampfen, wenn
       // die Registry erreichbar war (linked nicht leer) — sonst nichts wegwerfen.
       if (linked.length) {
-        const allowed = new Set(linked.filter((d) => !d.isSeparated).map((d) => d.deviceId));
+        const allowed = new Set(linked.map((d) => d.deviceId));
         const self = this.ownDeviceId;
         let changed = false;
         for (const id of [...this.knownDevices]) {

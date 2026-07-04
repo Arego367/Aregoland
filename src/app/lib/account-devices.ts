@@ -24,7 +24,7 @@
  */
 
 import { getDeviceSync, type DeviceSyncEvent, type AccountDevice } from "@/app/lib/device-sync";
-import { loadIdentity, listLinkedDevices } from "@/app/auth/identity";
+import { loadIdentity, listOwnClusterDevices } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 
 export type { AccountDevice };
@@ -150,9 +150,11 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
 /** Verwirft Listen-Einträge, die unter dem EUDI-Hash nicht mehr verknüpft sind. */
 async function pruneUnlinked(): Promise<void> {
   let linked;
-  try { linked = await listLinkedDevices(); } catch { return; }
+  // Cluster-relativ (683a): nur der eigene Profil-Cluster zählt — ein
+  // abgespaltenes Profil behält nicht die Haupt-Cluster-Geräte in der Liste.
+  try { linked = await listOwnClusterDevices(); } catch { return; }
   if (!linked.length) return; // Server nicht erreichbar → nichts wegwerfen
-  const allowed = new Set(linked.filter((d) => !d.isSeparated).map((d) => d.deviceId));
+  const allowed = new Set(linked.map((d) => d.deviceId));
   const self = loadIdentity()?.deviceId;
   if (self) allowed.add(self); // sich selbst nie verwerfen
   const map = loadRoster();

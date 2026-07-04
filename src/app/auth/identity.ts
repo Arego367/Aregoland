@@ -1087,6 +1087,36 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
   }
 }
 
+/**
+ * Geräte desselben Profil-Clusters wie das EIGENE Gerät (cluster-relativ).
+ *
+ * `isSeparated` ist ein absolutes Flag — welcher Cluster „meiner" ist, entscheidet
+ * der eigene Eintrag in der Liste:
+ *  - Eigenes Gerät nicht abgespalten → Cluster = alle nicht-abgespaltenen Geräte
+ *    (Haupt-Cluster, bisheriges Verhalten).
+ *  - Eigenes Gerät abgespalten → Cluster = nur das eigene Gerät. Der Server
+ *    gruppiert abgespaltene Geräte nicht (jede is_separated-Zeile ist ein
+ *    eigenständiges Profil), Geschwister sind daher nicht identifizierbar —
+ *    und mehr-gerätige abgespaltene Profile sind serverseitig nicht abbildbar.
+ *
+ * Für Peer-Wahl (Geräte-Abgleich, Nest-Byte-Transport) statt eines rohen
+ * `!isSeparated`-Filters nutzen: der ist aus Sicht eines abgespaltenen Profils
+ * invertiert (wählt die Haupt-Cluster-Geräte an und weckt sie nutzlos).
+ * Leere Liste = Registry nicht erreichbar (wie bei `listLinkedDevices`).
+ *
+ * Fehlt der EIGENE Eintrag in der Liste (Registry-Inkonsistenz, sollte nicht
+ * vorkommen), greift bewusst der Haupt-Cluster-Fallback — degradiert auf das
+ * alte Verhalten statt gar keine Peers zu liefern. Kein Gegen-Check über die
+ * lokalen Profil-Metadaten (profiles.ts), das ergäbe einen Import-Zyklus.
+ */
+export async function listOwnClusterDevices(): Promise<LinkedDevice[]> {
+  const linked = await listLinkedDevices();
+  const self = loadIdentity()?.deviceId;
+  const own = self ? linked.find(d => d.deviceId === self) : undefined;
+  if (own?.isSeparated) return [own];
+  return linked.filter(d => !d.isSeparated);
+}
+
 export async function setPrimaryDevice(targetDeviceId: string): Promise<LinkedDevice[]> {
   const eudi = getEudiHash();
   const identity = loadIdentity();

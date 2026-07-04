@@ -30,7 +30,7 @@
  * Im Browser bleibt der Transport schlafend.
  */
 
-import { getEudiHash, loadIdentity, listLinkedDevices } from "@/app/auth/identity";
+import { getEudiHash, loadIdentity, listOwnClusterDevices } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
@@ -207,8 +207,10 @@ class NestByteTransport {
   private async seedPeers(): Promise<void> {
     if (this.stopped || !this.mesh) return;
     try {
-      const linked = await listLinkedDevices();
-      const peers = linked.filter((d) => !d.isSeparated).map((d) => d.deviceId);
+      // Cluster-relativ (683a): nur Geräte des eigenen Profil-Clusters — ein
+      // abgespaltenes Profil wählt nicht die Paar-Räume des Haupt-Clusters an.
+      const linked = await listOwnClusterDevices();
+      const peers = linked.map((d) => d.deviceId);
       await this.mesh.setPeers(peers);
     } catch { /* best-effort — ohne Netz greift das nächste Intervall */ }
   }

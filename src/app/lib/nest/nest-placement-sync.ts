@@ -19,7 +19,7 @@
  */
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
-import { loadIdentity, listLinkedDevices } from "@/app/auth/identity";
+import { loadIdentity, listOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import {
   type NestArea,
@@ -189,13 +189,14 @@ function mergeRecord(record: NestDevicePlacement): boolean {
 /** Verwirft Wahl-Einträge von Geräten, die nicht mehr verknüpft sind. */
 async function pruneUnlinked(): Promise<void> {
   let linked;
+  // Cluster-relativ (683a): nur der eigene Profil-Cluster zählt.
   try {
-    linked = await listLinkedDevices();
+    linked = await listOwnClusterDevices();
   } catch {
     return;
   }
   if (!linked.length) return; // Server nicht erreichbar → nichts wegwerfen
-  const allowed = new Set(linked.filter((d) => !d.isSeparated).map((d) => d.deviceId));
+  const allowed = new Set(linked.map((d) => d.deviceId));
   const self = ownDeviceId();
   if (self) allowed.add(self);
   const map = loadMap();
