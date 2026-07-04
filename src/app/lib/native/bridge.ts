@@ -411,6 +411,19 @@ export function nativeOpenFullScreenIntentSettings(): void {
 // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────
 
 /**
+ * Quelle eines laufenden Anrufs aus WebView-Sicht: der 1:1-Anruf (ChatScreen,
+ * Default) und der Haus-Gruppen-Anruf (SpacesScreen). Der native
+ * Anruf-Vordergrunddienst ist EIN prozessweiter Dienst für beide — `notify_call_ended`
+ * darf erst rausgehen, wenn KEINE Quelle mehr einen Anruf hält, sonst stöppelt
+ * das Ende des einen Anrufs dem parallel laufenden anderen Mikrofon/Kamera ab
+ * (Android entzieht sie ohne laufenden Dienst beim Minimieren).
+ */
+export type NativeCallSource = 'p2p' | 'space';
+
+/** Quellen mit aktuell laufendem Anruf (nur auf der nativen Hülle gepflegt). */
+const activeNativeCallSources = new Set<NativeCallSource>();
+
+/**
  * Meldet der nativen Hülle, dass der Anruf-Screen der WebView jetzt sichtbar ist.
  * Bei einem über dem Sperrbildschirm angenommenen Anruf entfernt die Hülle damit
  * ihre „Verbindung wird aufgebaut"-Abdeckung — Ton/Bild werden über dem
@@ -422,19 +435,29 @@ export function nativeOpenFullScreenIntentSettings(): void {
  * Android der App beim Minimieren die Kamera und der Video-Anruf bricht ab.
  * Mehrfachaufruf ist gewollt idempotent (die native Seite wertet einen mic-only
  * laufenden Dienst auf, stuft aber nie herab).
+ *
+ * `source` registriert, WER den Anruf hält (1:1 vs. Haus-Anruf) — Gegenstück in
+ * `nativeNotifyCallEnded`.
  */
-export function nativeNotifyCallScreenVisible(video = false): void {
+export function nativeNotifyCallScreenVisible(video = false, source: NativeCallSource = 'p2p'): void {
   if (!hasTauriAndroidShell()) return;
+  activeNativeCallSources.add(source);
   void invokeNativePlugin<void>('notify_call_screen_visible', { video }).catch(() => {});
 }
 
 /**
- * Meldet der nativen Hülle, dass der Anruf beendet ist. Wurde der Anruf über dem
- * Sperrbildschirm angenommen, sperrt die Hülle das Gerät wieder (Sperrbildschirm
- * erscheint, restliche App bleibt geschützt). No-Op im Browser.
+ * Meldet der nativen Hülle, dass der Anruf der angegebenen Quelle beendet ist.
+ * Der native `notify_call_ended` (Vordergrunddienst stoppen + ggf. nach einem
+ * Sperrbildschirm-Anruf wieder sperren) geht erst raus, wenn KEINE Quelle mehr
+ * einen Anruf hält — läuft z.B. parallel zum beendeten Haus-Anruf noch ein
+ * 1:1-Anruf, behält der den Dienst (und damit Mikrofon/Kamera im Hintergrund);
+ * das Sperren nach einem Sperrbildschirm-Anruf verschiebt sich dann bis zum Ende
+ * des letzten Anrufs. No-Op im Browser.
  */
-export function nativeNotifyCallEnded(): void {
+export function nativeNotifyCallEnded(source: NativeCallSource = 'p2p'): void {
   if (!hasTauriAndroidShell()) return;
+  activeNativeCallSources.delete(source);
+  if (activeNativeCallSources.size > 0) return;
   void invokeNativePlugin<void>('notify_call_ended').catch(() => {});
 }
 

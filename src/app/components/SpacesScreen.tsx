@@ -70,6 +70,7 @@ import AddParticipantSheet from "./AddParticipantSheet";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { DownloadPanel } from "./DownloadPanel";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallE2EE, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
+import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
 import { canAccessRoom, getRoomEffectiveMembers } from "@/app/lib/room-membership";
 import { type OrgVisibility, DEFAULT_ORG_VISIBILITY, effectiveOrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
@@ -1346,6 +1347,33 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     spaceCallManagerRef.current = mgr;
     return () => { mgr.destroy(); spaceCallManagerRef.current = null; };
   }, []);
+
+  // Anruf-Vordergrunddienst für den Haus-Anruf — dieselbe Mechanik wie im
+  // 1:1-Anruf (ChatScreen): Ohne laufenden Vordergrunddienst mit Mikrofon-/
+  // Kamera-Typ entzieht Android der App beim Minimieren Mikrofon und Kamera und
+  // der Gruppen-Anruf bricht ab. Quelle 'space', damit ein parallel laufender
+  // 1:1-Anruf den Dienst behält, wenn der Haus-Anruf zuerst endet (und
+  // umgekehrt). Der Effekt-Cleanup deckt auch den Unmount mitten im Anruf ab
+  // (mgr.destroy() → leave() rendert keinen State mehr). Bewusst NUR der
+  // idle/nicht-idle-Wechsel als Abhängigkeit: der Medien-Typ steht beim Beitritt
+  // fest, und ein Re-Run würde den Dienst kurz stoppen (ended + visible).
+  const inSpaceCall = spaceCallState !== "idle";
+  useEffect(() => {
+    if (!inSpaceCall) return;
+    nativeNotifyCallScreenVisible(spaceCallMediaType === "video", "space");
+    return () => nativeNotifyCallEnded("space");
+  }, [inSpaceCall]);
+
+  // Kamera-FGS-Typ nachreichen, sobald der lokale VIDEO-Stream steht (wie im
+  // 1:1-Anruf): Beim allerersten Video-Beitritt kommt die Kamera-Erlaubnis erst
+  // mit dem getUserMedia-Dialog — der Vordergrunddienst startete davor
+  // zwangsläufig mic-only. Die native Seite wertet den laufenden Dienst dann
+  // auf; ist der Kamera-Typ schon gesetzt, ist der Aufruf ein No-Op.
+  useEffect(() => {
+    if (spaceCallState !== "idle" && spaceCallMediaType === "video" && spaceCallLocalStream?.getVideoTracks().length) {
+      nativeNotifyCallScreenVisible(true, "space");
+    }
+  }, [spaceCallState, spaceCallMediaType, spaceCallLocalStream]);
 
   // 1217c: Haus-Knoten — fetcht beim Öffnen der „nodes"-Sektion, refresht bei
   // WS-Events vom Server, pollt alle 30 s während die Sektion offen ist
