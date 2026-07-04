@@ -142,7 +142,7 @@ function formatCallDuration(totalSeconds: number): string {
 
 // ── Audio-Player für Sprachnachrichten ───────────────────────────────────────
 
-function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
+function AudioMessage({ src, isMine, timestamp }: { src: string; isMine: boolean; timestamp?: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -235,8 +235,11 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
 
   if (!blobUrl) return null;
 
+  // Eine schlanke Zeile: Knopf, Regler und Zeiten nebeneinander — die Blase ist
+  // damit nur so hoch wie der Abspiel-Knopf. Der Regler streckt sich unsichtbar
+  // auf die volle Zeilen-Höhe (Touch-Ziel), sichtbar bleibt nur die dünne Spur.
   return (
-    <div className="flex items-center gap-2.5 min-w-[180px] py-1">
+    <div className="flex items-center gap-2.5 min-w-[200px]">
       <audio
         ref={audioRef}
         src={blobUrl}
@@ -247,23 +250,26 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
       <button onClick={toggle} aria-label={playing ? 'Pause' : 'Abspielen'} className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isMine ? 'bg-blue-500/30 text-white' : 'bg-gray-600/50 text-gray-200'}`}>
         {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ms-0.5" aria-hidden="true" />}
       </button>
-      <div className="flex-1 flex flex-col gap-1">
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label="Wiedergabeposition"
-          aria-valuemin={0}
-          aria-valuemax={Math.round(duration)}
-          aria-valuenow={Math.round(progress * duration)}
-          aria-valuetext={`${fmt(progress * duration)} von ${fmt(duration)}`}
-          onClick={seek}
-          onKeyDown={onSliderKeyDown}
-          className="relative h-1.5 rounded-full bg-white/15 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
-        >
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="Wiedergabeposition"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration)}
+        aria-valuenow={Math.round(progress * duration)}
+        aria-valuetext={`${fmt(progress * duration)} von ${fmt(duration)}`}
+        onClick={seek}
+        onKeyDown={onSliderKeyDown}
+        className="relative flex-1 self-stretch flex items-center cursor-pointer outline-none rounded-full focus-visible:ring-2 focus-visible:ring-blue-500"
+      >
+        <div className="relative h-1.5 w-full rounded-full bg-white/15">
           <div className="absolute inset-y-0 start-0 rounded-full bg-white/60 transition-[width]" style={{ width: `${progress * 100}%` }} />
         </div>
-        <span className="text-[10px] opacity-60">{playing ? fmt(audioRef.current?.currentTime ?? 0) : fmt(duration)}</span>
       </div>
+      <span className={`text-[10px] shrink-0 tabular-nums ${isMine ? 'text-blue-200' : 'text-gray-400'}`}>
+        {playing ? fmt(audioRef.current?.currentTime ?? 0) : fmt(duration)}
+        {timestamp ? ` · ${timestamp}` : ''}
+      </span>
     </div>
   );
 }
@@ -1983,6 +1989,7 @@ export default function ChatScreen({
                     <AudioMessage
                       src={msg.fileData}
                       isMine={msg.sender === 'me'}
+                      timestamp={msg.timestamp}
                     />
                   )}
                   {msg.type === 'file' && !isVoiceMessage(msg) && msg.fileData && (
@@ -2006,12 +2013,16 @@ export default function ChatScreen({
                         : linkifyText(msg.text)}
                     </p>
                   )}
-                  <div className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
-                    {msg.isEdited && <span className="text-[10px] italic opacity-80 me-1">bearbeitet</span>}
-                    <span className="text-[10px]">{msg.timestamp}</span>
-                    {/* 454az: Keine Zustell-/Lese-Status-Anzeige mehr (kein Häkchen,
-                        kein „zugestellt"/„gelesen") — app-weit entfernt. */}
-                  </div>
+                  {/* Sprachnachricht: Uhrzeit steht inline in der Player-Zeile —
+                      keine zweite Zeile, die Blase bleibt eine Zeile hoch. */}
+                  {!(isVoiceMessage(msg) && msg.fileData) && (
+                    <div className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
+                      {msg.isEdited && <span className="text-[10px] italic opacity-80 me-1">bearbeitet</span>}
+                      <span className="text-[10px]">{msg.timestamp}</span>
+                      {/* 454az: Keine Zustell-/Lese-Status-Anzeige mehr (kein Häkchen,
+                          kein „zugestellt"/„gelesen") — app-weit entfernt. */}
+                    </div>
+                  )}
                 </div>
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
