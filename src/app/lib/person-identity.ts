@@ -15,6 +15,14 @@
  * Geräte derselben Person zusammengeführt, sobald nur EINES seine Liste geteilt hat
  * (robust für „6 Geräte, alle online", Aras 538o).
  *
+ * Veto gegen einseitig kopierte Fremd-Geräte (691, Hebel 2): Hat ein gelistetes Gerät
+ * SELBST schon eine Liste über seinen eigenen authentifizierten Kanal geteilt, gilt
+ * eine fremde Liste, die es beansprucht, nur mit dessen eigener Bestätigung — sonst
+ * könnte ein Kontakt das echte, selbst-zertifizierte Gerät einer fremden Person in
+ * seine Liste kopieren und sich damit app-weit mit ihr zusammenführen. Geräte, die
+ * noch nie selbst gesprochen haben, werden weiter über die einzelne Behauptung
+ * zusammengeführt (538o bleibt).
+ *
  * Kanonische Personen-ID: stabiler Vertreter der Gruppe — das als Hauptgerät
  * markierte Gerät, sonst die lexikografisch kleinste Geräte-ID. Rein aus lokalen
  * Daten abgeleitet, keine Migration, kein Server (EISERNE REGEL: die Geräte-Listen
@@ -68,13 +76,42 @@ export function buildPersonIndex(): PersonIndex {
     if (ra < rb) parent.set(rb, ra); else parent.set(ra, rb);
   };
 
-  for (const roster of getAllContactRosters()) {
-    if (!roster.knownDeviceId) continue;
-    ensure(roster.knownDeviceId);
+  const rosters = getAllContactRosters();
+
+  // 691 (Hebel 2): Ein Gerät, das SELBST schon eine Liste über seinen eigenen
+  // authentifizierten Kanal geteilt hat ("attested" — es steht als knownDeviceId im
+  // Store), ist die maßgebliche Quelle dafür, welche Geschwister-Geräte zu ihm
+  // gehören. Eine FREMDE Liste darf ein solches Gerät nur dann mit sich
+  // zusammenführen, wenn dessen EIGENE Liste die Verbindung bestätigt. So kann ein
+  // Kontakt nicht das (echte, selbst-zertifizierte) Gerät einer fremden Person in
+  // seine Liste kopieren und sich damit app-weit mit ihr zusammenführen — dessen
+  // eigene Liste listet den Kontakt nicht, also greift das Veto. Geräte, die selbst
+  // noch NIE eine Liste geteilt haben (Zweitgeräte, die ich nicht direkt kenne),
+  // werden weiterhin über die einzelne Behauptung des einen Kontakts zusammengeführt
+  // (538o: "sobald nur EINES seine Liste geteilt hat").
+  const listedBy = new Map<string, Set<string>>(); // knownDeviceId → gelistete Geräte-IDs
+  for (const r of rosters) {
+    if (!r.knownDeviceId) continue;
+    const ids = new Set<string>();
+    for (const d of r.devices) if (d?.deviceId) ids.add(d.deviceId);
+    listedBy.set(r.knownDeviceId, ids);
+  }
+  const confirms = (device: string, sibling: string): boolean =>
+    listedBy.get(device)?.has(sibling) === true;
+
+  for (const roster of rosters) {
+    const known = roster.knownDeviceId;
+    if (!known) continue;
+    ensure(known);
     for (const d of roster.devices) {
-      if (!d?.deviceId) continue;
-      union(roster.knownDeviceId, d.deviceId);
-      if (d.isMain === true) mainIds.add(d.deviceId);
+      const dev = d?.deviceId;
+      if (!dev) continue;
+      if (dev === known) { if (d.isMain === true) mainIds.add(dev); continue; }
+      // Fremde Behauptung über ein bereits selbst-sprechendes Gerät nur mit dessen
+      // eigener Bestätigung; sonst (Gerät hat nie gesprochen) einzeln vertrauen.
+      if (listedBy.has(dev) && !confirms(dev, known)) continue;
+      if (d.isMain === true) mainIds.add(dev);
+      union(known, dev);
     }
   }
 

@@ -12,9 +12,10 @@
  * pro Versions-Zeitstempel zwischengespeichert — ein erneutes Teilen beim Verbinden
  * signiert NICHT neu (wichtig für Hardware-Schlüssel, die sonst pro Signatur einen
  * Fingerabdruck-Touch verlangten). Konten, die nur mit Touch signieren könnten,
- * senden bewusst OHNE Signatur: dort tragen der bereits Ende-zu-Ende
- * authentifizierte 1:1-Kanal und die Selbst-Zertifizierung jedes Eintrags die
- * Echtheit (wie beim ungesignten `profile_share`).
+ * senden ohne Geräte-Signatur — sie tragen dann über die Konto-Signatur (635,
+ * Software-Schlüssel, kein Touch). Seit 691 (Hebel 1) wird eine Liste NUR noch
+ * akzeptiert, wenn mindestens eine dieser beiden Signaturen aufgeht; der frühere
+ * unsignierte Fallback ("Kanal-Vertrauen") ist entfallen.
  */
 
 import { loadIdentity, getSigningKey, requiresTouchToSign, getVerwalter } from "@/app/auth/identity";
@@ -92,7 +93,7 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
       signature = await signData(getSigningKey(identity), canonical);
       writeSigCache({ updatedAt, signature });
     } catch {
-      signature = ""; // Signieren fehlgeschlagen → Kanal-Vertrauen trägt
+      signature = ""; // Signieren fehlgeschlagen → Konto-Signatur trägt (falls vorhanden)
     }
   }
 
@@ -100,8 +101,10 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
   // öffentlichen Konto-Schlüssel beilegen. Der Empfänger prüft ihn gegen den beim
   // Kontakt gebundenen Anker (TOFU) — so bleibt die Geräte-Liste vertrauenswürdig,
   // auch wenn das ursprünglich bekannte Gerät tot ist. Software-Schlüssel → kein
-  // Touch, frisch je Versand (kein Cache nötig). Fehlt der Konto-Schlüssel (noch
-  // nicht erzeugt), bleiben beide Felder weg und der 1:1-Kanal trägt wie bisher.
+  // Touch, frisch je Versand (kein Cache nötig). Wichtig seit 691 (Hebel 1): Für
+  // Touch-Konten (keine Geräte-Signatur) ist die Konto-Signatur der EINZIGE
+  // Echtheits-Nachweis — fehlt der Konto-Schlüssel noch (frisch verknüpft, Erst-Sync),
+  // ist die Liste komplett unsigniert und der Empfänger verwirft sie jetzt.
   const accountKeyJwk = getAccountPublicKeyJwk();
   let accountSignature: string | null = null;
   if (accountKeyJwk) accountSignature = await signWithAccountKey(canonical);
@@ -117,25 +120,41 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
 }
 
 /**
- * Prüft eine eingehende `device_roster`-Nachricht und gibt die übernehmbaren Geräte
- * zurück (oder null bei Ablehnung). Trägt die Nachricht eine Signatur, MUSS sie
- * gegen den Public-Key des sendenden Geräts (selbst-zertifiziert in der Liste)
- * aufgehen. Ohne Signatur wird der bereits authentifizierte 1:1-Kanal vertraut; die
- * Echtheit jedes Eintrags prüft danach {@link saveContactRoster} per Selbst-Zert.
+ * Prüft eine eingehende `device_roster`-Nachricht. Sie gilt nur, wenn MINDESTENS EINE
+ * Signatur aufgeht — die Geräte-Signatur (Identitäts-Schlüssel des sendenden Geräts,
+ * selbst-zertifiziert in der Liste) ODER die Konto-Signatur (635, Schicht 2). Der frühere
+ * unsignierte Fallback ("Kanal-Vertrauen") ist entfallen (691, Hebel 1): eine Liste
+ * ohne jede Signatur wird nicht mehr angenommen. Hinweis: geprüft wird gegen den
+ * MITGELIEFERTEN Schlüssel (Selbst-Signatur) — das belegt nur, dass der Absender den
+ * beanspruchten Schlüssel hält, nicht die Echtheit der Gruppierung. Den eigentlichen
+ * Schutz gegen einseitig kopierte Fremd-Geräte trägt Hebel 2 im Personen-Index
+ * ({@link person-identity}); Hebel 1 schließt nur den unsignierten Weg. Touch-Konten,
+ * die ohne Geräte-Signatur senden, tragen über die Konto-Signatur (Software-Schlüssel,
+ * kein Touch — {@link buildMyDeviceRosterMessage}).
  */
 async function verifyIncoming(msg: DeviceRosterMessage): Promise<boolean> {
-  if (!msg.signature) return true; // Kanal-Vertrauen (wie ungesigntes profile_share)
-  const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
-  if (!senderEntry || !senderEntry.publicKeyJwk) return false;
-  try {
-    return await verifyAnyIdentitySignature(
-      senderEntry.publicKeyJwk,
-      msg.signature,
-      canonicalRoster(msg.devices, msg.updatedAt),
-    );
-  } catch {
-    return false;
+  const canonical = canonicalRoster(msg.devices, msg.updatedAt);
+
+  // Geräte-Signatur gegen den selbst-zertifizierten Public-Key des Absenders.
+  if (msg.signature) {
+    const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
+    if (senderEntry?.publicKeyJwk) {
+      try {
+        if (await verifyAnyIdentitySignature(senderEntry.publicKeyJwk, msg.signature, canonical)) {
+          return true;
+        }
+      } catch { /* fällt auf die Konto-Signatur zurück */ }
+    }
   }
+
+  // Konto-Signatur (635, Schicht 2) als gleichwertiger Echtheits-Nachweis.
+  if (msg.accountKeyJwk && msg.accountSignature) {
+    try {
+      return await verifyAnyIdentitySignature(msg.accountKeyJwk, msg.accountSignature, canonical);
+    } catch { /* ungültig → ablehnen */ }
+  }
+
+  return false;
 }
 
 /**
@@ -179,9 +198,9 @@ async function learnAccountKeyFromRoster(
 
 /**
  * Verarbeitet eine eingehende geteilte Geräte-Liste: lernt (TOFU) den Konto-Schlüssel
- * des Kontakts (635), prüft die Geräte-Signatur (falls vorhanden) und speichert die
- * Liste unter der bekannten Geräte-ID des Kontakts. Gibt `true` zurück, wenn
- * gespeichert wurde.
+ * des Kontakts (635), prüft die Signatur ({@link verifyIncoming} — Geräte- ODER
+ * Konto-Signatur muss aufgehen, 691) und speichert die Liste unter der bekannten
+ * Geräte-ID des Kontakts. Gibt `true` zurück, wenn gespeichert wurde.
  */
 export async function handleIncomingDeviceRoster(
   contactDeviceId: string,

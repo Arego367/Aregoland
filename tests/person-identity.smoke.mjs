@@ -94,12 +94,16 @@ console.log("\n── person-identity: Gruppierung ──");
 console.log("\n── person-identity: transitiv über mehrere Listen ──");
 {
   const THIRD = "kkk-tablet";
-  // Liste unter PHONE kennt {PHONE, PC}; Liste unter PC kennt {PC, THIRD}. Über PC
-  // verbunden müssen alle drei eine Person sein.
+  // Liste unter PHONE kennt {PHONE, PC}; Liste unter PC kennt {PHONE, PC, THIRD}. Über
+  // PC verbunden müssen alle drei eine Person sein. Beide sind attestiert (eigene
+  // Liste geteilt) → das 691-Veto verlangt gegenseitiges Listen; genau so liefert die
+  // echte `getAccountRoster()` die VOLLE Konto-Liste (ein Gerät listet alle Geschwister).
+  // THIRD ist NICHT attestiert (nur in PCs Liste) → wird über die Einzel-Behauptung
+  // von PC angeschlossen (538o) und erreicht PHONE transitiv.
   seed({
     [K.rosters]: {
       ...roster(PHONE, [dev(PHONE, true), dev(PC, false)]),
-      ...roster(PC, [dev(PC, false), dev(THIRD, false)]),
+      ...roster(PC, [dev(PHONE, true), dev(PC, false), dev(THIRD, false)]),
     },
   });
   const idx = buildPersonIndex();
