@@ -33,7 +33,7 @@ import {
   sendAccountAnchorAck,
   DEVICE_ADD_ANCHOR_EVENT,
 } from "@/app/lib/device-pairing";
-import { markDeviceNeedsInitialSnapshot } from "@/app/lib/device-sync";
+import { markDeviceNeedsInitialSnapshot, clearSyncDecryptFailure, stopDeviceSync } from "@/app/lib/device-sync";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import QrCodeTile from "../QrCodeTile";
@@ -109,6 +109,15 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
           // Ohne Konto-Geheimnis heilt der Anker nichts (Sender mit alter App).
           if (!accountSecret) throw new Error("relink_no_secret");
           setAccountSecret(accountSecret);
+          // Sync anhalten: der laufende Manager entschlüsselt bis zum Reload
+          // noch mit dem ALTEN Schlüssel — jeder Frame der Gegenseite würde den
+          // eben gelöschten Ausfall-Marker sofort wieder setzen. Der Reload
+          // startet den Sync ohnehin frisch (der Ack unten läuft über die
+          // Pairing-WS, nicht über den Sync-Kanal).
+          stopDeviceSync();
+          // Alte Ausfall-Beweislage ist mit dem frischen Geheimnis wertlos —
+          // Warnung weg; hält der Ausfall an, läuft die Erkennung neu auf.
+          clearSyncDecryptFailure();
           // Voller Aufhol-Abgleich nach dem Neustart: während der Ausfall-Zeit
           // gingen Änderungen verloren — Erst-Schnappschuss anfordern, bis er
           // ankommt (Merker überlebt den Reload).

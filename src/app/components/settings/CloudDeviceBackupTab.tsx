@@ -27,6 +27,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Smartphone, Trash2, Crown, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
+  AlertTriangle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n/i18n";
@@ -50,6 +51,7 @@ import {
   type CloudDeviceMode,
 } from "@/app/auth/identity";
 import { reportDeviceRevoked } from "@/app/auth/device-revocation";
+import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT } from "@/app/lib/device-sync";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
@@ -115,6 +117,14 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // deviceId, plus die „Zusätzliche Sicherung"-Karte). Referenz: Menschen-Seite.
   const [openSection, setOpenSection] = useState<string | null>(null);
   const toggleSection = (key: string) => setOpenSection((cur) => (cur === key ? null : key));
+  // 662p: erwiesener Abgleich-Ausfall (dieses Gerät kann ein Geschwister-Gerät
+  // nicht mehr entschlüsseln) — Dauer-Warnung oben, Weg: Relink-Karte öffnen.
+  const [syncBroken, setSyncBroken] = useState(() => loadSyncDecryptFailure() !== null);
+  useEffect(() => {
+    const handler = () => setSyncBroken(loadSyncDecryptFailure() !== null);
+    window.addEventListener(DEVICE_SYNC_BROKEN_EVENT, handler);
+    return () => window.removeEventListener(DEVICE_SYNC_BROKEN_EVENT, handler);
+  }, []);
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -321,6 +331,25 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 
           {/* 593a: Auf unbestätigtem Gerät — Hinweis + Weg zur Bestätigung. */}
           <DeviceConfirmBanner />
+
+          {/* 662p: Abgleich-Ausfall — die Geräte treffen sich, können sich aber
+              nicht mehr entschlüsseln (Konto-Geheimnis passt nicht). Dauer-
+              Warnung mit direktem Weg zur Karte „Dieses Gerät neu koppeln". */}
+          {syncBroken && (
+            <div role="alert">
+              <StatusCard
+                tone="danger"
+                icon={<AlertTriangle size={20} aria-hidden="true" />}
+                title={t('settings.deviceSyncBrokenTitle')}
+                description={t('settings.deviceSyncBrokenDesc')}
+                action={
+                  <Button size="sm" variant="danger" onClick={() => setOpenSection('relink')}>
+                    {t('settings.deviceSyncBrokenAction')}
+                  </Button>
+                }
+              />
+            </div>
+          )}
 
           {/* EBENE 0 — automatischer P2P-Abgleich, immer an, kein Schalter. */}
           <StatusCard

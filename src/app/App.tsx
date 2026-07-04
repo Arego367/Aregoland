@@ -865,6 +865,15 @@ export default function App() {
   const [pendingCloudNest, setPendingCloudNest] = useState<"home" | null>(null);
   const openDevices = () => { setPendingCloudNest("home"); setCurrentScreen("cloud"); };
 
+  // 662p: Der Abgleich-Ausfall-Toast (device-sync.ts) ist antippbar und feuert
+  // dieses Signal — es öffnet die Geräte-Verwaltung, wo die Dauer-Warnung und
+  // die Karte „Dieses Gerät neu koppeln" stehen.
+  useEffect(() => {
+    const handler = () => { setPendingCloudNest("home"); setCurrentScreen("cloud"); };
+    window.addEventListener("aregoland-open-device-settings", handler);
+    return () => window.removeEventListener("aregoland-open-device-settings", handler);
+  }, []);
+
   // ── Chat öffnen ────────────────────────────────────────────────────────────
 
   const openChat = (chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => {

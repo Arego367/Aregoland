@@ -34,6 +34,8 @@
 
 import { loadIdentity, getEudiHash, getSigningKey, listOwnClusterDevices, type UserIdentity } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
+import { showAppToast } from "@/app/lib/app-toast";
+import i18n from "@/i18n/i18n";
 import { sendSyncWakeup } from "@/app/lib/signal/push-wakeup";
 import { recordContact } from "@/app/auth/security-lock";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
@@ -71,6 +73,19 @@ const START_RETRY_MAX = 12;
 // Takt nicht. Der Zähler wird bei JEDEM frischen Treffen (`onPeerReachable`)
 // zurückgesetzt, sodass ein späteres Geschwister-Gerät wieder volle Versuche hat.
 const INITIAL_SNAPSHOT_MAX_ASKS = 40;
+// 662p: Abgleich-Ausfall sichtbar machen. Kann dieses Gerät die Umschläge eines
+// Geschwister-Geräts wiederholt NICHT entschlüsseln (AES-GCM schlägt fehl), hat
+// die Gegenseite ein anderes Konto-Geheimnis — der Abgleich steht dauerhaft
+// still. Ab dieser Zahl Fehlversuche in Folge (pro Absender, ohne einen einzigen
+// Erfolg dazwischen) gilt der Ausfall als erwiesen und wird persistiert. Mit dem
+// richtigen Schlüssel schlägt GCM praktisch nie fehl; die Schwelle fängt einzelne
+// kaputte Frames ab.
+const DECRYPT_FAIL_THRESHOLD = 3;
+const SYNC_BROKEN_KEY = "aregoland_device_sync_broken";
+// Mindestabstand fürs Fortschreiben von `lastAt` eines schon persistierten
+// Ausfalls (jeder weitere unlesbare Frame wäre sonst ein Storage-Write).
+const SYNC_BROKEN_TOUCH_MS = 60_000;
+
 // 634a: Mindestabstand zwischen zwei Weckruf-Schüben an die eigenen Geräte.
 // `wakeOwnDevices` wird aus vielen Auslösern gerufen (App-Vordergrund/Fokus/Online/
 // Plattform-Weckruf via `nudge`, der 30-s-Heiltakt, jeder `broadcast` mit Outbox-
@@ -459,6 +474,97 @@ export function loadOwnLinkedDeviceIds(): string[] {
   }
 }
 
+// ── Abgleich-Ausfall (662p): Erkennung + persistenter Marker ─────────────────
+
+/** Ein erwiesener Abgleich-Ausfall zu einem Geschwister-Gerät. */
+export interface SyncDecryptFailure {
+  /** Wann der Ausfall zuerst erwiesen war (ISO). */
+  since: string;
+  /** Letzter beobachteter unlesbarer Umschlag (ISO). */
+  lastAt: string;
+}
+
+/**
+ * App-weites Signal: der Abgleich-Ausfall-Zustand hat sich geändert (Ausfall
+ * erkannt oder geheilt). UI-Stellen hören darauf und lesen den Stand neu über
+ * `loadSyncDecryptFailure()`.
+ */
+export const DEVICE_SYNC_BROKEN_EVENT = "aregoland-device-sync-broken-changed";
+
+type SyncBrokenMap = Record<string, SyncDecryptFailure>;
+
+function loadSyncBrokenMap(): SyncBrokenMap {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SYNC_BROKEN_KEY) ?? "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: SyncBrokenMap = {};
+    for (const [id, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const e = v as Partial<SyncDecryptFailure> | null;
+      if (e && typeof e.since === "string" && typeof e.lastAt === "string") {
+        out[id] = { since: e.since, lastAt: e.lastAt };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveSyncBrokenMap(map: SyncBrokenMap): void {
+  try {
+    if (Object.keys(map).length === 0) localStorage.removeItem(SYNC_BROKEN_KEY);
+    else localStorage.setItem(SYNC_BROKEN_KEY, JSON.stringify(map));
+  } catch { /* Quota — Erkennung läuft in der nächsten Sitzung erneut auf */ }
+  try { window.dispatchEvent(new CustomEvent(DEVICE_SYNC_BROKEN_EVENT)); } catch { /* SSR/Test */ }
+}
+
+/**
+ * Aggregierter Blick für die UI: liegt (mindestens) ein erwiesener
+ * Abgleich-Ausfall vor? Liefert den ältesten Beginn und den jüngsten
+ * beobachteten Fehl-Umschlag über alle betroffenen Geschwister-Geräte.
+ */
+export function loadSyncDecryptFailure(): SyncDecryptFailure | null {
+  const entries = Object.values(loadSyncBrokenMap());
+  if (!entries.length) return null;
+  let since = entries[0].since;
+  let lastAt = entries[0].lastAt;
+  for (const e of entries) {
+    if (e.since < since) since = e.since;
+    if (e.lastAt > lastAt) lastAt = e.lastAt;
+  }
+  return { since, lastAt };
+}
+
+/**
+ * Ausfall-Marker vollständig löschen — nach der Neukopplung
+ * (RelinkThisDeviceCard übernimmt ein frisches Konto-Geheimnis): die alte
+ * Beweislage ist mit dem neuen Schlüssel wertlos. Läuft der Ausfall danach
+ * weiter (immer noch falsches Geheimnis), läuft die Erkennung neu auf.
+ */
+export function clearSyncDecryptFailure(): void {
+  // Auch die In-Memory-Fehl-Zähler verwerfen — sonst würde im Alt-Key-Fenster
+  // zwischen Geheimnis-Übernahme und Reload schon EIN weiterer unlesbarer Frame
+  // den Marker sofort re-persistieren (Zähler stand ja bereits über der Schwelle).
+  singleton?.resetDecryptFailureCounters();
+  saveSyncBrokenMap({});
+}
+
+/** Toast höchstens einmal pro Sitzung — die Dauer-Warnung trägt die Geräte-Seite. */
+let brokenToastShown = false;
+
+function maybeShowSyncBrokenToast(): void {
+  if (brokenToastShown) return;
+  brokenToastShown = true;
+  showAppToast({
+    text: i18n.t("settings.deviceSyncBrokenToast"),
+    type: "warning",
+    durationMs: 12_000,
+    onClick: () => {
+      try { window.dispatchEvent(new CustomEvent("aregoland-open-device-settings")); } catch { /* noop */ }
+    },
+  });
+}
+
 // ── HKDF-Material ────────────────────────────────────────────────────────────
 
 /**
@@ -567,6 +673,10 @@ class DeviceSyncManager {
   private startRetryCount = 0;
   /** 607g (Befund 2): drossel-freie Erst-Schnappschuss-Anfragen seit dem letzten frischen Treffen. */
   private initialSnapshotAsks = 0;
+  /** 662p: Entschlüssel-Fehlversuche in Folge pro Absender (Erfolg setzt zurück). */
+  private decryptFailCounts: Map<string, number> = new Map();
+  /** 662p: letztes `lastAt`-Fortschreiben pro schon persistiertem Ausfall (gedrosselt). */
+  private brokenTouchAt: Map<string, number> = new Map();
   /**
    * 486a: Beobachter, die bei JEDEM `broadcast()` synchron (vor dem ersten
    * await) benachrichtigt werden. Der Cloud-Abgleich nutzt das zweifach: (1) als
@@ -646,6 +756,9 @@ class DeviceSyncManager {
     this.syncMeshPeers();
     void this.seedKnownDevices().then(() => this.wakeOwnDevices());
     this.wakeOwnDevices();
+    // 662p: Besteht ein persistierter Abgleich-Ausfall aus früheren Sitzungen,
+    // einmal pro Sitzung daran erinnern — kein stiller Dauer-Ausfall.
+    if (loadSyncDecryptFailure()) maybeShowSyncBrokenToast();
   }
 
   /** 577l: das Mesh auf den aktuellen Stand der bekannten eigenen Geräte bringen. */
@@ -805,6 +918,16 @@ class DeviceSyncManager {
           try { localStorage.setItem(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices])); }
           catch { /* Quota */ }
         }
+        // 662p: Auch die Abgleich-Ausfall-Marker gegen die Registry eindampfen.
+        // Ein ENTFERNTES Gerät sendet nie wieder einen Frame — `noteDecryptSuccess`
+        // könnte seinen Eintrag nie heilen, die Warnung klebte sonst für immer,
+        // obwohl der Nutzer den Ausfall per Geräte-Löschen behoben hat.
+        const broken = loadSyncBrokenMap();
+        let brokenChanged = false;
+        for (const id of Object.keys(broken)) {
+          if (!allowed.has(id)) { delete broken[id]; brokenChanged = true; }
+        }
+        if (brokenChanged) saveSyncBrokenMap(broken);
       }
       this.syncMeshPeers();
     } catch { /* best-effort */ }
@@ -1015,6 +1138,56 @@ class DeviceSyncManager {
     return JSON.stringify(envelope);
   }
 
+  /**
+   * 662p: Ein Umschlag eines Geschwister-Geräts war nicht entschlüsselbar.
+   * Ab {@link DECRYPT_FAIL_THRESHOLD} Fehlversuchen in Folge (kein Erfolg
+   * dazwischen) wird der Ausfall persistiert (überlebt den Reload), die UI
+   * benachrichtigt und einmal pro Sitzung ein Toast gezeigt. Ein schon
+   * persistierter Ausfall schreibt nur gedrosselt sein `lastAt` fort.
+   */
+  private noteDecryptFailure(sender: string): void {
+    const count = (this.decryptFailCounts.get(sender) ?? 0) + 1;
+    this.decryptFailCounts.set(sender, count);
+    logDiag('sync', 'decrypt failed (Konto-Geheimnis passt nicht?)', `from=${diagShortId(sender)} #${count}`); // 564b
+    if (count < DECRYPT_FAIL_THRESHOLD) return;
+    const map = loadSyncBrokenMap();
+    const now = new Date().toISOString();
+    const existing = map[sender];
+    if (existing) {
+      const touched = this.brokenTouchAt.get(sender) ?? 0;
+      if (Date.now() - touched < SYNC_BROKEN_TOUCH_MS) return;
+      this.brokenTouchAt.set(sender, Date.now());
+      map[sender] = { since: existing.since, lastAt: now };
+      saveSyncBrokenMap(map);
+      return;
+    }
+    map[sender] = { since: now, lastAt: now };
+    this.brokenTouchAt.set(sender, Date.now());
+    saveSyncBrokenMap(map);
+    maybeShowSyncBrokenToast();
+  }
+
+  /** 662p: In-Memory-Fehl-Zähler verwerfen (siehe `clearSyncDecryptFailure`). */
+  resetDecryptFailureCounters(): void {
+    this.decryptFailCounts.clear();
+    this.brokenTouchAt.clear();
+  }
+
+  /**
+   * 662p: Ein Umschlag dieses Absenders war entschlüsselbar → der Zähler fällt
+   * zurück und ein persistierter Ausfall zu ihm gilt als geheilt (z.B. nach der
+   * Neukopplung der Gegenseite).
+   */
+  private noteDecryptSuccess(sender: string): void {
+    this.decryptFailCounts.delete(sender);
+    const map = loadSyncBrokenMap();
+    if (!(sender in map)) return;
+    delete map[sender];
+    this.brokenTouchAt.delete(sender);
+    saveSyncBrokenMap(map);
+    logDiag('sync', 'decrypt healed (Abgleich-Ausfall vorbei)', `from=${diagShortId(sender)}`); // 564b
+  }
+
   /** Sendet eine inhaltslose Empfangs-Bestätigung gezielt an den Absender (483g). */
   private sendAck(ob: string, toPeer: string): void {
     if (!this.ownDeviceId || !this.mesh) return;
@@ -1053,7 +1226,14 @@ class DeviceSyncManager {
     }
     if (!this.key) return;
     const event = await decryptEvent(this.key, env.iv, env.ciphertext);
-    if (!event) return; // nicht entschlüsselbar → NICHT quittieren
+    if (!event) {
+      // Nicht entschlüsselbar → NICHT quittieren. 662p: mitzählen — wiederholte
+      // Fehlschläge vom selben Geschwister-Gerät heißen „anderes Konto-Geheimnis",
+      // der Ausfall wird sichtbar gemacht statt still verschluckt.
+      this.noteDecryptFailure(env.sender);
+      return;
+    }
+    this.noteDecryptSuccess(env.sender);
     logDiag('sync', 'received', `kind=${event.type} from=${diagShortId(env.sender)}`); // 564b: nur Ereignis-Art
     // 607g (Befund 2): Erst-Abgleich erledigt, sobald irgendein Schnappschuss kam.
     if (isSnapshotEvent(event)) this.markInitialSnapshotReceived();
