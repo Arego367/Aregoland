@@ -64,6 +64,7 @@ import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
+import RelinkThisDeviceCard from "./RelinkThisDeviceCard";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -485,6 +486,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             </div>
           )}
           </div>
+
+          {/* Dieses Gerät neu koppeln — Heilungsweg, wenn der Abgleich das
+              Konto-Geheimnis der anderen Geräte nicht (mehr) hat: Empfang wie
+              Onboarding-Tür C, aber ohne Reset und ohne Identitäts-Wechsel. */}
+          <RelinkThisDeviceCard
+            t={t}
+            isOpen={openSection === 'relink'}
+            onToggle={() => toggleSection('relink')}
+          />
 
           {/* NEST (577b) — ersetzt die frühere versteckte Box „Zusätzliche
               Sicherung". Pro Bereich die Drei-Wege-Wahl je Gerät (Alle Geräte /
