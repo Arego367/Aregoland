@@ -33,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import i18n from "@/i18n/i18n";
 import {
   CenteredAlertDialog,
+  ConfirmDialog,
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogCancel,
@@ -607,35 +608,32 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         })()}
       </CenteredAlertDialog>
 
-      {/* Gerät entfernen — Bestätigung (510q: zustands-gesteuert, passt zur ActionRow). */}
-      <CenteredAlertDialog
-        open={removeTarget !== null}
-        onOpenChange={(next) => { if (next) return; if (busyId === removeTarget) return; setRemoveTarget(null); }}
-      >
-        {(() => {
-          const td = devices.find(d => d.deviceId === removeTarget);
-          const isOwn = removeTarget === ownDeviceId;
-          const busy = busyId === removeTarget;
-          return (
-            <>
-              <AlertDialogTitle className="text-lg font-bold text-fg mb-2">{t('settings.deviceRemoveConfirmTitle')}</AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
-                {isOwn
-                  ? t('settings.deviceRemoveConfirmOwn')
-                  : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId, td.deviceName) : '' })}
-              </AlertDialogDescription>
-              <div className="flex gap-2">
-                <Button variant="danger" disabled={busy} onClick={() => { if (td) removeDevice(td); setRemoveTarget(null); }} className="flex-1">
-                  {t('settings.deviceRemove')}
-                </Button>
-                <AlertDialogCancel asChild>
-                  <Button variant="secondary" disabled={busy} className="flex-1 border border-line">{t('common.cancel')}</Button>
-                </AlertDialogCancel>
-              </div>
-            </>
-          );
-        })()}
-      </CenteredAlertDialog>
+      {/* Gerät entfernen — Bestätigung. Kanonischer ConfirmDialog (destructive):
+          zustands-gesteuert, passt zur ActionRow. Die Beschreibung nennt die
+          Konsequenz (eigenes Gerät vs. anderes Gerät).
+          EUDI-Ausbau (~2027, Aras 685): Sobald echtes EUDI verfügbar ist, soll
+          das Entfernen zusätzlich per EUDI-Wallet bestätigt werden. Bis dahin
+          genügt diese Sicherheits-Rückfrage — die freie Wahl ist Testphase. */}
+      {(() => {
+        const td = devices.find(d => d.deviceId === removeTarget);
+        const isOwn = removeTarget === ownDeviceId;
+        const busy = busyId === removeTarget;
+        return (
+          <ConfirmDialog
+            open={removeTarget !== null}
+            onOpenChange={(next) => { if (next) return; if (busy) return; setRemoveTarget(null); }}
+            title={t('settings.deviceRemoveConfirmTitle')}
+            description={isOwn
+              ? t('settings.deviceRemoveConfirmOwn')
+              : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId, td.deviceName) : '' })}
+            confirmLabel={t('settings.deviceRemove')}
+            cancelLabel={t('common.cancel')}
+            variant="destructive"
+            busy={busy}
+            onConfirm={() => { if (td) removeDevice(td); setRemoveTarget(null); }}
+          />
+        );
+      })()}
 
       {/* 574g: „Als verloren melden" — eigene, deutlich gerahmte Bestätigung. */}
       <CenteredAlertDialog
