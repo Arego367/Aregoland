@@ -4527,6 +4527,7 @@
     "listItemCount": "{{open}} open · {{total}} in total",
     "addItem": "Item",
     "itemPlaceholder": "What goes on it?",
+    "eventNew": "New event",
     "taskNew": "New task",
     "taskEdit": "Edit task",
     "taskOpenEditor": "Open task",

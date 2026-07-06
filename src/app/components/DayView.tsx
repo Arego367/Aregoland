@@ -224,24 +224,26 @@ interface DayViewProps {
    */
   onOpenSpaceTasks?: (spaceId: string) => void;
   /**
-   * Öffnet die Aufgaben-Erstellungs-Maske DIREKT (Forgejo #53). Wird vom
-   * Stift-Button am Header des „Aufgaben"-Containers gerufen — kein
-   * Zwischen-Sheet mehr, analog zum Termin-Stift.
+   * Legt eine NEUE Aufgabe an (öffnet die Aufgaben-Erstellungs-Maske direkt).
+   * Gerufen vom „+ Neue Aufgabe"-Knopf unter dem freistehenden Aufgaben-Topf
+   * (Anlege-Muster: „+ hinzufügen" unten, siehe 0 App Modul 0.4). Der Stift
+   * bleibt reserviert fürs Bearbeiten und fehlt am Aufgaben-Topf, weil es kein
+   * Topf-Objekt zum Bearbeiten gibt.
    */
-  onOpenTasksManager?: () => void;
+  onCreateTask?: () => void;
   /**
-   * 474: Öffnet die Termin-Erstellungs-Maske über den Stift am Header der
-   * Termine-Bubble — Gegenstück zu `onOpenTasksManager`, damit alle drei
-   * Container (Termine, Aufgaben, Listen) dieselbe Darstellung tragen.
+   * Legt einen NEUEN Termin an (öffnet die Termin-Erstellungs-Maske direkt).
+   * Gerufen vom „+ Neuer Termin"-Knopf unter der Termine-Bubble — kein
+   * Stift-Anlegen mehr (Anlege-Muster 0.4).
    */
-  onOpenEventsManager?: () => void;
+  onCreateEvent?: () => void;
   /**
-   * 477: Öffnet die Listen-Erstellungs-Maske DIREKT (Forgejo #53) über den
-   * Stift am Header der leeren „Listen"-Karte — Gegenstück zu
-   * `onOpenTasksManager` / `onOpenEventsManager`, damit auch Listen ohne
-   * Bestand denselben Einstieg (Karte + Stift) wie Termine und Aufgaben tragen.
+   * Legt eine NEUE Liste an (öffnet die Listen-Erstellungs-Maske direkt).
+   * Gerufen vom dauerhaft sichtbaren „+ Neue Liste"-Knopf unter den Listen —
+   * getrennt vom Stift jeder Listen-Bubble, der NUR diese eine Liste bearbeitet
+   * (Anlege-Muster 0.4). So kann ein Nutzer beliebig viele Listen halten.
    */
-  onOpenListsManager?: () => void;
+  onCreateList?: () => void;
 }
 
 export default function DayView({
@@ -251,9 +253,9 @@ export default function DayView({
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
-  onOpenTasksManager,
-  onOpenEventsManager,
-  onOpenListsManager,
+  onCreateTask,
+  onCreateEvent,
+  onCreateList,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -772,8 +774,13 @@ export default function DayView({
           events={dayEvents}
           birthdays={dayBirthdays}
           onOpenEvent={onOpenEvent}
-          onOpenEventsManager={onOpenEventsManager}
         />
+        {/* Anlege-Muster (0 App Modul 0.4): Neu anlegen läuft überall über einen
+            „+ hinzufügen"-Knopf unten im jeweiligen Bereich. Der Stift bleibt
+            reserviert fürs Bearbeiten (Forgejo #53). */}
+        {onCreateEvent && (
+          <AddEntryButton label={t('day.eventNew')} onClick={onCreateEvent} />
+        )}
 
         <FromSpacesSection
           items={fromSpacesTasks}
@@ -809,8 +816,13 @@ export default function DayView({
           onDecrementCounter={handleDecrementCounter}
           onSnoozeItem={handleSnoozeItem}
           onOpenItem={handleOpenItemEditor}
-          onOpenEditContainer={onOpenTasksManager}
         />
+        {/* „+ Neue Aufgabe" unten — der freistehende Aufgaben-Topf hat kein
+            Objekt zum Bearbeiten, darum kein Stift am Header (Anlege-Muster
+            0.4). */}
+        {onCreateTask && (
+          <AddEntryButton label={t('day.taskNew')} onClick={onCreateTask} />
+        )}
 
         {taskLists.map((list) => (
           <ContainerBubble
@@ -854,29 +866,11 @@ export default function DayView({
           />
         ))}
 
-        {/* Forgejo #53 — Bestehen bereits Listen, editiert der Stift jeder
-            Listen-Karte NUR diese eine Liste. Zum Anlegen einer WEITEREN Liste
-            braucht es einen eigenen, sichtbaren Einstieg — sonst zeigt die
-            einzige sichtbare Listen-Aktion aufs Bearbeiten der vorhandenen
-            (Nutzer-Meldung: „bekomme nicht anlegen, sondern ändere die da ist").
-            Öffnet dieselbe direkte Erstellungs-Maske wie der Stift der leeren
-            Karte / das Drei-Punkte-Menü. */}
-        {taskLists.length > 0 && onOpenListsManager && (
-          <button
-            type="button"
-            onClick={onOpenListsManager}
-            aria-label={t('day.listNew')}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-          >
-            <Plus size={18} aria-hidden="true" /> {t('day.listNew')}
-          </button>
-        )}
-
-        {/* 477 — Leere Listen tragen jetzt dieselbe Karte (Kopf + Stift) wie
-            Termine und Aufgaben statt eines bloßen Hinweis-Textes. Der Stift
-            öffnet die Listen-Erstellungs-Maske DIREKT (Forgejo #53), damit die
-            erste Liste in einem Tipp anlegbar ist. Bestehen Listen, sind die
-            einzelnen Listen-Bubbles oben bereits die gleichwertigen Karten. */}
+        {/* 477 — Bei 0 Listen bleibt die leere „Listen"-Karte als sichtbarer
+            Anker (Kopf + Leertext), aber OHNE Stift: Anlegen läuft einheitlich
+            über den „+ Neue Liste"-Knopf darunter (Anlege-Muster 0.4). Der
+            Stift ist app-weit nur noch Bearbeiten — und eine leere Listen-Karte
+            hat nichts zu bearbeiten. */}
         {taskLists.length === 0 && (
           <ContainerBubble
             kind="freestanding"
@@ -894,10 +888,17 @@ export default function DayView({
             onDecrementCounter={handleDecrementCounter}
             onSnoozeItem={handleSnoozeItem}
             onOpenItem={handleOpenItemEditor}
-            onOpenEditContainer={onOpenListsManager}
             subtitleOverride={t('day.listsCount', { count: 0 })}
             emptyLabel={t('day.listsEmpty')}
           />
+        )}
+
+        {/* „Listen unter einem Dach": alle Listen-Bubbles oben, darunter EIN
+            dauerhaft sichtbarer „+ Neue Liste"-Knopf zum Anlegen — egal ob 0
+            oder viele Listen. Der Stift jeder Listen-Bubble bearbeitet NUR diese
+            eine Liste (Forgejo #53, Anlege-Muster 0.4). */}
+        {onCreateList && (
+          <AddEntryButton label={t('day.listNew')} onClick={onCreateList} />
         )}
       </div>
 
@@ -973,12 +974,10 @@ function EventsSection({
   events,
   birthdays,
   onOpenEvent,
-  onOpenEventsManager,
 }: {
   events: DayEventInstance[];
   birthdays: CalendarBirthday[];
   onOpenEvent: (displayEv: CalendarEvent) => void;
-  onOpenEventsManager?: () => void;
 }) {
   const { t } = useTranslation();
   const empty = events.length === 0 && birthdays.length === 0;
@@ -1037,16 +1036,6 @@ function EventsSection({
             aria-hidden="true"
           />
         </button>
-        {onOpenEventsManager && (
-          <button
-            type="button"
-            onClick={onOpenEventsManager}
-            aria-label={t("day.bubbleEdit")}
-            className="px-3 border-s border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
-          >
-            <Pencil size={16} aria-hidden="true" />
-          </button>
-        )}
       </div>
 
       <AnimatePresence initial={false}>
@@ -1110,6 +1099,32 @@ function EventsSection({
 function yearsSince(b: CalendarBirthday): number {
   if (!b.year) return 0;
   return new Date().getFullYear() - b.year;
+}
+
+/**
+ * Einheitlicher „+ hinzufügen"-Knopf unter einem Alltag-Bereich (Termine,
+ * Aufgaben, Listen). Ein Look app-weit fürs Anlegen (Anlege-Muster,
+ * 0 App Modul 0.4): gestrichelte Karte, blaues „+ {label}". Öffnet die jeweilige
+ * Erstellungs-Maske direkt. Der Stift bleibt getrennt und heißt überall
+ * „Bearbeiten".
+ */
+function AddEntryButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+    >
+      <Plus size={18} aria-hidden="true" /> {label}
+    </button>
+  );
 }
 
 /**

@@ -4762,6 +4762,7 @@
     "listItemCount": "{{open}} offen · {{total}} insgesamt",
     "addItem": "Eintrag",
     "itemPlaceholder": "Was kommt drauf?",
+    "eventNew": "Neuer Termin",
     "taskNew": "Neue Aufgabe",
     "taskEdit": "Aufgabe bearbeiten",
     "taskOpenEditor": "Aufgabe öffnen",

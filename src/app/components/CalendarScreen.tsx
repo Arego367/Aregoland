@@ -2973,9 +2973,9 @@ export default function CalendarScreen({
           onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
           onOpenContainerChat={onOpenContainerChat}
           onOpenSpaceTasks={onOpenSpaceTasks}
-          onOpenTasksManager={() => openNewTaskForm()}
-          onOpenEventsManager={() => openNewEventForm()}
-          onOpenListsManager={() => openNewListForm()}
+          onCreateTask={() => openNewTaskForm()}
+          onCreateEvent={() => openNewEventForm()}
+          onCreateList={() => openNewListForm()}
         />
       ) : view === "days" ? (
         // 648: px-2 gibt links wie rechts denselben schmalen Rand; das Tage-Raster füllt
