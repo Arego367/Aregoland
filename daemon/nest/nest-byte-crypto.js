@@ -11,7 +11,7 @@
 //
 // Reines Node-`crypto` (Built-in) — KEIN Fremd-Baustein.
 
-import { hkdfSync, createDecipheriv, timingSafeEqual } from 'crypto';
+import { hkdfSync, createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'crypto';
 
 const HKDF_SALT_KEY = 'aregoland-nest-byte-key';
 const HKDF_SALT_AUTH = 'aregoland-nest-byte-auth';
@@ -57,4 +57,18 @@ export function decryptUploadBody(key, body) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Verschlüsselt einen Antwort-Body im selben Layout, das der Web-Crypto-Client
+ * liest: iv(12) || ciphertext+authTag(16). Für die Abgleich-Antworten des
+ * Nest-Sync-Speichers (717 Welle D) — Nutzer-DATEN verlassen das Nest nie im
+ * Klartext, auch nicht auf dem direkten Konto-eigenen Weg.
+ */
+export function encryptResponseBody(key, plainBuffer) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([cipher.update(plainBuffer), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([iv, ct, tag]);
 }

@@ -1553,7 +1553,7 @@
     "nestStorageNone": "No address entered yet",
     "nestStorageCount_one": "One address",
     "nestStorageCount_other": "{{count}} addresses",
-    "nestStorageHint": "If you've set up an always-on storage device (e.g. a little server), you enter its address here. It shows it to you at startup. Only then do your devices send their photos and files straight there — with no detour through a server.",
+    "nestStorageHint": "If you have set up an always-on storage device (e.g. a small server), enter its address here. It shows the address when it starts. Your Nest always keeps EVERYTHING — photos, files and the full app state — and is the fixed hub: changes go there immediately and your other devices fetch them from there. No selection needed, no detour via a server.",
     "nestStorageAddLabel": "Address of the storage device",
     "nestStoragePlaceholder": "https://my-nest.example.com:8443",
     "nestStorageAdd": "Add",

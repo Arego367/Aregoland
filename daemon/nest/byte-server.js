@@ -24,15 +24,24 @@
 //   → 200 { ok, hash, deduped? }   | 401 Auth | 400 Format | 409 Hash | 507 Limit
 //
 //   GET  /nest/health  → 200 { ok: true }   (für die Erreichbarkeits-Prüfung)
+//
+// Abgleich-Speicher (717 Welle D — das Nest als Daten-Drehscheibe):
+//   POST /nest/sync/push   Authorization: Bearer — Body: iv||ct||tag über
+//     JSON { changes: NestChangeEntry[] } → 200 { ok, applied, maxSeq }
+//   GET  /nest/sync/pull?since=<seq>  Authorization: Bearer — Antwort: iv||ct||tag
+//     über JSON { maxSeq, full, changes } (Nutzer-DATEN verlassen das Nest nie
+//     im Klartext, auch nicht auf dem direkten Konto-eigenen Weg)
 
 import { createServer } from 'http';
 import { createHash } from 'crypto';
-import { deriveNestByteMaterial, tokenMatches, decryptUploadBody } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, tokenMatches, decryptUploadBody, encryptResponseBody } from './nest-byte-crypto.js';
 import { parseStorageLimit } from './storage-quota.js';
 
 const AREAS = new Set(['photos', 'videos', 'documents']);
 /** Höchstgröße eines Einstellungs-Body (verschlüsseltes kleines JSON). */
 const SETTINGS_MAX_BYTES = 64 * 1024;
+/** Höchstgröße eines Abgleich-Push (verschlüsseltes JSON; Voll-Stand inklusive). */
+const SYNC_PUSH_MAX_BYTES = 32 * 1024 * 1024;
 
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
@@ -71,7 +80,7 @@ function sendJson(res, status, obj) {
  * und Speicher-Limit aus der App über DENSELBEN gekoppelten Kanal (Bearer-Token
  * aus dem Konto-Geheimnis, verschlüsselter Body) — nicht mehr beim Install.
  */
-export function startByteServer({ cfg, nestStorage, accountSecret, store, account, log = () => {} }) {
+export function startByteServer({ cfg, nestStorage, accountSecret, store, account, syncStore = null, log = () => {} }) {
   if (!cfg.bytePort) {
     log('[nest-byte] HTTP-Endpunkt aus (NEST_BYTE_PORT=0).');
     return { server: null, close() {} };
@@ -155,6 +164,37 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         return;
       }
 
+      // ── Abgleich-Speicher (717 Welle D): Push + Pull der Verteiler-Töpfe ────
+      if (req.url === '/nest/sync/push' && req.method === 'POST') {
+        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!syncStore) { sendJson(res, 503, { ok: false, error: 'sync_store_unavailable' }); return; }
+        let body;
+        try { body = await readBody(req, SYNC_PUSH_MAX_BYTES); }
+        catch { sendJson(res, 413, { ok: false, error: 'too_large' }); return; }
+        const plain = decryptUploadBody(key, body);
+        if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+        let payload;
+        try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
+        if (!payload || !Array.isArray(payload.changes)) {
+          sendJson(res, 400, { ok: false, error: 'bad_request' });
+          return;
+        }
+        const result = syncStore.applyChanges(payload.changes);
+        sendJson(res, 200, { ok: true, applied: result.applied, maxSeq: result.maxSeq });
+        return;
+      }
+      if (req.url && req.url.startsWith('/nest/sync/pull') && req.method === 'GET') {
+        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!syncStore) { sendJson(res, 503, { ok: false, error: 'sync_store_unavailable' }); return; }
+        let since = 0;
+        try { since = Number(new URL(req.url, 'http://x').searchParams.get('since') || 0); } catch { since = 0; }
+        const result = syncStore.changesSince(since);
+        const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(result), 'utf8'));
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
+        res.end(encrypted);
+        return;
+      }
+
       if (req.method !== 'PUT' || req.url !== '/nest/object') {
         sendJson(res, 404, { ok: false, error: 'not_found' });
         return;
@@ -208,7 +248,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     log(`[nest-byte] HTTP-Server-Fehler: ${err.message}`);
   });
   server.listen(cfg.bytePort, cfg.byteHost, () => {
-    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT /nest/object, GET/PUT /nest/settings).`);
+    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT /nest/object, GET/PUT /nest/settings, POST/GET /nest/sync).`);
     log('[nest-byte] Diese Adresse trägt der Besitzer in der App als Nest-Speicher-Gerät ein — dort stellt er auch Name + Limit ein.');
   });
 

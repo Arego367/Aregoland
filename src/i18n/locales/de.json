@@ -1684,7 +1684,7 @@
     "nestStorageNone": "Noch keine Adresse eingetragen",
     "nestStorageCount_one": "Eine Adresse",
     "nestStorageCount_other": "{{count}} Adressen",
-    "nestStorageHint": "Hast du ein immer-an Speicher-Gerät (z.B. einen kleinen Server) eingerichtet, trägst du hier seine Adresse ein. Es zeigt sie dir beim Start an. Erst dann schicken deine Geräte ihre Fotos und Dateien direkt dorthin — ohne Umweg über einen Server.",
+    "nestStorageHint": "Hast du ein immer-an Speicher-Gerät (z.B. einen kleinen Server) eingerichtet, trägst du hier seine Adresse ein. Es zeigt sie dir beim Start an. Dein Nest hält immer ALLES — Fotos, Dateien und den ganzen App-Stand — und ist die feste Drehscheibe: Änderungen gehen sofort dorthin, deine anderen Geräte holen sie von dort ab. Ohne Auswahl, ohne Umweg über einen Server.",
     "nestStorageAddLabel": "Adresse des Speicher-Geräts",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",
     "nestStorageAdd": "Hinzufügen",

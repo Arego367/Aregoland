@@ -516,6 +516,73 @@ export function buildFullState(potFilter?: (pot: string) => boolean): SyncStateE
   };
 }
 
+/**
+ * Eine explizite Einzel-Änderung fürs Nest (717 Welle D). Anders als der
+ * P2P-Zustand (`sync_state`, rohe Topf-Arrays) trägt jeder Eintrag `id` und
+ * `updatedAt` AUSSEN — der Nest-Daemon kennt die Topf-Inhalte nicht
+ * (keine Domänen-Logik) und merged rein über (pot, id, updatedAt).
+ */
+export interface NestChangeEntry {
+  pot: string;
+  id: string;
+  op: "upsert" | "remove";
+  updatedAt: string;
+  /** GERÄTE-NAME des Schreibers (Anzeige/Historie). */
+  origin?: string;
+  item?: unknown;
+  /** Nur bei op:'remove' — Lösch-Zeitpunkt (Epoch ms). */
+  deletedAt?: number;
+}
+
+/**
+ * Exportiert alle Änderungen seit Sequenz `since` als explizite Einträge —
+ * die Push-Nutzlast der Nest-Brücke. `since` null oder vor dem Historien-
+ * Horizont → Voll-Stand (alle Einträge aller Töpfe + alle Lösch-Notizen).
+ * Nest-gedrückte Töpfe (`only-this`) bleiben draußen (setPotEmitFilter).
+ */
+export function exportChangesSince(since: number | null): {
+  maxSeq: number;
+  full: boolean;
+  changes: NestChangeEntry[];
+} {
+  const h = loadHistory();
+  const changes: NestChangeEntry[] = [];
+  const full = since === null || since < h.start;
+  if (full) {
+    for (const [pot, spec] of pots) {
+      if (isPotSuppressed(pot)) continue;
+      for (const item of spec.readState()) {
+        const id = spec.idOf(item);
+        if (!id) continue;
+        const entry = h.entries[historyKey(pot, id)];
+        changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: entry?.o, item });
+      }
+      const tombs = exportTombstones([pot])[pot] ?? {};
+      for (const [id, at] of Object.entries(tombs)) {
+        changes.push({ pot, id, op: "remove", updatedAt: new Date(at).toISOString(), deletedAt: at });
+      }
+    }
+    return { maxSeq: h.seq, full: true, changes };
+  }
+  for (const [key, entry] of Object.entries(h.entries)) {
+    if (entry.s <= since) continue;
+    const sep = key.indexOf("\u0000");
+    if (sep < 0) continue;
+    const pot = key.slice(0, sep);
+    const id = key.slice(sep + 1);
+    const spec = pots.get(pot);
+    if (!spec || isPotSuppressed(pot)) continue;
+    const item = spec.readState().find((x) => spec.idOf(x) === id);
+    if (item !== undefined) {
+      changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: entry.o, item });
+    } else {
+      const at = tombstonedAt(pot, id) || Date.now();
+      changes.push({ pot, id, op: "remove", updatedAt: new Date(at).toISOString(), deletedAt: at });
+    }
+  }
+  return { maxSeq: h.seq, full: false, changes };
+}
+
 /** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. */
 function buildStateSince(since: number | null): SyncStateEvent {
   const h = loadHistory();
@@ -590,7 +657,9 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
     }
   }
   // Merker fortschreiben: von diesem Peer haben wir jetzt alles bis maxSeq.
-  if (typeof event.maxSeq === "number" && fromDeviceId && fromDeviceId !== "cloud") {
+  // 'cloud' (Cloud-Restore) und 'nest' (Nest-Brücke, eigener Merker in
+  // nest-sync-bridge.ts — anderer Sequenz-Zahlenraum) bleiben außen vor.
+  if (typeof event.maxSeq === "number" && fromDeviceId && fromDeviceId !== "cloud" && fromDeviceId !== "nest") {
     const map = loadPeerSeq();
     if (!(map[fromDeviceId] >= event.maxSeq)) {
       map[fromDeviceId] = event.maxSeq;

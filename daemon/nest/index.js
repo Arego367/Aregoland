@@ -37,6 +37,7 @@ import { runNestPairing } from './account-pairing.js';
 import { createFsStorage } from './fs-storage.js';
 import { createNestStorage } from './nest-storage.js';
 import { startByteServer } from './byte-server.js';
+import { openSyncStore } from './sync-store.js';
 import { formatBytes, parseStorageLimit } from './storage-quota.js';
 import { deriveDeviceIdFromJwk, buildDeviceAddCode } from './account-crypto.js';
 
@@ -198,7 +199,19 @@ async function main() {
   // Fingerabdruck geprüft und via `nestStorage.accept(hash, area, buffer)`
   // inhalts-adressiert abgelegt. Ohne bereites Speicher-Backend bleibt der
   // Empfang aus (das Gerät bleibt gekoppelt + erreichbar).
-  const byteServer = startByteServer({ cfg, nestStorage, accountSecret: account.accountSecret, store, account, log });
+  // ── Abgleich-Speicher (717 Welle D) — das Nest als Daten-Drehscheibe ───────
+  // Hält die Töpfe des gemeinsamen Daten-Verteilers generisch (pot/id/updatedAt/
+  // origin/payload) auf der bestehenden nest.db; die Geräte pushen jede Änderung
+  // direkt hierher und ziehen Deltas ab (byte-server.js /nest/sync/*).
+  let syncStore = null;
+  try {
+    syncStore = openSyncStore(store.db);
+    log(`[nest] Abgleich-Speicher bereit (${syncStore.itemCount()} Einträge).`);
+  } catch (err) {
+    log(`[nest] WARNUNG: Abgleich-Speicher nicht verfügbar: ${err.message}. Byte-Empfang läuft weiter.`);
+  }
+
+  const byteServer = startByteServer({ cfg, nestStorage, accountSecret: account.accountSecret, store, account, syncStore, log });
   if (!byteServer.server) {
     log('[nest] Bereit (Byte-Empfang aus — Port 0, Speicher nicht bereit oder Konto-Geheimnis fehlt).');
   }

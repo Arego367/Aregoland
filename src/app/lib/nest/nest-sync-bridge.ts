@@ -1,0 +1,266 @@
+/**
+ * Nest-Sync-Brücke (Aufgabe 717, Welle D) — das Nest als Daten-Drehscheibe.
+ *
+ * Verbindet den gemeinsamen Daten-Verteiler (sync-engine.ts) mit dem
+ * Abgleich-Speicher des immer-an Nest-Geräts (daemon/nest/sync-store.js):
+ *
+ *  - PUSH: Jede lokale Änderung geht SOFORT zusätzlich per HTTP DIREKT ans
+ *    gekoppelte Nest (Adresse aus `aregoland_nest_endpoints`, gleicher Weg wie
+ *    die Foto-Bytes — kein Aregoland-Server im Pfad, eiserne Regel erfüllt).
+ *    Als Warteschlange dient die Änderungs-Historie der Engine selbst: die
+ *    Brücke merkt sich pro Endpunkt „bis Sequenz X gepusht" und schickt beim
+ *    Flush `exportChangesSince(X)` — kommt das Nest zeitweise nicht ran, holt
+ *    der nächste Flush automatisch alles nach (Voll-Stand-Fallback inklusive).
+ *  - PULL: Bei Start/Vordergrund/Online + im Heiltakt fragt die Brücke „was kam
+ *    seit Sequenz Y?" beim Nest ab und speist das Delta über `injectEvent` in
+ *    dieselbe Merge-Pipeline wie den P2P-Empfang (LWW + Lösch-Notizen zentral).
+ *    So holen sich alle anderen Geräte den Stand von der Drehscheibe — auch
+ *    wenn sie sich nie gleichzeitig mit dem Ursprungs-Gerät treffen.
+ *
+ * Krypto: dasselbe HKDF-Material wie der Byte-Transport (Konto-Geheimnis, 662)
+ * — Bearer-Token als Ausweis, Bodies AES-GCM (iv||ct+tag). Das Nest ist ein
+ * vertrautes Konto-Gerät und entschlüsselt selbst; Nutzer-DATEN verlassen es
+ * nie im Klartext.
+ *
+ * Läuft wie der Byte-Transport nur in der nativen App (`isTauri()`): der
+ * Browser blockt LAN-/Misch-Adressen (Mixed-Content/CORS) ohnehin. Ohne
+ * gekoppeltes Nest passiert nichts — das Geräte-Mesh trägt wie bisher allein.
+ * Nest-gedrückte Töpfe (`only-this`) bleiben draußen (Filter in der Engine).
+ */
+
+import { loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { getAccountSecret } from "@/app/auth/account-secret";
+import { getDeviceSync, type DeviceSyncEvent, type SyncStateEvent } from "@/app/lib/device-sync";
+import { exportChangesSince, type NestChangeEntry } from "@/app/lib/sync-engine";
+import { deriveNestByteMaterial, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
+import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
+import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
+import { isTauri } from "@/app/lib/tauri-bridge";
+import { logDiag } from "@/app/lib/diagnostics";
+
+/** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
+const PUSHED_KEY = "aregoland_nest_sync_pushed";
+/** Pro Endpunkt: bis zu welcher NEST-Sequenz wurde gezogen. */
+const PULLED_KEY = "aregoland_nest_sync_pulled";
+
+/** Sammel-Fenster nach einer lokalen Änderung, bevor gepusht wird. */
+const PUSH_DEBOUNCE_MS = 2_000;
+/** Gemächlicher Heiltakt (Push-Nachholer + Pull) — das Nest ist immer da. */
+const HEAL_INTERVAL_MS = 60_000;
+
+function loadMarker(key: string): Record<string, number> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveMarker(key: string, map: Record<string, number>): void {
+  try { localStorage.setItem(key, JSON.stringify(map)); } catch { /* Quota */ }
+}
+
+class NestSyncBridge {
+  private material: NestByteMaterial | null = null;
+  private stopped = true;
+  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private healTimer: ReturnType<typeof setInterval> | null = null;
+  private offBroadcast: (() => void) | null = null;
+  private busy = false;
+  private readonly onLifecycle = () => {
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+    void this.syncNow();
+  };
+
+  async start(): Promise<void> {
+    if (!this.stopped) return;
+    if (!isTauri()) return; // Browser: Misch-/LAN-Adressen geblockt — schlafend wie der Byte-Transport
+    const eudi = getEudiHash();
+    const secret = getAccountSecret();
+    if (!eudi || !secret || !loadIdentity()) return; // ohne Konto-Verbund kein Nest
+    this.material = await deriveNestByteMaterial(eudi, secret);
+    this.stopped = false;
+
+    // Jede lokale Änderung (sync_change auf dem Verteiler) → gebündelt pushen.
+    this.offBroadcast = getDeviceSync().onBroadcast((event: DeviceSyncEvent) => {
+      if (event.type !== "sync_change") return;
+      this.scheduleFlush();
+    });
+
+    window.addEventListener("visibilitychange", this.onLifecycle);
+    window.addEventListener("focus", this.onLifecycle);
+    window.addEventListener("online", this.onLifecycle);
+    this.healTimer = setInterval(() => { void this.syncNow(); }, HEAL_INTERVAL_MS);
+
+    void this.syncNow();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.offBroadcast?.();
+    this.offBroadcast = null;
+    if (this.debounceTimer) { clearTimeout(this.debounceTimer); this.debounceTimer = null; }
+    if (this.healTimer) { clearInterval(this.healTimer); this.healTimer = null; }
+    window.removeEventListener("visibilitychange", this.onLifecycle);
+    window.removeEventListener("focus", this.onLifecycle);
+    window.removeEventListener("online", this.onLifecycle);
+  }
+
+  private scheduleFlush(): void {
+    if (this.stopped || this.debounceTimer) return;
+    this.debounceTimer = setTimeout(() => {
+      this.debounceTimer = null;
+      void this.pushAll();
+    }, PUSH_DEBOUNCE_MS);
+  }
+
+  /** Push + Pull gegen alle konfigurierten Nest-Endpunkte (überlappungsfrei). */
+  private async syncNow(): Promise<void> {
+    if (this.stopped || this.busy) return;
+    this.busy = true;
+    try {
+      await this.pushAll();
+      await this.pullAll();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private endpoints(): NestDeviceEndpoint[] {
+    return getNestByteTransport().getEndpoints();
+  }
+
+  // ── PUSH: lokale Änderungen ans Nest ─────────────────────────────────────────
+
+  private async pushAll(): Promise<void> {
+    if (this.stopped || !this.material) return;
+    for (const ep of this.endpoints()) {
+      await this.pushTo(ep).catch(() => { /* nächster Flush/Heiltakt versucht erneut */ });
+    }
+  }
+
+  private async pushTo(ep: NestDeviceEndpoint): Promise<void> {
+    if (!this.material) return;
+    const pushed = loadMarker(PUSHED_KEY);
+    const since = Number.isFinite(pushed[ep.url]) ? pushed[ep.url] : null;
+    const { maxSeq, changes } = exportChangesSince(since);
+    if (!changes.length) {
+      if (since !== maxSeq) { pushed[ep.url] = maxSeq; saveMarker(PUSHED_KEY, pushed); }
+      return;
+    }
+    const body = await this.encryptJson({ changes });
+    const res = await fetch(ep.url.replace(/\/+$/, "") + "/nest/sync/push", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${this.material.authToken}`,
+        "Content-Type": "application/octet-stream",
+      },
+      body: body as BodyInit,
+    });
+    if (!res.ok) {
+      logDiag("sync", "nest push failed", `status=${res.status}`);
+      return;
+    }
+    pushed[ep.url] = maxSeq;
+    saveMarker(PUSHED_KEY, pushed);
+    logDiag("sync", "nest push ok", `changes=${changes.length}`);
+  }
+
+  // ── PULL: Deltas vom Nest in die Merge-Pipeline ──────────────────────────────
+
+  private async pullAll(): Promise<void> {
+    if (this.stopped || !this.material) return;
+    for (const ep of this.endpoints()) {
+      await this.pullFrom(ep).catch(() => { /* nächster Heiltakt versucht erneut */ });
+    }
+  }
+
+  private async pullFrom(ep: NestDeviceEndpoint): Promise<void> {
+    if (!this.material) return;
+    const pulled = loadMarker(PULLED_KEY);
+    const since = Number.isFinite(pulled[ep.url]) ? pulled[ep.url] : 0;
+    const res = await fetch(
+      ep.url.replace(/\/+$/, "") + "/nest/sync/pull?since=" + encodeURIComponent(String(since)),
+      { headers: { "Authorization": `Bearer ${this.material.authToken}` } },
+    );
+    if (!res.ok) {
+      logDiag("sync", "nest pull failed", `status=${res.status}`);
+      return;
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const plain = await this.decryptBytes(bytes);
+    if (plain === null) return;
+    let payload: { maxSeq?: number; full?: boolean; changes?: NestChangeEntry[] };
+    try { payload = JSON.parse(plain); } catch { return; }
+    const changes = Array.isArray(payload.changes) ? payload.changes : [];
+    if (changes.length) {
+      getDeviceSync().injectEvent(this.toStateEvent(changes, !!payload.full, payload.maxSeq ?? 0), "nest");
+      logDiag("sync", "nest pull ok", `changes=${changes.length}${payload.full ? " (voll)" : ""}`);
+    }
+    if (typeof payload.maxSeq === "number" && payload.maxSeq !== since) {
+      pulled[ep.url] = payload.maxSeq;
+      saveMarker(PULLED_KEY, pulled);
+    }
+  }
+
+  /** Explizite Nest-Einträge → Zustands-Ereignis für die Engine-Pipeline. */
+  private toStateEvent(changes: NestChangeEntry[], full: boolean, maxSeq: number): SyncStateEvent {
+    const pots: Record<string, unknown[]> = {};
+    const removes: Record<string, { id: string; at: number }[]> = {};
+    const tombstones: TombstoneBundle = {};
+    for (const c of changes) {
+      if (!c || typeof c.pot !== "string" || typeof c.id !== "string") continue;
+      if (c.op === "remove") {
+        const at = Number.isFinite(c.deletedAt) ? (c.deletedAt as number) : Date.parse(c.updatedAt) || Date.now();
+        (removes[c.pot] ??= []).push({ id: c.id, at });
+        (tombstones[c.pot] ??= {})[c.id] = at;
+      } else if (c.op === "upsert" && c.item !== undefined) {
+        (pots[c.pot] ??= []).push(c.item);
+      }
+    }
+    return { type: "sync_state", full, maxSeq, pots, removes, tombstones, ts: new Date().toISOString() };
+  }
+
+  // ── Krypto (gleiches Layout wie der Byte-Transport: iv||ct+tag) ─────────────
+
+  private async encryptJson(obj: unknown): Promise<Uint8Array> {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plain = new TextEncoder().encode(JSON.stringify(obj));
+    const cipher = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv }, this.material!.key, plain as BufferSource,
+    );
+    const out = new Uint8Array(12 + cipher.byteLength);
+    out.set(iv, 0);
+    out.set(new Uint8Array(cipher), 12);
+    return out;
+  }
+
+  private async decryptBytes(bytes: Uint8Array): Promise<string | null> {
+    if (bytes.length < 12 + 16) return null;
+    try {
+      const plain = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: bytes.subarray(0, 12) as BufferSource },
+        this.material!.key,
+        bytes.subarray(12) as BufferSource,
+      );
+      return new TextDecoder().decode(plain);
+    } catch {
+      return null;
+    }
+  }
+}
+
+// ── Singleton ─────────────────────────────────────────────────────────────────
+
+let bridge: NestSyncBridge | null = null;
+
+/** Startet die Nest-Sync-Brücke (idempotent; No-Op im Browser / ohne Konto). */
+export async function startNestSyncBridge(): Promise<void> {
+  if (!bridge) bridge = new NestSyncBridge();
+  await bridge.start();
+}
+
+export function stopNestSyncBridge(): void {
+  bridge?.stop();
+}
