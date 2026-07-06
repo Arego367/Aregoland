@@ -47,10 +47,20 @@ jobs:
           done
           [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
-      - name: Bei neuer Version automatisch bauen + Release anlegen
+      # Unter dem gemeinsamen Build-Lock (flock): dieser Auto-Build läuft im
+      # selben Checkout /root/Aregoland wie deploy + android-tauri-release und
+      # teilt sich desktop/src-tauri/target. android-next-release.sh bumpt bei
+      # jedem Android-Release AUCH die Web-Version in tauri.conf.json → dieser
+      # Workflow startet gleichzeitig mit dem Android-Build und baute bisher
+      # parallel im selben target/ (Fehler #36). Der Lock serialisiert das.
+      - name: Bei neuer Version automatisch bauen + Release anlegen (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              exec 9>/root/.aregoland-build.lock
+              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
+              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
               set -e
               cd /root/Aregoland
               git fetch origin --tags --quiet

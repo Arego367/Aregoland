@@ -38,20 +38,22 @@ jobs:
           done
           [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
-      - name: Pull latest code on server
+      # Code-Pull + Build in EINER SSH-Sitzung unter dem gemeinsamen Build-Lock
+      # (flock). Alle server-seitigen Build-Workflows teilen sich den Checkout
+      # /root/Aregoland und desktop/src-tauri/target — der Lock verhindert, dass
+      # zwei cargo-tauri-Builds gleichzeitig im selben target/ laufen (Fehler #36).
+      - name: Build desktop bundles + upload to release (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              exec 9>/root/.aregoland-build.lock
+              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
+              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              set -e
               cd /root/Aregoland
               git fetch origin --tags
               git reset --hard ${{ github.sha }}
-            '
-
-      - name: Build desktop bundles + upload to release
-        run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              cd /root/Aregoland
               DESKTOP_PLATFORMS=windows,linux ./desktop/release.sh "${{ github.ref_name }}"
             '
 

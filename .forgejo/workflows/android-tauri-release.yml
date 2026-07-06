@@ -55,21 +55,31 @@ jobs:
           done
           [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
-      - name: Pull latest code on server
+      # Code-Pull UND Build in EINER SSH-Sitzung unter dem gemeinsamen
+      # Build-Lock (flock). Alle vier server-seitigen Build-Workflows
+      # (deploy, desktop-autobuild, desktop-release, android-tauri-release)
+      # arbeiten im SELBEN Checkout /root/Aregoland und teilen sich
+      # desktop/src-tauri/target + icons/. android-next-release.sh pusht den
+      # Release-Commit auf main UND den Tag — dadurch starten deploy +
+      # desktop-autobuild + android-tauri-release gleichzeitig und bauen
+      # parallel im selben target/, was cargo ("Blocking waiting for file lock
+      # on build directory") und die Icon-Neugenerierung (cargo tauri icon
+      # überschreibt icons/32x32.png) kollidieren lässt — genau der Fehler #36
+      # (fehlende icons/32x32.png mitten im Build). Der Lock serialisiert die
+      # Builds: reset+Build laufen als eine Einheit, kein anderer Build fasst
+      # den Checkout an, solange der Lock gehalten wird.
+      - name: Build signed APK/AAB, Forgejo-Release + Play-Console-Upload (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              exec 9>/root/.aregoland-build.lock
+              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
+              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              set -euo pipefail
               cd /root/Aregoland
               git fetch origin --tags
               git reset --hard ${{ github.sha }}
-            '
-
-      - name: Build signed APK/AAB, Forgejo-Release + Play-Console-Upload
-        run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              set -euo pipefail
-              cd /root/Aregoland
               # versionCode nur überschreiben, wenn per Dispatch ausdrücklich
               # angegeben. Beim Tag-Push (Eingabe leer) gilt der committete Wert
               # aus tauri.android.conf.json (Aufgabe 504s — kein hartes 620 mehr,
