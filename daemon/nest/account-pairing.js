@@ -73,6 +73,11 @@ function printPairingCode(code, log) {
   log(`      ${code.split('').join(' ')}`);
   log('');
   log('  Danach zeigt die App „Ein Nest will sich verbinden" → Annehmen.');
+  log('');
+  log('  Es gibt ZWEI Codes — einen hin, einen zurück:');
+  log('    • Code S (oben)      → in der APP eingeben');
+  log('    • Code A (App zeigt) → gleich HIER im Terminal eingeben');
+  log('  Nach dem Annehmen wartet hier eine Eingabe auf den App-Code (Code A).');
   log('  (Der Code gilt 5 Minuten. Abgelaufen? Erneut:  sudo aregoland-nest-pair)');
   log('  (Strg+C bricht ab.)');
   log('═══════════════════════════════════════════════════════════════════════');
@@ -179,6 +184,7 @@ async function confirmCodeA({ expected, scannerName, log }) {
   log('  Nest-Knoten koppeln — Schritt 2 von 2');
   if (scannerName) log(`  Anfrage von: ${scannerName}`);
   log('  Die App zeigt jetzt einen Bestätigungs-Code (Code A).');
+  log('  Tippe genau DIESEN in der App angezeigten Code hier unten ein.');
   log('═══════════════════════════════════════════════════════════════════════');
 
   let ok = false;
