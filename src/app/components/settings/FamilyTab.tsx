@@ -4,7 +4,7 @@ import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartH
 import { motion } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
-import { signData, isDeviceId } from "@/app/auth/crypto";
+import { signData } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { linkToGuardian } from "@/app/lib/fsk-actions";
 import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
@@ -56,7 +56,7 @@ import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children"
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
-import { resolveContactAlId } from "@/app/lib/app-helpers";
+import { resolveContactAlId, resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
   START_SCREENS,
@@ -592,13 +592,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const childFsk = Math.max(activeChild.fsk_stufe ?? 0, ...groupDevices.map(d => d.fsk_stufe ?? 0));
     const isFsk16Plus = childFsk >= 16;
 
-    // 464 — „Kontakte freigeben": Anzeige-Name eines eigenen Kontakts, nie die
-    // rohe Geräte-ID (wie 463 im Kontakt-Profil). Echter Name › AL-ID › Platzhalter.
-    const contactName = (c: StoredContact): string => {
-      if (c.displayName && !isDeviceId(c.displayName)) return c.displayName;
-      if (c.alId && !isDeviceId(c.alId)) return c.alId;
-      return t('menschen.unknownLabel');
-    };
+    // „Kontakte freigeben": Anzeige-Name eines eigenen Kontakts über dieselbe
+    // robuste Auflösung wie Menschen-Liste und Chat-Kopf (Forgejo #59/#61) —
+    // verknüpftes Kind (Verwalter-vergebener Name, childId===deviceId) › Kontakt-
+    // Name › geteiltes Profil (Name, dann Spitzname) › AL-ID › „Unbekannt".
+    // Der lokale displayName/alId-Fallback zeigte ein verknüpftes Kind und einen
+    // namenlos-geteilten Kontakt pauschal als „Unbekannt", sodass der Verwalter
+    // die Einträge nicht unterscheiden und nicht freigeben konnte.
+    const contactName = (c: StoredContact): string => resolveSenderDisplayName(c.deviceId);
     // Schon beim Kind freigegebene Kontakte (loadCallGrants liegt nur auf dem
     // Verwalter-Gerät). grantsVersion erzwingt das Neu-Lesen nach einer Freigabe.
     void grantsVersion;
