@@ -87,6 +87,7 @@ import {
 import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { getPersonDevices } from "@/app/lib/person-identity";
 import { startDeviceSync } from "@/app/lib/device-sync";
+import { initSyncEngine } from "@/app/lib/sync-engine";
 import { wipeCloudMasterKey } from "@/app/lib/cloud-crypto";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
@@ -700,7 +701,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP

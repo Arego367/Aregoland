@@ -884,6 +884,31 @@ export function defaultDeviceName(): string {
   return 'Gerät';
 }
 
+// ── Eigener Geräte-Name (lokaler Spiegel der Registry) ──────────────────────
+//
+// Die Sync-Engine hält in ihrer Änderungs-Historie den GERÄTE-NAMEN des
+// Schreibers fest (menschen-lesbar; die technische Geräte-ID bleibt Sache der
+// Transport-Ebene). Der Name wird beim Verknüpfen gesetzt und beim Umbenennen
+// in der Geräte-Liste mitgeführt; Fallback ist der Plattform-Default.
+
+const OWN_DEVICE_NAME_KEY = 'aregoland_own_device_name';
+
+/** Menschen-lesbarer Name DIESES Geräts (für die Sync-Änderungs-Historie u.a.). */
+export function getOwnDeviceName(): string {
+  try {
+    const stored = localStorage.getItem(OWN_DEVICE_NAME_KEY);
+    if (stored && stored.trim()) return stored.trim();
+  } catch { /* Fallback unten */ }
+  return defaultDeviceName();
+}
+
+/** Eigenen Geräte-Namen lokal spiegeln (beim Verknüpfen/Umbenennen). */
+export function setOwnDeviceName(name: string): void {
+  const clean = (name ?? '').trim();
+  if (!clean) return;
+  try { localStorage.setItem(OWN_DEVICE_NAME_KEY, clean); } catch { /* Quota */ }
+}
+
 /** Persistiert FSK + Kind-Status aus dem Recover-Result lokal. */
 function applyRecoverState(hash: string, existing: RecoverFoundResult, identity: UserIdentity): void {
   localStorage.setItem(EUDI_HASH_KEY, hash);
@@ -983,6 +1008,7 @@ export async function addThisDeviceToEudi(
 
   // Aufgabe 289: das neue Gerät signiert seine eigene Verknüpfung. public_key_jwk
   // mitschicken — eine frisch erzeugte Geräte-ID steht nie im Verzeichnis.
+  setOwnDeviceName(deviceName ?? defaultDeviceName());
   const { signature, timestamp } = await signIdentityLink(identity, normalized);
   const resp = await fetch('/identity/link', {
     method: 'POST',
@@ -1161,6 +1187,8 @@ export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice
 export async function setLinkedDeviceName(targetDeviceId: string, name: string): Promise<void> {
   const eudi = getEudiHash();
   if (!eudi) return;
+  // Eigenes Gerät umbenannt → lokalen Namens-Spiegel (Sync-Historie) mitführen.
+  if (targetDeviceId === loadIdentity()?.deviceId) setOwnDeviceName(name);
   // /identity/link ist idempotent: wenn die Zeile schon existiert, wird nur device_name + last_seen aktualisiert.
   await fetch('/identity/link', {
     method: 'POST',

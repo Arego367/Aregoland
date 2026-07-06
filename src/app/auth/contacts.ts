@@ -1,6 +1,6 @@
-/** Lokaler Kontaktspeicher — lokal in localStorage, P2P-synchronisiert via device-sync (1070 Sub b). */
+/** Lokaler Kontaktspeicher — lokal in localStorage, P2P-gespiegelt über den Daten-Verteiler (sync-engine.ts). */
 
-import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
@@ -11,17 +11,21 @@ import { clearContactVerification, deleteAllContactVerifications } from "@/app/l
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
 import { removeCallGrantsForContact, notifyContactRevoked } from "@/app/lib/call-permits";
 import {
-  markTombstone,
   clearTombstone,
   tombstonedAt,
   isResurrection,
-  exportTombstones,
-  mergeTombstones,
 } from "@/app/lib/device-sync-tombstones";
 
-// Lösch-Notiz-Töpfe (Aufgabe 370): gelöschte Kontakte bzw. aufgehobene Blocks.
+// Topf-Namen (zugleich Lösch-Notiz-Töpfe): Kontakte bzw. Blockliste.
 const POT_CONTACT = "contact";
 const POT_BLOCKED = "blocked";
+
+/** Block-Eintrag auf der Wire — trägt den Block-Zeitpunkt für die LWW-Auflösung. */
+interface BlockedItem {
+  deviceId: string;
+  /** ISO-Zeitpunkt des Blocks; ''/fehlend (Bestand) verliert gegen eine Aufheb-Notiz. */
+  blockedAt: string;
+}
 
 export interface StoredContact {
   deviceId: string;
@@ -72,43 +76,40 @@ function notifyContactsChanged(): void {
   window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
 }
 
-function broadcast(event: DeviceSyncEvent): void {
-  getDeviceSync().broadcast(event).catch(() => {});
-}
-
 function nowIso(): string { return new Date().toISOString(); }
 
 export function saveContact(contact: StoredContact): void {
   internalSaveContact(contact);
-  broadcast({ type: 'contact_add', contact, ts: nowIso() });
+  syncUpsert(POT_CONTACT, contact);
 }
 
-function internalSaveContact(contact: StoredContact): void {
+function internalSaveContact(contact: StoredContact): boolean {
   // 428 (Forgejo #21): Niemals sich selbst als Kontakt speichern. Zentraler
   // Guard für alle Pfade (QR/Kurzcode-Scan des eigenen Codes, reflektiertes
   // Sym-Pairing, Anfrage von sich selbst, Device-Sync-Echo). Eine eigene ID
   // als Kontakt ist immer ein Fehler.
   const myDeviceId = loadIdentity()?.deviceId;
-  if (myDeviceId && contact.deviceId === myDeviceId) return;
+  if (myDeviceId && contact.deviceId === myDeviceId) return false;
   // 539a: Auch ein SCHWESTERGERÄT des eigenen Kontos (gleicher EUDI-Hash, andere
   // deviceId) ist kein Kontakt — die eigenen Geräte gleichen sich still über
   // device-sync ab und teilen ihre `device_roster` untereinander NICHT als
   // Kontakt-Verkehr. Ohne diesen Guard landet ein eigenes Zweitgerät als
   // „Kontakt" in der Menschen-Liste (eigenes Konto erscheint doppelt) und sein
   // Geräte-Abgleich-Paket kann als roher Chat-Text durchschlagen.
-  if (getAccountRoster().some((d) => d.deviceId === contact.deviceId)) return;
+  if (getAccountRoster().some((d) => d.deviceId === contact.deviceId)) return false;
 
   const tsMs = Date.parse(contact.addedAt) || 0;
-  // 370: Lösch-Notiz verdeckt einen älteren/gleichalten Eintrag → keine Wiederbelebung.
+  // 370: Lösch-Notiz verdeckt einen älteren/gleichalten Eintrag → keine Wiederbelebung
+  // (zusätzlich lokale Alt-Kopie wegräumen, falls sie noch liegt).
   if (isResurrection(POT_CONTACT, contact.deviceId, tsMs)) {
-    internalRemoveContact(contact.deviceId, tombstonedAt(POT_CONTACT, contact.deviceId), false);
-    return;
+    internalRemoveContact(contact.deviceId);
+    return false;
   }
   const all = loadContacts();
   const idx = all.findIndex((c) => c.deviceId === contact.deviceId);
   if (idx >= 0) {
     // Last-Write-Wins via addedAt (Sync-Konflikte zwischen Geräten auflösen)
-    if (Date.parse(all[idx].addedAt) >= Date.parse(contact.addedAt)) return;
+    if (Date.parse(all[idx].addedAt) >= Date.parse(contact.addedAt)) return false;
     // 635 (Schicht 2): Konto-Schlüssel per Trust-on-first-use halten — ein einmal
     // gebundener Anker wird durch ein neueres Update NICHT überschrieben oder
     // verworfen; ein abweichender neuer Schlüssel zählt nicht (Schutz vor
@@ -121,6 +122,7 @@ function internalSaveContact(contact: StoredContact): void {
   // Legitimes (jüngeres) Wieder-Anlegen überholt die alte Lösch-Notiz.
   clearTombstone(POT_CONTACT, contact.deviceId);
   persistContacts(all);
+  return true;
 }
 
 export function isNonceUsed(nonce: string): boolean {
@@ -131,13 +133,11 @@ export function isNonceUsed(nonce: string): boolean {
 /** Entfernt einen einzelnen Kontakt */
 export function removeContact(deviceId: string): void {
   internalRemoveContact(deviceId);
-  broadcast({ type: 'contact_remove', deviceId, ts: nowIso() });
+  // syncRemove hinterlässt die Lösch-Notiz (auch wenn lokal nichts mehr lag).
+  syncRemove(POT_CONTACT, deviceId);
 }
 
-function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombstone = true): void {
-  // 370: Lösch-Notiz auch setzen, wenn der Kontakt lokal gar nicht (mehr) liegt —
-  // so blockt sie eine spätere Wiederbelebung aus dem Schnappschuss eines Dritt-Geräts.
-  if (tombstone) markTombstone(POT_CONTACT, deviceId, deletedAtMs);
+function internalRemoveContact(deviceId: string): boolean {
   // 454i: Die Anruf-Freigaben dieses Kontakts gehen mit dem Kontakt — auf dem
   // Verwalter-Gerät wird danach kein Erlaubnis-Schein mehr erneuert. Läuft vor
   // dem Früh-Return, damit es auch greift, wenn der Kontakt-Schnappschuss hier
@@ -151,7 +151,7 @@ function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombs
   }
   const all = loadContacts();
   const filtered = all.filter((c) => c.deviceId !== deviceId);
-  if (filtered.length === all.length) return;
+  if (filtered.length === all.length) return false;
   // 63b: eigene lokale Notizen zum Kontakt gehen mit dem Kontakt.
   deleteContactNote(deviceId);
   // 506: die vom Kontakt geteilte Geräte-Liste geht mit dem Kontakt.
@@ -163,6 +163,7 @@ function internalRemoveContact(deviceId: string, deletedAtMs = Date.now(), tombs
   // Kontakt fälschlich als „geprüft" erscheinen.
   clearContactVerification(deviceId);
   persistContacts(filtered);
+  return true;
 }
 
 /** Löscht alle Kontakte und Nonces — für vollständigen Account-Reset */
@@ -246,7 +247,7 @@ function persistBlocked(list: string[]): void {
 
 export function blockContact(deviceId: string): void {
   if (internalBlockContact(deviceId, Date.now())) {
-    broadcast({ type: 'contact_block', deviceId, ts: nowIso() });
+    syncUpsert(POT_BLOCKED, { deviceId, blockedAt: nowIso() } satisfies BlockedItem);
   }
   // 418b: Block server-seitig auf EUDI-Hash spiegeln, damit auch ein neues/
   // abgespaltenes Profil derselben Person nicht mehr durchkommt. Best-effort im
@@ -285,9 +286,9 @@ function internalBlockContact(deviceId: string, blockTsMs?: number): boolean {
 }
 
 export function unblockContact(deviceId: string): void {
-  markTombstone(POT_BLOCKED, deviceId, Date.now());
   internalUnblockContact(deviceId);
-  broadcast({ type: 'contact_unblock', deviceId, ts: nowIso() });
+  // syncRemove hinterlässt die Aufheb-Notiz (gegen Wiederbelebung des Blocks).
+  syncRemove(POT_BLOCKED, deviceId);
   // 418b: server-seitigen EUDI-Block ebenfalls aufheben (best-effort).
   void revokeContactBan(deviceId);
 }
@@ -311,71 +312,41 @@ export function markNonceUsed(nonce: string): void {
   localStorage.setItem(NONCES_KEY, JSON.stringify(used));
 }
 
-// ── Device-Sync Integration (1070 Sub b) ─────────────────────────────────────
-
-/**
- * 370: Nach einem Schnappschuss-Merge lokale Einträge entfernen, die eine (jetzt
- * bekannte) Lösch-Notiz verdeckt — der additive Merge selbst löscht ja nichts.
- */
-function pruneTombstonedContacts(): void {
-  const all = loadContacts();
-  const keep = all.filter((c) => !isResurrection(POT_CONTACT, c.deviceId, Date.parse(c.addedAt) || 0));
-  if (keep.length !== all.length) {
-    for (const c of all) {
-      if (!keep.includes(c)) deleteContactNote(c.deviceId);
-    }
-    persistContacts(keep);
-  }
-  const blocked = loadBlocked();
-  const keepBlocked = blocked.filter((id) => tombstonedAt(POT_BLOCKED, id) === 0);
-  if (keepBlocked.length !== blocked.length) persistBlocked(keepBlocked);
-}
+// ── Registrierung am Verteiler ─────────────────────────────────────────────────
 
 let contactSyncWired = false;
 
 /**
- * Registriert Listener am device-sync-Manager. Idempotent — App.tsx ruft das
- * einmal nach startDeviceSync() auf. Empfangs-Events landen in den internal*-
- * Funktionen (kein Re-Broadcast, sonst Loop) und triggern die UI-Änderung
- * über das `aregoland-contacts-changed`-Event.
+ * Registriert die Töpfe `contact` + `blocked` am gemeinsamen Daten-Verteiler.
+ * Idempotent — App.tsx ruft das einmal nach startDeviceSync() auf. Fern-Änderungen
+ * landen in den internal*-Funktionen (kein Re-Broadcast, sonst Loop) und triggern
+ * die UI über das `aregoland-contacts-changed`-Event.
  */
 export function initContactSync(): void {
   if (contactSyncWired) return;
   contactSyncWired = true;
-  const sync = getDeviceSync();
-  sync.onEvent((event) => {
-    switch (event.type) {
-      case 'contact_add':
-        internalSaveContact(event.contact);
-        break;
-      case 'contact_remove':
-        internalRemoveContact(event.deviceId, Date.parse(event.ts) || Date.now());
-        break;
-      case 'contact_block':
-        internalBlockContact(event.deviceId, Date.parse(event.ts) || Date.now());
-        break;
-      case 'contact_unblock':
-        markTombstone(POT_BLOCKED, event.deviceId, Date.parse(event.ts) || Date.now());
-        internalUnblockContact(event.deviceId);
-        break;
-      case 'request_snapshot': {
-        const snap: DeviceSyncEvent = {
-          type: 'snapshot',
-          contacts: loadContacts(),
-          blocked: loadBlocked(),
-          tombstones: exportTombstones([POT_CONTACT, POT_BLOCKED]),
-          ts: nowIso(),
-        };
-        sync.broadcast(snap).catch(() => {});
-        break;
-      }
-      case 'snapshot': {
-        mergeTombstones(event.tombstones);
-        for (const c of event.contacts) internalSaveContact(c);
-        for (const id of event.blocked) internalBlockContact(id); // ohne ts → Aufheb-Notiz gewinnt
-        pruneTombstonedContacts();
-        break;
-      }
-    }
+
+  registerSyncPot<StoredContact>({
+    pot: POT_CONTACT,
+    idOf: (c) => c.deviceId,
+    updatedAtOf: (c) => c.addedAt ?? "",
+    applyUpsert: internalSaveContact,
+    applyRemove: internalRemoveContact,
+    readState: loadContacts,
+  });
+
+  registerSyncPot<BlockedItem>({
+    pot: POT_BLOCKED,
+    idOf: (b) => b.deviceId,
+    // Bestands-Blocks ohne Zeitpunkt zählen als Epoche → eine Aufheb-Notiz gewinnt.
+    updatedAtOf: (b) => b.blockedAt ?? "",
+    applyUpsert: (b) => {
+      const tsMs = b.blockedAt ? Date.parse(b.blockedAt) || undefined : undefined;
+      return internalBlockContact(b.deviceId, tsMs);
+    },
+    applyRemove: internalUnblockContact,
+    readState: () =>
+      // Der lokale Speicher hält keine Block-Zeitpunkte (Bestand) — Epoche.
+      loadBlocked().map((deviceId) => ({ deviceId, blockedAt: "" })),
   });
 }

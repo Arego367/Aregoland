@@ -130,34 +130,22 @@ export function routingPlan(
 }
 
 /**
- * Gate-Zuordnung Event-Typ → Bereich für den zentralen Sende-Filter in
- * `device-sync.broadcast()`. NUR die Metadaten-Bereiche (Menschen + Alltag), deren
- * Daten ohnehin schon über den Geräte-Sync fließen — für sie wirkt `only-this`
- * (nicht senden) und `all`/`not-this` (senden) mit EINEM Hook, ohne neuen
- * Transport. Die Byte-Bereiche (Fotos/Videos/Dokumente, `cloud_*`) sind hier
- * bewusst NICHT erfasst: ihr Wegschieben/Halten braucht den eigenen P2P-
- * Byte-Transport (Folge-Schritt) und wird dort durchgesetzt.
- *
- * Rein die DATEN-Events werden zugeordnet — Voll-Snapshots (`*_snapshot`) ebenso
- * (sonst würde ein `only-this`-Gerät auf eine Snapshot-Anfrage seinen Bestand doch
- * herausgeben). Koordinations-Signale ohne gespeicherten Inhalt (`call_handled`,
- * `request_snapshot`) bleiben ungated.
+ * Gate-Zuordnung Topf → Bereich für den zentralen Sende-Filter. NUR die
+ * Metadaten-Bereiche (Menschen + Alltag), deren Daten ohnehin über den
+ * Daten-Verteiler (sync-engine.ts) fließen — für sie wirkt `only-this` (nicht
+ * senden) und `all`/`not-this` (senden) mit EINEM Hook, ohne neuen Transport:
+ * Einzel-Änderungen fasst das `nestEmitGate` am Transport, den Bestand in
+ * Voll-/Delta-Antworten der Topf-Filter der Engine (`setPotEmitFilter`). Die
+ * Byte-Bereiche (Fotos/Videos/Dokumente) sind hier bewusst NICHT erfasst: ihr
+ * Wegschieben/Halten setzt der eigene P2P-Byte-Transport durch.
  */
-export function nestGateAreaForEvent(eventType: string): NestArea | null {
+export function nestGateAreaForPot(pot: string): NestArea | null {
   // Menschen = Chats + Kontakte + Anrufe (eine Einheit).
-  if (
-    eventType === "contact_add" ||
-    eventType === "contact_remove" ||
-    eventType === "contact_block" ||
-    eventType === "contact_unblock" ||
-    eventType === "snapshot" || // Kontakt-Voll-Snapshot (ohne `_snapshot`-Suffix)
-    eventType === "chat_message_mirror" ||
-    eventType === "chat_messages_snapshot"
-  ) {
+  if (pot === "contact" || pot === "blocked" || pot === "chat_message") {
     return "people";
   }
   // Alltag = Kalender.
-  if (eventType.startsWith("calendar_")) {
+  if (pot.startsWith("cal_")) {
     return "day";
   }
   return null;

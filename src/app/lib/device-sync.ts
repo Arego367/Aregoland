@@ -22,10 +22,16 @@
  *    Gerät online, wartet das Event lokal in der Outbox (device-sync-outbox.ts)
  *    und der Abgleich holt es beim nächsten Treffen über den Schnappschuss nach.
  *    Eiserne Regel „Server nie Speicher / nie Durchreichen" (Aregoland.md).
- *  - Snapshot-Anfrage beim Join: ein anderes online-Gerät antwortet mit komplettem
- *    Zustand PLUS Lösch-Notizen (`device-sync-tombstones.ts`), neues Gerät wendet
- *    Last-Write-Wins-Merge an. Die Lösch-Notizen verhindern, dass ein gelöschter
- *    Eintrag vom Gegen-Gerät wiederbelebt wird (257b).
+ *  - Abgleich beim Treffen: der Transport fragt pro Peer „was kam seit X?"
+ *    (`sync_state_request`, X liefert die Sync-Engine); die Engine antwortet mit
+ *    Delta oder Voll-Stand PLUS Lösch-Notizen (`device-sync-tombstones.ts`),
+ *    der Empfänger merged per Last-Write-Wins. Die Lösch-Notizen verhindern,
+ *    dass ein gelöschter Eintrag vom Gegen-Gerät wiederbelebt wird (257b).
+ *
+ * Arbeitsteilung: DIESES Modul ist nur der TRANSPORT (Mesh, Umschläge, Outbox,
+ * Weckruf, Treffen-Auslöser). WAS gespiegelt wird — Töpfe, Merge, Historie,
+ * Registrierung der Datenarten — lebt im gemeinsamen Daten-Verteiler
+ * (`sync-engine.ts`).
  *
  * Trust-Modell: alle verknüpften Geräte sind „derselbe Mensch". Forward-Secrecy
  * wäre Theater — wer das Konto-Geheimnis hat, IST eines der eigenen Geräte
@@ -67,8 +73,8 @@ const NEEDS_INITIAL_SNAPSHOT_KEY = "aregoland_device_sync_needs_initial";
 const START_RETRY_MS = 2_000;
 const START_RETRY_MAX = 12;
 // 607g (Befund 2): Obergrenze fürs drossel-freie Erst-Schnappschuss-Nachfordern in
-// EINER Treffen-Phase. Da jeder Domänen-Handler auf `request_snapshot` IMMER mit
-// einem `*_snapshot` antwortet (auch leer), klärt sich der Marker normal schon in
+// EINER Treffen-Phase. Da die Sync-Engine auf `sync_state_request` IMMER mit
+// einem `sync_state` antwortet (auch leer), klärt sich der Marker normal schon in
 // Runde 1-2. Greift die Grenze, ist der Peer zwar „erreichbar", schluckt die
 // Antwort aber dauerhaft (kaputter Kanal) — dann lohnt weiteres Hämmern im 30-s-
 // Takt nicht. Der Zähler wird bei JEDEM frischen Treffen (`onPeerReachable`)
@@ -99,97 +105,39 @@ const WAKE_THROTTLE_MS = 30_000;
 
 // ── Event-Typen ──────────────────────────────────────────────────────────────
 
-import type {
-  CalendarEvent,
-  TimeBlock,
-  BlockTypeDef,
-  CalendarBirthday,
-  CalendarLayer,
-  CalendarLabel,
-  InviteStatus,
-  Task,
-  TaskList,
-} from "@/app/types";
-import type { ReceivedInvitation } from "@/app/lib/calendar-invitations";
-import type {
-  WorldFilter,
-  WorldList,
-  WorldSeenRecord,
-  WorldSettings,
-} from "@/app/lib/world-types";
-import type { ChildProfileEntry } from "@/app/lib/guardian-children";
-import type { GuardianAuditDetail } from "@/app/lib/guardian-audit-local";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
-import type { StoredMessage } from "@/app/lib/chats";
-import type {
-  CloudIndexKind,
-  CloudIndexRecord,
-  CloudIndexSnapshotRecords,
-} from "@/app/lib/cloud-index-sync";
-import type { NestDevicePlacement } from "@/app/lib/nest/nest-types";
 
-/** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
-export type TaskListSync = Omit<TaskList, "items">;
+/**
+ * „Was kam seit X?"-Antwort der Sync-Engine (sync-engine.ts): Voll-Stand oder
+ * Delta. `pots` trägt pro Topf die zu übernehmenden Einträge, `removes` (nur
+ * Delta) entfernte IDs samt Lösch-Zeitpunkt, `tombstones` die Lösch-Notizen.
+ * `maxSeq` ist der Historien-Stand des Antwortenden — der Frager merkt ihn sich
+ * als „bis hierhin habe ich von diesem Gerät alles". `origin` = GERÄTE-NAME des
+ * Antwortenden (menschen-lesbare Herkunft in der Änderungs-Historie).
+ */
+export interface SyncStateEvent {
+  type: 'sync_state';
+  full: boolean;
+  maxSeq: number;
+  pots: Record<string, unknown[]>;
+  removes?: Record<string, { id: string; at: number }[]>;
+  tombstones?: TombstoneBundle;
+  origin?: string;
+  ts: string;
+}
 
 export type DeviceSyncEvent =
-  | { type: 'contact_add'; contact: ContactSyncRecord; ts: string }
-  | { type: 'contact_remove'; deviceId: string; ts: string }
-  | { type: 'contact_block'; deviceId: string; ts: string }
-  | { type: 'contact_unblock'; deviceId: string; ts: string }
-  | { type: 'request_snapshot'; ts: string }
-  | { type: 'snapshot'; contacts: ContactSyncRecord[]; blocked: string[]; tombstones?: TombstoneBundle; ts: string }
-  // Calendar (1079 / Welle C) — Last-Write-Wins via `updatedAt` auf Empfänger-Seite.
-  | { type: 'calendar_event_add'; event: CalendarEvent; ts: string }
-  | { type: 'calendar_event_update'; event: CalendarEvent; ts: string }
-  | { type: 'calendar_event_remove'; eventId: string; ts: string }
-  | { type: 'calendar_block_add'; block: TimeBlock; ts: string }
-  | { type: 'calendar_block_update'; block: TimeBlock; ts: string }
-  | { type: 'calendar_block_remove'; blockId: string; ts: string }
-  | { type: 'calendar_birthday_add'; birthday: CalendarBirthday; ts: string }
-  | { type: 'calendar_birthday_update'; birthday: CalendarBirthday; ts: string }
-  | { type: 'calendar_birthday_remove'; birthdayId: string; ts: string }
-  | { type: 'calendar_layer_add'; layer: CalendarLayer; ts: string }
-  | { type: 'calendar_layer_update'; layer: CalendarLayer; ts: string }
-  | { type: 'calendar_layer_remove'; spaceId: string; ts: string }
-  | { type: 'calendar_label_add'; label: CalendarLabel; ts: string }
-  | { type: 'calendar_label_update'; label: CalendarLabel; ts: string }
-  | { type: 'calendar_label_remove'; labelId: string; ts: string }
-  | { type: 'calendar_invitation_add'; invitation: ReceivedInvitation; ts: string }
-  | {
-      type: 'calendar_invitation_update';
-      eventId: string;
-      status: InviteStatus;
-      updatedAt: string;
-      ts: string;
-    }
-  | { type: 'calendar_invitation_remove'; eventId: string; ts: string }
-  // Block-Typ-Katalog (640) — eigene Block-Typen + Overrides, LWW via `updatedAt`.
-  | { type: 'calendar_block_type_upsert'; def: BlockTypeDef; ts: string }
-  | {
-      type: 'calendar_snapshot';
-      events: CalendarEvent[];
-      blocks: TimeBlock[];
-      blockTypes?: BlockTypeDef[];
-      birthdays: CalendarBirthday[];
-      layers: CalendarLayer[];
-      labels: CalendarLabel[];
-      invitations: ReceivedInvitation[];
-      tombstones?: TombstoneBundle;
-      ts: string;
-    }
-  // Tasks / TaskLists (Tag-Modul Sub d, 1086d) — Last-Write-Wins via `updatedAt`.
-  | { type: 'task_add'; task: Task; ts: string }
-  | { type: 'task_update'; task: Task; ts: string }
-  | { type: 'task_remove'; taskId: string; ts: string }
-  | { type: 'task_list_add'; list: TaskListSync; ts: string }
-  | { type: 'task_list_update'; list: TaskListSync; ts: string }
-  | { type: 'task_list_remove'; listId: string; ts: string }
-  | { type: 'tasks_snapshot'; tasks: Task[]; lists: TaskListSync[]; tombstones?: TombstoneBundle; ts: string }
-  // Wolke (Aufgabe 1226a) — Speicher-Modus-Geräte ziehen die Datei nach Upload-
-  // Event nach und cachen sie lokal. Mirror-Geräte ignorieren das Event.
-  // Der Sender hat den Upload bereits via /user-cloud-file/commit registriert
-  // (inkl. eigenem Replica-Eintrag); andere Geräte müssen nur runterladen.
+  // ── Daten-Verteiler (sync-engine.ts): DIE drei generischen Ereignisse ──────
+  // Eine einzelne Änderung eines Topfs. `origin` = GERÄTE-NAME des Schreibers
+  // (Änderungs-Historie), `vol` = nur live senden (nicht in die Outbox).
+  | { type: 'sync_change'; pot: string; op: 'upsert' | 'remove'; id: string; item?: unknown; updatedAt: string; origin?: string; vol?: boolean; ts: string }
+  // „Was kam seit Sequenz X?" — null = noch nie abgeglichen → Voll-Stand.
+  | { type: 'sync_state_request'; since: number | null; ts: string }
+  | SyncStateEvent
+  // ── Reine Live-Signale (keine Daten-Spiegelung — bleiben eigene Ereignisse) ─
+  // Wolke: Speicher-Modus-Geräte ziehen eine frisch hochgeladene Datei nach und
+  // cachen sie lokal; Mirror-Geräte ignorieren das Signal.
   | {
       type: 'cloud_file_added';
       fileId: string;
@@ -199,227 +147,15 @@ export type DeviceSyncEvent =
       sizeBytes: number;
       ts: string;
     }
-  // Wolke (Aufgabe 1226a) — Datei wurde gelöscht; andere Geräte räumen ihren
-  // lokalen Cache mit weg (sonst halten sie ewig tote Bytes).
+  // Wolke: Datei gelöscht → andere Geräte räumen ihren lokalen Cache mit weg.
   | { type: 'cloud_file_removed'; fileId: string; ts: string }
-  // Wolke-Index (Aufgabe 524a, Schritt A1) — der Metadaten-Index der Nutzer-Wolke
-  // (Ordner/Dateien/Versionen/Tags/Replikate/Share-Meta/Settings/Anbieter-Konten)
-  // wandert vom Server auf die Geräte und gleicht sich hier P2P ab. Generischer
-  // Kanal: `kind` benennt die Record-Art, `record` trägt den Datensatz (id +
-  // updatedAt). LWW via `record.updatedAt` auf Empfänger-Seite (cloud-index-sync.ts).
-  | { type: 'cloudidx_add'; kind: CloudIndexKind; record: CloudIndexRecord; ts: string }
-  | { type: 'cloudidx_update'; kind: CloudIndexKind; record: CloudIndexRecord; ts: string }
-  | { type: 'cloudidx_remove'; kind: CloudIndexKind; id: string; ts: string }
-  | { type: 'cloudidx_snapshot'; records: CloudIndexSnapshotRecords; tombstones?: TombstoneBundle; ts: string }
-  // Welt (Aufgabe 1382) — Filter, Listen, Gesehen-Status und globale Welt-
-  // Einstellungen syncen über LWW analog Tasks/Calendar.
-  | { type: 'world_filter_add'; filter: WorldFilter; ts: string }
-  | { type: 'world_filter_update'; filter: WorldFilter; ts: string }
-  | { type: 'world_filter_remove'; filterId: string; ts: string }
-  | { type: 'world_list_add'; list: WorldList; ts: string }
-  | { type: 'world_list_update'; list: WorldList; ts: string }
-  | { type: 'world_list_remove'; listId: string; ts: string }
-  | { type: 'world_seen_add'; record: WorldSeenRecord; ts: string }
-  | { type: 'world_seen_remove'; itemId: string; ts: string }
-  | { type: 'world_settings_update'; settings: WorldSettings; ts: string }
-  | {
-      type: 'world_snapshot';
-      filters: WorldFilter[];
-      lists: WorldList[];
-      seen: WorldSeenRecord[];
-      settings: WorldSettings;
-      tombstones?: TombstoneBundle;
-      ts: string;
-    }
-  // Kind-Profil (368i / A2) — dauerhafte Namensquelle des Verwalters E2E auf den
-  // eigenen Geräten, statt aus user_directory vom Server. LWW via `updatedAt`.
-  | { type: 'child_profile_upsert'; childId: string; profile: ChildProfileEntry; ts: string }
-  | { type: 'child_profile_remove'; childId: string; ts: string }
-  | { type: 'child_profile_snapshot'; profiles: Record<string, ChildProfileEntry>; tombstones?: TombstoneBundle; ts: string }
-  // Verwalter-Verlauf-Detail (368l / Weg A) — der Klartext-Name zu einer
-  // Verwalter-Aktion ("Kontakt Lena freigegeben") liegt nur lokal beim Verwalter
-  // und gleicht E2E über die eigenen Geräte ab. JOIN zum server-blinden Verlauf
-  // über `auditId` (= guardian_audit_log.id). Dedupe nach `auditId`.
-  | { type: 'guardian_audit_upsert'; entry: GuardianAuditDetail; ts: string }
-  | { type: 'guardian_audit_snapshot'; entries: GuardianAuditDetail[]; ts: string }
-  // Eigenes Profil (Aufgabe 483) — Name/Bild/Status/… des Konto-Inhabers E2E
-  // zwischen den eigenen verknüpften Geräten. Vorher lag das (Erwachsenen-)Profil
-  // NUR lokal in `aregoland_profile`, eine Namens-/Bild-Änderung auf einem Gerät
-  // landete nie auf dem zweiten. LWW via `updatedAt` (eigener Zeitstempel,
-  // getrennt vom Kontakt-Teilen-Zeitstempel — siehe own-profile-sync.ts).
-  | { type: 'own_profile_upsert'; profile: OwnProfileSync; updatedAt: string; ts: string }
-  | { type: 'own_profile_snapshot'; profile: OwnProfileSync; updatedAt: string; ts: string }
-  // Konto-Geräte-Liste (Aufgabe 506, Multi-Device Phase 1) — jedes Gerät kündigt
-  // sich selbst (deviceId + Public-Key + Hauptgerät-Marker) E2E auf dem
-  // Geräte-Sync-Kanal an, sodass jedes verknüpfte Gerät die VOLLE Liste aller
-  // Konto-Geräte kennt. Grundlage dafür, die Liste anschließend signiert an
-  // Kontakte zu teilen (Phase 2, account-devices.ts / contact-device-rosters.ts),
-  // damit ein Anruf/Chat alle Geräte erreicht. LWW via `device.updatedAt`.
-  | { type: 'account_device_announce'; device: AccountDevice; ts: string }
-  | { type: 'account_devices_snapshot'; devices: AccountDevice[]; ts: string }
-  // Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
-  // Identitäts-Anker einer Person (ECDSA P-256, Eigenbau über WebCrypto). Privat +
-  // öffentlich reisen NUR P2P E2E zwischen den eigenen verknüpften Geräten (der
-  // device-sync-Umschlag ist schon E2E-verschlüsselt, der Server sieht nur
-  // Ciphertext), NIE über den Server. Ein neu verknüpftes Gerät zieht den Schlüssel
-  // beim ersten Treffen über `account_key_snapshot`. Konvergenz: ältester
-  // `createdAt` gewinnt (account-key.ts). Pattern wie `cloud_access_*`.
-  | { type: 'account_key'; key: AccountKeyRecord; ts: string }
-  | { type: 'account_key_snapshot'; key: AccountKeyRecord | null; ts: string }
-  // Cloud-Zugang Geräteabgleich (Aufgabe 486k) — die Zugangsdaten der EIGENEN Cloud
-  // des Nutzers (z.B. Hetzner) werden NUR P2P E2E zwischen den eigenen verknüpften
-  // Geräten verteilt, NIE über den Server (Variante C, Aras' Entscheidung). Da der
-  // device-sync-Umschlag schon E2E-verschlüsselt ist (Schlüssel aus dem Konto-
-  // Geheimnis, account-secret.ts — 662), sieht der Server nur Ciphertext. Ein neu
-  // verknüpftes Gerät bekommt den Zugang
-  // beim ersten P2P-Treffen über `cloud_access_snapshot`. LWW via `updatedAt`.
-  | { type: 'cloud_access_upsert'; access: BackupCloudAccessSync; updatedAt: string; ts: string }
-  | { type: 'cloud_access_snapshot'; access: BackupCloudAccessSync | null; updatedAt: string; ts: string }
-  // Ordner-Anbieter-Geheimnisse (Aufgabe 524ax) — die SECRET-Felder der Ordner-
-  // Provider-Kette der NUTZER-Wolke (S3 `secretKey`, WebDAV/SFTP `password` /
-  // `privateKey` / `passphrase`) leben künftig client-seitig kanonisch und werden
-  // NUR P2P E2E zwischen den eigenen verknüpften Geräten verteilt — NIE über den
-  // Server (auch nicht verschlüsselt zwischengepuffert; der device-sync-Umschlag ist
-  // schon E2E-verschlüsselt, der Server sieht nur Ciphertext). Pattern wie
-  // `cloud_access_*`. LWW via `updatedAt`; ein neu verknüpftes Gerät zieht den
-  // Bestand beim ersten Treffen über `folder_provider_secret_snapshot`. Foundation
-  // für den client-direkten Byte-Transfer (524ay); das parallele Server-Posting der
-  // Secrets bleibt vorerst bestehen, bis 524ay es abbaut (kein Bruch).
-  | { type: 'folder_provider_secret_upsert'; record: FolderProviderSecretSync; ts: string }
-  | { type: 'folder_provider_secret_remove'; id: string; ts: string }
-  | { type: 'folder_provider_secret_snapshot'; records: FolderProviderSecretSync[]; tombstones?: TombstoneBundle; ts: string }
-  // Cloud-Backup-Manifest (Aufgabe 486t) — „was ist neu?" läuft P2P statt über einen
-  // Server-Index. Ein abgleichendes Gerät fragt mit `backup_manifest_request`
-  // („mein Stand ist von X"), das Hauptgerät / ein online Gerät antwortet aus seiner
-  // lokalen Upload-Historie mit `backup_manifest` (welche Pakete es in die eigene
-  // Cloud gelegt hat — KEINE Bytes, nur Pfade + Zeitstempel). Reine Koordination;
-  // die Bytes holt der Frager danach client-direkt aus der eigenen Cloud (486l).
+  // Cloud-Backup-Manifest (486t) — „was ist neu?" läuft P2P statt über einen
+  // Server-Index. Reine Live-Koordination (Pfade + Zeitstempel, keine Bytes).
   | { type: 'backup_manifest_request'; since: string | null; ts: string }
   | { type: 'backup_manifest'; entries: BackupManifestEntry[]; ts: string }
-  // Kleine App-/Modul-Einstellungen (Aufgabe 483m) — z.B. der Wetter-Heimstandort.
-  // Ein registry-getriebener generischer Kanal (`settings-sync.ts`): pro Einstellung
-  // ein stabiler `settingKey` + ein JSON-serialisierbarer `value`. LWW via
-  // `updatedAt` (echter Änderungs-Zeitpunkt, nicht Abgleich-Zeitpunkt — wie beim
-  // eigenen Profil). Läuft rein P2P über denselben Kanal, KEINE Cloud nötig.
-  | { type: 'app_setting_upsert'; settingKey: string; value: unknown; updatedAt: string; ts: string }
-  | { type: 'app_settings_snapshot'; entries: { settingKey: string; value: unknown; updatedAt: string }[]; ts: string }
-  // Chat-Spiegel (Aufgabe 506, Multi-Device Phase 4c) — eine gesendete/empfangene
-  // Nachricht E2E zwischen den EIGENEN verknüpften Geräten spiegeln, damit die
-  // Unterhaltung auf ALLEN eigenen Geräten erscheint (nicht nur auf dem Gerät, das
-  // die P2P-Nachricht zufällig bekam/sendete). `canonicalRoomId` bündelt alle
-  // Geräte EINES Kontakts in eine Unterhaltung (resolveCanonicalRoomId, 506h);
-  // Entdopplung über `message.id` (msgId, wie 454n). Server speichert nichts —
-  // reiner P2P-Relay-Spiegel, KEIN Server-Index der Nachrichten.
-  | { type: 'chat_message_mirror'; canonicalRoomId: string; message: StoredMessage; ts: string }
-  // Backfill für ein neu verknüpftes / offline gewesenes eigenes Gerät: gedeckelt
-  // (letzte N je Room) und OHNE Datei-Bytes (nur Text/Anruf/Marker) — Größe/Kosten.
-  | { type: 'chat_messages_snapshot'; conversations: { roomId: string; messages: StoredMessage[] }[]; ts: string }
-  // Anruf-Klingel-Koordination (Aufgabe 506) — ein eingehender Anruf klingelt per
-  // Fan-out auf ALLEN eigenen Geräten. Nimmt/lehnt EIN Gerät den Anruf ab, sagt es
-  // den Schwester-Geräten über diesen Kanal Bescheid (`callerDeviceId` = das
-  // anrufende Gerät), damit sie den Ring SOFORT beenden — statt bis zum 30s-Timeout
-  // weiterzuklingeln (Aras: „lege ich aufs Handy auf, klingelt der PC weiter").
-  // Best-effort, rein P2P; der Server speichert nichts.
-  | { type: 'call_handled'; callerDeviceId: string; ts: string }
-  // Nest-Bereichs-Wahl (Aufgabe 577a, Schicht 1) — jedes Gerät kündigt seine
-  // eigene Pro-Bereich-Wahl (Alle Geräte / Nur dieses Gerät / Nicht dieses Gerät)
-  // E2E auf dem Geräte-Sync-Kanal an, sodass jedes Gerät die Wahl aller Geräte
-  // kennt und daraus die Nest-Verteilung ableitet (rein P2P, kein Server).
-  // LWW via `record.updatedAt`. Verwaltet von `nest/nest-placement-sync.ts`.
-  | { type: 'nest_placement_announce'; record: NestDevicePlacement; ts: string }
-  | { type: 'nest_placement_snapshot'; records: NestDevicePlacement[]; ts: string };
-
-export interface ContactSyncRecord {
-  deviceId: string;
-  displayName: string;
-  publicKeyJwk: JsonWebKey;
-  addedAt: string;
-  /** 359: öffentliche AL-ID des Kontakts (reist im selben StoredContact mit). */
-  alId?: string;
-  /** 635 (Schicht 2): öffentlicher Konto-Schlüssel des Kontakts (stabiler Anker). */
-  accountKeyJwk?: JsonWebKey;
-}
-
-/**
- * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
- * `deviceId` ist der Fingerabdruck von `publicKeyJwk` (siehe
- * `deriveDeviceIdFromJwk`), darum kann jeder Empfänger die Echtheit eines
- * Eintrags allein prüfen — er muss nur nachrechnen, dass die ID zum Schlüssel
- * passt. `isMain` markiert das Hauptgerät. `updatedAt` (ISO, echter Änderungs-
- * Zeitpunkt) trägt die Last-Write-Wins-Auflösung beim Zusammenführen.
- */
-export interface AccountDevice {
-  deviceId: string;
-  publicKeyJwk: JsonWebKey;
-  isMain: boolean;
-  updatedAt: string;
-}
-
-/**
- * Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
- * Identitäts-Anker einer Person. ECDSA-P-256-Schlüsselpaar (privat + öffentlich als
- * JWK); der private Teil reist NUR über diesen E2E-Geräte-Sync zu den eigenen
- * weiteren Geräten. `createdAt` (ISO) trägt die Konvergenz (ältester gewinnt). Logik
- * in `account-key.ts`.
- */
-export interface AccountKeyRecord {
-  publicKeyJwk: JsonWebKey;
-  privateKeyJwk: JsonWebKey;
-  createdAt: string;
-}
-
-/**
- * Eigenes Profil (Konto-Inhaber) für den Device-Sync (Aufgabe 483) — die Felder
- * aus `aregoland_profile` plus der `displayName` aus `aregoland_identity` (wirkt
- * auf QR-Code und Kontaktkarte). Vollständig inklusive Avatar — anders als der
- * gedeckelte Kontakt-Teilen-Payload, denn verknüpfte Geräte sind „derselbe
- * Mensch" und sollen das ganze Profil bekommen.
- */
-export interface OwnProfileSync {
-  firstName: string;
-  lastName: string;
-  nickname: string;
-  status: string;
-  socialLinks: { platform: string; username: string }[];
-  addresses: { label: string; street: string; houseNumber: string; zipCode: string; city: string; country: string }[];
-  contactEntries: { type: string; label: string; value: string }[];
-  avatarBase64: string | null;
-  displayName: string;
-}
-
-/**
- * Cloud-Zugang für den Geräteabgleich (Aufgabe 486k). Das ist der Anbieter-Zugang
- * der EIGENEN Cloud des Nutzers (z.B. eine Hetzner Storage Box als WebDAV/SFTP, ein
- * eigener S3-Bucket), den der Byte-Transfer (486n) nutzt, um direkt — am Server
- * vorbei — in die eigene Cloud zu schreiben/lesen. `provider` ist der bekannte
- * Anbieter-Schlüssel (`webdav` | `sftp` | `custom-s3` …, vgl. ProviderChainSheet),
- * `config` trägt die anbieter-spezifischen Felder (url/username/password bzw.
- * endpoint/accessKey/secretKey …). Dieser Block wird NUR P2P E2E verteilt; der
- * Server bekommt ihn nie zu sehen. `label` ist optional rein für die Anzeige.
- */
-export interface BackupCloudAccessSync {
-  provider: string;
-  config: Record<string, unknown>;
-  label?: string;
-}
-
-/**
- * Ein Ordner-Anbieter-Geheimnis für den Geräteabgleich (Aufgabe 524ax). Trägt NUR
- * die geheimen Felder einer Cred-Provider-Config (S3 `secretKey`, WebDAV/SFTP
- * `password`/`privateKey`/`passphrase`) — die nicht-geheimen Felder (endpoint,
- * bucket, accessKey, url, username, host …) liegen ohnehin im providerAccountRef-
- * Index. `id = ${folderId}:${position}` (gleiches Schema wie der providerAccountRef-
- * Record), `provider` zur Validierung der Position. Wird NUR P2P E2E verteilt; der
- * Server bekommt diesen Block nie zu sehen. Verwaltet von `cloud-folder-secret-sync.ts`.
- */
-export interface FolderProviderSecretSync {
-  id: string;
-  folderId: string;
-  position: number;
-  provider: string;
-  secrets: Record<string, unknown>;
-  updatedAt: string;
-}
+  // Anruf-Klingel-Koordination (506) — nimmt/lehnt EIN Gerät ab, beenden die
+  // Schwester-Geräte den Ring sofort. Best-effort, flüchtig.
+  | { type: 'call_handled'; callerDeviceId: string; ts: string };
 
 /**
  * Ein Eintrag der P2P-„was ist neu?"-Antwort (Aufgabe 486t): ein Backup-Paket, das
@@ -641,9 +377,29 @@ async function decryptEvent(key: CryptoKey, ivB64: string, ctB64: string): Promi
 
 export type EventHandler = (event: DeviceSyncEvent, fromDeviceId: string) => void;
 
-/** 486a: Ist das Event ein voller Domänen-Snapshot (Antwort auf request_snapshot)? */
+/** Ist das Event ein VOLLER Zustands-Stand (Antwort der Engine auf „seit nie")? */
 export function isSnapshotEvent(event: DeviceSyncEvent): boolean {
-  return event.type === "snapshot" || event.type.endsWith("_snapshot");
+  return event.type === "sync_state" && event.full === true;
+}
+
+/**
+ * Baut die „was kam seit X?"-Anfrage für einen konkreten Peer. Wird von der
+ * Sync-Engine injiziert (sie kennt den Pro-Peer-Merker); ohne Engine fällt der
+ * Transport auf „seit nie" (Voll-Stand) zurück. Injektion statt Import, um den
+ * Zyklus device-sync ↔ sync-engine zu vermeiden (Muster nestEmitGate).
+ */
+type StateRequestBuilder = (peerId: string) => DeviceSyncEvent;
+let stateRequestBuilder: StateRequestBuilder | null = null;
+
+export function setStateRequestBuilder(builder: StateRequestBuilder): void {
+  stateRequestBuilder = builder;
+}
+
+function buildStateRequest(peerId: string): DeviceSyncEvent {
+  if (stateRequestBuilder) {
+    try { return stateRequestBuilder(peerId); } catch { /* Fallback unten */ }
+  }
+  return { type: "sync_state_request", since: null, ts: new Date().toISOString() };
 }
 
 class DeviceSyncManager {
@@ -685,20 +441,19 @@ class DeviceSyncManager {
   private brokenTouchAt: Map<string, number> = new Map();
   /**
    * 486a: Beobachter, die bei JEDEM `broadcast()` synchron (vor dem ersten
-   * await) benachrichtigt werden. Der Cloud-Abgleich nutzt das zweifach: (1) als
-   * „etwas hat sich geändert"-Signal, um eine gebündelte Cloud-Sicherung
-   * anzustoßen, und (2) um die Snapshot-Antworten der Domänen-Handler abzufangen
-   * (`captureLocalSnapshots`), ohne deren Snapshot-Bau zu duplizieren.
+   * await) benachrichtigt werden — ein „etwas hat sich geändert"-Signal für
+   * Schichten über dem Transport (z.B. den Nest-Abgleich-Speicher).
    */
   private broadcastObservers: Set<(event: DeviceSyncEvent) => void> = new Set();
   /**
-   * 577a (Nest): zentraler Sende-Filter. Gibt er für einen Event-Typ `true`
+   * 577a (Nest): zentraler Sende-Filter. Gibt er für ein Ereignis `true`
    * zurück, bleibt das Event LOKAL — es wird nicht auf den Kanal gegeben und
    * nicht in die Outbox gelegt (die Beobachter laufen aber, also wirkt es lokal).
    * Die Nest-Schicht setzt ihn (`only-this` hält Menschen/Alltag lokal). Per
    * Injektion gesetzt, um einen Import-Zyklus device-sync ↔ nest zu vermeiden.
+   * Bekommt das GANZE Ereignis (entscheidet bei `sync_change` nach dem Topf).
    */
-  private nestEmitGate: ((eventType: string) => boolean) | null = null;
+  private nestEmitGate: ((event: DeviceSyncEvent) => boolean) | null = null;
   private readonly onResume = () => {
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
     this.nudge();
@@ -815,14 +570,18 @@ class DeviceSyncManager {
     }
   }
 
-  /** 577l: Snapshot von einem Peer anfordern (pro Peer gedrosselt). */
+  /**
+   * 577l: Abgleich-Stand von einem Peer anfordern (pro Peer gedrosselt).
+   * Fragt „was kam seit X?" — X liefert die Sync-Engine pro Peer; nur ein
+   * frisches Gerät (oder eines hinter dem Historien-Horizont) bekommt den
+   * Voll-Stand statt des Deltas.
+   */
   private requestSnapshotFrom(peerId: string): void {
     const now = Date.now();
     const last = this.snapshotReqAt.get(peerId) ?? 0;
     if (now - last < RECENT_SNAPSHOT_WINDOW_MS) return;
     this.snapshotReqAt.set(peerId, now);
-    const req: DeviceSyncEvent = { type: 'request_snapshot', ts: new Date().toISOString() };
-    void this.encodeEnvelope(req, null).then((raw) => { if (raw) this.mesh?.sendTo(peerId, raw); });
+    void this.encodeEnvelope(buildStateRequest(peerId), null).then((raw) => { if (raw) this.mesh?.sendTo(peerId, raw); });
   }
 
   /**
@@ -854,7 +613,8 @@ class DeviceSyncManager {
     const reachable = this.mesh.reachablePeerIds();
     if (!reachable.length) return; // niemand da → Budget unangetastet, nächster Takt erneut
     this.initialSnapshotAsks++;
-    const req: DeviceSyncEvent = { type: 'request_snapshot', ts: new Date().toISOString() };
+    // Erst-Abgleich: bewusst „seit nie" → der Peer antwortet mit dem Voll-Stand.
+    const req: DeviceSyncEvent = { type: 'sync_state_request', since: null, ts: new Date().toISOString() };
     void this.encodeEnvelope(req, null).then((raw) => {
       if (!raw) return;
       for (const peerId of reachable) this.mesh?.sendTo(peerId, raw);
@@ -1081,16 +841,15 @@ class DeviceSyncManager {
   }
 
   /** 577a (Nest): den zentralen Sende-Filter setzen (siehe `nestEmitGate`). */
-  setNestEmitGate(gate: (eventType: string) => boolean): void {
+  setNestEmitGate(gate: (event: DeviceSyncEvent) => boolean): void {
     this.nestEmitGate = gate;
   }
 
   /**
-   * 486a: Ein Event so verarbeiten, als wäre es von einem anderen Gerät
-   * eingetroffen — speist es in dieselbe LWW-Merge-Pipeline wie der P2P-Empfang.
-   * Der Cloud-Abgleich entschlüsselt eine aus der eigenen Cloud geladene
-   * Snapshot-Datei und gibt sie hier hinein; der gesamte Merge-/Tombstone-Code
-   * der Domänen-Handler wird wiederverwendet, nichts dupliziert.
+   * Ein Event so verarbeiten, als wäre es von einem anderen Gerät eingetroffen —
+   * speist es in dieselbe Merge-Pipeline wie der P2P-Empfang (die Sync-Engine
+   * ist einer der Handler). Einstieg für Zustände aus anderen Quellen, z.B. das
+   * vom Nest gezogene Delta.
    */
   injectEvent(event: DeviceSyncEvent, fromDeviceId = "cloud"): void {
     // 607g (Befund 2): Holt der Cloud-Abgleich den Zustand zurück, ist der Erst-
@@ -1102,27 +861,16 @@ class DeviceSyncManager {
   }
 
   /**
-   * 486a: Sammelt von ALLEN Domänen-Handlern ihren aktuellen Snapshot ein, ohne
-   * über das Netz zu gehen. Trick: ein lokales `request_snapshot` injizieren —
-   * jeder Handler baut daraufhin seinen `*_snapshot` und ruft `broadcast()`,
-   * was die Beobachter synchron benachrichtigt. Wir fangen genau diese
-   * Snapshot-Events ab. So bleibt der Snapshot-Bau allein in den Handlern.
+   * Gezielte Live-Antwort an EINEN Peer (z.B. das „was kam seit X?"-Delta der
+   * Sync-Engine — das ist nur für den Frager gültig). Kein Outbox-Eintrag,
+   * keine Beobachter: reine Live-Zustellung; kommt sie nicht an, fragt der
+   * Peer beim nächsten Treffen ohnehin erneut.
    */
-  captureLocalSnapshots(): DeviceSyncEvent[] {
-    const collected: DeviceSyncEvent[] = [];
-    const collect = (event: DeviceSyncEvent) => {
-      if (isSnapshotEvent(event)) collected.push(event);
-    };
-    this.broadcastObservers.add(collect);
-    try {
-      const req: DeviceSyncEvent = { type: "request_snapshot", ts: new Date().toISOString() };
-      for (const h of this.handlers) {
-        try { h(req, this.ownDeviceId ?? "self"); } catch { /* best-effort */ }
-      }
-    } finally {
-      this.broadcastObservers.delete(collect);
-    }
-    return collected;
+  sendEventTo(peerId: string, event: DeviceSyncEvent): void {
+    if (this.stopped || !this.mesh) return;
+    void this.encodeEnvelope(event, null).then((raw) => {
+      if (raw) this.mesh?.sendTo(peerId, raw);
+    });
   }
 
   /**
@@ -1136,10 +884,9 @@ class DeviceSyncManager {
    * die Outbox die Änderung und reicht sie beim nächsten Treffen (drainOutboxTo) nach.
    */
   async broadcast(event: DeviceSyncEvent): Promise<void> {
-    // 486a: Beobachter ZUERST und synchron benachrichtigen (vor jedem await),
-    // damit `captureLocalSnapshots` die in den Handlern synchron gebauten
-    // Snapshots sicher einsammelt. Läuft auch bei gestopptem Sync, sonst könnte
-    // der Cloud-Abgleich keine Snapshots ziehen, wenn der P2P-Kanal aus ist.
+    // 486a: Beobachter ZUERST und synchron benachrichtigen (vor jedem await) —
+    // Schichten über dem Transport (z.B. Nest-Anbindung) sehen so JEDE lokale
+    // Änderung, auch wenn der P2P-Kanal gerade gestoppt ist.
     for (const obs of this.broadcastObservers) {
       try { obs(event); } catch { /* Beobachter dürfen den Broadcast nie kippen */ }
     }
@@ -1147,7 +894,7 @@ class DeviceSyncManager {
     // durch die Beobachter (wirkt lokal), geht aber nicht auf den Kanal/Outbox.
     if (this.nestEmitGate) {
       let suppress = false;
-      try { suppress = this.nestEmitGate(event.type); } catch { suppress = false; }
+      try { suppress = this.nestEmitGate(event); } catch { suppress = false; }
       if (suppress) return;
     }
     if (this.stopped) return;

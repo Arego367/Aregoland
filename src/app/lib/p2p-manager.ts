@@ -39,7 +39,7 @@ import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-mem
 import { loadIdentity } from '@/app/auth/identity';
 import { resolveCallSecurity } from '@/app/lib/call-security';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
-import type { AccountDevice } from '@/app/lib/device-sync';
+import type { AccountDevice } from '@/app/lib/account-devices';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 import { INTERNAL_CONTROL_TYPES, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
 

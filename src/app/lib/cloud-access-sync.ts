@@ -34,28 +34,28 @@
  * der App. Auf der Wire ist er durch den device-sync-Umschlag verschlüsselt.
  */
 
-import { getDeviceSync, type DeviceSyncEvent, type BackupCloudAccessSync } from "@/app/lib/device-sync";
+import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
 
 const ACCESS_KEY = "aregoland_backup_cloud_access";
+/** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
 const SYNC_AT_KEY = "aregoland_backup_cloud_access_at";
 
-function nowIso(): string {
-  return new Date().toISOString();
-}
+/** Topf-Name am gemeinsamen Daten-Verteiler. */
+const POT_CLOUD_ACCESS = "cloud_access";
 
 /**
- * LWW-Zeitstempel = wann der Cloud-Zugang ZULETZT WIRKLICH GEÄNDERT wurde, NICHT
- * wann zuletzt abgeglichen/initialisiert wurde. Fehlt der Stempel (Bestandsgerät
- * ohne je gesetzten Zugang), ist der Zeitpunkt unbekannt → `""` (= Epoche), damit
- * jeder eingehende echte Zugang gewinnt statt fälschlich als veraltet abgewiesen
- * zu werden. Bewusst kein Fabrizieren von „jetzt" beim ersten Lesen (vgl. 483).
+ * Cloud-Zugang für den Geräteabgleich (Aufgabe 486k). Das ist der Anbieter-Zugang
+ * der EIGENEN Cloud des Nutzers (z.B. eine Hetzner Storage Box als WebDAV/SFTP, ein
+ * eigener S3-Bucket), den der Byte-Transfer (486n) nutzt, um direkt — am Server
+ * vorbei — in die eigene Cloud zu schreiben/lesen. `provider` ist der bekannte
+ * Anbieter-Schlüssel (`webdav` | `sftp` | `custom-s3` …, vgl. ProviderChainSheet),
+ * `config` trägt die anbieter-spezifischen Felder. Wird NUR P2P E2E verteilt; der
+ * Server bekommt ihn nie zu sehen. `label` ist optional rein für die Anzeige.
  */
-function readSyncAt(): string {
-  return localStorage.getItem(SYNC_AT_KEY) ?? "";
-}
-
-function setSyncAt(ts: string): void {
-  localStorage.setItem(SYNC_AT_KEY, ts);
+export interface BackupCloudAccessSync {
+  provider: string;
+  config: Record<string, unknown>;
+  label?: string;
 }
 
 /** Liest den lokal hinterlegten Cloud-Zugang (vom Byte-Transfer 486n gelesen). */
@@ -77,28 +77,18 @@ export function getBackupCloudAccess(): BackupCloudAccessSync | null {
   }
 }
 
-/**
- * Schreibt einen empfangenen Zugang per LWW. Gibt `true` zurück, wenn geschrieben
- * wurde (neuer als der lokale Stand). Feuert `aregoland-backup-cloud-access-updated`
- * für die UI. KEIN Re-Broadcast → keine Schleife.
- */
-function applyIncoming(access: BackupCloudAccessSync | null, updatedAt: string): boolean {
-  if (!updatedAt) return false;
-  const cur = readSyncAt();
-  if (cur && Date.parse(cur) >= Date.parse(updatedAt)) return false;
-
+/** Empfangenen Zugang lokal übernehmen (LWW entscheidet die Engine). */
+function applyAccess(value: unknown): void {
   try {
-    if (access) localStorage.setItem(ACCESS_KEY, JSON.stringify(access));
+    if (value) localStorage.setItem(ACCESS_KEY, JSON.stringify(value));
     else localStorage.removeItem(ACCESS_KEY);
   } catch {
-    return false;
+    return;
   }
-  setSyncAt(updatedAt);
   window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
-  return true;
 }
 
-// ── Schreibseite (lokaler Eintrag → speichern + an eigene Geräte broadcasten) ────
+// ── Schreibseite (lokaler Eintrag → speichern + an eigene Geräte verteilen) ──
 
 /**
  * Trägt den Cloud-Zugang lokal ein (manueller Eintrag = Fallback) UND verteilt ihn
@@ -106,77 +96,46 @@ function applyIncoming(access: BackupCloudAccessSync | null, updatedAt: string):
  * eintragen, alle eigenen Geräte bekommen ihn. Der Server sieht ihn nie.
  */
 export function setBackupCloudAccess(access: BackupCloudAccessSync): void {
-  const updatedAt = nowIso();
   try {
     localStorage.setItem(ACCESS_KEY, JSON.stringify(access));
   } catch {
     return;
   }
-  setSyncAt(updatedAt);
   window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
-  getDeviceSync()
-    .broadcast({ type: "cloud_access_upsert", access, updatedAt, ts: updatedAt })
-    .catch(() => {});
+  syncValueChanged(POT_CLOUD_ACCESS);
 }
 
 /**
  * Entfernt den Cloud-Zugang lokal und verteilt die Entfernung an die eigenen
- * Geräte (leerer Snapshot via LWW). Für „diese Cloud nicht mehr als Abgleich-Ziel".
+ * Geräte (leerer Wert via LWW). Für „diese Cloud nicht mehr als Abgleich-Ziel".
  */
 export function clearBackupCloudAccess(): void {
-  const updatedAt = nowIso();
   try {
     localStorage.removeItem(ACCESS_KEY);
   } catch {
     /* ignore */
   }
-  setSyncAt(updatedAt);
   window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
-  getDeviceSync()
-    .broadcast({ type: "cloud_access_snapshot", access: null, updatedAt, ts: updatedAt })
-    .catch(() => {});
+  syncValueChanged(POT_CLOUD_ACCESS);
 }
 
-/** Broadcastet den aktuellen lokalen Zugang an die eigenen Geräte (z.B. nach Reconnect). */
+/** Verteilt den aktuellen lokalen Zugang an die eigenen Geräte (z.B. nach Reconnect). */
 export function broadcastBackupCloudAccess(): void {
-  const access = getBackupCloudAccess();
-  if (!access) return;
-  const updatedAt = readSyncAt() || nowIso();
-  getDeviceSync()
-    .broadcast({ type: "cloud_access_upsert", access, updatedAt, ts: updatedAt })
-    .catch(() => {});
+  syncValueChanged(POT_CLOUD_ACCESS);
 }
 
-// ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ─────────────
+// ── Registrierung am Verteiler ────────────────────────────────────────────────
 
 let cloudAccessSyncWired = false;
 
 export function initCloudAccessSync(): void {
   if (cloudAccessSyncWired) return;
   cloudAccessSyncWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event: DeviceSyncEvent) => {
-    switch (event.type) {
-      case "cloud_access_upsert":
-      case "cloud_access_snapshot": {
-        applyIncoming(event.access, event.updatedAt);
-        break;
-      }
-      case "request_snapshot": {
-        // Auf die Snapshot-Anfrage eines (ggf. neu verknüpften) Geräts mit dem
-        // aktuellen Zugang antworten — so bekommt es ihn beim ersten Treffen.
-        const access = getBackupCloudAccess();
-        if (access) {
-          sync.broadcast({
-            type: "cloud_access_snapshot",
-            access,
-            updatedAt: readSyncAt() || nowIso(),
-            ts: nowIso(),
-          }).catch(() => {});
-        }
-        break;
-      }
-    }
+  registerSyncedValue({
+    pot: POT_CLOUD_ACCESS,
+    atKey: SYNC_AT_KEY,
+    read: () => getBackupCloudAccess(),
+    apply: applyAccess,
   });
 }

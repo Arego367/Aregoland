@@ -32,10 +32,7 @@
  * klein.
  */
 
-import {
-  getDeviceSync,
-  type DeviceSyncEvent,
-} from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import {
   loadHistory,
   saveHistory,
@@ -52,11 +49,16 @@ import { loadContacts } from "@/app/auth/contacts";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
 
-/** Höchstens so viele Nachrichten je Room im Backfill-Snapshot (Größe/Kosten). */
+/** Topf-Name am gemeinsamen Daten-Verteiler. */
+const POT_CHAT_MESSAGE = "chat_message";
+
+/** Höchstens so viele Nachrichten je Room im Backfill-Voll-Stand (Größe/Kosten). */
 const SNAPSHOT_PER_ROOM = 50;
 
-function nowIso(): string {
-  return new Date().toISOString();
+/** Wire-Gestalt: Nachricht + kanonische Room-ID des Senders als Topf-Eintrag. */
+interface ChatMirrorItem {
+  roomId: string;
+  message: StoredMessage;
 }
 
 /** Kurzer Vorschau-Text für die Chat-/Menschen-Liste (analog use-p2p-handlers). */
@@ -131,76 +133,48 @@ function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean
  */
 export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessage): void {
   if (!isPersistableRoom(canonicalRoomId)) return;
-  getDeviceSync()
-    .broadcast({ type: "chat_message_mirror", canonicalRoomId, message, ts: nowIso() })
-    .catch(() => {});
+  syncUpsert(POT_CHAT_MESSAGE, { roomId: canonicalRoomId, message } satisfies ChatMirrorItem);
 }
 
-// ── Backfill-Snapshot ────────────────────────────────────────────────────────
-
-/**
- * Baut den Backfill-Snapshot: je Room die letzten {@link SNAPSHOT_PER_ROOM}
- * Nachrichten, aber OHNE Datei-Bytes (Media-Einträge werden ausgelassen, statt
- * sie als kaputte Bild-Blase zu spiegeln) — hält den Snapshot klein.
- */
-function buildSnapshot(): DeviceSyncEvent {
-  const conversations = listHistoryRoomIds()
-    .map((roomId) => ({
-      roomId,
-      messages: loadHistory(roomId)
-        .filter((m) => !m.fileData)
-        .slice(-SNAPSHOT_PER_ROOM),
-    }))
-    .filter((c) => c.messages.length > 0);
-  return { type: "chat_messages_snapshot", conversations, ts: nowIso() };
-}
-
-// ── Empfangs-Listener am Device-Sync registrieren (idempotent) ───────────────
+// ── Registrierung am Verteiler (idempotent) ──────────────────────────────────
+//
+// Insert-only-Topf, Entdopplung nach `message.id`. Voll-Stand: je Room die
+// letzten {@link SNAPSHOT_PER_ROOM} Nachrichten OHNE Datei-Bytes (Media-Einträge
+// werden ausgelassen, statt sie als kaputte Bild-Blase zu spiegeln) — bleibt
+// klein. Ein Spiegel MIT Datei-Bytes läuft nur live (`volatileItem` → keine
+// Outbox; eine 5-MB-Base64-Datei würde das localStorage-Kontingent sprengen).
 
 let chatMirrorWired = false;
 
 export function initChatMirrorSync(): void {
   if (chatMirrorWired) return;
   chatMirrorWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event: DeviceSyncEvent) => {
-    switch (event.type) {
-      case "chat_message_mirror": {
-        const localRoomId = localizeMirroredRoomId(event.canonicalRoomId);
-        if (mergeMirrored(localRoomId, event.message)) {
-          applyMirroredChatPreview(localRoomId, previewFor(event.message));
-          window.dispatchEvent(
-            new CustomEvent("aregoland-chat-history-changed", {
-              detail: { roomId: localRoomId },
-            }),
-          );
-        }
-        break;
-      }
-      case "chat_messages_snapshot": {
-        for (const conv of event.conversations) {
-          const localRoomId = localizeMirroredRoomId(conv.roomId);
-          let changed = false;
-          for (const message of conv.messages) {
-            if (mergeMirrored(localRoomId, message)) changed = true;
-          }
-          // Backfill ändert NICHT die Vorschau/Sortierung (kein „nach oben
-          // springen" alter Unterhaltungen) — nur ein Refresh-Signal je Room.
-          if (changed) {
-            window.dispatchEvent(
-              new CustomEvent("aregoland-chat-history-changed", {
-                detail: { roomId: localRoomId },
-              }),
-            );
-          }
-        }
-        break;
-      }
-      case "request_snapshot": {
-        sync.broadcast(buildSnapshot()).catch(() => {});
-        break;
-      }
-    }
+  registerSyncPot<ChatMirrorItem>({
+    pot: POT_CHAT_MESSAGE,
+    idOf: (item) => item.message?.id ?? "",
+    updatedAtOf: (item) => item.message?.timestamp ?? "",
+    volatileItem: (item) => !!item.message?.fileData,
+    applyUpsert: (item, ctx) => {
+      const localRoomId = localizeMirroredRoomId(item.roomId);
+      if (!mergeMirrored(localRoomId, item.message)) return false;
+      // Backfill (Voll-/Delta-Stand) ändert NICHT die Vorschau/Sortierung —
+      // alte Unterhaltungen springen sonst „nach oben". Nur live bumpen.
+      if (ctx.live) applyMirroredChatPreview(localRoomId, previewFor(item.message));
+      window.dispatchEvent(
+        new CustomEvent("aregoland-chat-history-changed", {
+          detail: { roomId: localRoomId },
+        }),
+      );
+      return true;
+    },
+    applyRemove: () => false, // Spiegel ist Insert-only (kein Fern-Löschen)
+    readState: () =>
+      listHistoryRoomIds().flatMap((roomId) =>
+        loadHistory(roomId)
+          .filter((m) => !m.fileData)
+          .slice(-SNAPSHOT_PER_ROOM)
+          .map((message) => ({ roomId, message })),
+      ),
   });
 }

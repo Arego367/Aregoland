@@ -18,7 +18,7 @@
  */
 
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
-import type { AccountDevice } from "@/app/lib/device-sync";
+import type { AccountDevice } from "@/app/lib/account-devices";
 
 const STORE_KEY = "aregoland_contact_device_rosters";
 

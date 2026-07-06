@@ -29,19 +29,32 @@
  */
 
 import { generateIdentityKeyPair, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
-import { getDeviceSync, type DeviceSyncEvent, type AccountKeyRecord } from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 
-export type { AccountKeyRecord };
+/**
+ * Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
+ * Identitäts-Anker einer Person. ECDSA-P-256-Schlüsselpaar (privat + öffentlich als
+ * JWK); der private Teil reist NUR über den E2E-Geräte-Sync zu den eigenen
+ * weiteren Geräten. `createdAt` (ISO) trägt die Konvergenz (ältester gewinnt).
+ */
+export interface AccountKeyRecord {
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+  createdAt: string;
+}
 
 const ACCOUNT_KEY_STORE = "aregoland_account_key";
+/** Topf-Name am gemeinsamen Daten-Verteiler (Singleton mit fester ID). */
+const POT_ACCOUNT_KEY = "account_key";
+const ACCOUNT_KEY_ID = "v";
 
 /**
  * Marker des Geräte-Sync: „dieses Gerät wurde gerade frisch verknüpft und hat noch
  * KEINEN Erst-Schnappschuss bekommen" (gesetzt vom Pairing-Flow, gelöscht beim ersten
- * empfangenen Schnappschuss — device-sync.ts `NEEDS_INITIAL_SNAPSHOT_KEY`). Solange er
+ * empfangenen Voll-Stand — device-sync.ts `NEEDS_INITIAL_SNAPSHOT_KEY`). Solange er
  * steht, erzeugen wir KEINEN eigenen Konto-Schlüssel: der echte, schon vorhandene
- * Konto-Schlüssel kommt gleich per `account_key_snapshot` vom Geschwistergerät. Würde
+ * Konto-Schlüssel kommt gleich mit dem Voll-Stand vom Geschwistergerät. Würde
  * das frische Gerät vorher einen eigenen (Wegwerf-)Schlüssel erzeugen, könnte ein in
  * genau diesem Fenster gekoppelter Kontakt an den später konvergenz-verdrängten
  * Schlüssel gebunden werden.
@@ -158,33 +171,32 @@ export async function signWithAccountKey(data: string): Promise<string | null> {
 
 /** Kündigt den eigenen Konto-Schlüssel an alle verknüpften Geräte an (E2E, server-blind). */
 function announceAccountKey(rec: AccountKeyRecord): void {
-  getDeviceSync()
-    .broadcast({ type: "account_key", key: rec, ts: nowIso() })
-    .catch(() => {});
+  syncUpsert(POT_ACCOUNT_KEY, rec);
 }
 
 /**
  * Übernimmt einen über den Geräte-Sync empfangenen Konto-Schlüssel per Konvergenz
- * (ältester gewinnt). Wechselt der lokale Schlüssel dadurch, werden die geteilten
- * Geräte-Listen neu signiert/geteilt (Event {@link ACCOUNT_DEVICES_UPDATED_EVENT}).
+ * (ältester gewinnt — bewusst NICHT Last-Write-Wins). Wechselt der lokale
+ * Schlüssel dadurch, werden die geteilten Geräte-Listen neu signiert/geteilt
+ * (Event {@link ACCOUNT_DEVICES_UPDATED_EVENT}). True = übernommen.
  */
-function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): void {
+function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): boolean {
   if (
     !incoming ||
     !incoming.publicKeyJwk ||
     !incoming.privateKeyJwk ||
     typeof incoming.createdAt !== "string"
   ) {
-    return;
+    return false;
   }
   const local = loadStored();
-  if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) return; // gleich → nichts
+  if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) return false; // gleich → nichts
   if (!incomingWins(incoming, local)) {
     // Unser Schlüssel ist der stabilere → das andere Gerät übernimmt UNSEREN beim
     // nächsten Treffen. Hier nichts ändern, aber unseren Stand erneut ankündigen,
     // damit die Konvergenz auch ohne weiteren Auslöser greift.
     if (local) announceAccountKey(local);
-    return;
+    return false;
   }
   const rec: AccountKeyRecord = {
     publicKeyJwk: incoming.publicKeyJwk,
@@ -194,6 +206,7 @@ function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): void {
   saveStored(rec);
   // Geteilte Geräte-Listen mit dem (neuen) Konto-Schlüssel neu signieren + teilen.
   try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Tests */ }
+  return true;
 }
 
 /** Löscht den lokalen Konto-Schlüssel — beim vollständigen Account-Reset. */
@@ -201,31 +214,27 @@ export function deleteAccountKey(): void {
   localStorage.removeItem(ACCOUNT_KEY_STORE);
 }
 
-// ── Init: Geräte-Sync-Listener registrieren (idempotent) ──────────────────────
+// ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
+//
+// Singleton-Topf mit EIGENER Konvergenz-Regel (ältester gewinnt statt LWW) —
+// darum ein voller Topf-Eintrag mit eigenem applyUpsert statt registerSyncedValue.
 
 let accountKeyWired = false;
 
 export function initAccountKeySync(): void {
   if (accountKeyWired) return;
   accountKeyWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event: DeviceSyncEvent) => {
-    switch (event.type) {
-      case "account_key": {
-        mergeAccountKey(event.key);
-        break;
-      }
-      case "account_key_snapshot": {
-        mergeAccountKey(event.key);
-        break;
-      }
-      case "request_snapshot": {
-        const rec = loadStored();
-        sync.broadcast({ type: "account_key_snapshot", key: rec, ts: nowIso() }).catch(() => {});
-        break;
-      }
-    }
+  registerSyncPot<AccountKeyRecord>({
+    pot: POT_ACCOUNT_KEY,
+    idOf: () => ACCOUNT_KEY_ID,
+    updatedAtOf: (rec) => rec.createdAt ?? "",
+    applyUpsert: (rec) => mergeAccountKey(rec),
+    applyRemove: () => false, // der Anker wird nie per Sync gelöscht
+    readState: () => {
+      const rec = loadStored();
+      return rec ? [rec] : [];
+    },
   });
 
   // Eigenen Schlüssel sicherstellen (erzeugt + kündigt an, falls noch keiner da ist).

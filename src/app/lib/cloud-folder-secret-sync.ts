@@ -31,20 +31,32 @@
  * durch den Schnappschuss eines wieder-erreichbaren Geräts wiederbelebt wird.
  */
 
-import { getDeviceSync, type DeviceSyncEvent, type FolderProviderSecretSync } from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import {
-  markTombstone,
   clearTombstone,
   isResurrection,
-  exportTombstones,
-  mergeTombstones,
 } from "@/app/lib/device-sync-tombstones";
 
 const STORE_KEY = "aregoland_cloud_folder_secrets";
-const POT = "cloud_folder_secret"; // Lösch-Notiz-Topf (370)
+const POT = "cloud_folder_secret"; // Topf-Name (zugleich Lösch-Notiz-Topf)
 const NOTIFY = "aregoland-cloud-folder-secrets-changed"; // UI-Reaktivität
 
-/** Re-Export für Konsumenten (Wiring 524ay). */
+/**
+ * Ein Ordner-Anbieter-Geheimnis für den Geräteabgleich (Aufgabe 524ax). Trägt NUR
+ * die geheimen Felder einer Cred-Provider-Config (S3 `secretKey`, WebDAV/SFTP
+ * `password`/`privateKey`/`passphrase`). `id = ${folderId}:${position}` bzw. die
+ * Wallet-Konto-id. Wird NUR P2P E2E verteilt; der Server sieht ihn nie.
+ */
+export interface FolderProviderSecretSync {
+  id: string;
+  folderId: string;
+  position: number;
+  provider: string;
+  secrets: Record<string, unknown>;
+  updatedAt: string;
+}
+
+/** Alias für Konsumenten (Wiring 524ay). */
 export type FolderProviderSecretRecord = FolderProviderSecretSync;
 
 /**
@@ -158,18 +170,13 @@ function internalSave(record: FolderProviderSecretRecord): boolean {
   return true;
 }
 
-function internalRemove(id: string, deletedAtMs = Date.now()): boolean {
-  markTombstone(POT, id, deletedAtMs);
+function internalRemove(id: string): boolean {
   const all = safeRead();
   const filtered = all.filter((r) => r.id !== id);
   if (filtered.length === all.length) return false;
   safeWrite(filtered);
   dispatch();
   return true;
-}
-
-function broadcast(event: DeviceSyncEvent): void {
-  getDeviceSync().broadcast(event).catch(() => {});
 }
 
 // ── Lese-Seite (für das Wiring 524ay) ─────────────────────────────────────────
@@ -211,14 +218,14 @@ export function setFolderProviderSecret(
     updatedAt: nowIso(),
   };
   internalSave(record);
-  broadcast({ type: "folder_provider_secret_upsert", record, ts: nowIso() });
+  syncUpsert(POT, record);
 }
 
-/** Entfernt das Geheimnis eines Slots lokal UND broadcastet die Löschung. */
+/** Entfernt das Geheimnis eines Slots lokal UND verteilt die Löschung. */
 export function removeFolderProviderSecret(folderId: string, position: number): void {
   const id = folderProviderSecretId(folderId, position);
   internalRemove(id);
-  broadcast({ type: "folder_provider_secret_remove", id, ts: nowIso() });
+  syncRemove(POT, id);
 }
 
 /**
@@ -263,7 +270,7 @@ export function setWalletAccountSecret(
     updatedAt: nowIso(),
   };
   internalSave(record);
-  broadcast({ type: "folder_provider_secret_upsert", record, ts: nowIso() });
+  syncUpsert(POT, record);
 }
 
 /** Die geheimen Felder eines Wallet-Kontos, oder `null`. */
@@ -272,67 +279,26 @@ export function getWalletAccountSecret(accountId: string): Record<string, unknow
   return rec ? rec.secrets : null;
 }
 
-/** Entfernt das Geheimnis eines Wallet-Kontos lokal + broadcastet die Löschung. */
+/** Entfernt das Geheimnis eines Wallet-Kontos lokal + verteilt die Löschung. */
 export function removeWalletAccountSecret(accountId: string): void {
   internalRemove(accountId);
-  broadcast({ type: "folder_provider_secret_remove", id: accountId, ts: nowIso() });
+  syncRemove(POT, accountId);
 }
 
-// ── Snapshot-Bau (Antwort auf request_snapshot) ───────────────────────────────
-
-function buildSnapshot(): DeviceSyncEvent {
-  return {
-    type: "folder_provider_secret_snapshot",
-    records: safeRead(),
-    tombstones: exportTombstones([POT]),
-    ts: nowIso(),
-  };
-}
-
-/** 370: lokale Einträge entfernen, die fremde Lösch-Notizen verdecken. */
-function pruneTombstoned(): void {
-  const all = safeRead();
-  const keep = all.filter((r) => !isResurrection(POT, r.id, ts(r.updatedAt)));
-  if (keep.length !== all.length) {
-    safeWrite(keep);
-    dispatch();
-  }
-}
-
-// ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ──────────
+// ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
 
 let wired = false;
 
 export function initCloudFolderSecretSync(): void {
   if (wired) return;
   wired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event: DeviceSyncEvent) => {
-    switch (event.type) {
-      case "folder_provider_secret_upsert": {
-        internalSave(event.record);
-        break;
-      }
-      case "folder_provider_secret_remove": {
-        internalRemove(event.id, Date.parse(event.ts) || Date.now());
-        break;
-      }
-      case "folder_provider_secret_snapshot": {
-        mergeTombstones(event.tombstones);
-        for (const rec of event.records) internalSave(rec);
-        pruneTombstoned();
-        break;
-      }
-      case "request_snapshot": {
-        // Nur antworten, wenn es überhaupt etwas zu teilen gibt — leere Snapshots
-        // erzeugen sonst bei jedem Geräte-Beitritt unnötigen Wire-Verkehr (vgl.
-        // cloud-access-sync `if (access)`).
-        if (safeRead().length > 0 || Object.keys(exportTombstones([POT])).length > 0) {
-          sync.broadcast(buildSnapshot()).catch(() => {});
-        }
-        break;
-      }
-    }
+  registerSyncPot<FolderProviderSecretRecord>({
+    pot: POT,
+    idOf: (r) => r.id,
+    updatedAtOf: (r) => r.updatedAt ?? "",
+    applyUpsert: internalSave,
+    applyRemove: internalRemove,
+    readState: safeRead,
   });
 }

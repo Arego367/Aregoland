@@ -23,41 +23,42 @@
  * ProfileScreen.handleSave NACH dem lokalen Speichern. Hebt den Zeitstempel auf
  * „jetzt" und broadcastet.
  *
- * Empfangsseite: `own_profile_upsert/_snapshot` mergen via LWW, schreiben lokal
- * und feuern `aregoland-profile-updated` (UI-Refresh + Kontakt-Fan-out). KEIN
- * Re-Broadcast → keine Schleife. Auf `request_snapshot` antwortet jedes Gerät
- * mit dem aktuellen Profil-Stand.
+ * Empfangsseite: der Verteiler merged per LWW, schreibt lokal und feuert
+ * `aregoland-profile-updated` (UI-Refresh + Kontakt-Fan-out). KEIN Re-Broadcast
+ * → keine Schleife.
  */
 
-import { getDeviceSync, type DeviceSyncEvent, type OwnProfileSync } from "@/app/lib/device-sync";
+import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
 
 const PROFILE_KEY = "aregoland_profile";
 const IDENTITY_KEY = "aregoland_identity";
+/**
+ * LWW-Stempel-Schlüssel = wann das Profil ZULETZT WIRKLICH GEÄNDERT wurde, NICHT
+ * wann zuletzt abgeglichen/initialisiert wurde (Aufgabe 483, Ursache B — „wann
+ * geändert, nicht wann aktualisiert"). Die Engine verwaltet ihn über `atKey`;
+ * der bestehende Schlüssel bleibt, damit kein Stempel verloren geht.
+ */
 const SYNC_AT_KEY = "aregoland_own_profile_sync_at";
 
-function nowIso(): string {
-  return new Date().toISOString();
-}
+/** Topf-Name am gemeinsamen Daten-Verteiler. */
+const POT_OWN_PROFILE = "own_profile";
 
 /**
- * LWW-Zeitstempel des eigenen Profils = wann das Profil ZULETZT WIRKLICH GEÄNDERT
- * wurde (gesetzt von {@link broadcastOwnProfile} bzw. {@link applyIncoming}), NICHT
- * wann zuletzt abgeglichen/initialisiert wurde. Fehlt der Stempel — Bestandsgerät
- * vor diesem Feature, das seither nichts geändert hat —, ist der echte Änderungs-
- * Zeitpunkt UNBEKANNT und die Rückgabe ist `""` (= Epoche). So gewinnt jede
- * eingehende echte Änderung, statt fälschlich als veraltet abgewiesen zu werden.
- *
- * BEWUSST kein Fabrizieren von „jetzt" beim ersten Lesen (Aufgabe 483, Ursache B):
- * das hob den Stempel eines unveränderten Bestandsgeräts auf den Abgleich-Zeitpunkt
- * an, ließ es seinen alten Stand für neuer halten und verwarf die echte Änderung
- * vom anderen Gerät. Genau Aras' Punkt: „wann geändert, nicht wann aktualisiert".
+ * Eigenes Profil (Konto-Inhaber) auf der Wire — die Felder aus
+ * `aregoland_profile` plus der `displayName` aus `aregoland_identity` (wirkt
+ * auf QR-Code und Kontaktkarte). Vollständig inklusive Avatar — verknüpfte
+ * Geräte sind „derselbe Mensch" und bekommen das ganze Profil.
  */
-function readSyncAt(): string {
-  return localStorage.getItem(SYNC_AT_KEY) ?? "";
-}
-
-function setSyncAt(ts: string): void {
-  localStorage.setItem(SYNC_AT_KEY, ts);
+export interface OwnProfileSync {
+  firstName: string;
+  lastName: string;
+  nickname: string;
+  status: string;
+  socialLinks: { platform: string; username: string }[];
+  addresses: { label: string; street: string; houseNumber: string; zipCode: string; city: string; country: string }[];
+  contactEntries: { type: string; label: string; value: string }[];
+  avatarBase64: string | null;
+  displayName: string;
 }
 
 /** Baut den vollständigen Profil-Payload aus dem lokalen Speicher. */
@@ -86,20 +87,19 @@ function loadOwnProfile(): OwnProfileSync | null {
 }
 
 /**
- * Wendet ein empfangenes Profil per LWW an. Gibt `true` zurück, wenn geschrieben
- * wurde (neuer als der lokale Stand). Kerndaten zuerst OHNE Avatar — ein zu
- * großes Avatar-Base64 darf bei Quota-Knappheit nicht Name/Status mitreißen
- * (gleiche Härtung wie saveSharedContactProfile).
+ * Übernimmt ein empfangenes Profil lokal (LWW entscheidet die Engine über den
+ * `atKey`-Stempel). Kerndaten zuerst OHNE Avatar — ein zu großes Avatar-Base64
+ * darf bei Quota-Knappheit nicht Name/Status mitreißen (gleiche Härtung wie
+ * saveSharedContactProfile).
  */
-function applyIncoming(profile: OwnProfileSync, updatedAt: string): boolean {
-  if (!updatedAt) return false;
-  const cur = readSyncAt();
-  if (cur && Date.parse(cur) >= Date.parse(updatedAt)) return false;
+function applyProfile(value: unknown): void {
+  const profile = value as OwnProfileSync | null;
+  if (!profile || typeof profile !== "object") return;
 
   const { avatarBase64, displayName, ...core } = profile;
   try {
     localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64: null }));
-  } catch { return false; }
+  } catch { return; }
   if (avatarBase64) {
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64 })); }
     catch { /* Avatar zu groß — Kerndaten bleiben erhalten */ }
@@ -115,55 +115,31 @@ function applyIncoming(profile: OwnProfileSync, updatedAt: string): boolean {
     } catch { /* ignore */ }
   }
 
-  setSyncAt(updatedAt);
   window.dispatchEvent(new Event("aregoland-profile-updated"));
-  return true;
 }
 
-// ── Schreibseite (lokale Profil-Änderung → broadcasten) ──────────────────────
+// ── Schreibseite (lokale Profil-Änderung → verteilen) ────────────────────────
 
 /**
- * Broadcastet das aktuelle eigene Profil an die eigenen verknüpften Geräte.
+ * Verteilt das aktuelle eigene Profil an die eigenen verknüpften Geräte.
  * Aufgerufen aus ProfileScreen.handleSave NACH dem lokalen Speichern.
  */
 export function broadcastOwnProfile(): void {
-  const profile = loadOwnProfile();
-  if (!profile) return;
-  const updatedAt = nowIso();
-  setSyncAt(updatedAt);
-  getDeviceSync()
-    .broadcast({ type: "own_profile_upsert", profile, updatedAt, ts: updatedAt })
-    .catch(() => {});
+  syncValueChanged(POT_OWN_PROFILE);
 }
 
-// ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ─────────
+// ── Registrierung am Verteiler ────────────────────────────────────────────────
 
 let ownProfileSyncWired = false;
 
 export function initOwnProfileSync(): void {
   if (ownProfileSyncWired) return;
   ownProfileSyncWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event: DeviceSyncEvent) => {
-    switch (event.type) {
-      case "own_profile_upsert":
-      case "own_profile_snapshot": {
-        applyIncoming(event.profile, event.updatedAt);
-        break;
-      }
-      case "request_snapshot": {
-        const profile = loadOwnProfile();
-        if (profile) {
-          sync.broadcast({
-            type: "own_profile_snapshot",
-            profile,
-            updatedAt: readSyncAt(),
-            ts: nowIso(),
-          }).catch(() => {});
-        }
-        break;
-      }
-    }
+  registerSyncedValue({
+    pot: POT_OWN_PROFILE,
+    atKey: SYNC_AT_KEY,
+    read: () => loadOwnProfile(),
+    apply: applyProfile,
   });
 }

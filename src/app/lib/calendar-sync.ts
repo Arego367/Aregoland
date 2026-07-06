@@ -15,14 +15,13 @@
  * Datensätze ohne `updatedAt` (Bestand) zählen als epoch und werden vom
  * synchronisierten Stand der anderen Geräte ersetzt sobald dieser eintrifft.
  *
- * Snapshot-Antwort: auf `request_snapshot` (von `device-sync.ts` beim Connect
- * eines neuen Geräts gefeuert) sendet jedes Gerät einen `calendar_snapshot`
- * mit allen sechs Töpfen — der Empfänger merged jedes Element via LWW.
+ * Voll-/Delta-Abgleich, LWW und Lösch-Notizen liegen zentral im gemeinsamen
+ * Daten-Verteiler (sync-engine.ts); dieses Modul registriert die Töpfe.
  *
- * Reminder-Reconciliation: bei eintreffendem `calendar_event_*` /
- * `calendar_birthday_*` / `calendar_block_*` werden die SW-Reminder lokal
- * nachgezogen, damit Notifications auf jedem Gerät korrekt feuern. Service
- * Worker dedupliziert über `tag: reminder-${eventId}`.
+ * Reminder-Reconciliation (Nach-Abgleich-Haken): bei übernommenen Fern-
+ * Änderungen werden die SW-Reminder lokal nachgezogen, damit Notifications auf
+ * jedem Gerät korrekt feuern. Service Worker dedupliziert über
+ * `tag: reminder-${eventId}`.
  */
 
 import type {
@@ -35,7 +34,7 @@ import type {
   BlockTypeDef,
 } from "@/app/types";
 import { BLOCK_TYPES_KEY } from "@/app/lib/block-types";
-import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
   loadInvitations,
@@ -54,17 +53,16 @@ import {
   markTombstone,
   clearTombstone,
   isResurrection,
-  exportTombstones,
-  mergeTombstones,
 } from "@/app/lib/device-sync-tombstones";
 
-// Lösch-Notiz-Töpfe (Aufgabe 370) — ein Topf pro Datentopf.
+// Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe) — ein Topf pro Datentopf.
 const POT_EVENT = "cal_event";
 const POT_BLOCK = "cal_block";
 const POT_BIRTHDAY = "cal_birthday";
 const POT_LAYER = "cal_layer";
 const POT_LABEL = "cal_label";
 const POT_INVITATION = "cal_invitation";
+const POT_BLOCK_TYPE = "cal_block_type"; // Upsert-only (Soft-Delete via `deleted`-Flag)
 
 // ── Storage Keys (gleiche Konstanten wie die Konsumenten verwenden) ──────────
 
@@ -73,7 +71,6 @@ const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
 const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
 const LAYERS_KEY = "aregoland_calendar_layers";
 const LABELS_KEY = "aregoland_calendar_labels";
-const INVITATIONS_KEY = "aregoland_calendar_invitations";
 
 function nowIso(): string { return new Date().toISOString(); }
 
@@ -103,7 +100,6 @@ function safeWrite(key: string, list: unknown): void {
 // ── UI-Reaktivitäts-Events (gleiche Tags wie die existierenden Stores) ──────
 
 function notifyEvents() { dispatch("aregoland-calendar-events-changed"); }
-function notifyInvitations() { dispatch("aregoland-calendar-invitations-changed"); }
 function notifyBirthdays() { dispatch("aregoland-calendar-birthdays-changed"); }
 function notifyTimeBlocks() { dispatch("aregoland-calendar-time-blocks-changed"); }
 function notifyBlockTypes() { dispatch("aregoland-calendar-block-types-changed"); }
@@ -339,295 +335,161 @@ export function internalRemoveInvitation(eventId: string, deletedAtMs = Date.now
   return true;
 }
 
-// ── Broadcast-Helfer (Schreibseite) ─────────────────────────────────────────
-
-function broadcast(event: DeviceSyncEvent): void {
-  getDeviceSync().broadcast(event).catch(() => {});
-}
+// ── Verteil-Helfer (Schreibseite — Aufrufer haben lokal schon gespeichert) ───
 
 export function broadcastEventUpsert(event: CalendarEvent, mode: 'add' | 'update' = 'update'): void {
-  broadcast({
-    type: mode === 'add' ? 'calendar_event_add' : 'calendar_event_update',
-    event,
-    ts: nowIso(),
-  });
+  syncUpsert(POT_EVENT, event);
   logDiag("day", "calendar event → devices", `mode=${mode}`);
 }
 
 export function broadcastEventRemove(eventId: string): void {
-  // 370: lokale Löschung hinterlässt auch auf dem auslösenden Gerät eine Lösch-Notiz
-  // (sonst Wiederbelebung aus dem Schnappschuss eines Dritt-Geräts). Idempotent.
-  markTombstone(POT_EVENT, eventId);
-  broadcast({ type: 'calendar_event_remove', eventId, ts: nowIso() });
+  // syncRemove hinterlässt die Lösch-Notiz auch auf dem auslösenden Gerät
+  // (sonst Wiederbelebung aus dem Voll-Stand eines Dritt-Geräts).
+  syncRemove(POT_EVENT, eventId);
   logDiag("day", "calendar event → devices", "mode=remove");
 }
 
-export function broadcastBlockUpsert(block: TimeBlock, mode: 'add' | 'update' = 'update'): void {
-  broadcast({
-    type: mode === 'add' ? 'calendar_block_add' : 'calendar_block_update',
-    block,
-    ts: nowIso(),
-  });
+export function broadcastBlockUpsert(block: TimeBlock, _mode: 'add' | 'update' = 'update'): void {
+  syncUpsert(POT_BLOCK, block);
 }
 
 export function broadcastBlockRemove(blockId: string): void {
-  markTombstone(POT_BLOCK, blockId);
-  broadcast({ type: 'calendar_block_remove', blockId, ts: nowIso() });
+  syncRemove(POT_BLOCK, blockId);
 }
 
-/** Block-Typ-Katalog-Eintrag an die eigenen Geräte broadcasten (add/update/tombstone). */
+/** Block-Typ-Katalog-Eintrag an die eigenen Geräte verteilen (add/update/Soft-Delete). */
 export function broadcastBlockTypeUpsert(def: BlockTypeDef): void {
-  broadcast({ type: 'calendar_block_type_upsert', def, ts: nowIso() });
+  syncUpsert(POT_BLOCK_TYPE, def);
 }
 
-export function broadcastBirthdayUpsert(birthday: CalendarBirthday, mode: 'add' | 'update' = 'update'): void {
-  broadcast({
-    type: mode === 'add' ? 'calendar_birthday_add' : 'calendar_birthday_update',
-    birthday,
-    ts: nowIso(),
-  });
+export function broadcastBirthdayUpsert(birthday: CalendarBirthday, _mode: 'add' | 'update' = 'update'): void {
+  syncUpsert(POT_BIRTHDAY, birthday);
 }
 
 export function broadcastBirthdayRemove(birthdayId: string): void {
-  markTombstone(POT_BIRTHDAY, birthdayId);
-  broadcast({ type: 'calendar_birthday_remove', birthdayId, ts: nowIso() });
+  syncRemove(POT_BIRTHDAY, birthdayId);
 }
 
-export function broadcastLayerUpsert(layer: CalendarLayer, mode: 'add' | 'update' = 'update'): void {
-  broadcast({
-    type: mode === 'add' ? 'calendar_layer_add' : 'calendar_layer_update',
-    layer,
-    ts: nowIso(),
-  });
+export function broadcastLayerUpsert(layer: CalendarLayer, _mode: 'add' | 'update' = 'update'): void {
+  syncUpsert(POT_LAYER, layer);
 }
 
 export function broadcastLayerRemove(spaceId: string): void {
-  markTombstone(POT_LAYER, spaceId);
-  broadcast({ type: 'calendar_layer_remove', spaceId, ts: nowIso() });
+  syncRemove(POT_LAYER, spaceId);
 }
 
-export function broadcastLabelUpsert(label: CalendarLabel, mode: 'add' | 'update' = 'update'): void {
-  broadcast({
-    type: mode === 'add' ? 'calendar_label_add' : 'calendar_label_update',
-    label,
-    ts: nowIso(),
-  });
+export function broadcastLabelUpsert(label: CalendarLabel, _mode: 'add' | 'update' = 'update'): void {
+  syncUpsert(POT_LABEL, label);
 }
 
 export function broadcastLabelRemove(labelId: string): void {
-  markTombstone(POT_LABEL, labelId);
-  broadcast({ type: 'calendar_label_remove', labelId, ts: nowIso() });
+  syncRemove(POT_LABEL, labelId);
 }
 
 export function broadcastInvitationAdd(invitation: ReceivedInvitation): void {
-  broadcast({ type: 'calendar_invitation_add', invitation, ts: nowIso() });
+  syncUpsert(POT_INVITATION, invitation);
 }
 
 export function broadcastInvitationStatus(eventId: string, status: InviteStatus, updatedAt: string): void {
-  broadcast({ type: 'calendar_invitation_update', eventId, status, updatedAt, ts: nowIso() });
+  // Status-Änderung reist als voller Einladungs-Datensatz (LWW über updatedAt).
+  const inv = loadInvitations().find((i) => i.eventId === eventId);
+  if (inv) {
+    syncUpsert(POT_INVITATION, { ...inv, myStatus: status, updatedAt });
+  }
 }
 
 export function broadcastInvitationRemove(eventId: string): void {
-  markTombstone(POT_INVITATION, eventId);
-  broadcast({ type: 'calendar_invitation_remove', eventId, ts: nowIso() });
+  syncRemove(POT_INVITATION, eventId);
 }
 
-// ── Snapshot-Build (Antwort auf request_snapshot) ───────────────────────────
-
-const ALL_CAL_POTS = [POT_EVENT, POT_BLOCK, POT_BIRTHDAY, POT_LAYER, POT_LABEL, POT_INVITATION];
-
-function buildSnapshot(): DeviceSyncEvent {
-  const events = safeRead<CalendarEvent>(CAL_EVENTS_KEY);
-  const blocks = safeRead<TimeBlock>(TIME_BLOCKS_KEY);
-  const birthdays = safeRead<CalendarBirthday>(BIRTHDAYS_KEY);
-  logDiag("day", "calendar snapshot → new device", `events=${events.length} blocks=${blocks.length} birthdays=${birthdays.length}`);
-  return {
-    type: 'calendar_snapshot',
-    events,
-    blocks,
-    blockTypes: safeRead<BlockTypeDef>(BLOCK_TYPES_KEY),
-    birthdays,
-    layers: safeRead<CalendarLayer>(LAYERS_KEY),
-    labels: safeRead<CalendarLabel>(LABELS_KEY),
-    invitations: safeRead<ReceivedInvitation>(INVITATIONS_KEY),
-    tombstones: exportTombstones(ALL_CAL_POTS),
-    ts: nowIso(),
-  };
-}
-
-/**
- * 370: nach dem additiven Schnappschuss-Merge lokale Einträge entfernen, die eine
- * (jetzt bekannte) Lösch-Notiz verdeckt. Ohne Re-Broadcast — reiner lokaler Abgleich.
- */
-function pruneTombstonedCalendar(): void {
-  const prune = <T>(key: string, pot: string, idOf: (x: T) => string, notify: () => void) => {
-    const all = safeRead<T>(key);
-    const keep = all.filter((x) => !isResurrection(pot, idOf(x), ts((x as { updatedAt?: string }).updatedAt)));
-    if (keep.length !== all.length) {
-      safeWrite(key, keep);
-      notify();
-    }
-  };
-  prune<CalendarEvent>(CAL_EVENTS_KEY, POT_EVENT, (e) => e.id, notifyEvents);
-  prune<TimeBlock>(TIME_BLOCKS_KEY, POT_BLOCK, (b) => b.id, notifyTimeBlocks);
-  prune<CalendarBirthday>(BIRTHDAYS_KEY, POT_BIRTHDAY, (b) => b.id, notifyBirthdays);
-  prune<CalendarLayer>(LAYERS_KEY, POT_LAYER, (l) => l.spaceId, notifyLayers);
-  prune<CalendarLabel>(LABELS_KEY, POT_LABEL, (l) => l.id, notifyLabels);
-  prune<ReceivedInvitation>(INVITATIONS_KEY, POT_INVITATION, (i) => i.eventId, notifyInvitations);
-}
-
-// ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ────────
+// ── Registrierung am Verteiler (idempotent) ──────────────────────────────────
+//
+// Nach-Abgleich-Haken: SW-Reminder für übernommene Fern-Änderungen nachziehen —
+// der Service Worker dedupliziert über `tag: reminder-${eventId}` u.ä.
 
 let calendarSyncWired = false;
 
 export function initCalendarSync(): void {
   if (calendarSyncWired) return;
   calendarSyncWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event) => {
-    switch (event.type) {
-      // ── Events ──
-      case 'calendar_event_add':
-      case 'calendar_event_update': {
-        if (internalSaveEvent(event.event)) {
-          logDiag("day", "calendar event ← device", `mode=${event.type === 'calendar_event_add' ? 'add' : 'update'}`);
-          // Reminder lokal nachziehen — SW dedupliziert über `tag: reminder-${eventId}`.
-          scheduleSWReminder(event.event).catch(() => {});
-        }
-        break;
-      }
-      case 'calendar_event_remove': {
-        if (internalRemoveEvent(event.eventId, Date.parse(event.ts) || Date.now())) {
-          cancelReminder(event.eventId).catch(() => {});
-        }
-        break;
-      }
+  registerSyncPot<CalendarEvent>({
+    pot: POT_EVENT,
+    idOf: (e) => e.id,
+    updatedAtOf: (e) => e.updatedAt ?? "",
+    applyUpsert: internalSaveEvent,
+    applyRemove: (id) => internalRemoveEvent(id),
+    readState: () => safeRead<CalendarEvent>(CAL_EVENTS_KEY),
+    afterApply: (applied, removedIds) => {
+      for (const e of applied) scheduleSWReminder(e).catch(() => {});
+      for (const id of removedIds) cancelReminder(id).catch(() => {});
+    },
+  });
 
-      // ── Time Blocks ──
-      case 'calendar_block_add':
-      case 'calendar_block_update': {
-        if (internalSaveTimeBlock(event.block)) {
-          // Ersetzen → cancel + reschedule für die nächsten 14 Tage.
-          cancelBlockReminder(event.block.id)
-            .then(() => scheduleBlockReminder(event.block))
-            .catch(() => {});
-        }
-        break;
+  registerSyncPot<TimeBlock>({
+    pot: POT_BLOCK,
+    idOf: (b) => b.id,
+    updatedAtOf: (b) => b.updatedAt ?? "",
+    applyUpsert: internalSaveTimeBlock,
+    applyRemove: (id) => internalRemoveTimeBlock(id),
+    readState: () => safeRead<TimeBlock>(TIME_BLOCKS_KEY),
+    afterApply: (applied, removedIds) => {
+      // Ersetzen → cancel + reschedule für die nächsten 14 Tage.
+      for (const b of applied) {
+        cancelBlockReminder(b.id).then(() => scheduleBlockReminder(b)).catch(() => {});
       }
-      case 'calendar_block_remove': {
-        if (internalRemoveTimeBlock(event.blockId, Date.parse(event.ts) || Date.now())) {
-          cancelBlockReminder(event.blockId).catch(() => {});
-        }
-        break;
-      }
+      for (const id of removedIds) cancelBlockReminder(id).catch(() => {});
+    },
+  });
 
-      // ── Block-Typ-Katalog ──
-      case 'calendar_block_type_upsert': {
-        internalSaveBlockType(event.def);
-        break;
-      }
+  registerSyncPot<BlockTypeDef>({
+    pot: POT_BLOCK_TYPE,
+    idOf: (d) => d.id,
+    updatedAtOf: (d) => d.updatedAt ?? "",
+    applyUpsert: internalSaveBlockType,
+    applyRemove: () => false, // Upsert-only: Verstecken läuft als `deleted`-Flag
+    readState: () => safeRead<BlockTypeDef>(BLOCK_TYPES_KEY),
+  });
 
-      // ── Birthdays ──
-      case 'calendar_birthday_add':
-      case 'calendar_birthday_update': {
-        if (internalSaveBirthday(event.birthday)) {
-          cancelBirthdayReminder(event.birthday.id)
-            .then(() => scheduleBirthdayReminder(event.birthday))
-            .catch(() => {});
-        }
-        break;
+  registerSyncPot<CalendarBirthday>({
+    pot: POT_BIRTHDAY,
+    idOf: (b) => b.id,
+    updatedAtOf: (b) => b.updatedAt ?? "",
+    applyUpsert: internalSaveBirthday,
+    applyRemove: (id) => internalRemoveBirthday(id),
+    readState: () => safeRead<CalendarBirthday>(BIRTHDAYS_KEY),
+    afterApply: (applied, removedIds) => {
+      for (const bd of applied) {
+        cancelBirthdayReminder(bd.id).then(() => scheduleBirthdayReminder(bd)).catch(() => {});
       }
-      case 'calendar_birthday_remove': {
-        if (internalRemoveBirthday(event.birthdayId, Date.parse(event.ts) || Date.now())) {
-          cancelBirthdayReminder(event.birthdayId).catch(() => {});
-        }
-        break;
-      }
+      for (const id of removedIds) cancelBirthdayReminder(id).catch(() => {});
+    },
+  });
 
-      // ── Layers ──
-      case 'calendar_layer_add':
-      case 'calendar_layer_update': {
-        internalSaveLayer(event.layer);
-        break;
-      }
-      case 'calendar_layer_remove': {
-        internalRemoveLayer(event.spaceId, Date.parse(event.ts) || Date.now());
-        break;
-      }
+  registerSyncPot<CalendarLayer>({
+    pot: POT_LAYER,
+    idOf: (l) => l.spaceId,
+    updatedAtOf: (l) => l.updatedAt ?? "",
+    applyUpsert: internalSaveLayer,
+    applyRemove: (id) => internalRemoveLayer(id),
+    readState: () => safeRead<CalendarLayer>(LAYERS_KEY),
+  });
 
-      // ── Labels ──
-      case 'calendar_label_add':
-      case 'calendar_label_update': {
-        internalSaveLabel(event.label);
-        break;
-      }
-      case 'calendar_label_remove': {
-        internalRemoveLabel(event.labelId, Date.parse(event.ts) || Date.now());
-        break;
-      }
+  registerSyncPot<CalendarLabel>({
+    pot: POT_LABEL,
+    idOf: (l) => l.id,
+    updatedAtOf: (l) => l.updatedAt ?? "",
+    applyUpsert: internalSaveLabel,
+    applyRemove: (id) => internalRemoveLabel(id),
+    readState: () => safeRead<CalendarLabel>(LABELS_KEY),
+  });
 
-      // ── Invitations (eingehende Termin-Einladungen anderer Nutzer) ──
-      case 'calendar_invitation_add': {
-        internalSaveInvitation(event.invitation);
-        break;
-      }
-      case 'calendar_invitation_update': {
-        internalUpdateInvitationStatus(event.eventId, event.status, event.updatedAt);
-        break;
-      }
-      case 'calendar_invitation_remove': {
-        internalRemoveInvitation(event.eventId, Date.parse(event.ts) || Date.now());
-        break;
-      }
-
-      // ── Snapshot (vom anderen Gerät als Antwort auf unseren Request) ──
-      case 'calendar_snapshot': {
-        mergeTombstones(event.tombstones);
-        const eventsBefore = new Map(
-          safeRead<CalendarEvent>(CAL_EVENTS_KEY).map((e) => [e.id, e.updatedAt] as const)
-        );
-        const blocksBefore = new Map(
-          safeRead<TimeBlock>(TIME_BLOCKS_KEY).map((b) => [b.id, b.updatedAt] as const)
-        );
-        const bdBefore = new Map(
-          safeRead<CalendarBirthday>(BIRTHDAYS_KEY).map((b) => [b.id, b.updatedAt] as const)
-        );
-
-        for (const e of event.events) internalSaveEvent(e);
-        for (const b of event.blocks) internalSaveTimeBlock(b);
-        for (const bt of event.blockTypes ?? []) internalSaveBlockType(bt);
-        for (const bd of event.birthdays) internalSaveBirthday(bd);
-        for (const l of event.layers) internalSaveLayer(l);
-        for (const lb of event.labels) internalSaveLabel(lb);
-        for (const inv of event.invitations) internalSaveInvitation(inv);
-
-        // Reminder-Schedules nur für tatsächlich neuere/neue Einträge nachziehen.
-        for (const e of event.events) {
-          if (ts(e.updatedAt) > ts(eventsBefore.get(e.id))) {
-            scheduleSWReminder(e).catch(() => {});
-          }
-        }
-        for (const b of event.blocks) {
-          if (ts(b.updatedAt) > ts(blocksBefore.get(b.id))) {
-            cancelBlockReminder(b.id).then(() => scheduleBlockReminder(b)).catch(() => {});
-          }
-        }
-        for (const bd of event.birthdays) {
-          if (ts(bd.updatedAt) > ts(bdBefore.get(bd.id))) {
-            cancelBirthdayReminder(bd.id).then(() => scheduleBirthdayReminder(bd)).catch(() => {});
-          }
-        }
-        // Lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (257b).
-        pruneTombstonedCalendar();
-        break;
-      }
-
-      // ── Snapshot-Anfrage vom anderen Gerät — eigenen Stand antworten ──
-      case 'request_snapshot': {
-        sync.broadcast(buildSnapshot()).catch(() => {});
-        break;
-      }
-    }
+  registerSyncPot<ReceivedInvitation>({
+    pot: POT_INVITATION,
+    idOf: (i) => i.eventId,
+    updatedAtOf: (i) => i.updatedAt ?? "",
+    applyUpsert: internalSaveInvitation,
+    applyRemove: (id) => internalRemoveInvitation(id),
+    readState: loadInvitations,
   });
 }

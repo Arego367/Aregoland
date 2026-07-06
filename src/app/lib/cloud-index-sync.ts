@@ -32,19 +32,14 @@
  * Datensätze ohne `updatedAt` (Bestand) zählen als epoch und werden vom
  * synchronisierten Stand der anderen Geräte ersetzt, sobald dieser eintrifft.
  *
- * Snapshot-Antwort: auf `request_snapshot` (von `device-sync.ts` beim Connect
- * eines neuen Geräts gefeuert) sendet jedes Gerät einen `cloudidx_snapshot` mit
- * allen acht Töpfen plus Lösch-Notizen — der Empfänger merged jedes Element via
- * LWW und entfernt lokal, was eine fremde Lösch-Notiz verdeckt.
+ * Voll-/Delta-Abgleich, LWW und Lösch-Notizen liegen zentral im gemeinsamen
+ * Daten-Verteiler (sync-engine.ts); dieses Modul registriert die sieben Töpfe.
  */
 
-import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import {
-  markTombstone,
   clearTombstone,
   isResurrection,
-  exportTombstones,
-  mergeTombstones,
 } from "@/app/lib/device-sync-tombstones";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
@@ -212,7 +207,6 @@ const STORE: Record<CloudIndexKind, StoreMeta> = {
 };
 
 export const CLOUD_INDEX_KINDS = Object.keys(STORE) as CloudIndexKind[];
-const ALL_POTS = CLOUD_INDEX_KINDS.map((k) => STORE[k].pot);
 
 // ── Helfer ───────────────────────────────────────────────────────────────────
 
@@ -282,13 +276,8 @@ export function internalSaveRecord(kind: CloudIndexKind, record: CloudIndexRecor
   return true;
 }
 
-export function internalRemoveRecord(
-  kind: CloudIndexKind,
-  id: string,
-  deletedAtMs = Date.now(),
-): boolean {
+export function internalRemoveRecord(kind: CloudIndexKind, id: string): boolean {
   const meta = STORE[kind];
-  markTombstone(meta.pot, id, deletedAtMs);
   const all = safeRead<CloudIndexRecord>(meta.key);
   const filtered = all.filter((r) => r.id !== id);
   if (filtered.length === all.length) return false;
@@ -297,104 +286,46 @@ export function internalRemoveRecord(
   return true;
 }
 
-// ── Broadcast-Helfer (Schreibseite, für A3) ───────────────────────────────────
-
-function broadcast(event: DeviceSyncEvent): void {
-  getDeviceSync().broadcast(event).catch(() => {});
-}
+// ── Schreib-Helfer (Schreibseite, für A3) ─────────────────────────────────────
 
 /**
  * User-Action: einen Record lokal speichern UND an die verknüpften Geräte
- * broadcasten. Stempelt `updatedAt`, falls noch nicht gesetzt. `mode='add'` ist
- * nur ein Hinweis für den Empfänger; die Merge-Logik ist identisch (LWW).
+ * verteilen. Stempelt `updatedAt`, falls noch nicht gesetzt.
  */
 export function saveAndBroadcastRecord(
   kind: CloudIndexKind,
   record: CloudIndexRecord,
-  mode: 'add' | 'update' = 'update',
+  _mode: 'add' | 'update' = 'update',
 ): void {
   const stamped = record.updatedAt ? record : stampUpdatedAt(record);
   internalSaveRecord(kind, stamped);
-  broadcast({
-    type: mode === 'add' ? 'cloudidx_add' : 'cloudidx_update',
-    kind,
-    record: stamped,
-    ts: nowIso(),
-  });
+  syncUpsert(STORE[kind].pot, stamped);
 }
 
-/** User-Action: einen Record lokal entfernen UND die Löschung broadcasten. */
+/** User-Action: einen Record lokal entfernen UND die Löschung verteilen. */
 export function removeAndBroadcastRecord(kind: CloudIndexKind, id: string): void {
-  // 370: lokale Löschung muss AUCH hier eine Lösch-Notiz hinterlassen, sonst
-  // belebt ein späterer Schnappschuss eines Dritt-Geräts den Eintrag wieder.
-  markTombstone(STORE[kind].pot, id);
   internalRemoveRecord(kind, id);
-  broadcast({ type: 'cloudidx_remove', kind, id, ts: nowIso() });
+  // syncRemove hinterlässt die Lösch-Notiz (gegen Wiederbelebung durch Dritt-Gerät).
+  syncRemove(STORE[kind].pot, id);
 }
 
-// ── Snapshot-Build (Antwort auf request_snapshot) ─────────────────────────────
-
-function buildSnapshot(): DeviceSyncEvent {
-  const records: CloudIndexSnapshotRecords = {};
-  for (const kind of CLOUD_INDEX_KINDS) {
-    records[kind] = safeRead<CloudIndexRecord>(STORE[kind].key);
-  }
-  return {
-    type: 'cloudidx_snapshot',
-    records,
-    tombstones: exportTombstones(ALL_POTS),
-    ts: nowIso(),
-  };
-}
-
-/** 370: lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (kein Re-Broadcast). */
-function pruneTombstoned(): void {
-  for (const kind of CLOUD_INDEX_KINDS) {
-    const meta = STORE[kind];
-    const all = safeRead<CloudIndexRecord>(meta.key);
-    const keep = all.filter((r) => !isResurrection(meta.pot, r.id, ts(r.updatedAt)));
-    if (keep.length !== all.length) {
-      safeWrite(meta.key, keep);
-      dispatch(meta.notify);
-    }
-  }
-}
-
-// ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ──────────
+// ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
 
 let cloudIndexSyncWired = false;
 
 export function initCloudIndexSync(): void {
   if (cloudIndexSyncWired) return;
   cloudIndexSyncWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event) => {
-    switch (event.type) {
-      case 'cloudidx_add':
-      case 'cloudidx_update': {
-        internalSaveRecord(event.kind, event.record);
-        break;
-      }
-      case 'cloudidx_remove': {
-        internalRemoveRecord(event.kind, event.id, Date.parse(event.ts) || Date.now());
-        break;
-      }
-      case 'cloudidx_snapshot': {
-        mergeTombstones(event.tombstones);
-        for (const kind of CLOUD_INDEX_KINDS) {
-          const items = event.records[kind];
-          if (!items) continue;
-          for (const rec of items) internalSaveRecord(kind, rec);
-        }
-        // Lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (257b).
-        pruneTombstoned();
-        break;
-      }
-      case 'request_snapshot': {
-        sync.broadcast(buildSnapshot()).catch(() => {});
-        break;
-      }
-    }
-  });
+  for (const kind of CLOUD_INDEX_KINDS) {
+    const meta = STORE[kind];
+    registerSyncPot<CloudIndexRecord>({
+      pot: meta.pot,
+      idOf: (r) => r.id,
+      updatedAtOf: (r) => r.updatedAt ?? "",
+      applyUpsert: (r) => internalSaveRecord(kind, r),
+      applyRemove: (id) => internalRemoveRecord(kind, id),
+      readState: () => safeRead<CloudIndexRecord>(meta.key),
+    });
+  }
 }

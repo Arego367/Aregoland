@@ -19,6 +19,7 @@
  */
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert, setPotEmitFilter } from "@/app/lib/sync-engine";
 import { loadIdentity, listOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import {
@@ -30,10 +31,12 @@ import {
 } from "@/app/lib/nest/nest-types";
 import {
   placementFor,
-  nestGateAreaForEvent,
+  nestGateAreaForPot,
 } from "@/app/lib/nest/nest-distribution";
 
 const PLACEMENTS_KEY = "aregoland_nest_placements";
+/** Topf-Name am gemeinsamen Daten-Verteiler. */
+const POT_NEST_PLACEMENT = "nest_placement";
 
 /** Feuert bei jeder Wahl-Änderung — die Nest-Oberfläche (Schritt B) hört darauf. */
 export const NEST_PLACEMENTS_CHANGED_EVENT = "aregoland-nest-placements-changed";
@@ -147,9 +150,7 @@ export function setOwnPlacement(area: NestArea, placement: NestPlacement): void 
 export function announceSelf(): void {
   const rec = ensureSelf();
   if (!rec) return;
-  getDeviceSync()
-    .broadcast({ type: "nest_placement_announce", record: rec, ts: nowIso() })
-    .catch(() => {});
+  syncUpsert(POT_NEST_PLACEMENT, rec);
 }
 
 /** Löscht die lokale Nest-Wahl — beim vollständigen Konto-Reset. */
@@ -216,15 +217,19 @@ async function pruneUnlinked(): Promise<void> {
 // ── Sende-Filter (only-this hält Metadaten lokal) ────────────────────────────────
 
 /**
- * Soll dieses ausgehende Event vom Geräte-Sync NICHT auf den Kanal gegeben werden?
- * Ja, wenn es zu einem Metadaten-Bereich (Menschen/Alltag) gehört und dieses Gerät
- * für den Bereich `Nur dieses Gerät` (`only-this`) gewählt hat — dann bleiben die
- * Daten lokal. Standard (`all`)/`not-this` → senden (false).
+ * Bleibt der Bestand dieses Topfs LOKAL? Ja, wenn er zu einem Metadaten-Bereich
+ * (Menschen/Alltag) gehört und dieses Gerät für den Bereich `Nur dieses Gerät`
+ * (`only-this`) gewählt hat. Standard (`all`)/`not-this` → senden (false).
  */
-function nestShouldSuppressEmit(eventType: string): boolean {
-  const area = nestGateAreaForEvent(eventType);
+function nestPotSuppressed(pot: string): boolean {
+  const area = nestGateAreaForPot(pot);
   if (!area) return false;
   return getOwnPlacement(area) === "only-this";
+}
+
+/** Transport-Gate: Einzel-Änderungen (`sync_change`) gedrückter Töpfe nicht senden. */
+function nestShouldSuppressEmit(event: DeviceSyncEvent): boolean {
+  return event.type === "sync_change" && nestPotSuppressed(event.pot);
 }
 
 // ── Init ─────────────────────────────────────────────────────────────────────────
@@ -234,31 +239,24 @@ let nestPlacementWired = false;
 export function initNestPlacementSync(): void {
   if (nestPlacementWired) return;
   nestPlacementWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event: DeviceSyncEvent) => {
-    switch (event.type) {
-      case "nest_placement_announce": {
-        mergeRecord(event.record);
-        break;
-      }
-      case "nest_placement_snapshot": {
-        for (const r of event.records) mergeRecord(r);
-        break;
-      }
-      case "request_snapshot": {
-        ensureSelf();
-        const records = Object.values(loadMap());
-        if (records.length) {
-          sync.broadcast({ type: "nest_placement_snapshot", records, ts: nowIso() }).catch(() => {});
-        }
-        break;
-      }
-    }
+  registerSyncPot<NestDevicePlacement>({
+    pot: POT_NEST_PLACEMENT,
+    idOf: (r) => r.deviceId,
+    updatedAtOf: (r) => r.updatedAt ?? "",
+    // Eigener Eintrag ist lokal autoritativ; mergeRecord weist ihn ab.
+    applyUpsert: (r) => mergeRecord(r),
+    applyRemove: () => false, // Entfernen läuft über pruneUnlinked gegen die Registry
+    readState: () => {
+      ensureSelf();
+      return Object.values(loadMap());
+    },
   });
 
-  // Zentralen Sende-Filter setzen, dann eigenen Eintrag ankündigen + altes wegräumen.
-  sync.setNestEmitGate(nestShouldSuppressEmit);
+  // Zentrale Sende-Filter setzen (Einzel-Änderungen am Transport, Bestand in der
+  // Engine), dann eigenen Eintrag ankündigen + altes wegräumen.
+  getDeviceSync().setNestEmitGate(nestShouldSuppressEmit);
+  setPotEmitFilter(nestPotSuppressed);
   announceSelf();
   void pruneUnlinked();
 }

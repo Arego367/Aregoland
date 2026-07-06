@@ -1,0 +1,667 @@
+/**
+ * Sync-Engine — EIN gemeinsamer Daten-Verteiler für den Geräte-Abgleich.
+ *
+ * Ersetzt die früheren ~18 pro-Datenart-Sync-Module (calendar-sync, tasks-sync,
+ * world-sync, …), die alle dasselbe Muster kopierten (LWW-Merge + Lösch-Notizen +
+ * Voll-Schnappschuss + eigener Wire-Typ). Eine Datenart meldet sich jetzt mit
+ * EINEM Registrierungs-Eintrag an und wird automatisch auf allen eigenen Geräten
+ * gespiegelt — kein neuer Sync-Code pro Feature.
+ *
+ * Architektur (Schicht ÜBER dem Transport):
+ *  - Transport bleibt `device-sync.ts` (WebRTC-Mesh, E2E-Umschläge aus dem
+ *    Konto-Geheimnis, persistente Outbox, Weckruf). Die Engine spricht darüber
+ *    nur noch DREI Wire-Ereignisse: `sync_change` (eine Änderung),
+ *    `sync_state_request` („was kam seit X?") und `sync_state` (Antwort:
+ *    Delta oder Voll-Stand).
+ *  - Töpfe (`pot`): jede Datenart ist ein benannter Topf mit Einträgen
+ *    {id, updatedAt}. Merge = Last-Write-Wins über `updatedAt` (Zukunfts-Klemme
+ *    in device-sync-clock.ts), Löschungen über die zentralen Lösch-Notizen
+ *    (device-sync-tombstones.ts) — beides verwaltet die Engine zentral, kein
+ *    Topf dupliziert diese Mechanik mehr.
+ *  - Änderungs-Historie: jedes Gerät führt lokal pro Topf-Eintrag fest, WANN es
+ *    die letzte Änderung übernommen hat (lokale, monotone Sequenz ≈ Zeitstempel)
+ *    und von welchem GERÄTE-NAMEN sie stammt (menschen-lesbar, bewusst der Name
+ *    statt der technischen ID — Aras' Modell; fürs Routing/Dedupe bleibt die
+ *    Transport-Ebene bei der Geräte-ID). Beim Wiedersehen fragt ein Gerät „was
+ *    kam seit Sequenz X?" und bekommt nur das Delta; nur ein frisches Gerät
+ *    (oder eines hinter dem Historien-Horizont) bekommt den Voll-Stand.
+ *  - Sonderfälle als Haken: `afterApply` (z.B. Kalender-Erinnerungen nach dem
+ *    Abgleich neu stellen), `accept` (z.B. Selbst-Zertifizierung der
+ *    Geräte-Liste), `volatileItem` (nur live senden, nicht in die Outbox).
+ *  - Externe Live-Daten (Wetter-VORHERSAGE u.ä.) bleiben draußen — jedes Gerät
+ *    holt sie selbst frisch. Gespiegelt werden nur eigene DATEN.
+ *
+ * Werte (Singletons wie das eigene Profil oder eine kleine Einstellung) laufen
+ * über `registerSyncedValue` — intern derselbe Topf-Mechanismus mit fester ID.
+ */
+
+import {
+  getDeviceSync,
+  setStateRequestBuilder,
+  type DeviceSyncEvent,
+  type SyncStateEvent,
+} from "@/app/lib/device-sync";
+import {
+  markTombstone,
+  clearTombstone,
+  isResurrection,
+  exportTombstones,
+  mergeTombstones,
+  tombstonedAt,
+} from "@/app/lib/device-sync-tombstones";
+import { clampFutureMs } from "@/app/lib/device-sync-clock";
+import { getOwnDeviceName } from "@/app/auth/identity";
+import { logDiag } from "@/app/lib/diagnostics";
+
+// ── Registrierung ─────────────────────────────────────────────────────────────
+
+/**
+ * Ein Topf (eine Datenart) am Verteiler. Die Engine übernimmt zentral: LWW über
+ * `updatedAtOf`, Lösch-Notizen, Historie, Voll-/Delta-Antworten, UI-Events.
+ * Der Topf liefert nur die Speicher-Anbindung (lesen/schreiben) und optionale
+ * Haken für seine Sonderfälle.
+ */
+export interface SyncPotSpec<T = unknown> {
+  /** Stabiler Topf-Name (Wire + Lösch-Notizen-Pot). */
+  pot: string;
+  idOf(item: T): string;
+  /** ISO-Zeitstempel der letzten ECHTEN Änderung; ''/fehlend zählt als Epoche. */
+  updatedAtOf(item: T): string;
+  /**
+   * LWW-Schreiben OHNE Re-Broadcast. True, wenn der Eintrag übernommen wurde.
+   * `ctx.live` unterscheidet eine Live-Einzeländerung (true) vom Voll-/Delta-
+   * Backfill (false) — z.B. bumpt der Chat-Spiegel die Vorschau nur live.
+   */
+  applyUpsert(item: T, ctx: SyncApplyContext): boolean | Promise<boolean>;
+  /** Lokales Entfernen OHNE Re-Broadcast. True, wenn etwas wegfiel. */
+  applyRemove(id: string): boolean;
+  /** Aktueller Voll-Stand (für Antworten/Sicherung); darf deckeln/filtern. */
+  readState(): T[];
+  /** Prüf-Haken: false → Fern-Eintrag verwerfen (z.B. Selbst-Zertifizierung). */
+  accept?(item: T, fromDeviceId: string): boolean | Promise<boolean>;
+  /** Nach-Abgleich-Haken: NUR für wirklich übernommene Fern-Änderungen. */
+  afterApply?(applied: T[], removedIds: string[]): void;
+  /** True → diese Änderung nur live senden, nicht in die Outbox (große Bytes). */
+  volatileItem?(item: T): boolean;
+}
+
+/** Kontext einer eingehenden Änderung: Live-Einzeländerung oder Backfill-Stand. */
+export interface SyncApplyContext {
+  live: boolean;
+}
+
+/** Ein synchronisierter Einzel-Wert (Singleton) — z.B. eigenes Profil, Einstellung. */
+export interface SyncedValueSpec {
+  /** Stabiler Topf-Name. */
+  pot: string;
+  /** Aktueller Wert (JSON-serialisierbar) oder null, wenn nicht gesetzt. */
+  read(): unknown;
+  /** Wert lokal übernehmen — OHNE erneut zu broadcasten (Schleifen-Schutz). */
+  apply(value: unknown): void;
+  /**
+   * localStorage-Schlüssel des LWW-Änderungs-Stempels (echter ÄNDERUNGS-Zeitpunkt,
+   * nie der Abgleich-Zeitpunkt). Default: `aregoland_sync_at_<pot>`. Bestehende
+   * Stempel-Schlüssel (eigenes Profil, Einstellungen) bleiben so erhalten.
+   */
+  atKey?: string;
+  /** DOM-Events, die eine lokale Änderung anzeigen → lösen einen Broadcast aus. */
+  changeEvents?: string[];
+  /** 'lww' (Standard) oder 'oldest' (ältester `createdAt` gewinnt, Konto-Schlüssel). */
+  merge?: "lww" | "oldest";
+  /** Für merge:'oldest' — createdAt (ISO) aus dem Wert lesen. */
+  createdAtOf?(value: unknown): string;
+  /** Haken nach übernommenem Fern-Wert. */
+  afterApply?(value: unknown): void;
+}
+
+const pots = new Map<string, SyncPotSpec<any>>();
+const values = new Map<string, SyncedValueSpec>();
+/** Letzter selbst gesendeter/angewandter Wert pro Wert-Topf (Echo-/No-Op-Schutz). */
+const lastValue = new Map<string, string>();
+
+/**
+ * Nest-Sende-Filter auf Topf-Ebene (Aufgabe 577a): true → dieser Topf bleibt
+ * LOKAL und wird weder in Zustands-Antworten (Voll/Delta) ausgeliefert noch als
+ * Einzel-Änderung gesendet (Letzteres setzt die Nest-Schicht zusätzlich als
+ * `nestEmitGate` am Transport). Gesetzt von `nest-placement-sync.ts`
+ * (`only-this` hält Menschen/Alltag lokal).
+ */
+let potEmitSuppressed: ((pot: string) => boolean) | null = null;
+
+export function setPotEmitFilter(filter: (pot: string) => boolean): void {
+  potEmitSuppressed = filter;
+}
+
+function isPotSuppressed(pot: string): boolean {
+  if (!potEmitSuppressed) return false;
+  try { return potEmitSuppressed(pot); } catch { return false; }
+}
+
+export function registerSyncPot<T>(spec: SyncPotSpec<T>): void {
+  pots.set(spec.pot, spec as SyncPotSpec<any>);
+}
+
+export function registerSyncedValue(spec: SyncedValueSpec): void {
+  values.set(spec.pot, spec);
+  if (engineWired) wireValueSpec(spec);
+}
+
+/**
+ * Bequem-Helfer für den Standard-Fall: die Datenart liegt als JSON-Array unter
+ * EINEM localStorage-Schlüssel, Einträge tragen `id` + `updatedAt`. Deckt den
+ * Großteil der Töpfe ab — eine neue Kachel registriert sich mit dieser einen
+ * Zeile und wird automatisch überall gespiegelt.
+ */
+export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
+  pot: string;
+  storageKey: string;
+  idOf?: (item: T) => string;
+  updatedAtOf?: (item: T) => string;
+  /** DOM-Event(e) nach jeder übernommenen Fern-Änderung (UI-Refresh). */
+  changeEvents?: string[];
+  accept?: (item: T, fromDeviceId: string) => boolean;
+  afterApply?: (applied: T[], removedIds: string[]) => void;
+}): void {
+  const idOf = cfg.idOf ?? ((item: T) => String(item.id ?? ""));
+  const updatedAtOf = cfg.updatedAtOf ?? ((item: T) => String(item.updatedAt ?? ""));
+  const read = (): T[] => {
+    try {
+      const raw = localStorage.getItem(cfg.storageKey);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? (arr as T[]) : [];
+    } catch {
+      return [];
+    }
+  };
+  const write = (items: T[]): void => {
+    try { localStorage.setItem(cfg.storageKey, JSON.stringify(items)); } catch { /* Quota */ }
+  };
+  const notify = (): void => {
+    if (typeof window === "undefined") return;
+    for (const name of cfg.changeEvents ?? []) {
+      try { window.dispatchEvent(new Event(name)); } catch { /* noop */ }
+    }
+  };
+  registerSyncPot<T>({
+    pot: cfg.pot,
+    idOf,
+    updatedAtOf,
+    applyUpsert(item) {
+      const id = idOf(item);
+      if (!id) return false;
+      const all = read();
+      const idx = all.findIndex((x) => idOf(x) === id);
+      if (idx >= 0) {
+        if (tsMs(updatedAtOf(all[idx])) >= tsMs(updatedAtOf(item))) return false;
+        all[idx] = item;
+      } else {
+        all.push(item);
+      }
+      write(all);
+      notify();
+      return true;
+    },
+    applyRemove(id) {
+      const all = read();
+      const next = all.filter((x) => idOf(x) !== id);
+      if (next.length === all.length) return false;
+      write(next);
+      notify();
+      return true;
+    },
+    readState: read,
+    accept: cfg.accept,
+    afterApply: cfg.afterApply,
+  });
+}
+
+// ── Änderungs-Historie (Delta-Grundlage) ─────────────────────────────────────
+
+const HISTORY_KEY = "aregoland_sync_history_v1";
+/** Merker „bis zu welcher Sequenz habe ich von Peer X schon alles" (pro Geräte-ID). */
+const PEER_SEQ_KEY = "aregoland_sync_peer_seq";
+/** Deckel: mehr Einträge → älteste raus, Horizont rückt vor (Voll-Stand-Fallback). */
+const HISTORY_CAP = 4000;
+const HISTORY_PRUNE_TO = 3000;
+
+interface HistoryEntry {
+  /** Lokale, monotone Sequenz (≈ Übernahme-Zeitpunkt in ms). */
+  s: number;
+  /** GERÄTE-NAME des ursprünglichen Schreibers (menschen-lesbar, informativ). */
+  o: string;
+}
+
+interface HistoryState {
+  /** Nächste zu vergebende Sequenz-Basis. */
+  seq: number;
+  /**
+   * Horizont: Sequenzen ≤ start sind NICHT vollständig abgedeckt (vor Engine-
+   * Einführung oder weggeräumt) — eine Anfrage darunter bekommt den Voll-Stand.
+   */
+  start: number;
+  /** `${pot}\u0000${id}` (NUL-Trenner — kommt in keiner ID vor) → letzte Änderung (nur der NEUESTE Stand pro Eintrag). */
+  entries: Record<string, HistoryEntry>;
+}
+
+let history: HistoryState | null = null;
+
+function loadHistory(): HistoryState {
+  if (history) return history;
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    const parsed = raw ? (JSON.parse(raw) as HistoryState) : null;
+    if (parsed && typeof parsed.seq === "number" && typeof parsed.start === "number" && parsed.entries) {
+      history = parsed;
+      return history;
+    }
+  } catch { /* frisch starten */ }
+  const now = Date.now();
+  history = { seq: now, start: now, entries: {} };
+  return history;
+}
+
+function saveHistory(): void {
+  if (!history) return;
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch { /* Quota */ }
+}
+
+function nextSeq(h: HistoryState): number {
+  h.seq = Math.max(h.seq + 1, Date.now());
+  return h.seq;
+}
+
+function historyKey(pot: string, id: string): string {
+  return `${pot}\u0000${id}`;
+}
+
+/** Eine übernommene Änderung in der Historie festhalten (neuester Stand pro Eintrag). */
+function recordHistory(pot: string, id: string, origin: string): void {
+  const h = loadHistory();
+  h.entries[historyKey(pot, id)] = { s: nextSeq(h), o: origin };
+  const keys = Object.keys(h.entries);
+  if (keys.length > HISTORY_CAP) {
+    const sorted = keys.sort((a, b) => h.entries[a].s - h.entries[b].s);
+    const drop = sorted.slice(0, keys.length - HISTORY_PRUNE_TO);
+    for (const k of drop) delete h.entries[k];
+    h.start = h.entries[sorted[drop.length]]?.s ?? h.seq;
+  }
+  saveHistory();
+}
+
+function loadPeerSeq(): Record<string, number> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PEER_SEQ_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePeerSeq(map: Record<string, number>): void {
+  try { localStorage.setItem(PEER_SEQ_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+}
+
+// ── Schreibseite (lokale Änderungen) ──────────────────────────────────────────
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function tsMs(iso?: string): number {
+  return iso ? Date.parse(iso) || 0 : 0;
+}
+
+/**
+ * Eine lokal schon GESCHRIEBENE Änderung verteilen: Historie fortschreiben und
+ * an die anderen Geräte senden (Outbox + Live). Der Aufrufer hat den Eintrag
+ * bereits in seinem Speicher — die Engine schreibt ihn NICHT erneut.
+ */
+export function syncUpsert(pot: string, item: unknown): void {
+  const spec = pots.get(pot);
+  if (!spec) return;
+  const id = spec.idOf(item);
+  if (!id) return;
+  // Legitimes Wieder-Anlegen überholt eine alte Lösch-Notiz.
+  clearTombstone(pot, id);
+  recordHistory(pot, id, getOwnDeviceName());
+  const updatedAt = spec.updatedAtOf(item) || nowIso();
+  const event: DeviceSyncEvent = {
+    type: "sync_change",
+    pot,
+    op: "upsert",
+    id,
+    item,
+    updatedAt,
+    origin: getOwnDeviceName(),
+    ts: nowIso(),
+  };
+  if (spec.volatileItem?.(item)) (event as { vol?: boolean }).vol = true;
+  getDeviceSync().broadcast(event).catch(() => {});
+}
+
+/**
+ * Eine lokale Löschung verteilen. Hinterlässt AUCH lokal die Lösch-Notiz —
+ * sonst belebt ein späterer Voll-Stand eines Dritt-Geräts den Eintrag wieder.
+ */
+export function syncRemove(pot: string, id: string, deletedAtMs: number = Date.now()): void {
+  const spec = pots.get(pot);
+  if (!spec || !id) return;
+  markTombstone(pot, id, deletedAtMs);
+  recordHistory(pot, id, getOwnDeviceName());
+  getDeviceSync()
+    .broadcast({
+      type: "sync_change",
+      pot,
+      op: "remove",
+      id,
+      updatedAt: new Date(deletedAtMs).toISOString(),
+      origin: getOwnDeviceName(),
+      ts: nowIso(),
+    })
+    .catch(() => {});
+}
+
+/** Einen Wert-Topf senden, wenn sich sein Wert seit dem letzten Senden änderte. */
+export function syncValueChanged(pot: string): void {
+  const spec = values.get(pot);
+  if (!spec) return;
+  const value = spec.read();
+  const ser = serialize(value);
+  if (lastValue.get(pot) === ser) return;
+  lastValue.set(pot, ser);
+  const updatedAt = nowIso();
+  setValueAt(spec, updatedAt);
+  syncUpsert(pot, { id: VALUE_ID, value, updatedAt });
+}
+
+// ── Wert-Töpfe (Singletons) — intern als Topf mit fester ID ──────────────────
+
+const VALUE_ID = "v";
+
+interface ValueItem {
+  id: string;
+  value: unknown;
+  updatedAt: string;
+}
+
+function valueAtKey(spec: SyncedValueSpec): string {
+  return spec.atKey ?? `aregoland_sync_at_${spec.pot}`;
+}
+
+function readValueAt(spec: SyncedValueSpec): string {
+  try { return localStorage.getItem(valueAtKey(spec)) ?? ""; } catch { return ""; }
+}
+
+function setValueAt(spec: SyncedValueSpec, ts: string): void {
+  try { localStorage.setItem(valueAtKey(spec), ts); } catch { /* Quota */ }
+}
+
+function serialize(value: unknown): string {
+  try { return JSON.stringify(value ?? null); } catch { return "null"; }
+}
+
+/** Wert-Spec als Topf-Spec einhängen (LWW über den eigenen Änderungs-Stempel). */
+function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
+  return {
+    pot: spec.pot,
+    idOf: () => VALUE_ID,
+    updatedAtOf: (item) => item.updatedAt ?? "",
+    applyUpsert(item) {
+      if (!item || item.value === undefined) return false;
+      if (spec.merge === "oldest") {
+        // Konvergenz statt LWW: der ÄLTESTE Wert gewinnt (Konto-Schlüssel).
+        const cur = spec.read();
+        const curAt = cur == null ? Infinity : tsMs(spec.createdAtOf?.(cur) ?? "");
+        const incAt = tsMs(spec.createdAtOf?.(item.value) ?? "");
+        if (cur != null && curAt <= incAt) return false;
+      } else {
+        const cur = readValueAt(spec);
+        if (cur && tsMs(cur) >= tsMs(item.updatedAt)) return false;
+      }
+      // lastValue VOR dem Anwenden setzen, damit das von apply() ausgelöste
+      // Change-Event nicht sofort wieder zurück-broadcastet.
+      lastValue.set(spec.pot, serialize(item.value));
+      spec.apply(item.value);
+      setValueAt(spec, item.updatedAt || nowIso());
+      spec.afterApply?.(item.value);
+      return true;
+    },
+    applyRemove: () => false, // Werte werden nicht gelöscht, nur überschrieben
+    readState() {
+      const value = spec.read();
+      const at = readValueAt(spec);
+      // Bewusst GELEERTER Wert (Stempel da, Wert weg) reist als null mit — sonst
+      // behielte ein Alt-Gerät beim Voll-Abgleich seinen überholten Stand.
+      if (value == null) return at ? [{ id: VALUE_ID, value: null, updatedAt: at }] : [];
+      return [{ id: VALUE_ID, value, updatedAt: at }];
+    },
+  };
+}
+
+function wireValueSpec(spec: SyncedValueSpec): void {
+  if (!pots.has(spec.pot)) registerSyncPot(potSpecForValue(spec));
+  // Aktuellen Stand als „zuletzt gesendet" merken, damit ein unbeteiligtes
+  // Change-Event ohne echte Wert-Änderung nicht sendet.
+  lastValue.set(spec.pot, serialize(spec.read()));
+  if (typeof window !== "undefined") {
+    for (const name of spec.changeEvents ?? []) {
+      window.addEventListener(name, () => syncValueChanged(spec.pot));
+    }
+  }
+}
+
+// ── Empfangsseite ─────────────────────────────────────────────────────────────
+
+async function applyIncomingUpsert(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean): Promise<boolean> {
+  const spec = pots.get(pot);
+  if (!spec) return false; // unbekannter Topf (anderer App-Stand) → ignorieren
+  const id = spec.idOf(item);
+  if (!id) return false;
+  if (isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) return false;
+  if (spec.accept && !(await spec.accept(item, fromDeviceId))) return false;
+  const applied = await spec.applyUpsert(item, { live });
+  if (applied) {
+    clearTombstone(pot, id);
+    recordHistory(pot, id, origin);
+  }
+  return applied;
+}
+
+function applyIncomingRemove(pot: string, id: string, deletedAtMs: number, origin: string): boolean {
+  const spec = pots.get(pot);
+  if (!spec || !id) return false;
+  markTombstone(pot, id, deletedAtMs);
+  const removed = spec.applyRemove(id);
+  if (removed) recordHistory(pot, id, origin);
+  return removed;
+}
+
+/**
+ * Lokale Einträge entfernen, die eine (frisch übernommene) fremde Lösch-Notiz
+ * verdeckt — Teil des Voll-Stand-Merges (früher `pruneTombstoned*` pro Domäne).
+ */
+function pruneTombstonedLocals(pot: string): string[] {
+  const spec = pots.get(pot);
+  if (!spec) return [];
+  const removedIds: string[] = [];
+  for (const item of spec.readState()) {
+    const id = spec.idOf(item);
+    if (id && isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) {
+      if (spec.applyRemove(id)) removedIds.push(id);
+    }
+  }
+  return removedIds;
+}
+
+// ── Voll-Stand / Delta bauen ──────────────────────────────────────────────────
+
+/** Voll-Stand über alle (oder gefilterte) Töpfe — auch Basis der Cloud-Sicherung. */
+export function buildFullState(potFilter?: (pot: string) => boolean): SyncStateEvent {
+  const state: Record<string, unknown[]> = {};
+  const potNames: string[] = [];
+  for (const [pot, spec] of pots) {
+    if (potFilter && !potFilter(pot)) continue;
+    if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
+    potNames.push(pot);
+    const items = spec.readState();
+    if (items.length) state[pot] = items;
+  }
+  return {
+    type: "sync_state",
+    full: true,
+    maxSeq: loadHistory().seq,
+    pots: state,
+    tombstones: exportTombstones(potNames),
+    ts: nowIso(),
+  };
+}
+
+/** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. */
+function buildStateSince(since: number | null): SyncStateEvent {
+  const h = loadHistory();
+  if (since === null || since < h.start) return buildFullState();
+  const state: Record<string, unknown[]> = {};
+  const removes: Record<string, { id: string; at: number }[]> = {};
+  const touchedPots = new Set<string>();
+  for (const [key, entry] of Object.entries(h.entries)) {
+    if (entry.s <= since) continue;
+    const sep = key.indexOf("\u0000");
+    if (sep < 0) continue;
+    const pot = key.slice(0, sep);
+    const id = key.slice(sep + 1);
+    const spec = pots.get(pot);
+    if (!spec) continue;
+    if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
+    touchedPots.add(pot);
+    const item = spec.readState().find((x) => spec.idOf(x) === id);
+    if (item !== undefined) {
+      (state[pot] ??= []).push(item);
+    } else {
+      (removes[pot] ??= []).push({ id, at: tombstonedAt(pot, id) || Date.now() });
+    }
+  }
+  return {
+    type: "sync_state",
+    full: false,
+    maxSeq: h.seq,
+    pots: state,
+    removes,
+    tombstones: exportTombstones([...touchedPots]),
+    ts: nowIso(),
+  };
+}
+
+async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<void> {
+  mergeTombstones(event.tombstones);
+  const senderName = typeof event.origin === "string" ? event.origin : "";
+  const perPotApplied = new Map<string, unknown[]>();
+  const perPotRemoved = new Map<string, string[]>();
+  for (const [pot, items] of Object.entries(event.pots ?? {})) {
+    if (!Array.isArray(items)) continue;
+    for (const item of items) {
+      if (await applyIncomingUpsert(pot, item, fromDeviceId, senderName, false)) {
+        (perPotApplied.get(pot) ?? perPotApplied.set(pot, []).get(pot)!).push(item);
+      }
+    }
+  }
+  for (const [pot, entries] of Object.entries(event.removes ?? {})) {
+    if (!Array.isArray(entries)) continue;
+    for (const e of entries) {
+      if (e && typeof e.id === "string" && applyIncomingRemove(pot, e.id, clampFutureMs(Number(e.at) || Date.now()), senderName)) {
+        (perPotRemoved.get(pot) ?? perPotRemoved.set(pot, []).get(pot)!).push(e.id);
+      }
+    }
+  }
+  // Voll-Stand: mitgereiste Lösch-Notizen können LOKALE Einträge verdecken.
+  if (event.full) {
+    for (const pot of pots.keys()) {
+      const pruned = pruneTombstonedLocals(pot);
+      if (pruned.length) {
+        const cur = perPotRemoved.get(pot) ?? [];
+        perPotRemoved.set(pot, [...cur, ...pruned]);
+      }
+    }
+  }
+  for (const [pot, spec] of pots) {
+    const applied = perPotApplied.get(pot) ?? [];
+    const removed = perPotRemoved.get(pot) ?? [];
+    if ((applied.length || removed.length) && spec.afterApply) {
+      try { spec.afterApply(applied, removed); } catch { /* Haken kippt den Merge nicht */ }
+    }
+  }
+  // Merker fortschreiben: von diesem Peer haben wir jetzt alles bis maxSeq.
+  if (typeof event.maxSeq === "number" && fromDeviceId && fromDeviceId !== "cloud") {
+    const map = loadPeerSeq();
+    if (!(map[fromDeviceId] >= event.maxSeq)) {
+      map[fromDeviceId] = event.maxSeq;
+      savePeerSeq(map);
+    }
+  }
+}
+
+// ── Init: an den Transport hängen ─────────────────────────────────────────────
+
+let engineWired = false;
+
+export function initSyncEngine(): void {
+  if (engineWired) return;
+  engineWired = true;
+  const sync = getDeviceSync();
+
+  // „Was kam seit X?" — der Transport fragt beim Peer-Treffen; die Engine liefert
+  // den Merker-Stand für genau diesen Peer (null = noch nie abgeglichen → Voll-Stand).
+  setStateRequestBuilder((peerId) => ({
+    type: "sync_state_request",
+    since: loadPeerSeq()[peerId] ?? null,
+    ts: nowIso(),
+  }));
+
+  sync.onEvent((event: DeviceSyncEvent, fromDeviceId: string) => {
+    switch (event.type) {
+      case "sync_change": {
+        const origin = typeof event.origin === "string" ? event.origin : "";
+        if (event.op === "remove") {
+          const at = clampFutureMs(tsMs(event.updatedAt) || tsMs(event.ts) || Date.now());
+          const removed = applyIncomingRemove(event.pot, event.id, at, origin);
+          if (removed) {
+            logDiag("sync", "change ← device", `pot=${event.pot} op=remove`);
+            pots.get(event.pot)?.afterApply?.([], [event.id]);
+          }
+        } else {
+          void applyIncomingUpsert(event.pot, event.item, fromDeviceId, origin, true).then((applied) => {
+            if (!applied) return;
+            logDiag("sync", "change ← device", `pot=${event.pot} op=upsert`);
+            pots.get(event.pot)?.afterApply?.([event.item], []);
+          });
+        }
+        break;
+      }
+      case "sync_state": {
+        logDiag("sync", "state ← device", `${event.full ? "voll" : "delta"} pots=${Object.keys(event.pots ?? {}).length}`);
+        void applyState(event, fromDeviceId);
+        break;
+      }
+      case "sync_state_request": {
+        const since = typeof event.since === "number" ? event.since : null;
+        const reply = buildStateSince(since);
+        reply.origin = getOwnDeviceName();
+        logDiag("sync", "state → device", `${reply.full ? "voll" : "delta"} seit=${since ?? "nie"}`);
+        // Gezielte Antwort NUR an den Frager — ein Delta ist relativ zu SEINEM Stand.
+        sync.sendEventTo(fromDeviceId, reply);
+        break;
+      }
+    }
+  });
+
+  for (const spec of values.values()) wireValueSpec(spec);
+}
+
+/**
+ * Cloud-Wiederherstellung: einen (voll oder teilweise) Zustand in dieselbe
+ * Merge-Pipeline speisen wie den P2P-Empfang. `injectEvent` in device-sync.ts
+ * reicht Ereignisse an alle Handler — die Engine ist einer davon; dieser direkte
+ * Einstieg existiert für Aufrufer, die das Ereignis schon in der Hand haben.
+ */
+export function applySyncState(event: SyncStateEvent, from = "cloud"): Promise<void> {
+  return applyState(event, from);
+}

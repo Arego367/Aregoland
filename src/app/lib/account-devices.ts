@@ -23,13 +23,27 @@
  * — daran hängt Phase 2 das Neu-Teilen an die Kontakte.
  */
 
-import { getDeviceSync, type DeviceSyncEvent, type AccountDevice } from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { loadIdentity, listOwnClusterDevices } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 
-export type { AccountDevice };
+/**
+ * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
+ * `deviceId` ist der Fingerabdruck von `publicKeyJwk` (siehe
+ * `deriveDeviceIdFromJwk`), darum kann jeder Empfänger die Echtheit eines
+ * Eintrags allein prüfen. `isMain` markiert das Hauptgerät. `updatedAt` (ISO,
+ * echter Änderungs-Zeitpunkt) trägt die Last-Write-Wins-Auflösung.
+ */
+export interface AccountDevice {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  isMain: boolean;
+  updatedAt: string;
+}
 
 const ROSTER_KEY = "aregoland_account_devices";
+/** Topf-Name am gemeinsamen Daten-Verteiler. */
+const POT_ACCOUNT_DEVICE = "account_device";
 /** Versions-Zeitstempel der eigenen Liste fürs Teilen an Kontakte (Phase 2, LWW). */
 const SHARE_AT_KEY = "aregoland_account_devices_share_at";
 
@@ -169,9 +183,7 @@ async function pruneUnlinked(): Promise<void> {
 export function announceSelfDevice(): void {
   const self = ensureSelf();
   if (!self) return;
-  getDeviceSync()
-    .broadcast({ type: "account_device_announce", device: self, ts: nowIso() })
-    .catch(() => {});
+  syncUpsert(POT_ACCOUNT_DEVICE, self);
 }
 
 /** Löscht die lokale Konto-Geräte-Liste — beim vollständigen Account-Reset. */
@@ -180,35 +192,26 @@ export function deleteAccountDevices(): void {
   localStorage.removeItem(SHARE_AT_KEY);
 }
 
-// ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ──────────
+// ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
 
 let accountDevicesWired = false;
 
 export function initAccountDevices(): void {
   if (accountDevicesWired) return;
   accountDevicesWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event: DeviceSyncEvent) => {
-    switch (event.type) {
-      case "account_device_announce": {
-        void mergeDevice(event.device);
-        break;
-      }
-      case "account_devices_snapshot": {
-        void Promise.all(event.devices.map((d) => mergeDevice(d)));
-        break;
-      }
-      case "request_snapshot": {
-        // Eigene Sicht (inkl. Selbst-Eintrag) an das anfragende Gerät schicken.
-        ensureSelf();
-        const devices = getAccountRoster();
-        if (devices.length) {
-          sync.broadcast({ type: "account_devices_snapshot", devices, ts: nowIso() }).catch(() => {});
-        }
-        break;
-      }
-    }
+  registerSyncPot<AccountDevice>({
+    pot: POT_ACCOUNT_DEVICE,
+    idOf: (d) => d.deviceId,
+    updatedAtOf: (d) => d.updatedAt ?? "",
+    // Selbst-Zertifizierung + LWW liegen in mergeDevice (async Fingerprint-Prüfung).
+    applyUpsert: (d) => mergeDevice(d),
+    applyRemove: () => false, // Entfernen läuft über pruneUnlinked gegen die Registry
+    readState: () => {
+      // Eigene Sicht inkl. frischem Selbst-Eintrag ausliefern.
+      ensureSelf();
+      return getAccountRoster();
+    },
   });
 
   // Eigenen Eintrag sicherstellen + ankündigen, danach veraltete Geräte prüfen.

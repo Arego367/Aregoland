@@ -23,14 +23,15 @@
  * nach erfolgreichem POST {@link recordGuardianAudit} mit der `audit_id` + dem
  * Namen — das schreibt lokal und broadcastet an die eigenen Geräte.
  *
- * Empfangsseite: `guardian_audit_upsert`/`_snapshot` mergen idempotent nach
- * `auditId` (kein Re-Broadcast → keine Schleife). Auf `request_snapshot`
- * antwortet jedes Gerät mit dem kompletten Detail-Stand.
+ * Empfangsseite: der Verteiler (Topf `guardian_audit`) merged idempotent nach
+ * `auditId` (kein Re-Broadcast → keine Schleife); Insert-only, kein Löschen.
  */
 
-import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
+import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 
 const STORAGE_KEY = "aregoland_guardian_audit_detail";
+/** Topf-Name am gemeinsamen Daten-Verteiler. */
+const POT_GUARDIAN_AUDIT = "guardian_audit";
 /** FIFO-Cap, damit der lokale Speicher nicht unbegrenzt wächst. */
 const MAX_ENTRIES = 200;
 
@@ -106,60 +107,33 @@ function insertLocal(entry: GuardianAuditDetail): boolean {
 // ── Schreibseite (lokale Verwalter-Aktion → lokal speichern + broadcasten) ────
 
 /**
- * Einziger Schreib-Chokepoint: legt den Detail-Eintrag lokal ab und broadcastet
+ * Einziger Schreib-Chokepoint: legt den Detail-Eintrag lokal ab und verteilt
  * ihn an die eigenen Geräte. Wird von den Approve-Pfaden nach erfolgreichem POST
  * mit der vom Server gelieferten `auditId` aufgerufen.
  */
 export function recordGuardianAudit(entry: GuardianAuditDetail): void {
   if (insertLocal(entry)) {
-    getDeviceSync().broadcast({ type: "guardian_audit_upsert", entry, ts: nowIso() }).catch(() => {});
+    syncUpsert(POT_GUARDIAN_AUDIT, entry);
   }
 }
 
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
-// ── Empfangsseite (Merge ohne Re-Broadcast) ──────────────────────────────────
-
-/** Merge eines geräte-synchron eingetroffenen Detail-Eintrags (idempotent). */
-function mergeIncoming(entry: GuardianAuditDetail): boolean {
-  return insertLocal(entry);
-}
-
-function buildSnapshot(): DeviceSyncEvent {
-  return { type: "guardian_audit_snapshot", entries: loadGuardianAuditDetails(), ts: nowIso() };
-}
-
-// ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ─────────
+// ── Registrierung am Verteiler ────────────────────────────────────────────────
+//
+// Insert-only-Topf: Einträge werden nie geändert oder gelöscht, nur nach
+// `auditId` dedupliziert (insertLocal). Kein Löschen → applyRemove ist ein No-Op.
 
 let guardianAuditSyncWired = false;
 
 export function initGuardianAuditSync(): void {
   if (guardianAuditSyncWired) return;
   guardianAuditSyncWired = true;
-  const sync = getDeviceSync();
 
-  sync.onEvent((event) => {
-    switch (event.type) {
-      case "guardian_audit_upsert": {
-        mergeIncoming(event.entry);
-        break;
-      }
-      case "guardian_audit_snapshot": {
-        let changed = false;
-        for (const entry of event.entries) {
-          if (mergeIncoming(entry)) changed = true;
-        }
-        if (changed) window.dispatchEvent(new CustomEvent(GUARDIAN_AUDIT_UPDATED_EVENT));
-        break;
-      }
-      case "request_snapshot": {
-        if (loadGuardianAuditDetails().length > 0) {
-          sync.broadcast(buildSnapshot()).catch(() => {});
-        }
-        break;
-      }
-    }
+  registerSyncPot<GuardianAuditDetail>({
+    pot: POT_GUARDIAN_AUDIT,
+    idOf: (e) => String(e.auditId),
+    updatedAtOf: (e) => e.zeitstempel ?? "",
+    applyUpsert: insertLocal,
+    applyRemove: () => false,
+    readState: loadGuardianAuditDetails,
   });
 }

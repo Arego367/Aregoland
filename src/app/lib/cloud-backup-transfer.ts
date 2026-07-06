@@ -39,7 +39,7 @@
  * transportiert nur Bytes und kennt den Klartext nie.
  */
 
-import type { BackupCloudAccessSync } from '@/app/lib/device-sync';
+import type { BackupCloudAccessSync } from '@/app/lib/cloud-access-sync';
 import { getBackupCloudAccess } from '@/app/lib/cloud-access-sync';
 import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
 

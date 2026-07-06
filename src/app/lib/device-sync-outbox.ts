@@ -37,60 +37,34 @@ export interface DeviceSyncOutboxItem {
 }
 
 /**
- * Diese Event-Typen sind FLÜCHTIG und kommen NICHT in die Outbox: Snapshots sind
- * Antworten auf eine Live-Anfrage (großer Voll-Zustand, beim nächsten Join eh neu
- * angefordert), die Snapshot-Anfrage selbst wird bei jedem Join frisch gestellt.
+ * Diese Event-Typen sind FLÜCHTIG und kommen NICHT in die Outbox: Zustands-
+ * Antworten/-Anfragen der Sync-Engine werden bei jedem Treffen frisch gestellt,
+ * das Cloud-Backup-Manifest ist reine Live-Koordination, und eine als `vol`
+ * markierte Änderung (z.B. Chat-Spiegel MIT Datei-Bytes — eine 5-MB-Base64-Datei
+ * würde das localStorage-Kontingent sprengen) läuft bewusst nur live.
  */
 function isTransient(event: DeviceSyncEvent): boolean {
-  // `snapshot` ist die Kontakt-Voll-Antwort (kein `_snapshot`-Suffix), die
-  // übrigen Snapshots enden auf `_snapshot`; `request_snapshot` ist die Anfrage.
   return (
-    event.type === "request_snapshot" ||
-    event.type === "snapshot" ||
-    event.type.endsWith("_snapshot") ||
+    event.type === "sync_state" ||
+    event.type === "sync_state_request" ||
+    (event.type === "sync_change" && event.vol === true) ||
     // 486t: Cloud-Backup-Manifest ist reine Live-Koordination („was ist neu?") —
     // beim nächsten Abgleich-Lauf eh frisch angefragt, gehört nicht in die Outbox.
     event.type === "backup_manifest_request" ||
-    event.type === "backup_manifest" ||
-    // 506 Phase 4c: Chat-Snapshots sind Live-Backfill, kommen nie in die Outbox.
-    // Ein Chat-Spiegel MIT Datei-Bytes wird ebenfalls NICHT persistiert — eine
-    // 5-MB-Base64-Datei würde das localStorage-Kontingent sprengen (gleiche
-    // Härtung wie pending-file-store). Datei-Spiegel laufen rein live (best-
-    // effort); Text-/Anruf-/Marker-Spiegel überleben offline in der Outbox.
-    (event.type === "chat_message_mirror" && !!event.message?.fileData)
+    event.type === "backup_manifest"
   );
 }
 
 /**
- * Dedupe-Schlüssel pro Event: gleiche Entität (gleicher Typ + ID) ersetzt den
+ * Dedupe-Schlüssel pro Event: gleiche Entität (gleicher Topf + ID) ersetzt den
  * älteren Auftrag, statt sich zu stapeln — passend zur Last-Write-Wins-Semantik
- * des Empfängers. Singletons ohne ID (eigenes Profil, Welt-Einstellungen) tragen
- * den reinen Typ als Schlüssel, sodass der neueste Stand den vorigen verdrängt.
+ * des Empfängers. Wert-Töpfe (eigenes Profil, Welt-Einstellungen) haben eine
+ * feste ID, sodass der neueste Stand den vorigen verdrängt.
  */
 export function outboxKey(event: DeviceSyncEvent): string {
+  if (event.type === "sync_change") return `sync_change:${event.pot}:${event.id}`;
   const a = event as Record<string, any>;
-  const id =
-    a.contact?.deviceId ?? a.deviceId ??
-    a.event?.id ?? a.eventId ??
-    a.block?.id ?? a.blockId ??
-    a.birthday?.id ?? a.birthdayId ??
-    a.layer?.spaceId ??
-    a.label?.id ?? a.labelId ??
-    a.invitation?.eventId ??
-    a.task?.id ?? a.taskId ??
-    a.list?.id ?? a.listId ??
-    a.fileId ??
-    a.filter?.id ?? a.filterId ??
-    a.record?.itemId ?? a.itemId ??
-    a.record?.deviceId ?? // 577a: Nest-Wahl dedupliziert pro Gerät
-    a.childId ??
-    a.profile?.auditId ?? a.entry?.auditId ??
-    a.spaceId ??
-    a.settingKey ??
-    // 506 Phase 4c: ein Chat-Spiegel dedupliziert pro Nachricht (msgId) — jede
-    // Nachricht ist ein eigener Outbox-Eintrag, nicht ein sich überschreibender.
-    a.message?.id ??
-    "";
+  const id = a.fileId ?? a.callerDeviceId ?? "";
   return `${event.type}:${id}`;
 }
 

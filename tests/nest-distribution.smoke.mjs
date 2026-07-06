@@ -35,13 +35,9 @@ const areaSafety = (map, area, known) => {
   const h = holderDeviceIds(map, area, known);
   return { holderCount: h.length, anyHolder: h.length > 0 };
 };
-const nestGateAreaForEvent = (t) => {
-  if (
-    t === "contact_add" || t === "contact_remove" || t === "contact_block" ||
-    t === "contact_unblock" || t === "snapshot" || t === "chat_message_mirror" ||
-    t === "chat_messages_snapshot"
-  ) return "people";
-  if (t.startsWith("calendar_")) return "day";
+const nestGateAreaForPot = (pot) => {
+  if (pot === "contact" || pot === "blocked" || pot === "chat_message") return "people";
+  if (pot.startsWith("cal_")) return "day";
   return null;
 };
 
@@ -73,16 +69,15 @@ const noHolders = {
 };
 expect("Dokumente ohne Halter → anyHolder false", areaSafety(noHolders, "documents", ["phone", "laptop"]), { holderCount: 0, anyHolder: false });
 
-// ── 5) Gate-Zuordnung Event → Bereich ─────────────────────────────────────────
-expect("contact_add → people", nestGateAreaForEvent("contact_add"), "people");
-expect("chat_message_mirror → people", nestGateAreaForEvent("chat_message_mirror"), "people");
-expect("snapshot (Kontakte) → people", nestGateAreaForEvent("snapshot"), "people");
-expect("calendar_event_add → day", nestGateAreaForEvent("calendar_event_add"), "day");
-expect("calendar_snapshot → day", nestGateAreaForEvent("calendar_snapshot"), "day");
-expect("cloud_file_added → null (Byte-Bereich, eigener Transport)", nestGateAreaForEvent("cloud_file_added"), null);
-expect("call_handled → null (Koordination)", nestGateAreaForEvent("call_handled"), null);
-expect("request_snapshot → null", nestGateAreaForEvent("request_snapshot"), null);
-expect("nest_placement_announce → null (Steuer-Ebene)", nestGateAreaForEvent("nest_placement_announce"), null);
+// ── 5) Gate-Zuordnung Topf → Bereich (Daten-Verteiler, sync-engine.ts) ────────
+expect("contact → people", nestGateAreaForPot("contact"), "people");
+expect("blocked → people", nestGateAreaForPot("blocked"), "people");
+expect("chat_message → people", nestGateAreaForPot("chat_message"), "people");
+expect("cal_event → day", nestGateAreaForPot("cal_event"), "day");
+expect("cal_invitation → day", nestGateAreaForPot("cal_invitation"), "day");
+expect("task → null (nicht gegated)", nestGateAreaForPot("task"), null);
+expect("account_device → null (Steuer-Ebene)", nestGateAreaForPot("account_device"), null);
+expect("nest_placement → null (Steuer-Ebene)", nestGateAreaForPot("nest_placement"), null);
 
 if (failed) { console.error("\nFEHLGESCHLAGEN"); process.exit(1); }
 console.log("\nAlle Nest-Verteilungs-Checks bestanden.");
