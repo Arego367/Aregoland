@@ -169,7 +169,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     ? contact.name
     : rawSharedName && !isDeviceId(rawSharedName)
       ? rawSharedName
-      : contactAlId || t('people.unnamed');
+      : contactAlId || t('menschen.unknownLabel');
   const sharedAvatar = (!isGroup && sharedProfile?.avatarBase64) || contact.avatar;
   const sharedStatus = !isGroup ? sharedProfile?.status?.trim() : undefined;
 
@@ -274,7 +274,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const targetName = (c: { displayName?: string; alId?: string }): string => {
     if (c.displayName && !isDeviceId(c.displayName)) return c.displayName;
     if (c.alId && !isDeviceId(c.alId)) return c.alId;
-    return t('people.unnamed');
+    return t('menschen.unknownLabel');
   };
   const canShareContact = !isGroup && !!storedForInsert && shareTargets.length > 0;
 
@@ -295,7 +295,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       });
       if (ok) {
         const target = shareTargets.find((c) => c.deviceId === targetDeviceId);
-        setShareDoneTo(target ? targetName(target) : t('people.unnamed'));
+        setShareDoneTo(target ? targetName(target) : t('menschen.unknownLabel'));
       } else {
         setShareFailed(true);
       }

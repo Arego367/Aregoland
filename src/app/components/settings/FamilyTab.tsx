@@ -594,7 +594,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const contactName = (c: StoredContact): string => {
       if (c.displayName && !isDeviceId(c.displayName)) return c.displayName;
       if (c.alId && !isDeviceId(c.alId)) return c.alId;
-      return t('people.unnamed');
+      return t('menschen.unknownLabel');
     };
     // Schon beim Kind freigegebene Kontakte (loadCallGrants liegt nur auf dem
     // Verwalter-Gerät). grantsVersion erzwingt das Neu-Lesen nach einer Freigabe.
