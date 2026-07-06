@@ -29,7 +29,7 @@ import {
   yearsForRows,
 } from "@/app/lib/calendar-grid";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
-import { loadTasks } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadContactNotes } from "@/app/lib/contact-notes";
@@ -69,7 +69,8 @@ import SlotRequestForm from "./SlotRequestForm";
 import SlotPickerModal from "./SlotPickerModal";
 import SlotRequestManagerSheet from "./SlotRequestManagerSheet";
 import CalendarPrioritiesModal from "./CalendarPrioritiesModal";
-import type { SlotCandidate } from "@/app/lib/p2p-manager";
+import type { SlotCandidate, TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
+import type { TaskInvitedMember, TaskListInvitedMember, TaskStatus } from "@/app/types";
 import {
   loadSlotRequests,
   loadSlotOutbox,
@@ -83,8 +84,8 @@ import {
 } from "@/app/lib/slot-requests";
 import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, Palmtree } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
-import TaskManagerSheet from "./TaskManagerSheet";
-import ListManagerSheet from "./ListManagerSheet";
+import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
+import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import {
   buildRoomTaskCalendarEvents,
   buildChildRoomTaskCalendarEvents,
@@ -1100,10 +1101,12 @@ export default function CalendarScreen({
   // 1112 — Alltag-Tag wird hier gehalten, damit der Datums-Switcher in der Tab-Bar leben kann (vorher in DayView lokal).
   const [alltagDay, setAlltagDay] = useState<string>(() => toDateStr(new Date()));
   const [showForm, setShowForm] = useState(false);
-  // 1148c — Plus-Dropdown „Aufgaben" öffnet den Aufgaben-Manager-Sheet.
-  const [showTaskManager, setShowTaskManager] = useState(false);
-  // 1148d — Plus-Dropdown „Listen" öffnet den Listen-Manager-Sheet.
-  const [showListManager, setShowListManager] = useState(false);
+  // Forgejo #53 — Plus-Dropdown „Aufgaben"/„Listen" und die jeweiligen Stifte
+  // öffnen die Erstellungs-Maske jetzt DIREKT (kein add-only Zwischen-Sheet mehr,
+  // analog Termin). Beim Öffnen frisch geladene Listen/Tasks/Kontakte für die
+  // Editor-Props.
+  const [showNewTask, setShowNewTask] = useState(false);
+  const [showNewList, setShowNewList] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   // Termin duplizieren: `editingEvent` ist eine vorausgefüllte Kopie mit frischer
   // ID, die beim Speichern als NEUER Termin angelegt wird (Form-Labels zeigen
@@ -1633,6 +1636,124 @@ export default function CalendarScreen({
     setEditingInstanceDate(null);
     setFormDefaultStartTime(undefined);
     setShowForm(true);
+  };
+
+  // ── Forgejo #53: Aufgabe/Liste direkt anlegen ─────────────────────────────
+  // Öffnen die Erstellungs-Maske DIREKT — der frühere Umweg über den add-only
+  // Manager-Sheet („+ Aufgabe/Liste hinzufügen" nochmal tippen) ist weg, analog
+  // zu Termin. Aufgaben/Listen haben keinen Kind-Vorschlag-Dialog (nur Termine),
+  // daher keine Kind-Sonderbehandlung.
+  const openNewTaskForm = () => setShowNewTask(true);
+  const openNewListForm = () => setShowNewList(true);
+
+  // Erstellt eine neue Aufgabe aus dem Editor-Patch inkl. Mitglieder-Vererbung
+  // aus der Liste und Invite-Broadcast an frische Mitglieder (gleicher
+  // Mitglieder-/Invite-Pfad wie DayViews Update-Handler, 1108d).
+  const handleCreateTask = (patch: TaskEditorPatch) => {
+    const identity = loadIdentity();
+    const myDeviceId = identity?.deviceId ?? "";
+    const myName = identity?.displayName ?? "";
+    if (!myDeviceId) return;
+    const contacts = loadContacts();
+    const lists = loadTaskLists();
+    const memberIds = patch.invitedMemberIds ?? [];
+    const list = patch.listId ? lists.find((l) => l.id === patch.listId) : undefined;
+    const inheritedIds = list?.invitedMembers
+      ?.filter((m) => m.deviceId !== myDeviceId)
+      .map((m) => m.deviceId) ?? [];
+    const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
+    const stamp = new Date().toISOString();
+    const invitedMembers: TaskInvitedMember[] | undefined =
+      allMemberIds.length > 0
+        ? [
+            { deviceId: myDeviceId, name: myName, status: "open" as TaskStatus, updatedAt: stamp },
+            ...allMemberIds
+              .filter((id) => id !== myDeviceId)
+              .map((id) => {
+                const c = contacts.find((ct) => ct.deviceId === id);
+                return {
+                  deviceId: id,
+                  name: c?.displayName ?? id.slice(0, 8),
+                  status: "open" as TaskStatus,
+                  updatedAt: stamp,
+                };
+              }),
+          ]
+        : undefined;
+    const created = addTask({
+      title: patch.title,
+      dueDate: patch.dueDate,
+      listId: patch.listId,
+      description: patch.description,
+      color: patch.color,
+      reminder: patch.reminder,
+      recurrence: patch.recurrence,
+      invitedMembers,
+      invitedBy: invitedMembers ? myDeviceId : undefined,
+      dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
+      allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
+    });
+    if (invitedMembers && allMemberIds.length > 0) {
+      const recipients = allMemberIds.filter((id) => id !== myDeviceId);
+      if (recipients.length > 0) {
+        const msg: TaskInviteMessage = {
+          _t: "task_invite",
+          taskId: created.id,
+          senderDeviceId: myDeviceId,
+          senderName: myName,
+          task: created,
+          members: created.invitedMembers ?? [],
+        };
+        window.dispatchEvent(
+          new CustomEvent("aregoland-send-task-invite", {
+            detail: { msg, recipientDeviceIds: recipients },
+          }),
+        );
+      }
+    }
+  };
+
+  // Erstellt eine neue Liste + optionale Mitglieder-Einladung (gleicher
+  // Invite-Pfad wie DayViews Listen-Update-Handler, 1108d).
+  const handleCreateList = (patch: TaskListEditorPatch) => {
+    const identity = loadIdentity();
+    const myDeviceId = identity?.deviceId ?? "";
+    const myName = identity?.displayName ?? "";
+    if (!myDeviceId) return;
+    const contacts = loadContacts();
+    const list = addTaskList({ title: patch.title });
+    const memberIds = patch.invitedMemberIds ?? [];
+    if (memberIds.length > 0) {
+      const members: TaskListInvitedMember[] = [
+        { deviceId: myDeviceId, name: myName, role: "editor" },
+        ...memberIds
+          .filter((id) => id !== myDeviceId)
+          .map((id) => {
+            const c = contacts.find((ct) => ct.deviceId === id);
+            return {
+              deviceId: id,
+              name: c?.displayName ?? id.slice(0, 8),
+              role: "editor" as const,
+            };
+          }),
+      ];
+      const updated = setListMembers(list.id, members);
+      const recipients = memberIds.filter((id) => id !== myDeviceId);
+      if (recipients.length > 0) {
+        const msg: TaskListInviteMessage = {
+          _t: "task_list_invite",
+          listId: list.id,
+          senderDeviceId: myDeviceId,
+          senderName: myName,
+          list: updated ?? { ...list, invitedMembers: members, invitedBy: myDeviceId },
+        };
+        window.dispatchEvent(
+          new CustomEvent("aregoland-send-task-list-invite", {
+            detail: { msg, recipientDeviceIds: recipients },
+          }),
+        );
+      }
+    }
   };
 
   const addOrUpdateEvent = useCallback((ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => {
@@ -2233,8 +2354,8 @@ export default function CalendarScreen({
                 icon: Plus,
                 submenu: [
                   { id: "events", label: t('calendar.menu.events'), icon: CalendarPlus, onClick: () => openNewEventForm() },
-                  { id: "tasks", label: t('calendar.menu.tasks'), icon: CheckSquare, onClick: () => setShowTaskManager(true) },
-                  { id: "lists", label: t('calendar.menu.lists'), icon: ListChecks, onClick: () => setShowListManager(true) },
+                  { id: "tasks", label: t('calendar.menu.tasks'), icon: CheckSquare, onClick: () => openNewTaskForm() },
+                  { id: "lists", label: t('calendar.menu.lists'), icon: ListChecks, onClick: () => openNewListForm() },
                   { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setShowBlockEditor(true) },
                   { id: "birthdays", label: t('calendar.menu.birthdays'), icon: Cake, onClick: () => setBirthdayManager({ defaultOpenId: null }) },
                   { id: "slotRequest", label: t('calendar.menu.slotRequest'), icon: UserPlus, separatorBefore: true, onClick: () => setShowSlotRequestManager(true) },
@@ -2841,9 +2962,9 @@ export default function CalendarScreen({
           onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
           onOpenContainerChat={onOpenContainerChat}
           onOpenSpaceTasks={onOpenSpaceTasks}
-          onOpenTasksManager={() => setShowTaskManager(true)}
+          onOpenTasksManager={() => openNewTaskForm()}
           onOpenEventsManager={() => openNewEventForm()}
-          onOpenListsManager={() => setShowListManager(true)}
+          onOpenListsManager={() => openNewListForm()}
         />
       ) : view === "days" ? (
         // 648: px-2 gibt links wie rechts denselben schmalen Rand; das Tage-Raster füllt
@@ -2916,22 +3037,50 @@ export default function CalendarScreen({
         )}
       </AnimatePresence>
 
-      {/* Task Manager Sheet (1148c) */}
-      <AnimatePresence>
-        {showTaskManager && (
-          <TaskManagerSheet
-            defaultDay={alltagDay}
-            onClose={() => setShowTaskManager(false)}
+      {/* Neue Aufgabe — direkte Erstellungs-Maske (Forgejo #53) */}
+      {showNewTask && (() => {
+        const identity = loadIdentity();
+        const myDeviceId = identity?.deviceId ?? "";
+        const lists = loadTaskLists();
+        const allTasks = loadTasks();
+        const contacts: ContactPickerEntry[] = loadContacts().map((c) => ({
+          deviceId: c.deviceId,
+          displayName: c.displayName,
+        }));
+        const today = toDateStr(new Date());
+        const defaultDue = alltagDay && alltagDay !== today ? alltagDay : undefined;
+        return (
+          <TaskEditorModal
+            initial={null}
+            defaultDueDate={defaultDue}
+            lists={lists}
+            myDeviceId={myDeviceId}
+            contacts={contacts}
+            allTasks={allTasks}
+            onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); }}
+            onClose={() => setShowNewTask(false)}
           />
-        )}
-      </AnimatePresence>
+        );
+      })()}
 
-      {/* List Manager Sheet (1148d) */}
-      <AnimatePresence>
-        {showListManager && (
-          <ListManagerSheet onClose={() => setShowListManager(false)} />
-        )}
-      </AnimatePresence>
+      {/* Neue Liste — direkte Erstellungs-Maske (Forgejo #53) */}
+      {showNewList && (() => {
+        const identity = loadIdentity();
+        const myDeviceId = identity?.deviceId ?? "";
+        const contacts: ContactPickerEntry[] = loadContacts().map((c) => ({
+          deviceId: c.deviceId,
+          displayName: c.displayName,
+        }));
+        return (
+          <TaskListEditorModal
+            initial={null}
+            myDeviceId={myDeviceId}
+            contacts={contacts}
+            onSave={(patch) => { handleCreateList(patch); setShowNewList(false); }}
+            onClose={() => setShowNewList(false)}
+          />
+        );
+      })()}
 
       {/* 1085 — Recurrence-Scope-Dialog nach Drag-Drop einer Serien-Instanz */}
       <BottomSheet

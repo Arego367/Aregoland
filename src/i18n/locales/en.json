@@ -1813,18 +1813,6 @@
       "declineConfirm": "Send decline"
     },
     "manager": {
-      "tasksTitle": "Tasks",
-      "tasksAdd": "Add task",
-      "tasksEmpty": "No tasks yet.",
-      "doneSection_one": "{{count}} done",
-      "doneSection_other": "{{count}} done",
-      "reopen": "Reopen",
-      "noDueDate": "No date",
-      "listsTitle": "Lists",
-      "listsAdd": "Add list",
-      "listsEmpty": "No lists yet — try adding a shopping list or a travel checklist.",
-      "listItemsTitle": "Items",
-      "listItemsEmpty": "No items yet.",
       "birthdaysTitle": "Birthdays",
       "birthdaysAdd": "Add birthday",
       "birthdaysEmpty": "No birthdays yet."

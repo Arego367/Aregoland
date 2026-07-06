@@ -6,8 +6,9 @@
  *      (mit Recurrence-Expansion) + Birthdays aus aregoland_calendar_birthdays.
  *   2. Offene Aufgaben         — getOpenTasksForToday() aus tasks.ts (Sub a),
  *      mit Checkbox zum Abhaken, Long-Press zum Snoozen. Tap öffnet den
- *      TaskEditorModal (1108b); Erstellen läuft seit 1113 ausschließlich
- *      über das Plus-Dropdown im CalendarScreen-Header (`pendingCreate`-Prop).
+ *      TaskEditorModal (1108b) zum Bearbeiten; Neu-Anlegen öffnet der Stift am
+ *      Aufgaben-Container die Erstellungs-Maske DIREKT (Forgejo #53), gerendert
+ *      vom CalendarScreen.
  *   3. Tages-Listen            — TaskLists aus tasks.ts; Klick auf Listen-
  *      Header öffnet den TaskListEditorModal, Tap auf Listen-Item öffnet den
  *      TaskEditorModal. Bearbeiten + Löschen laufen ausschließlich über
@@ -223,23 +224,22 @@ interface DayViewProps {
    */
   onOpenSpaceTasks?: (spaceId: string) => void;
   /**
-   * 1169: Öffnet den Aufgaben-Manager (TaskManagerSheet, 5.45). Wird vom
-   * Stift-Button am Header des „Aufgaben"-Containers gerufen —
-   * Listen-Container haben einen eigenen Editor, freistehende Aufgaben
-   * leben dagegen direkt im Aufgaben-Manager.
+   * Öffnet die Aufgaben-Erstellungs-Maske DIREKT (Forgejo #53). Wird vom
+   * Stift-Button am Header des „Aufgaben"-Containers gerufen — kein
+   * Zwischen-Sheet mehr, analog zum Termin-Stift.
    */
   onOpenTasksManager?: () => void;
   /**
-   * 474: Öffnet den Termine-Manager (EventManagerSheet, 5.44) über den Stift am
-   * Header der Termine-Bubble — Gegenstück zu `onOpenTasksManager`, damit alle
-   * drei Container (Termine, Aufgaben, Listen) dieselbe Darstellung tragen.
+   * 474: Öffnet die Termin-Erstellungs-Maske über den Stift am Header der
+   * Termine-Bubble — Gegenstück zu `onOpenTasksManager`, damit alle drei
+   * Container (Termine, Aufgaben, Listen) dieselbe Darstellung tragen.
    */
   onOpenEventsManager?: () => void;
   /**
-   * 477: Öffnet den Listen-Manager (ListManagerSheet, 5.46) über den Stift am
-   * Header der leeren „Listen"-Karte — Gegenstück zu `onOpenTasksManager` /
-   * `onOpenEventsManager`, damit auch Listen ohne Bestand denselben Einstieg
-   * (Karte + Stift) wie Termine und Aufgaben tragen.
+   * 477: Öffnet die Listen-Erstellungs-Maske DIREKT (Forgejo #53) über den
+   * Stift am Header der leeren „Listen"-Karte — Gegenstück zu
+   * `onOpenTasksManager` / `onOpenEventsManager`, damit auch Listen ohne
+   * Bestand denselben Einstieg (Karte + Stift) wie Termine und Aufgaben tragen.
    */
   onOpenListsManager?: () => void;
 }
@@ -277,8 +277,8 @@ export default function DayView({
     }));
   }, [contactsVersion]);
 
-  // Editor-State (1108b) — Bearbeiten via Tap im DayView; Neu-Anlegen lebt
-  // ab 1148d in den Plus-Dropdown-Managern (TaskManagerSheet, ListManagerSheet).
+  // Editor-State (1108b) — Bearbeiten via Tap im DayView; Neu-Anlegen öffnet
+  // der CalendarScreen als direkte Erstellungs-Maske (Forgejo #53).
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [editingList, setEditingList] = useState<TaskList | null>(null);
 
@@ -856,9 +856,9 @@ export default function DayView({
 
         {/* 477 — Leere Listen tragen jetzt dieselbe Karte (Kopf + Stift) wie
             Termine und Aufgaben statt eines bloßen Hinweis-Textes. Der Stift
-            öffnet den Listen-Manager, damit die erste Liste direkt anlegbar
-            ist. Bestehen Listen, sind die einzelnen Listen-Bubbles oben bereits
-            die gleichwertigen Karten. */}
+            öffnet die Listen-Erstellungs-Maske DIREKT (Forgejo #53), damit die
+            erste Liste in einem Tipp anlegbar ist. Bestehen Listen, sind die
+            einzelnen Listen-Bubbles oben bereits die gleichwertigen Karten. */}
         {taskLists.length === 0 && (
           <ContainerBubble
             kind="freestanding"
