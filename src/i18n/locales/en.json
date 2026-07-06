@@ -1813,12 +1813,6 @@
       "declineConfirm": "Send decline"
     },
     "manager": {
-      "eventsTitle": "Events",
-      "eventsAdd": "Add event",
-      "eventsEditHint": "Tap an event in the calendar to edit it.",
-      "filterUpcoming": "Upcoming",
-      "filterAll": "All",
-      "empty": "No events yet.",
       "tasksTitle": "Tasks",
       "tasksAdd": "Add task",
       "tasksEmpty": "No tasks yet.",

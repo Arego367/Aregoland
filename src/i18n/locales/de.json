@@ -1820,12 +1820,6 @@
       "declineConfirm": "Ablehnen senden"
     },
     "manager": {
-      "eventsTitle": "Termine",
-      "eventsAdd": "Termin hinzufügen",
-      "eventsEditHint": "Bestehende Termine tippst du im Kalender an, um sie zu ändern.",
-      "filterUpcoming": "Kommende",
-      "filterAll": "Alle",
-      "empty": "Noch keine Termine.",
       "tasksTitle": "Aufgaben",
       "tasksAdd": "Aufgabe hinzufügen",
       "tasksEmpty": "Noch keine Aufgaben.",

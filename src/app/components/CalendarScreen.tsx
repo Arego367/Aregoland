@@ -1100,8 +1100,6 @@ export default function CalendarScreen({
   // 1112 — Alltag-Tag wird hier gehalten, damit der Datums-Switcher in der Tab-Bar leben kann (vorher in DayView lokal).
   const [alltagDay, setAlltagDay] = useState<string>(() => toDateStr(new Date()));
   const [showForm, setShowForm] = useState(false);
-  // 1148b — Plus-Dropdown „Termine" öffnet jetzt den Manager-Sheet statt direkt das Form.
-  const [showEventManager, setShowEventManager] = useState(false);
   // 1148c — Plus-Dropdown „Aufgaben" öffnet den Aufgaben-Manager-Sheet.
   const [showTaskManager, setShowTaskManager] = useState(false);
   // 1148d — Plus-Dropdown „Listen" öffnet den Listen-Manager-Sheet.
@@ -1619,6 +1617,23 @@ export default function CalendarScreen({
     setDetailEvent(master);
     setDetailInstanceDate(displayEv.date);
   }, [events, onOpenSpaceTasks]);
+
+  // Öffnet die Termin-Erstellungs-Maske DIREKT (Forgejo #53). Der frühere
+  // Zwischenschritt — Plus-/Stift-Einstieg öffnete den add-only
+  // EventManagerSheet, in dem man nochmal „+ Termin hinzufügen" tippen musste —
+  // ist damit weg. Kind bleibt beim Vorschlag-Form (wie der Frei-Slot-Klick).
+  const openNewEventForm = () => {
+    if (isChild) {
+      setProposalFormDefaults({});
+      setShowProposalForm(true);
+      return;
+    }
+    setEditingEvent(null);
+    setDuplicating(false);
+    setEditingInstanceDate(null);
+    setFormDefaultStartTime(undefined);
+    setShowForm(true);
+  };
 
   const addOrUpdateEvent = useCallback((ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => {
     const myDeviceId = loadIdentity()?.deviceId;
@@ -2217,7 +2232,7 @@ export default function CalendarScreen({
                 label: t('common.addNew'),
                 icon: Plus,
                 submenu: [
-                  { id: "events", label: t('calendar.menu.events'), icon: CalendarPlus, onClick: () => setShowEventManager(true) },
+                  { id: "events", label: t('calendar.menu.events'), icon: CalendarPlus, onClick: () => openNewEventForm() },
                   { id: "tasks", label: t('calendar.menu.tasks'), icon: CheckSquare, onClick: () => setShowTaskManager(true) },
                   { id: "lists", label: t('calendar.menu.lists'), icon: ListChecks, onClick: () => setShowListManager(true) },
                   { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setShowBlockEditor(true) },
@@ -2827,7 +2842,7 @@ export default function CalendarScreen({
           onOpenContainerChat={onOpenContainerChat}
           onOpenSpaceTasks={onOpenSpaceTasks}
           onOpenTasksManager={() => setShowTaskManager(true)}
-          onOpenEventsManager={() => setShowEventManager(true)}
+          onOpenEventsManager={() => openNewEventForm()}
           onOpenListsManager={() => setShowListManager(true)}
         />
       ) : view === "days" ? (
@@ -2897,19 +2912,6 @@ export default function CalendarScreen({
             onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setDuplicating(false); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Event Manager Sheet (1148b) */}
-      <AnimatePresence>
-        {showEventManager && (
-          <EventManagerSheet
-            onSave={(ev) => addOrUpdateEvent(ev)}
-            defaultDate={alltagDay}
-            timeBlocks={timeBlocks}
-            onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
-            onClose={() => setShowEventManager(false)}
           />
         )}
       </AnimatePresence>
@@ -3894,7 +3896,7 @@ function SectionPill({
 // ── Event Form Modal ─────────────────────────────────────────────────────────
 
 function EventFormModal({
-  initial, instanceDate, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks, inline, isDuplicate,
+  initial, instanceDate, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
 }: {
   initial: CalendarEvent | null;
   instanceDate?: string | null;
@@ -3904,8 +3906,6 @@ function EventFormModal({
   onClose: () => void;
   timeBlocks?: TimeBlock[];
   onUpdateTimeBlocks?: (blocks: TimeBlock[]) => void;
-  /** Im Manager-Sheet (1148b) eingebettet rendern — keine Modal-Hülle, kein Header. */
-  inline?: boolean;
   /** Termin duplizieren: `initial` ist vorausgefüllte Vorlage, gespeichert wird
    *  ein NEUER Termin (frische ID). Header/Button zeigen „Erstellen", nicht „Bearbeiten". */
   isDuplicate?: boolean;
@@ -4904,10 +4904,6 @@ function EventFormModal({
     </>
   );
 
-  if (inline) {
-    return <div>{formBody}</div>;
-  }
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -4931,54 +4927,6 @@ function EventFormModal({
         {formBody}
       </motion.div>
     </motion.div>
-  );
-}
-
-// ── Event Manager Sheet (1148b) ─────────────────────────────────────────────
-//
-// Anlege-Sicht für Eigen-Termine: nur die aufklappbare EventFormModal-Add-Form.
-// Die frühere „Kommende/Alle"-Liste ist entfernt (Forgejo #31) — kommende
-// Termine sieht man schon im Kalender (DayView-Bubble + Tages-/Monats-Ansicht),
-// eine zweite Liste war redundant. Bestehende Termine bearbeitet/löscht man
-// direkt durch Antippen im Kalender (→ EventDetailModal → Bearbeiten).
-// Foundation: EntityManagerSheet (5.43).
-
-function EventManagerSheet({
-  onSave,
-  defaultDate,
-  timeBlocks,
-  onUpdateTimeBlocks,
-  onClose,
-}: {
-  onSave: (ev: CalendarEvent) => void;
-  defaultDate: string;
-  timeBlocks: TimeBlock[];
-  onUpdateTimeBlocks: (blocks: TimeBlock[]) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <EntityManagerSheet
-      title={t('calendar.manager.eventsTitle')}
-      addLabel={t('calendar.manager.eventsAdd')}
-      hint={t('calendar.manager.eventsEditHint')}
-      renderAddForm={(close) => (
-        <EventFormModal
-          inline
-          initial={null}
-          defaultDate={defaultDate}
-          onSave={(ev) => {
-            onSave(ev);
-            close();
-          }}
-          onClose={close}
-          timeBlocks={timeBlocks}
-          onUpdateTimeBlocks={onUpdateTimeBlocks}
-        />
-      )}
-      onClose={onClose}
-    />
   );
 }
 
