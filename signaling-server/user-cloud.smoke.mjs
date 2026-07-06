@@ -104,23 +104,22 @@ async function run() {
   });
   assertEq(res.status, 200, 'EUDI link DEV_B');
 
-  // ── 1) Default-Modus pro Gerät ──────────────────────────────────────────
-  // DEV_A zum Hauptgerät machen — damit ist der Default-Resolver für DEV_A
-  // 'storage', für DEV_B 'mirror'.
-  res = await fetch(`${BASE}/identity/main-device`, {
+  // ── 1) Server liefert für ungesetzte Personen-Geräte KEINEN Default ─────
+  // 717: Die Hauptgerät-Wahl (und damit der storage/mirror-Default) ist rein
+  // client-seitig (resolveCloudDeviceMode). Der Server hält nur den AUSDRÜCKLICH
+  // gesetzten Wert — sonst null.
+  res = await fetch(`${BASE}/identity/list`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      eudi_hash: EUDI, device_id: DEV_A, target_device_id: DEV_A, device_pubkey: '',
-    }),
+    body: JSON.stringify({ eudi_hash: EUDI }),
   });
-  assertEq(res.status, 200, 'set DEV_A as main device');
+  assertEq(res.status, 200, 'list linked');
   let linked = (await res.json()).linked_identities;
   const devARow = linked.find((d) => d.device_id === DEV_A);
   const devBRow = linked.find((d) => d.device_id === DEV_B);
-  assertEq(devARow.cloud_device_mode, 'storage', 'DEV_A default mode storage (main)');
-  assertEq(devBRow.cloud_device_mode, 'mirror', 'DEV_B default mode mirror (non-main)');
-  console.log('  ✓ 1226a: Default-Modus pro Gerät (Hauptgerät=storage, Rest=mirror)');
+  assertEq(devARow.cloud_device_mode ?? null, null, 'DEV_A ungesetzt (Default client-seitig)');
+  assertEq(devBRow.cloud_device_mode ?? null, null, 'DEV_B ungesetzt (Default client-seitig)');
+  console.log('  ✓ 1226a/717: Server hält nur den ausdrücklichen Wert, kein Default');
 
   // ── 2) Modus explizit setzen ────────────────────────────────────────────
   res = await fetch(`${BASE}/identity/cloud-device-mode`, {

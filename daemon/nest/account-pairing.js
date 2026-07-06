@@ -218,9 +218,9 @@ async function postJson(serverUrl, path, body) {
 /**
  * Verknüpft dieses Gerät unter dem eudi_hash als reines Speicher-Gerät: EIN
  * selbst signierter /identity/link-Aufruf mit role:'storage'. Der Server setzt
- * damit is_primary=0, eudi_verified=0, KEINE Personen-AL-ID und
+ * damit eudi_verified=0, KEINE Personen-AL-ID, is_storage_device=1 und
  * cloud_device_mode='storage' im selben Aufruf und lehnt ab, falls das Konto noch
- * kein primäres Personen-Gerät hat (611d — ein Nest bootstrappt nie ein Konto).
+ * kein Personen-Gerät hat (611d — ein Nest bootstrappt nie ein Konto).
  */
 async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, deviceName, log }) {
   const privateKey = await importPrivateKey(identity.privateKeyJwk);
@@ -228,11 +228,12 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, de
   const signature = await signWithKey(privateKey, `${deviceId}identity_link${eudiHash}${timestamp}`);
 
   // 611d: role:'storage' — der Knoten verknüpft sich als reines Speicher-Gerät.
-  // Der Server setzt damit im SELBEN Aufruf is_primary=0, keine Personen-AL-ID,
-  // kein eudi_verified und cloud_device_mode='storage' und lehnt ab, falls das
-  // Konto noch kein primäres Personen-Gerät hat (ein Nest bootstrappt nie ein
-  // Konto). Vorher kam der Speicher-Modus erst in einem zweiten Aufruf danach,
-  // sodass das Nest fälschlich zum Konto-Anker wurde (611a/611c).
+  // Der Server setzt damit im SELBEN Aufruf is_storage_device=1, keine Personen-
+  // AL-ID, kein eudi_verified und cloud_device_mode='storage' und lehnt ab, falls
+  // das Konto noch kein Personen-Gerät hat (ein Nest bootstrappt nie ein Konto).
+  // Vorher kam der Speicher-Modus erst in einem zweiten Aufruf danach, sodass das
+  // Nest fälschlich zum Konto-Anker wurde (611a/611c; die Anker-Rolle ist mit 717
+  // ganz abgeschafft).
   const link = await postJson(serverUrl, '/identity/link', {
     eudi_hash: eudiHash,
     device_id: deviceId,

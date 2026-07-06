@@ -1087,10 +1087,12 @@ async function initDb() {
   // die Zustellung lokal beim Absender, bis beide gleichzeitig erreichbar sind.
 
   // EUDI Identity Link Table (Aufgabe 1070, Sub a)
-  // Mapping eudi_hash → device_id mit Flags is_primary / is_separated.
-  // Constraints werden in Application-Logik durchgesetzt:
-  //   – pro eudi_hash genau eine is_primary=1 Zeile unter is_separated=0
-  //   – is_separated=1 darf parallel mehrfach existieren
+  // Mapping eudi_hash → device_id mit Flag is_separated.
+  // 717 (Welle B): Die frühere Primär-Rolle (is_primary) ist ABGESCHAFFT — kein
+  // Gerät ist mehr Konto-Anker; die Identität hängt am EUDI-Hash selbst. Wo
+  // früher „das primäre Gerät" gebraucht wurde (Kind-Gruppierung, Recovery-Ziel),
+  // gilt jetzt deterministisch das ÄLTESTE nicht-abgespaltene Personen-Gerät
+  // (created_at ASC, kein Speicher-Gerät).
   // HINWEIS (Aras-Entscheidung 661g): device_name (Klartext-Gerätename) gehört
   // nicht auf den Server — beim nächsten Anfassen der EUDI-/Geräte-Anker-Stelle
   // die Spalte samt Schreib-/Lesepfaden entfernen; der Name lebt dann rein
@@ -1099,7 +1101,6 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS eudi_identity_link (
       eudi_hash      TEXT NOT NULL,
       device_id   TEXT NOT NULL,
-      is_primary     INTEGER NOT NULL DEFAULT 0,
       is_separated   INTEGER NOT NULL DEFAULT 0,
       device_name    TEXT DEFAULT NULL,
       created_at     TEXT NOT NULL,
@@ -1123,12 +1124,15 @@ async function initDb() {
   // Hauptgeräte und 'storage' für das Hauptgerät.
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN cloud_device_mode TEXT DEFAULT NULL`); } catch {}
   // Aufgabe 611d: Ein reines Speicher-Gerät (Nest) ist als solches markiert und
-  // darf NIE Konto-Anker (is_primary=1) werden — auch nicht durch Auto-Promote
-  // nach Unlink/Separate oder durch /identity/set-primary. cloud_device_mode taugt
-  // NICHT als Nest-Marker: auch ein Personen-Hauptgerät (oder ein per „Dauer-
-  // Sicherung" gesetztes Personen-Gerät) hat cloud_device_mode='storage'. Darum ein
-  // eigenes, eindeutiges Flag: 1 = Nest (gesetzt bei role:'storage' im Link).
+  // meldet sich NIE als Person (keine AL-ID, kein Recovery-Ziel, kein
+  // eudi_verified). cloud_device_mode taugt NICHT als Nest-Marker: auch ein per
+  // „Dauer-Sicherung" gesetztes Personen-Gerät hat cloud_device_mode='storage'.
+  // Darum ein eigenes, eindeutiges Flag: 1 = Nest (gesetzt bei role:'storage' im Link).
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN is_storage_device INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 717 (Welle B): Die Primär-Rolle ist abgeschafft — Bestands-Spalte entfernen.
+  // Wirft auf DBs, die die Spalte schon losgeworden sind (oder auf einem SQLite
+  // ohne DROP-COLUMN-Support — dann bleibt sie als tote Spalte harmlos stehen).
+  try { db.run(`ALTER TABLE eudi_identity_link DROP COLUMN is_primary`); } catch {}
   // Aufgabe 593a: Geräte-Vertrauensmodell. eudi_verified=1 = das Gerät hat sich
   // einmal per EUDI ausgewiesen (Testphase: eigenen EUDI-Hash eingekoppelt; später
   // Live-Wallet-Challenge) und darf kritische Aktionen ausführen. =0 = neu
@@ -1149,7 +1153,7 @@ async function initDb() {
   db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(device_id)`);
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
-  // (jeder als is_primary=1, is_separated=0 — Single-Device-Default).
+  // (jeder als is_separated=0 — Single-Device-Default).
   try {
     const legacyRows = db.exec(
       `SELECT ua.device_id, ua.eudi_hash, ua.letzter_heartbeat
@@ -1164,8 +1168,8 @@ async function initDb() {
         const created = lastHeartbeat || now;
         db.run(
           `INSERT OR IGNORE INTO eudi_identity_link
-             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at)
-           VALUES (?, ?, 1, 0, NULL, ?, ?)`,
+             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at)
+           VALUES (?, ?, 0, NULL, ?, ?)`,
           [eudiHash, deviceId, created, lastHeartbeat || now]
         );
       }
@@ -1304,17 +1308,11 @@ async function initDb() {
     }
   } catch {}
 
-  // Aufgabe 1175b: Hauptgerät-Markierung pro EUDI-Hash. Eine Zeile pro Aregoland-ID,
-  // die aktuell als Hauptgerät markiert ist — die App-Logik garantiert max. eine
-  // pro EUDI-Hash (Wechsel = DELETE der alten + INSERT der neuen unter dem gleichen
-  // EUDI). Trägt die Sender-Keys-Erzeugung in 1175c.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS aregoland_main_device (
-      device_id  TEXT PRIMARY KEY,
-      device_pubkey TEXT NOT NULL,
-      updated_at    TEXT NOT NULL
-    )
-  `);
+  // 717 (Welle B): Die frühere Hauptgerät-Markierung (aregoland_main_device) ist
+  // ABGESCHAFFT — das Hauptgerät wählt die App deterministisch selbst (ältestes
+  // nicht-abgespaltenes Personen-Gerät, client-seitig aus der Geräte-Liste).
+  // Der Server hält dazu KEINEN Zustand mehr.
+  try { db.run(`DROP TABLE IF EXISTS aregoland_main_device`); } catch {}
 
   // Aufgabe 1082: Community-Kalender-Abos (Privacy-Preserving)
   // Server speichert pro Raum eine Liste anonymer opaker Sub-Tokens.
@@ -1855,7 +1853,6 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // 379e: pre_key_bundles entfernt — kein Cascade mehr nötig.
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
-  try { db.run(`DELETE FROM aregoland_main_device WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
   // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
@@ -5338,28 +5335,27 @@ function derToRawSignatureP256(der) {
 function listLinkedIdentities(eudiHash) {
   if (!db || !eudiHash) return [];
   const rows = db.exec(
-    `SELECT eil.device_id, eil.is_primary, eil.is_separated, eil.device_name,
+    `SELECT eil.device_id, eil.is_separated, eil.device_name,
             eil.created_at, eil.last_seen_at, eil.attestation, eil.key_material,
             eil.attestation_verified, eil.hardware_security_level,
-            eil.cloud_device_mode, eil.eudi_verified,
-            CASE WHEN amd.device_id IS NULL THEN 0 ELSE 1 END AS is_main_device
+            eil.cloud_device_mode, eil.eudi_verified, eil.is_storage_device
      FROM eudi_identity_link eil
-     LEFT JOIN aregoland_main_device amd ON amd.device_id = eil.device_id
      WHERE eil.eudi_hash = ?
-     ORDER BY eil.is_separated ASC, eil.is_primary DESC, eil.created_at ASC`,
+     ORDER BY eil.is_separated ASC, eil.created_at ASC`,
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, eudiVerified, isMainDevice]) => {
-    const isMain = !!isMainDevice;
-    // Aufgabe 1226a: Default-Resolver — Hauptgerät='storage', Rest='mirror', explizit
-    // gesetzter Wert hat Vorrang. Kein NULL nach außen, der Client hat es einfacher.
+  return rows[0].values.map(([id, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, eudiVerified, isStorageDevice]) => {
+    // Aufgabe 1226a / 717: NUR der explizit gesetzte Wert (sonst null). Der
+    // Default (Nest/gewähltes Hauptgerät = 'storage', Rest = 'mirror') wird
+    // client-seitig aufgelöst (resolveCloudDeviceMode) — nur der Client kennt
+    // die automatische Hauptgerät-Wahl, und nur so bleibt eine AUSDRÜCKLICHE
+    // Nutzer-Wahl vom Default unterscheidbar.
     const mode = cloudDeviceMode === 'storage' || cloudDeviceMode === 'mirror'
       ? cloudDeviceMode
-      : (isMain ? 'storage' : 'mirror');
+      : null;
     return {
       device_id: id,
-      is_primary: !!primary,
       is_separated: !!separated,
       device_name: name,
       created_at: created,
@@ -5374,8 +5370,9 @@ function listLinkedIdentities(eudiHash) {
       // Aufgabe 1074b: bei hardware-android — StrongBox/TEE/Software (vom Native-Layer gemeldet).
       hardware_security_level: typeof hardwareSecurityLevel === 'string' && hardwareSecurityLevel.length > 0
         ? hardwareSecurityLevel : null,
-      // Aufgabe 1175b: Hauptgerät-Markierung — Träger der Sender-Keys (1175c).
-      is_main_device: isMain,
+      // 611d/717: Speicher-Gerät (Nest)? Der Client schließt es von der
+      // Hauptgerät-Wahl aus und behandelt es immer als Daten-Halter.
+      is_storage_device: isStorageDevice === 1,
       // Aufgabe 1226a: Wolke-Speicher-Modus pro Gerät (Card 10.12).
       cloud_device_mode: mode,
       // Aufgabe 593a: Geräte-Vertrauensmodell — EUDI-bestätigt? Steuert die
@@ -5498,7 +5495,7 @@ function getOnlineLinkedFallbackSockets(targetDeviceId) {
 /**
  * Prüft ob device_id ein NICHT-abgespaltenes verknüpftes Gerät unter
  * eudi_hash ist — Caller-Gate für die cluster-steuernden /identity/* Endpoints
- * (unlink, set-primary, main-device, cloud-device-mode, separate).
+ * (unlink, cloud-device-mode, separate).
  *
  * Aufgabe 322b (Befund Audit 95, 2.7/B1): Ein abgespaltenes Profil (is_separated=1)
  * teilt zwar den EUDI-Hash, ist nach außen aber eine eigenständige Identität und
@@ -5668,75 +5665,6 @@ function propagateGuardianToNewDevice(eudiHash, newDeviceId) {
 }
 
 
-/**
- * Aufgabe 1175b: aktuelles Hauptgerät unter einem EUDI-Hash finden.
- * Liefert die device_id, oder null wenn kein Gerät markiert ist.
- */
-function getMainDeviceForEudi(eudiHash) {
-  if (!db || !eudiHash) return null;
-  const rows = db.exec(
-    `SELECT amd.device_id
-     FROM aregoland_main_device amd
-     JOIN eudi_identity_link eil ON eil.device_id = amd.device_id
-     WHERE eil.eudi_hash = ? AND eil.is_separated = 0
-     LIMIT 1`,
-    [eudiHash]
-  );
-  if (rows.length && rows[0].values.length) return rows[0].values[0][0];
-  return null;
-}
-
-/**
- * Aufgabe 1175b: device_id als Hauptgerät unter eudiHash setzen.
- * Idempotent — entfernt automatisch jede frühere Hauptgerät-Zeile unter derselben EUDI.
- */
-function setMainDeviceForEudi(eudiHash, mainDeviceId, devicePubkey) {
-  if (!db || !eudiHash || !mainDeviceId) return;
-  // Alle bisherigen Hauptgerät-Markierungen unter diesem EUDI löschen.
-  db.run(
-    `DELETE FROM aregoland_main_device
-     WHERE device_id IN (
-       SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ?
-     )`,
-    [eudiHash]
-  );
-  db.run(
-    `INSERT OR REPLACE INTO aregoland_main_device (device_id, device_pubkey, updated_at)
-     VALUES (?, ?, ?)`,
-    [mainDeviceId, devicePubkey ?? '', new Date().toISOString()]
-  );
-}
-
-/**
- * Aufgabe 1175b: Live-Broadcast an alle gerade-online verknüpften (nicht-abgespaltenen)
- * Geräte unter eudiHash, dass sich das Hauptgerät geändert hat. Empfänger aktualisieren
- * lokal ihr `isMainDevice`-Flag und (in 1175c) entscheiden, ob sie Sender Keys neu
- * erzeugen müssen.
- */
-function pushMainDeviceChanged(eudiHash, mainDeviceId) {
-  if (!eudiHash || !mainDeviceId) return;
-  const linked = db.exec(
-    `SELECT device_id FROM eudi_identity_link
-     WHERE eudi_hash = ? AND is_separated = 0`,
-    [eudiHash]
-  );
-  if (!linked.length || !linked[0].values.length) return;
-  const payload = JSON.stringify({
-    type: 'main_device_changed',
-    main_device_id: mainDeviceId,
-    timestamp: new Date().toISOString(),
-  });
-  for (const row of linked[0].values) {
-    const id = row[0];
-    const sockets = onlineUsers.get(id);
-    if (!sockets) continue;
-    for (const ws of sockets) {
-      if (ws.readyState === 1) {
-        try { ws.send(payload); } catch {}
-      }
-    }
-  }
-}
 
 /**
  * Aufgabe 1226a: Live-Broadcast an alle verknüpften Geräte unter eudiHash, dass
@@ -11873,9 +11801,10 @@ const server = createServer(async (req, res) => {
           if (!h || repByHash.has(h)) continue;
           // Geschwister-Geräte dieses Ankers, die zu DIESEM Verwalter gehören.
           const sibs = [...anchorByChild].filter(([, hh]) => hh === h).map(([id]) => id);
-          // Primäres Gerät bevorzugen, sonst stabil die lexikografisch kleinste ID.
-          const primary = listLinkedIdentities(h).find(d => d.is_primary && childSet.has(d.device_id));
-          repByHash.set(h, primary?.device_id ?? sibs.slice().sort()[0]);
+          // 717: Ältestes nicht-abgespaltenes Personen-Gerät bevorzugen (Liste ist
+          // created_at-sortiert), sonst stabil die lexikografisch kleinste ID.
+          const oldest = listLinkedIdentities(h).find(d => !d.is_separated && !d.is_storage_device && childSet.has(d.device_id));
+          repByHash.set(h, oldest?.device_id ?? sibs.slice().sort()[0]);
         }
         const linked_children = childRows.length ? childRows[0].values.map(r => {
           const cid = r[0];
@@ -13288,23 +13217,25 @@ const server = createServer(async (req, res) => {
         [normalized, device_id]
       );
       if (!linkExists.length || !linkExists[0].values.length) {
-        const existingPrimary = db.exec(
+        // 717: Kein Primär-Flag mehr — relevant ist nur noch „ist das das ERSTE
+        // Personen-Gerät unter diesem Hash?" (Gründungsgerät).
+        const existingPerson = db.exec(
           `SELECT 1 FROM eudi_identity_link
-           WHERE eudi_hash = ? AND is_primary = 1 AND is_separated = 0 LIMIT 1`,
+           WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0 LIMIT 1`,
           [normalized]
         );
-        const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
+        const isFounder = !(existingPerson.length && existingPerson[0].values.length);
         // Aufgabe 1138: neuer EUDI-Hash → Lifetime-Counter +1 (nur beim ersten Auftauchen).
-        if (isPrimary === 1) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
-        // Aufgabe 593a: das Gründungs-/Primärgerät, das den EUDI-Hash hier selbst
+        if (isFounder) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
+        // Aufgabe 593a: das Gründungsgerät, das den EUDI-Hash hier selbst
         // (signiert) setzt, gilt als EUDI-bestätigt; ein per /eudi/register
         // nachgemeldetes Sekundärgerät startet unbestätigt.
-        const eudiVerified = isPrimary === 1 ? 1 : 0;
+        const eudiVerified = isFounder ? 1 : 0;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified)
-           VALUES (?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
-          [normalized, device_id, isPrimary, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified]
+             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified)
+           VALUES (?, ?, 0, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+          [normalized, device_id, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified]
         );
       } else if (hasAttestationInput) {
         // Existierende Zeile updaten falls jetzt erstmals Material/Prüf-Ergebnis/Level vorliegt.
@@ -13362,10 +13293,10 @@ const server = createServer(async (req, res) => {
       // Verknüpfte Identitäten aus eudi_identity_link laden
       const linked = listLinkedIdentities(normalized);
 
-      // Primäre nicht-abgespaltene ID als Recovery-Ziel wählen.
+      // 717: Ältestes nicht-abgespaltenes PERSONEN-Gerät als Recovery-Ziel wählen
+      // (Liste ist created_at-sortiert; ein Nest ist nie Recovery-Ziel — 611d).
       // Fallback: legacy user_auth.eudi_hash (für Pre-Migration-Konten).
-      let primaryRow = linked.find(l => l.is_primary && !l.is_separated)
-        ?? linked.find(l => !l.is_separated);
+      let primaryRow = linked.find(l => !l.is_separated && !l.is_storage_device);
       let deviceId = primaryRow?.device_id;
 
       if (!deviceId) {
@@ -13632,7 +13563,7 @@ const server = createServer(async (req, res) => {
 
       // Bereits unter dieses EUDI verknüpft? — dann nur device_name + last_seen + attestation aktualisieren
       const existing = db.exec(
-        `SELECT is_primary FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
+        `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, id]
       );
       const now = new Date().toISOString();
@@ -13697,49 +13628,43 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'invalid_signature', message: 'Geräte-Verknüpfung nicht vom Geräte-Inhaber autorisiert' }));
           return;
         }
-        // Erstes nicht-abgespaltenes Gerät? → primär
-        const existingPrimary = db.exec(
+        // 717: Kein Primär-Flag mehr — relevant ist nur das GRÜNDUNGS-Gerät
+        // (erstes nicht-abgespaltenes Personen-Gerät unter dem Hash).
+        const existingPerson = db.exec(
           `SELECT 1 FROM eudi_identity_link
-           WHERE eudi_hash = ? AND is_primary = 1 AND is_separated = 0 LIMIT 1`,
+           WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0 LIMIT 1`,
           [normalized]
         );
-        const hasPrimaryPerson = !!(existingPrimary.length && existingPrimary[0].values.length);
+        const hasPersonDevice = !!(existingPerson.length && existingPerson[0].values.length);
         // 611d: Ein Speicher-Gerät (Nest) hängt als reines Speicher-Gerät UNTER dem
-        // Konto eines Nutzers (Doku 10.13) — es darf NIE Konto-Anker werden und NIE
-        // ein Konto bootstrappen. Darum:
-        //  (a) Ein Nest darf sich nur an einen Hash hängen, der SCHON ein primäres
-        //      Personen-Gerät hat. Gibt es keins → ablehnen. (Genau hier lag die
-        //      Wurzel aus 611a/611c: das Nest war das erste Gerät unter einem noch
-        //      anker-losen Hash und wurde so zum Primär-Konto, an das später das
-        //      Windows-Gerät koppelte.)
-        if (isStorageRole && !hasPrimaryPerson) {
+        // Konto eines Nutzers (Doku 10.13) — es meldet sich NIE als Person und darf
+        // NIE ein Konto bootstrappen: es darf sich nur an einen Hash hängen, der
+        // SCHON ein Personen-Gerät hat. Gibt es keins → ablehnen. (Genau hier lag
+        // die Wurzel aus 611a/611c: das Nest war das erste Gerät unter einem noch
+        // leeren Hash und wurde so zum Konto, an das später das Windows-Gerät koppelte.)
+        if (isStorageRole && !hasPersonDevice) {
           res.writeHead(409, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'storage_requires_primary_person', message: 'Ein Speicher-Gerät kann sich nur an ein Konto mit primärem Personen-Gerät hängen' }));
+          res.end(JSON.stringify({ error: 'storage_requires_person_device', message: 'Ein Speicher-Gerät kann sich nur an ein Konto mit Personen-Gerät hängen' }));
           return;
         }
-        //  (b) Ein Nest wird NIE primär: is_primary hart 0. Personen-Geräte behalten
-        //      die alte „erstes nicht-abgespaltenes Gerät → primär"-Regel.
-        const isPrimary = isStorageRole ? 0 : (!hasPrimaryPerson ? 1 : 0);
-        // Aufgabe 1138: neuer EUDI-Hash (kein bisheriges Primary) → Lifetime-Counter +1.
-        if (isPrimary === 1) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
+        const isFounder = !isStorageRole && !hasPersonDevice;
+        // Aufgabe 1138: neuer EUDI-Hash (erstes Personen-Gerät) → Lifetime-Counter +1.
+        if (isFounder) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
-        // Aufgabe 593a: Das erste/primäre Gerät unter einem EUDI-Hash ist das
-        // Gründungsgerät — es hat den Konto-Anker selbst gesetzt und gilt als
-        // EUDI-bestätigt. Jedes WEITERE (neu angehängte) Gerät startet
+        // Aufgabe 593a: Das Gründungsgerät hat den Konto-Anker selbst gesetzt und
+        // gilt als EUDI-bestätigt. Jedes WEITERE (neu angehängte) Gerät startet
         // unbestätigt und muss sich erst per EUDI ausweisen (/identity/confirm-device),
-        // bevor es kritische Aktionen ausführen darf. Ein Nest ist nie primär →
-        // nie eudi_verified (es weist sich nie als Person aus).
-        const eudiVerified = isPrimary === 1 ? 1 : 0;
+        // bevor es kritische Aktionen ausführen darf. Ein Nest weist sich nie als
+        // Person aus → nie eudi_verified.
+        const eudiVerified = isFounder ? 1 : 0;
         // 611d: Speicher-Modus gleich im selben Aufruf festschreiben — nicht erst in
-        // einem zweiten /identity/cloud-device-mode-Call DANACH. Genau dieses
-        // Zeitfenster ließ den Server das Nest im Primär-Entscheid für ein Personen-
-        // Gerät halten (611c).
+        // einem zweiten /identity/cloud-device-mode-Call DANACH (Zeitfenster 611c).
         const cloudMode = isStorageRole ? 'storage' : null;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device)
-           VALUES (?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-          [normalized, id, isPrimary, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified, cloudMode, isStorageRole ? 1 : 0]
+             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device)
+           VALUES (?, ?, 0, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
+          [normalized, id, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified, cloudMode, isStorageRole ? 1 : 0]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
         const userExists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
@@ -13840,9 +13765,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
-      // War das Ziel primär? → ggf. anderen non-separated als primär promoten
       const targetRow = db.exec(
-        `SELECT is_primary, is_separated FROM eudi_identity_link
+        `SELECT 1 FROM eudi_identity_link
          WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, target_device_id]
       );
@@ -13851,36 +13775,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'target_not_linked' }));
         return;
       }
-      const [wasPrimary, wasSeparated] = targetRow[0].values[0];
       db.run(
         `DELETE FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, target_device_id]
       );
-      // Aufgabe 1175b: war das entfernte Gerät das Hauptgerät, Marker mitnehmen.
-      // Die Lücke füllen die verbleibenden Geräte beim nächsten Bestand-Init oder
-      // manuellen Wechsel — kein Auto-Promote nötig (ein „leeres" Hauptgerät ist
-      // ein gültiger Zustand, Sub c hält dann mit dem Sender-Key-Erzeugen ein).
-      try {
-        db.run(`DELETE FROM aregoland_main_device WHERE device_id = ?`, [target_device_id]);
-      } catch {}
-      if (wasPrimary && !wasSeparated) {
-        // 611d: Speicher-Geräte (Nest) sind als Auto-Promote-Kandidat ausgeschlossen
-        // — ein Nest wird NIE Konto-Anker. Bleibt nur noch ein Nest übrig, bleibt
-        // das Konto ohne Primär (gültiger Zustand, s.o.) statt das Nest zu befördern.
-        const candidates = db.exec(
-          `SELECT device_id FROM eudi_identity_link
-           WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
-           ORDER BY last_seen_at DESC, created_at ASC LIMIT 1`,
-          [normalized]
-        );
-        if (candidates.length && candidates[0].values.length) {
-          db.run(
-            `UPDATE eudi_identity_link SET is_primary = 1
-             WHERE eudi_hash = ? AND device_id = ?`,
-            [normalized, candidates[0].values[0][0]]
-          );
-        }
-      }
+      // 717: Keine Rollen mehr — nichts zu befördern, kein Marker abzuräumen. Das
+      // automatisch gewählte Hauptgerät rückt client-seitig von selbst nach
+      // (nächstältestes Personen-Gerät aus der Geräte-Liste).
       // Legacy-Spalte aufräumen wenn die letzte Verknüpfung entfernt wurde
       const remaining = db.exec(
         `SELECT 1 FROM eudi_identity_link WHERE device_id = ? LIMIT 1`,
@@ -14009,109 +13910,6 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /identity/set-primary — primäre verknüpfte ID umstellen ──────────
-  // Body: { eudi_hash, device_id (Caller), target_device_id }
-  if (req.method === 'POST' && req.url === '/identity/set-primary') {
-    try {
-      const body = await readBody(req);
-      const { eudi_hash, device_id, target_device_id } = JSON.parse(body);
-      if (!eudi_hash || !device_id || !target_device_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash, device_id und target_device_id erforderlich' }));
-        return;
-      }
-      const normalized = eudi_hash.trim();
-      if (!isLinkedUnderEudi(normalized, device_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
-        return;
-      }
-      const targetRow = db.exec(
-        `SELECT is_separated, is_storage_device FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
-        [normalized, target_device_id]
-      );
-      if (!targetRow.length || !targetRow[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_not_linked' }));
-        return;
-      }
-      if (targetRow[0].values[0][0]) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'cannot_set_separated_as_primary' }));
-        return;
-      }
-      // 611d: Ein Speicher-Gerät (Nest) darf nie Konto-Anker werden — auch nicht
-      // explizit. Es ist kein Personen-Gerät.
-      if (targetRow[0].values[0][1]) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'cannot_set_storage_as_primary' }));
-        return;
-      }
-      // Alle non-separated auf 0, Ziel auf 1
-      db.run(
-        `UPDATE eudi_identity_link SET is_primary = 0
-         WHERE eudi_hash = ? AND is_separated = 0`,
-        [normalized]
-      );
-      db.run(
-        `UPDATE eudi_identity_link SET is_primary = 1, last_seen_at = ?
-         WHERE eudi_hash = ? AND device_id = ?`,
-        [new Date().toISOString(), normalized, target_device_id]
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── POST /identity/main-device — Hauptgerät unter EUDI markieren (Aufgabe 1175b) ──
-  // Body: { eudi_hash, device_id (Caller), target_device_id, device_pubkey? }.
-  // Wird Träger der Sender-Keys-Erzeugung in 1175c. Server speichert die Markierung
-  // und broadcastet `main_device_changed` an alle online verknüpften Geräte unter
-  // demselben EUDI-Hash. Auth analog zu /identity/set-primary: EUDI-Mitgliedschaft
-  // des Callers reicht (keine ECDSA-Signatur — die Aktion ist nicht destruktiv).
-  if (req.method === 'POST' && req.url === '/identity/main-device') {
-    try {
-      const body = await readBody(req);
-      const { eudi_hash, device_id, target_device_id, device_pubkey } = JSON.parse(body);
-      if (!eudi_hash || !device_id || !target_device_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'eudi_hash, device_id und target_device_id erforderlich' }));
-        return;
-      }
-      const normalized = eudi_hash.trim();
-      if (!isLinkedUnderEudi(normalized, device_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
-        return;
-      }
-      const targetRow = db.exec(
-        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
-        [normalized, target_device_id]
-      );
-      if (!targetRow.length || !targetRow[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_not_linked' }));
-        return;
-      }
-      if (targetRow[0].values[0][0]) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'cannot_set_separated_as_main_device' }));
-        return;
-      }
-      const pubkey = typeof device_pubkey === 'string' ? device_pubkey.slice(0, 4096) : '';
-      setMainDeviceForEudi(normalized, target_device_id, pubkey);
-      pushMainDeviceChanged(normalized, target_device_id);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
   // ── POST /identity/cloud-device-mode — Wolke-Modus pro Gerät (Aufgabe 1226a) ──
   // Body: { eudi_hash, device_id (Caller), target_device_id, mode: 'storage'|'mirror' }
   // Auth wie /identity/main-device: EUDI-Mitgliedschaft des Callers reicht (nicht
@@ -14157,7 +13955,7 @@ const server = createServer(async (req, res) => {
         [mode, normalized, target_device_id]
       );
       // Live-Broadcast an alle online verknüpften Geräte, damit lokales UI
-      // sich sofort spiegelt (analog zu main_device_changed).
+      // sich sofort spiegelt.
       pushCloudDeviceModeChanged(normalized, target_device_id, mode);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
@@ -14235,35 +14033,19 @@ const server = createServer(async (req, res) => {
           res.writeHead(400); res.end(JSON.stringify({ error: 'target_device_id erforderlich' })); return;
         }
         const row = db.exec(
-          `SELECT is_primary, is_separated FROM eudi_identity_link
+          `SELECT 1 FROM eudi_identity_link
            WHERE eudi_hash = ? AND device_id = ?`,
           [normalized, target_device_id]
         );
         if (!row.length || !row[0].values.length) {
           res.writeHead(404); res.end(JSON.stringify({ error: 'target_not_linked' })); return;
         }
-        const [wasPrimary] = row[0].values[0];
         db.run(
-          `UPDATE eudi_identity_link SET is_separated = 1, is_primary = 0, last_seen_at = ?
+          `UPDATE eudi_identity_link SET is_separated = 1, last_seen_at = ?
            WHERE eudi_hash = ? AND device_id = ?`,
           [now, normalized, target_device_id]
         );
-        if (wasPrimary) {
-          // 611d: Nest nie als Auto-Promote-Kandidat (siehe /identity/unlink).
-          const candidates = db.exec(
-            `SELECT device_id FROM eudi_identity_link
-             WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
-             ORDER BY last_seen_at DESC, created_at ASC LIMIT 1`,
-            [normalized]
-          );
-          if (candidates.length && candidates[0].values.length) {
-            db.run(
-              `UPDATE eudi_identity_link SET is_primary = 1
-               WHERE eudi_hash = ? AND device_id = ?`,
-              [normalized, candidates[0].values[0][0]]
-            );
-          }
-        }
+        // 717: Keine Primär-Rolle mehr — nichts zu befördern.
         // Aufgabe 376a: Das eben abgespaltene Gerät trägt noch die (geteilte)
         // AL-ID des Hauptprofils — die muss weg, sonst wäre die Abspaltung nach
         // außen nicht anonym. Bisherige al_id löschen und frisch vergeben; da das
@@ -14294,8 +14076,8 @@ const server = createServer(async (req, res) => {
         // sofort aus der eigenen Verwaltung aus.
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_primary, is_separated, device_name, created_at, last_seen_at, eudi_verified)
-           VALUES (?, ?, 0, 1, ?, ?, ?, 1)`,
+             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, eudi_verified)
+           VALUES (?, ?, 1, ?, ?, ?, 1)`,
           [normalized, newId, name, now, now]
         );
       } else {

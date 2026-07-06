@@ -84,19 +84,9 @@ try {
 
   console.log('--- abgespaltenes Profil S als Aufrufer abgewiesen ---');
 
-  // 1) Hauptgerät umstellen.
-  const r1 = await post('/identity/main-device', {
-    eudi_hash: HASH, device_id: S.id, target_device_id: B.id,
-  });
-  assertEq(r1.status, 403, '1 main-device durch S Status');
-  assertEq(r1.json?.error, 'caller_not_linked_under_eudi', '1 main-device durch S Fehler');
-
-  // 2) Primäre ID umstellen.
-  const r2 = await post('/identity/set-primary', {
-    eudi_hash: HASH, device_id: S.id, target_device_id: B.id,
-  });
-  assertEq(r2.status, 403, '2 set-primary durch S Status');
-  assertEq(r2.json?.error, 'caller_not_linked_under_eudi', '2 set-primary durch S Fehler');
+  // 717: Die früheren Rollen-Endpunkte (main-device / set-primary) sind
+  // abgeschafft — die Cluster-Steuerung testet jetzt unlink / cloud-device-mode /
+  // separate, die alle über dasselbe Caller-Gate (isLinkedUnderEudi) laufen.
 
   // 3) Gerät ablösen.
   const r3 = await post('/identity/unlink', {
@@ -121,12 +111,12 @@ try {
 
   console.log('--- Gegenprobe: nicht-separierter Aufrufer A steuert weiter ---');
 
-  // 6) A (primär, non-separated) darf das Hauptgerät weiter setzen → 200.
-  const r6 = await post('/identity/main-device', {
-    eudi_hash: HASH, device_id: A.id, target_device_id: B.id,
+  // 6) A (non-separated) darf den Wolke-Modus weiter setzen → 200.
+  const r6 = await post('/identity/cloud-device-mode', {
+    eudi_hash: HASH, device_id: A.id, target_device_id: B.id, mode: 'mirror',
   });
-  assertEq(r6.status, 200, '6 main-device durch A Status');
-  assertEq(r6.json?.ok, true, '6 main-device durch A ok');
+  assertEq(r6.status, 200, '6 cloud-device-mode durch A Status');
+  assertEq(r6.json?.ok, true, '6 cloud-device-mode durch A ok');
 
   console.log('\nALL PASS');
 } catch (e) {

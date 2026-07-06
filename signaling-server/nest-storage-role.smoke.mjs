@@ -3,23 +3,28 @@
 //
 // Vorgeschichte (611a/611c): Das Nest koppelte über das ganz normale
 // /identity/link OHNE Speicher-Kennzeichen; den Speicher-Modus setzte erst ein
-// ZWEITER Aufruf danach. Im Moment der Primär-Entscheidung wusste der Server
-// also nicht, dass es ein Nest ist — war der Hash auf dem Server noch anker-los,
-// wurde das NEST das „erste Gerät" und damit is_primary=1, eudi_verified=1, eine
-// eigene Konto-AL-ID. Aras' Windows koppelte danach an genau dieses Nest-Konto.
+// ZWEITER Aufruf danach. War der Hash auf dem Server noch leer, wurde das NEST
+// das „erste Gerät" und damit Konto-Anker mit eigener AL-ID. Aras' Windows
+// koppelte danach an genau dieses Nest-Konto.
 //
-// Fix (611d): /identity/link nimmt role:'storage'. Damit wird das Nest hart
-// nicht-primär, bekommt KEINE Personen-AL-ID, kein eudi_verified, und der
-// Speicher-Modus ist im SELBEN Aufruf gesetzt. Außerdem darf ein Nest sich nur an
-// einen Hash hängen, der SCHON ein primäres Personen-Gerät hat — sonst 409.
+// Fix (611d) + 717 (Welle B): /identity/link nimmt role:'storage' — das Nest wird
+// eindeutig als Speicher-Gerät markiert (is_storage_device=1), bekommt KEINE
+// Personen-AL-ID, kein eudi_verified, und der Speicher-Modus ist im SELBEN Aufruf
+// gesetzt. Es darf sich nur an einen Hash hängen, der SCHON ein Personen-Gerät
+// hat — sonst 409. Die Primär-Rolle (is_primary) ist mit 717 GANZ abgeschafft;
+// die Identität hängt am EUDI-Hash, nicht mehr an einem Anker-Gerät. Damit ist
+// die 611-Fehlerklasse strukturell weg (es gibt keinen Anker mehr, den ein Nest
+// übernehmen könnte).
 //
 // Geprüft:
-//   1. role:'storage' an einen Hash OHNE primäres Personen-Gerät → 409
-//      storage_requires_primary_person (Nest bootstrappt nie ein Konto).
-//   2. Ein Personen-Gerät koppelt zuerst → is_primary=1, eigene AL-ID.
-//   3. Danach role:'storage' an denselben Hash → 200, aber is_primary=0,
+//   1. role:'storage' an einen Hash OHNE Personen-Gerät → 409
+//      storage_requires_person_device (Nest bootstrappt nie ein Konto).
+//   2. Ein Personen-Gerät koppelt zuerst → eigene AL-ID, kein Speicher-Gerät.
+//   3. Danach role:'storage' an denselben Hash → 200, aber is_storage_device=1,
 //      eudi_verified=0, cloud_device_mode='storage', KEINE AL-ID (al_id=null),
-//      KEINE Zeile in al_id_registry. Das Personen-Gerät bleibt einziger Primär.
+//      KEINE Zeile in al_id_registry.
+//   4. Auto-Promote nach Unlink des Personen-Geräts befördert das Nest NICHT —
+//      es bleibt Speicher-Gerät (kein eudi_verified, keine AL-ID).
 //
 // Lauf: node signaling-server/nest-storage-role.smoke.mjs
 
@@ -76,10 +81,10 @@ try {
   // ── 1) Speicher-Gerät an einen anker-losen Hash → 409 (kein Bootstrap). ──────
   const lonelyNest = await makeIdentity();
   const r1 = await post('/identity/link', await signIdentityLink(lonelyNest, EUDI, { role: 'storage', device_name: 'Nest (AregoCloud)' }));
-  assertEq(r1.status, 409, '1 Nest ohne Personen-Anker abgewiesen (Status)');
-  assertEq(r1.json?.error, 'storage_requires_primary_person', '1 Fehlercode storage_requires_primary_person');
+  assertEq(r1.status, 409, '1 Nest ohne Personen-Gerät abgewiesen (Status)');
+  assertEq(r1.json?.error, 'storage_requires_person_device', '1 Fehlercode storage_requires_person_device');
 
-  // ── 2) Personen-Gerät koppelt zuerst → primär, eigene AL-ID. ────────────────
+  // ── 2) Personen-Gerät koppelt zuerst → eigene AL-ID, kein Speicher-Gerät. ────
   const person = await makeIdentity();
   const r2 = await post('/identity/link', await signIdentityLink(person, EUDI, { device_name: 'Handy' }));
   assertEq(r2.status, 200, '2 Personen-Gerät akzeptiert (Status)');
@@ -94,9 +99,8 @@ try {
   const sdb = new Database(TEST_DB);
   sdb.pragma('journal_mode = WAL');
   const nestRow = sdb.prepare(
-    `SELECT is_primary, eudi_verified, cloud_device_mode, is_storage_device FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`
+    `SELECT eudi_verified, cloud_device_mode, is_storage_device FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`
   ).get(EUDI, nest.id);
-  assertEq(nestRow?.is_primary, 0, '3 Nest is_primary=0');
   assertEq(nestRow?.eudi_verified, 0, '3 Nest eudi_verified=0');
   assertEq(nestRow?.cloud_device_mode, 'storage', '3 Nest cloud_device_mode=storage (im selben Aufruf)');
   assertEq(nestRow?.is_storage_device, 1, '3 Nest is_storage_device=1 (eindeutiger Nest-Marker)');
@@ -104,38 +108,30 @@ try {
   const nestAlId = sdb.prepare(`SELECT al_id FROM al_id_registry WHERE device_id = ?`).get(nest.id);
   assertEq(nestAlId, undefined, '3 Nest hat KEINE Zeile in al_id_registry');
 
-  const primaryCount = sdb.prepare(
-    `SELECT COUNT(*) AS n FROM eudi_identity_link WHERE eudi_hash = ? AND is_primary = 1 AND is_separated = 0`
-  ).get(EUDI);
-  assertEq(primaryCount?.n, 1, '3 genau ein Primär unter dem Hash (das Personen-Gerät)');
-  const primaryDevice = sdb.prepare(
-    `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_primary = 1 AND is_separated = 0`
-  ).get(EUDI);
-  assertEq(primaryDevice?.device_id, person.id, '3 Primär ist das Personen-Gerät, nicht das Nest');
+  // 717: Keine Primär-Spalte mehr — das Personen-Gerät ist einfach kein
+  // Speicher-Gerät, das Nest schon.
+  const personRow = sdb.prepare(
+    `SELECT is_storage_device FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`
+  ).get(EUDI, person.id);
+  assertEq(personRow?.is_storage_device, 0, '3 Personen-Gerät ist KEIN Speicher-Gerät');
   sdb.close();
 
-  // ── 4) /identity/set-primary kann das Nest NIE zum Anker machen. ─────────────
-  const r4 = await post('/identity/set-primary', { eudi_hash: EUDI, device_id: person.id, target_device_id: nest.id });
-  assertEq(r4.status, 400, '4 set-primary auf Nest abgewiesen (Status)');
-  assertEq(r4.json?.error, 'cannot_set_storage_as_primary', '4 Fehlercode cannot_set_storage_as_primary');
-
-  // ── 5) Auto-Promote nach Unlink befördert das Nest NICHT zum Anker. ──────────
-  // Personen-Gerät (Primär) entfernen → es bleibt nur das Nest. Das Konto bleibt
-  // ohne Primär, statt das Nest zu befördern.
+  // ── 4) Auto-Promote nach Unlink befördert das Nest NICHT zum Personen-Gerät. ─
+  // Personen-Gerät entfernen → es bleibt nur das Nest. Es bleibt Speicher-Gerät
+  // (kein eudi_verified, keine AL-ID) — es gibt keinen Anker mehr zu übernehmen.
   const unlinkBody = await signIdentityUnlink(person, EUDI, person.id);
   const r5 = await post('/identity/unlink', unlinkBody);
-  assertEq(r5.status, 200, '5 Personen-Gerät entfernt (Status)');
+  assertEq(r5.status, 200, '4 Personen-Gerät entfernt (Status)');
 
   const sdb2 = new Database(TEST_DB);
   sdb2.pragma('journal_mode = WAL');
   const nestAfter = sdb2.prepare(
-    `SELECT is_primary FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`
+    `SELECT eudi_verified, is_storage_device FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`
   ).get(EUDI, nest.id);
-  assertEq(nestAfter?.is_primary, 0, '5 Nest NICHT zum Primär befördert');
-  const primaryAfter = sdb2.prepare(
-    `SELECT COUNT(*) AS n FROM eudi_identity_link WHERE eudi_hash = ? AND is_primary = 1 AND is_separated = 0`
-  ).get(EUDI);
-  assertEq(primaryAfter?.n, 0, '5 Konto ohne Primär (gültiger Zustand) statt Nest-Promote');
+  assertEq(nestAfter?.is_storage_device, 1, '4 Nest bleibt Speicher-Gerät (nicht befördert)');
+  assertEq(nestAfter?.eudi_verified, 0, '4 Nest bleibt eudi_verified=0');
+  const nestAlAfter = sdb2.prepare(`SELECT al_id FROM al_id_registry WHERE device_id = ?`).get(nest.id);
+  assertEq(nestAlAfter, undefined, '4 Nest bekommt weiter KEINE AL-ID');
   sdb2.close();
 
   console.log('\nALL PASS');

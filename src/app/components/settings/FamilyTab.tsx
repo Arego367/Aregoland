@@ -1572,13 +1572,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <SettingsCard padding="none" className="divide-y divide-line">
                     {groupDevices.map((d) => {
                       const label = d.al_id ?? d.child_id;
-                      const isPrimary = d.child_id === groupId;
+                      // 717: Gruppen-Repräsentant = ältestes Gerät des Kindes (der
+                      // Server liefert es als group_id) — das ist zugleich das
+                      // automatisch gewählte Hauptgerät.
+                      const isRepresentative = d.child_id === groupId;
                       return (
                         <ActionRow
                           key={d.child_id}
                           icon={<Smartphone size={16} aria-hidden="true" />}
                           title={label}
-                          subtitle={isPrimary ? 'Hauptgerät' : undefined}
+                          subtitle={isRepresentative ? 'Hauptgerät' : undefined}
                           actionLabel="Entfernen"
                           actionAriaLabel={`Gerät ${label} von ${childDisplayName} entfernen`}
                           actionVariant="danger"

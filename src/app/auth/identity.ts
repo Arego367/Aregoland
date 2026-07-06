@@ -54,11 +54,11 @@ export interface UserIdentity {
   /** Default 'jwk' wenn nicht gesetzt — alle Bestands-Identitäten sind Software. */
   keyType?: IdentityKeyType;
   /**
-   * Aufgabe 1175b: ist diese Identität auf diesem Gerät als Hauptgerät unter dem
-   * verknüpften EUDI-Hash markiert? Trägt die Sender-Keys-Erzeugung in 1175c.
-   * Genau ein Gerät pro EUDI-Hash hat true — Server ist autoritativ, das lokale
-   * Flag wird via `main_device_changed`-Broadcast oder `listLinkedDevices` synchron
-   * gehalten.
+   * 717 (Welle B): Ist DIESES Gerät das automatisch gewählte Hauptgerät?
+   * (Ältestes nicht-abgespaltenes Personen-Gerät — Träger der Sender-Keys.)
+   * BERECHNET in `loadIdentity()` aus der Wahl (`getElectedMainDeviceId`),
+   * nicht mehr gespeichert/gewählt — es gibt keinen Schalter und keinen
+   * Server-Marker mehr. Ein evtl. persistierter Alt-Wert wird überschrieben.
    */
   isMainDevice?: boolean;
 }
@@ -483,6 +483,13 @@ export function loadIdentity(): UserIdentity | null {
       delete parsed.aregolandId;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
     }
+    // 717 (Welle B): Hauptgerät ist eine automatische Wahl, kein gespeichertes
+    // Flag — hier berechnen, damit alle Verbraucher (Sender-Keys, MLS, Spaces)
+    // ohne Änderung weiterlaufen. Überschreibt bewusst jeden Alt-Wert im Blob.
+    if (parsed) {
+      const elected = getElectedMainDeviceId();
+      parsed.isMainDevice = elected === null ? true : elected === parsed.deviceId;
+    }
     return parsed;
   } catch {
     return null;
@@ -687,14 +694,6 @@ export async function registerEudiHash(hash: string): Promise<void> {
     } catch {
       // Server nicht erreichbar — Hash ist lokal gespeichert, wird beim nächsten Heartbeat synchronisiert
     }
-    // Hauptgerät-Init nachholen: der App-Mount-Aufruf (App.tsx) lief bei einem
-    // frischen Konto ins Leere (EUDI-Hash existierte da noch nicht) und kommt in
-    // dieser Sitzung nie wieder. Ohne isMainDevice liefert der Sender-Key-Pfad
-    // null und der fail-closed Space-Chat bleibt bis zum Reload stumm. Jetzt ist
-    // der Anker registriert → Gerät kann sich als Hauptgerät markieren (bzw. das
-    // bestehende spiegeln). Wirft nie; Fehler werden beim nächsten Start erneut
-    // versucht.
-    await initMainDeviceIfMissing();
   }
 }
 
@@ -717,7 +716,6 @@ export type CloudDeviceMode = 'storage' | 'mirror';
 
 export interface LinkedDevice {
   deviceId: string;
-  isPrimary: boolean;
   isSeparated: boolean;
   deviceName: string | null;
   createdAt: string;
@@ -730,8 +728,8 @@ export interface LinkedDevice {
   attestationVerified?: boolean;
   /** Aufgabe 1074b: bei Android-Keystore — StrongBox / TEE / Software. */
   hardwareSecurityLevel?: HardwareSecurityLevelLower;
-  /** Aufgabe 1175b: Hauptgerät-Markierung — Träger der Sender-Keys (1175c). */
-  isMainDevice?: boolean;
+  /** 611d/717: reines Speicher-Gerät (Nest)? Nie Hauptgerät-Kandidat. */
+  isStorageDevice?: boolean;
   /** Aufgabe 1226a: Wolke-Speicher-Modus pro Gerät (Card 10.12). */
   cloudDeviceMode?: CloudDeviceMode;
   /** Aufgabe 593a: Geräte-Vertrauensmodell — EUDI-bestätigt? Steuert kritische Aktionen. */
@@ -740,7 +738,6 @@ export interface LinkedDevice {
 
 interface ServerLinkedRow {
   device_id: string;
-  is_primary: boolean;
   is_separated: boolean;
   device_name: string | null;
   created_at: string;
@@ -750,7 +747,7 @@ interface ServerLinkedRow {
   key_material?: string | null;
   attestation_verified?: boolean;
   hardware_security_level?: string | null;
-  is_main_device?: boolean;
+  is_storage_device?: boolean;
   cloud_device_mode?: string | null;
   eudi_verified?: boolean;
 }
@@ -759,7 +756,6 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
   if (!Array.isArray(rows)) return [];
   return rows.map(r => ({
     deviceId: r.device_id,
-    isPrimary: !!r.is_primary,
     isSeparated: !!r.is_separated,
     deviceName: r.device_name ?? null,
     createdAt: r.created_at,
@@ -769,7 +765,7 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
     keyMaterial: (r.key_material as KeyMaterial | null | undefined) ?? undefined,
     attestationVerified: !!r.attestation_verified,
     hardwareSecurityLevel: normalizeServerSecurityLevel(r.hardware_security_level),
-    isMainDevice: !!r.is_main_device,
+    isStorageDevice: !!r.is_storage_device,
     cloudDeviceMode: r.cloud_device_mode === 'storage' || r.cloud_device_mode === 'mirror'
       ? r.cloud_device_mode
       : undefined,
@@ -857,7 +853,6 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
           maxCallParticipants: 2,
           linkedIdentities: [{
             deviceId: identity.deviceId,
-            isPrimary: true,
             isSeparated: false,
             deviceName: null,
             createdAt: identity.createdAt,
@@ -1107,7 +1102,12 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
     });
     if (!resp.ok) return [];
     const data = await resp.json();
-    return mapLinked(data.linked_identities);
+    const linked = mapLinked(data.linked_identities);
+    // 717 (Welle B): Automatische Hauptgerät-Wahl bei jedem Registry-Abruf
+    // fortschreiben — alle Geräte rechnen dieselbe reine Funktion über dieselbe
+    // Liste und kommen so ohne Server-Marker zum selben Ergebnis.
+    recordElectedMainDevice(linked);
+    return linked;
   } catch {
     return [];
   }
@@ -1141,24 +1141,6 @@ export async function listOwnClusterDevices(): Promise<LinkedDevice[]> {
   const own = self ? linked.find(d => d.deviceId === self) : undefined;
   if (own?.isSeparated) return [own];
   return linked.filter(d => !d.isSeparated);
-}
-
-export async function setPrimaryDevice(targetDeviceId: string): Promise<LinkedDevice[]> {
-  const eudi = getEudiHash();
-  const identity = loadIdentity();
-  if (!eudi || !identity) return [];
-  const resp = await fetch('/identity/set-primary', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      eudi_hash: eudi,
-      device_id: identity.deviceId,
-      target_device_id: targetDeviceId,
-    }),
-  });
-  if (!resp.ok) throw new Error('set_primary_failed');
-  const data = await resp.json();
-  return mapLinked(data.linked_identities);
 }
 
 export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice[]> {
@@ -1197,66 +1179,69 @@ export async function setLinkedDeviceName(targetDeviceId: string, name: string):
   });
 }
 
-// ── Hauptgerät-Markierung (Aufgabe 1175b) ───────────────────────────────────
+// ── Automatische Hauptgerät-Wahl (717, Welle B) ─────────────────────────────
 //
-// Genau ein verknüpftes Gerät pro EUDI-Hash trägt `isMainDevice = true` — das
-// wird in 1175c der Sender-Keys-Träger für Raum-Channel-E2E. Server speichert
-// den Marker in `aregoland_main_device` und broadcastet Wechsel an alle online
-// verknüpften Geräte. Default beim ersten Gerät = Hauptgerät; Wechsel über die
-// Geräte-Liste in der Wolke (CloudDeviceBackupTab).
+// Die frühere Nutzer-Wahl (Server-Tabelle `aregoland_main_device`, Radio in der
+// Geräte-Liste) und die Primär-Rolle (`is_primary`) sind ABGESCHAFFT. Das
+// Hauptgerät — Träger der Sender-Keys fürs Haus und Default-`storage`-Gerät der
+// Wolke — wählt die App deterministisch selbst: das ÄLTESTE nicht-abgespaltene
+// Personen-Gerät (createdAt ASC, Tiebreak deviceId; Speicher-Geräte/Nest sind nie
+// Kandidat). Alle Geräte rechnen dieselbe reine Funktion über dieselbe
+// Registry-Liste → gleiche Wahl überall, ohne Server-Zustand. Fällt das gewählte
+// Gerät weg (Entfernen/Abspalten), rückt automatisch das nächstälteste nach.
+// Offline gilt die zuletzt gecachte Wahl; ohne EUDI-Verbund (Einzel-Gerät) ist
+// das eigene Gerät trivially das Hauptgerät.
 
-const MAIN_DEVICE_INIT_MARKER = 'aregoland_main_device_init_v1_done';
+const ELECTED_MAIN_DEVICE_KEY = 'aregoland_elected_main_device';
+/** Bestehender UI-Event-Name — feuert weiter bei jedem Wahl-Wechsel. */
+export const MAIN_DEVICE_CHANGED_EVENT = 'aregoland-main-device-changed';
 
 /**
- * Persistiert das `isMainDevice`-Flag auf der lokal gespeicherten Identität.
- * Quelle ist immer der Server (entweder via `setMainDevice`-Antwort, via
- * `listLinkedDevices`-Polling oder via `main_device_changed`-WS-Event).
+ * Reine Wahl-Funktion: ältestes nicht-abgespaltenes Personen-Gerät.
+ * Deterministisch über createdAt (ASC) mit deviceId als Tiebreak.
  */
-export function applyMainDeviceFlag(mainDeviceId: string | null): void {
-  const identity = loadIdentity();
-  if (!identity) return;
-  const next = identity.deviceId === mainDeviceId;
-  if ((identity.isMainDevice ?? false) === next) return;
-  const updated: UserIdentity = { ...identity, isMainDevice: next };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+export function electMainDeviceId(devices: LinkedDevice[]): string | null {
+  let best: LinkedDevice | null = null;
+  for (const d of devices) {
+    if (d.isSeparated || d.isStorageDevice) continue;
+    if (!best) { best = d; continue; }
+    const tb = Date.parse(best.createdAt) || 0;
+    const td = Date.parse(d.createdAt) || 0;
+    if (td < tb || (td === tb && d.deviceId < best.deviceId)) best = d;
+  }
+  return best?.deviceId ?? null;
+}
+
+/** Frische Registry-Liste → Wahl neu rechnen, cachen und UI benachrichtigen. */
+function recordElectedMainDevice(devices: LinkedDevice[]): void {
+  if (!devices.length) return; // Registry nicht erreichbar → Cache behalten
+  const elected = electMainDeviceId(devices);
+  if (elected === null) return; // keine Personen-Geräte (sollte nicht vorkommen)
+  let prev: string | null = null;
+  try { prev = localStorage.getItem(ELECTED_MAIN_DEVICE_KEY); } catch { /* ignore */ }
+  if (prev === elected) return;
+  try { localStorage.setItem(ELECTED_MAIN_DEVICE_KEY, elected); } catch { /* Quota */ }
+  try { window.dispatchEvent(new CustomEvent(MAIN_DEVICE_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
 }
 
 /**
- * Setzt das gewählte Gerät als Hauptgerät unter dem aktuellen EUDI-Hash.
- * Server broadcastet die Änderung an alle verknüpften Geräte; das lokale
- * `isMainDevice`-Flag wird aus der Server-Antwort gespiegelt.
+ * Die zuletzt gerechnete Hauptgerät-Wahl (gecacht, offline-fähig).
+ * null = noch nie gerechnet (kein EUDI-Verbund bekannt) — der Aufrufer
+ * behandelt das eigene Gerät dann als Hauptgerät (Einzel-Gerät-Konto).
  */
-export async function setMainDevice(targetDeviceId: string): Promise<LinkedDevice[]> {
-  const eudi = getEudiHash();
-  const identity = loadIdentity();
-  if (!eudi || !identity) return [];
-  // device_pubkey nur mitschicken wenn wir selbst das neue Hauptgerät sind —
-  // sonst kennen wir den Public-Key des Ziels eh nicht. Server speichert es
-  // optional ab; 1175c kann darauf aufbauen, ohne es zwingend zu brauchen.
-  const devicePubkey =
-    identity.deviceId === targetDeviceId && identity.publicKeyJwk
-      ? JSON.stringify(identity.publicKeyJwk)
-      : '';
-  const resp = await fetch('/identity/main-device', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      eudi_hash: eudi,
-      device_id: identity.deviceId,
-      target_device_id: targetDeviceId,
-      device_pubkey: devicePubkey,
-    }),
-  });
-  if (!resp.ok) throw new Error('set_main_device_failed');
-  const data = await resp.json();
-  const linked = mapLinked(data.linked_identities);
-  applyMainDeviceFlag(targetDeviceId);
-  return linked;
+export function getElectedMainDeviceId(): string | null {
+  try { return localStorage.getItem(ELECTED_MAIN_DEVICE_KEY); } catch { return null; }
+}
+
+/** Wahl-Cache löschen — beim vollständigen Konto-Reset (localStorage.clear deckt es mit ab). */
+export function clearElectedMainDevice(): void {
+  try { localStorage.removeItem(ELECTED_MAIN_DEVICE_KEY); } catch { /* ignore */ }
 }
 
 /**
- * Standalone-Helper für 1175c: liefert die lokale Identität wenn sie das
- * Hauptgerät ist — sonst null. Triggert keinen Server-Roundtrip.
+ * Liefert die lokale Identität, wenn DIESES Gerät das (automatisch gewählte)
+ * Hauptgerät ist — sonst null. Kein Server-Roundtrip; Name und Signatur bleiben
+ * für die bestehenden Verbraucher (Sender-Keys, MLS) unverändert.
  */
 export function getMyMainDevice(): UserIdentity | null {
   const identity = loadIdentity();
@@ -1302,14 +1287,23 @@ export async function setCloudDeviceMode(
 }
 
 /**
- * Default-Resolver: wenn explizit gesetzt → der Wert. Sonst 'storage' wenn
- * das Gerät Hauptgerät ist, sonst 'mirror'. Spiegelt die Server-Logik —
- * der Server liefert eh bereits aufgelöste Werte; das ist die Lokal-
- * Fallback-Variante wenn wir mal ohne Server-Roundtrip entscheiden müssen.
+ * Default-Resolver: wenn explizit gesetzt → der Wert. Sonst 'storage' für ein
+ * Speicher-Gerät (Nest — hält immer) und für das automatisch gewählte
+ * Hauptgerät, 'mirror' für alle übrigen. Der Server kennt die Wahl nicht
+ * (sie ist rein client-seitig) und liefert für Nicht-Nest-Geräte ohne
+ * expliziten Wert 'mirror' — dieser Resolver hebt das Hauptgerät lokal an.
  */
 export function resolveCloudDeviceMode(device: LinkedDevice): CloudDeviceMode {
-  if (device.cloudDeviceMode) return device.cloudDeviceMode;
-  return device.isMainDevice ? 'storage' : 'mirror';
+  // Ausdrückliche Nutzer-Wahl gewinnt immer (Server liefert sonst null).
+  if (device.cloudDeviceMode === 'storage' || device.cloudDeviceMode === 'mirror') {
+    return device.cloudDeviceMode;
+  }
+  if (device.isStorageDevice) return 'storage'; // Nest hält immer
+  const elected = getElectedMainDeviceId();
+  const isMain = elected === null
+    ? device.deviceId === loadIdentity()?.deviceId
+    : device.deviceId === elected;
+  return isMain ? 'storage' : 'mirror';
 }
 
 /**
@@ -1326,38 +1320,3 @@ export async function getOwnCloudDeviceMode(): Promise<CloudDeviceMode> {
   return resolveCloudDeviceMode(own);
 }
 
-/**
- * Einmaliger Bestand-Init: alle Identitäten ohne Hauptgerät-Marker bekommen
- * beim nächsten App-Start automatisch das aktuell aktive Gerät als Hauptgerät.
- * Idempotent über `aregoland_main_device_init_v1_done`. Macht nur etwas, wenn
- * der Server bereits weiß, dass kein Hauptgerät unter dem EUDI markiert ist —
- * sonst wird der Marker nur gesetzt und kein Server-Call abgesetzt.
- */
-export async function initMainDeviceIfMissing(): Promise<void> {
-  if (localStorage.getItem(MAIN_DEVICE_INIT_MARKER) === '1') return;
-  const identity = loadIdentity();
-  const eudi = getEudiHash();
-  if (!identity || !eudi) return; // ohne EUDI gibt es kein Multi-Device
-  try {
-    const linked = await listLinkedDevices();
-    if (!linked.length) return; // Server nicht erreichbar — beim nächsten Start nochmal
-    const existingMain = linked.find(d => d.isMainDevice);
-    if (existingMain) {
-      // Bereits markiert (von einem anderen Gerät) — lokales Flag spiegeln.
-      applyMainDeviceFlag(existingMain.deviceId);
-    } else {
-      // Kein Hauptgerät unter dieser EUDI bekannt — dieses Gerät übernimmt.
-      await setMainDevice(identity.deviceId);
-    }
-    // 1329: Race-Guard nach dem await. Wenn zwischenzeitlich der Auto-Reset-
-    // Pfad gelaufen ist (WS account_deleted / HTTP 410 → wipeLocalAccount →
-    // localStorage.clear), ist Identity/EUDI lokal weg — Marker dann NICHT
-    // setzen, sonst überlebt er den Cleanup als einziger aregoland_*-Eintrag
-    // (Tester-Befund 1315).
-    const current = loadIdentity();
-    if (!current || current.deviceId !== identity.deviceId || getEudiHash() !== eudi) return;
-    localStorage.setItem(MAIN_DEVICE_INIT_MARKER, '1');
-  } catch {
-    // Server-Fehler — beim nächsten App-Start wird's nochmal probiert.
-  }
-}

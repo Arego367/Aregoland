@@ -17,7 +17,6 @@ import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { handleContactRevokedAck, relayToInbox, flushPendingContactRevokes } from "@/app/lib/call-permits";
 import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
-import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
   clearChildSubscriptions,
@@ -604,22 +603,6 @@ export function useInboxListener(args: InboxListenerArgs) {
         // rendern und das Feature-Gating sofort aufschließt.
         if (msg.type === 'account_fsk_synced' && typeof msg.fsk_stufe === 'number') {
           applyAccountFsk(msg.fsk_stufe);
-          return;
-        }
-
-        // Aufgabe 1175b: Hauptgerät-Markierung wurde gewechselt — Server pusht
-        // den neuen Träger an alle online verknüpften Geräte. Lokales Flag
-        // anpassen, damit `getMyMainDevice()` korrekt antwortet, und ein Event
-        // dispatchen, damit die Geräte-UI (CloudDeviceBackupTab) live reagieren kann.
-        if (msg.type === 'main_device_changed') {
-          const mainId = typeof msg.main_device_id === 'string' ? msg.main_device_id : null;
-          applyMainDeviceFlag(mainId);
-          window.dispatchEvent(new CustomEvent('aregoland-main-device-changed', {
-            detail: {
-              mainDeviceId: mainId,
-              timestamp: msg.timestamp ?? new Date().toISOString(),
-            },
-          }));
           return;
         }
 

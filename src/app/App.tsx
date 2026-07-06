@@ -36,7 +36,7 @@ import SecurityGateScreen from "@/app/components/SecurityGateScreen";
 import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
-  loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing, getSigningKey, saveAlId,
+  loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId,
 } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
@@ -514,9 +514,6 @@ export default function App() {
   // 1052: FCM-Token registrieren (No-Op im Browser).
   const onOpenWeatherCb = useCallback(() => setCurrentScreen("weather"), []);
   usePushRouting({ identity, onOpenWeather: onOpenWeatherCb });
-
-  // 1175b: Bestand-Migration für Hauptgerät-Markierung.
-  useEffect(() => { initMainDeviceIfMissing(); }, []);
 
   // 1227a: Aregoland-Desktop-Erststart — Wolke-Wurzelordner einmal initialisieren.
   useEffect(() => {

@@ -25,7 +25,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Smartphone, Trash2, Crown, Edit2, Check, X, Loader2, RefreshCw,
+  Smartphone, Trash2, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
   AlertTriangle,
 } from "lucide-react";
@@ -40,12 +40,11 @@ import {
 } from "@/app/components/ui/AppDialog";
 import {
   listLinkedDevices,
-  setPrimaryDevice,
   unlinkDevice,
   setLinkedDeviceName,
-  setMainDevice,
   setCloudDeviceMode,
   resolveCloudDeviceMode,
+  getElectedMainDeviceId,
   loadIdentity,
   getEudiHash,
   type LinkedDevice,
@@ -110,7 +109,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [mainDeviceTarget, setMainDeviceTarget] = useState<string | null>(null);
   const [cloudModeTarget, setCloudModeTarget] = useState<{ id: string; nextMode: CloudDeviceMode } | null>(null);
   // 510q: Struktur A — Lösch-Bestätigung jetzt zustands-gesteuert (wie der
   // Hauptgerät-/Modus-Wechsel) statt als Trigger-Wrapper, damit die Zeile eine
@@ -178,17 +176,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setBusyId(null);
     }
   };
-  const promoteToPrimary = async (device: LinkedDevice) => {
-    setBusyId(device.deviceId);
-    try {
-      await setPrimaryDevice(device.deviceId);
-      await refresh();
-    } catch {
-      setError(t('settings.devicePrimaryFailed'));
-    } finally {
-      setBusyId(null);
-    }
-  };
   // 685: Ein ANDERES Gerät ablösen — Entfernen und „Als verloren melden" teilen
   // sich denselben wirksamen Ablauf:
   //  1. Widerruf-Flag hinterlegen (PFLICHT, solange beide noch verknüpft sind).
@@ -246,23 +233,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const reportLostDevice = async (device: LinkedDevice) => {
     await removeOtherDevice(device);
   };
-  const requestMainDeviceChange = (device: LinkedDevice) => {
-    if (device.isMainDevice) return;
-    setMainDeviceTarget(device.deviceId);
-  };
-  const confirmMainDeviceChange = async () => {
-    if (!mainDeviceTarget) return;
-    setBusyId(mainDeviceTarget);
-    try {
-      await setMainDevice(mainDeviceTarget);
-      setMainDeviceTarget(null);
-      await refresh();
-    } catch {
-      setError(t('settings.deviceMainFailed'));
-    } finally {
-      setBusyId(null);
-    }
-  };
+  // 717: Das Hauptgerät wählt die App automatisch (ältestes Personen-Gerät) —
+  // kein manueller Wechsel mehr. `electedMainId` treibt die passive Anzeige.
+  const electedMainId = getElectedMainDeviceId();
+  const isElectedMain = (device: LinkedDevice): boolean =>
+    electedMainId === null ? device.deviceId === ownDeviceId : device.deviceId === electedMainId;
   const requestCloudModeChange = (device: LinkedDevice, nextMode: CloudDeviceMode) => {
     const current = resolveCloudDeviceMode(device);
     if (current === nextMode) return;
@@ -298,7 +273,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const idSuffix = (id: string): string => (id.length <= 8 ? id : id.slice(-8));
   const deviceLabel = (id: string, name?: string | null) => name?.trim() || t('settings.deviceFallbackName', { suffix: idSuffix(id) });
   const deviceRole = (device: LinkedDevice): string => {
-    if (device.isMainDevice) return t('settings.deviceRoleMain');
+    if (isElectedMain(device)) return t('settings.deviceRoleMain');
     return resolveCloudDeviceMode(device) === 'storage'
       ? t('settings.deviceRoleStorage')
       : t('settings.deviceRoleMirror');
@@ -404,7 +379,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                 const isStorage = mode === 'storage';
                 const nextMode: CloudDeviceMode = isStorage ? 'mirror' : 'storage';
                 const label = deviceLabel(device.deviceId, device.deviceName);
-                const tone: "teal" | "blue" | "indigo" = device.isMainDevice ? "teal" : device.online ? "blue" : "indigo";
+                const isMain = isElectedMain(device);
+                const tone: "teal" | "blue" | "indigo" = isMain ? "teal" : device.online ? "blue" : "indigo";
                 // Schlüssel-Art kurz für die Status-Beschreibung.
                 const keyKind = device.keyMaterial === 'hardware-webauthn' || device.keyMaterial === 'hardware-android' || device.hasAttestation
                   ? t('settings.deviceKeyHardware')
@@ -413,7 +389,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   device.online ? t('settings.deviceOnline') : t('settings.deviceLastSeen', { when: formatLastSeen(device.lastSeenAt) }),
                   keyKind,
                   isOwn ? t('settings.deviceThisChip') : null,
-                  device.isPrimary ? t('settings.devicePrimaryChip') : null,
+                  isMain ? t('settings.deviceRoleMain') : null,
                 ].filter(Boolean).join(' · ');
                 return (
                   <CollapsibleSection
@@ -429,7 +405,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                       {/* Rolle + Online-Status + Schlüssel-Art */}
                       <StatusCard
                         tone={device.online ? "accent" : "neutral"}
-                        icon={device.isMainDevice ? <Star size={20} aria-hidden="true" /> : isStorage ? <HardDrive size={20} aria-hidden="true" /> : <CloudOff size={20} aria-hidden="true" />}
+                        icon={isMain ? <Star size={20} aria-hidden="true" /> : isStorage ? <HardDrive size={20} aria-hidden="true" /> : <CloudOff size={20} aria-hidden="true" />}
                         title={deviceRole(device)}
                         description={statusLine}
                       />
@@ -476,31 +452,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                         disabled={busy || device.isSeparated}
                       />
 
-                      {/* Aktionen — Hauptgerät, Primär, Entfernen. */}
+                      {/* Aktionen — Entfernen / Verloren melden. Das Hauptgerät wählt
+                          die App automatisch (ältestes Personen-Gerät), kein Schalter. */}
                       <SettingsCard padding="none" className="divide-y divide-line">
-                        {!device.isMainDevice && (
-                          <ActionRow
-                            icon={<Star size={16} aria-hidden="true" />}
-                            iconTone="accent"
-                            title={t('settings.deviceRoleMain')}
-                            subtitle={t('settings.deviceMakeMainTitle')}
-                            actionLabel={t('settings.deviceActionSelect')}
-                            actionAriaLabel={t('settings.deviceMakeMainAria', { device: label })}
-                            onAction={() => requestMainDeviceChange(device)}
-                            disabled={busy || device.isSeparated}
-                          />
-                        )}
-                        {!device.isPrimary && (
-                          <ActionRow
-                            icon={<Crown size={16} aria-hidden="true" />}
-                            title={t('settings.devicePrimaryChip')}
-                            subtitle={t('settings.deviceMakePrimary')}
-                            actionLabel={t('settings.deviceActionSelect')}
-                            actionAriaLabel={t('settings.deviceMakePrimaryAria', { device: label })}
-                            onAction={() => promoteToPrimary(device)}
-                            disabled={busy}
-                          />
-                        )}
                         {!isOwn && (
                           <ActionRow
                             icon={<ShieldOff size={16} aria-hidden="true" />}
@@ -561,36 +515,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 
         </div>
       </div>
-
-      {/* Hauptgerät-Wechsel — Bestätigung */}
-      <CenteredAlertDialog
-        open={mainDeviceTarget !== null}
-        onOpenChange={(next) => { if (next) return; if (busyId === mainDeviceTarget) return; setMainDeviceTarget(null); }}
-      >
-        <div className="flex justify-center mb-4">
-          <div className="bg-accent-soft p-4 rounded-2xl"><Star size={32} className="text-accent" aria-hidden="true" /></div>
-        </div>
-        {(() => {
-          const td = devices.find(d => d.deviceId === mainDeviceTarget);
-          const label = td?.deviceName?.trim() || (mainDeviceTarget ? deviceLabel(mainDeviceTarget) : '');
-          const busy = busyId === mainDeviceTarget;
-          return (
-            <>
-              <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t('settings.deviceMainConfirmTitle')}</AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">{t('settings.deviceMainConfirmBody', { device: label })}</AlertDialogDescription>
-              <div className="flex flex-col gap-2">
-                <button onClick={confirmMainDeviceChange} disabled={busy} className="w-full bg-accent hover:brightness-110 disabled:opacity-50 text-accent-fg font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                  {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
-                  {t('settings.deviceMainConfirmBtn')}
-                </button>
-                <AlertDialogCancel asChild>
-                  <button disabled={busy} className="w-full bg-surface-2 hover:brightness-110 disabled:opacity-50 text-fg font-medium py-3 px-4 rounded-xl transition-colors border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg-muted">{t('common.cancel')}</button>
-                </AlertDialogCancel>
-              </div>
-            </>
-          );
-        })()}
-      </CenteredAlertDialog>
 
       {/* Dauer-Sicherung-Modus-Wechsel — Bestätigung */}
       <CenteredAlertDialog
