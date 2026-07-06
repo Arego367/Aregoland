@@ -23,6 +23,16 @@ async function setupApp(page: any) {
   await page.waitForTimeout(1000);
 }
 
+// Diese Specs sind zwar leicht (reine State-Machine-Logik, keine echten WebRTC-
+// Verbindungen), laufen im Kern-Ablauf-Gate aber in einem Worker NEBEN den echten
+// Zwei-Kontext-/Gruppen-Anruf-Tests (workers: 2). Unter CPU-Stau kann schon der
+// Setup (goto + reload + Vite-Kompilierung des dyn. Imports) das globale 30-s-Test-
+// Timeout ueberschreiten — dann faellt der Test rein last-bedingt durch, auf dem CI-
+// Runner vereinzelt sogar durch alle Retries (Fehler #38/#39). Groesserer Rahmen
+// gibt genug Luft; ein ECHTER Bruch faellt weiterhin an der Assertion durch, nicht
+// am Timeout — der Schutz bleibt also erhalten.
+test.describe.configure({ timeout: 90_000 });
+
 test.describe('CallManager State-Machine', () => {
 
   test('Initialzustand ist idle', async ({ page }) => {

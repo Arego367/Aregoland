@@ -25,6 +25,15 @@ async function setupApp(page: any) {
   await page.waitForTimeout(1000);
 }
 
+// Leichte Logik-/Struktur-Tests (keine echten WebRTC-Verbindungen), die im Kern-
+// Ablauf-Gate aber in einem Worker NEBEN den echten Anruf-Tests laufen (workers: 2).
+// Unter CPU-Stau kann der Setup (goto + reload + Vite-Kompilierung des dyn. Imports)
+// das globale 30-s-Test-Timeout reissen — dann faellt der Test rein last-bedingt
+// durch, auf dem CI-Runner vereinzelt durch alle Retries (Fehler #38/#39). Groesserer
+// Rahmen gibt Luft; ein ECHTER Bruch faellt weiter an der Assertion durch, nicht am
+// Timeout.
+test.describe.configure({ timeout: 90_000 });
+
 test.describe('Ring-Timeout', () => {
 
   test('RING_TIMEOUT_MS ist 30 Sekunden', async ({ page }) => {
