@@ -1113,6 +1113,11 @@ export default function CalendarScreen({
   // „Erstellen" statt „Bearbeiten").
   const [duplicating, setDuplicating] = useState(false);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
+  // Forgejo #56 — Vorbelegtes Datum der Termin-Maske. Wird beim Öffnen auf den
+  // aktuell angezeigten Tag gesetzt (Alltag: `alltagDay`, Tage: Anker, Monat:
+  // `selectedDate`), damit ein aus einem anderen Tag heraus erstellter Termin
+  // gleich auf diesem Tag liegt statt auf heute.
+  const [formDefaultDate, setFormDefaultDate] = useState<string | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
   // Klick-Datum der Instanz (bei wiederkehrenden Terminen) — bleibt mit detailEvent/editingEvent gepaart.
   const [detailInstanceDate, setDetailInstanceDate] = useState<string | null>(null);
@@ -1626,8 +1631,13 @@ export default function CalendarScreen({
   // EventManagerSheet, in dem man nochmal „+ Termin hinzufügen" tippen musste —
   // ist damit weg. Kind bleibt beim Vorschlag-Form (wie der Frei-Slot-Klick).
   const openNewEventForm = () => {
+    // Forgejo #56 — der aktuell angezeigte Tag wird vorbelegt, nicht heute.
+    const displayDay =
+      view === "alltag" ? alltagDay
+      : view === "days" ? toDateStr(daysAnchor ?? new Date())
+      : toDateStr(selectedDate);
     if (isChild) {
-      setProposalFormDefaults({});
+      setProposalFormDefaults({ date: displayDay });
       setShowProposalForm(true);
       return;
     }
@@ -1635,6 +1645,7 @@ export default function CalendarScreen({
     setDuplicating(false);
     setEditingInstanceDate(null);
     setFormDefaultStartTime(undefined);
+    setFormDefaultDate(displayDay);
     setShowForm(true);
   };
 
@@ -2346,7 +2357,7 @@ export default function CalendarScreen({
                 id: "suggest",
                 label: t('calendar.proposal.suggest'),
                 icon: Plus,
-                onClick: () => { setProposalFormDefaults({}); setShowProposalForm(true); },
+                onClick: () => openNewEventForm(),
               }
             : {
                 id: "add",
@@ -2998,6 +3009,7 @@ export default function CalendarScreen({
                   setShowProposalForm(true);
                 } else {
                   setFormDefaultStartTime(roundedTime);
+                  setFormDefaultDate(dateStr);
                   setEditingEvent(null);
                   setShowForm(true);
                 }
@@ -3027,10 +3039,10 @@ export default function CalendarScreen({
             initial={editingEvent}
             isDuplicate={duplicating}
             instanceDate={editingInstanceDate}
-            defaultDate={toDateStr(selectedDate)}
+            defaultDate={formDefaultDate ?? toDateStr(selectedDate)}
             defaultStartTime={formDefaultStartTime}
             onSave={addOrUpdateEvent}
-            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setDuplicating(false); }}
+            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setDuplicating(false); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
           />
