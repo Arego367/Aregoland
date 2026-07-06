@@ -90,6 +90,7 @@ class DayWidgetProvider : AppWidgetProvider() {
             val accent = DayWidgetShared.color(theme, "accent", Color.parseColor("#3B82F6"))
             val eventCol = DayWidgetShared.color(theme, "event", Color.parseColor("#A78BFA"))
             val taskCol = DayWidgetShared.color(theme, "task", Color.parseColor("#34D399"))
+            val listCol = DayWidgetShared.color(theme, "list", Color.parseColor("#FBBF24"))
             val bdayCol = DayWidgetShared.color(theme, "birthday", Color.parseColor("#F472B6"))
 
             val views = RemoteViews(context.packageName, R.layout.day_widget)
@@ -127,7 +128,7 @@ class DayWidgetProvider : AppWidgetProvider() {
                 val items = day.optJSONArray("items") ?: JSONArray()
                 for (ii in 0 until items.length()) {
                     val it = items.optJSONObject(ii) ?: continue
-                    flat.add(itemRow(it, text, eventCol, taskCol, bdayCol))
+                    flat.add(itemRow(it, text, eventCol, taskCol, listCol, bdayCol))
                 }
             }
 
@@ -166,15 +167,23 @@ class DayWidgetProvider : AppWidgetProvider() {
             mgr.updateAppWidget(widgetId, views)
         }
 
+        // Jede Art trägt ein eigenes Führungs-Symbol UND eine eigene Farbe, damit
+        // Termin/Aufgabe/Liste/Geburtstag klar unterscheidbar sind (Forgejo #58):
+        //   Termin  → Uhrzeit (bzw. „•" ganztägig), violett
+        //   Aufgabe → „○" (offener Kreis), grün
+        //   Liste   → „≡" (Listen-Striche), bernstein
+        //   Geburtstag → „🎂", rosa
         private fun itemRow(
             it: JSONObject,
             text: Int,
             eventCol: Int,
             taskCol: Int,
+            listCol: Int,
             bdayCol: Int,
         ): Row = when (it.optString("kind")) {
             "birthday" -> Row("🎂", bdayCol, it.optString("title"), text)
             "task" -> Row("○", taskCol, it.optString("title"), text)
+            "list" -> Row("≡", listCol, it.optString("title"), text)
             else -> { // event
                 val lead = it.optString("lead", "").ifEmpty { "•" }
                 Row(lead, eventCol, it.optString("title"), text)

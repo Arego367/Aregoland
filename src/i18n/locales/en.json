@@ -4877,7 +4877,16 @@
     "spaceLayersTitle": "Space events in the Day view",
     "spaceLayersHint": "Which Spaces and subscriptions show in the calendar",
     "spaceLayersDesc": "Events from Spaces and subscribed calendars are shown in the Day calendar as coloured layers. Here you can turn each layer on or off, pick your own colour, or end a subscription.",
-    "spaceLayersEmpty": "No Space events — as soon as you join a Space that has events or subscribe to a calendar, they'll appear here."
+    "spaceLayersEmpty": "No Space events — as soon as you join a Space that has events or subscribe to a calendar, they'll appear here.",
+    "widgetTitle": "Home screen widget",
+    "widgetDesc": "Choose what the Day widget on your home screen shows — events, tasks and lists on their own or all together. The widget hides today's past events on its own.",
+    "widgetEvents": "Events",
+    "widgetEventsHint": "Today's events and birthdays",
+    "widgetTasks": "Tasks",
+    "widgetTasksHint": "Standalone tasks",
+    "widgetLists": "Lists",
+    "widgetListsHint": "Tasks from your lists",
+    "widgetAndroidNote": "This choice applies to every widget on your home screen. Android can't switch it inside the widget itself — so you set it here."
   },
   "safetyNumber": {
     "title": "Safety check",

@@ -21,6 +21,11 @@ import {
   toDateStr,
 } from '@/app/lib/calendar-grid';
 import { nativeSetDayWidgetData } from '@/app/lib/native/bridge';
+import {
+  loadDayWidgetFilter,
+  DAY_COLLAPSE_DEFAULT_EVENT,
+  type DayWidgetFilter,
+} from '@/app/lib/day-preferences';
 
 const BIRTHDAYS_KEY = 'aregoland_calendar_birthdays';
 const DAYS_CONFIG_KEY = 'aregoland_calendar_days_config';
@@ -88,6 +93,7 @@ function resolveThemeColors(): Record<string, string> | null {
     accent: 'var(--accent)',
     event: 'var(--icon-violet)',
     task: 'var(--icon-green)',
+    list: 'var(--icon-amber)',
     birthday: 'var(--icon-pink)',
   };
   const canvas = document.createElement('canvas');
@@ -134,15 +140,56 @@ function dayLabel(d: Date): string {
 
 // ── Termine/Aufgaben/Geburtstage für einen Tag ───────────────────────────────
 
-function eventsForDay(events: CalendarEvent[], iso: string): CalendarEvent[] {
+/** Dauer eines Termins in Minuten (für die „schon vorbei"-Prüfung). Ganztägige
+ *  Termine liefern `null` — sie gelten den ganzen Tag als aktuell. */
+function eventDurationMinutes(ev: CalendarEvent): number | null {
+  switch (ev.duration) {
+    case 'allday': return null;
+    case '15min': return 15;
+    case '30min': return 30;
+    case '1h': return 60;
+    case '2h': return 120;
+    // Fehlt die Dauer bei 'custom', lieber NICHT ausblenden (könnte noch laufen)
+    // — `null` behandelt den Termin den ganzen Tag als aktuell.
+    case 'custom': return ev.customDurationMinutes != null ? Math.max(0, ev.customDurationMinutes) : null;
+    default: return 0;
+  }
+}
+
+/** HH:mm → Minuten seit Mitternacht; ungültig → 0. */
+function hhmmToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  return h * 60 + m;
+}
+
+/**
+ * Termine eines Tages, sortiert (ganztägig zuerst, dann nach Startzeit).
+ * `hidePastBeforeMin`: für HEUTE die aktuelle Uhrzeit in Minuten — bereits
+ * beendete Termine (Ende ≤ jetzt) werden ausgeblendet; laufende und kommende
+ * bleiben, ganztägige immer (Forgejo #58). Für andere Tage `null`.
+ */
+function eventsForDay(
+  events: CalendarEvent[],
+  iso: string,
+  hidePastBeforeMin: number | null,
+): CalendarEvent[] {
   const out: CalendarEvent[] = [];
   for (const ev of events) {
     if (ev.rrule) {
       const dates = expandRecurrence(ev.date, ev.rrule, iso, iso, ev.exdates);
-      if (dates.length > 0) out.push(ev);
-    } else if (ev.date === iso) {
-      out.push(ev);
+      if (dates.length === 0) continue;
+    } else if (ev.date !== iso) {
+      continue;
     }
+    if (hidePastBeforeMin !== null) {
+      const dur = eventDurationMinutes(ev);
+      if (dur !== null) {
+        const endMin = hhmmToMinutes(ev.startTime) + dur;
+        if (endMin <= hidePastBeforeMin) continue; // schon vorbei
+      }
+    }
+    out.push(ev);
   }
   out.sort((a, b) => {
     if (a.duration === 'allday' && b.duration !== 'allday') return -1;
@@ -177,7 +224,7 @@ function birthdaysForDay(birthdays: CalendarBirthday[], iso: string): CalendarBi
 // ── Schnappschuss bauen ───────────────────────────────────────────────────────
 
 interface WidgetItem {
-  kind: 'event' | 'birthday' | 'task';
+  kind: 'event' | 'birthday' | 'task' | 'list';
   lead?: string;
   title: string;
 }
@@ -187,28 +234,38 @@ function buildSnapshot(): string {
   const birthdays = readBirthdays();
   const allTasks = loadTasks();
   const config = loadDaysConfig();
+  const filter: DayWidgetFilter = loadDayWidgetFilter();
 
   const now = new Date();
   const todayIso = toDateStr(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
 
   // ── Tage („Heute" + rollierende Tage nach Tage-Konfiguration) ──
   const count = Math.max(1, Math.min(7, config.count || 1));
   const rolling = computeRollingDates(now, count, config.selectedDays);
   const days = rolling.map((d) => {
     const iso = toDateStr(d);
+    // Nur für HEUTE vergangene Termine ausblenden (Forgejo #58).
+    const hidePastBeforeMin = iso === todayIso ? nowMin : null;
     const items: WidgetItem[] = [];
-    for (const ev of eventsForDay(events, iso)) {
-      items.push({
-        kind: 'event',
-        lead: ev.duration === 'allday' ? '' : ev.startTime,
-        title: ev.title,
-      });
-    }
-    for (const b of birthdaysForDay(birthdays, iso)) {
-      items.push({ kind: 'birthday', title: b.name });
+    if (filter.events) {
+      for (const ev of eventsForDay(events, iso, hidePastBeforeMin)) {
+        items.push({
+          kind: 'event',
+          lead: ev.duration === 'allday' ? '' : ev.startTime,
+          title: ev.title,
+        });
+      }
+      for (const b of birthdaysForDay(birthdays, iso)) {
+        items.push({ kind: 'birthday', title: b.name });
+      }
     }
     for (const t of tasksForDay(iso, todayIso, allTasks)) {
-      items.push({ kind: 'task', title: t.title });
+      // Listen-Aufgaben (mit `listId`) und freistehende Aufgaben getrennt
+      // schaltbar — der Nutzer wählt, was das Widget zeigt (Forgejo #58).
+      const isList = !!t.listId;
+      if (isList ? !filter.lists : !filter.tasks) continue;
+      items.push({ kind: isList ? 'list' : 'task', title: t.title });
     }
     return { date: iso, dayLabel: dayLabel(d), items };
   });
@@ -227,29 +284,41 @@ function buildSnapshot(): string {
   const keepFirst = (map: Map<string, string>, key: string, title: string) => {
     if (!map.has(key)) map.set(key, title.trim().slice(0, 40));
   };
+  // Der Widget-Filter (Termine/Aufgaben/Listen) gilt auch fürs Monats-Raster,
+  // damit beide Widgets denselben Auswahl-Wunsch spiegeln (Forgejo #58). Das
+  // Monats-Raster kennt keine getrennte Listen-Markierung — Aufgaben-Marken
+  // erscheinen, sobald Aufgaben ODER Listen gewünscht sind.
+  const showTaskMarks = filter.tasks || filter.lists;
   const eventTitles = new Map<string, string>();
-  for (const ev of events) {
-    if (ev.rrule) {
-      for (const d of expandRecurrence(ev.date, ev.rrule, monthStart, monthEnd, ev.exdates)) {
-        keepFirst(eventTitles, d, ev.title);
+  if (filter.events) {
+    for (const ev of events) {
+      if (ev.rrule) {
+        for (const d of expandRecurrence(ev.date, ev.rrule, monthStart, monthEnd, ev.exdates)) {
+          keepFirst(eventTitles, d, ev.title);
+        }
+      } else if (ev.date >= monthStart && ev.date <= monthEnd) {
+        keepFirst(eventTitles, ev.date, ev.title);
       }
-    } else if (ev.date >= monthStart && ev.date <= monthEnd) {
-      keepFirst(eventTitles, ev.date, ev.title);
     }
   }
   const taskTitles = new Map<string, string>();
-  for (const t of allTasks) {
-    if (t.status === 'done') continue;
-    if (t.recurrence && t.dueDate) {
-      for (const d of expandRecurrence(t.dueDate, t.recurrence, monthStart, monthEnd)) {
-        keepFirst(taskTitles, d, t.title);
+  if (showTaskMarks) {
+    for (const t of allTasks) {
+      if (t.status === 'done') continue;
+      if (t.listId ? !filter.lists : !filter.tasks) continue;
+      if (t.recurrence && t.dueDate) {
+        for (const d of expandRecurrence(t.dueDate, t.recurrence, monthStart, monthEnd)) {
+          keepFirst(taskTitles, d, t.title);
+        }
+      } else if (t.dueDate && t.dueDate >= monthStart && t.dueDate <= monthEnd) {
+        keepFirst(taskTitles, t.dueDate, t.title);
       }
-    } else if (t.dueDate && t.dueDate >= monthStart && t.dueDate <= monthEnd) {
-      keepFirst(taskTitles, t.dueDate, t.title);
     }
   }
   const birthdayTitles = new Map<string, string>(); // Schlüssel MM-DD
-  for (const b of birthdays) keepFirst(birthdayTitles, b.date, b.name);
+  if (filter.events) {
+    for (const b of birthdays) keepFirst(birthdayTitles, b.date, b.name);
+  }
 
   const cells = grid.flat().map((cell) => {
     if (!cell) return { day: 0 };
@@ -314,6 +383,7 @@ export function setupDayWidgetSync(): () => void {
     'aregoland-calendar-events-changed',
     'aregoland:room-tasks-changed',
     'aregoland-theme-updated',
+    DAY_COLLAPSE_DEFAULT_EVENT, // Widget-Filter (Termine/Aufgaben/Listen) geändert
     'storage',
   ];
   for (const e of events) window.addEventListener(e, onChange);

@@ -2296,7 +2296,16 @@
     "spaceLayersTitle": "Haus-Termine im Alltag",
     "spaceLayersHint": "Welche Häuser und Abos im Kalender erscheinen",
     "spaceLayersDesc": "Termine aus Häusern und abonnierten Kalendern werden im Alltag-Kalender als farbige Layer angezeigt. Hier schaltest du jeden Layer einzeln ein oder aus, wählst eine eigene Farbe oder beendest ein Abo.",
-    "spaceLayersEmpty": "Keine Haus-Termine — sobald du einem Haus mit Terminen beitrittst oder einen Kalender abonnierst, erscheinen sie hier."
+    "spaceLayersEmpty": "Keine Haus-Termine — sobald du einem Haus mit Terminen beitrittst oder einen Kalender abonnierst, erscheinen sie hier.",
+    "widgetTitle": "Homescreen-Widget",
+    "widgetDesc": "Wähle, was das Alltag-Widget auf dem Startbildschirm zeigt — Termine, Aufgaben und Listen einzeln oder alles zusammen. Vergangene Termine des Tages blendet das Widget von selbst aus.",
+    "widgetEvents": "Termine",
+    "widgetEventsHint": "Termine und Geburtstage des Tages",
+    "widgetTasks": "Aufgaben",
+    "widgetTasksHint": "Freistehende Aufgaben",
+    "widgetLists": "Listen",
+    "widgetListsHint": "Aufgaben aus deinen Listen",
+    "widgetAndroidNote": "Diese Auswahl gilt für alle Widgets auf dem Startbildschirm. Direkt im Widget umschalten geht bei Android nicht — deshalb stellst du es hier ein."
   },
   "call": {
     "micOn": "Mikrofon an",

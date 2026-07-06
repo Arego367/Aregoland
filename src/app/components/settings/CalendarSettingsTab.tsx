@@ -21,7 +21,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence } from "motion/react";
-import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2 } from "lucide-react";
+import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid } from "lucide-react";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -29,12 +29,16 @@ import SectionTile from "../SectionTile";
 import RadioCardGroup from "../RadioCardGroup";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
+import NoticeBox from "../NoticeBox";
 import {
   DAY_COLLAPSE_DEFAULT_KEY,
   DAY_COLLAPSE_DEFAULT_EVENT,
   loadDayCollapseDefault,
   saveDayCollapseDefault,
+  loadDayWidgetFilter,
+  saveDayWidgetFilter,
   type DayCollapseDefault,
+  type DayWidgetFilter,
 } from "@/app/lib/day-preferences";
 import { CalendarPrioritiesList } from "@/app/components/CalendarPrioritiesModal";
 import IcsImportModal from "@/app/components/IcsImportModal";
@@ -81,7 +85,7 @@ function mapLayerColor(spaceColor: string): string {
   return map[spaceColor] || "blue";
 }
 
-type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | null;
+type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | "widget" | null;
 
 interface Props {
   onBack: () => void;
@@ -102,6 +106,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(() => loadSubscriptions());
   const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
   const [dayCollapseDefault, setDayCollapseDefault] = useState<DayCollapseDefault>(() => loadDayCollapseDefault());
+  const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
 
   const handleRemoveSubscription = useCallback((spaceId: string) => {
     unsubscribeFromSpaceCalendar(spaceId).catch(() => {});
@@ -112,8 +117,17 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
     setDayCollapseDefault(value);
   };
 
+  const setWidgetKind = (key: keyof DayWidgetFilter, next: boolean) => {
+    const updated = { ...widgetFilter, [key]: next };
+    saveDayWidgetFilter(updated);
+    setWidgetFilter(updated);
+  };
+
   useEffect(() => {
-    const sync = () => setDayCollapseDefault(loadDayCollapseDefault());
+    const sync = () => {
+      setDayCollapseDefault(loadDayCollapseDefault());
+      setWidgetFilter(loadDayWidgetFilter());
+    };
     window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === DAY_COLLAPSE_DEFAULT_KEY) sync();
@@ -331,7 +345,48 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             </div>
           </AccordionSection>
 
-          {/* 4. Aus Datei importieren (.ics) */}
+          {/* 4. Homescreen-Widget — was das „Heute"-Widget zeigt (Forgejo #58) */}
+          <AccordionSection
+            icon={<SectionTile icon={LayoutGrid} tone="amber" />}
+            title={t('calendarSettings.widgetTitle')}
+            isOpen={openSection === 'widget'}
+            onToggle={() => toggleSection('widget')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.widgetDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <div className="p-3">
+                  <SettingRow
+                    title={t('calendarSettings.widgetEvents')}
+                    description={t('calendarSettings.widgetEventsHint')}
+                    checked={widgetFilter.events}
+                    onChange={(next) => setWidgetKind('events', next)}
+                  />
+                </div>
+                <div className="p-3">
+                  <SettingRow
+                    title={t('calendarSettings.widgetTasks')}
+                    description={t('calendarSettings.widgetTasksHint')}
+                    checked={widgetFilter.tasks}
+                    onChange={(next) => setWidgetKind('tasks', next)}
+                  />
+                </div>
+                <div className="p-3">
+                  <SettingRow
+                    title={t('calendarSettings.widgetLists')}
+                    description={t('calendarSettings.widgetListsHint')}
+                    checked={widgetFilter.lists}
+                    onChange={(next) => setWidgetKind('lists', next)}
+                  />
+                </div>
+              </SettingsCard>
+              <NoticeBox tone="info">
+                <span className="text-xs leading-relaxed">{t('calendarSettings.widgetAndroidNote')}</span>
+              </NoticeBox>
+            </div>
+          </AccordionSection>
+
+          {/* 5. Aus Datei importieren (.ics) */}
           <AccordionSection
             icon={<SectionTile icon={Upload} tone="green" />}
             title={t('calendar.icsImportMenu')}
@@ -347,7 +402,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             </div>
           </AccordionSection>
 
-          {/* 5. In Datei exportieren (.ics) — 1118c */}
+          {/* 6. In Datei exportieren (.ics) — 1118c */}
           <AccordionSection
             icon={<SectionTile icon={Download} tone="teal" />}
             title={t('calendar.icsExportMenu')}

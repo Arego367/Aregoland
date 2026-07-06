@@ -27,12 +27,15 @@ import java.util.Locale
  * {
  *   "updatedAt": <ms>,
  *   "theme": { "bg","surface","text","textMuted","accent",
- *              "event"(violett),"task"(grün),"birthday"(rosa) },  // alle #RRGGBB;
- *                                                                 // fehlt, wenn Theme noch nicht bereit
+ *              "event"(violett),"task"(grün),"list"(bernstein),
+ *              "birthday"(rosa) },  // alle #RRGGBB; fehlt, wenn Theme noch nicht bereit
  *   "days": [ { "date":"YYYY-MM-DD","dayLabel":"Sonntag, 6. Juli",
+ *               // items nur der Arten, die der Nutzer im Widget-Filter aktiv hat
+ *               // (Termine/Aufgaben/Listen); vergangene Termine von HEUTE fehlen.
  *               "items":[ {"kind":"event","lead":"09:00","title":"…"},
  *                         {"kind":"birthday","title":"…"},
- *                         {"kind":"task","title":"…"} ] } ],
+ *                         {"kind":"task","title":"…"},
+ *                         {"kind":"list","title":"…"} ] } ],
  *   "month": { "label":"Juli 2026","weekdays":["Mo",…,"So"],
  *              "cells":[ {"day":0} | {"day":6,"iso":"2026-07-06","mark":"event|task|birthday|",
  *                         "title":"Zahnarzt"} … bis 42 ] }  // title = erster Eintrag des Tages
